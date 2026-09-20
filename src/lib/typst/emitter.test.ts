@@ -73,8 +73,14 @@ describe('documentToTypst preamble', () => {
    it('uses the dark theme page fill and text color', () => {
       const dark = emit([], undefined, { docTheme: 'dark' })
       expect(dark).toContain('fill: rgb("#161b22")')
-      expect(dark).toContain('#set text(fill: rgb("#c9d1d9"))')
-      expect(emit([], undefined, { docTheme: 'light' })).toContain('#set text(fill: rgb("#374151"))')
+      expect(dark).toContain('#set text(font: "Inter", fill: rgb("#c9d1d9"))')
+      expect(emit([], undefined, { docTheme: 'light' })).toContain('#set text(font: "Inter", fill: rgb("#374151"))')
+   })
+
+   it('sets the body font to Inter and renders raw spans in JetBrains Mono', () => {
+      const out = emit([])
+      expect(out).toContain('#set text(font: "Inter"')
+      expect(out).toContain('#show raw: set text(font: "JetBrains Mono")')
    })
 
    it('draws the accent top line by default and omits it when disabled', () => {

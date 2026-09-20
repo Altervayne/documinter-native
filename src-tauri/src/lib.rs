@@ -2,6 +2,9 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
+// In-process Typst compiler backing the live document preview.
+mod typst_compile;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################
@@ -390,7 +393,8 @@ pub fn run() {
       read_binary_file,
       take_launch_file,
       resolve_binder_root,
-      print_html_to_pdf
+      print_html_to_pdf,
+      typst_compile::compile_typst_to_svg
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

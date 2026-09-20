@@ -38,6 +38,13 @@ export const translations = {
       panelNoSections:    'No sections yet',
       panelNoSectionsHint:'Click to add one',
       panelEmptyBlocks:   'No blocks, click to add',
+      // Typst preview pane
+      typstPreviewCompile:     'Compile',
+      typstPreviewCompiling:   'Compiling...',
+      typstPreviewErrors:      'Compilation failed',
+      typstPreviewWarnings:    'Warnings',
+      typstPreviewDesktopOnly: 'The Typst preview is only available in the desktop app.',
+      typstPreviewEmpty:       'Nothing to preview yet.',
       // Section / block controls
       dragToReorder: 'Drag to reorder',
       dragSection:   'Drag to reorder section',
@@ -694,12 +701,15 @@ export const translations = {
       // Pane labels
       paneEditor:   'Editor',
       paneMarkdown: 'Markdown',
+      paneTypst:    'Typst',
       // View mode toggles
       previewMode:             'Preview',
       viewWysiwyg:             'Editor',
       viewMarkdown:            'Markdown',
+      viewTypst:               'Typst',
       shortcutToggleWysiwyg:  'Ctrl+Shift+D',
       shortcutToggleMarkdown: 'Ctrl+Shift+K',
+      shortcutToggleTypst:    'Ctrl+Shift+T',
       // Save status indicator
       unsavedChanges: 'Unsaved changes',
       autosaving:     'Autosaving...',
@@ -982,6 +992,13 @@ export const translations = {
       panelNoSections:    'Aucune section',
       panelNoSectionsHint:'Cliquer pour en ajouter',
       panelEmptyBlocks:   'Aucun bloc, cliquer pour ajouter',
+      // Typst preview pane
+      typstPreviewCompile:     'Compiler',
+      typstPreviewCompiling:   'Compilation...',
+      typstPreviewErrors:      'Échec de la compilation',
+      typstPreviewWarnings:    'Avertissements',
+      typstPreviewDesktopOnly: "L'aperçu Typst n'est disponible que dans l'application de bureau.",
+      typstPreviewEmpty:       'Rien à prévisualiser pour le moment.',
       // Section / block controls
       dragToReorder: 'Glisser pour réordonner',
       dragSection:   'Glisser pour réordonner la section',
@@ -1638,12 +1655,15 @@ export const translations = {
       // Pane labels
       paneEditor:   'Éditeur',
       paneMarkdown: 'Markdown',
+      paneTypst:    'Typst',
       // View mode toggles
       previewMode:             'Aperçu',
       viewWysiwyg:             'Éditeur',
       viewMarkdown:            'Markdown',
+      viewTypst:               'Typst',
       shortcutToggleWysiwyg:  'Ctrl+Shift+D',
       shortcutToggleMarkdown: 'Ctrl+Shift+K',
+      shortcutToggleTypst:    'Ctrl+Shift+T',
       // Save status indicator
       unsavedChanges: 'Modifications non sauvegardées',
       autosaving:     'Sauvegarde...',

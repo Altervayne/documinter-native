@@ -234,7 +234,7 @@ export type Mode = 'wysiwyg' | 'preview'
 // ######################################
 
 /** Which content lives in a leaf pane. */
-export type PaneId = 'wysiwyg' | 'markdown'
+export type PaneId = 'wysiwyg' | 'markdown' | 'typst'
 
 /** A leaf pane, shows one editor surface. */
 export interface PaneLeaf {

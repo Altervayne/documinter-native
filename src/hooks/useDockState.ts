@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 // -- Lib Imports --
 import {
    createDefaultDockLayout,
+   dockedPanels,
    addPanel as addPanelTransform,
    removePanel as removePanelTransform,
    movePanelToSide as movePanelToSideTransform,
@@ -23,7 +24,7 @@ import {
    type WindowPlacement,
 } from '../lib/dockLayout'
 import { togglePanelVisibility as togglePanelVisibilityPure, reconcileDock, reconcileFloating, isPanelVisible, type ClosedPanels } from '../lib/dockPolicy'
-import { applicablePanels, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, type PanelContext } from '../lib/panelRegistry'
+import { ALL_PANEL_IDS, applicablePanels, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, type PanelContext } from '../lib/panelRegistry'
 
 // ##################
 // # STORAGE SCHEMA #
@@ -91,12 +92,39 @@ function loadStorage(): DockStorage {
             }
          }
       }
-   } catch {}
+   } catch {
+      // Malformed or unreadable storage: fall through to the legacy migration below.
+   }
    return migrateFromLegacy()
 }
 
 function sameStorage(a: DockStorage, b: DockStorage): boolean {
    return JSON.stringify(a) === JSON.stringify(b)
+}
+
+// Drop any persisted panel id the current registry no longer defines. A saved layout from an older build
+// can name a panel that has since been removed or renamed; the dock's first render happens before the
+// applicability reconcile can prune it, and the panel descriptor lookup would be undefined, so sanitizing
+// the loaded storage up front keeps a stale id from crashing the dock.
+function sanitizeStorage(storage: DockStorage): DockStorage {
+   const known = new Set<string>(ALL_PANEL_IDS)
+
+   let activeLayout = storage.activeLayout
+   for (const panelId of dockedPanels(activeLayout)) {
+      if (!known.has(panelId)) {
+         activeLayout = removePanelTransform(activeLayout, panelId)
+      }
+   }
+
+   const closedPanels = Object.fromEntries(
+      Object.entries(storage.closedPanels).filter(([panelId]) => known.has(panelId)),
+   ) as ClosedPanels
+
+   const floatingPanels = Object.fromEntries(
+      Object.entries(storage.floatingPanels).filter(([panelId]) => known.has(panelId)),
+   ) as FloatingPanels
+
+   return { activeLayout, closedPanels, floatingPanels }
 }
 
 // ########
@@ -137,7 +165,7 @@ export interface DockStateResult {
  * work lives in lib/dockLayout + lib/dockPolicy; this hook is the thin React shell around them.
  */
 export function useDockState(context: PanelContext): DockStateResult {
-   const [storage, setStorage] = useState<DockStorage>(loadStorage)
+   const [storage, setStorage] = useState<DockStorage>(() => sanitizeStorage(loadStorage()))
 
    useEffect(() => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(storage))

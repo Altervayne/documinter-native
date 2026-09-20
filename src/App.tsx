@@ -47,6 +47,7 @@ import { FormatPanelBody } from './organisms/FormatPanelBody'
 import { PresentationPanelBody } from './organisms/PresentationPanelBody'
 import { NavPanelBody } from './organisms/NavPanelBody'
 import { TemplatesPanelBody } from './organisms/TemplatesPanelBody'
+import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
 import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
 import { printDocument, computeDocumentPages } from './lib/exportLayout'
@@ -1272,13 +1273,14 @@ export default function App() {
 
    const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState()
 
-   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K
+   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T
    useEffect(() => {
       function handleKeyDown(event: KeyboardEvent): void {
          if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return
          const key = event.key.toLowerCase()
          if (key === 'd') { event.preventDefault(); togglePanel('wysiwyg') }
          else if (key === 'k') { event.preventDefault(); togglePanel('markdown') }
+         else if (key === 't') { event.preventDefault(); togglePanel('typst') }
       }
       document.addEventListener('keydown', handleKeyDown)
       return () => document.removeEventListener('keydown', handleKeyDown)
@@ -1643,6 +1645,15 @@ export default function App() {
                               sections={sections}
                               meta={meta}
                               onCommit={handleMarkdownCommit}
+                           />
+                        ),
+                        typst: (
+                           <TypstPreviewPanel
+                              meta={meta}
+                              sections={sections}
+                              format={format}
+                              docTheme={docTheme}
+                              docAccent={docAccent}
                            />
                         ),
                      }}

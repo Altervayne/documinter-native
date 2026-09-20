@@ -32,6 +32,11 @@ function computeDropZone(
    return dy < 0 ? 'top' : 'bottom'
 }
 
+/** True when two tree paths (child-index arrays) are element-for-element equal. */
+function samePath(first: number[], second: number[]): boolean {
+   return first.length === second.length && first.every((value, index) => value === second[index])
+}
+
 // ############################
 // # PANEHEADER SUB-COMPONENT #
 // ############################
@@ -130,7 +135,8 @@ interface WorkspaceLayoutProps {
  * Renders the workspace as a recursive PaneNode tree: each PaneSplit is two children in a flex container
  * split by a resizable divider, each PaneLeaf the panel content with an optional draggable PaneHeader
  * (shown only when multiple panels are visible). Grabbing a header and releasing over a quadrant of
- * another panel calls `relocatePanel`; a divider's resize calls `setSplitRatio` on its own ratio only.
+ * another panel calls `relocatePanel`; a divider's resize tracks a live ratio while dragging and commits
+ * `setSplitRatio` on its own ratio once on release, so the drag stays fluid.
  * Panels mount and unmount as their leaves appear and disappear, re-deriving content from props.
  */
 export function WorkspaceLayout({
@@ -154,6 +160,14 @@ export function WorkspaceLayout({
    const paneLayoutRef = useRef(paneLayout)
    paneLayoutRef.current = paneLayout
 
+   // Live divider ratio while a resize is in progress. Held locally so a drag only re-renders the split
+   // divs (the pane contents skip re-render because `panels` stays referentially stable), then commits to
+   // the real layout once on release. Without this, every pointer move re-rendered the whole workspace and
+   // wrote localStorage, which made the drag lag. The ref mirror lets the pointer-up handler read the final
+   // value without waiting on a state flush.
+   const [liveDrag, setLiveDrag] = useState<{ path: number[]; ratio: number } | null>(null)
+   const liveDragRef             = useRef<{ path: number[]; ratio: number } | null>(null)
+
    const totalPanels = countVisiblePanels(paneLayout)
 
    // ==================
@@ -164,6 +178,7 @@ export function WorkspaceLayout({
       switch (paneId) {
          case 'wysiwyg':  return t.paneEditor
          case 'markdown': return t.paneMarkdown
+         case 'typst':    return t.paneTypst
       }
    }
 
@@ -232,11 +247,22 @@ export function WorkspaceLayout({
       const rawRatio = orientation === 'h'
          ? (event.clientX - rect.left) / rect.width
          : (event.clientY - rect.top)  / rect.height
-      onPaneLayoutChange(setSplitRatio(paneLayoutRef.current, path, Math.max(0.15, Math.min(0.85, rawRatio))))
+      const ratio    = Math.max(0.15, Math.min(0.85, rawRatio))
+      // Fluid: update only the live ratio, not the persisted layout (see liveDrag above).
+      const next     = { path, ratio }
+      liveDragRef.current = next
+      setLiveDrag(next)
    }
 
    function handleDividerPointerUp(event: React.PointerEvent<HTMLDivElement>): void {
       event.currentTarget.releasePointerCapture(event.pointerId)
+      // Commit the resize once, so the expensive workspace re-render and the persist happen on release.
+      const drag = liveDragRef.current
+      if (drag !== null) {
+         onPaneLayoutChange(setSplitRatio(paneLayoutRef.current, drag.path, drag.ratio))
+      }
+      liveDragRef.current = null
+      setLiveDrag(null)
    }
 
    // ========================
@@ -282,10 +308,15 @@ export function WorkspaceLayout({
 
    function renderSplit(node: PaneSplit, path: number[]): React.ReactElement {
       const isHorizontal = node.orientation === 'h'
+      // The children always render at the committed ratio, even mid-drag: resizing the heavy pane contents
+      // every frame is what makes a live resize lag (the browser re-rasterizes the preview SVGs and reflows
+      // the editor). Instead a lightweight preview line follows the cursor, and the real resize happens once
+      // on release. `isResizing` places that line at the live ratio.
+      const isResizing = liveDrag !== null && samePath(liveDrag.path, path)
 
       return (
          <div
-            className="flex"
+            className="flex relative"
             style={{
                flexDirection: isHorizontal ? 'row' : 'column',
                flex:          '1 1 0',
@@ -318,6 +349,17 @@ export function WorkspaceLayout({
             >
                {renderNode(node.children[1], [...path, 1])}
             </div>
+
+            {/* Resize preview: a fluid line at the target ratio; the panes reflow to it only on release. */}
+            {isResizing && (
+               <div
+                  className="absolute z-40 bg-accent pointer-events-none"
+                  style={isHorizontal
+                     ? { top: 0, bottom: 0, left: `${liveDrag!.ratio * 100}%`, width: '2px', transform: 'translateX(-1px)' }
+                     : { left: 0, right: 0, top: `${liveDrag!.ratio * 100}%`, height: '2px', transform: 'translateY(-1px)' }
+                  }
+               />
+            )}
          </div>
       )
    }

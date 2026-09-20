@@ -29,6 +29,13 @@ tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-persisted-scope = "2"
 tauri-plugin-single-instance = "2"
 
+# In-process Typst compiler for the live document preview. typst-as-lib supplies the World implementation;
+# the pinned set matches the proven spike in spikes/typst-introspection. PagedDocument lives in typst-layout.
+typst = "0.15"
+typst-layout = "0.15"
+typst-svg = "0.15"
+typst-as-lib = "0.16"
+
 # WebView2 direct-to-file PDF. Versions match what Tauri already resolves (webview2-com 0.38.2, windows
 # 0.61.3), so no duplicate copy enters the tree. Windows-only, the sole target where PrintToPdf exists.
 [target.'cfg(windows)'.dependencies]

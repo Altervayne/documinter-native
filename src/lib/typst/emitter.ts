@@ -320,9 +320,9 @@ export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS
 }
 
 /** The full document to a Typst source string. Pure and deterministic. Emits a preamble (page setup,
- *  document title, accent binding, heading / link show rules, optional dark styling) then the styled
- *  title, the above-title meta fields, the below-title meta fields, and each section as a level-1
- *  heading followed by its blocks. */
+ *  document title, accent binding, body / raw fonts, heading / link show rules, optional dark styling)
+ *  then the styled title, the above-title meta fields, the below-title meta fields, and each section as
+ *  a level-1 heading followed by its blocks. */
 export function documentToTypst(meta: DocMeta, sections: Section[], options?: TypstEmitOptions): string {
    const accent = options?.docAccent ?? DEFAULT_ACCENT
    const colors = resolveColors(options?.docTheme)
@@ -334,10 +334,12 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
    const preamble: string[] = [
       `#let accent = rgb(${typstStringLiteral(accent)})`,
       pageSetup(options?.format, colors.pageFill, topAccentLine),
-      `#set text(fill: rgb(${typstStringLiteral(colors.text)}))`,
+      `#set text(font: "Inter", fill: rgb(${typstStringLiteral(colors.text)}))`,
       `#set document(title: ${typstStringLiteral(meta.title)})`,
       ...documintHeadingRules(colors),
       '#show link: set text(fill: accent)',
+      // Code and raw spans render in the document's mono family, matching the HTML / PDF export.
+      '#show raw: set text(font: "JetBrains Mono")',
    ]
 
    // ---- Body ----
