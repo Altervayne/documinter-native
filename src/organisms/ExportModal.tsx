@@ -10,6 +10,7 @@ import { downloadHTML, printDocument, computeDocumentPages, buildPagedExportHtml
 import { savePdf } from '../lib/platform/fileTransfer'
 import { slugify } from '../lib/text'
 import { exportMarkdownFile } from '../lib/markdown'
+import { exportTypstFile } from '../lib/typst/exportTypst'
 import { downloadMint } from '../lib/documentBackupFile'
 import { ensureTemmlReady } from '../lib/math'
 import type { Lang } from '../lib/i18n'
@@ -21,7 +22,7 @@ import { ACCENT_PRESETS, accentPresetName } from '../lib/constants'
 // # TYPES #
 // #########
 
-type ExportFormat = 'html' | 'pdf' | 'markdown' | 'mint'
+type ExportFormat = 'html' | 'pdf' | 'markdown' | 'mint' | 'typ'
 
 interface ExportModalProps {
    meta: DocMeta
@@ -110,6 +111,14 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
       onClose()
    }
 
+   // Typst: pure serialize to a .typ source, then the save dialog. Snapshots the document's real theme /
+   // accent / format so the preamble matches the document, not the HTML-export overrides above.
+   async function handleTypstDownload() {
+      await exportTypstFile(meta, sections, { format: docFormat, docTheme: defaultTheme, docAccent: defaultAccent })
+      showToast(t.downloaded, { type: 'success' })
+      onClose()
+   }
+
    // Mint: the native, reopenable document file. Snapshots the DOCUMENT's real theme / accent /
    // presentation / format (defaultTheme / defaultAccent), NOT the HTML-export overrides above.
    async function handleMintDownload() {
@@ -137,6 +146,7 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
       [
          { value: 'mint',     label: t.exportFormatMint,     tooltip: t.exportFormatMintTooltip },
          { value: 'markdown', label: t.exportFormatMarkdown, tooltip: t.exportFormatMarkdownTooltip },
+         { value: 'typ',      label: t.exportFormatTypst,    tooltip: t.exportFormatTypstTooltip },
       ],
       [
          { value: 'html', label: t.exportFormatHtml, tooltip: t.exportFormatHtmlTooltip },
@@ -266,6 +276,11 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
                <p className="text-xs text-muted leading-relaxed">{t.exportMintDescription}</p>
             )}
 
+            {/* Typst: a one-way .typ source export, no styling options (the preamble tracks the doc). */}
+            {format === 'typ' && (
+               <p className="text-xs text-muted leading-relaxed">{t.exportTypstDescription}</p>
+            )}
+
             <div className="flex gap-2 pt-1">
                {format === 'html' && (
                   <>
@@ -289,6 +304,11 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
                )}
                {format === 'mint' && (
                   <Button variant="primary" className="flex-1" onClick={handleMintDownload}>
+                     <Download size={13} />{t.download}
+                  </Button>
+               )}
+               {format === 'typ' && (
+                  <Button variant="primary" className="flex-1" onClick={handleTypstDownload}>
                      <Download size={13} />{t.download}
                   </Button>
                )}

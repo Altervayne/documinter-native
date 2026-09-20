@@ -1,0 +1,368 @@
+/*
+ * The pure Documinter-to-Typst emitter: a document model in, a .typ source string out. One-way and
+ * deterministic, mirroring the traversal of documentToMarkdown / serializeBlock. Blocks Typst cannot yet
+ * represent (math, graph, diagram, image) emit a visible placeholder that preserves what it can rather
+ * than dropping content silently. No DOM, no framework.
+ */
+
+import type { Block, CalloutStyle, DocMeta, ListItem, ListMarker, MetaField, Section } from '../../types'
+import { DEFAULT_A4_MARGINS, type DocFormat } from '../format'
+import { isOrderedMarker, markerOrDefault } from '../listMarkers'
+import { CODE_LANG_TO_TYPST } from './typstLang'
+import { escapeTypst, inlineContentToTypst, typstStringLiteral } from './inlineTypst'
+
+// #############
+// # CONSTANTS #
+// #############
+
+const DEFAULT_ACCENT = '#2dcea8'
+
+/** The subset of the Documinter document theme the emitter needs, matching the HTML / PDF export
+ *  (lib/export.ts getColors): the page fill, body + heading text, and the four callout tints. Keeping
+ *  the values identical is what makes a `.typ` export look like the same document. */
+interface DocumintColors {
+   pageFill:  string
+   text:      string
+   heading:   string
+   textMuted: string
+   border:    string
+   callout:   Record<CalloutStyle, { bg: string; border: string }>
+}
+
+const LIGHT_COLORS: DocumintColors = {
+   pageFill:  '#ffffff',
+   text:      '#374151',
+   heading:   '#111827',
+   textMuted: '#6b7280',
+   border:    '#e5e7eb',
+   callout: {
+      info:    { bg: '#eff6ff', border: '#2563eb' },
+      valid:   { bg: '#f0fdf4', border: '#16a34a' },
+      warning: { bg: '#fffbeb', border: '#d97706' },
+      danger:  { bg: '#fff1f2', border: '#e11d48' },
+   },
+}
+
+const DARK_COLORS: DocumintColors = {
+   pageFill:  '#161b22',
+   text:      '#c9d1d9',
+   heading:   '#e6edf3',
+   textMuted: '#8b949e',
+   border:    '#30363d',
+   callout: {
+      info:    { bg: '#051d40', border: '#388bfd' },
+      valid:   { bg: '#031a12', border: '#3fb950' },
+      warning: { bg: '#2a1700', border: '#d29922' },
+      danger:  { bg: '#1f0a0a', border: '#f85149' },
+   },
+}
+
+/** The document colors for a theme; the light table is the default (an absent theme is light). */
+function resolveColors(theme: 'light' | 'dark' | undefined): DocumintColors {
+   return theme === 'dark' ? DARK_COLORS : LIGHT_COLORS
+}
+
+/** The Documint heading identity as Typst show rules, mirroring the HTML export's h2 / h3 / h4: a section
+ *  (level 1) gets an accent left bar plus a bottom rule and carries its number in the text; an h3 (level 2)
+ *  is a medium heading; an h4 (level 3) is a small uppercase muted label. Reads the `accent` binding the
+ *  preamble declares. */
+function documintHeadingRules(colors: DocumintColors): string[] {
+   const heading = `rgb(${typstStringLiteral(colors.heading)})`
+   const muted   = `rgb(${typstStringLiteral(colors.textMuted)})`
+   const border  = `rgb(${typstStringLiteral(colors.border)})`
+   // Weak `v()` spacing brackets each heading so the gap survives regardless of block-spacing defaults; a
+   // heading is otherwise flush against the block that follows it. Values track the HTML export's margins.
+   return [
+      `#show heading.where(level: 1): it => [#v(1.6em, weak: true)#block(width: 100%, inset: (left: 0.75em, bottom: 0.45em), stroke: (left: 3pt + accent, bottom: 0.5pt + ${border}))[#text(size: 1.2em, weight: 600, fill: ${heading})[#it.body]]#v(1em, weak: true)]`,
+      `#show heading.where(level: 2): it => [#v(1.75em, weak: true)#block[#text(size: 0.95em, weight: 600, fill: ${heading})[#it.body]]#v(0.6em, weak: true)]`,
+      `#show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: ${muted}, tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]`,
+   ]
+}
+
+/** Typst #enum numbering pattern per ordered marker (the counting symbol plus a trailing dot). */
+const ORDERED_NUMBERING: Record<ListMarker, string> = {
+   dot:           '1.',
+   circle:        '1.',
+   square:        '1.',
+   dash:          '1.',
+   arrow:         '1.',
+   decimal:       '1.',
+   'lower-alpha': 'a.',
+   'upper-alpha': 'A.',
+   'lower-roman': 'i.',
+   'upper-roman': 'I.',
+}
+
+// Bullet / box glyphs built from code points, so the source stays ASCII while the emitted .typ carries
+// the real characters.
+const BULLET       = String.fromCodePoint(0x2022)   // bullet
+const WHITE_BULLET = String.fromCodePoint(0x25E6)   // white bullet
+const SMALL_SQUARE = String.fromCodePoint(0x25AA)   // black small square
+const RIGHT_ARROW  = String.fromCodePoint(0x2192)   // rightwards arrow
+
+/** Typst #list `marker` content per unordered marker. */
+const UNORDERED_MARKER_CONTENT: Record<ListMarker, string> = {
+   dot:           `[${BULLET}]`,
+   circle:        `[${WHITE_BULLET}]`,
+   square:        `[${SMALL_SQUARE}]`,
+   dash:          '[-]',
+   arrow:         `[${RIGHT_ARROW}]`,
+   decimal:       `[${BULLET}]`,
+   'lower-alpha': `[${BULLET}]`,
+   'upper-alpha': `[${BULLET}]`,
+   'lower-roman': `[${BULLET}]`,
+   'upper-roman': `[${BULLET}]`,
+}
+
+const CHECKBOX_CHECKED   = String.fromCodePoint(0x2611)   // ballot box with check
+const CHECKBOX_UNCHECKED = String.fromCodePoint(0x2610)   // ballot box
+
+// ###########
+// # OPTIONS #
+// ###########
+
+/** Presentation inputs for the emitter, all optional. They ride the same seams as docTheme / docAccent /
+ *  format and shape only the preamble; the block flow is identical regardless. */
+export interface TypstEmitOptions {
+   format?:    DocFormat
+   docTheme?:  'light' | 'dark'
+   docAccent?: string
+   /** The accent bar across the top of every page, the Documint document identity. Default true; a
+    *  future native Typst document, which the user styles freely, can turn it off. */
+   topAccentLine?: boolean
+}
+
+// ####################
+// # PRIVATE HELPERS #
+// ####################
+
+/** The `#set page` rule for a format: a4-portrait / a4-landscape get an A4 sheet with real mm margins
+ *  (landscape flipped); the infinite canvas gets an auto-sized page with a plain margin. Both carry the
+ *  theme page fill and, when `topAccentLine`, the accent bar at the very top edge (the `accent` binding
+ *  the preamble declares just above this rule). */
+function pageSetup(format: DocFormat | undefined, pageFill: string, topAccentLine: boolean): string {
+   const kind = format?.kind ?? 'infinite'
+   const fillPart = `fill: rgb(${typstStringLiteral(pageFill)})`
+   const backgroundPart = topAccentLine
+      ? ', background: place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))'
+      : ''
+   if (kind === 'infinite') {
+      return `#set page(width: auto, height: auto, margin: 2cm, ${fillPart}${backgroundPart})`
+   }
+   const margins = format?.margins ?? DEFAULT_A4_MARGINS
+   const marginExpr = `(top: ${margins.top}mm, right: ${margins.right}mm, bottom: ${margins.bottom}mm, left: ${margins.left}mm)`
+   const flipped = kind === 'a4-landscape' ? ', flipped: true' : ''
+   return `#set page(paper: "a4", margin: ${marginExpr}, ${fillPart}${backgroundPart}${flipped})`
+}
+
+/** A meta field as a colored line: an optional bold `label:` prefix (dropped when showLabel is false or
+ *  the label is blank) then the value. 'accent' uses the preamble's accent binding, a hex its own rgb,
+ *  anything else the muted default. */
+function metaFieldToTypst(field: MetaField): string {
+   const showLabel = field.showLabel !== false && field.label.trim() !== ''
+   const labelPart = showLabel ? `*${escapeTypst(field.label)}:* ` : ''
+   const line = `${labelPart}${escapeTypst(field.value)}`
+   if (field.color === 'accent')                return `#text(fill: accent)[${line}]`
+   if (field.color && field.color.startsWith('#')) return `#text(fill: rgb(${typstStringLiteral(field.color)}))[${line}]`
+   return `#text(fill: gray)[${line}]`
+}
+
+/** A visible placeholder for a block type Typst cannot yet render, carrying a line comment and a boxed
+ *  note. `preserved`, when given, is extra Typst appended inside the box so no source is lost. */
+function deferredPlaceholder(kind: Block['type'], label: string, preserved?: string): string {
+   const comment = `// documinter: ${kind} block - not yet exported`
+   const inner = preserved !== undefined
+      ? `#text(fill: gray)[${label} - not yet exported]\n  ${preserved}`
+      : `#text(fill: gray)[${label} - not yet exported]`
+   return `${comment}\n#block(stroke: 1pt + gray, inset: 6pt, radius: 3pt)[${inner}]`
+}
+
+/** One list item to a Typst content cell: its inline text, then its nested sub-list (under the item's
+ *  childMarker) inlined into the same cell so the nesting survives. */
+function listItemToTypst(item: ListItem): string {
+   let content = inlineContentToTypst(item.richText)
+   if (item.children.length > 0) {
+      content += ` ${listToTypst(item.children, markerOrDefault(item.childMarker))}`
+   }
+   return `[${content}]`
+}
+
+/** A list level to `#enum` (ordered markers) or `#list` (unordered), recursing through children. */
+function listToTypst(items: ListItem[], marker: ListMarker): string {
+   const cells = items.map(listItemToTypst).join(', ')
+   if (isOrderedMarker(marker)) {
+      return `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, ${cells})`
+   }
+   return `#list(marker: ${UNORDERED_MARKER_CONTENT[marker]}, ${cells})`
+}
+
+/** One checklist item to a content cell: a checked / unchecked box, the inline text, then any nested
+ *  sub-checklist. Rendered marker-less (the box IS the marker). */
+function checklistItemToTypst(item: ListItem): string {
+   const box = item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED
+   let content = `${box} ${inlineContentToTypst(item.richText)}`
+   if (item.children.length > 0) {
+      content += ` ${checklistToTypst(item.children)}`
+   }
+   return `[${content}]`
+}
+
+function checklistToTypst(items: ListItem[]): string {
+   const cells = items.map(checklistItemToTypst).join(', ')
+   return `#list(marker: [], ${cells})`
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** One block to Typst source, in the given theme colors (the callout reads them). Self-recurses through
+ *  a container's columns. Deferred block types (math / graph / diagram / image) return a placeholder,
+ *  math also carrying its raw LaTeX. An h3/h4 handle becomes a trailing Typst label; other handles are
+ *  not carried. */
+export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS): string {
+   switch (block.type) {
+      case 'p':
+         return inlineContentToTypst(block.richText)
+
+      case 'h3': {
+         const label = block.handle ? ` <${block.handle}>` : ''
+         return `== ${inlineContentToTypst(block.richText)}${label}`
+      }
+
+      case 'h4': {
+         const label = block.handle ? ` <${block.handle}>` : ''
+         return `=== ${inlineContentToTypst(block.richText)}${label}`
+      }
+
+      case 'callout': {
+         let fill:        string
+         let borderColor: string
+         if (block.calloutColor) {
+            borderColor = `rgb(${typstStringLiteral(block.calloutColor)})`
+            // The HTML export tints a custom-colored callout at 12% over the page surface; mirror it in
+            // sRGB so the two exports match.
+            fill = `color.mix((rgb(${typstStringLiteral(block.calloutColor)}), 12%), (rgb(${typstStringLiteral(colors.pageFill)}), 88%), space: rgb)`
+         } else {
+            const style = block.style ?? 'info'
+            fill        = `rgb(${typstStringLiteral(colors.callout[style].bg)})`
+            borderColor = `rgb(${typstStringLiteral(colors.callout[style].border)})`
+         }
+         const inline = inlineContentToTypst(block.richText)
+         return `#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[${inline}]`
+      }
+
+      case 'code': {
+         const langTag  = CODE_LANG_TO_TYPST[block.lang ?? 'windev']
+         const langPart = langTag === null ? 'none' : typstStringLiteral(langTag)
+         return `#raw(block: true, lang: ${langPart}, ${typstStringLiteral(block.code ?? '')})`
+      }
+
+      case 'list': {
+         const items = block.items ?? []
+         if (items.length === 0) return ''
+         return listToTypst(items, markerOrDefault(block.listMarker))
+      }
+
+      case 'checklist': {
+         const items = block.items ?? []
+         if (items.length === 0) return ''
+         return checklistToTypst(items)
+      }
+
+      case 'table': {
+         const headers = block.richHeaders ?? []
+         const rows    = block.richRows ?? []
+         const columnCount = headers.length > 0
+            ? headers.length
+            : rows.reduce((max, row) => Math.max(max, row.length), 0)
+         if (columnCount === 0) return ''
+
+         const lines: string[] = [`columns: ${columnCount}`]
+         if (headers.length > 0) {
+            const headerCells = headers.map(header => `[${inlineContentToTypst(header)}]`).join(', ')
+            lines.push(`table.header(${headerCells})`)
+         }
+         for (const row of rows) {
+            const cells = Array.from({ length: columnCount }, (_unused, col) => `[${inlineContentToTypst(row[col] ?? [])}]`)
+            lines.push(cells.join(', '))
+         }
+         return `#table(\n  ${lines.join(',\n  ')},\n)`
+      }
+
+      case 'hr':
+         return `#line(length: 100%, stroke: 0.5pt + rgb(${typstStringLiteral(colors.border)}))`
+
+      case 'container': {
+         const ratio    = block.ratio ?? 0.5
+         const leftPct  = Math.round(ratio * 100)
+         const rightPct = 100 - leftPct
+         const left  = (block.left  ?? []).map(inner => blockToTypst(inner, colors)).filter(part => part.length > 0).join('\n\n')
+         const right = (block.right ?? []).map(inner => blockToTypst(inner, colors)).filter(part => part.length > 0).join('\n\n')
+         return `#grid(\n  columns: (${leftPct}%, ${rightPct}%),\n  column-gutter: 1em,\n  [${left}],\n  [${right}],\n)`
+      }
+
+      case 'math':
+         return deferredPlaceholder('math', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`)
+
+      case 'graph':
+         return deferredPlaceholder('graph', 'Graph block')
+
+      case 'diagram':
+         return deferredPlaceholder('diagram', 'Diagram block')
+
+      case 'image':
+         return deferredPlaceholder('image', 'Image block')
+
+      default:
+         return ''
+   }
+}
+
+/** The full document to a Typst source string. Pure and deterministic. Emits a preamble (page setup,
+ *  document title, accent binding, heading / link show rules, optional dark styling) then the styled
+ *  title, the above-title meta fields, the below-title meta fields, and each section as a level-1
+ *  heading followed by its blocks. */
+export function documentToTypst(meta: DocMeta, sections: Section[], options?: TypstEmitOptions): string {
+   const accent = options?.docAccent ?? DEFAULT_ACCENT
+   const colors = resolveColors(options?.docTheme)
+   const topAccentLine = options?.topAccentLine !== false
+
+   // ---- Preamble ----
+   // `accent` is bound first so the page background rule can reference it. Headings take the theme
+   // heading color (not the accent); links take the accent.
+   const preamble: string[] = [
+      `#let accent = rgb(${typstStringLiteral(accent)})`,
+      pageSetup(options?.format, colors.pageFill, topAccentLine),
+      `#set text(fill: rgb(${typstStringLiteral(colors.text)}))`,
+      `#set document(title: ${typstStringLiteral(meta.title)})`,
+      ...documintHeadingRules(colors),
+      '#show link: set text(fill: accent)',
+   ]
+
+   // ---- Body ----
+   const body: string[] = []
+
+   const aboveFields = meta.fields.filter(field => field.position === 'above')
+   const belowFields = meta.fields.filter(field => field.position !== 'above')
+
+   for (const field of aboveFields) body.push(metaFieldToTypst(field))
+
+   if (meta.title.trim() !== '') {
+      body.push(`#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb(${typstStringLiteral(colors.heading)}), tracking: -0.02em)[${escapeTypst(meta.title)}]]`)
+   }
+
+   for (const field of belowFields) body.push(metaFieldToTypst(field))
+
+   sections.forEach((section, sectionIndex) => {
+      if (section.title.trim() !== '') {
+         body.push(`= ${sectionIndex + 1}. ${escapeTypst(section.title)}`)
+      }
+      for (const block of section.blocks) {
+         const serialized = blockToTypst(block, colors)
+         if (serialized.length > 0) body.push(serialized)
+      }
+   })
+
+   return `${preamble.join('\n')}\n\n${body.join('\n\n')}\n`
+}
