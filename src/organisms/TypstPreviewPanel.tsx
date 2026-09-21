@@ -102,7 +102,7 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
             )}
          </div>
 
-         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4 bg-canvas">
+         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
             {isDesktopOnly ? (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
                   <ScanEye size={20} className="text-accent/35" />
@@ -129,9 +129,11 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
                   )}
                </div>
             ) : result !== null && result.pages.length > 0 ? (
-               <div className="flex flex-col items-center gap-3">
+               // Pages are capped and centered so a wide pane frames them in canvas rather than stretching
+               // them to the edges, leaving margin for the eye to rest.
+               <div className="flex flex-col items-center gap-8">
                   {hasWarnings && (
-                     <div className="w-full flex flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
+                     <div className="w-full max-w-[760px] flex flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
                         <span className="text-xs font-semibold text-yellow">{t.typstPreviewWarnings}</span>
                         {result.warnings.map((line, lineIndex) => (
                            <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-yellow/90">{line}</pre>
@@ -141,7 +143,7 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
                   {result.pages.map((svg, pageIndex) => (
                      <div
                         key={pageIndex}
-                        className="w-full shadow-md rounded-sm overflow-hidden [&_svg]:block [&_svg]:w-full [&_svg]:h-auto"
+                        className="w-full max-w-[760px] shadow-lg rounded-sm overflow-hidden [&_svg]:block [&_svg]:w-full [&_svg]:h-auto"
                         // The SVG is produced by the bundled Typst compiler over the user's own document,
                         // not arbitrary external HTML.
                         dangerouslySetInnerHTML={{ __html: svg }}
