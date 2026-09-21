@@ -31,7 +31,7 @@ function makeBinderTin(): TinFile {
 
 function makeDocument(id: string, folderId: string, sortOrder: number): TinFile['documents'][number] {
    return {
-      id, folderId, sortOrder,
+      id, kind: 'documint', folderId, sortOrder,
       meta: { title: id, fields: [] },
       createdAt: 't', updatedAt: 't',
       docTheme: 'light', docAccent: '#2dcea8',

@@ -1,5 +1,5 @@
 // -- Icon Imports --
-import { Plus, Sun, Moon, Image, PanelLeft, Ruler, Download, Save, FileDown, Eye, EyeOff } from 'lucide-react'
+import { Plus, Sun, Moon, Image, PanelLeft, Ruler, Download, Save, FileDown, FileType, Eye, EyeOff } from 'lucide-react'
 
 // -- Type Imports --
 import type { ContextMenuEntry } from '../molecules/ContextMenu'
@@ -58,6 +58,12 @@ export interface DocumentMenuOptions {
    onOpenExport?: () => void
    onManualSave?: () => void
    onSaveAs?:     () => void
+   /** Fork the active document into a fresh Typst tab (one-way). Offered only when the active document
+    *  is a Documint doc, gated by `canPromoteToTypst`. */
+   onPromoteToTypst?: () => void
+   /** True only when the active document is a Documint doc, so the promote entry never shows on a
+    *  document that is already Typst. */
+   canPromoteToTypst?: boolean
    /** Toggle the editor/preview mode. */
    onTogglePreview?: () => void
 }
@@ -82,8 +88,13 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
       t, docTheme, docAccent, previewMode, readOnly,
       onAddSection, onDocThemeChange, onDocAccentChange,
       customAccentSelected, onSelectCustomAccent, onDeselectCustomAccent,
-      onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs, onTogglePreview,
+      onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs,
+      onPromoteToTypst, canPromoteToTypst, onTogglePreview,
    } = options
+
+   // The promote entry rides in the file group, so a Typst document (or a surface that never wires it)
+   // simply omits it.
+   const canPromote = !!onPromoteToTypst && !!canPromoteToTypst
 
    const entries: ContextMenuEntry[] = []
 
@@ -143,7 +154,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
    // Each group is guarded on its own handlers so a surface wiring only a subset never emits a
    // leading, trailing, or doubled separator (a divider rides only between two non-empty groups).
    const hasWindowsGroup = !!onOpenPresentation || !!onOpenNavigation || !!onOpenFormat
-   const hasFileGroup    = !!onManualSave || !!onSaveAs || !!onOpenExport
+   const hasFileGroup    = !!onManualSave || !!onSaveAs || canPromote || !!onOpenExport
    const hasPreviewGroup = !!onTogglePreview
    const hasActions = hasWindowsGroup || hasFileGroup || hasPreviewGroup
 
@@ -156,6 +167,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
    if (hasFileGroup && hasWindowsGroup) entries.push({ type: 'separator' })
    if (onManualSave)       entries.push({ label: t.fileSave,          icon: <Save size={13} />,      onSelect: onManualSave })
    if (onSaveAs)           entries.push({ label: t.fileSaveAs,        icon: <FileDown size={13} />,  onSelect: onSaveAs })
+   if (canPromote && onPromoteToTypst) entries.push({ label: t.documentPromoteToTypst, icon: <FileType size={13} />, onSelect: onPromoteToTypst })
    if (onOpenExport)       entries.push({ label: t.menuExport,        icon: <Download size={13} />,  onSelect: onOpenExport })
 
    if (hasPreviewGroup && (hasWindowsGroup || hasFileGroup)) entries.push({ type: 'separator' })

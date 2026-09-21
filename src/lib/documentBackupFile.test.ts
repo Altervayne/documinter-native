@@ -43,6 +43,22 @@ describe('parseDocumentBackup, format persistence', () => {
    })
 })
 
+describe('parseDocumentBackup, document kind', () => {
+   it('defaults a backup with no kind to documint', () => {
+      const legacy = JSON.stringify({ meta: { title: 'Doc', fields: [] }, sections: [] })
+      const parsed = parseDocumentBackup(legacy)
+      expect(parsed).not.toBeNull()
+      expect(parsed!.state.kind).toBe('documint')
+   })
+
+   it('round-trips a stored typst kind', () => {
+      const stored = JSON.stringify({ kind: 'typst', meta: { title: 'Doc', fields: [] }, sections: [] })
+      const parsed = parseDocumentBackup(stored)
+      expect(parsed).not.toBeNull()
+      expect(parsed!.state.kind).toBe('typst')
+   })
+})
+
 // keepTogether is JSON-only layout chrome: the full-fidelity backup carries it (unlike .mint / .md), and
 // an untouched block never grows the field. These pin that the parse preserves the flag by position, so a
 // re-import restores it, while a block without it stays clean.

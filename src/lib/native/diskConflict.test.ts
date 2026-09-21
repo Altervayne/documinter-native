@@ -5,7 +5,7 @@ import type { BinderDocumentRecord, SaveStatus } from '../../types'
 // A minimal light record; only updatedAt is read by the classifier.
 function record(updatedAt: string): BinderDocumentRecord {
    return {
-      id: 'doc-1', meta: { title: 'Doc', fields: [] },
+      id: 'doc-1', kind: 'documint', meta: { title: 'Doc', fields: [] },
       createdAt: '', updatedAt, lastOpenedAt: undefined,
       folderId: '0', sortOrder: 0, sectionTitles: [], contentText: '',
       previewSections: [], docTheme: 'light', docAccent: '#000', schemaVersion: 4,

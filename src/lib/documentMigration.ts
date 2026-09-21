@@ -6,7 +6,7 @@
 
 import { parseInlineContent, stripTrailingNewlines } from './inline'
 import type { MarkupElement } from './imageMarkup'
-import type { Block, DocMeta, DocState, InlineContent, ListItem, MetaField, Section } from '../types'
+import type { Block, DocMeta, InlineContent, ListItem, MetaField, Section } from '../types'
 
 // Fields from JSON saved before the InlineContent migration, kept here only for migration reads.
 type LegacyRawBlock = Block & { text?: string; headers?: string[]; rows?: string[][] }
@@ -219,7 +219,10 @@ export function migrateFormatBands(rawFormat: unknown): unknown {
    return result
 }
 
-export function migrateIds(state: DocState): DocState {
+/** Migrate a document's block model (ids + meta) up to the current shape. Operates on the shared
+ *  { meta, sections } pair only, independent of a document's kind, so every caller (autosave, backup,
+ *  binder read) runs the identical id migration. */
+export function migrateIds(state: { meta: DocMeta; sections: Section[] }): { meta: DocMeta; sections: Section[] } {
    return {
       ...state,
       meta: migrateMeta(state.meta),

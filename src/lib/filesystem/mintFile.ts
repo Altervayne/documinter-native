@@ -17,7 +17,7 @@
 import { assembleLoadedDocument, RECORD_SCHEMA_VERSION, type LoadedDocument } from '../documentRecord'
 import { isDefaultFormat, type DocFormat } from '../format'
 import type { DocPresentationExtras } from '../presentation'
-import type { DocMeta, Section } from '../../types'
+import type { DocMeta, Section, DocumentKind } from '../../types'
 
 /**
  * The `.mint` envelope in memory. Extends the .documinter.json backup shape (meta + sections +
@@ -27,6 +27,7 @@ import type { DocMeta, Section } from '../../types'
  */
 export interface MintFile {
    id:            string
+   kind:          DocumentKind
    meta:          DocMeta
    sections:      Section[]
    docTheme:      'light' | 'dark'
@@ -61,6 +62,7 @@ export interface ParsedMint {
  *  downloadMint guards format at the serialize call site, not in the record builder). */
 export interface BuildMintFileParams {
    id:            string
+   kind:          DocumentKind
    meta:          DocMeta
    sections:      Section[]
    docTheme:      'light' | 'dark'
@@ -78,7 +80,8 @@ export interface BuildMintFileParams {
  * downloadMint so an untouched document stays byte-clean: `presentation` is written only when present,
  * `format` only when present AND diverging from the default (isDefaultFormat), and `lastOpenedAt` only
  * when set. So a never-Page-Setup, never-opened document carries neither presentation, format, nor
- * lastOpenedAt.
+ * lastOpenedAt. `kind` follows the same rule: written only for a 'typst' document, so a 'documint' file
+ * stays byte-identical to a pre-kind one.
  */
 export function serializeMint(file: MintFile): string {
    const serialized = {
@@ -87,6 +90,7 @@ export function serializeMint(file: MintFile): string {
       sections:  file.sections,
       docTheme:  file.docTheme,
       docAccent: file.docAccent,
+      ...(file.kind === 'typst' ? { kind: 'typst' } : {}),
       ...(file.presentation ? { presentation: file.presentation } : {}),
       ...(file.format && !isDefaultFormat(file.format) ? { format: file.format } : {}),
       createdAt: file.createdAt,
@@ -109,6 +113,7 @@ export function parseMint(text: string): ParsedMint | null {
       const raw = JSON.parse(text) as Partial<MintFile>
       if (!raw || !raw.meta || !Array.isArray(raw.sections)) return null
       const loaded = assembleLoadedDocument({
+         kind:      raw.kind === 'typst' ? 'typst' : 'documint',
          meta:      raw.meta,
          sections:  raw.sections,
          docTheme:  raw.docTheme  ?? 'light',
@@ -138,6 +143,7 @@ export function parseMint(text: string): ParsedMint | null {
 export function buildMintFile(params: BuildMintFileParams): MintFile {
    return {
       id:        params.id,
+      kind:      params.kind,
       meta:      params.meta,
       sections:  params.sections,
       docTheme:  params.docTheme,

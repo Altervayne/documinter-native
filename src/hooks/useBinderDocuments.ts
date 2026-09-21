@@ -55,7 +55,7 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
                     label: t.undo,
                     onClick: () => {
                        void backend.saveDocument(
-                          { meta: snapshot.meta, sections: snapshot.sections },
+                          { kind: snapshot.kind, meta: snapshot.meta, sections: snapshot.sections },
                           { docTheme: snapshot.docTheme, docAccent: snapshot.docAccent, presentation: snapshot.presentation },
                           id,
                        ).then(onChanged)

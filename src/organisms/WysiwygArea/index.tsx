@@ -103,6 +103,10 @@ interface WysiwygAreaProps {
    onManualSave?: () => void
    /** File -> Save As... (fork-and-switch to a copy). */
    onSaveAs?: () => void
+   /** Fork the active Documint document into a fresh Typst tab (one-way), surfaced in the background menu. */
+   onPromoteToTypst?:  () => void
+   /** True only when the active document is a Documint doc, gating the promote entry. */
+   canPromoteToTypst?: boolean
    // ==========================================================
    //  Launchers for the document-editor dock panels (Presentation / Navigation / Page setup), shared
    //  with HeaderMenuBar. Each reveals its dockable panel.
@@ -148,6 +152,7 @@ function BlockEditorOpenReporter({ onChange }: { onChange?: (blockId: string | n
 export function WysiwygArea({
    meta, sections, docTheme, docAccent, presentation, format, activeTabKey, onUpdateMeta, onAddSection, readOnly,
    onDocThemeChange, onDocAccentChange, onFormatChange, onPageBreakChange, onReconcileFormat, onCommitSectionsAndFormat, onOpenExport, onManualSave, onSaveAs,
+   onPromoteToTypst, canPromoteToTypst,
    onOpenPresentation, onOpenNav, onOpenFormat,
    previewMode, onSetMode,
    pages = [], tooTallPageIds = EMPTY_TOO_TALL_PAGE_IDS,
@@ -255,6 +260,8 @@ export function WysiwygArea({
          onOpenExport,
          onManualSave,
          onSaveAs,
+         onPromoteToTypst,
+         canPromoteToTypst,
          onTogglePreview: onSetMode ? () => onSetMode('preview') : undefined,
       })
    }

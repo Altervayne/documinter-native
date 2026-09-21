@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PaneId, PaneNode } from '../types'
+import type { DocumentKind, PaneId, PaneNode } from '../types'
 import {
    countVisiblePanels,
    hasExactPanels,
@@ -18,28 +18,71 @@ interface WorkspaceStorage {
    storedPositions: Partial<Record<PaneId, PaneNode>>
 }
 
-const STORAGE_KEY = 'documinter-pane-layout'
+// One stored layout per document kind, so a Typst document and a Documint document each keep their own
+// pane arrangement (a Documint doc defaults to the editor alone; a Typst doc defaults to the editor beside
+// the live compiled render). The legacy single-key layout seeds the Documint slot on first run.
+const STORAGE_KEY_PREFIX = 'documinter-pane-layout-'
+const LEGACY_STORAGE_KEY = 'documinter-pane-layout'
 
-const DEFAULT_STORAGE: WorkspaceStorage = {
+function storageKey(kind: DocumentKind): string {
+   return `${STORAGE_KEY_PREFIX}${kind}`
+}
+
+/** The Documint default: the block editor alone. */
+const DOCUMINT_DEFAULT: WorkspaceStorage = {
    activeLayout:    { kind: 'leaf', paneId: 'wysiwyg' },
    storedPositions: {},
 }
 
-function loadStorage(): WorkspaceStorage {
-   try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (!raw) return DEFAULT_STORAGE
-      const parsed = JSON.parse(raw)
-      if (!parsed || typeof parsed !== 'object') return DEFAULT_STORAGE
-      // Migration: old format stored a PaneNode directly (has `kind` at root level)
-      if ('kind' in parsed) return { activeLayout: parsed as PaneNode, storedPositions: {} }
-      if ('activeLayout' in parsed) return parsed as WorkspaceStorage
-   } catch {}
-   return DEFAULT_STORAGE
+/** The Typst default: the block editor beside the live compiled render, so a Typst document opens showing
+ *  its real output next to what authors it. */
+const TYPST_DEFAULT: WorkspaceStorage = {
+   activeLayout: {
+      kind:        'split',
+      orientation: 'h',
+      ratio:       0.5,
+      children:    [
+         { kind: 'leaf', paneId: 'wysiwyg' },
+         { kind: 'leaf', paneId: 'typst' },
+      ],
+   },
+   storedPositions: {},
 }
 
-function saveStorage(storage: WorkspaceStorage): void {
-   localStorage.setItem(STORAGE_KEY, JSON.stringify(storage))
+function defaultStorage(kind: DocumentKind): WorkspaceStorage {
+   return structuredClone(kind === 'typst' ? TYPST_DEFAULT : DOCUMINT_DEFAULT)
+}
+
+/** Parse a stored WorkspaceStorage value, tolerating both the current shape and a very old bare-PaneNode
+ *  value. Returns null when the text is absent or unusable, so the caller can fall back to a default. */
+function parseStorage(raw: string | null): WorkspaceStorage | null {
+   if (!raw) return null
+   try {
+      const parsed = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return null
+      // Old format stored a PaneNode directly (a `kind` discriminator at the root).
+      if ('kind' in parsed) return { activeLayout: parsed as PaneNode, storedPositions: {} }
+      if ('activeLayout' in parsed) return parsed as WorkspaceStorage
+   } catch {
+      // Malformed stored layout: fall back to a default.
+   }
+   return null
+}
+
+function loadKind(kind: DocumentKind): WorkspaceStorage {
+   const stored = parseStorage(localStorage.getItem(storageKey(kind)))
+   if (stored) return stored
+   // First run for this kind: the Documint slot inherits the pre-per-kind single-key layout so an existing
+   // user keeps their arrangement; the Typst slot starts from its own default.
+   if (kind === 'documint') {
+      const legacy = parseStorage(localStorage.getItem(LEGACY_STORAGE_KEY))
+      if (legacy) return legacy
+   }
+   return defaultStorage(kind)
+}
+
+function saveKind(kind: DocumentKind, storage: WorkspaceStorage): void {
+   localStorage.setItem(storageKey(kind), JSON.stringify(storage))
 }
 
 // ########
@@ -53,17 +96,29 @@ export interface WorkspaceStateResult {
 }
 
 /**
- * Workspace panel layout state with position-preserving toggle semantics: toggling a panel off snapshots
- * the full layout into `storedPositions`, toggling it back on restores that snapshot only if
- * `hasExactPanels` confirms its panel set still matches, else drops the stale arrangement.
+ * Workspace pane layout state, one arrangement per document kind. `kind` selects which stored layout is
+ * active, so switching between a Documint tab and a Typst tab swaps to that kind's remembered arrangement.
+ * Toggle semantics are position-preserving: toggling a pane off snapshots the full layout into
+ * `storedPositions`, toggling it back on restores that snapshot only when `hasExactPanels` confirms its pane
+ * set still matches, else drops the stale arrangement.
  */
-export function useWorkspaceState(): WorkspaceStateResult {
-   const [storage, setStorage] = useState<WorkspaceStorage>(loadStorage)
+export function useWorkspaceState(kind: DocumentKind): WorkspaceStateResult {
+   const [layouts, setLayouts] = useState<Record<DocumentKind, WorkspaceStorage>>(() => ({
+      documint: loadKind('documint'),
+      typst:    loadKind('typst'),
+   }))
 
-   useEffect(() => { saveStorage(storage) }, [storage])
+   // Persist each kind's slot independently, only when it changes.
+   useEffect(() => { saveKind('documint', layouts.documint) }, [layouts.documint])
+   useEffect(() => { saveKind('typst', layouts.typst) }, [layouts.typst])
+
+   // Apply an update to the active kind's slot only, leaving the other kind's arrangement untouched.
+   const updateActive = useCallback((produceNext: (current: WorkspaceStorage) => WorkspaceStorage) => {
+      setLayouts(current => ({ ...current, [kind]: produceNext(current[kind]) }))
+   }, [kind])
 
    const togglePanel = useCallback((id: PaneId) => {
-      setStorage(current => {
+      updateActive(current => {
          const { activeLayout, storedPositions } = current
 
          if (isPanelVisible(activeLayout, id)) {
@@ -93,11 +148,11 @@ export function useWorkspaceState(): WorkspaceStateResult {
             return { activeLayout: newLayout, storedPositions: newPositions }
          }
       })
-   }, [])
+   }, [updateActive])
 
    const setPaneLayout = useCallback((layout: PaneNode) => {
-      setStorage(current => ({ ...current, activeLayout: layout }))
-   }, [])
+      updateActive(current => ({ ...current, activeLayout: layout }))
+   }, [updateActive])
 
-   return { paneLayout: storage.activeLayout, togglePanel, setPaneLayout }
+   return { paneLayout: layouts[kind].activeLayout, togglePanel, setPaneLayout }
 }

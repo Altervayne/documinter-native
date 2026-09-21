@@ -41,17 +41,26 @@ pub struct TypstCompileResult {
 // # COMPILE
 // ####################
 
-/// Compiles a Typst source string to one SVG document per page.
+/// Builds the compiler engine from the embedded fonts and compiles the source to a paged document.
 ///
-/// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
-/// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
-pub fn compile_source_to_svg(source: &str) -> TypstCompileResult {
+/// The one place the engine is built, so the SVG preview and the PDF export share a single compile path and
+/// a single set of warnings. Returns the compile output (the document or the compile error) alongside the
+/// warnings; neither surface treats a warning as a failure.
+fn compile_source_to_document(source: &str) -> Warned<Result<PagedDocument, TypstAsLibError>> {
   let engine = TypstEngine::builder()
     .main_file(source)
     .fonts([INTER_FONT, MONO_FONT])
     .build();
 
-  let Warned { output, warnings } = engine.compile::<PagedDocument>();
+  engine.compile::<PagedDocument>()
+}
+
+/// Compiles a Typst source string to one SVG document per page.
+///
+/// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
+/// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
+pub fn compile_source_to_svg(source: &str) -> TypstCompileResult {
+  let Warned { output, warnings } = compile_source_to_document(source);
   let warnings = diagnostic_messages(&warnings);
 
   match output {
@@ -82,6 +91,38 @@ fn diagnostic_messages(diagnostics: &[typst::diag::SourceDiagnostic]) -> Vec<Str
     .collect()
 }
 
+/// Joins a set of diagnostics into one readable error line, one message per `; ` segment. Falls back to a
+/// generic message so a failure never surfaces as an empty string.
+fn join_diagnostics(diagnostics: &[typst::diag::SourceDiagnostic]) -> String {
+  let joined = diagnostic_messages(diagnostics).join("; ");
+  if joined.is_empty() {
+    "typst compilation failed with no diagnostics".to_string()
+  } else {
+    joined
+  }
+}
+
+// ####################
+// # PDF EXPORT
+// ####################
+
+/// Compiles a Typst source string to a single PDF document.
+///
+/// Returns the PDF bytes on a clean compile, or an `Err` carrying the joined diagnostic messages when the
+/// source fails to compile or the PDF writer rejects the document. This is the export path, so a failure is
+/// a plain `Err` rather than the preview's `ok = false` result. Warnings never fail the export.
+pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
+  let Warned { output, .. } = compile_source_to_document(source);
+  let document = match output {
+    Ok(document) => document,
+    Err(TypstAsLibError::TypstSource(diagnostics)) => return Err(join_diagnostics(&diagnostics)),
+    Err(other) => return Err(other.to_string()),
+  };
+
+  typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default())
+    .map_err(|diagnostics| join_diagnostics(&diagnostics))
+}
+
 // ####################
 // # COMMAND
 // ####################
@@ -95,6 +136,18 @@ pub async fn compile_typst_to_svg(source: String) -> Result<TypstCompileResult, 
   tauri::async_runtime::spawn_blocking(move || compile_source_to_svg(&source))
     .await
     .map_err(|join_error| join_error.to_string())
+}
+
+/// Compiles a Typst source to a single PDF document for the export flow. The compile and the PDF write are
+/// CPU-bound, so they run on the blocking pool to keep the async runtime and the UI responsive. Unlike the
+/// preview command, a compile or write failure resolves to `Err` with a readable message; success resolves
+/// to the PDF bytes, which Tauri delivers to the frontend as a byte array. The outer `Err` also covers a
+/// host failure where the worker itself could not run.
+#[tauri::command]
+pub async fn compile_typst_to_pdf(source: String) -> Result<Vec<u8>, String> {
+  tauri::async_runtime::spawn_blocking(move || compile_source_to_pdf(&source))
+    .await
+    .map_err(|join_error| join_error.to_string())?
 }
 
 // ####################
@@ -120,6 +173,19 @@ mod tests {
     assert!(!result.ok, "expected a compile failure for malformed source");
     assert!(result.pages.is_empty(), "a failed compile should render no pages");
     assert!(!result.errors.is_empty(), "a failed compile should report at least one error");
+  }
+
+  #[test]
+  fn compiles_a_valid_document_to_pdf_bytes() {
+    let bytes = compile_source_to_pdf("#set page(width: 200pt, height: 200pt)\n= Title\n\nBody text.")
+      .expect("expected a valid document to produce PDF bytes");
+    assert!(bytes.starts_with(b"%PDF"), "expected the PDF magic header, got {:?}", &bytes[..bytes.len().min(8)]);
+  }
+
+  #[test]
+  fn reports_a_pdf_error_for_a_broken_document() {
+    let error = compile_source_to_pdf("#let x = (").expect_err("expected a broken source to fail");
+    assert!(!error.is_empty(), "a failed PDF compile should carry a message");
   }
 
   #[test]

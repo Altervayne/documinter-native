@@ -36,7 +36,7 @@ import {
  *  returned object keys are deterministic and match DocumentRow). rowid is deliberately absent, the
  *  mappers never need it. */
 const DOCUMENT_COLUMNS =
-   'id, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
+   'id, kind, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
 
 /** The `folders` columns, same rationale as DOCUMENT_COLUMNS. */
 const FOLDER_COLUMNS = 'path, parentId, name, sortOrder, createdAt, updatedAt'
@@ -72,11 +72,34 @@ export class DocumentIndex {
       for (const statement of SCHEMA_STATEMENTS) {
          await database.execute(statement)
       }
+      // The CREATE statements are all IF NOT EXISTS, so a cache from an older schema version keeps its old
+      // column set and never gains a newly-added column from them. Migrate an existing cache in place here.
+      await DocumentIndex.migrateSchema(database)
+      return new DocumentIndex(database)
+   }
+
+   /** Bring an existing cache's schema up to the current shape, then stamp the current version. The index
+    *  is a rebuildable cache, but an in-place column add keeps the folder tree and manual sort rather than
+    *  forcing a full rescan. Each step is guarded by the actual column presence, so it is idempotent and
+    *  safe to run on a brand-new cache (nothing to add) or an already-migrated one. */
+   private static async migrateSchema(database: Database): Promise<void> {
+      // v2: documents.kind (absent on a v1 cache). Existing rows read back as 'documint' (rowToDocumentRecord),
+      // which is correct: every document predating the kind column is a Documint document.
+      if (!(await DocumentIndex.columnExists(database, 'documents', 'kind'))) {
+         await database.execute(`ALTER TABLE documents ADD COLUMN kind TEXT`)
+      }
       await database.execute(
-         `INSERT OR IGNORE INTO meta (key, value) VALUES ($1, $2)`,
+         `INSERT INTO meta (key, value) VALUES ($1, $2)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
          [INDEX_SCHEMA_VERSION_KEY, String(INDEX_SCHEMA_VERSION)],
       )
-      return new DocumentIndex(database)
+   }
+
+   /** True when `table` already has a column named `column`. `table` is an internal constant identifier
+    *  (never user input), so it is interpolated: PRAGMA does not accept a bound table name. */
+   private static async columnExists(database: Database, table: string, column: string): Promise<boolean> {
+      const rows = await database.select<{ name: string }[]>(`PRAGMA table_info(${table})`)
+      return rows.some(row => row.name === column)
    }
 
    /** Close the underlying connection pool. */
@@ -102,10 +125,11 @@ export class DocumentIndex {
       const row = documentRecordToRow(record, path)
       await this.database.execute(
          `INSERT INTO documents (
-            id, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt,
+            id, kind, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt,
             title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT(id) DO UPDATE SET
+            kind = excluded.kind,
             path = excluded.path,
             folderId = excluded.folderId,
             sortOrder = excluded.sortOrder,
@@ -120,7 +144,7 @@ export class DocumentIndex {
             sectionTitles_json = excluded.sectionTitles_json,
             preview_json = excluded.preview_json`,
          [
-            row.id, row.path, row.folderId, row.sortOrder, row.createdAt, row.updatedAt, row.lastOpenedAt,
+            row.id, row.kind, row.path, row.folderId, row.sortOrder, row.createdAt, row.updatedAt, row.lastOpenedAt,
             row.title, row.docTheme, row.docAccent, row.schemaVersion, row.meta_json, row.sectionTitles_json, row.preview_json,
          ],
       )

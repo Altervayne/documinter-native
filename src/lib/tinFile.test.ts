@@ -25,7 +25,7 @@ function makeTin(overrides: Partial<TinFile> = {}): TinFile {
       ],
       documents: [
          {
-            id: 'doc-1', meta: { title: 'Doc', fields: [] }, folderId: 'folder-1', sortOrder: 0,
+            id: 'doc-1', kind: 'documint', meta: { title: 'Doc', fields: [] }, folderId: 'folder-1', sortOrder: 0,
             createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
             docTheme: 'dark', docAccent: '#2dcea8', sections,
          },
@@ -70,6 +70,32 @@ describe('serializeTin / parseTin', () => {
    it('accepts a schemaVersion below the current one (older export heals on import)', () => {
       const older = makeTin({ schemaVersion: 0 })
       expect(parseTin(serializeTin(older))).toEqual(older)
+   })
+
+   it('fills an absent document kind with documint on parse', () => {
+      // A Tin written before the kind field: the document object carries no kind.
+      const legacy = JSON.stringify({
+         documinterTin: true, schemaVersion: TIN_SCHEMA_VERSION, exportedAt: '2026-08-11T00:00:00.000Z',
+         templates: [], folders: [],
+         documents: [{
+            id: 'doc-1', meta: { title: 'Doc', fields: [] }, folderId: '0', sortOrder: 0,
+            createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
+            docTheme: 'light', docAccent: '#2dcea8', sections: [],
+         }],
+      })
+      const parsed = parseTin(legacy)
+      expect(parsed).not.toBeNull()
+      expect(parsed!.documents[0].kind).toBe('documint')
+   })
+
+   it('round-trips a typst document kind', () => {
+      const tin    = makeTin({ documents: [{
+         id: 'doc-typst', kind: 'typst', meta: { title: 'Typst', fields: [] }, folderId: '0', sortOrder: 0,
+         createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
+         docTheme: 'light', docAccent: '#2dcea8', sections: [],
+      }] })
+      const parsed = parseTin(serializeTin(tin))
+      expect(parsed!.documents[0].kind).toBe('typst')
    })
 
    it('rejects a manifest whose collections are not arrays', () => {

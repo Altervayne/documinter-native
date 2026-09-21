@@ -56,6 +56,7 @@ function TabChipContent({
    openDocument, isActive, isEditing, titleDraft, placeholder, editAriaLabel, closeAriaLabel,
    inputRef, onClose, onDraftChange, onTitleBlur, onTitleKeyDown,
 }: TabChipContentProps) {
+   const { t } = useLang()
    const isDirty = openDocument.saveStatus !== 'clean'
    // A scratch tab with real content was never saved (no record, no autosave): flag its dot red, the
    // header's "Never saved" danger colour. A pristine blank scratch tab shows no dot, like a clean tab.
@@ -64,6 +65,14 @@ function TabChipContent({
 
    return (
       <>
+         {/* A Typst identity pill; Documint tabs stay unbadged to keep the strip quiet (Typst is the
+             distinguishing case). Reuses the new-document dialog's kind label. */}
+         {openDocument.kind === 'typst' && (
+            <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">
+               {t.newDocKindTypst}
+            </span>
+         )}
+
          {isEditing ? (
             <input
                ref={inputRef}

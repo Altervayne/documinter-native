@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { matchesCriteria, documentComparator } from './binderSearch'
 import type { BinderDocumentRecord } from '../types'
 
-// Binder records carry 13 mandatory fields; this factory supplies sane defaults so each test only
+// Binder records carry 14 mandatory fields; this factory supplies sane defaults so each test only
 // states the fields it cares about. These are binder records, NOT the DocState round-trip fixture.
 function makeRecord(overrides: Partial<BinderDocumentRecord> = {}): BinderDocumentRecord {
    return {
       id:    'doc',
+      kind:  'documint',
       meta:  { title: 'Title', fields: [{ id: 'f', label: 'Module', value: 'Module', position: 'below' }] },
       createdAt:       '2026-01-01T00:00:00.000Z',
       updatedAt:       '2026-01-01T00:00:00.000Z',

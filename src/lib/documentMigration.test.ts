@@ -48,7 +48,7 @@ describe('migrateIds', () => {
    it('normalizes legacy string items and recursive string children into a ListItem tree', () => {
       const migrated = migrateIds(legacyState as unknown as DocState)
       // Structure (ids blanked): the bare string and the id-less object both become full items.
-      expect(normalizeIds(migrated).sections[0].blocks[1].items).toEqual([
+      expect(normalizeIds({ ...migrated, kind: 'documint' }).sections[0].blocks[1].items).toEqual([
          { id: '', richText: [{ text: 'first' }], children: [] },
          {
             id: '', richText: [{ text: 'second' }], children: [

@@ -6,6 +6,10 @@ import type { DocFormat } from './lib/format'
 
 export type BlockType = 'p' | 'h3' | 'h4' | 'callout' | 'code' | 'math' | 'graph' | 'diagram' | 'list' | 'checklist' | 'table' | 'image' | 'container' | 'hr'
 export type Side = 'left' | 'right'
+
+/** Which authoring surface a document is edited through. Both kinds share the `{ meta, sections }` block
+ *  model; `kind` is the discriminator. Absent on any legacy file / record, which loads as 'documint'. */
+export type DocumentKind = 'documint' | 'typst'
 export type CalloutStyle = 'info' | 'valid' | 'warning' | 'danger'
 export type CodeLang =
    | 'windev' | 'js' | 'ts' | 'python' | 'rust' | 'c' | 'sql'
@@ -150,6 +154,7 @@ export interface DocMeta {
 }
 
 export interface DocState {
+   kind: DocumentKind
    meta: DocMeta
    sections: Section[]
 }
@@ -159,6 +164,7 @@ export interface DocState {
  *  identity. */
 export interface OpenDocument {
    tabKey:    string
+   kind:      DocumentKind
    meta:      DocMeta
    sections:  Section[]
    docTheme:  'light' | 'dark'
@@ -200,6 +206,7 @@ export interface BinderFolderRecord {
  *  serialized to any export (exports operate on DocState only). */
 export interface BinderDocumentRecord {
    id:              string             // crypto.randomUUID()
+   kind:            DocumentKind       // 'documint' block doc or 'typst'; absent on a legacy row -> 'documint'
    meta:            DocMeta
    createdAt:       string             // ISO 8601, set once
    updatedAt:       string             // ISO 8601, rewritten on every save

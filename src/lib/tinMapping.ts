@@ -47,6 +47,7 @@ export function toTinFolder(folder: BinderFolderRecord): TinFolder {
 export function toTinDocument(record: BinderDocumentRecord, loaded: LoadedDocument): TinDocument {
    return {
       id:        record.id,
+      kind:      loaded.kind,
       meta:      loaded.meta,
       folderId:  record.folderId,
       sortOrder: record.sortOrder,

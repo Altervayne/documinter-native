@@ -23,7 +23,7 @@ describe('cloneBlock', () => {
    // normalizeIds operates on a DocState, so wrap the block to reuse it for the structural compare.
    function asNormalizedDoc(block: Block): DocState {
       const meta: DocMeta = { title: '', fields: [] }
-      return normalizeIds({ meta, sections: [{ id: 's', title: '', collapsed: false, blocks: [block] }] })
+      return normalizeIds({ kind: 'documint', meta, sections: [{ id: 's', title: '', collapsed: false, blocks: [block] }] })
    }
 
    it('preserves structure but assigns fresh ids at every level', () => {

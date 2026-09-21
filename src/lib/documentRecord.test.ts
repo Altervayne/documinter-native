@@ -23,6 +23,7 @@ describe('buildDocumentRecord', () => {
    it('derives the light-record shape from sections and passes the rest through', () => {
       const record = buildDocumentRecord({
          id: 'doc-1',
+         kind: 'documint',
          meta,
          sections,
          docTheme: 'dark',
@@ -46,7 +47,25 @@ describe('buildDocumentRecord', () => {
       expect(record.previewSections.map(section => section.title)).toEqual(['Alpha', 'Beta'])
       expect(record.docTheme).toBe('dark')
       expect(record.docAccent).toBe('#abcdef')
+      expect(record.kind).toBe('documint')
       expect(record.schemaVersion).toBe(RECORD_SCHEMA_VERSION)
+   })
+
+   it('carries a typst kind through onto the record', () => {
+      const record = buildDocumentRecord({
+         id: 'doc-typst',
+         kind: 'typst',
+         meta,
+         sections,
+         docTheme: 'light',
+         docAccent: '#2dcea8',
+         createdAt: '2026-01-01T00:00:00.000Z',
+         updatedAt: '2026-01-01T00:00:00.000Z',
+         lastOpenedAt: undefined,
+         folderId: '0',
+         sortOrder: 0,
+      })
+      expect(record.kind).toBe('typst')
    })
 })
 
@@ -91,7 +110,20 @@ describe('assembleLoadedDocument', () => {
       expect(loaded.presentation).toBeUndefined()
       // format normalizes to a concrete DocFormat even when absent (infinite default).
       expect(loaded.format).toEqual({ kind: 'infinite' })
+      // An omitted kind defaults to the block-document kind.
+      expect(loaded.kind).toBe('documint')
       expect(loaded.sections.map(section => section.title)).toEqual(['Alpha', 'Beta'])
+   })
+
+   it('carries an explicit typst kind through', () => {
+      const loaded = assembleLoadedDocument({
+         kind: 'typst',
+         meta,
+         sections,
+         docTheme: 'light',
+         docAccent: '#123456',
+      })
+      expect(loaded.kind).toBe('typst')
    })
 })
 

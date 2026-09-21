@@ -34,7 +34,7 @@ const pagedFormat: DocFormat = { kind: 'a4-portrait' }
 describe('serializeMint / parseMint round-trip', () => {
    it('preserves id, meta, sections (inline base64 image kept), theme, accent, presentation, format, timestamps', () => {
       const file = buildMintFile({
-         id: 'doc-1', meta, sections,
+         id: 'doc-1', kind: 'documint', meta, sections,
          docTheme: 'dark', docAccent: '#abcdef',
          presentation, format: pagedFormat,
          createdAt: '2026-01-01T00:00:00.000Z',
@@ -65,7 +65,7 @@ describe('serializeMint / parseMint round-trip', () => {
 describe('serializeMint write-guards', () => {
    it('omits a default format, an absent presentation, and an absent lastOpenedAt from the JSON', () => {
       const file = buildMintFile({
-         id: 'doc-2', meta, sections,
+         id: 'doc-2', kind: 'documint', meta, sections,
          docTheme: 'light', docAccent: '#2dcea8',
          format: { kind: 'infinite' },   // the default, must not be written
          createdAt: '2026-01-01T00:00:00.000Z',
@@ -81,13 +81,43 @@ describe('serializeMint write-guards', () => {
 
    it('writes format only when it diverges from the default', () => {
       const file = buildMintFile({
-         id: 'doc-3', meta, sections,
+         id: 'doc-3', kind: 'documint', meta, sections,
          docTheme: 'light', docAccent: '#2dcea8',
          format: pagedFormat,
          createdAt: '2026-01-01T00:00:00.000Z',
          updatedAt: '2026-01-01T00:00:00.000Z',
       })
       expect(serializeMint(file)).toContain('"format"')
+   })
+})
+
+describe('document kind round-trip and byte-cleanliness', () => {
+   it('round-trips a typst kind through serialize -> parse', () => {
+      const file = buildMintFile({
+         id: 'doc-typst', kind: 'typst', meta, sections,
+         docTheme: 'light', docAccent: '#2dcea8',
+         createdAt: '2026-01-01T00:00:00.000Z',
+         updatedAt: '2026-01-01T00:00:00.000Z',
+      })
+      const text = serializeMint(file)
+      expect(text).toContain('"kind": "typst"')
+      const parsed = parseMint(text)
+      expect(parsed?.loaded.kind).toBe('typst')
+   })
+
+   it('omits the kind key from a documint file, so it stays byte-identical to a pre-kind file', () => {
+      const file = buildMintFile({
+         id: 'doc-plain', kind: 'documint', meta, sections,
+         docTheme: 'light', docAccent: '#2dcea8',
+         createdAt: '2026-01-01T00:00:00.000Z',
+         updatedAt: '2026-01-01T00:00:00.000Z',
+      })
+      expect(serializeMint(file)).not.toContain('"kind"')
+   })
+
+   it('reads a legacy object with no kind as documint', () => {
+      const legacy = JSON.stringify({ meta, sections, docTheme: 'light', docAccent: '#2dcea8' })
+      expect(parseMint(legacy)?.loaded.kind).toBe('documint')
    })
 })
 
@@ -138,7 +168,7 @@ describe('parseMint rejects non-documents', () => {
 describe('buildMintFile', () => {
    it('drops absent presentation / format / lastOpenedAt and defaults schemaVersion', () => {
       const file: MintFile = buildMintFile({
-         id: 'doc-4', meta, sections,
+         id: 'doc-4', kind: 'documint', meta, sections,
          docTheme: 'light', docAccent: '#2dcea8',
          createdAt: '2026-01-01T00:00:00.000Z',
          updatedAt: '2026-01-01T00:00:00.000Z',

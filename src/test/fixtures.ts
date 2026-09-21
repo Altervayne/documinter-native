@@ -134,6 +134,7 @@ const allBlocks: Block[] = [
 /** The full fixture, including containers, used by the lossless Markdown round-trip. */
 export function buildFixtureDocument(): DocState {
    return {
+      kind: 'documint',
       meta: {
          title:  'Round-Trip Fixture',
          // A mix of simple fields plus custom ones exercising label spaces and a value with a
@@ -164,6 +165,7 @@ export function buildFixtureDocument(): DocState {
 export function buildFixtureWithoutContainers(): DocState {
    const document = buildFixtureDocument()
    return {
+      kind: document.kind,
       meta: document.meta,
       sections: document.sections.map(section => ({
          ...section,

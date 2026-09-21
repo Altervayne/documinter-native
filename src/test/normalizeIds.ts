@@ -20,6 +20,7 @@ function normalizeBlock(block: Block): Block {
 
 export function normalizeIds(state: DocState): DocState {
    return {
+      kind: state.kind,
       meta: state.meta,
       sections: state.sections.map(section => ({
          ...section,

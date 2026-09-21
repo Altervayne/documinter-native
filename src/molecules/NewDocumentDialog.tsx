@@ -4,11 +4,12 @@ import type { CSSProperties } from 'react'
 
 // -- Library Imports --
 import { createPortal } from 'react-dom'
-import { FilePlus, LayoutTemplate, Sun, Moon, Infinity as InfinityIcon, RectangleVertical, RectangleHorizontal } from 'lucide-react'
+import { FilePlus, LayoutTemplate, Sun, Moon, Infinity as InfinityIcon, RectangleVertical, RectangleHorizontal, Blocks, FileType } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocumentTemplate } from '../lib/documentTemplate'
 import type { DocFormat, PageKind } from '../lib/format'
+import type { DocumentKind } from '../types'
 
 // -- Lib Imports --
 import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
@@ -28,10 +29,15 @@ import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 
 /** The chrome choices the dialog returns; App layers these onto a blank or template-seeded doc. */
 export interface NewDocumentChoice {
+   kind:   DocumentKind
    accent: string
    theme:  'light' | 'dark'
    format: DocFormat | undefined
 }
+
+/** The chrome half of a choice, without the document kind. The kind is tracked in its own state (it
+ *  governs whether a template applies at all) and merged back in when the dialog resolves. */
+type ChoiceChrome = Omit<NewDocumentChoice, 'kind'>
 
 interface NewDocumentDialogProps {
    /** `template` is null for a blank start; `choice` carries the accent / theme / format on top. */
@@ -46,7 +52,7 @@ const BLANK_ID = 'blank'
 // #############
 
 /** Base chrome for an entry: a template's own values, or the blank defaults. */
-function baseChoiceFor(template: DocumentTemplate | null): NewDocumentChoice {
+function baseChoiceFor(template: DocumentTemplate | null): ChoiceChrome {
    if (!template) return { accent: DEFAULT_DOC_ACCENT, theme: 'light', format: undefined }
    return { accent: template.docAccent, theme: template.docTheme, format: template.format }
 }
@@ -65,8 +71,9 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
    // Read-only; never mutates templates, so onChanged is a no-op.
    const { templates, isLoading } = useTemplates(0, () => {})
 
+   const [kind, setKind]             = useState<DocumentKind>('documint')
    const [selectedId, setSelectedId] = useState<string>(BLANK_ID)
-   const [choice, setChoice]         = useState<NewDocumentChoice>(baseChoiceFor(null))
+   const [choice, setChoice]         = useState<ChoiceChrome>(baseChoiceFor(null))
 
    useEffect(() => {
       function handleKeyDown(event: KeyboardEvent) {
@@ -76,12 +83,23 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
       return () => document.removeEventListener('keydown', handleKeyDown)
    }, [onCancel])
 
-   const selectedTemplate = selectedId === BLANK_ID ? null : templates.find(template => template.id === selectedId) ?? null
+   // A Typst document carries no Documint chrome template, so it always resolves to a blank start.
+   const isTypst = kind === 'typst'
+   const selectedTemplate = isTypst || selectedId === BLANK_ID
+      ? null
+      : templates.find(template => template.id === selectedId) ?? null
 
    // Selecting an entry resets the settings to its own chrome; later edits layer on until the next.
    function selectEntry(template: DocumentTemplate | null) {
       setSelectedId(template?.id ?? BLANK_ID)
       setChoice(baseChoiceFor(template))
+   }
+
+   // Switching to Typst forces the blank selection (templates do not apply); the accent / theme / format
+   // the user already set is kept, since a Typst document still wears page chrome.
+   function selectKind(nextKind: DocumentKind) {
+      setKind(nextKind)
+      if (nextKind === 'typst') setSelectedId(BLANK_ID)
    }
 
    // Switching kind keeps the template's margins when the kind still matches, else a bare kind.
@@ -116,6 +134,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
                      label={t.newDocumentBlank}
                      icon={<FilePlus size={14} className="shrink-0 text-muted" />}
                      selected={selectedId === BLANK_ID}
+                     disabled={isTypst}
                      onSelect={() => selectEntry(null)}
                   />
                   {!isLoading && templates.length > 0 && <div className="my-1 h-px bg-border mx-1" />}
@@ -126,12 +145,26 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
                         icon={<span className="shrink-0 h-3 w-3 rounded-sm ring-1 ring-black/10" style={{ background: template.docAccent } as CSSProperties} />}
                         badge={template.builtIn ? <LayoutTemplate size={11} className="shrink-0 text-accent" /> : undefined}
                         selected={selectedId === template.id}
+                        disabled={isTypst}
                         onSelect={() => selectEntry(template)}
                      />
                   ))}
                </div>
 
                <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                     <span className="text-xs font-semibold text-text">{t.newDocKindLabel}</span>
+                     <SegmentedIconToggle
+                        ariaLabel={t.newDocKindLabel}
+                        value={kind}
+                        onChange={selectKind}
+                        options={[
+                           { value: 'documint', label: t.newDocKindDocumint, icon: <Blocks size={13} /> },
+                           { value: 'typst',    label: t.newDocKindTypst,    icon: <FileType size={13} /> },
+                        ]}
+                     />
+                  </div>
+
                   <div>
                      <div className="text-xs font-medium text-muted mb-1.5">{t.newDocumentFields}</div>
                      {scaffoldFields.length > 0 ? (
@@ -192,7 +225,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
 
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>
-               <Button size="sm" variant="primary" onClick={() => onCreate(selectedTemplate, choice)}>{t.newDocumentCreate}</Button>
+               <Button size="sm" variant="primary" onClick={() => onCreate(selectedTemplate, { ...choice, kind })}>{t.newDocumentCreate}</Button>
             </div>
          </div>
       </div>,
@@ -205,20 +238,27 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
 // #################################
 
 interface TemplateRowProps {
-   label:    string
-   icon:     React.ReactNode
-   badge?:   React.ReactNode
-   selected: boolean
-   onSelect: () => void
+   label:     string
+   icon:      React.ReactNode
+   badge?:    React.ReactNode
+   selected:  boolean
+   /** Greyed out and unclickable: templates do not apply to a Typst document. */
+   disabled?: boolean
+   onSelect:  () => void
 }
 
-function TemplateRow({ label, icon, badge, selected, onSelect }: TemplateRowProps) {
+function TemplateRow({ label, icon, badge, selected, disabled, onSelect }: TemplateRowProps) {
    return (
       <button
          type="button"
+         disabled={disabled}
          onClick={onSelect}
-         className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-sm text-left transition-colors cursor-pointer ${
-            selected ? 'bg-accent/10 text-accent' : 'text-text/80 hover:text-text hover:bg-border/50'
+         className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-sm text-left transition-colors ${
+            disabled
+               ? 'opacity-40 cursor-not-allowed text-text/80'
+               : selected
+                  ? 'bg-accent/10 text-accent cursor-pointer'
+                  : 'text-text/80 hover:text-text hover:bg-border/50 cursor-pointer'
          }`}
       >
          {icon}

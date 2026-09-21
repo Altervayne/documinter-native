@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Type Imports --
-import type { DocMeta, DocState, Mode, PaneId, PaneNode, SaveStatus, Section } from '../types'
+import type { DocMeta, DocState, DocumentKind, Mode, PaneId, PaneNode, SaveStatus, Section } from '../types'
 import { isPanelVisible } from '../lib/paneTree'
 
 // -- Atom Imports --
@@ -125,6 +125,9 @@ interface HeaderMenuBarProps {
    mode:             'binder' | 'document'
    meta:             DocMeta
    sections:         Section[]
+   /** Authoring kind of the active document, threaded into the Export dialog so its format rows and PDF
+    *  route match the document (a Typst PDF compiles; a Documint PDF prints the export HTML). */
+   kind:             DocumentKind
    theme:            'dark' | 'light'
    docTheme:         'light' | 'dark'
    docAccent:        string
@@ -145,6 +148,10 @@ interface HeaderMenuBarProps {
    onSaveAs:         () => void
    /** Save the active document's chrome as a reusable template (File -> Save as template). */
    onSaveAsTemplate: () => void
+   /** Fork the active Documint document into a fresh Typst tab (one-way). Surfaced in the Document menu. */
+   onPromoteToTypst:  () => void
+   /** True only when the active document is a Documint doc, gating the promote entry. */
+   canPromoteToTypst: boolean
    /** Document history: step back / forward through the active tab's committed edits. Enabled state
     *  follows the tab's undo / redo stacks; the same actions bind to Ctrl+Z / Ctrl+Y in App. */
    onUndo:           () => void
@@ -250,8 +257,9 @@ function useHeaderCompaction(resetKey: string) {
 // #############
 
 export function HeaderMenuBar({
-   mode, meta, sections, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
+   mode, meta, sections, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
    onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
+   onPromoteToTypst, canPromoteToTypst,
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, presentation, onOpenPresentation, onOpenNav,
@@ -319,7 +327,7 @@ export function HeaderMenuBar({
             await backend.saveDocument(parsed.state, parsed.presentation)
          } else {
             const loaded = importMarkdownFile(picked.text)
-            const state: DocState = { meta: loaded.meta, sections: loaded.sections }
+            const state: DocState = { kind: 'documint', meta: loaded.meta, sections: loaded.sections }
             await backend.saveDocument(state, { docTheme: 'light', docAccent: DEFAULT_DOC_ACCENT })
          }
          onDocumentImported()
@@ -407,6 +415,8 @@ export function HeaderMenuBar({
                   onOpenExport={onOpenExport}
                   onManualSave={onManualSave}
                   onSaveAs={onSaveAs}
+                  onPromoteToTypst={onPromoteToTypst}
+                  canPromoteToTypst={canPromoteToTypst}
                   onTogglePreview={() => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')}
                />
             )}
@@ -496,6 +506,7 @@ export function HeaderMenuBar({
             <ExportModal
                meta={meta}
                sections={sections}
+               kind={kind}
                defaultTheme={docTheme}
                defaultAccent={docAccent}
                presentation={presentation}

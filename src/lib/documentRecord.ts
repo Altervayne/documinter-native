@@ -10,7 +10,7 @@ import { normalizePresentation, type DocPresentationExtras } from './presentatio
 import { normalizeFormat, type DocFormat } from './format'
 import { cloneBlock } from './document'
 import type {
-   DocMeta, Section,
+   DocMeta, Section, DocumentKind,
    BinderDocumentRecord, BinderDocumentContent,
 } from '../types'
 
@@ -19,6 +19,7 @@ export const RECORD_SCHEMA_VERSION = 4   // v4: field zones (position) + color o
 /** Full editable document returned by loadDocument, DocState plus presentation. `updatedAt` is the disk
  *  version this read reflects, so a tab can record which version it is in sync with in one round trip. */
 export interface LoadedDocument {
+   kind:      DocumentKind
    meta:      DocMeta
    sections:  Section[]
    docTheme:  'light' | 'dark'
@@ -47,6 +48,7 @@ export interface DocPresentation {
  *  drift there. `meta` is taken verbatim; the caller chooses live-state vs migrated. */
 export interface DocumentRecordParams {
    id:           string
+   kind:         DocumentKind
    meta:         DocMeta
    sections:     Section[]
    docTheme:     'light' | 'dark'
@@ -62,6 +64,7 @@ export interface DocumentRecordParams {
 export function buildDocumentRecord(params: DocumentRecordParams): BinderDocumentRecord {
    return {
       id:            params.id,
+      kind:          params.kind,
       meta:          params.meta,
       createdAt:     params.createdAt,
       updatedAt:     params.updatedAt,
@@ -117,6 +120,8 @@ export function cloneSectionsWithFreshIds(sections: Section[], newId: () => stri
 /** The raw stored halves fed into assembleLoadedDocument: the light record's meta + presentation
  *  fields plus the heavy record's sections + format. */
 export interface LoadedDocumentInput {
+   // Optional so a builder with no kind on hand (a bare-meta assemble) safely falls back to 'documint'.
+   kind?:     DocumentKind
    meta:      DocMeta
    sections:  Section[]
    docTheme:  'light' | 'dark'
@@ -134,6 +139,7 @@ export interface LoadedDocumentInput {
 export function assembleLoadedDocument(input: LoadedDocumentInput): LoadedDocument {
    const migrated = migrateIds({ meta: input.meta, sections: input.sections })
    return {
+      kind: input.kind ?? 'documint',
       meta: migrated.meta,
       sections: migrated.sections,
       docTheme: input.docTheme,

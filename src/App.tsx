@@ -75,7 +75,7 @@ import { importMarkdownFile } from './lib/markdown'
 import { openBinaryFile } from './lib/platform/fileTransfer'
 
 // -- Type Imports --
-import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, Mode, OpenDocument, SaveStatus, Section } from './types'
+import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, DocumentKind, Mode, OpenDocument, SaveStatus, Section } from './types'
 import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat } from './lib/format'
 import { useWorkspaceState } from './hooks/useWorkspaceState'
@@ -125,6 +125,7 @@ function readPersistedOpenDocuments(): PersistedOpenDocuments {
 function createBlankDocument(sectionTitle: string, pendingFolderId: string | null = null): OpenDocument {
    return {
       tabKey:    crypto.randomUUID(),
+      kind:      'documint',
       meta:      EMPTY_META,
       sections:  [mkSection(sectionTitle)],
       docTheme:  'light',
@@ -143,6 +144,7 @@ function createDocumentFromTemplate(template: DocumentTemplate, sectionTitle: st
    const chrome = instantiateTemplate(template, () => crypto.randomUUID())
    return {
       tabKey:    crypto.randomUUID(),
+      kind:      'documint',
       meta:      chrome.meta,
       sections:  [mkSection(sectionTitle)],
       docTheme:  chrome.docTheme,
@@ -161,6 +163,7 @@ function createDocumentFromTemplate(template: DocumentTemplate, sectionTitle: st
 function buildTabFromLoaded(loaded: LoadedDocument, documentId: string | null): OpenDocument {
    return {
       tabKey:    crypto.randomUUID(),
+      kind:      loaded.kind,
       meta:      loaded.meta,
       sections:  loaded.sections,
       docTheme:  loaded.docTheme,
@@ -287,7 +290,7 @@ export default function App() {
    // The active document, derived from the list; its content + identity drive the render + effects below.
    // documentId / saveStatus are per-tab.
    const activeDocument = openDocuments.find(document => document.tabKey === activeTabKey)!
-   const { meta, sections, docTheme, docAccent, presentation, format, documentId, saveStatus } = activeDocument
+   const { kind, meta, sections, docTheme, docAccent, presentation, format, documentId, saveStatus } = activeDocument
 
    // A scratch tab (no binder record) holding real content: no autosave runs, so closing it loses it.
    // Drives the red "Never saved" indicator. Gated on isEmptyDocument so a pristine blank stays quiet.
@@ -420,12 +423,12 @@ export default function App() {
             if (restore.documentIds.length === 0 && legacy) {
                // Migrate a legacy localStorage autosave into the binder. Keep the old key until the write confirms.
                const migratedId = await backend.saveDocument(
-                  { meta: legacy.meta, sections: legacy.sections },
+                  { kind: 'documint', meta: legacy.meta, sections: legacy.sections },
                   { docTheme: legacy.docTheme, docAccent: legacy.docAccent },
                )
                clearLegacyAutosave()
                if (cancelled) return
-               applyRestoredTabs([buildTabFromLoaded({ ...legacy, updatedAt: '' }, migratedId)], migratedId)
+               applyRestoredTabs([buildTabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, migratedId)], migratedId)
                return
             }
             // Load each persisted id in tab order, skipping any deleted since last session.
@@ -441,7 +444,7 @@ export default function App() {
             // Backend read failed. If legacy data exists, keep showing it in memory as an unsaved
             // document (the legacy key stays intact for a future retry).
             if (!cancelled && legacy && restore.documentIds.length === 0) {
-               applyRestoredTabs([buildTabFromLoaded({ ...legacy, updatedAt: '' }, null)], null)
+               applyRestoredTabs([buildTabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, null)], null)
             }
          } finally {
             if (!cancelled) hasHydratedRef.current = true
@@ -487,7 +490,7 @@ export default function App() {
          const originatingTab = openDocumentsRef.current.find(document => document.tabKey === originatingTabKey)
          setTabSaveStatus(originatingTabKey, 'saving')
          backend.saveDocument(
-            { meta, sections },
+            { kind, meta, sections },
             { docTheme, docAccent, presentation, format },
             originatingTab?.documentId ?? undefined,
             originatingTab?.pendingNewDocFolderId ?? undefined,
@@ -508,7 +511,7 @@ export default function App() {
       return () => {
          if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current)
       }
-   }, [meta, sections, docTheme, docAccent, presentation, format, setTabSaveStatus, backend])
+   }, [kind, meta, sections, docTheme, docAccent, presentation, format, setTabSaveStatus, backend])
 
    // Fade the "Saved" indicator out after 2.5 s
    useEffect(() => {
@@ -539,7 +542,7 @@ export default function App() {
       const wasCreate = flushTab.documentId === null
       try {
          const savedId = await backend.saveDocument(
-            { meta: flushTab.meta, sections: flushTab.sections },
+            { kind: flushTab.kind, meta: flushTab.meta, sections: flushTab.sections },
             { docTheme: flushTab.docTheme, docAccent: flushTab.docAccent, presentation: flushTab.presentation, format: flushTab.format },
             flushTab.documentId ?? undefined,
             flushTab.pendingNewDocFolderId ?? undefined,
@@ -1024,7 +1027,7 @@ export default function App() {
       const base = template
          ? createDocumentFromTemplate(template, t.defaultSectionTitle, folderId)
          : createBlankDocument(t.defaultSectionTitle, folderId)
-      const newDocument: OpenDocument = { ...base, docAccent: choice.accent, docTheme: choice.theme, format: choice.format }
+      const newDocument: OpenDocument = { ...base, kind: choice.kind, docAccent: choice.accent, docTheme: choice.theme, format: choice.format }
       setOpenDocuments(documents => [...documents, newDocument])
       void activateTab(newDocument.tabKey)
       setBinderOpen(false)
@@ -1061,6 +1064,7 @@ export default function App() {
       if (sourceTab.tabKey === activeTabKeyRef.current && sourceTab.documentId === null) {
          const clonedTab: OpenDocument = {
             tabKey:                crypto.randomUUID(),
+            kind:                  sourceTab.kind,
             meta:                  structuredClone(sourceTab.meta),
             sections:              structuredClone(sourceTab.sections),
             docTheme:              sourceTab.docTheme,
@@ -1083,6 +1087,31 @@ export default function App() {
       const duplicateId = await backend.duplicateDocument(sourceDocumentId)
       await handleOpenDocument(duplicateId)
    }, [persistNow, handleOpenDocument, activateTab, backend])
+
+   // Fork the active Documint document into a fresh Typst tab. One-way: the original Documint tab is left
+   // untouched, so this is a copy into a new tab, not an in-place mutation. The copy lands as an unsaved
+   // scratch tab (documentId null), staying unsaved until an explicit save, like a duplicate.
+   const handlePromoteToTypst = useCallback(() => {
+      const sourceTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      if (!sourceTab || sourceTab.kind !== 'documint') return
+      const promotedTab: OpenDocument = {
+         tabKey:                crypto.randomUUID(),
+         kind:                  'typst',
+         meta:                  structuredClone(sourceTab.meta),
+         sections:              structuredClone(sourceTab.sections),
+         docTheme:              sourceTab.docTheme,
+         docAccent:             sourceTab.docAccent,
+         presentation:          sourceTab.presentation ? structuredClone(sourceTab.presentation) : undefined,
+         format:                sourceTab.format ? structuredClone(sourceTab.format) : undefined,
+         documentId:            null,
+         saveStatus:            'clean',
+         pendingNewDocFolderId: null,
+         syncedUpdatedAt:       null,
+      }
+      setOpenDocuments(documents => [...documents, promotedTab])
+      void activateTab(promotedTab.tabKey)
+      showToast(t.documentPromotedToTypst, { type: 'success' })
+   }, [activateTab, showToast, t])
 
    // Save As opens a dialog to pick a destination folder; the fork happens on confirm (handleConfirmSaveAs).
    // The picker opens at the document's current folder (root for an unsaved doc).
@@ -1271,7 +1300,7 @@ export default function App() {
    // # PANE LAYOUT SYSTEM #
    // ######################
 
-   const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState()
+   const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState(kind)
 
    // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T
    useEffect(() => {
@@ -1347,9 +1376,10 @@ export default function App() {
    // is NOT a binder record and stays scratch: only an explicit Save binds it (Open is not Import), so it
    // reads as "Never saved" and closeTab warns before it is lost. A JSON backup restores its saved theme /
    // accent / extras; a plain Markdown import lands with the document defaults.
-   const openLoadedInNewTab = useCallback((nextMeta: DocMeta, nextSections: Section[], presentation?: DocPresentation) => {
+   const openLoadedInNewTab = useCallback((nextMeta: DocMeta, nextSections: Section[], presentation?: DocPresentation, kind: DocumentKind = 'documint') => {
       const newTab: OpenDocument = {
          tabKey:    crypto.randomUUID(),
+         kind,
          meta:      nextMeta,
          sections:  nextSections,
          docTheme:  presentation ? presentation.docTheme  : 'light',
@@ -1381,7 +1411,7 @@ export default function App() {
    // Load state from JSON (restoring its saved theme + accent) into a new tab. Opening lands in the
    // editor. Not added to the binder (Open is not Import); closeTab warns before it is lost unsaved.
    const handleLoad = useCallback((state: DocState, presentation: DocPresentation) => {
-      openLoadedInNewTab(state.meta, state.sections, presentation)
+      openLoadedInNewTab(state.meta, state.sections, presentation, state.kind)
       setBinderOpen(false)
    }, [openLoadedInNewTab])
 
@@ -1498,6 +1528,7 @@ export default function App() {
             mode={binderOpen ? 'binder' : 'document'}
             meta={meta}
             sections={sections}
+            kind={kind}
             theme={theme}
             docTheme={docTheme}
             docAccent={docAccent}
@@ -1513,6 +1544,8 @@ export default function App() {
             onManualSave={handleManualSave}
             onSaveAs={handleSaveAs}
             onSaveAsTemplate={handleOpenSaveAsTemplate}
+            onPromoteToTypst={handlePromoteToTypst}
+            canPromoteToTypst={kind === 'documint'}
             onUndo={undo}
             onRedo={redo}
             canUndo={canUndoActive}
@@ -1627,6 +1660,8 @@ export default function App() {
                               onOpenExport={handleOpenExport}
                               onManualSave={handleManualSave}
                               onSaveAs={handleSaveAs}
+                              onPromoteToTypst={handlePromoteToTypst}
+                              canPromoteToTypst={kind === 'documint'}
                               onOpenPresentation={handleOpenPresentation}
                               onOpenNav={handleOpenNav}
                               onApplyTemplate={handleApplyTemplate}

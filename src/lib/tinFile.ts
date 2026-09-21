@@ -11,7 +11,7 @@ import { slugify } from './text'
 import { saveBinaryFile } from './platform/fileTransfer'
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../types'
+import type { DocMeta, Section, DocumentKind } from '../types'
 import type { TemplateChrome } from './documentTemplate'
 import type { DocPresentationExtras } from './presentation'
 import type { DocFormat } from './format'
@@ -44,6 +44,7 @@ export interface TinFolder {
  *  / `presentation`, so a document needs no separate asset payload. */
 export interface TinDocument {
    id:        string
+   kind:      DocumentKind
    meta:      DocMeta
    folderId:  string
    sortOrder: number
@@ -89,7 +90,13 @@ export function parseTin(text: string): TinFile | null {
       if (typeof raw.schemaVersion !== 'number' || !Number.isFinite(raw.schemaVersion)) return null
       if (raw.schemaVersion > TIN_SCHEMA_VERSION) return null
       if (!Array.isArray(raw.templates) || !Array.isArray(raw.folders) || !Array.isArray(raw.documents)) return null
-      return raw as TinFile
+      // Fill an absent document kind (a Tin written before the field) with the block-document default, so
+      // every parsed TinDocument carries a real kind. Other per-record healing runs later on import.
+      const documents = (raw.documents as TinDocument[]).map(document => ({
+         ...document,
+         kind: document.kind === 'typst' ? 'typst' as const : 'documint' as const,
+      }))
+      return { ...(raw as TinFile), documents }
    } catch {
       return null
    }

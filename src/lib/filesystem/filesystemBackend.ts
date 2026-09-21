@@ -150,6 +150,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       if (!parsed) return
       const mint = buildMintFile({
          id:           existing.id,
+         kind:         parsed.loaded.kind,
          meta:         { ...migrateMeta(parsed.loaded.meta), title },
          sections:     parsed.loaded.sections,
          docTheme:     parsed.loaded.docTheme,
@@ -189,6 +190,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       if (!parsed) return
       const record = buildDocumentRecord({
          id:           existing.id,
+         kind:         parsed.loaded.kind,
          meta:         migrateMeta(parsed.loaded.meta),
          sections:     parsed.loaded.sections,
          docTheme:     existing.docTheme,
@@ -306,6 +308,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          const lastOpenedAt = parsed.lastOpenedAt ?? undefined
          const mint = buildMintFile({
             id:           newId,
+            kind:         parsed.loaded.kind,
             meta:         parsed.loaded.meta,
             sections:     parsed.loaded.sections,
             docTheme:     parsed.loaded.docTheme,
@@ -349,6 +352,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             parsed.loaded.meta = { ...parsed.loaded.meta, title: stem }
             await writeTextFile(absolutePath(entry.path), serializeMint(buildMintFile({
                id,
+               kind:         parsed.loaded.kind,
                meta:         parsed.loaded.meta,
                sections:     parsed.loaded.sections,
                docTheme:     parsed.loaded.docTheme,
@@ -364,6 +368,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          documentRecords.push({
             record: buildDocumentRecord({
                id,
+               kind:         parsed.loaded.kind,
                meta:         migrateMeta(parsed.loaded.meta),
                sections:     parsed.loaded.sections,
                docTheme:     parsed.loaded.docTheme,
@@ -458,6 +463,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
             const mint = buildMintFile({
                id:           existingId,
+               kind:         state.kind,
                meta:         state.meta,
                sections:     state.sections,
                docTheme:     presentation.docTheme,
@@ -472,6 +478,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             await writeTextFile(absolutePath(path), serializeMint(mint))
             const record = buildDocumentRecord({
                id:           existingId,
+               kind:         state.kind,
                meta:         state.meta,
                sections:     state.sections,
                docTheme:     presentation.docTheme,
@@ -502,6 +509,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       const mint = buildMintFile({
          id,
+         kind:         state.kind,
          meta,
          sections:     state.sections,
          docTheme:     presentation.docTheme,
@@ -514,6 +522,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       await writeTextFile(absolutePath(path), serializeMint(mint))
       const record = buildDocumentRecord({
          id,
+         kind:         state.kind,
          meta,
          sections:     state.sections,
          docTheme:     presentation.docTheme,
@@ -596,6 +605,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       const mint = buildMintFile({
          id:           newId,
+         kind:         parsed.loaded.kind,
          meta,
          sections:     clonedSections,
          docTheme:     parsed.loaded.docTheme,
@@ -608,6 +618,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       await writeTextFile(absolutePath(newPath), serializeMint(mint))
       const record = buildDocumentRecord({
          id:           newId,
+         kind:         parsed.loaded.kind,
          meta,
          sections:     clonedSections,
          docTheme:     parsed.loaded.docTheme,
@@ -929,6 +940,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     *  index record without migrating twice. */
    const prepareTinDocument = (document: TinDocument, id: string): { loaded: LoadedDocument; mint: MintFile } => {
       const loaded = assembleLoadedDocument({
+         kind:         document.kind,
          meta:         document.meta,
          sections:     document.sections,
          docTheme:     document.docTheme,
@@ -939,6 +951,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       })
       const mint = buildMintFile({
          id,
+         kind:         loaded.kind,
          meta:         loaded.meta,
          sections:     loaded.sections,
          docTheme:     loaded.docTheme,
@@ -1097,6 +1110,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          await writeTextFile(absolutePath(path), serializeMint(mint))
          await index.upsertDocument(buildDocumentRecord({
             id,
+            kind:         loaded.kind,
             meta:         loaded.meta,
             sections:     loaded.sections,
             docTheme:     loaded.docTheme,
@@ -1185,6 +1199,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          documentUpserts.push({
             record: buildDocumentRecord({
                id:           document.id,
+               kind:         loaded.kind,
                meta:         loaded.meta,
                sections:     loaded.sections,
                docTheme:     loaded.docTheme,

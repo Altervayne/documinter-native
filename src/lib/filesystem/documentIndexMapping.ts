@@ -12,7 +12,7 @@ import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
 
 /** Bumped when the on-disk index shape changes; stored in the `meta` table so a future rebuild can
  *  detect a stale cache and regenerate from the files (the files are the truth, this is a cache). */
-export const INDEX_SCHEMA_VERSION = 1
+export const INDEX_SCHEMA_VERSION = 2
 
 /** The `meta` key holding INDEX_SCHEMA_VERSION. */
 export const INDEX_SCHEMA_VERSION_KEY = 'indexSchemaVersion'
@@ -38,6 +38,7 @@ export const INDEX_SCHEMA_VERSION_KEY = 'indexSchemaVersion'
 export const SCHEMA_STATEMENTS: string[] = [
    `CREATE TABLE IF NOT EXISTS documents (
       id TEXT PRIMARY KEY,
+      kind TEXT,
       path TEXT UNIQUE,
       folderId TEXT,
       sortOrder INTEGER,
@@ -76,6 +77,7 @@ export const SCHEMA_STATEMENTS: string[] = [
  *  three `*_json` columns hold JSON.stringify of meta / sectionTitles / previewSections. */
 export interface DocumentRow {
    id:                 string
+   kind:               string
    path:               string
    folderId:           string
    sortOrder:          number
@@ -98,6 +100,7 @@ export interface DocumentRow {
 export function documentRecordToRow(record: BinderDocumentRecord, path: string): DocumentRow {
    return {
       id:                 record.id,
+      kind:               record.kind,
       path,
       folderId:           record.folderId,
       sortOrder:          record.sortOrder,
@@ -122,6 +125,8 @@ export function documentRecordToRow(record: BinderDocumentRecord, path: string):
 export function rowToDocumentRecord(row: DocumentRow): BinderDocumentRecord {
    return {
       id:              row.id,
+      // A row from before the kind column (NULL / absent) maps to the block-document default.
+      kind:            row.kind === 'typst' ? 'typst' : 'documint',
       meta:            JSON.parse(row.meta_json),
       createdAt:       row.createdAt,
       updatedAt:       row.updatedAt,

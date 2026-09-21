@@ -13,6 +13,7 @@ import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
 
 const record: BinderDocumentRecord = {
    id:           'doc-1',
+   kind:         'documint',
    meta:         {
       title:  'Release Notes',
       fields: [
@@ -40,7 +41,11 @@ describe('SCHEMA_STATEMENTS', () => {
       expect(joined).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(search_text)')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS folders')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS meta')
-      expect(INDEX_SCHEMA_VERSION).toBe(1)
+      expect(INDEX_SCHEMA_VERSION).toBe(2)
+   })
+
+   it('declares the kind column on the documents table', () => {
+      expect(SCHEMA_STATEMENTS.join('\n')).toContain('kind TEXT')
    })
 })
 
@@ -78,6 +83,16 @@ describe('document row round-trip', () => {
       const restored = rowToDocumentRecord(row)
       // contentText is intentionally not stored on the documents row (FTS-only); everything else survives.
       expect(restored).toEqual({ ...record, contentText: '' })
+   })
+
+   it('round-trips a typst kind and maps a legacy row with no kind to documint', () => {
+      const typstRow = documentRecordToRow({ ...record, kind: 'typst' }, 'a.mint')
+      expect(typstRow.kind).toBe('typst')
+      expect(rowToDocumentRecord(typstRow).kind).toBe('typst')
+
+      // A row from before the kind column carries a NULL / absent value, which must read as documint.
+      const legacyRow = { ...documentRecordToRow(record, 'b.mint'), kind: null as unknown as string }
+      expect(rowToDocumentRecord(legacyRow).kind).toBe('documint')
    })
 
    it('coerces a never-opened document lastOpenedAt through null and back to undefined', () => {

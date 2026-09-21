@@ -23,8 +23,16 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
 
    return (
       <div className="flex flex-col gap-2.5 min-w-0 flex-1 p-3.5">
-         <div className="text-sm font-semibold text-text truncate min-w-0">
-            {meta.title || t.untitledDoc}
+         <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-semibold text-text truncate min-w-0">
+               {meta.title || t.untitledDoc}
+            </span>
+            {/* A Typst identity pill, matching the tab strip; Documint cards stay unbadged. */}
+            {record.kind === 'typst' && (
+               <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">
+                  {t.newDocKindTypst}
+               </span>
+            )}
          </div>
 
          {previewFields.length > 0 && (

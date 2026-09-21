@@ -2,15 +2,17 @@ import { useState } from 'react'
 import { X, Download, Copy, Image, Sun, Moon, Printer } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
-import type { DocMeta, Section } from '../types'
+import type { DocMeta, DocumentKind, Section } from '../types'
 import type { DocPresentationExtras } from '../lib/presentation'
 import type { DocFormat } from '../lib/format'
 import { generateExportHTML, type ExportOptions } from '../lib/export'
 import { downloadHTML, printDocument, computeDocumentPages, buildPagedExportHtml } from '../lib/exportLayout'
 import { savePdf } from '../lib/platform/fileTransfer'
+import { isTauri } from '../lib/platform'
 import { slugify } from '../lib/text'
 import { exportMarkdownFile } from '../lib/markdown'
 import { exportTypstFile } from '../lib/typst/exportTypst'
+import { exportTypstPdf } from '../lib/typst/compilePdf'
 import { downloadMint } from '../lib/documentBackupFile'
 import { ensureTemmlReady } from '../lib/math'
 import type { Lang } from '../lib/i18n'
@@ -27,6 +29,9 @@ type ExportFormat = 'html' | 'pdf' | 'markdown' | 'mint' | 'typ'
 interface ExportModalProps {
    meta: DocMeta
    sections: Section[]
+   /** Authoring kind of the active document. Drives which format rows show and how the PDF row renders:
+    *  a Documint PDF prints the export HTML, a Typst PDF compiles the source through the native engine. */
+   kind: DocumentKind
    defaultTheme:  'light' | 'dark'
    defaultAccent: string
    /** Active document's presentation extras, baked into the exported HTML (watermark, and so on). */
@@ -48,8 +53,10 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ meta, sections, defaultTheme, defaultAccent, presentation, format: docFormat, lang, onClose, onOpenPresentation }: ExportModalProps) {
-   const [format, setFormat] = useState<ExportFormat>('html')
+export function ExportModal({ meta, sections, kind, defaultTheme, defaultAccent, presentation, format: docFormat, lang, onClose, onOpenPresentation }: ExportModalProps) {
+   const isTypst = kind === 'typst'
+   // Typst has no HTML target, so its dialog opens on the native document file instead of HTML.
+   const [format, setFormat] = useState<ExportFormat>(isTypst ? 'mint' : 'html')
    const [theme, setTheme]   = useState<'light' | 'dark'>(defaultTheme)
    const [accent, setAccent] = useState(defaultAccent)
    // Whether the accent grid's "Custom accent..." tile is the selected choice (a genuine selection on
@@ -104,6 +111,24 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
       onClose()
    }
 
+   // Typst PDF: compile the source through the native Typst engine and save the returned bytes. Distinct
+   // from the Documint PDF path (which prints the export HTML): this never touches WebView2. Snapshots the
+   // document's real theme / accent / format so the PDF matches the document. Desktop app only; a compile
+   // failure surfaces as a toast rather than a silent no-op.
+   async function handleTypstPdf() {
+      if (!isTauri()) {
+         showToast(t.exportTypstPdfDesktopOnly, { type: 'error' })
+         return
+      }
+      try {
+         await exportTypstPdf(meta, sections, { format: docFormat, docTheme: defaultTheme, docAccent: defaultAccent })
+         showToast(t.downloaded, { type: 'success' })
+         onClose()
+      } catch {
+         showToast(t.exportTypstPdfError, { type: 'error' })
+      }
+   }
+
    // Markdown: pure serialize, then the save dialog.
    async function handleMarkdownDownload() {
       await exportMarkdownFile(sections, meta)
@@ -139,20 +164,32 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
    // PDF prints the paged export, so it is greyed out on an infinite canvas.
    const isPagedDocument = !!docFormat && docFormat.kind !== 'infinite'
 
-   // Two rows: the content serializers (JSON / Markdown) above the rendered exports (HTML / PDF). The
-   // labels are extension-only; the explanation lives in the hover tooltip.
+   // Two rows: the content serializers above the rendered exports. The labels are extension-only; the
+   // explanation lives in the hover tooltip. Typst has no HTML or Markdown target, so it shows only its
+   // native / source serializers plus the engine-compiled PDF; a Typst PDF compiles regardless of page
+   // format, so it is never gated on isPagedDocument (unlike the Documint print path).
    type FormatOption = { value: ExportFormat; label: string; tooltip: string; disabled?: boolean }
-   const FORMAT_ROWS: FormatOption[][] = [
-      [
-         { value: 'mint',     label: t.exportFormatMint,     tooltip: t.exportFormatMintTooltip },
-         { value: 'markdown', label: t.exportFormatMarkdown, tooltip: t.exportFormatMarkdownTooltip },
-         { value: 'typ',      label: t.exportFormatTypst,    tooltip: t.exportFormatTypstTooltip },
-      ],
-      [
-         { value: 'html', label: t.exportFormatHtml, tooltip: t.exportFormatHtmlTooltip },
-         { value: 'pdf',  label: t.exportFormatPdf,  tooltip: isPagedDocument ? t.exportFormatPdfTooltip : t.exportPdfNeedsPaged, disabled: !isPagedDocument },
-      ],
-   ]
+   const FORMAT_ROWS: FormatOption[][] = isTypst
+      ? [
+           [
+              { value: 'mint', label: t.exportFormatMint,  tooltip: t.exportFormatMintTooltip },
+              { value: 'typ',  label: t.exportFormatTypst, tooltip: t.exportFormatTypstTooltip },
+           ],
+           [
+              { value: 'pdf', label: t.exportFormatPdf, tooltip: t.exportTypstPdfTooltip },
+           ],
+        ]
+      : [
+           [
+              { value: 'mint',     label: t.exportFormatMint,     tooltip: t.exportFormatMintTooltip },
+              { value: 'markdown', label: t.exportFormatMarkdown, tooltip: t.exportFormatMarkdownTooltip },
+              { value: 'typ',      label: t.exportFormatTypst,    tooltip: t.exportFormatTypstTooltip },
+           ],
+           [
+              { value: 'html', label: t.exportFormatHtml, tooltip: t.exportFormatHtmlTooltip },
+              { value: 'pdf',  label: t.exportFormatPdf,  tooltip: isPagedDocument ? t.exportFormatPdfTooltip : t.exportPdfNeedsPaged, disabled: !isPagedDocument },
+           ],
+        ]
 
    // Accent grid data, built against this modal's own draft `accent` state rather than the live document
    // accent (a modal-scoped override the document never sees until re-applied).
@@ -225,7 +262,10 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
                </div>
             </div>
 
-            {(format === 'html' || format === 'pdf') && (
+            {/* Styling options ride only the Documint HTML / PDF exports. The Typst PDF snapshots the
+                document's own theme / accent / format through the emitter, so it shows a description
+                instead (like the .typ and .mint serializers). */}
+            {!isTypst && (format === 'html' || format === 'pdf') && (
                <>
                   <div className="flex flex-col gap-2">
                      <span className="font-mono text-xs text-muted uppercase tracking-wider">{t.theme}</span>
@@ -281,6 +321,11 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
                <p className="text-xs text-muted leading-relaxed">{t.exportTypstDescription}</p>
             )}
 
+            {/* Typst PDF: compiled by the native engine from the doc as-is, no styling options. */}
+            {isTypst && format === 'pdf' && (
+               <p className="text-xs text-muted leading-relaxed">{t.exportTypstPdfDescription}</p>
+            )}
+
             <div className="flex gap-2 pt-1">
                {format === 'html' && (
                   <>
@@ -293,7 +338,7 @@ export function ExportModal({ meta, sections, defaultTheme, defaultAccent, prese
                   </>
                )}
                {format === 'pdf' && (
-                  <Button variant="primary" className="flex-1" onClick={handlePdf}>
+                  <Button variant="primary" className="flex-1" onClick={isTypst ? handleTypstPdf : handlePdf}>
                      <Printer size={13} />{t.saveAsPdf}
                   </Button>
                )}

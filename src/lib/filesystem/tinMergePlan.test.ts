@@ -12,7 +12,7 @@ function folder(id: string, name: string, parentId: string, sortOrder = 0): TinF
 
 function document(id: string, folderId: string, sortOrder = 0): TinDocument {
    return {
-      id, meta, folderId, sortOrder,
+      id, kind: 'documint', meta, folderId, sortOrder,
       createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
       docTheme: 'light', docAccent: '#2dcea8', sections: [],
    }
