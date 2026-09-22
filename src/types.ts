@@ -242,8 +242,9 @@ export type Mode = 'wysiwyg' | 'preview'
 // # PANE TREE, WORKSPACE LAYOUT MODEL #
 // ######################################
 
-/** Which content lives in a leaf pane. */
-export type PaneId = 'wysiwyg' | 'markdown' | 'typst'
+/** Which content lives in a leaf pane. `typst-canvas` is the Typst document's WYSIWYG canvas editor (the
+ *  compiled render as the editing surface); `typst` is the read-only Typst preview of a Documint document. */
+export type PaneId = 'wysiwyg' | 'markdown' | 'typst' | 'typst-canvas'
 
 /** A leaf pane, shows one editor surface. */
 export interface PaneLeaf {

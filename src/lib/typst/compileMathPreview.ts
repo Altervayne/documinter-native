@@ -20,14 +20,15 @@ import { NOT_TAURI_SENTINEL, type TypstCompileResult } from './compilePreview'
  *  missing command) is caught and surfaced as a failed result rather than rejecting. */
 export async function compileTypstMath(typstMath: string): Promise<TypstCompileResult> {
    if (!isTauri()) {
-      return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [] }
+      return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [], clickMap: [] }
    }
 
    const source = `#set page(width: auto, height: auto, margin: 0pt)\n$ ${typstMath} $`
 
+   // No labels: the math preview needs no click-map, just the rendered SVG.
    try {
-      return await invoke<TypstCompileResult>('compile_typst_to_svg', { source })
+      return await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels: [] })
    } catch (error) {
-      return { ok: false, pages: [], errors: [String(error)], warnings: [] }
+      return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
    }
 }

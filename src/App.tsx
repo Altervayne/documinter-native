@@ -48,6 +48,7 @@ import { PresentationPanelBody } from './organisms/PresentationPanelBody'
 import { NavPanelBody } from './organisms/NavPanelBody'
 import { TemplatesPanelBody } from './organisms/TemplatesPanelBody'
 import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
+import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
 import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
 import { printDocument, computeDocumentPages } from './lib/exportLayout'
@@ -1302,7 +1303,7 @@ export default function App() {
 
    const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState(kind)
 
-   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T
+   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T/E
    useEffect(() => {
       function handleKeyDown(event: KeyboardEvent): void {
          if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return
@@ -1310,6 +1311,7 @@ export default function App() {
          if (key === 'd') { event.preventDefault(); togglePanel('wysiwyg') }
          else if (key === 'k') { event.preventDefault(); togglePanel('markdown') }
          else if (key === 't') { event.preventDefault(); togglePanel('typst') }
+         else if (key === 'e') { event.preventDefault(); togglePanel('typst-canvas') }
       }
       document.addEventListener('keydown', handleKeyDown)
       return () => document.removeEventListener('keydown', handleKeyDown)
@@ -1684,6 +1686,15 @@ export default function App() {
                         ),
                         typst: (
                            <TypstPreviewPanel
+                              meta={meta}
+                              sections={sections}
+                              format={format}
+                              docTheme={docTheme}
+                              docAccent={docAccent}
+                           />
+                        ),
+                        'typst-canvas': (
+                           <TypstCanvasEditor
                               meta={meta}
                               sections={sections}
                               format={format}

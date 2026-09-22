@@ -158,6 +158,10 @@ export interface TypstEmitOptions {
    /** The accent bar across the top of every page, the Documint document identity. Default true; a
     *  future native Typst document, which the user styles freely, can turn it off. */
    topAccentLine?: boolean
+   /** Editor-only: wrap each block in a labeled Typst block (`<blk-{id}>`) so the compiled layout carries
+    *  a click-map tying a rendered region back to its model block. Never set for a portable `.typ` export,
+    *  which must stay clean. Default off. */
+   instrument?: boolean
 }
 
 /** Render context threaded through a block traversal, supplying what the figure blocks need beyond a
@@ -167,6 +171,15 @@ export interface TypstEmitOptions {
 export interface BlockEmitContext {
    docTheme?: 'light' | 'dark'
    tables?:   GraphTableCatalog
+   /** Editor-only: wrap each emitted block in a labeled block for the click-map (see TypstEmitOptions). */
+   instrument?: boolean
+}
+
+/** Wrap a block's Typst in a labeled block so the compiled layout carries a group the introspection
+ *  frame-walk can match back to the model block. The `blk-` prefix keeps a letter-leading, valid Typst
+ *  label namespaced away from user `<handle>` anchors. Editor-only; never in a portable export. */
+function instrumentedBlock(blockTypst: string, id: string): string {
+   return `#block[${blockTypst}] <blk-${id}>`
 }
 
 // ####################
@@ -364,8 +377,15 @@ export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS
          const ratio    = block.ratio ?? 0.5
          const leftPct  = Math.round(ratio * 100)
          const rightPct = 100 - leftPct
-         const left  = (block.left  ?? []).map(inner => blockToTypst(inner, colors, context)).filter(part => part.length > 0).join('\n\n')
-         const right = (block.right ?? []).map(inner => blockToTypst(inner, colors, context)).filter(part => part.length > 0).join('\n\n')
+         // A column child is labeled individually when instrumenting, so a click inside a container still
+         // resolves to the inner block (not just the container).
+         const emitChild = (inner: Block): string => {
+            const childTypst = blockToTypst(inner, colors, context)
+            if (childTypst.length === 0) return ''
+            return context?.instrument ? instrumentedBlock(childTypst, inner.id) : childTypst
+         }
+         const left  = (block.left  ?? []).map(emitChild).filter(part => part.length > 0).join('\n\n')
+         const right = (block.right ?? []).map(emitChild).filter(part => part.length > 0).join('\n\n')
          return `#grid(\n  columns: (${leftPct}%, ${rightPct}%),\n  column-gutter: 1em,\n  [${left}],\n  [${right}],\n)`
       }
 
@@ -434,8 +454,9 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
    // The figure render context, built once: the theme graphs / diagrams bake for, and the document-wide
    // table catalog a linked graph resolves against (mirrors the HTML export's per-document catalog).
    const context: BlockEmitContext = {
-      docTheme: options?.docTheme,
-      tables:   collectTableSources(sections.flatMap(section => section.blocks)),
+      docTheme:   options?.docTheme,
+      tables:     collectTableSources(sections.flatMap(section => section.blocks)),
+      instrument: options?.instrument,
    }
 
    // ---- Preamble ----
@@ -472,7 +493,9 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
       }
       for (const block of section.blocks) {
          const serialized = blockToTypst(block, colors, context)
-         if (serialized.length > 0) body.push(serialized)
+         if (serialized.length > 0) {
+            body.push(context.instrument ? instrumentedBlock(serialized, block.id) : serialized)
+         }
       }
    })
 

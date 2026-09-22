@@ -1,0 +1,539 @@
+// -- React Imports --
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+
+// -- Icon Imports --
+import {
+   RefreshCw, Loader2, TriangleAlert, ScanEye, MousePointerClick,
+   ArrowUp, ArrowDown, Copy, Trash2, AlignLeft, AlignCenter, AlignRight,
+} from 'lucide-react'
+
+// -- Type Imports --
+import type { Block, BlockType, DocMeta, Section } from '../types'
+import type { DocFormat } from '../lib/format'
+
+// -- Lib / Context / Hook Imports --
+import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
+import { parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { resolveBlockSelection, type ResolvedBlockSelection } from '../lib/typst/resolveBlockSelection'
+import { scrollAndFlash } from '../lib/treeNavigation'
+import { useLang } from '../contexts/LangContext'
+import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
+import { useTypstCompile } from '../hooks/useTypstCompile'
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+
+// #########
+// # TYPES #
+// #########
+
+interface TypstCanvasEditorProps {
+   meta:      DocMeta
+   sections:  Section[]
+   format?:   DocFormat
+   docTheme:  'light' | 'dark'
+   docAccent: string
+}
+
+/** The structural operations the floating toolbar drives, bound to the selected block. Present only for a
+ *  top-level block; a block nested in a container column is select-only in this increment (its structural
+ *  edits still live in the editor pane), so a nested selection carries a null `ops`. */
+interface BlockOps {
+   moveUp:    () => void
+   moveDown:  () => void
+   duplicate: () => void
+   remove:    () => void
+   patch:     (patch: Partial<Block>) => void
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** The raw block id behind a `blk-`-prefixed click-map region id. */
+function blockIdFromRegion(regionId: string): string {
+   return regionId.replace(/^blk-/, '')
+}
+
+// #################
+// # PAGE COMPONENT #
+// #################
+
+interface CanvasPageProps {
+   svg:        string
+   regions:    ClickRegion[]
+   selectedId: string | null
+   onSelect:   (regionId: string) => void
+   /** The floating toolbar for the currently selected block, positioned above its region when that region
+    *  is on this page. Null when nothing is selected or the selection is not editable here. */
+   toolbar:    ReactNode
+}
+
+/** One rendered page: the compiler SVG plus a transparent overlay of selectable regions keyed to the model
+ *  blocks. The SVG sits in an inner clipped wrapper (for its rounded corners) while the overlay and the
+ *  floating toolbar live in an unclipped outer wrapper, so the toolbar can float above the selection
+ *  without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows the pane. */
+function CanvasPage({ svg, regions, selectedId, onSelect, toolbar }: CanvasPageProps) {
+   const wrapperRef = useRef<HTMLDivElement>(null)
+   const [renderedWidth, setRenderedWidth] = useState(0)
+
+   useEffect(() => {
+      const element = wrapperRef.current
+      if (!element || typeof ResizeObserver === 'undefined') return
+      const observer = new ResizeObserver(entries => {
+         const width = entries[0]?.contentRect.width
+         if (width === undefined) return
+         setRenderedWidth(width)
+      })
+      observer.observe(element)
+      return () => observer.disconnect()
+   }, [])
+
+   const pageWidthPt = parsePageWidthPt(svg)
+   // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
+   const scale = pageWidthPt !== null && renderedWidth > 0 ? renderedWidth / pageWidthPt : 0
+
+   const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
+
+   return (
+      <div ref={wrapperRef} className="relative w-full max-w-[760px]">
+         <div
+            className="shadow-lg rounded-sm overflow-hidden [&_svg]:block [&_svg]:w-full [&_svg]:h-auto [&_svg]:pointer-events-none"
+            // The SVG is produced by the bundled Typst compiler over the user's own document, not
+            // arbitrary external HTML.
+            dangerouslySetInnerHTML={{ __html: svg }}
+         />
+         {scale > 0 && regions.map(region => {
+            const isSelected = selectedId === region.id
+            return (
+               <button
+                  key={region.id}
+                  type="button"
+                  onClick={event => { event.stopPropagation(); onSelect(region.id) }}
+                  // Inset box-shadow rings, not borders, so selection never shifts the region box.
+                  className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
+                     isSelected
+                        ? 'bg-accent/10 shadow-[inset_0_0_0_2px_var(--color-accent)]'
+                        : 'bg-transparent hover:bg-accent/8 hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
+                  }`}
+                  style={{
+                     left:   region.x * scale - REGION_PADDING_PX,
+                     top:    region.y * scale - REGION_PADDING_PX,
+                     width:  region.width * scale + REGION_PADDING_PX * 2,
+                     height: region.height * scale + REGION_PADDING_PX * 2,
+                  }}
+               />
+            )
+         })}
+         {scale > 0 && selectedRegion !== null && toolbar !== null && (
+            <div
+               className="absolute z-20 -translate-y-full"
+               style={{
+                  left: selectedRegion.x * scale - REGION_PADDING_PX,
+                  top:  selectedRegion.y * scale - REGION_PADDING_PX - 6,
+               }}
+            >
+               {toolbar}
+            </div>
+         )}
+      </div>
+   )
+}
+
+// ####################
+// # FLOATING TOOLBAR #
+// ####################
+
+interface FloatingBlockToolbarProps {
+   block: Block
+   ops:   BlockOps
+}
+
+/** The contextual toolbar that floats above the selected block: reorder, duplicate, delete, and (for an
+ *  image) alignment. Actions run against the live model through the block mutations, so the render
+ *  recompiles a beat later and the selection ring lands on the block's new position. */
+function FloatingBlockToolbar({ block, ops }: FloatingBlockToolbarProps) {
+   const { t } = useLang()
+   const isImage = block.type === 'image'
+   const align   = block.align ?? 'center'
+
+   return (
+      <div
+         onClick={event => event.stopPropagation()}
+         className="flex items-center gap-0.5 rounded-lg border border-border bg-raised px-1 py-1 shadow-xl"
+      >
+         <ToolbarButton icon={<ArrowUp size={14} />}   label={t.typstCanvasMoveUp}   onClick={ops.moveUp} />
+         <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={ops.moveDown} />
+         {isImage && (
+            <>
+               <span className="mx-0.5 h-4 w-px bg-border" />
+               <ToolbarButton icon={<AlignLeft size={14} />}   label={t.typstCanvasAlignLeft}   active={align === 'left'}   onClick={() => ops.patch({ align: 'left' })} />
+               <ToolbarButton icon={<AlignCenter size={14} />} label={t.typstCanvasAlignCenter} active={align === 'center'} onClick={() => ops.patch({ align: 'center' })} />
+               <ToolbarButton icon={<AlignRight size={14} />}  label={t.typstCanvasAlignRight}  active={align === 'right'}  onClick={() => ops.patch({ align: 'right' })} />
+            </>
+         )}
+         <span className="mx-0.5 h-4 w-px bg-border" />
+         <ToolbarButton icon={<Copy size={14} />}   label={t.typstCanvasDuplicate} onClick={ops.duplicate} />
+         <ToolbarButton icon={<Trash2 size={14} />} label={t.typstCanvasDelete}    danger onClick={ops.remove} />
+      </div>
+   )
+}
+
+interface ToolbarButtonProps {
+   icon:    ReactNode
+   label:   string
+   onClick: () => void
+   active?: boolean
+   danger?: boolean
+}
+
+function ToolbarButton({ icon, label, onClick, active = false, danger = false }: ToolbarButtonProps) {
+   const tone = danger
+      ? 'text-muted hover:text-red hover:bg-red/10'
+      : active
+         ? 'text-accent bg-accent/12'
+         : 'text-muted hover:text-accent hover:bg-accent/10'
+   return (
+      <button
+         type="button"
+         onClick={onClick}
+         title={label}
+         aria-label={label}
+         className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer ${tone}`}
+      >
+         {icon}
+      </button>
+   )
+}
+
+// #############
+// # INSPECTOR #
+// #############
+
+interface BlockInspectorProps {
+   selection: ResolvedBlockSelection | null
+   ops:       BlockOps | null
+}
+
+/** The right-hand inspector: the selected block's editable properties, on-selection. This increment
+ *  exposes the properties the model already carries and emits to Typst (an image's alignment, height,
+ *  caption and alt; a container's column ratio; any block's anchor). Width, spacing and text-wrap are not
+ *  yet model fields and arrive with the direct-manipulation increment. */
+function BlockInspector({ selection, ops }: BlockInspectorProps) {
+   const { t } = useLang()
+
+   if (selection === null) {
+      return (
+         <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+            <MousePointerClick size={20} className="text-muted/40" />
+            <span className="text-xs text-muted/60">{t.typstCanvasInspectorEmpty}</span>
+         </div>
+      )
+   }
+
+   const { block, container } = selection
+   const typeLabel = blockTypeLabel(block.type, t)
+
+   return (
+      <div className="flex h-full flex-col overflow-y-auto">
+         <div className="shrink-0 border-b border-border px-3 py-2.5">
+            <span className="text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">{t.typstCanvasInspectorTitle}</span>
+            <div className="mt-0.5 text-sm font-semibold text-text">{typeLabel}</div>
+         </div>
+
+         <div className="flex flex-col gap-4 px-3 py-3">
+            {container !== null ? (
+               <p className="rounded-md border border-border bg-el/50 px-2.5 py-2 text-[0.7rem] leading-relaxed text-muted/70">
+                  {t.typstCanvasNestedNote}
+               </p>
+            ) : ops !== null && (
+               <>
+                  {block.type === 'image' && <ImageInspector block={block} ops={ops} />}
+                  {block.type === 'container' && <ContainerInspector block={block} ops={ops} />}
+                  <InspectorField label={t.typstCanvasAnchor}>
+                     <input
+                        type="text"
+                        value={block.handle ?? ''}
+                        spellCheck={false}
+                        placeholder={t.typstCanvasAnchorPlaceholder}
+                        onChange={event => {
+                           const next = event.target.value.trim()
+                           ops.patch({ handle: next === '' ? undefined : next })
+                        }}
+                        className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+                     />
+                  </InspectorField>
+               </>
+            )}
+         </div>
+      </div>
+   )
+}
+
+interface InspectorBlockProps {
+   block: Block
+   ops:   BlockOps
+}
+
+/** Image properties: alignment, display height, caption and alt text. */
+function ImageInspector({ block, ops }: InspectorBlockProps) {
+   const { t } = useLang()
+   const align = block.align ?? 'center'
+   return (
+      <>
+         <InspectorField label={t.typstCanvasImageAlign}>
+            <SegmentedIconToggle
+               options={[
+                  { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
+                  { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
+                  { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
+               ]}
+               value={align}
+               onChange={value => ops.patch({ align: value })}
+               ariaLabel={t.typstCanvasImageAlign}
+            />
+         </InspectorField>
+         <InspectorField label={t.typstCanvasImageHeight}>
+            <input
+               type="number"
+               min={0}
+               value={block.imageHeight ?? ''}
+               placeholder={t.typstCanvasImageHeightAuto}
+               onChange={event => {
+                  const parsed = Number.parseInt(event.target.value, 10)
+                  ops.patch({ imageHeight: Number.isFinite(parsed) && parsed > 0 ? parsed : undefined })
+               }}
+               className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+            />
+         </InspectorField>
+         <InspectorField label={t.typstCanvasImageCaption}>
+            <input
+               type="text"
+               value={block.caption ?? ''}
+               onChange={event => {
+                  const next = event.target.value
+                  ops.patch({ caption: next === '' ? undefined : next })
+               }}
+               className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+            />
+         </InspectorField>
+      </>
+   )
+}
+
+/** Container properties: the left column width ratio. */
+function ContainerInspector({ block, ops }: InspectorBlockProps) {
+   const { t } = useLang()
+   const ratio = block.ratio ?? 0.5
+   return (
+      <InspectorField label={`${t.typstCanvasContainerRatio} (${Math.round(ratio * 100)}%)`}>
+         <input
+            type="range"
+            min={10}
+            max={90}
+            step={5}
+            value={Math.round(ratio * 100)}
+            onChange={event => ops.patch({ ratio: Number.parseInt(event.target.value, 10) / 100 })}
+            className="w-full accent-accent"
+         />
+      </InspectorField>
+   )
+}
+
+interface InspectorFieldProps {
+   label:    string
+   children: ReactNode
+}
+
+function InspectorField({ label, children }: InspectorFieldProps) {
+   return (
+      <label className="flex flex-col gap-1">
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{label}</span>
+         {children}
+      </label>
+   )
+}
+
+/** Localized display name for a block type, reusing the block-menu labels. */
+function blockTypeLabel(type: BlockType, t: ReturnType<typeof useLang>['t']): string {
+   switch (type) {
+      case 'p':         return t.blockParagraph
+      case 'h3':        return t.blockH3
+      case 'h4':        return t.blockH4
+      case 'callout':   return t.blockCallout
+      case 'code':      return t.blockCode
+      case 'math':      return t.blockMath
+      case 'graph':     return t.blockGraph
+      case 'diagram':   return t.blockDiagram
+      case 'image':     return t.blockImage
+      case 'list':      return t.blockList
+      case 'checklist': return t.blockChecklist
+      case 'table':     return t.blockTable
+      case 'container': return t.blockContainer
+      case 'hr':        return t.blockHr
+   }
+}
+
+// #############
+// # COMPONENT #
+// #############
+
+/** The Typst canvas editor: the authoring surface for a Typst document, where the compiled render itself
+ *  is the editing surface. Selecting a block on the page draws a selection ring, floats a contextual
+ *  toolbar above it and fills the inspector, all wired to the live model. This increment builds the
+ *  selection-first shell (selection, toolbar, inspector); direct manipulation (resize handles, drag, the
+ *  insert palette) and on-canvas text editing arrive next, with the editor co-pane covering text entry in
+ *  the meantime. Native-only: off-desktop the compiler is absent and a desktop-only note stands in. */
+export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent }: TypstCanvasEditorProps) {
+   const { t } = useLang()
+   const mutations = useDocumentMutations()
+   const { result, isCompiling, recompile } = useTypstCompile(meta, sections, format, docTheme, docAccent)
+
+   // The selected block's `blk-`-prefixed region id, held across recompiles so the ring survives an edit.
+   const [selectedId, setSelectedId] = useState<string | null>(null)
+
+   // Resolve the selection against the live model (not the click-map), so an edit is reflected at once. A
+   // selection whose block no longer exists (for example right after a delete) resolves to null on its own,
+   // so the toolbar and inspector clear and no region matches the stale id until the next click replaces it.
+   const selection = selectedId === null
+      ? null
+      : resolveBlockSelection(sections, blockIdFromRegion(selectedId))
+
+   // A selection jumps the editor co-pane to the same block, so the two surfaces stay in step.
+   function handleSelect(regionId: string): void {
+      setSelectedId(regionId)
+      scrollAndFlash(`[data-block-id="${blockIdFromRegion(regionId)}"]`, 'nearest')
+   }
+
+   // Structural operations for a top-level block; a nested (container-column) selection gets none, so its
+   // toolbar and property controls stay out of this increment. Move up/down reinsert the block through the
+   // relocate mutation and no-op at the section's ends.
+   const ops: BlockOps | null =
+      selection !== null && selection.container === null
+         ? (() => {
+            const sectionId = selection.sectionId
+            const blockId   = selection.block.id
+            const loc       = { kind: 'section', sectionId } as const
+            return {
+               moveUp: () => {
+                  const body  = bodyOf(sections, sectionId)
+                  const index = body.findIndex(block => block.id === blockId)
+                  if (index <= 0) return
+                  mutations.moveBlockAcross(loc, blockId, loc, body[index - 1].id)
+               },
+               moveDown: () => {
+                  const body  = bodyOf(sections, sectionId)
+                  const index = body.findIndex(block => block.id === blockId)
+                  if (index === -1 || index >= body.length - 1) return
+                  mutations.moveBlockAcross(loc, blockId, loc, body[index + 2]?.id ?? null)
+               },
+               duplicate: () => mutations.duplicateBlock(sectionId, blockId),
+               remove:    () => mutations.removeBlock(sectionId, blockId),
+               patch:     patch => mutations.updateBlock(sectionId, blockId, patch),
+            }
+         })()
+         : null
+
+   const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
+   const hasWarnings   = result !== null && !isDesktopOnly && result.warnings.length > 0
+
+   const toolbar: ReactNode =
+      selection !== null && ops !== null
+         ? <FloatingBlockToolbar block={selection.block} ops={ops} />
+         : null
+
+   return (
+      <div className="flex h-full overflow-hidden">
+         {/* ==== Canvas ==== */}
+         <div className="flex min-w-0 flex-1 flex-col">
+            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border px-2 py-1.5">
+               <button
+                  type="button"
+                  onClick={recompile}
+                  className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-accent/8 hover:text-accent cursor-pointer"
+               >
+                  <RefreshCw size={13} />
+                  {t.typstPreviewCompile}
+               </button>
+               {isCompiling && (
+                  <span className="flex items-center gap-1.5 text-xs text-muted/70">
+                     <Loader2 size={13} className="animate-spin" />
+                     {t.typstPreviewCompiling}
+                  </span>
+               )}
+            </div>
+
+            <div
+               className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8"
+               onClick={() => setSelectedId(null)}
+            >
+               {isDesktopOnly ? (
+                  <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
+               ) : result !== null && !result.ok ? (
+                  <div className="flex flex-col gap-2">
+                     <div className="flex flex-col gap-1.5 rounded-md border border-red/40 bg-red/10 px-3 py-2.5">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-red">
+                           <TriangleAlert size={13} />
+                           {t.typstPreviewErrors}
+                        </span>
+                        {result.errors.map((line, lineIndex) => (
+                           <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-red/90">{line}</pre>
+                        ))}
+                     </div>
+                  </div>
+               ) : result !== null && result.pages.length > 0 ? (
+                  <div className="flex flex-col items-center gap-8">
+                     {hasWarnings && (
+                        <div className="flex w-full max-w-[760px] flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
+                           <span className="text-xs font-semibold text-yellow">{t.typstPreviewWarnings}</span>
+                           {result.warnings.map((line, lineIndex) => (
+                              <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-yellow/90">{line}</pre>
+                           ))}
+                        </div>
+                     )}
+                     {result.pages.map((svg, pageIndex) => (
+                        <CanvasPage
+                           key={pageIndex}
+                           svg={svg}
+                           regions={result.clickMap.filter(region => region.page === pageIndex)}
+                           selectedId={selectedId}
+                           onSelect={handleSelect}
+                           toolbar={toolbar}
+                        />
+                     ))}
+                  </div>
+               ) : (
+                  <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewEmpty} />
+               )}
+            </div>
+         </div>
+
+         {/* ==== Inspector ==== */}
+         <div className="w-[264px] shrink-0 border-l border-border bg-raised">
+            <BlockInspector selection={selection} ops={ops} />
+         </div>
+      </div>
+   )
+}
+
+interface EmptyNoteProps {
+   icon: ReactNode
+   text: string
+}
+
+function EmptyNote({ icon, text }: EmptyNoteProps) {
+   return (
+      <div className="mt-1 flex flex-col items-center gap-2 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] px-3 py-6 text-center">
+         {icon}
+         <span className="text-xs font-medium text-muted/60">{text}</span>
+      </div>
+   )
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** A section's block body by id, or an empty array when the section is gone. */
+function bodyOf(sections: Section[], sectionId: string): Block[] {
+   return sections.find(section => section.id === sectionId)?.blocks ?? []
+}

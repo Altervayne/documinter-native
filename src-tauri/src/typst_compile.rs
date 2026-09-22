@@ -2,8 +2,12 @@
 // current document and hands it here; this renders it to one SVG per page plus any diagnostics, so the
 // preview shows the real Typst output and a compile failure surfaces as readable errors rather than a crash.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 use typst::diag::Warned;
+use typst::foundations::{Label, Str};
+use typst::layout::{Frame, FrameItem, Point};
 use typst_as_lib::{TypstAsLibError, TypstEngine};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
@@ -27,7 +31,8 @@ const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
 // clean render (pages populated, errors empty) from a compile failure (pages empty, errors populated);
 // warnings are carried in both cases.
 
-/// One compiled preview: the rendered pages and any diagnostics.
+/// One compiled preview: the rendered pages, any diagnostics, and the click-map tying a rendered region
+/// back to the model block that produced it (empty unless labels were requested).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypstCompileResult {
@@ -35,6 +40,21 @@ pub struct TypstCompileResult {
   pub pages: Vec<String>,
   pub errors: Vec<String>,
   pub warnings: Vec<String>,
+  pub click_map: Vec<ClickRegion>,
+}
+
+/// One labeled model node's on-page footprint: the id it was emitted with, its 0-based page index (aligned
+/// with `pages`), and its bounding box in Typst points (the SVG viewBox uses the same unit, so the frontend
+/// scales these straight into rendered pixels).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickRegion {
+  pub id: String,
+  pub page: usize,
+  pub x: f64,
+  pub y: f64,
+  pub width: f64,
+  pub height: f64,
 }
 
 // ####################
@@ -55,11 +75,13 @@ fn compile_source_to_document(source: &str) -> Warned<Result<PagedDocument, Typs
   engine.compile::<PagedDocument>()
 }
 
-/// Compiles a Typst source string to one SVG document per page.
+/// Compiles a Typst source string to one SVG document per page, plus a click-map for the requested labels.
 ///
+/// `labels` are the label names the emitter tagged blocks with (in the editor-instrumented emission); each
+/// one found in the compiled layout yields a `ClickRegion`. An empty `labels` skips the frame walk entirely.
 /// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
 /// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
-pub fn compile_source_to_svg(source: &str) -> TypstCompileResult {
+pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileResult {
   let Warned { output, warnings } = compile_source_to_document(source);
   let warnings = diagnostic_messages(&warnings);
 
@@ -71,14 +93,71 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult {
         .iter()
         .map(|page| typst_svg::svg(page, &options))
         .collect();
-      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings }
+      let click_map = collect_click_regions(&document, labels);
+      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, click_map }
     }
     Err(error) => {
       let errors = match error {
         TypstAsLibError::TypstSource(diagnostics) => diagnostic_messages(&diagnostics),
         other => vec![other.to_string()],
       };
-      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings }
+      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, click_map: Vec::new() }
+    }
+  }
+}
+
+// ####################
+// # CLICK-MAP
+// ####################
+
+/// Builds the click-map for the requested labels by walking each page frame. A label the emitter tagged a
+/// block with lays out as a labeled group whose frame size is the block's bounding box; the walk matches
+/// those groups against the requested names. Empty when no labels are requested.
+fn collect_click_regions(document: &PagedDocument, labels: &[String]) -> Vec<ClickRegion> {
+  if labels.is_empty() {
+    return Vec::new();
+  }
+  // Labels arrive as strings, but the layout carries interned `Label`s, so build a lookup keyed by the
+  // constructed label (there is no label -> string path to read the name back out during the walk).
+  let label_map: HashMap<Label, String> = labels
+    .iter()
+    .filter_map(|name| Label::construct(Str::from(name.as_str())).ok().map(|label| (label, name.clone())))
+    .collect();
+
+  let mut regions = Vec::new();
+  for (page_index, page) in document.pages().iter().enumerate() {
+    walk_frame(&page.frame, Point::zero(), page_index, &label_map, &mut regions);
+  }
+  regions
+}
+
+/// Recursively walks a frame, accumulating absolute positions, and records a `ClickRegion` for every
+/// labeled group whose label is in `label_map`. A group's `frame.size()` is its bounding box; the position
+/// is the running sum of the local offsets down the group tree.
+fn walk_frame(
+  frame: &Frame,
+  origin: Point,
+  page_index: usize,
+  label_map: &HashMap<Label, String>,
+  regions: &mut Vec<ClickRegion>,
+) {
+  for (offset, item) in frame.items() {
+    let position = Point::new(origin.x + offset.x, origin.y + offset.y);
+    if let FrameItem::Group(group) = item {
+      if let Some(label) = group.label {
+        if let Some(id) = label_map.get(&label) {
+          let size = group.frame.size();
+          regions.push(ClickRegion {
+            id: id.clone(),
+            page: page_index,
+            x: position.x.to_pt(),
+            y: position.y.to_pt(),
+            width: size.x.to_pt(),
+            height: size.y.to_pt(),
+          });
+        }
+      }
+      walk_frame(&group.frame, position, page_index, label_map, regions);
     }
   }
 }
@@ -132,8 +211,8 @@ pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
 /// host failure (the worker could not run); a document that fails to compile still resolves to `Ok` with
 /// `ok = false` and the error messages.
 #[tauri::command]
-pub async fn compile_typst_to_svg(source: String) -> Result<TypstCompileResult, String> {
-  tauri::async_runtime::spawn_blocking(move || compile_source_to_svg(&source))
+pub async fn compile_typst_to_svg(source: String, labels: Vec<String>) -> Result<TypstCompileResult, String> {
+  tauri::async_runtime::spawn_blocking(move || compile_source_to_svg(&source, &labels))
     .await
     .map_err(|join_error| join_error.to_string())
 }
@@ -160,7 +239,7 @@ mod tests {
 
   #[test]
   fn compiles_a_valid_document_to_at_least_one_page() {
-    let result = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\n= Title\n\nBody text.");
+    let result = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\n= Title\n\nBody text.", &[]);
     assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
     assert!(!result.pages.is_empty(), "expected at least one rendered page");
     assert!(result.pages[0].contains("<svg"), "expected the page to be an SVG document");
@@ -169,7 +248,7 @@ mod tests {
 
   #[test]
   fn reports_errors_for_a_broken_document() {
-    let result = compile_source_to_svg("#let broken = (");
+    let result = compile_source_to_svg("#let broken = (", &[]);
     assert!(!result.ok, "expected a compile failure for malformed source");
     assert!(result.pages.is_empty(), "a failed compile should render no pages");
     assert!(!result.errors.is_empty(), "a failed compile should report at least one error");
@@ -192,6 +271,7 @@ mod tests {
   fn resolves_the_bundled_font_families() {
     let result = compile_source_to_svg(
       "#set text(font: \"Inter\")\nBody in Inter.\n\n#show raw: set text(font: \"JetBrains Mono\")\n`code in mono`",
+      &[],
     );
     assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
     let unknown_font = result
@@ -213,7 +293,7 @@ mod tests {
       let inner_svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"280\" viewBox=\"0 0 420 280\">{lines}</svg>");
       let escaped = inner_svg.replace('\\', "\\\\").replace('"', "\\\"");
       let source = format!("#set page(width: auto, height: auto, margin: 0pt)\n#image(bytes(\"{escaped}\"), format: \"svg\")");
-      let result = compile_source_to_svg(&source);
+      let result = compile_source_to_svg(&source, &[]);
       assert!(result.ok, "an embedded svg should compile: {:?}", result.errors);
       assert!(!result.pages.is_empty(), "expected a rendered page");
       result.pages[0].len()
@@ -224,5 +304,27 @@ mod tests {
       text_length > blank_length + 400,
       "embedded svg text should render as pixels (blank={blank_length}, with text={text_length})",
     );
+  }
+
+  #[test]
+  fn builds_a_click_map_for_labeled_blocks() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First paragraph.] <blk-aaa>\n\n#block[Second paragraph.] <blk-bbb>";
+    let labels = vec!["blk-aaa".to_string(), "blk-bbb".to_string()];
+    let result = compile_source_to_svg(source, &labels);
+    assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+    assert_eq!(result.click_map.len(), 2, "expected one region per labeled block, got {:?}", result.click_map);
+    let ids: Vec<&str> = result.click_map.iter().map(|region| region.id.as_str()).collect();
+    assert!(ids.contains(&"blk-aaa") && ids.contains(&"blk-bbb"), "both block ids should be mapped, got {ids:?}");
+    for region in &result.click_map {
+      assert_eq!(region.page, 0, "both blocks are on the first page");
+      assert!(region.width > 0.0 && region.height > 0.0, "a region should carry a non-zero bbox: {region:?}");
+    }
+  }
+
+  #[test]
+  fn omits_the_click_map_when_no_labels_are_requested() {
+    let result = compile_source_to_svg("#block[Labeled.] <blk-aaa>", &[]);
+    assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+    assert!(result.click_map.is_empty(), "no labels requested means an empty click map");
   }
 }

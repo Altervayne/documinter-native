@@ -176,9 +176,10 @@ export function WorkspaceLayout({
 
    function getPaneLabel(paneId: PaneId): string {
       switch (paneId) {
-         case 'wysiwyg':  return t.paneEditor
-         case 'markdown': return t.paneMarkdown
-         case 'typst':    return t.paneTypst
+         case 'wysiwyg':      return t.paneEditor
+         case 'markdown':     return t.paneMarkdown
+         case 'typst':        return t.paneTypst
+         case 'typst-canvas': return t.paneTypstCanvas
       }
    }
 

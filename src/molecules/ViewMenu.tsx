@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, FileText, ScanEye, Check, ChevronDown } from 'lucide-react'
+import { Layout, FileText, ScanEye, PencilRuler, Check, ChevronDown } from 'lucide-react'
 import type { PaneId, PaneNode } from '../types'
 import type { T } from '../lib/i18n'
 import { isPanelVisible } from '../lib/paneTree'
@@ -37,9 +37,10 @@ const PANEL_OPTIONS: {
    labelKey:    keyof T
    shortcutKey: keyof T
 }[] = [
-   { id: 'wysiwyg',  icon: <Layout       size={14} />, labelKey: 'viewWysiwyg',  shortcutKey: 'shortcutToggleWysiwyg'  },
-   { id: 'markdown', icon: <FileText     size={14} />, labelKey: 'viewMarkdown', shortcutKey: 'shortcutToggleMarkdown' },
-   { id: 'typst',    icon: <ScanEye      size={14} />, labelKey: 'viewTypst',    shortcutKey: 'shortcutToggleTypst'    },
+   { id: 'wysiwyg',      icon: <Layout       size={14} />, labelKey: 'viewWysiwyg',     shortcutKey: 'shortcutToggleWysiwyg'     },
+   { id: 'typst-canvas', icon: <PencilRuler  size={14} />, labelKey: 'viewTypstCanvas', shortcutKey: 'shortcutToggleTypstCanvas' },
+   { id: 'markdown',     icon: <FileText     size={14} />, labelKey: 'viewMarkdown',    shortcutKey: 'shortcutToggleMarkdown'    },
+   { id: 'typst',        icon: <ScanEye      size={14} />, labelKey: 'viewTypst',       shortcutKey: 'shortcutToggleTypst'       },
 ]
 
 // In-flow `absolute` dropdown, not portaled. These size the right-edge guard below to the

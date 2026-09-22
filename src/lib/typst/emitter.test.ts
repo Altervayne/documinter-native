@@ -357,3 +357,26 @@ describe('documentToTypst over the shared fixture', () => {
       expect(out).toContain('sqrt{\\\\pi}')
    })
 })
+
+describe('instrumentation (editor-only click-map labels)', () => {
+   it('wraps each block in a labeled block when instrument is on', () => {
+      const out = emit([{ id: 'abc', type: 'p', richText: [{ text: 'Hi' }] }], undefined, { instrument: true })
+      expect(out).toContain('#block[Hi] <blk-abc>')
+   })
+
+   it('emits no block labels by default, so a portable export stays clean', () => {
+      const out = emit([{ id: 'abc', type: 'p', richText: [{ text: 'Hi' }] }])
+      expect(out).not.toContain('<blk-')
+   })
+
+   it('labels a container and its column children individually', () => {
+      const out = emit([{
+         id: 'c', type: 'container',
+         left:  [{ id: 'l1', type: 'p', richText: [{ text: 'L' }] }],
+         right: [{ id: 'r1', type: 'p', richText: [{ text: 'R' }] }],
+      }], undefined, { instrument: true })
+      expect(out).toContain('<blk-c>')
+      expect(out).toContain('<blk-l1>')
+      expect(out).toContain('<blk-r1>')
+   })
+})

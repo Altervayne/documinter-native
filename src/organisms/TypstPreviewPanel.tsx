@@ -8,16 +8,12 @@ import { RefreshCw, Loader2, TriangleAlert, ScanEye } from 'lucide-react'
 import type { DocMeta, Section } from '../types'
 import type { DocFormat } from '../lib/format'
 
-// -- Lib / Context Imports --
-import { compileTypstPreview, NOT_TAURI_SENTINEL, type TypstCompileResult } from '../lib/typst/compilePreview'
+// -- Lib / Context / Hook Imports --
+import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
+import { parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { scrollAndFlash } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
-
-// #############
-// # CONSTANTS #
-// #############
-
-// Auto-recompile a beat after the document settles, so a burst of edits renders once, not per keystroke.
-const PREVIEW_DEBOUNCE_MS = 300
+import { useTypstCompile } from '../hooks/useTypstCompile'
 
 // #########
 // # TYPES #
@@ -29,6 +25,78 @@ interface TypstPreviewPanelProps {
    format?:   DocFormat
    docTheme:  'light' | 'dark'
    docAccent: string
+}
+
+interface TypstRenderedPageProps {
+   svg:        string
+   regions:    ClickRegion[]
+   selectedId: string | null
+   onSelect:   (regionId: string) => void
+}
+
+// ################
+// # PAGE COMPONENT #
+// ################
+
+/** One rendered page: the compiler's SVG plus a transparent overlay of clickable hit regions keyed to the
+ *  model blocks. The SVG is injected read-only and made pointer-transparent so the overlay owns the
+ *  clicks. The pane is user-resizable, so a ResizeObserver tracks the wrapper's pixel width and the
+ *  pt->px scale rescales the regions live. A region hovers with a faint accent ring and, once selected,
+ *  holds a stronger one; the click itself is wired by the parent. */
+function TypstRenderedPage({ svg, regions, selectedId, onSelect }: TypstRenderedPageProps) {
+   const wrapperRef = useRef<HTMLDivElement>(null)
+   const [renderedWidth, setRenderedWidth] = useState(0)
+
+   // The wrapper renders at w-full, so its pixel width is the SVG's rendered width. Track it so the scale
+   // follows the pane as the user resizes it.
+   useEffect(() => {
+      const element = wrapperRef.current
+      if (!element || typeof ResizeObserver === 'undefined') return
+      const observer = new ResizeObserver(entries => {
+         const width = entries[0]?.contentRect.width
+         if (width === undefined) return
+         setRenderedWidth(width)
+      })
+      observer.observe(element)
+      return () => observer.disconnect()
+   }, [])
+
+   const pageWidthPt = parsePageWidthPt(svg)
+   // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
+   const scale = pageWidthPt !== null && renderedWidth > 0 ? renderedWidth / pageWidthPt : 0
+
+   return (
+      <div ref={wrapperRef} className="relative w-full max-w-[760px] shadow-lg rounded-sm overflow-hidden">
+         <div
+            className="[&_svg]:block [&_svg]:w-full [&_svg]:h-auto [&_svg]:pointer-events-none"
+            // The SVG is produced by the bundled Typst compiler over the user's own document, not
+            // arbitrary external HTML.
+            dangerouslySetInnerHTML={{ __html: svg }}
+         />
+         {scale > 0 && regions.map(region => {
+            const isSelected = selectedId === region.id
+            return (
+               <button
+                  key={region.id}
+                  type="button"
+                  onClick={() => onSelect(region.id)}
+                  // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
+                  className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
+                     isSelected
+                        ? 'bg-accent/10 shadow-[inset_0_0_0_2px_var(--color-accent)]'
+                        : 'bg-transparent hover:bg-accent/8 hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
+                  }`}
+                  style={{
+                     left:   region.x * scale - REGION_PADDING_PX,
+                     top:    region.y * scale - REGION_PADDING_PX,
+                     width:  region.width * scale + REGION_PADDING_PX * 2,
+                     height: region.height * scale + REGION_PADDING_PX * 2,
+                  }}
+               />
+            )
+         })}
+      </div>
+   )
 }
 
 // #############
@@ -43,40 +111,16 @@ interface TypstPreviewPanelProps {
 export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent }: TypstPreviewPanelProps) {
    const { t } = useLang()
 
-   const [result, setResult]         = useState<TypstCompileResult | null>(null)
-   const [isCompiling, setCompiling] = useState(false)
+   const { result, isCompiling, recompile } = useTypstCompile(meta, sections, format, docTheme, docAccent)
 
-   // A compile can outlive the render that started it. The token drops a stale result once a newer
-   // compile has begun, and the mount flag drops one that resolves after the panel closes.
-   const requestTokenRef = useRef(0)
-   const mountedRef      = useRef(true)
-   useEffect(() => {
-      mountedRef.current = true
-      return () => { mountedRef.current = false }
-   }, [])
+   // The rendered region the user last clicked, kept so it holds a selection ring across re-renders.
+   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-   // The latest compile closure, refreshed as the document changes, so the debounce timer and the
-   // refresh button both act on current inputs without re-arming the timer on every render.
-   const compileRef = useRef<() => Promise<void>>(null!)
-   useEffect(() => {
-      compileRef.current = async () => {
-         const token = ++requestTokenRef.current
-         setCompiling(true)
-         const compiled = await compileTypstPreview(meta, sections, { format, docTheme, docAccent })
-         if (!mountedRef.current || token !== requestTokenRef.current) return
-         setResult(compiled)
-         setCompiling(false)
-      }
-   }, [meta, sections, format, docTheme, docAccent])
-
-   // Debounced auto-recompile as the document settles; the refresh button skips the wait.
-   useEffect(() => {
-      const timer = setTimeout(() => { void compileRef.current() }, PREVIEW_DEBOUNCE_MS)
-      return () => clearTimeout(timer)
-   }, [meta, sections, format, docTheme, docAccent])
-
-   function handleCompile() {
-      void compileRef.current()
+   // A region click selects it and jumps the editor to its block. The click-map id is the `blk-` label;
+   // the editor keys each block wrapper by the bare block id, so strip the prefix before the lookup.
+   function handleRegionSelect(regionId: string) {
+      setSelectedId(regionId)
+      scrollAndFlash(`[data-block-id="${regionId.replace(/^blk-/, '')}"]`, 'nearest')
    }
 
    const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
@@ -88,7 +132,7 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
          <div className="shrink-0 flex items-center justify-between gap-2 px-2 py-1.5 border-b border-border">
             <button
                type="button"
-               onClick={handleCompile}
+               onClick={recompile}
                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-muted hover:text-accent hover:bg-accent/8 border border-border transition-colors cursor-pointer"
             >
                <RefreshCw size={13} />
@@ -141,12 +185,12 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
                      </div>
                   )}
                   {result.pages.map((svg, pageIndex) => (
-                     <div
+                     <TypstRenderedPage
                         key={pageIndex}
-                        className="w-full max-w-[760px] shadow-lg rounded-sm overflow-hidden [&_svg]:block [&_svg]:w-full [&_svg]:h-auto"
-                        // The SVG is produced by the bundled Typst compiler over the user's own document,
-                        // not arbitrary external HTML.
-                        dangerouslySetInnerHTML={{ __html: svg }}
+                        svg={svg}
+                        regions={result.clickMap.filter(region => region.page === pageIndex)}
+                        selectedId={selectedId}
+                        onSelect={handleRegionSelect}
                      />
                   ))}
                </div>

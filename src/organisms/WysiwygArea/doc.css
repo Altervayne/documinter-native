@@ -1746,6 +1746,23 @@
 .doc-render .math-size-btn:disabled { opacity: 0.4; cursor: default; }
 .doc-render .math-size-value  { min-width: 2.6rem; text-align: center; font-size: 0.72rem; font-variant-numeric: tabular-nums; color: #475569; }
 
+/* The language toggle sits on the document, so it tracks the DOC theme (like the math buttons above),
+   not the app theme the base .segmented-icon-toggle-option tokens follow. */
+.doc-render .segmented-icon-toggle-option {
+  background: #f8fafc; border-color: #e2e8f0; color: #475569;
+}
+.doc-render .segmented-icon-toggle-option:hover {
+  border-color: color-mix(in srgb, var(--doc-accent, var(--color-accent)) 55%, transparent);
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent)) 8%, transparent);
+  color: #334155;
+}
+.doc-render .segmented-icon-toggle-option.is-selected {
+  border-color: var(--doc-accent, var(--color-accent));
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent)) 16%, transparent);
+  color: var(--doc-accent, var(--color-accent));
+}
+.doc-render .segmented-icon-toggle-option:focus-visible { outline-color: var(--doc-accent, var(--color-accent)); }
+
 /* Spacer keeps the f(x) symbol toggle on the left and the size stepper on the right. */
 .doc-render .math-toolbar-spacer { flex: 1 1 auto; }
 .doc-render .math-palette-btn {
@@ -2311,6 +2328,12 @@
 .doc-dark .doc-render .math-palette-btn   { background: #0d1117; border-color: #21262d; color: #c9d1d9; }
 .doc-dark .doc-render .math-size-label    { color: #7d8490; }
 .doc-dark .doc-render .math-size-value    { color: #9aa4b2; }
+.doc-dark .doc-render .segmented-icon-toggle-option { background: #0d1117; border-color: #21262d; color: #9aa4b2; }
+.doc-dark .doc-render .segmented-icon-toggle-option.is-selected {
+  border-color: var(--doc-accent, var(--color-accent));
+  background: color-mix(in srgb, var(--doc-accent, var(--color-accent)) 20%, transparent);
+  color: var(--doc-accent, var(--color-accent));
+}
 
 /* Callouts */
 .doc-dark .doc-render .callout          { color: #c9d1d9; }

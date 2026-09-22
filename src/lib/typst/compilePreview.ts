@@ -1,15 +1,16 @@
 /*
  * The Typst compile-preview seam: serialize the document, then hand the source to the native compiler
- * command and get back one SVG per page. Mirrors exportTypst; the emitter builds the source and the Rust
- * side does the render. Native-only: the browser PWA has no compiler, so the call resolves to a sentinel
- * result the preview panel maps to a localized "desktop only" note.
+ * command and get back one SVG per page plus a click-map (a rendered region per model block). Mirrors
+ * exportTypst; the emitter builds the source and the Rust side does the render + the introspection walk.
+ * Native-only: the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel
+ * maps to a localized "desktop only" note.
  */
 
 // -- Library Imports --
 import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../../types'
+import type { Block, DocMeta, Section } from '../../types'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
@@ -21,34 +22,65 @@ import { documentToTypst, type TypstEmitOptions } from './emitter'
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
 export const NOT_TAURI_SENTINEL = 'NOT_TAURI'
 
+/** One labeled block's on-page footprint from the compiler's introspection walk: the block id it was
+ *  emitted with, its 0-based page index (aligned with `pages`), and its bounding box in Typst points (the
+ *  page SVG's viewBox uses the same unit, so a page's pt->px scale maps these straight to screen). */
+export interface ClickRegion {
+   id:     string
+   page:   number
+   x:      number
+   y:      number
+   width:  number
+   height: number
+}
+
 /** The native compiler's result, camelCase across the invoke boundary. `pages` holds one SVG document
- *  string per page in order; `errors` / `warnings` are human-readable diagnostic lines. When `ok` is
- *  false `pages` may be empty and `errors` carries at least one line. */
+ *  string per page in order; `errors` / `warnings` are human-readable diagnostic lines; `clickMap` ties a
+ *  rendered region to its model block (empty unless the source was instrumented). When `ok` is false
+ *  `pages` may be empty and `errors` carries at least one line. */
 export interface TypstCompileResult {
    ok:       boolean
    pages:    string[]
    errors:   string[]
    warnings: string[]
+   clickMap: ClickRegion[]
 }
 
-/** Serialize the document to Typst source and compile it to per-page SVG through the native command.
- *  Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a compiler
- *  crash, a missing command) is caught and surfaced as a failed result rather than rejecting. */
+/** The `blk-{id}` label for every block in the document, in reading order, recursing into container
+ *  columns. Handed to the compiler so its frame-walk can key each labeled region back to a block id. */
+function collectBlockLabels(sections: Section[]): string[] {
+   const labels: string[] = []
+   const visit = (blocks: Block[]): void => {
+      for (const block of blocks) {
+         labels.push(`blk-${block.id}`)
+         if (block.left)  visit(block.left)
+         if (block.right) visit(block.right)
+      }
+   }
+   for (const section of sections) visit(section.blocks)
+   return labels
+}
+
+/** Serialize the document to instrumented Typst source and compile it to per-page SVG + a click-map
+ *  through the native command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a
+ *  thrown invoke (a compiler crash, a missing command) is caught and surfaced as a failed result rather
+ *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built. */
 export async function compileTypstPreview(
    meta:     DocMeta,
    sections: Section[],
    options?: TypstEmitOptions,
 ): Promise<TypstCompileResult> {
-   const source = documentToTypst(meta, sections, options)
+   const source = documentToTypst(meta, sections, { ...options, instrument: true })
 
    if (!isTauri()) {
-      return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [] }
+      return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [], clickMap: [] }
    }
 
    try {
-      const result = await invoke<TypstCompileResult>('compile_typst_to_svg', { source })
+      const labels = collectBlockLabels(sections)
+      const result = await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels })
       return result
    } catch (error) {
-      return { ok: false, pages: [], errors: [String(error)], warnings: [] }
+      return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
    }
 }

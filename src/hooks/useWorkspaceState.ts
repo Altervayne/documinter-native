@@ -34,16 +34,16 @@ const DOCUMINT_DEFAULT: WorkspaceStorage = {
    storedPositions: {},
 }
 
-/** The Typst default: the block editor beside the live compiled render, so a Typst document opens showing
- *  its real output next to what authors it. */
+/** The Typst default: the canvas editor as the primary surface, with the block editor beside it as a
+ *  co-pane for text entry until on-canvas editing lands. The canvas takes the larger share. */
 const TYPST_DEFAULT: WorkspaceStorage = {
    activeLayout: {
       kind:        'split',
       orientation: 'h',
-      ratio:       0.5,
+      ratio:       0.62,
       children:    [
+         { kind: 'leaf', paneId: 'typst-canvas' },
          { kind: 'leaf', paneId: 'wysiwyg' },
-         { kind: 'leaf', paneId: 'typst' },
       ],
    },
    storedPositions: {},
