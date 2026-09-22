@@ -290,6 +290,37 @@ function checklistToTypst(items: ListItem[]): string {
    return `#list(marker: [], ${cells})`
 }
 
+// Figure blocks embed an SVG whose own `#image(width: ..)` + `#align(..)` carry the block's width and
+// alignment (handled in their block cases), so the general layout wrapper only adds their spacing. Every
+// other block type takes width and alignment from the wrapper.
+const FIGURE_TYPES: ReadonlySet<string> = new Set(['image', 'graph', 'diagram'])
+
+/** Wrap a block's core Typst with its layout fields: width (a `#block(width: ..)` for a non-figure), a
+ *  `#align(..)` for a non-figure, and above/below spacing (a `#block(above:.., below:..)`, any block).
+ *  Absent fields add no wrapper, so an untouched block emits exactly as before. Empty core stays empty. */
+function applyBlockLayout(core: string, block: Block): string {
+   if (core.length === 0) return ''
+   let out = core
+
+   if (!FIGURE_TYPES.has(block.type)) {
+      if (block.blockWidth !== undefined && block.blockWidth < 100) {
+         out = `#block(width: ${block.blockWidth}%)[${out}]`
+      }
+      if (block.align !== undefined) {
+         out = `#align(${block.align})[${out}]`
+      }
+   }
+
+   const spacingArgs: string[] = []
+   if (block.spaceAbove !== undefined) spacingArgs.push(`above: ${block.spaceAbove}em`)
+   if (block.spaceBelow !== undefined) spacingArgs.push(`below: ${block.spaceBelow}em`)
+   if (spacingArgs.length > 0) {
+      out = `#block(${spacingArgs.join(', ')})[${out}]`
+   }
+
+   return out
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -301,6 +332,12 @@ function checklistToTypst(items: ListItem[]): string {
  *  figures in the light theme with no linked tables. An h3/h4 handle becomes a trailing Typst label;
  *  other handles are not carried. */
 export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS, context?: BlockEmitContext): string {
+   return applyBlockLayout(coreBlockToTypst(block, colors, context), block)
+}
+
+/** A block's core Typst, before its layout wrapper (width / align / spacing). The container case recurses
+ *  through `blockToTypst`, so a nested child gets its own layout applied. */
+function coreBlockToTypst(block: Block, colors: DocumintColors, context?: BlockEmitContext): string {
    switch (block.type) {
       case 'p':
          return inlineContentToTypst(block.richText)
@@ -409,14 +446,14 @@ export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS
          if (!block.graph) return ''
          const graphTheme = context?.docTheme === 'dark' ? DARK_GRAPH_THEME : LIGHT_GRAPH_THEME
          const { renderSpec } = resolveGraphSpec(block.graph, context?.tables ?? EMPTY_TABLE_CATALOG)
-         return typstImageFromSvg(renderGraphToSvg(renderSpec, graphTheme), { widthPercent: 100 })
+         return typstImageFromSvg(renderGraphToSvg(renderSpec, graphTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 })
       }
 
       case 'diagram': {
          // Self-contained inline SVG, colors baked for the resolved theme.
          if (!block.diagram) return ''
          const diagramTheme = context?.docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
-         return typstImageFromSvg(renderDiagramToSvg(block.diagram, diagramTheme), { widthPercent: 100 })
+         return typstImageFromSvg(renderDiagramToSvg(block.diagram, diagramTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 })
       }
 
       case 'image': {
@@ -425,15 +462,21 @@ export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS
          // short-circuit so a src-less but annotated image still renders its ground + overlay.
          if (block.imageMarkup) {
             const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-            return typstImageFromSvg(svg, { align, widthPercent: 100 })
+            return typstImageFromSvg(svg, { align, widthPercent: block.blockWidth ?? 100 })
          }
          // A .mint reopen drops the base64 pixels; there is nothing to embed.
          if (!block.src) return ''
          const svg = plainImageToSvg(block.src, imageDataUrlDimensions(block.src))
-         // An explicit display height maps to a Typst image height (px -> pt); otherwise fill the width.
-         const sizing: TypstImageOptions = block.imageHeight !== undefined
-            ? { align, heightPt: block.imageHeight * PX_TO_PT }
-            : { align, widthPercent: 100 }
+         // An explicit width wins; else a display height maps to a Typst image height (px -> pt); else the
+         // image fills the content width.
+         let sizing: TypstImageOptions
+         if (block.blockWidth !== undefined) {
+            sizing = { align, widthPercent: block.blockWidth }
+         } else if (block.imageHeight !== undefined) {
+            sizing = { align, heightPt: block.imageHeight * PX_TO_PT }
+         } else {
+            sizing = { align, widthPercent: 100 }
+         }
          return typstImageFromSvg(svg, sizing)
       }
 

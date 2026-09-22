@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
 import {
@@ -66,15 +66,37 @@ interface CanvasPageProps {
    /** The floating toolbar for the currently selected block, positioned above its region when that region
     *  is on this page. Null when nothing is selected or the selection is not editable here. */
    toolbar:    ReactNode
+   /** The selected block's current width percentage (`blockWidth ?? 100`), or null when the selection is
+    *  not width-editable here (nothing selected, or a nested / non-editable block). Enables the handles. */
+   selectedWidthPct: number | null
+   /** Commit a new width percentage for the selected block (fires on drag release, not per frame). */
+   onResizeWidth:    (percent: number) => void
 }
 
+/** An in-progress width resize: which side is dragged, the pointer's start x, the block's rendered px width
+ *  and width percentage at grab time, and the live preview percentage the box follows. */
+interface ResizeDrag {
+   side:       'east' | 'west'
+   startX:     number
+   blockPx:    number
+   startPct:   number
+   previewPct: number
+}
+
+// Percentage bounds a width resize clamps to, matching the inspector slider.
+const MIN_WIDTH_PERCENT = 10
+const MAX_WIDTH_PERCENT = 100
+
 /** One rendered page: the compiler SVG plus a transparent overlay of selectable regions keyed to the model
- *  blocks. The SVG sits in an inner clipped wrapper (for its rounded corners) while the overlay and the
- *  floating toolbar live in an unclipped outer wrapper, so the toolbar can float above the selection
- *  without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows the pane. */
-function CanvasPage({ svg, regions, selectedId, onSelect, toolbar }: CanvasPageProps) {
+ *  blocks. The SVG sits in an inner clipped wrapper (for its rounded corners) while the overlay, the
+ *  floating toolbar and the resize handles live in an unclipped outer wrapper, so they can float past the
+ *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
+ *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
+ *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
+function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidthPct, onResizeWidth }: CanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
+   const [resize, setResize] = useState<ResizeDrag | null>(null)
 
    useEffect(() => {
       const element = wrapperRef.current
@@ -93,6 +115,50 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar }: CanvasPageP
    const scale = pageWidthPt !== null && renderedWidth > 0 ? renderedWidth / pageWidthPt : 0
 
    const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
+
+   // The padded selection box, shared by the ring overlay, the handles and the resize preview.
+   const box = scale > 0 && selectedRegion !== null
+      ? {
+         left:   selectedRegion.x * scale - REGION_PADDING_PX,
+         top:    selectedRegion.y * scale - REGION_PADDING_PX,
+         width:  selectedRegion.width * scale + REGION_PADDING_PX * 2,
+         height: selectedRegion.height * scale + REGION_PADDING_PX * 2,
+      }
+      : null
+   const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null
+
+   function startResize(side: 'east' | 'west', event: PointerEvent): void {
+      if (selectedRegion === null || selectedWidthPct === null) return
+      event.stopPropagation()
+      event.preventDefault()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      setResize({ side, startX: event.clientX, blockPx: selectedRegion.width * scale, startPct: selectedWidthPct, previewPct: selectedWidthPct })
+   }
+
+   function moveResize(event: PointerEvent): void {
+      const clientX = event.clientX
+      setResize(current => {
+         if (current === null || current.blockPx <= 0) return current
+         const signedDelta = current.side === 'east' ? clientX - current.startX : current.startX - clientX
+         const factor      = (current.blockPx + signedDelta) / current.blockPx
+         const previewPct  = Math.max(MIN_WIDTH_PERCENT, Math.min(MAX_WIDTH_PERCENT, Math.round(current.startPct * factor)))
+         return { ...current, previewPct }
+      })
+   }
+
+   function endResize(event: PointerEvent): void {
+      if (resize !== null) {
+         event.currentTarget.releasePointerCapture?.(event.pointerId)
+         onResizeWidth(resize.previewPct)
+      }
+      setResize(null)
+   }
+
+   // The dashed preview box: the block scaled to the live percentage, anchored on the side NOT being dragged.
+   const previewCoreWidth = resize !== null && box !== null && selectedRegion !== null
+      ? selectedRegion.width * scale * (resize.previewPct / resize.startPct)
+      : 0
+   const previewWidth = previewCoreWidth + REGION_PADDING_PX * 2
 
    return (
       <div ref={wrapperRef} className="relative w-full max-w-[760px]">
@@ -124,18 +190,57 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar }: CanvasPageP
                />
             )
          })}
-         {scale > 0 && selectedRegion !== null && toolbar !== null && (
-            <div
-               className="absolute z-20 -translate-y-full"
-               style={{
-                  left: selectedRegion.x * scale - REGION_PADDING_PX,
-                  top:  selectedRegion.y * scale - REGION_PADDING_PX - 6,
-               }}
-            >
+         {box !== null && toolbar !== null && (
+            <div className="absolute z-20 -translate-y-full" style={{ left: box.left, top: box.top - 6 }}>
                {toolbar}
             </div>
          )}
+         {canResize && box !== null && (
+            <>
+               <ResizeHandle side="west" x={box.left}             y={box.top + box.height / 2} onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} />
+               <ResizeHandle side="east" x={box.left + box.width} y={box.top + box.height / 2} onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} />
+            </>
+         )}
+         {resize !== null && box !== null && (
+            <div
+               className="pointer-events-none absolute z-10 rounded-[2px] border-2 border-dashed border-accent bg-accent/5"
+               style={{
+                  left:   resize.side === 'east' ? box.left : box.left + box.width - previewWidth,
+                  top:    box.top,
+                  width:  previewWidth,
+                  height: box.height,
+               }}
+            >
+               <span className="absolute -top-6 right-0 rounded bg-accent px-1.5 py-0.5 text-[0.65rem] font-semibold text-on">
+                  {resize.previewPct}%
+               </span>
+            </div>
+         )}
       </div>
+   )
+}
+
+interface ResizeHandleProps {
+   side:          'east' | 'west'
+   x:             number
+   y:             number
+   onPointerDown: (side: 'east' | 'west', event: PointerEvent) => void
+   onPointerMove: (event: PointerEvent) => void
+   onPointerUp:   (event: PointerEvent) => void
+}
+
+/** A width-resize grab handle centred on the east or west edge of the selection box. Width is the only
+ *  freely resizable axis in Typst's flow layout (height is intrinsic), so the selection carries just the
+ *  two side handles. */
+function ResizeHandle({ side, x, y, onPointerDown, onPointerMove, onPointerUp }: ResizeHandleProps) {
+   return (
+      <div
+         onPointerDown={event => onPointerDown(side, event)}
+         onPointerMove={onPointerMove}
+         onPointerUp={onPointerUp}
+         className="absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent bg-canvas shadow-sm"
+         style={{ left: x, top: y }}
+      />
    )
 }
 
@@ -247,6 +352,8 @@ function BlockInspector({ selection, ops }: BlockInspectorProps) {
                </p>
             ) : ops !== null && (
                <>
+                  <LayoutInspector block={block} ops={ops} />
+                  <SpacingInspector block={block} ops={ops} />
                   {block.type === 'image' && <ImageInspector block={block} ops={ops} />}
                   {block.type === 'container' && <ContainerInspector block={block} ops={ops} />}
                   <InspectorField label={t.typstCanvasAnchor}>
@@ -274,12 +381,27 @@ interface InspectorBlockProps {
    ops:   BlockOps
 }
 
-/** Image properties: alignment, display height, caption and alt text. */
-function ImageInspector({ block, ops }: InspectorBlockProps) {
+/** Layout properties (any block): display width as a percentage of the content area, and alignment. */
+function LayoutInspector({ block, ops }: InspectorBlockProps) {
    const { t } = useLang()
-   const align = block.align ?? 'center'
+   const width = block.blockWidth ?? 100
+   const align = block.align ?? (block.type === 'image' ? 'center' : 'left')
    return (
       <>
+         <InspectorField label={`${t.typstCanvasWidth} (${width}%)`}>
+            <input
+               type="range"
+               min={10}
+               max={100}
+               step={5}
+               value={width}
+               onChange={event => {
+                  const next = Number.parseInt(event.target.value, 10)
+                  ops.patch({ blockWidth: next >= 100 ? undefined : next })
+               }}
+               className="w-full accent-accent"
+            />
+         </InspectorField>
          <InspectorField label={t.typstCanvasImageAlign}>
             <SegmentedIconToggle
                options={[
@@ -292,6 +414,52 @@ function ImageInspector({ block, ops }: InspectorBlockProps) {
                ariaLabel={t.typstCanvasImageAlign}
             />
          </InspectorField>
+      </>
+   )
+}
+
+/** Spacing properties (any block): the space above and below the block, in em. */
+function SpacingInspector({ block, ops }: InspectorBlockProps) {
+   const { t } = useLang()
+   return (
+      <>
+         <InspectorField label={t.typstCanvasSpaceAbove}>
+            <input
+               type="number"
+               min={0}
+               step={0.25}
+               value={block.spaceAbove ?? ''}
+               placeholder={t.typstCanvasImageHeightAuto}
+               onChange={event => {
+                  const parsed = Number.parseFloat(event.target.value)
+                  ops.patch({ spaceAbove: Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined })
+               }}
+               className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+            />
+         </InspectorField>
+         <InspectorField label={t.typstCanvasSpaceBelow}>
+            <input
+               type="number"
+               min={0}
+               step={0.25}
+               value={block.spaceBelow ?? ''}
+               placeholder={t.typstCanvasImageHeightAuto}
+               onChange={event => {
+                  const parsed = Number.parseFloat(event.target.value)
+                  ops.patch({ spaceBelow: Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined })
+               }}
+               className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+            />
+         </InspectorField>
+      </>
+   )
+}
+
+/** Image properties: display height, caption and alt text. */
+function ImageInspector({ block, ops }: InspectorBlockProps) {
+   const { t } = useLang()
+   return (
+      <>
          <InspectorField label={t.typstCanvasImageHeight}>
             <input
                type="number"
@@ -441,6 +609,13 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
          ? <FloatingBlockToolbar block={selection.block} ops={ops} />
          : null
 
+   // Width the resize handles start from, and where they commit to; null disables them for a non-editable
+   // (nested / stale) selection.
+   const selectedWidthPct = selection !== null && ops !== null ? (selection.block.blockWidth ?? 100) : null
+   function handleResizeWidth(percent: number): void {
+      ops?.patch({ blockWidth: percent >= 100 ? undefined : percent })
+   }
+
    return (
       <div className="flex h-full overflow-hidden">
          {/* ==== Canvas ==== */}
@@ -498,6 +673,8 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
                            selectedId={selectedId}
                            onSelect={handleSelect}
                            toolbar={toolbar}
+                           selectedWidthPct={selectedWidthPct}
+                           onResizeWidth={handleResizeWidth}
                         />
                      ))}
                   </div>

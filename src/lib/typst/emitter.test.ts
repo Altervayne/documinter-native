@@ -323,6 +323,51 @@ describe('figure blocks embed an SVG image', () => {
    })
 })
 
+describe('blockToTypst block layout (width / align / spacing)', () => {
+   const PNG_1X1 =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+   it('wraps a non-figure block in a width block when width is under 100', () => {
+      const out = blockToTypst({ id: '1', type: 'p', richText: [{ text: 'narrow' }], blockWidth: 60 })
+      expect(out).toBe('#block(width: 60%)[narrow]')
+   })
+
+   it('adds no width wrapper at 100 or when width is absent', () => {
+      expect(blockToTypst({ id: '1', type: 'p', richText: [{ text: 'full' }], blockWidth: 100 })).toBe('full')
+      expect(blockToTypst({ id: '2', type: 'p', richText: [{ text: 'full' }] })).toBe('full')
+   })
+
+   it('aligns a non-figure block', () => {
+      expect(blockToTypst({ id: '1', type: 'p', richText: [{ text: 'mid' }], align: 'center' })).toBe('#align(center)[mid]')
+   })
+
+   it('wraps a block in above / below spacing', () => {
+      const out = blockToTypst({ id: '1', type: 'p', richText: [{ text: 'x' }], spaceAbove: 1, spaceBelow: 0.5 })
+      expect(out).toBe('#block(above: 1em, below: 0.5em)[x]')
+   })
+
+   it('nests width inside align inside spacing', () => {
+      const out = blockToTypst({ id: '1', type: 'p', richText: [{ text: 'x' }], blockWidth: 50, align: 'right', spaceAbove: 2 })
+      expect(out).toBe('#block(above: 2em)[#align(right)[#block(width: 50%)[x]]]')
+   })
+
+   it('sizes an image by width percent, without a general block wrapper', () => {
+      const out = blockToTypst({ id: '1', type: 'image', src: PNG_1X1, blockWidth: 74 })
+      expect(out).toContain('width: 74%')
+      expect(out).not.toContain('#block(width:')
+   })
+
+   it('aligns and sizes a graph figure in its embed, not a block wrapper', () => {
+      const out = blockToTypst({
+         id: '1', type: 'graph', align: 'left', blockWidth: 80,
+         graph: { type: 'bar', data: { labels: ['A'], series: [{ name: 'S', values: [1] }] }, options: {} },
+      })
+      expect(out).toContain('width: 80%')
+      expect(out).toContain('#align(left)[')
+      expect(out).not.toContain('#block(width:')
+   })
+})
+
 describe('documentToTypst over the shared fixture', () => {
    const fixture = buildFixtureDocument()
    const out = documentToTypst(fixture.meta, fixture.sections)

@@ -113,8 +113,17 @@ export interface Block {
    src?: string          // image: base64 data URL
    alt?: string          // image
    caption?: string      // image: caption
-   align?: 'left' | 'center' | 'right'  // image: default center
+   align?: 'left' | 'center' | 'right'  // block alignment (image default center); emitted to Typst
    imageHeight?: number                  // image: constrained display height in px; undefined = unconstrained
+   /** Block layout (any block): display width as a percentage (10-100) of the content area. Absent or 100
+    *  = full width. Emitted to Typst - a figure sizes its `#image(width: ..)`, another block wraps in a
+    *  `#block(width: ..)`. Set from the Typst canvas editor. */
+   blockWidth?: number
+   /** Block layout (any block): space above the block, in em, replacing the default block spacing. Absent
+    *  = default. Emitted to Typst as `#block(above: ..)`. Set from the Typst canvas editor. */
+   spaceAbove?: number
+   /** Block layout (any block): space below the block, in em. See `spaceAbove`. */
+   spaceBelow?: number
    ratio?: number        // container: left column width 0.1-0.9, default 0.5
    left?: Block[]        // container: left column blocks (no nested containers)
    right?: Block[]       // container: right column blocks

@@ -740,6 +740,9 @@ export const translations = {
       typstCanvasImageHeightAuto: 'auto',
       typstCanvasImageCaption:    'Caption',
       typstCanvasContainerRatio:  'Left column width',
+      typstCanvasWidth:           'Width',
+      typstCanvasSpaceAbove:      'Space above (em)',
+      typstCanvasSpaceBelow:      'Space below (em)',
       // Save status indicator
       unsavedChanges: 'Unsaved changes',
       autosaving:     'Autosaving...',
@@ -1729,6 +1732,9 @@ export const translations = {
       typstCanvasImageHeightAuto: 'auto',
       typstCanvasImageCaption:    'Légende',
       typstCanvasContainerRatio:  'Largeur colonne gauche',
+      typstCanvasWidth:           'Largeur',
+      typstCanvasSpaceAbove:      'Espace au-dessus (em)',
+      typstCanvasSpaceBelow:      'Espace en dessous (em)',
       // Save status indicator
       unsavedChanges: 'Modifications non sauvegardées',
       autosaving:     'Sauvegarde...',
