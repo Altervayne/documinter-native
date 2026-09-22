@@ -148,6 +148,27 @@ describe('Markdown math block', () => {
       expect(block.type).toBe('math')
       expect(block.mathScale).toBeUndefined()
    })
+
+   it('round-trips a Typst-math block through a lang=typst info token', () => {
+      const typstMath = 'e^(i pi) + 1 = 0'
+      const meta: DocMeta = { title: 'Doc', fields: [] }
+      const sections: Section[] = [{
+         id: '00000000-0000-4000-8000-00000000000b', title: 'Math', collapsed: false,
+         blocks: [{ id: 'm', type: 'math', mathLang: 'typst', typstMath }],
+      }]
+      const text1    = documentToMarkdown(sections, meta)
+      expect(text1).toContain('```math lang=typst')
+      const reparsed = markdownToDocument(text1)
+      expect(reparsed.sections[0].blocks[0]).toMatchObject({ type: 'math', mathLang: 'typst', typstMath })
+      expect(documentToMarkdown(reparsed.sections, reparsed.meta)).toBe(text1)
+   })
+
+   it('parses a lang=typst math fence into a Typst-math block, not LaTeX', () => {
+      const source = ['# Doc', '---', '', '## Section', '', '```math lang=typst', 'sum_(i=1)^n i', '```'].join('\n')
+      const block  = markdownToDocument(source).sections[0].blocks[0]
+      expect(block).toMatchObject({ type: 'math', mathLang: 'typst', typstMath: 'sum_(i=1)^n i' })
+      expect(block.latex).toBeUndefined()
+   })
 })
 
 describe('Markdown, custom list markers degrade', () => {

@@ -180,6 +180,11 @@ export const translations = {
       blockMathPlaceholder: 'Write a LaTeX formula, e.g. e^{i\\pi} + 1 = 0',
       blockMathEmpty:       'Your equation will preview here.',
       blockMathLoading:     'Rendering…',
+      blockMathLangLabel:   'Equation language',
+      blockMathLangLatex:   'LaTeX',
+      blockMathLangTypst:   'Typst',
+      blockMathTypstPlaceholder: 'Write a Typst formula, e.g. e^(i pi) + 1 = 0',
+      blockMathTypstDesktopOnly: 'The Typst equation preview is only available in the desktop app.',
       // Graph block editor
       graphChartType:       'Chart type',
       graphTypeBar:         'Bar',
@@ -1143,6 +1148,11 @@ export const translations = {
       blockMathPlaceholder: 'Saisir une formule LaTeX, ex. e^{i\\pi} + 1 = 0',
       blockMathEmpty:       'Votre équation s\'affichera ici.',
       blockMathLoading:     'Rendu…',
+      blockMathLangLabel:   'Langage de l\'équation',
+      blockMathLangLatex:   'LaTeX',
+      blockMathLangTypst:   'Typst',
+      blockMathTypstPlaceholder: 'Saisir une formule Typst, ex. e^(i pi) + 1 = 0',
+      blockMathTypstDesktopOnly: "L'aperçu de l'équation Typst n'est disponible que dans l'application de bureau.",
       // Graph block editor
       graphChartType:       'Type de graphique',
       graphTypeBar:         'Barres',

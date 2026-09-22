@@ -96,7 +96,9 @@ export interface Block {
    calloutColor?: string // callout: custom hex override of the `style` preset; absent = use the preset
    code?: string         // code
    lang?: CodeLang       // code, default 'windev'
-   latex?: string        // math: LaTeX source
+   latex?: string        // math: LaTeX source (kept even when the block is authored in Typst)
+   mathLang?: 'latex' | 'typst' // math: authoring language; absent = 'latex' (back-compat)
+   typstMath?: string    // math: Typst-math source, used when mathLang is 'typst'
    mathScale?: number    // math: display font-size multiplier; undefined/1 = normal (see lib/mathScale.ts)
    graph?: GraphSpec     // graph: chart type + data + options (inline SVG)
    diagram?: DiagramSpec // diagram: nodes + edges + options (inline SVG)

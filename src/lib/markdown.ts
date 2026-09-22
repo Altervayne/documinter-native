@@ -141,11 +141,17 @@ export function serializeBlock(block: Block): string {
       }
 
       case 'math': {
-         // Raw LaTeX in a ```math fence; the MathML is re-derived from it on load.
+         // A Typst equation carries its Typst-math source under a `lang=typst` info token. A LaTeX
+         // equation stays a bare ```math fence, the MathML re-derived on load; it stays bare on
+         // purpose, since GitHub disables its native math rendering when the info string carries any
+         // suffix, so the display scale rides the JSON backup, not here.
+         if (block.mathLang === 'typst') {
+            const typstMath = block.typstMath ?? ''
+            const fence     = /^```\s*$/m.test(typstMath) ? '````' : '```'
+            return `${fence}math lang=typst\n${typstMath}\n${fence}`
+         }
          const latex = block.latex ?? ''
          const fence = /^```\s*$/m.test(latex) ? '````' : '```'
-         // Stays bare `math`: GitHub disables its native math rendering when the info string carries
-         // any suffix, so the display scale rides the JSON backup, not here.
          return `${fence}math\n${latex}\n${fence}`
       }
 
@@ -282,16 +288,21 @@ function normalizeFenceLang(tag: string): CodeLang {
 }
 
 /** Build the block for a closed fence from its full info string and body. The first token is the
- *  language tag: `math` becomes a math block (a following `scale=<step>` token sets its display scale,
- *  read on import but never emitted), `graph`/`diagram`/`imagemarkup` their block types, everything
- *  else a code block. */
+ *  language tag: `math` becomes a math block (a `lang=typst` token marks the body as Typst-math source
+ *  instead of LaTeX; a `scale=<step>` token sets its display scale, read on import but never emitted),
+ *  `graph`/`diagram`/`imagemarkup` their block types, everything else a code block. */
 function buildFenceBlock(fenceInfo: string, body: string): Block {
    const tokens  = fenceInfo.trim().split(/\s+/)
    const langTag = tokens[0] ?? ''
    if (langTag.toLowerCase() === 'math') {
-      const scaleToken = tokens.slice(1).find(token => token.startsWith('scale='))
+      const rest       = tokens.slice(1)
+      const scaleToken = rest.find(token => token.startsWith('scale='))
       const scale      = parseMathScaleToken(scaleToken?.slice('scale='.length))
-      const block: Block = { id: crypto.randomUUID(), type: 'math', latex: body }
+      // A `lang=typst` token marks the body as Typst-math source; otherwise it is LaTeX.
+      const isTypst    = rest.some(token => token.toLowerCase() === 'lang=typst')
+      const block: Block = isTypst
+         ? { id: crypto.randomUUID(), type: 'math', mathLang: 'typst', typstMath: body }
+         : { id: crypto.randomUUID(), type: 'math', latex: body }
       if (scale !== undefined) block.mathScale = scale
       return block
    }

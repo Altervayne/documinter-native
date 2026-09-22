@@ -1,21 +1,49 @@
 /*
  * The pure Documinter-to-Typst emitter: a document model in, a .typ source string out. One-way and
- * deterministic, mirroring the traversal of documentToMarkdown / serializeBlock. Blocks Typst cannot yet
- * represent (math, graph, diagram, image) emit a visible placeholder that preserves what it can rather
- * than dropping content silently. No DOM, no framework.
+ * deterministic, mirroring the traversal of documentToMarkdown / serializeBlock. Graph, diagram and
+ * image blocks embed the app's own SVG renderers' output as a Typst `#image(bytes(...), format: "svg")`,
+ * so a .typ export shows the same figures the HTML / PDF export does. A math block is bilingual: a Typst
+ * equation emits native display math, while a LaTeX equation stays a visible placeholder that preserves
+ * its source (no automatic, lossy LaTeX-to-Typst conversion). No DOM, no framework.
  */
 
 import type { Block, CalloutStyle, DocMeta, ListItem, ListMarker, MetaField, Section } from '../../types'
 import { DEFAULT_A4_MARGINS, type DocFormat } from '../format'
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
+import { renderGraphToSvg, LIGHT_GRAPH_THEME, DARK_GRAPH_THEME } from '../graph'
+import { renderDiagramToSvg, LIGHT_DIAGRAM_THEME, DARK_DIAGRAM_THEME } from '../diagram'
+import { renderImageMarkupToSvg } from '../imageMarkup'
+import { imageBlockToMarkupSpec } from '../imageMarkupBlock'
+import { collectTableSources, resolveGraphSpec } from '../graphTableData'
+import type { GraphTableCatalog } from '../graphTableData'
 import { CODE_LANG_TO_TYPST } from './typstLang'
 import { escapeTypst, inlineContentToTypst, typstStringLiteral } from './inlineTypst'
+import { imageDataUrlDimensions } from './imageDimensions'
 
 // #############
 // # CONSTANTS #
 // #############
 
 const DEFAULT_ACCENT = '#2dcea8'
+
+// A CSS pixel is 1/96 inch and a Typst point is 1/72 inch, so a px length in pt is px * 72 / 96.
+// Applied when mapping a block's `imageHeight` (stored in px) to a Typst `#image` height.
+const PX_TO_PT = 0.75
+
+// A plain raster with no readable header falls back to this aspect at the requested height, or full
+// width when no height is set, so a figure never collapses to nothing.
+const DEFAULT_IMAGE_WIDTH = 16
+const DEFAULT_IMAGE_HEIGHT = 10
+
+// Shared empty catalog for the no-tables path, so an unlinked graph renders without allocating a Map.
+const EMPTY_TABLE_CATALOG: GraphTableCatalog = new Map()
+
+// The graph / diagram / image-markup renderers bake a system font stack into their SVG text. Typst
+// rasterizes an embedded SVG through resvg, which resolves fonts against the bundled book (Inter,
+// JetBrains Mono); a system family only renders via fallback, with inconsistent metrics. Retargeting the
+// stack to Inter makes a figure's text render reliably and match the document body.
+const SVG_SYSTEM_FONT_STACK = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+const SVG_EMBED_FONT_STACK  = 'Inter, sans-serif'
 
 /** The subset of the Documinter document theme the emitter needs, matching the HTML / PDF export
  *  (lib/export.ts getColors): the page fill, body + heading text, and the four callout tints. Keeping
@@ -132,6 +160,15 @@ export interface TypstEmitOptions {
    topAccentLine?: boolean
 }
 
+/** Render context threaded through a block traversal, supplying what the figure blocks need beyond a
+ *  block's own fields: the theme a graph / diagram bakes its colors for, and the document-wide table
+ *  catalog a linked graph resolves against. Absent (a bare `blockToTypst` call) means light theme and
+ *  no linked tables. */
+export interface BlockEmitContext {
+   docTheme?: 'light' | 'dark'
+   tables?:   GraphTableCatalog
+}
+
 // ####################
 // # PRIVATE HELPERS #
 // ####################
@@ -177,6 +214,34 @@ function deferredPlaceholder(kind: Block['type'], label: string, preserved?: str
    return `${comment}\n#block(stroke: 1pt + gray, inset: 6pt, radius: 3pt)[${inner}]`
 }
 
+/** Sizing and placement for an embedded SVG. `heightPt` wins over `widthPercent` when both are given
+ *  (a raster with an explicit display height); `align` wraps the image in an `#align(...)`. */
+interface TypstImageOptions {
+   align?:        'left' | 'center' | 'right'
+   widthPercent?: number
+   heightPt?:     number
+}
+
+/** Embed an SVG string as a Typst `#image(bytes(...), format: "svg")`, sized and optionally aligned.
+ *  The SVG rides a Typst string literal, so its own quotes survive intact. */
+function typstImageFromSvg(svg: string, options?: TypstImageOptions): string {
+   const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
+   let sizePart = ''
+   if (options?.heightPt !== undefined)         sizePart = `, height: ${options.heightPt}pt`
+   else if (options?.widthPercent !== undefined) sizePart = `, width: ${options.widthPercent}%`
+   const image = `#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${sizePart})`
+   return options?.align ? `#align(${options.align})[${image}]` : image
+}
+
+/** Wrap a base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds
+ *  through the same `#image(bytes(...), format: "svg")` path as the SVG-native blocks. Dimensions are
+ *  the intrinsic size when readable, else the default fallback aspect. */
+function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: number } | null): string {
+   const width  = dimensions?.width  ?? DEFAULT_IMAGE_WIDTH
+   const height = dimensions?.height ?? DEFAULT_IMAGE_HEIGHT
+   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><image href="${dataUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
+}
+
 /** One list item to a Typst content cell: its inline text, then its nested sub-list (under the item's
  *  childMarker) inlined into the same cell so the nesting survives. */
 function listItemToTypst(item: ListItem): string {
@@ -217,10 +282,12 @@ function checklistToTypst(items: ListItem[]): string {
 // ##############
 
 /** One block to Typst source, in the given theme colors (the callout reads them). Self-recurses through
- *  a container's columns. Deferred block types (math / graph / diagram / image) return a placeholder,
- *  math also carrying its raw LaTeX. An h3/h4 handle becomes a trailing Typst label; other handles are
- *  not carried. */
-export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS): string {
+ *  a container's columns. Graph / diagram / image blocks embed their SVG render via `context` (theme +
+ *  table catalog); a Typst math block emits native `$ ... $` display math, a LaTeX one a placeholder
+ *  carrying its raw LaTeX. An absent `context` renders
+ *  figures in the light theme with no linked tables. An h3/h4 handle becomes a trailing Typst label;
+ *  other handles are not carried. */
+export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS, context?: BlockEmitContext): string {
    switch (block.type) {
       case 'p':
          return inlineContentToTypst(block.richText)
@@ -297,22 +364,58 @@ export function blockToTypst(block: Block, colors: DocumintColors = LIGHT_COLORS
          const ratio    = block.ratio ?? 0.5
          const leftPct  = Math.round(ratio * 100)
          const rightPct = 100 - leftPct
-         const left  = (block.left  ?? []).map(inner => blockToTypst(inner, colors)).filter(part => part.length > 0).join('\n\n')
-         const right = (block.right ?? []).map(inner => blockToTypst(inner, colors)).filter(part => part.length > 0).join('\n\n')
+         const left  = (block.left  ?? []).map(inner => blockToTypst(inner, colors, context)).filter(part => part.length > 0).join('\n\n')
+         const right = (block.right ?? []).map(inner => blockToTypst(inner, colors, context)).filter(part => part.length > 0).join('\n\n')
          return `#grid(\n  columns: (${leftPct}%, ${rightPct}%),\n  column-gutter: 1em,\n  [${left}],\n  [${right}],\n)`
       }
 
-      case 'math':
+      case 'math': {
+         // A Typst equation emits its source verbatim as its own display-math paragraph: `typstMath` is
+         // Typst code, not text, so it rides inside `$ ... $` unescaped. A LaTeX equation stays a visible
+         // placeholder that preserves its source, so it prompts a rewrite rather than an automatic
+         // (lossy) conversion.
+         if (block.mathLang === 'typst') {
+            const typstMath = block.typstMath ?? ''
+            if (typstMath.trim() === '') return ''
+            return `$ ${typstMath} $`
+         }
          return deferredPlaceholder('math', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`)
+      }
 
-      case 'graph':
-         return deferredPlaceholder('graph', 'Graph block')
+      case 'graph': {
+         // Self-contained inline SVG with colors baked for the resolved theme. A linked graph bakes
+         // concrete cells from the table catalog; a dangling source falls back to the snapshot in
+         // `block.graph.data`, both handled by resolveGraphSpec.
+         if (!block.graph) return ''
+         const graphTheme = context?.docTheme === 'dark' ? DARK_GRAPH_THEME : LIGHT_GRAPH_THEME
+         const { renderSpec } = resolveGraphSpec(block.graph, context?.tables ?? EMPTY_TABLE_CATALOG)
+         return typstImageFromSvg(renderGraphToSvg(renderSpec, graphTheme), { widthPercent: 100 })
+      }
 
-      case 'diagram':
-         return deferredPlaceholder('diagram', 'Diagram block')
+      case 'diagram': {
+         // Self-contained inline SVG, colors baked for the resolved theme.
+         if (!block.diagram) return ''
+         const diagramTheme = context?.docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
+         return typstImageFromSvg(renderDiagramToSvg(block.diagram, diagramTheme), { widthPercent: 100 })
+      }
 
-      case 'image':
-         return deferredPlaceholder('image', 'Image block')
+      case 'image': {
+         const align = block.align ?? 'center'
+         // A marked-up image is a self-contained SVG (base64 baked in). Handled BEFORE the empty-src
+         // short-circuit so a src-less but annotated image still renders its ground + overlay.
+         if (block.imageMarkup) {
+            const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
+            return typstImageFromSvg(svg, { align, widthPercent: 100 })
+         }
+         // A .mint reopen drops the base64 pixels; there is nothing to embed.
+         if (!block.src) return ''
+         const svg = plainImageToSvg(block.src, imageDataUrlDimensions(block.src))
+         // An explicit display height maps to a Typst image height (px -> pt); otherwise fill the width.
+         const sizing: TypstImageOptions = block.imageHeight !== undefined
+            ? { align, heightPt: block.imageHeight * PX_TO_PT }
+            : { align, widthPercent: 100 }
+         return typstImageFromSvg(svg, sizing)
+      }
 
       default:
          return ''
@@ -327,6 +430,13 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
    const accent = options?.docAccent ?? DEFAULT_ACCENT
    const colors = resolveColors(options?.docTheme)
    const topAccentLine = options?.topAccentLine !== false
+
+   // The figure render context, built once: the theme graphs / diagrams bake for, and the document-wide
+   // table catalog a linked graph resolves against (mirrors the HTML export's per-document catalog).
+   const context: BlockEmitContext = {
+      docTheme: options?.docTheme,
+      tables:   collectTableSources(sections.flatMap(section => section.blocks)),
+   }
 
    // ---- Preamble ----
    // `accent` is bound first so the page background rule can reference it. Headings take the theme
@@ -361,7 +471,7 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
          body.push(`= ${sectionIndex + 1}. ${escapeTypst(section.title)}`)
       }
       for (const block of section.blocks) {
-         const serialized = blockToTypst(block, colors)
+         const serialized = blockToTypst(block, colors, context)
          if (serialized.length > 0) body.push(serialized)
       }
    })

@@ -76,6 +76,13 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
       return withHandle(block, `<pre><code>${highlighted}</code></pre>`)
    }
    if (block.type === 'math') {
+      // A Typst equation has no compiler in the offline HTML path, so its source shows as an honest
+      // code fallback; Typst math targets Typst output. An empty formula renders nothing.
+      if (block.mathLang === 'typst') {
+         const typstMath = (block.typstMath ?? '').trim()
+         if (!typstMath) return ''
+         return withHandle(block, `<div class="doc-math"><code class="doc-math-error">${esc(typstMath)}</code></div>`)
+      }
       // Self-contained pure MathML, no runtime. An empty formula renders nothing; an invalid one
       // falls back to its escaped LaTeX source.
       const latex = (block.latex ?? '').trim()

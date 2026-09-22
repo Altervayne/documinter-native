@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { documentToTypst, blockToTypst } from './emitter'
 import { escapeTypst, inlineContentToTypst } from './inlineTypst'
+import { DARK_GRAPH_THEME } from '../graph'
 import { buildFixtureDocument } from '../../test/fixtures'
 import type { Block, DocMeta, Section } from '../../types'
 
@@ -225,11 +226,100 @@ describe('deferred blocks', () => {
       expect(out).toContain('Math block - not yet exported')
       expect(out).toContain('#raw("\\\\int_0^\\\\infty e^{-x^2}")')
    })
+})
 
-   it('emits placeholders for graph, diagram and image', () => {
-      expect(blockToTypst({ id: '1', type: 'graph' })).toContain('// documinter: graph block - not yet exported')
-      expect(blockToTypst({ id: '2', type: 'diagram' })).toContain('// documinter: diagram block - not yet exported')
-      expect(blockToTypst({ id: '3', type: 'image' })).toContain('// documinter: image block - not yet exported')
+describe('bilingual math', () => {
+   it('emits a Typst equation as verbatim display math with no placeholder', () => {
+      const out = blockToTypst({ id: '1', type: 'math', mathLang: 'typst', typstMath: 'e^(i pi) + 1 = 0' })
+      expect(out).toBe('$ e^(i pi) + 1 = 0 $')
+      expect(out).not.toContain('not yet exported')
+   })
+
+   it('emits the Typst source verbatim, without escaping its markup characters', () => {
+      const out = blockToTypst({ id: '1', type: 'math', mathLang: 'typst', typstMath: 'a_1^2 + sum_(i=1)^n x_i' })
+      expect(out).toBe('$ a_1^2 + sum_(i=1)^n x_i $')
+   })
+
+   it('emits nothing for an empty or absent Typst equation', () => {
+      expect(blockToTypst({ id: '1', type: 'math', mathLang: 'typst', typstMath: '' })).toBe('')
+      expect(blockToTypst({ id: '2', type: 'math', mathLang: 'typst', typstMath: '   ' })).toBe('')
+      expect(blockToTypst({ id: '3', type: 'math', mathLang: 'typst' })).toBe('')
+   })
+
+   it('keeps a LaTeX equation as a placeholder even when a Typst source also rides along', () => {
+      const out = blockToTypst({ id: '1', type: 'math', latex: '\\sqrt{\\pi}', typstMath: 'sqrt(pi)' })
+      expect(out).toContain('// documinter: math block - not yet exported')
+      expect(out).toContain('#raw("\\\\sqrt{\\\\pi}")')
+      expect(out).not.toContain('$ sqrt(pi) $')
+   })
+})
+
+describe('figure blocks embed an SVG image', () => {
+   // A 1x1 PNG, so the plain-image path has a real data URL to embed.
+   const PNG_1X1 =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+   it('renders a graph as an embedded SVG image', () => {
+      const out = blockToTypst({
+         id: '1', type: 'graph',
+         graph: { type: 'bar', data: { labels: ['A'], series: [{ name: 'S', values: [1] }] }, options: {} },
+      })
+      expect(out).toContain('#image(bytes(')
+      expect(out).toContain('format: "svg"')
+   })
+
+   it('renders a diagram as an embedded SVG image', () => {
+      const out = blockToTypst({
+         id: '2', type: 'diagram',
+         diagram: { nodes: [], edges: [], options: {} },
+      })
+      expect(out).toContain('#image(bytes(')
+      expect(out).toContain('format: "svg"')
+   })
+
+   it('renders a plain raster image as an embedded SVG, aligned', () => {
+      const out = blockToTypst({ id: '3', type: 'image', src: PNG_1X1, align: 'right' })
+      expect(out).toContain('#image(bytes(')
+      expect(out).toContain('format: "svg"')
+      expect(out).toContain('#align(right)[')
+   })
+
+   it('maps an image display height to a Typst image height', () => {
+      const out = blockToTypst({ id: '4', type: 'image', src: PNG_1X1, imageHeight: 200 })
+      expect(out).toContain('height: 150pt')
+   })
+
+   it('renders a marked-up image as an embedded SVG', () => {
+      const out = blockToTypst({
+         id: '5', type: 'image',
+         imageMarkup: { width: 100, height: 60, elements: [] },
+      })
+      expect(out).toContain('#image(bytes(')
+      expect(out).toContain('format: "svg"')
+   })
+
+   it('bakes the dark graph theme when the context is dark', () => {
+      const out = documentToTypst({ title: 'D', fields: [] }, [
+         { id: 's', title: '', collapsed: false, blocks: [
+            { id: 'g', type: 'graph', graph: { type: 'bar', data: { labels: ['A'], series: [{ name: 'S', values: [1] }] }, options: {} } },
+         ] },
+      ], { docTheme: 'dark' })
+      expect(out).toContain(DARK_GRAPH_THEME.palette[0])
+   })
+
+   it('degrades a payload-less figure block to nothing without throwing', () => {
+      expect(blockToTypst({ id: '1', type: 'graph' })).toBe('')
+      expect(blockToTypst({ id: '2', type: 'diagram' })).toBe('')
+      expect(blockToTypst({ id: '3', type: 'image' })).toBe('')
+   })
+
+   it('retargets the baked system font stack to Inter so Typst resolves the text', () => {
+      const out = blockToTypst({
+         id: 'g', type: 'graph',
+         graph: { type: 'bar', data: { labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }] }, options: {} },
+      })
+      expect(out).not.toContain('system-ui')
+      expect(out).toContain('Inter, sans-serif')
    })
 })
 

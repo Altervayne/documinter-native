@@ -200,4 +200,29 @@ mod tests {
       .any(|warning| warning.to_lowercase().contains("unknown font"));
     assert!(!unknown_font, "the bundled fonts should resolve, warnings: {:?}", result.warnings);
   }
+
+  // Guards the graph / diagram / image embedding path: Typst rasterizes an embedded SVG via resvg using the
+  // bundled fonts, so its text must render as real pixels. A rendered raster compresses larger than a blank
+  // one, so a clear size delta confirms the text is not silently dropped.
+  #[test]
+  fn embeds_an_svg_whose_text_renders() {
+    fn embedded_svg_length(text_line_count: usize) -> usize {
+      let lines: String = (0..text_line_count)
+        .map(|row| format!("<text x=\"6\" y=\"{}\" font-family=\"Inter\" font-size=\"18\">The quick brown fox 0123456789</text>", 24 + row * 30))
+        .collect();
+      let inner_svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"280\" viewBox=\"0 0 420 280\">{lines}</svg>");
+      let escaped = inner_svg.replace('\\', "\\\\").replace('"', "\\\"");
+      let source = format!("#set page(width: auto, height: auto, margin: 0pt)\n#image(bytes(\"{escaped}\"), format: \"svg\")");
+      let result = compile_source_to_svg(&source);
+      assert!(result.ok, "an embedded svg should compile: {:?}", result.errors);
+      assert!(!result.pages.is_empty(), "expected a rendered page");
+      result.pages[0].len()
+    }
+    let blank_length = embedded_svg_length(0);
+    let text_length  = embedded_svg_length(8);
+    assert!(
+      text_length > blank_length + 400,
+      "embedded svg text should render as pixels (blank={blank_length}, with text={text_length})",
+    );
+  }
 }
