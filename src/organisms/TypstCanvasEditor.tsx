@@ -4,7 +4,7 @@ import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
 import {
-   RefreshCw, Loader2, TriangleAlert, ScanEye, MousePointerClick,
+   RefreshCw, Loader2, TriangleAlert, ScanEye, MousePointerClick, GripVertical,
    ArrowUp, ArrowDown, Copy, Trash2, AlignLeft, AlignCenter, AlignRight,
 } from 'lucide-react'
 
@@ -21,6 +21,7 @@ import { useLang } from '../contexts/LangContext'
 import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { TypstPageSvg } from '../molecules/TypstPageSvg'
 
 // #########
 // # TYPES #
@@ -43,6 +44,28 @@ interface BlockOps {
    duplicate: () => void
    remove:    () => void
    patch:     (patch: Partial<Block>) => void
+}
+
+/** A candidate drop position while reordering: a top-level block and its on-screen vertical extent, in
+ *  viewport coordinates captured at drag start. The dragged block is excluded from the list. */
+interface DropTarget {
+   sectionId:  string
+   blockId:    string
+   midY:       number
+   rectTop:    number
+   rectBottom: number
+}
+
+/** An in-progress reorder: the dragged block and its section, the drop candidates, the canvas column's
+ *  horizontal extent (for the drop line), the live indicator y, and the resolved landing spot. */
+interface ReorderDrag {
+   blockId:     string
+   sectionId:   string
+   targets:     DropTarget[]
+   canvasLeft:  number
+   canvasWidth: number
+   indicatorY:  number | null
+   drop:        { sectionId: string; beforeBlockId: string | null } | null
 }
 
 // ###########
@@ -162,18 +185,16 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
 
    return (
       <div ref={wrapperRef} className="relative w-full max-w-[760px]">
-         <div
-            className="shadow-lg rounded-sm overflow-hidden [&_svg]:block [&_svg]:w-full [&_svg]:h-auto [&_svg]:pointer-events-none"
-            // The SVG is produced by the bundled Typst compiler over the user's own document, not
-            // arbitrary external HTML.
-            dangerouslySetInnerHTML={{ __html: svg }}
-         />
+         <div className="shadow-lg rounded-sm overflow-hidden">
+            <TypstPageSvg svg={svg} />
+         </div>
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             return (
                <button
                   key={region.id}
                   type="button"
+                  data-region-id={region.id}
                   onClick={event => { event.stopPropagation(); onSelect(region.id) }}
                   // Inset box-shadow rings, not borders, so selection never shifts the region box.
                   className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
@@ -251,12 +272,19 @@ function ResizeHandle({ side, x, y, onPointerDown, onPointerMove, onPointerUp }:
 interface FloatingBlockToolbarProps {
    block: Block
    ops:   BlockOps
+   /** Pointer handlers for the drag grip that reorders the block on the canvas. */
+   reorder: {
+      onPointerDown: (event: PointerEvent) => void
+      onPointerMove: (event: PointerEvent) => void
+      onPointerUp:   (event: PointerEvent) => void
+   }
 }
 
-/** The contextual toolbar that floats above the selected block: reorder, duplicate, delete, and (for an
- *  image) alignment. Actions run against the live model through the block mutations, so the render
- *  recompiles a beat later and the selection ring lands on the block's new position. */
-function FloatingBlockToolbar({ block, ops }: FloatingBlockToolbarProps) {
+/** The contextual toolbar that floats above the selected block: a drag grip to reorder, move up/down,
+ *  duplicate, delete, and (for an image) alignment. Actions run against the live model through the block
+ *  mutations, so the render recompiles a beat later and the selection ring lands on the block's new
+ *  position. */
+function FloatingBlockToolbar({ block, ops, reorder }: FloatingBlockToolbarProps) {
    const { t } = useLang()
    const isImage = block.type === 'image'
    const align   = block.align ?? 'center'
@@ -266,6 +294,17 @@ function FloatingBlockToolbar({ block, ops }: FloatingBlockToolbarProps) {
          onClick={event => event.stopPropagation()}
          className="flex items-center gap-0.5 rounded-lg border border-border bg-raised px-1 py-1 shadow-xl"
       >
+         <div
+            onPointerDown={reorder.onPointerDown}
+            onPointerMove={reorder.onPointerMove}
+            onPointerUp={reorder.onPointerUp}
+            title={t.typstCanvasDrag}
+            aria-label={t.typstCanvasDrag}
+            className="flex h-7 w-5 cursor-grab items-center justify-center rounded-md text-muted/70 transition-colors hover:bg-accent/10 hover:text-accent active:cursor-grabbing"
+         >
+            <GripVertical size={14} />
+         </div>
+         <span className="mx-0.5 h-4 w-px bg-border" />
          <ToolbarButton icon={<ArrowUp size={14} />}   label={t.typstCanvasMoveUp}   onClick={ops.moveUp} />
          <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={ops.moveDown} />
          {isImage && (
@@ -559,6 +598,10 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
    // The selected block's `blk-`-prefixed region id, held across recompiles so the ring survives an edit.
    const [selectedId, setSelectedId] = useState<string | null>(null)
 
+   // The scrolling canvas column (for the reorder drop line's horizontal extent) and the active reorder.
+   const scrollRef = useRef<HTMLDivElement>(null)
+   const [reorder, setReorder] = useState<ReorderDrag | null>(null)
+
    // Resolve the selection against the live model (not the click-map), so an edit is reflected at once. A
    // selection whose block no longer exists (for example right after a delete) resolves to null on its own,
    // so the toolbar and inspector clear and no region matches the stale id until the next click replaces it.
@@ -601,12 +644,56 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
          })()
          : null
 
+   // Drag-to-reorder from the toolbar grip: snapshot the other blocks' on-screen positions at grab time,
+   // track a drop line between them as the pointer moves, and relocate once on release (the render
+   // recompiles then, not per frame). Top-level blocks only, matching the toolbar's other structural ops.
+   function beginReorder(event: PointerEvent): void {
+      if (selection === null || ops === null || selection.container !== null) return
+      event.stopPropagation()
+      event.preventDefault()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      const canvas = scrollRef.current?.getBoundingClientRect()
+      setReorder({
+         blockId:     selection.block.id,
+         sectionId:   selection.sectionId,
+         targets:     buildDropTargets(sections, selection.block.id),
+         canvasLeft:  canvas?.left ?? 0,
+         canvasWidth: canvas?.width ?? 0,
+         indicatorY:  null,
+         drop:        null,
+      })
+   }
+
+   function moveReorder(event: PointerEvent): void {
+      const pointerY = event.clientY
+      setReorder(current => {
+         if (current === null) return current
+         const index = current.targets.findIndex(target => pointerY < target.midY)
+         if (index === -1) {
+            const last = current.targets[current.targets.length - 1]
+            return { ...current, indicatorY: last?.rectBottom ?? null, drop: last ? { sectionId: last.sectionId, beforeBlockId: null } : null }
+         }
+         const target = current.targets[index]
+         return { ...current, indicatorY: target.rectTop, drop: { sectionId: target.sectionId, beforeBlockId: target.blockId } }
+      })
+   }
+
+   function endReorder(event: PointerEvent): void {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+      if (reorder !== null && reorder.drop !== null) {
+         const from = { kind: 'section', sectionId: reorder.sectionId } as const
+         const to   = { kind: 'section', sectionId: reorder.drop.sectionId } as const
+         mutations.moveBlockAcross(from, reorder.blockId, to, reorder.drop.beforeBlockId)
+      }
+      setReorder(null)
+   }
+
    const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
    const hasWarnings   = result !== null && !isDesktopOnly && result.warnings.length > 0
 
    const toolbar: ReactNode =
       selection !== null && ops !== null
-         ? <FloatingBlockToolbar block={selection.block} ops={ops} />
+         ? <FloatingBlockToolbar block={selection.block} ops={ops} reorder={{ onPointerDown: beginReorder, onPointerMove: moveReorder, onPointerUp: endReorder }} />
          : null
 
    // Width the resize handles start from, and where they commit to; null disables them for a non-editable
@@ -638,6 +725,7 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
             </div>
 
             <div
+               ref={scrollRef}
                className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8"
                onClick={() => setSelectedId(null)}
             >
@@ -688,6 +776,16 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
          <div className="w-[264px] shrink-0 border-l border-border bg-raised">
             <BlockInspector selection={selection} ops={ops} />
          </div>
+
+         {/* Reorder drop line, spanning the canvas column at the landing gap (viewport coordinates). */}
+         {reorder !== null && reorder.indicatorY !== null && (
+            <div
+               className="pointer-events-none fixed z-50 h-0.5 bg-accent"
+               style={{ top: reorder.indicatorY, left: reorder.canvasLeft, width: reorder.canvasWidth }}
+            >
+               <span className="absolute left-0 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" />
+            </div>
+         )}
       </div>
    )
 }
@@ -713,4 +811,27 @@ function EmptyNote({ icon, text }: EmptyNoteProps) {
 /** A section's block body by id, or an empty array when the section is gone. */
 function bodyOf(sections: Section[], sectionId: string): Block[] {
    return sections.find(section => section.id === sectionId)?.blocks ?? []
+}
+
+/** The reorder drop candidates: every top-level block except the dragged one, paired with its on-screen
+ *  rect read from its region overlay in the DOM. A block that emits nothing has no region and is skipped.
+ *  Viewport coordinates, captured once at drag start (the render does not change mid-drag). */
+function buildDropTargets(sections: Section[], draggedId: string): DropTarget[] {
+   const targets: DropTarget[] = []
+   for (const section of sections) {
+      for (const block of section.blocks) {
+         if (block.id === draggedId) continue
+         const element = document.querySelector(`[data-region-id="blk-${block.id}"]`)
+         if (element === null) continue
+         const rect = element.getBoundingClientRect()
+         targets.push({
+            sectionId:  section.id,
+            blockId:    block.id,
+            midY:       rect.top + rect.height / 2,
+            rectTop:    rect.top,
+            rectBottom: rect.bottom,
+         })
+      }
+   }
+   return targets
 }

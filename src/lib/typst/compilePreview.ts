@@ -61,10 +61,17 @@ function collectBlockLabels(sections: Section[]): string[] {
    return labels
 }
 
+// Coalesces identical compiles onto one native invoke: the last requested source keyed to its in-flight (or
+// resolved) promise. Two render panes recompiling the same edit, or an unchanged recompile, then share a
+// single compile instead of doing the work twice. Only the latest source is kept; a new source replaces it.
+let lastCompileKey:     string | null = null
+let lastCompilePromise: Promise<TypstCompileResult> | null = null
+
 /** Serialize the document to instrumented Typst source and compile it to per-page SVG + a click-map
  *  through the native command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a
  *  thrown invoke (a compiler crash, a missing command) is caught and surfaced as a failed result rather
- *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built. */
+ *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built.
+ *  Identical calls (same source + labels) coalesce onto one invoke, so N render panes cost one compile. */
 export async function compileTypstPreview(
    meta:     DocMeta,
    sections: Section[],
@@ -76,11 +83,26 @@ export async function compileTypstPreview(
       return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [], clickMap: [] }
    }
 
-   try {
-      const labels = collectBlockLabels(sections)
-      const result = await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels })
-      return result
-   } catch (error) {
-      return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
+   const labels = collectBlockLabels(sections)
+   const key = `${labels.length}\u0000${source}`
+   if (key === lastCompileKey && lastCompilePromise !== null) {
+      return lastCompilePromise
    }
+
+   const promise = (async (): Promise<TypstCompileResult> => {
+      try {
+         return await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels })
+      } catch (error) {
+         // Drop the cache on failure so the next attempt re-invokes rather than returning the error forever.
+         if (lastCompileKey === key) {
+            lastCompileKey = null
+            lastCompilePromise = null
+         }
+         return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
+      }
+   })()
+
+   lastCompileKey = key
+   lastCompilePromise = promise
+   return promise
 }

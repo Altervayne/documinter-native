@@ -14,6 +14,7 @@ import { parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { scrollAndFlash } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
+import { TypstPageSvg } from '../molecules/TypstPageSvg'
 
 // #########
 // # TYPES #
@@ -67,12 +68,7 @@ function TypstRenderedPage({ svg, regions, selectedId, onSelect }: TypstRendered
 
    return (
       <div ref={wrapperRef} className="relative w-full max-w-[760px] shadow-lg rounded-sm overflow-hidden">
-         <div
-            className="[&_svg]:block [&_svg]:w-full [&_svg]:h-auto [&_svg]:pointer-events-none"
-            // The SVG is produced by the bundled Typst compiler over the user's own document, not
-            // arbitrary external HTML.
-            dangerouslySetInnerHTML={{ __html: svg }}
-         />
+         <TypstPageSvg svg={svg} />
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             return (

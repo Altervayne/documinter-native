@@ -12,8 +12,13 @@ import { compileTypstPreview, type TypstCompileResult } from '../lib/typst/compi
 // # CONSTANTS #
 // #############
 
-// Auto-recompile a beat after the document settles, so a burst of edits renders once, not per keystroke.
-const COMPILE_DEBOUNCE_MS = 300
+// Leading-edge scheduling: a change that lands after this idle gap is treated as a discrete edit (a reorder,
+// resize, delete, inspector change) and compiles on the next tick, so it feels immediate. A change that lands
+// sooner is part of an active burst (typing) and coalesces to the trailing edge instead.
+const BURST_GAP_MS = 180
+
+// How long after a burst settles before recompiling, so a run of keystrokes renders once, not per key.
+const TRAILING_DEBOUNCE_MS = 140
 
 // ########
 // # HOOK #
@@ -67,9 +72,17 @@ export function useTypstCompile(
       }
    }, [meta, sections, format, docTheme, docAccent])
 
-   // Debounced auto-recompile as the document settles; the refresh button skips the wait.
+   // Auto-recompile as the document changes. A change after an idle gap (a discrete edit) fires on the next
+   // tick so it feels immediate; a change mid-burst (typing) is held to the trailing edge so a run of edits
+   // renders once. The timer is used for both (0ms for the leading case) to keep the compile out of the
+   // effect body, so no state is set synchronously during the effect.
+   const lastChangeRef = useRef(0)
    useEffect(() => {
-      const timer = setTimeout(() => { void compileRef.current() }, COMPILE_DEBOUNCE_MS)
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      const idleForMs = now - lastChangeRef.current
+      lastChangeRef.current = now
+      const delay = idleForMs >= BURST_GAP_MS ? 0 : TRAILING_DEBOUNCE_MS
+      const timer = setTimeout(() => { void compileRef.current() }, delay)
       return () => clearTimeout(timer)
    }, [meta, sections, format, docTheme, docAccent])
 

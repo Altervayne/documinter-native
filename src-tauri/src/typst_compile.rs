@@ -3,12 +3,17 @@
 // preview shows the real Typst output and a compile failure surfaces as readable errors rather than a crash.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
-use typst::diag::Warned;
-use typst::foundations::{Label, Str};
+use typst::diag::{FileError, FileResult, SourceResult, Warned};
+use typst::foundations::{Bytes, Datetime, Label, Str};
 use typst::layout::{Frame, FrameItem, Point};
-use typst_as_lib::{TypstAsLibError, TypstEngine};
+use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
+use typst::text::{Font, FontBook};
+use typst::utils::LazyHash;
+use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
@@ -23,6 +28,93 @@ use typst_svg::SvgOptions;
 
 const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
 const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
+
+/// How many compiles a memoized result survives before comemo evicts it, bounding memory while preserving the
+/// warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
+/// unchanged blocks, per-page layout), so it recompiles only what changed instead of the whole document.
+const COMEMO_EVICT_MAX_AGE: usize = 16;
+
+/// The virtual path of the single in-memory main source. It never changes, so the source keeps one stable
+/// `FileId` across edits, which is what lets comemo validate and reuse the previous compile's work.
+const MAIN_PATH: &str = "/main.typ";
+
+// ####################
+// # PERSISTENT WORLD
+// ####################
+
+/// The persistent Typst compile world: the standard library, the font book, the parsed fonts, and the one
+/// mutable main source. Everything but the source is built once. An edit replaces the source text in place
+/// (an incremental reparse under the same `FileId`); the following compile then reuses the memoized layout of
+/// the unchanged parts instead of starting cold. Held behind a mutex and kept alive across command calls, so
+/// the memo cache stays warm; without this the world (and its cache) was rebuilt every compile.
+struct CompileWorld {
+  library: LazyHash<Library>,
+  book:    LazyHash<FontBook>,
+  fonts:   Vec<Font>,
+  main:    FileId,
+  source:  Source,
+}
+
+impl CompileWorld {
+  fn new() -> Self {
+    // Parsing the two variable fonts is a real per-compile cost that only needs doing once.
+    let fonts: Vec<Font> = Font::iter(Bytes::new(INTER_FONT.to_vec()))
+      .chain(Font::iter(Bytes::new(MONO_FONT.to_vec())))
+      .collect();
+    let book = FontBook::from_fonts(&fonts);
+    let vpath = VirtualPath::new(MAIN_PATH).expect("the main virtual path is valid");
+    let main = RootedPath::new(VirtualRoot::Project, vpath).intern();
+    let source = Source::new(main, String::new());
+    Self {
+      library: LazyHash::new(Library::builder().build()),
+      book: LazyHash::new(book),
+      fonts,
+      main,
+      source,
+    }
+  }
+
+  /// Replace the main source in place (an incremental reparse), keeping the same `FileId`.
+  fn set_source(&mut self, text: &str) {
+    self.source.replace(text);
+  }
+}
+
+impl World for CompileWorld {
+  fn library(&self) -> &LazyHash<Library> {
+    &self.library
+  }
+  fn book(&self) -> &LazyHash<FontBook> {
+    &self.book
+  }
+  fn main(&self) -> FileId {
+    self.main
+  }
+  fn source(&self, id: FileId) -> FileResult<Source> {
+    if id == self.main {
+      Ok(self.source.clone())
+    } else {
+      Err(FileError::NotFound(PathBuf::from(id.vpath().get_without_slash())))
+    }
+  }
+  fn file(&self, id: FileId) -> FileResult<Bytes> {
+    // Images ride inline in the source as `bytes(...)`, so there are no external files to resolve.
+    Err(FileError::NotFound(PathBuf::from(id.vpath().get_without_slash())))
+  }
+  fn font(&self, index: usize) -> Option<Font> {
+    self.fonts.get(index).cloned()
+  }
+  fn today(&self, _offset: Option<typst::foundations::Duration>) -> Option<Datetime> {
+    None
+  }
+}
+
+/// The process-wide compile world, built on first use and reused (kept warm) across every compile. Compiles
+/// serialize on the mutex, which is fine: the frontend debounces and coalesces them to one at a time.
+fn compile_world() -> &'static Mutex<CompileWorld> {
+  static WORLD: OnceLock<Mutex<CompileWorld>> = OnceLock::new();
+  WORLD.get_or_init(|| Mutex::new(CompileWorld::new()))
+}
 
 // ####################
 // # RESULT
@@ -61,18 +153,16 @@ pub struct ClickRegion {
 // # COMPILE
 // ####################
 
-/// Builds the compiler engine from the embedded fonts and compiles the source to a paged document.
-///
-/// The one place the engine is built, so the SVG preview and the PDF export share a single compile path and
-/// a single set of warnings. Returns the compile output (the document or the compile error) alongside the
-/// warnings; neither surface treats a warning as a failure.
-fn compile_source_to_document(source: &str) -> Warned<Result<PagedDocument, TypstAsLibError>> {
-  let engine = TypstEngine::builder()
-    .main_file(source)
-    .fonts([INTER_FONT, MONO_FONT])
-    .build();
-
-  engine.compile::<PagedDocument>()
+/// Compiles the document through the persistent warm world: swap the new source in, compile, then evict aged
+/// memo entries. The one place a compile happens, so the SVG preview and the PDF export share it and keep the
+/// cache warm together. Returns the compiled document (or the compile diagnostics) alongside the warnings;
+/// neither surface treats a warning as a failure. Holding the lock across the compile serializes compiles.
+fn compile_document(source: &str) -> Warned<SourceResult<PagedDocument>> {
+  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  world.set_source(source);
+  let compiled = typst::compile::<PagedDocument>(&*world);
+  comemo::evict(COMEMO_EVICT_MAX_AGE);
+  compiled
 }
 
 /// Compiles a Typst source string to one SVG document per page, plus a click-map for the requested labels.
@@ -82,13 +172,13 @@ fn compile_source_to_document(source: &str) -> Warned<Result<PagedDocument, Typs
 /// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
 /// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
 pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileResult {
-  let Warned { output, warnings } = compile_source_to_document(source);
+  let Warned { output, warnings } = compile_document(source);
   let warnings = diagnostic_messages(&warnings);
 
   match output {
     Ok(document) => {
       let options = SvgOptions::default();
-      let pages = document
+      let pages: Vec<String> = document
         .pages()
         .iter()
         .map(|page| typst_svg::svg(page, &options))
@@ -96,11 +186,8 @@ pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileRes
       let click_map = collect_click_regions(&document, labels);
       TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, click_map }
     }
-    Err(error) => {
-      let errors = match error {
-        TypstAsLibError::TypstSource(diagnostics) => diagnostic_messages(&diagnostics),
-        other => vec![other.to_string()],
-      };
+    Err(diagnostics) => {
+      let errors = diagnostic_messages(&diagnostics);
       TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, click_map: Vec::new() }
     }
   }
@@ -191,11 +278,10 @@ fn join_diagnostics(diagnostics: &[typst::diag::SourceDiagnostic]) -> String {
 /// source fails to compile or the PDF writer rejects the document. This is the export path, so a failure is
 /// a plain `Err` rather than the preview's `ok = false` result. Warnings never fail the export.
 pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
-  let Warned { output, .. } = compile_source_to_document(source);
+  let Warned { output, .. } = compile_document(source);
   let document = match output {
     Ok(document) => document,
-    Err(TypstAsLibError::TypstSource(diagnostics)) => return Err(join_diagnostics(&diagnostics)),
-    Err(other) => return Err(other.to_string()),
+    Err(diagnostics) => return Err(join_diagnostics(&diagnostics)),
   };
 
   typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default())
@@ -265,6 +351,23 @@ mod tests {
   fn reports_a_pdf_error_for_a_broken_document() {
     let error = compile_source_to_pdf("#let x = (").expect_err("expected a broken source to fail");
     assert!(!error.is_empty(), "a failed PDF compile should carry a message");
+  }
+
+  #[test]
+  fn reuses_the_world_across_changing_sources() {
+    // The persistent world swaps its source in place between compiles; sequential, differing, and broken
+    // sources must each compile correctly (and the world must recover after a broken one).
+    let first = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\n= Alpha\n\nFirst body.", &[]);
+    assert!(first.ok && !first.pages.is_empty(), "first source should compile: {:?}", first.errors);
+
+    let second = compile_source_to_svg("#set page(width: 300pt, height: 300pt)\n= Beta\n\nSecond body, longer.\n\nMore.", &[]);
+    assert!(second.ok && !second.pages.is_empty(), "a different source should compile: {:?}", second.errors);
+
+    let broken = compile_source_to_svg("#let x = (", &[]);
+    assert!(!broken.ok, "a broken source should fail");
+
+    let recovered = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nRecovered.", &[]);
+    assert!(recovered.ok && !recovered.pages.is_empty(), "the world should recover after a broken source: {:?}", recovered.errors);
   }
 
   #[test]

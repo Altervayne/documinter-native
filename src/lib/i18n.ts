@@ -723,6 +723,7 @@ export const translations = {
       shortcutToggleTypst:       'Ctrl+Shift+T',
       shortcutToggleTypstCanvas: 'Ctrl+Shift+E',
       // Typst canvas editor
+      typstCanvasDrag:            'Drag to reorder',
       typstCanvasMoveUp:          'Move up',
       typstCanvasMoveDown:        'Move down',
       typstCanvasDuplicate:       'Duplicate',
@@ -1715,6 +1716,7 @@ export const translations = {
       shortcutToggleTypst:       'Ctrl+Shift+T',
       shortcutToggleTypstCanvas: 'Ctrl+Shift+E',
       // Typst canvas editor
+      typstCanvasDrag:            'Glisser pour réordonner',
       typstCanvasMoveUp:          'Monter',
       typstCanvasMoveDown:        'Descendre',
       typstCanvasDuplicate:       'Dupliquer',
