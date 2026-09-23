@@ -21,6 +21,7 @@ import { useLang } from '../contexts/LangContext'
 import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { RichEditable } from '../atoms/RichEditable'
 import { TypstPageSvg } from '../molecules/TypstPageSvg'
 
 // #########
@@ -72,6 +73,10 @@ interface ReorderDrag {
 // # HELPERS #
 // ###########
 
+// The single-`richText` text blocks whose content is editable in the inspector. Structured blocks (list,
+// table, container) are handled separately.
+const INSPECTOR_TEXT_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(['p', 'h3', 'h4', 'callout'])
+
 /** The raw block id behind a `blk-`-prefixed click-map region id. */
 function blockIdFromRegion(regionId: string): string {
    return regionId.replace(/^blk-/, '')
@@ -85,6 +90,7 @@ interface CanvasPageProps {
    svg:        string
    regions:    ClickRegion[]
    selectedId: string | null
+   /** Select a region on click. */
    onSelect:   (regionId: string) => void
    /** The floating toolbar for the currently selected block, positioned above its region when that region
     *  is on this page. Null when nothing is selected or the selection is not editable here. */
@@ -391,6 +397,7 @@ function BlockInspector({ selection, ops }: BlockInspectorProps) {
                </p>
             ) : ops !== null && (
                <>
+                  {INSPECTOR_TEXT_TYPES.has(block.type) && <ContentInspector block={block} ops={ops} />}
                   <LayoutInspector block={block} ops={ops} />
                   <SpacingInspector block={block} ops={ops} />
                   {block.type === 'image' && <ImageInspector block={block} ops={ops} />}
@@ -418,6 +425,24 @@ function BlockInspector({ selection, ops }: BlockInspectorProps) {
 interface InspectorBlockProps {
    block: Block
    ops:   BlockOps
+}
+
+/** The block's text content, edited here in the inspector (a `RichEditable` styled as an app field) rather
+ *  than on the render, so there is no paper to mismatch. Commits on blur, then the canvas recompiles. Rich
+ *  marks (bold / italic) come from `RichEditable`. */
+function ContentInspector({ block, ops }: InspectorBlockProps) {
+   const { t } = useLang()
+   return (
+      <InspectorField label={t.typstCanvasContent}>
+         <RichEditable
+            content={block.richText ?? []}
+            onCommit={content => ops.patch({ richText: content })}
+            placeholder={t.typstCanvasContentPlaceholder}
+            spellCheck
+            className="min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60"
+         />
+      </InspectorField>
+   )
 }
 
 /** Layout properties (any block): display width as a percentage of the content area, and alignment. */
@@ -597,6 +622,7 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
 
    // The selected block's `blk-`-prefixed region id, held across recompiles so the ring survives an edit.
    const [selectedId, setSelectedId] = useState<string | null>(null)
+
 
    // The scrolling canvas column (for the reorder drop line's horizontal extent) and the active reorder.
    const scrollRef = useRef<HTMLDivElement>(null)
