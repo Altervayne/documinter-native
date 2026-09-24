@@ -20,6 +20,8 @@ import { documentToTypst, type TypstEmitOptions } from './emitter'
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
+import { isMissingAssetMessage } from './assetTable'
+import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
@@ -100,9 +102,10 @@ let lastInvokeStartedAtMs = 0
  *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built. Blocks
  *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
  *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles (same
- *  effective source + labels) coalesce onto one invoke, so N render panes cost one compile per pass.
- *  `onInvokeStart` receives the performance.now() time each serving invoke began (the shared one when the
- *  call coalesced), for the latency trace. */
+ *  effective source + labels) coalesce onto one invoke, so N render panes cost one compile per pass. Plain
+ *  raster images are registered with the compiler first and named by path in the source. `onInvokeStart`
+ *  receives the performance.now() time each serving invoke began (the shared one when the call coalesced),
+ *  for the latency trace. */
 export async function compileTypstPreview(
    meta:          DocMeta,
    sections:      Section[],
@@ -116,12 +119,35 @@ export async function compileTypstPreview(
    }
 
    const labels = collectBlockLabels(sections)
+   const assetPathFor = await nativeAssetTable.prepare(sections)
+   let hasReregistered = false
+   const compile = async (source: string): Promise<TypstCompileResult> => {
+      const result = await compileSourceCoalesced(source, labels, onInvokeStart)
+      if (hasReregistered || !result.errors.some(isMissingAssetMessage)) return result
+      // The compiler lost images it was sent earlier (it restarted). Send them again and retry once, before the
+      // quarantine loop would hold the image blocks out as broken.
+      hasReregistered = true
+      await reregisterNativeAssets(sections)
+      forgetCoalescedCompile(source, labels)
+      return compileSourceCoalesced(source, labels, onInvokeStart)
+   }
    return compileWithQuarantine(
-      quarantine => documentToTypst(meta, sections, { ...options, instrument: true, quarantine }),
-      source => compileSourceCoalesced(source, labels, onInvokeStart),
+      quarantine => documentToTypst(meta, sections, { ...options, instrument: true, quarantine, assetMode: 'table', assetPathFor }),
+      compile,
       history,
       wording,
    )
+}
+
+function coalescingKey(source: string, labels: string[]): string {
+   return `${labels.length}\u0000${source}`
+}
+
+/** Drops the shared result for this compile, so the next identical call invokes the compiler again. */
+function forgetCoalescedCompile(source: string, labels: string[]): void {
+   if (lastCompileKey !== coalescingKey(source, labels)) return
+   lastCompileKey = null
+   lastCompilePromise = null
 }
 
 /** One native compile of an already emitted source, shared with any identical call still in flight. */
@@ -130,7 +156,7 @@ function compileSourceCoalesced(
    labels:         string[],
    onInvokeStart?: (startedAtMs: number) => void,
 ): Promise<TypstCompileResult> {
-   const key = `${labels.length}\u0000${source}`
+   const key = coalescingKey(source, labels)
    if (key === lastCompileKey && lastCompilePromise !== null) {
       onInvokeStart?.(lastInvokeStartedAtMs)
       return lastCompilePromise

@@ -395,7 +395,8 @@ pub fn run() {
       resolve_binder_root,
       print_html_to_pdf,
       typst_compile::compile_typst_to_svg,
-      typst_compile::compile_typst_to_pdf
+      typst_compile::compile_typst_to_pdf,
+      typst_compile::register_typst_assets
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

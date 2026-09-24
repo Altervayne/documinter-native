@@ -330,6 +330,72 @@ describe('figure blocks embed an SVG image', () => {
    })
 })
 
+describe('plain raster images in each asset mode', () => {
+   const PNG_1X1 =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
+   const ASSET_PATH = '/assets/0123456789abcdef0123456789abcdef.png'
+   const resolveKnown = (dataUrl: string): string | null => (dataUrl === PNG_1X1 ? ASSET_PATH : null)
+   const table = { assetMode: 'table' as const, assetPathFor: resolveKnown }
+
+   const image = (fields: Partial<Block>): Block => ({ id: 'img', type: 'image', src: PNG_1X1, ...fields })
+
+   it('names the asset path in table mode, full width and centered by default', () => {
+      expect(emit([image({})], undefined, table)).toContain(`#align(center)[#image("${ASSET_PATH}", width: 100%)]`)
+   })
+
+   it('keeps the width, height and alignment semantics of the inline embed', () => {
+      expect(emit([image({ blockWidth: 74, align: 'left' })], undefined, table))
+         .toContain(`#align(left)[#image("${ASSET_PATH}", width: 74%)]`)
+      expect(emit([image({ imageHeight: 200, align: 'right' })], undefined, table))
+         .toContain(`#align(right)[#image("${ASSET_PATH}", height: 150pt)]`)
+      expect(emit([image({ blockWidth: 50, spaceAbove: 1 })], undefined, table))
+         .toContain(`#block(above: 1em)[#align(center)[#image("${ASSET_PATH}", width: 50%)]]`)
+   })
+
+   it('keeps the bytes out of the source in table mode', () => {
+      const out = emit([image({})], undefined, table)
+      expect(out).not.toContain('base64')
+      expect(out).not.toContain('format: "svg"')
+   })
+
+   it('embeds inline by default, byte-identical to an explicit inline mode that ignores the resolver', () => {
+      const blocks = [image({ blockWidth: 60 }), image({ id: 'tall', imageHeight: 120 })]
+      const byDefault = emit(blocks)
+      expect(byDefault).toContain('#image(bytes(')
+      expect(byDefault).toContain(PNG_1X1)
+      expect(emit(blocks, undefined, { assetMode: 'inline', assetPathFor: resolveKnown })).toBe(byDefault)
+   })
+
+   it('falls back to the inline embed for an image the resolver does not hold', () => {
+      const unknown = [image({ src: 'data:image/png;base64,AAAA', align: 'right' })]
+      expect(emit(unknown, undefined, table)).toBe(emit(unknown))
+      const withoutResolver = [image({})]
+      expect(emit(withoutResolver, undefined, { assetMode: 'table' })).toBe(emit(withoutResolver))
+   })
+
+   it('resolves an image inside a container column', () => {
+      const container: Block = { id: 'box', type: 'container', left: [image({})], right: [] }
+      expect(emit([container], undefined, table)).toContain(`#image("${ASSET_PATH}", width: 100%)`)
+   })
+
+   it('keeps image markup, graphs and diagrams as inline SVG in table mode', () => {
+      const alwaysResolve = { assetMode: 'table' as const, assetPathFor: () => ASSET_PATH }
+      const blocks: Block[] = [
+         { id: 'marked', type: 'image', src: PNG_1X1, imageMarkup: { width: 100, height: 60, elements: [] } },
+         { id: 'g', type: 'graph', graph: { type: 'bar', data: { labels: ['A'], series: [{ name: 'S', values: [1] }] }, options: {} } },
+         { id: 'd', type: 'diagram', diagram: { nodes: [], edges: [], options: {} } },
+      ]
+      const out = emit(blocks, undefined, alwaysResolve)
+      expect(out).not.toContain(ASSET_PATH)
+      expect(out.split('format: "svg"').length - 1).toBe(3)
+   })
+
+   it('labels a table-mode image when instrumenting', () => {
+      expect(emit([image({})], undefined, { ...table, instrument: true }))
+         .toContain(`#block[#align(center)[#image("${ASSET_PATH}", width: 100%)]] <blk-img>`)
+   })
+})
+
 describe('blockToTypst block layout (width / align / spacing)', () => {
    const PNG_1X1 =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='

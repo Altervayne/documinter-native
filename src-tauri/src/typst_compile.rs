@@ -1,6 +1,8 @@
 // In-process Typst compiler for the live document preview. The frontend emits a `.typ` source from the
 // current document and hands it here; this renders it to one SVG per page plus any diagnostics, so the
 // preview shows the real Typst output and a compile failure surfaces as readable errors rather than a crash.
+// Raster images are registered once into the world's asset store and named by path in the source, so their
+// bytes are not re-sent and re-parsed on every compile.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -45,21 +47,31 @@ const COMEMO_EVICT_MAX_AGE: usize = 16;
 /// `FileId` across edits, which is what lets comemo validate and reuse the previous compile's work.
 const MAIN_PATH: &str = "/main.typ";
 
+/// The virtual folder every registered asset lives under. The frontend names an image by its content hash
+/// inside it (`/assets/<hash>.<ext>`), so a path always maps to the same bytes.
+const ASSET_DIRECTORY: &str = "/assets/";
+
+/// The IPC header carrying an asset's virtual path; the request body carries its raw bytes.
+const ASSET_PATH_HEADER: &str = "asset-path";
+
 // ####################
 // # PERSISTENT WORLD
 // ####################
 
-/// The persistent Typst compile world: the standard library, the font book, the parsed fonts, and the one
-/// mutable main source. Everything but the source is built once. An edit replaces the source text in place
-/// (an incremental reparse under the same `FileId`); the following compile then reuses the memoized layout of
-/// the unchanged parts instead of starting cold. Held behind a mutex and kept alive across command calls, so
-/// the memo cache stays warm; without this the world (and its cache) was rebuilt every compile.
+/// The persistent Typst compile world: the standard library, the font book, the parsed fonts, the one
+/// mutable main source, and the raster assets the source names by path. Everything but the source and the
+/// assets is built once. An edit replaces the source text in place (an incremental reparse under the same
+/// `FileId`); the following compile then reuses the memoized layout of the unchanged parts instead of starting
+/// cold. Held behind a mutex and kept alive across command calls, so the memo cache stays warm; without this
+/// the world (and its cache) was rebuilt every compile.
 struct CompileWorld {
   library: LazyHash<Library>,
   book:    LazyHash<FontBook>,
   fonts:   Vec<Font>,
   main:    FileId,
   source:  Source,
+  /// Image bytes registered once per session, so a compile reads them here instead of from the source.
+  assets:  HashMap<FileId, Bytes>,
 }
 
 impl CompileWorld {
@@ -79,12 +91,19 @@ impl CompileWorld {
       fonts,
       main,
       source,
+      assets: HashMap::new(),
     }
   }
 
   /// Replace the main source in place (an incremental reparse), keeping the same `FileId`.
   fn set_source(&mut self, text: &str) {
     self.source.replace(text);
+  }
+
+  /// Store an asset's bytes under its virtual path. A path already held is left as is: the path is a content
+  /// hash, so the bytes are the same, and keeping the stored `Bytes` keeps its cached hash for comemo.
+  fn add_asset(&mut self, id: FileId, bytes: Vec<u8>) {
+    self.assets.entry(id).or_insert_with(|| Bytes::new(bytes));
   }
 }
 
@@ -106,8 +125,13 @@ impl World for CompileWorld {
     }
   }
   fn file(&self, id: FileId) -> FileResult<Bytes> {
-    // Images ride inline in the source as `bytes(...)`, so there are no external files to resolve.
-    Err(FileError::NotFound(PathBuf::from(id.vpath().get_without_slash())))
+    // The searched path keeps its leading slash so a missing asset reads `/assets/...` in the diagnostic,
+    // which the frontend matches to re-register its assets after this store was lost.
+    self
+      .assets
+      .get(&id)
+      .cloned()
+      .ok_or_else(|| FileError::NotFound(PathBuf::from(id.vpath().get_with_slash())))
   }
   fn font(&self, index: usize) -> Option<Font> {
     self.fonts.get(index).cloned()
@@ -450,6 +474,24 @@ pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
 }
 
 // ####################
+// # ASSETS
+// ####################
+
+/// Registers one asset's bytes under a virtual path inside the asset folder, for every later compile to read.
+/// Rejects a path outside that folder, so no registration can shadow the main source.
+pub fn register_asset(path: &str, bytes: Vec<u8>) -> Result<(), String> {
+  let vpath = VirtualPath::new(path).map_err(|error| format!("invalid asset path {path}: {error:?}"))?;
+  // Checked after normalization, so a `..` segment cannot climb out of the folder.
+  if !path.starts_with(ASSET_DIRECTORY) || !vpath.get_with_slash().starts_with(ASSET_DIRECTORY) {
+    return Err(format!("an asset path must sit in {ASSET_DIRECTORY}, got {path}"));
+  }
+  let id = RootedPath::new(VirtualRoot::Project, vpath).intern();
+  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  world.add_asset(id, bytes);
+  Ok(())
+}
+
+// ####################
 // # COMMAND
 // ####################
 
@@ -472,6 +514,27 @@ pub async fn compile_typst_to_svg(source: String, labels: Vec<String>) -> Result
 #[tauri::command]
 pub async fn compile_typst_to_pdf(source: String) -> Result<Vec<u8>, String> {
   tauri::async_runtime::spawn_blocking(move || compile_source_to_pdf(&source))
+    .await
+    .map_err(|join_error| join_error.to_string())?
+}
+
+/// Registers one image asset for the compiles that follow. The bytes arrive as the raw IPC body and the virtual
+/// path in the `Asset-Path` header, so a large image crosses the bridge once, never as a JSON number array.
+/// Registering waits on the compile world's lock, so it runs on the blocking pool rather than stall the async
+/// runtime behind a compile in progress.
+#[tauri::command]
+pub async fn register_typst_assets(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+  let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+    return Err("register_typst_assets expects a raw binary body".to_string());
+  };
+  let path = request
+    .headers()
+    .get(ASSET_PATH_HEADER)
+    .and_then(|value| value.to_str().ok())
+    .ok_or_else(|| format!("register_typst_assets expects an {ASSET_PATH_HEADER} header"))?
+    .to_string();
+  let bytes = bytes.clone();
+  tauri::async_runtime::spawn_blocking(move || register_asset(&path, bytes))
     .await
     .map_err(|join_error| join_error.to_string())?
 }
@@ -828,6 +891,70 @@ mod tests {
       world.fonts.iter().any(|font| font.info().coverage.contains(0x26A0)),
       "a bundled font draws the warning sign",
     );
+  }
+
+  // A 1x1 grayscale PNG with valid chunk checksums. Each asset test registers under its own path, since the
+  // world is shared by every test.
+  const PNG_1X1: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x7e, 0x9b, 0x55, 0x00, 0x00, 0x00,
+    0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x68, 0x00, 0x00, 0x00, 0x82, 0x00, 0x81, 0x77, 0xcd, 0x72,
+    0xb6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+  ];
+
+  fn image_source(path: &str) -> String {
+    format!("#set page(width: 200pt, height: 200pt, margin: 20pt)\n#block[#align(center)[#image(\"{path}\", width: 50%)]] <blk-img>")
+  }
+
+  #[test]
+  fn compiles_an_image_from_a_registered_asset() {
+    register_asset("/assets/registered-test.png", PNG_1X1.to_vec()).expect("a valid asset path registers");
+    let result = compile_source_to_svg(&image_source("/assets/registered-test.png"), &labels_of(&["img"]));
+    assert!(result.ok, "a registered asset compiles: {:?}", result.errors);
+    assert_eq!(result.pages.len(), 1, "expected one page");
+    let region = result.click_map.iter().find(|region| region.id == "blk-img").expect("the image block has a region");
+    assert!((region.height - 80.0).abs() < 0.01, "a square image at half of the 160pt text width is 80pt tall: {region:?}");
+  }
+
+  #[test]
+  fn keeps_serving_a_registered_asset_across_compiles() {
+    register_asset("/assets/kept-test.png", PNG_1X1.to_vec()).expect("a valid asset path registers");
+    let first = compile_source_to_svg(&image_source("/assets/kept-test.png"), &[]);
+    assert!(first.ok, "the first compile reads the asset: {:?}", first.errors);
+    let unrelated = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nNo image.", &[]);
+    assert!(unrelated.ok, "an unrelated compile runs in between: {:?}", unrelated.errors);
+    let again = compile_source_to_svg(&image_source("/assets/kept-test.png"), &[]);
+    assert!(again.ok, "a later compile still reads the asset: {:?}", again.errors);
+    register_asset("/assets/kept-test.png", PNG_1X1.to_vec()).expect("registering a held path again is harmless");
+    let after_repeat = compile_source_to_pdf(&image_source("/assets/kept-test.png")).expect("the PDF export reads the asset");
+    assert!(after_repeat.starts_with(b"%PDF"), "expected the PDF magic header");
+  }
+
+  #[test]
+  fn reports_a_missing_asset_as_a_block_diagnostic_naming_its_path() {
+    let result = compile_source_to_svg(&image_source("/assets/never-registered.png"), &labels_of(&["img"]));
+    assert!(!result.ok, "an unregistered asset fails the compile");
+    let error = result
+      .diagnostics
+      .iter()
+      .find(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+      .expect("a failed compile carries an error diagnostic");
+    assert!(
+      error.message.contains("file not found (searched at /assets/never-registered.png)"),
+      "the message names the missing asset path: {}",
+      error.message,
+    );
+    assert_eq!(error.block_id.as_deref(), Some("img"), "the error sits in the image block");
+
+    let pdf_error = compile_source_to_pdf(&image_source("/assets/never-registered.png")).expect_err("the PDF export fails too");
+    assert!(pdf_error.contains("searched at /assets/never-registered.png"), "the PDF error names the path: {pdf_error}");
+  }
+
+  #[test]
+  fn rejects_an_asset_path_outside_the_asset_folder() {
+    assert!(register_asset("/main.typ", PNG_1X1.to_vec()).is_err(), "the main source cannot be shadowed");
+    assert!(register_asset("assets/relative.png", PNG_1X1.to_vec()).is_err(), "a path must be rooted in the asset folder");
+    assert!(register_asset("/assets/../main.typ", PNG_1X1.to_vec()).is_err(), "a path cannot climb out of the folder");
   }
 
   #[test]

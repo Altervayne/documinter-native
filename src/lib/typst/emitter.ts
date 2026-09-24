@@ -2,7 +2,9 @@
  * The pure Documinter-to-Typst emitter: a document model in, a .typ source string out. One-way and
  * deterministic, mirroring the traversal of documentToMarkdown / serializeBlock. Graph, diagram and
  * image blocks embed the app's own SVG renderers' output as a Typst `#image(bytes(...), format: "svg")`,
- * so a .typ export shows the same figures the HTML / PDF export does. A math block is bilingual: a Typst
+ * so a .typ export shows the same figures the HTML / PDF export does. In the asset table mode a plain
+ * raster instead names a file the compiler already holds (`#image("/assets/...")`), which keeps its bytes
+ * out of a source that is rebuilt on every keystroke. A math block is bilingual: a Typst
  * equation emits native display math, while a LaTeX equation stays a visible placeholder that preserves
  * its source (no automatic, lossy LaTeX-to-Typst conversion). No DOM, no framework.
  */
@@ -166,7 +168,14 @@ export interface TypstEmitOptions {
    /** Editor-only, read only when instrumenting: blocks held out of the flow because they fail to compile,
     *  keyed by block id, each emitted as its stand-in under its own label. */
    quarantine?: ReadonlyMap<string, QuarantinedBlock>
+   /** How a plain raster image carries its bytes. 'inline' (the default) embeds them in the source, so the
+    *  `.typ` stands alone; 'table' names the path `assetPathFor` gives it, for a compiler that holds the bytes. */
+   assetMode?: TypstAssetMode
+   /** Read in 'table' mode: the path the compiler holds an image data URL under, or null to embed it inline. */
+   assetPathFor?: (dataUrl: string) => string | null
 }
+
+export type TypstAssetMode = 'inline' | 'table'
 
 /** What stands in for a quarantined block: an empty block of its last rendered height (`heightPt`, a default
  *  height when unknown), an earlier version of the block that compiled, or a panel showing its error. */
@@ -199,6 +208,9 @@ export interface BlockEmitContext {
    instrument?: boolean
    /** Editor-only: the quarantined blocks' stand-ins (see TypstEmitOptions). */
    quarantine?: ReadonlyMap<string, QuarantinedBlock>
+   /** The raster image carriage and its path resolver (see TypstEmitOptions). */
+   assetMode?:    TypstAssetMode
+   assetPathFor?: (dataUrl: string) => string | null
 }
 
 // A stub with no known height keeps roughly one line of body text open.
@@ -304,15 +316,28 @@ interface TypstImageOptions {
    heightPt?:     number
 }
 
+/** The `, height: ..` or `, width: ..` argument of an `#image` call, empty when neither is set. */
+function imageSizeArgument(options?: TypstImageOptions): string {
+   if (options?.heightPt !== undefined)     return `, height: ${options.heightPt}pt`
+   if (options?.widthPercent !== undefined) return `, width: ${options.widthPercent}%`
+   return ''
+}
+
+function alignedImage(image: string, options?: TypstImageOptions): string {
+   return options?.align ? `#align(${options.align})[${image}]` : image
+}
+
 /** Embed an SVG string as a Typst `#image(bytes(...), format: "svg")`, sized and optionally aligned.
  *  The SVG rides a Typst string literal, so its own quotes survive intact. */
 function typstImageFromSvg(svg: string, options?: TypstImageOptions): string {
    const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
-   let sizePart = ''
-   if (options?.heightPt !== undefined)         sizePart = `, height: ${options.heightPt}pt`
-   else if (options?.widthPercent !== undefined) sizePart = `, width: ${options.widthPercent}%`
-   const image = `#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${sizePart})`
-   return options?.align ? `#align(${options.align})[${image}]` : image
+   return alignedImage(`#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${imageSizeArgument(options)})`, options)
+}
+
+/** A raster the compiler holds under `path`, sized and optionally aligned like an embedded one. Its format
+ *  comes from the path's extension. */
+function typstImageFromPath(path: string, options?: TypstImageOptions): string {
+   return alignedImage(`#image(${typstStringLiteral(path)}${imageSizeArgument(options)})`, options)
 }
 
 /** Wrap a base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds
@@ -536,7 +561,6 @@ function coreBlockToTypst(block: Block, colors: DocumintColors, context?: BlockE
          }
          // A .mint reopen drops the base64 pixels; there is nothing to embed.
          if (!block.src) return ''
-         const svg = plainImageToSvg(block.src, imageDataUrlDimensions(block.src))
          // An explicit width wins; else a display height maps to a Typst image height (px -> pt); else the
          // image fills the content width.
          let sizing: TypstImageOptions
@@ -547,7 +571,9 @@ function coreBlockToTypst(block: Block, colors: DocumintColors, context?: BlockE
          } else {
             sizing = { align, widthPercent: 100 }
          }
-         return typstImageFromSvg(svg, sizing)
+         const assetPath = context?.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
+         if (assetPath !== null) return typstImageFromPath(assetPath, sizing)
+         return typstImageFromSvg(plainImageToSvg(block.src, imageDataUrlDimensions(block.src)), sizing)
       }
 
       default:
@@ -569,8 +595,10 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
    const context: BlockEmitContext = {
       docTheme:   options?.docTheme,
       tables:     collectTableSources(sections.flatMap(section => section.blocks)),
-      instrument: options?.instrument,
-      quarantine: options?.quarantine,
+      instrument:   options?.instrument,
+      quarantine:   options?.quarantine,
+      assetMode:    options?.assetMode,
+      assetPathFor: options?.assetPathFor,
    }
 
    // ---- Preamble ----
