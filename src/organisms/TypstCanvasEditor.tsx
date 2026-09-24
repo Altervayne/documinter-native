@@ -13,11 +13,12 @@ import type { Block, BlockType, DocMeta, Section } from '../types'
 import type { DocFormat } from '../lib/format'
 
 // -- Lib / Context / Hook Imports --
-import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
+import { NOT_TAURI_SENTINEL, type ClickRegion, type TypstPageDescriptor } from '../lib/typst/compilePreview'
 import {
    diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary,
 } from '../lib/typst/blockDiagnostics'
-import { paddedRegionBox, parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { createPageLoadScheduler, type PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { resolveBlockSelection, type ResolvedBlockSelection } from '../lib/typst/resolveBlockSelection'
 import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
 import { blockTypeLabel } from '../lib/blockTypeLabel'
@@ -26,7 +27,7 @@ import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { RichEditable } from '../atoms/RichEditable'
-import { TypstPageSvg } from '../molecules/TypstPageSvg'
+import { TypstPageImage } from '../molecules/TypstPageImage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import { TypstQuarantineFrame } from '../molecules/TypstQuarantineFrame'
@@ -96,7 +97,9 @@ function blockIdFromRegion(regionId: string): string {
 // #################
 
 interface CanvasPageProps {
-   svg:        string
+   page:       TypstPageDescriptor
+   docTheme:   'light' | 'dark'
+   pageLoads:  PageLoadScheduler
    regions:    ClickRegion[]
    selectedId: string | null
    /** Select a region on click. */
@@ -128,13 +131,13 @@ interface ResizeDrag {
 const MIN_WIDTH_PERCENT = 10
 const MAX_WIDTH_PERCENT = 100
 
-/** One rendered page: the compiler SVG plus a transparent overlay of selectable regions keyed to the model
- *  blocks. The SVG sits in an inner clipped wrapper (for its rounded corners) while the overlay, the
+/** One rendered page: the compiled page image plus a transparent overlay of selectable regions keyed to the
+ *  model blocks. The image sits in its own clipped box (for its rounded corners) while the overlay, the
  *  floating toolbar and the resize handles live in an unclipped outer wrapper, so they can float past the
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError }: CanvasPageProps) {
+function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError }: CanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [resize, setResize] = useState<ResizeDrag | null>(null)
@@ -151,9 +154,8 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
       return () => observer.disconnect()
    }, [])
 
-   const pageWidthPt = parsePageWidthPt(svg)
    // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
-   const scale = pageWidthPt !== null && renderedWidth > 0 ? renderedWidth / pageWidthPt : 0
+   const scale = renderedWidth > 0 ? renderedWidth / page.widthPt : 0
 
    const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
 
@@ -206,9 +208,7 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
 
    return (
       <div ref={wrapperRef} className="relative w-full max-w-[760px]">
-         <div className="shadow-lg rounded-sm overflow-hidden">
-            <TypstPageSvg svg={svg} />
-         </div>
+         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} />
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
@@ -638,6 +638,15 @@ export function TypstCanvasEditor({ documentKey, meta, sections, format, docThem
    const scrollRef = useRef<HTMLDivElement>(null)
    const [reorder, setReorder] = useState<ReorderDrag | null>(null)
 
+   // Which page images load now and which wait for idle, measured against the scrolling column.
+   const [pageLoads] = useState(createPageLoadScheduler)
+   useEffect(() => {
+      const scroller = scrollRef.current
+      if (scroller === null) return
+      pageLoads.attach(scroller)
+      return () => pageLoads.detach()
+   }, [pageLoads])
+
    // Resolve the selection against the live model (not the click-map), so an edit is reflected at once. A
    // selection whose block no longer exists (for example right after a delete) resolves to null on its own,
    // so the toolbar and inspector clear and no region matches the stale id until the next click replaces it.
@@ -791,10 +800,12 @@ export function TypstCanvasEditor({ documentKey, meta, sections, format, docThem
                            {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                         </div>
                      )}
-                     {lastGoodResult.pages.map((svg, pageIndex) => (
+                     {lastGoodResult.pages.map((page, pageIndex) => (
                         <CanvasPage
-                           key={pageIndex}
-                           svg={svg}
+                           key={`${documentKey}:${pageIndex}`}
+                           page={page}
+                           docTheme={docTheme}
+                           pageLoads={pageLoads}
                            regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
                            selectedId={selectedId}
                            onSelect={handleSelect}

@@ -1,6 +1,7 @@
 // In-process Typst compiler for the live document preview. The frontend emits a `.typ` source from the
-// current document and hands it here; this renders it to one SVG per page plus any diagnostics, so the
-// preview shows the real Typst output and a compile failure surfaces as readable errors rather than a crash.
+// current document and hands it here; the preview compile describes each page by a visual hash and its size
+// (the page images are served separately, see typst_pages.rs), the math block preview gets one SVG per page,
+// and both carry their diagnostics, so a compile failure surfaces as readable errors rather than a crash.
 // Raster images are registered once into the world's asset store and named by path in the source, so their
 // bytes are not re-sent and re-parsed on every compile.
 
@@ -21,6 +22,8 @@ use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
+
+use crate::typst_pages::{remember_pages, PageDescriptor};
 
 // ####################
 // # EMBEDDED FONTS
@@ -156,13 +159,14 @@ fn compile_world() -> &'static Mutex<CompileWorld> {
 // warnings are carried in both cases. `diagnostics` repeats the same messages with their severity and the
 // block each one points into; `errors` and `warnings` stay as plain lines for the callers that only print.
 
-/// One compiled preview: the rendered pages, any diagnostics, and the click-map tying a rendered region
-/// back to the model block that produced it (empty unless labels were requested).
+/// One compile: the pages (an SVG document each for the math preview, a `PageDescriptor` each for the live
+/// preview), any diagnostics, and the click-map tying a rendered region back to the model block that produced
+/// it (empty unless labels were requested).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TypstCompileResult {
+pub struct TypstCompileResult<Page> {
   pub ok: bool,
-  pub pages: Vec<String>,
+  pub pages: Vec<Page>,
   pub errors: Vec<String>,
   pub warnings: Vec<String>,
   pub diagnostics: Vec<TypstDiagnostic>,
@@ -193,7 +197,7 @@ pub enum DiagnosticSeverity {
 }
 
 /// Where the native time of one preview compile went, in milliseconds, for the frontend's latency trace.
-/// `render_ms` is zero when the compile failed and nothing was rendered.
+/// `render_ms` is the SVG rendering, or for the live preview the page hashing; zero when the compile failed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileTimings {
@@ -202,7 +206,7 @@ pub struct CompileTimings {
 }
 
 /// One labeled model node's on-page footprint: the id it was emitted with, its 0-based page index (aligned
-/// with `pages`), and its bounding box in Typst points (the SVG viewBox uses the same unit, so the frontend
+/// with `pages`), and its bounding box in Typst points (the page size is in the same unit, so the frontend
 /// scales these straight into rendered pixels).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -240,24 +244,39 @@ fn elapsed_ms(started: Instant) -> f64 {
 }
 
 /// Compiles a Typst source string to one SVG document per page, plus a click-map for the requested labels.
+/// The math block preview's path: its page is tiny, and its SVG inherits the surrounding text color.
+pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileResult<String> {
+  compile_source_with_pages(source, labels, |document| {
+    let options = SvgOptions::default();
+    document.pages().iter().map(|page| typst_svg::svg(page, &options)).collect()
+  })
+}
+
+/// Compiles a Typst source string for the live preview: each page is kept in the page store and described by
+/// its visual hash and size, plus a click-map for the requested labels. The frontend then fetches only the
+/// page images whose hash it has not shown yet.
+pub fn compile_source_to_preview(source: &str, labels: &[String]) -> TypstCompileResult<PageDescriptor> {
+  compile_source_with_pages(source, labels, remember_pages)
+}
+
+/// The shared compile behind both result shapes, with `pages_of` turning a compiled document into its pages.
 ///
 /// `labels` are the label names the emitter tagged blocks with (in the editor-instrumented emission); each
 /// one found in the compiled layout yields a `ClickRegion`. An empty `labels` skips the frame walk entirely.
 /// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
 /// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
-pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileResult {
+fn compile_source_with_pages<Page>(
+  source: &str,
+  labels: &[String],
+  pages_of: impl FnOnce(&PagedDocument) -> Vec<Page>,
+) -> TypstCompileResult<Page> {
   let (Warned { output, warnings: warning_diagnostics }, compile_ms, parsed) = compile_document(source);
   let warnings = diagnostic_messages(&warning_diagnostics);
 
   match output {
     Ok(document) => {
       let render_started = Instant::now();
-      let options = SvgOptions::default();
-      let pages: Vec<String> = document
-        .pages()
-        .iter()
-        .map(|page| typst_svg::svg(page, &options))
-        .collect();
+      let pages = pages_of(&document);
       let timings = CompileTimings { compile_ms, render_ms: elapsed_ms(render_started) };
       let click_map = collect_click_regions(&document, labels);
       let diagnostics = locate_diagnostics(&parsed, labels, &warning_diagnostics);
@@ -473,6 +492,12 @@ pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
     .map_err(|diagnostics| join_diagnostics(&diagnostics))
 }
 
+/// Compiles through the shared warm world and hands back the document, for tests that inspect pages.
+#[cfg(test)]
+pub(crate) fn compile_document_for_tests(source: &str) -> Option<PagedDocument> {
+  compile_document(source).0.output.ok()
+}
+
 // ####################
 // # ASSETS
 // ####################
@@ -495,13 +520,26 @@ pub fn register_asset(path: &str, bytes: Vec<u8>) -> Result<(), String> {
 // # COMMAND
 // ####################
 
-/// Compiles a Typst source to per-page SVG for the preview panel. The compile is CPU-bound, so it runs on
-/// the blocking pool to keep the async runtime and the UI responsive. The returned `Err` is reserved for a
+/// Compiles a Typst source to per-page SVG for the math block preview. The compile is CPU-bound, so it runs
+/// on the blocking pool to keep the async runtime and the UI responsive. The returned `Err` is reserved for a
 /// host failure (the worker could not run); a document that fails to compile still resolves to `Ok` with
 /// `ok = false` and the error messages.
 #[tauri::command]
-pub async fn compile_typst_to_svg(source: String, labels: Vec<String>) -> Result<TypstCompileResult, String> {
+pub async fn compile_typst_to_svg(source: String, labels: Vec<String>) -> Result<TypstCompileResult<String>, String> {
   tauri::async_runtime::spawn_blocking(move || compile_source_to_svg(&source, &labels))
+    .await
+    .map_err(|join_error| join_error.to_string())
+}
+
+/// Compiles a Typst source for the live preview panes: page descriptors, click-map and diagnostics, with the
+/// page images left to the `typstpage` URI scheme. Runs on the blocking pool, and fails like
+/// `compile_typst_to_svg`.
+#[tauri::command]
+pub async fn compile_typst_preview(
+  source: String,
+  labels: Vec<String>,
+) -> Result<TypstCompileResult<PageDescriptor>, String> {
+  tauri::async_runtime::spawn_blocking(move || compile_source_to_preview(&source, &labels))
     .await
     .map_err(|join_error| join_error.to_string())
 }
@@ -565,6 +603,21 @@ mod tests {
 
     let broken = compile_source_to_svg("#let broken = (", &[]);
     assert_eq!(broken.timings.render_ms, 0.0, "a failed compile renders nothing");
+  }
+
+  #[test]
+  fn describes_preview_pages_by_hash_and_size() {
+    let source = "#set page(width: 200pt, height: 300pt)\n#block[One.] <blk-aaa>\n#pagebreak()\n#block[Two.] <blk-bbb>";
+    let result = compile_source_to_preview(source, &labels_of(&["aaa", "bbb"]));
+    assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+    assert_eq!(result.pages.len(), 2, "one descriptor per page");
+    assert_ne!(result.pages[0].hash, result.pages[1].hash, "different pages look different");
+    assert!(result.pages.iter().all(|page| (page.width_pt - 200.0).abs() < 0.01 && (page.height_pt - 300.0).abs() < 0.01));
+    assert_eq!(result.click_map.len(), 2, "the click map comes with the descriptors");
+
+    let broken = compile_source_to_preview("#let broken = (", &[]);
+    assert!(!broken.ok && broken.pages.is_empty(), "a failed compile describes no pages");
+    assert_eq!(broken.timings.render_ms, 0.0, "a failed compile hashes nothing");
   }
 
   #[test]
@@ -686,7 +739,7 @@ mod tests {
     ids.iter().map(|id| format!("blk-{id}")).collect()
   }
 
-  fn error_block_ids(result: &TypstCompileResult) -> Vec<Option<&str>> {
+  fn error_block_ids(result: &TypstCompileResult<String>) -> Vec<Option<&str>> {
     result
       .diagnostics
       .iter()
@@ -746,7 +799,7 @@ mod tests {
     assert!(first["message"].is_string(), "a diagnostic carries its message: {first}");
   }
 
-  fn error_block_lines(result: &TypstCompileResult) -> Vec<Option<u32>> {
+  fn error_block_lines(result: &TypstCompileResult<String>) -> Vec<Option<u32>> {
     result
       .diagnostics
       .iter()
@@ -874,7 +927,7 @@ mod tests {
         let ids: Vec<&str> = result.click_map.iter().map(|region| region.id.as_str()).collect();
         assert_eq!(ids.iter().filter(|id| **id == "blk-ccc").count(), 1, "the hostile message adds no label: {ids:?}");
       }
-      let panel_of = |result: &TypstCompileResult| {
+      let panel_of = |result: &TypstCompileResult<String>| {
         result.click_map.iter().find(|region| region.id == "blk-bbb").map(|region| (region.width, region.height)).expect("the panel keeps its region")
       };
       let (short_width, short_height) = panel_of(&short);

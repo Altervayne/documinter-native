@@ -9,7 +9,7 @@
 
 // -- Type Imports --
 import type { Block, Section } from '../../types'
-import type { ClickRegion, TypstCompileResult, TypstDiagnostic } from './compilePreview'
+import type { ClickRegion, TypstPreviewResult, TypstDiagnostic } from './compilePreview'
 import type { QuarantinedBlock } from './emitter'
 
 // #############
@@ -70,10 +70,10 @@ export interface QuarantinePanelWording {
  *  none of them drops out of sight. */
 export async function compileWithQuarantine(
    emit:    (quarantine: ReadonlyMap<string, QuarantinedBlock>) => string,
-   compile: (source: string) => Promise<TypstCompileResult>,
+   compile: (source: string) => Promise<TypstPreviewResult>,
    history: QuarantineHistory,
    wording: QuarantinePanelWording,
-): Promise<TypstCompileResult> {
+): Promise<TypstPreviewResult> {
    const quarantine = new Map<string, QuarantinedBlock>()
    const reports    = new Map<string, QuarantinedBlockReport>()
    let compileMs = 0
@@ -181,7 +181,7 @@ function firstStandIn(
 
 /** A failed result's errors grouped by block, or null when any error sits outside every block (or the result
  *  carries no located diagnostics at all), since quarantining blocks cannot fix those. */
-function blockErrors(result: TypstCompileResult): Map<string, TypstDiagnostic[]> | null {
+function blockErrors(result: TypstPreviewResult): Map<string, TypstDiagnostic[]> | null {
    const errors = (result.diagnostics ?? []).filter(diagnostic => diagnostic.severity === 'error')
    if (errors.length === 0) return null
    const grouped = new Map<string, TypstDiagnostic[]>()
@@ -192,7 +192,7 @@ function blockErrors(result: TypstCompileResult): Map<string, TypstDiagnostic[]>
    return grouped
 }
 
-function withQuarantinedErrors(result: TypstCompileResult, reports: ReadonlyMap<string, QuarantinedBlockReport>): TypstCompileResult {
+function withQuarantinedErrors(result: TypstPreviewResult, reports: ReadonlyMap<string, QuarantinedBlockReport>): TypstPreviewResult {
    if (reports.size === 0 || result.diagnostics === undefined) return result
    const earlier = [...reports.values()].flatMap(report => report.diagnostics)
    return {

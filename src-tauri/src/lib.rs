@@ -4,6 +4,8 @@ use tauri_plugin_fs::FsExt;
 
 // In-process Typst compiler backing the live document preview.
 mod typst_compile;
+// The preview's page images, rasterized on request and served under their own URI scheme.
+mod typst_pages;
 
 // ####################
 // # BINDER FOLDER GRANT
@@ -371,6 +373,12 @@ pub fn run() {
     .plugin(tauri_plugin_persisted_scope::init())
     // The pending launch path (.mint or .tin), drained by take_launch_file.
     .manage(LaunchFile::default())
+    // The live Typst preview's page images. Rasterizing a page takes tens of milliseconds, so each request is
+    // answered from the blocking pool, never on the thread that owns the webview.
+    .register_asynchronous_uri_scheme_protocol(typst_pages::PAGE_SCHEME, |_context, request, responder| {
+      let path = request.uri().path().to_string();
+      tauri::async_runtime::spawn_blocking(move || responder.respond(typst_pages::serve_page(&path)));
+    })
     // Capture a cold-start launch argument (a double-click that launched this instance) before the
     // frontend mounts, so its take_launch_file call finds it.
     .setup(|app| {
@@ -395,6 +403,7 @@ pub fn run() {
       resolve_binder_root,
       print_html_to_pdf,
       typst_compile::compile_typst_to_svg,
+      typst_compile::compile_typst_preview,
       typst_compile::compile_typst_to_pdf,
       typst_compile::register_typst_assets
     ])

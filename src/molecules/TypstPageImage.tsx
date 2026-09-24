@@ -1,0 +1,135 @@
+/*
+ * One live preview page shown as the image the native renderer made of it. Double-buffered: a new image (a
+ * new hash after an edit, or a new density after a resize) loads and decodes off the DOM, then replaces the
+ * shown one in a single step, so a page never blanks or paints half-way. Until an edited page's new image
+ * lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first image
+ * the page is an empty sheet in the document's page color.
+ */
+
+// -- React Imports --
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+
+// -- Type Imports --
+import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
+import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
+
+// -- Lib / Hook Imports --
+import { pageImageUrl, pagePixelsPerPt } from '../lib/typst/pageImage'
+import { typstPageFill } from '../lib/typst/emitter'
+import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
+import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
+
+// #########
+// # TYPES #
+// #########
+
+interface TypstPageImageProps {
+   page:            TypstPageDescriptor
+   /** The page's displayed width in CSS pixels, which sets the density its image is requested at. */
+   renderedWidthPx: number
+   docTheme:        'light' | 'dark'
+   /** The pane's scheduler, which decides when this page may load. */
+   pageLoads:       PageLoadScheduler
+   /** Drawn over the page, clipped to it. */
+   children?:       ReactNode
+}
+
+/** What this page has loaded and shown so far. Loads are numbered in the order they start; an image lands only
+ *  when it is newer than the shown one, so a slow older load can never replace a newer image. */
+interface ImageLoads {
+   started:       number
+   shownSequence: number
+   shownUrl:      string | null
+   newestUrl:     string | null
+   inFlight:      Set<string>
+}
+
+// #############
+// # COMPONENT #
+// #############
+
+export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, children }: TypstPageImageProps) {
+   const boxRef   = useRef<HTMLDivElement>(null)
+   const slotRef  = useRef<HTMLDivElement>(null)
+   const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
+   const devicePixelRatio = useDevicePixelRatio()
+   const [isNear, setNear]         = useState(false)
+   const [shownHash, setShownHash] = useState<string | null>(null)
+
+   useEffect(() => {
+      const element = boxRef.current
+      if (element === null) return
+      return pageLoads.watch(element, setNear)
+   }, [pageLoads])
+
+   const pixelsPerPt = pagePixelsPerPt(page, renderedWidthPx, devicePixelRatio)
+   const url = pixelsPerPt === null ? null : pageImageUrl(page.hash, pixelsPerPt)
+
+   // Keyed on the descriptor too, so a load that failed (a page the native store had already dropped) is tried
+   // again with the next compile.
+   useEffect(() => {
+      if (url === null) return
+      const loads = loadsRef.current
+      loads.newestUrl = url
+      if (loads.shownUrl === url) {
+         // Back to the shown image (an undo): whatever is still loading is older and must not land.
+         loads.shownSequence = loads.started
+         return
+      }
+      if (loads.inFlight.has(url)) return
+
+      const hash = page.hash
+      const isInView = isNear
+      const load = async (): Promise<void> => {
+         const sequence = ++loads.started
+         loads.inFlight.add(url)
+         if (isInView) notePageImageRequested()
+         const image = new Image()
+         image.src = url
+         try {
+            await image.decode()
+         } catch {
+            return
+         } finally {
+            loads.inFlight.delete(url)
+         }
+         const slot = slotRef.current
+         if (slot === null || sequence <= loads.shownSequence) return
+         loads.shownSequence = sequence
+         loads.shownUrl = url
+         image.alt = ''
+         image.draggable = false
+         image.className = 'absolute inset-0 h-full w-full select-none'
+         slot.replaceChildren(image)
+         setShownHash(hash)
+         if (isInView && url === loads.newestUrl) notePageImageShown()
+      }
+
+      if (isNear) {
+         pageLoads.loadNow(load)
+         return
+      }
+      return pageLoads.loadAtIdle(load)
+   }, [url, page, isNear, pageLoads])
+
+   const isCatchingUp = shownHash !== null && shownHash !== page.hash
+
+   return (
+      <div
+         ref={boxRef}
+         className="relative w-full max-w-[760px] overflow-hidden rounded-sm shadow-lg"
+         style={{ aspectRatio: `${page.widthPt} / ${page.heightPt}`, backgroundColor: typstPageFill(docTheme) }}
+      >
+         {/* Filled imperatively with the decoded image, so the swap is one DOM operation. */}
+         <div ref={slotRef} className="pointer-events-none absolute inset-0" />
+         {children}
+         {isCatchingUp && (
+            <span
+               aria-hidden="true"
+               className="pointer-events-none absolute left-3 top-6 h-2 w-2 rounded-full bg-yellow shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-yellow)_22%,transparent)]"
+            />
+         )}
+      </div>
+   )
+}

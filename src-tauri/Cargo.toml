@@ -38,6 +38,8 @@ typst-layout = "0.15"
 typst-svg = "0.15"
 typst-pdf = "0.15"
 comemo = "0.5"
+# The live preview's page images (visual hash + PNG raster), in a local crate so dev builds optimize it.
+typst-raster = { path = "crates/typst-raster" }
 
 # WebView2 direct-to-file PDF. Versions match what Tauri already resolves (webview2-com 0.38.2, windows
 # 0.61.3), so no duplicate copy enters the tree. Windows-only, the sole target where PrintToPdf exists.
@@ -49,9 +51,16 @@ windows = "0.61"
 # FTS5 probe: open sqlx against the same SQLite layer the sql plugin wraps.
 sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio"] }
 tokio = { version = "1", features = ["macros", "rt"] }
+# Page image tests decode the PNGs and time the raster on its own.
+png = "0.18"
+typst-render = "0.15"
 
 # Optimize dependencies even in dev builds (`tauri dev`), while the app crate itself stays unoptimized and
 # fast to rebuild. Typst layout/compile is ~15-50x slower unoptimized, which dominated live-preview latency
 # in development; this brings the dev loop close to release speed at the cost of a longer first build.
+# Dependencies' own debug assertions and overflow checks stay off too: they kept the page PNG encode ~3x slower
+# than release, and they only guard third-party internals, never the app's code.
 [profile.dev.package."*"]
 opt-level = 3
+debug-assertions = false
+overflow-checks = false

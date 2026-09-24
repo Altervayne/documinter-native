@@ -8,7 +8,7 @@
 
 // -- Type Imports --
 import type { Section } from '../../types'
-import type { TypstCompileResult } from './compilePreview'
+import type { TypstPreviewResult } from './compilePreview'
 import type { QuarantinePanelWording, QuarantineState } from './quarantineCompile'
 import type { T } from '../i18n'
 
@@ -38,7 +38,7 @@ export interface QuarantineSummary {
 // ###########
 
 /** The strip lines for one severity, in compiler order. */
-export function diagnosticLines(result: TypstCompileResult, severity: 'error' | 'warning'): DiagnosticLine[] {
+export function diagnosticLines(result: TypstPreviewResult, severity: 'error' | 'warning'): DiagnosticLine[] {
    if (result.diagnostics === undefined) {
       const messages = severity === 'error' ? result.errors : result.warnings
       return messages.map(message => ({ message, blockId: null }))
@@ -50,14 +50,14 @@ export function diagnosticLines(result: TypstCompileResult, severity: 'error' | 
 
 /** The strip lines for the blocks a good compile quarantined as errors. Pending blocks are left out: they are
  *  still being typed. */
-export function quarantinedErrorLines(result: TypstCompileResult): DiagnosticLine[] {
+export function quarantinedErrorLines(result: TypstPreviewResult): DiagnosticLine[] {
    return (result.quarantined ?? [])
       .filter(report => report.state === 'error')
       .flatMap(report => report.diagnostics.map(diagnostic => ({ message: diagnostic.message, blockId: report.blockId })))
 }
 
 /** A good compile's quarantined blocks by id. Empty for a failed compile or one that quarantined nothing. */
-export function quarantineById(result: TypstCompileResult | null): ReadonlyMap<string, QuarantineSummary> {
+export function quarantineById(result: TypstPreviewResult | null): ReadonlyMap<string, QuarantineSummary> {
    const summaries = new Map<string, QuarantineSummary>()
    if (result === null || !result.ok) return summaries
    for (const report of result.quarantined ?? []) {
@@ -84,7 +84,7 @@ export function quarantinePanelWording(sections: Section[], t: T): QuarantinePan
 
 /** The error strip for the newest compile: a failure lists its errors, a good compile the errors of the blocks
  *  it quarantined under a count title. Null when there is nothing to list. */
-export function errorStripOf(result: TypstCompileResult, t: T): { title: string; lines: DiagnosticLine[] } | null {
+export function errorStripOf(result: TypstPreviewResult, t: T): { title: string; lines: DiagnosticLine[] } | null {
    if (!result.ok) return { title: t.typstPreviewErrors, lines: diagnosticLines(result, 'error') }
    const lines = quarantinedErrorLines(result)
    if (lines.length === 0) return null
@@ -100,7 +100,7 @@ export function blockCountLabel(count: number, one: string, many: string): strin
 }
 
 /** How many blocks a result holds out of the page in each state. */
-export function quarantineCounts(result: TypstCompileResult | null): { error: number; pending: number } {
+export function quarantineCounts(result: TypstPreviewResult | null): { error: number; pending: number } {
    const counts = { error: 0, pending: 0 }
    if (result === null || !result.ok) return counts
    for (const report of result.quarantined ?? []) counts[report.state] += 1

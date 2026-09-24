@@ -1,0 +1,396 @@
+// Raster page delivery for the live preview. Every page of a preview compile is keyed by a hash of what it looks
+// like, so a page an edit did not touch keeps its key and the frontend never fetches it again. The pages of the
+// last few compiles stay in memory, and the `typstpage` URI scheme renders one on request to a PNG at the pixel
+// density the frontend displays it at. A URL names a hash, so its bytes never change and the webview may cache
+// it forever.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use serde::Serialize;
+use tauri::http::{header, Response, StatusCode};
+use typst_layout::{Page, PagedDocument};
+pub use typst_raster::{render_page_png, visual_hash};
+
+// ####################
+// # CONSTANTS
+// ####################
+
+/// The URI scheme the page images are served under. A page URL reads `<hash>/<pixels per pt x 1000>.png`.
+pub const PAGE_SCHEME: &str = "typstpage";
+
+/// How many preview compiles keep their pages in the store. The frontend only asks for the pages of the result
+/// it shows, which is the newest one or close to it, so a few are enough and memory stays bounded.
+const RETAINED_COMPILES: usize = 4;
+
+/// How many encoded PNGs are kept, by hash and density: the visible pages at the displayed density, plus the
+/// ones a pane resize or a second pane asks for again.
+const PNG_CACHE_ENTRIES: usize = 24;
+
+/// Bounds on a requested density and on the raster it yields, so a malformed URL cannot ask for a raster the
+/// size of the machine's memory.
+const MIN_PIXELS_PER_PT: f64 = 0.25;
+const MAX_PIXELS_PER_PT: f64 = 16.0;
+const MAX_RASTER_PIXELS: f64 = 40_000_000.0;
+
+/// The hash as it travels in JSON and in a page URL: 32 lowercase hex digits.
+fn hash_hex(hash: u128) -> String {
+  format!("{hash:032x}")
+}
+
+// ####################
+// # PAGE STORE
+// ####################
+
+/// One preview page as the frontend receives it: its visual hash, which names its image, and its size in pt,
+/// which gives the image box its aspect ratio and the click-map its pt->px scale.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageDescriptor {
+  pub hash:      String,
+  pub width_pt:  f64,
+  pub height_pt: f64,
+}
+
+/// The pages of the last few preview compiles by visual hash. A page is cheap to hold: its frame is shared with
+/// the compiled document, not copied.
+#[derive(Default)]
+struct PageStore {
+  pages:           HashMap<u128, Page>,
+  recent_compiles: VecDeque<Vec<u128>>,
+}
+
+impl PageStore {
+  /// Adds one compile's pages and drops every page no retained compile references any more.
+  fn remember(&mut self, pages: &[Page]) -> Vec<PageDescriptor> {
+    let hashes: Vec<u128> = pages.iter().map(visual_hash).collect();
+    for (page, hash) in pages.iter().zip(&hashes) {
+      self.pages.entry(*hash).or_insert_with(|| page.clone());
+    }
+    self.recent_compiles.push_back(hashes.clone());
+    if self.recent_compiles.len() > RETAINED_COMPILES {
+      self.recent_compiles.pop_front();
+      let referenced: HashSet<u128> = self.recent_compiles.iter().flatten().copied().collect();
+      self.pages.retain(|hash, _| referenced.contains(hash));
+    }
+    pages
+      .iter()
+      .zip(hashes)
+      .map(|(page, hash)| {
+        let size = page.frame.size();
+        PageDescriptor { hash: hash_hex(hash), width_pt: size.x.to_pt(), height_pt: size.y.to_pt() }
+      })
+      .collect()
+  }
+
+  fn page(&self, hash: u128) -> Option<Page> {
+    self.pages.get(&hash).cloned()
+  }
+}
+
+fn page_store() -> &'static Mutex<PageStore> {
+  static STORE: OnceLock<Mutex<PageStore>> = OnceLock::new();
+  STORE.get_or_init(|| Mutex::new(PageStore::default()))
+}
+
+/// Keeps a preview compile's pages for the image requests that follow, and describes them for the frontend.
+pub fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
+  page_store().lock().expect("the page store mutex is not poisoned").remember(document.pages())
+}
+
+// ####################
+// # PNG CACHE
+// ####################
+
+/// A page image's identity: its visual hash and its density in thousandths of a pixel per pt.
+type PngKey = (u128, u32);
+
+/// The encoded PNGs most recently served, least recently used first. A hit moves to the back.
+#[derive(Default)]
+struct PngCache {
+  entries: VecDeque<(PngKey, Arc<Vec<u8>>)>,
+}
+
+impl PngCache {
+  fn get(&mut self, key: PngKey) -> Option<Arc<Vec<u8>>> {
+    let index = self.entries.iter().position(|(entry_key, _)| *entry_key == key)?;
+    let entry = self.entries.remove(index)?;
+    let bytes = Arc::clone(&entry.1);
+    self.entries.push_back(entry);
+    Some(bytes)
+  }
+
+  fn insert(&mut self, key: PngKey, bytes: Arc<Vec<u8>>) {
+    self.entries.retain(|(entry_key, _)| *entry_key != key);
+    self.entries.push_back((key, bytes));
+    while self.entries.len() > PNG_CACHE_ENTRIES {
+      self.entries.pop_front();
+    }
+  }
+}
+
+fn png_cache() -> &'static Mutex<PngCache> {
+  static CACHE: OnceLock<Mutex<PngCache>> = OnceLock::new();
+  CACHE.get_or_init(|| Mutex::new(PngCache::default()))
+}
+
+// ####################
+// # URI SCHEME
+// ####################
+
+/// Reads `<hash>/<pixels per pt x 1000>.png` from a request path. The frontend builds the URL with Tauri's
+/// `convertFileSrc`, which percent-encodes the whole path, so the separator arrives as `%2F`.
+fn parse_page_path(path: &str) -> Option<(u128, u32)> {
+  let trimmed = path.trim_start_matches('/');
+  let (hash, density) = trimmed.split_once("%2F").or_else(|| trimmed.split_once("%2f")).or_else(|| trimmed.split_once('/'))?;
+  if hash.len() != 32 {
+    return None;
+  }
+  let hash = u128::from_str_radix(hash, 16).ok()?;
+  let milli_pixels_per_pt: u32 = density.strip_suffix(".png")?.parse().ok()?;
+  Some((hash, milli_pixels_per_pt))
+}
+
+/// Answers one page image request: the PNG for a known hash at a density in bounds, 404 for a hash no retained
+/// compile produced, 400 for a malformed or out-of-bounds request. Renders on the calling thread, so the caller
+/// runs it off the main thread.
+pub fn serve_page(path: &str) -> Response<Vec<u8>> {
+  let Some((hash, milli_pixels_per_pt)) = parse_page_path(path) else {
+    return plain_response(StatusCode::BAD_REQUEST, "malformed page image path");
+  };
+  let pixels_per_pt = f64::from(milli_pixels_per_pt) / 1000.0;
+  if !(MIN_PIXELS_PER_PT..=MAX_PIXELS_PER_PT).contains(&pixels_per_pt) {
+    return plain_response(StatusCode::BAD_REQUEST, "page image density out of bounds");
+  }
+
+  let key = (hash, milli_pixels_per_pt);
+  let cached = png_cache().lock().expect("the PNG cache mutex is not poisoned").get(key);
+  if let Some(bytes) = cached {
+    return png_response(bytes.as_ref().clone());
+  }
+
+  let Some(page) = page_store().lock().expect("the page store mutex is not poisoned").page(hash) else {
+    return plain_response(StatusCode::NOT_FOUND, "no retained page has this hash");
+  };
+  let size = page.frame.size();
+  if size.x.to_pt() * size.y.to_pt() * pixels_per_pt * pixels_per_pt > MAX_RASTER_PIXELS {
+    return plain_response(StatusCode::BAD_REQUEST, "page image too large");
+  }
+  match render_page_png(&page, pixels_per_pt) {
+    Ok(bytes) => {
+      let bytes = Arc::new(bytes);
+      png_cache().lock().expect("the PNG cache mutex is not poisoned").insert(key, Arc::clone(&bytes));
+      png_response(bytes.as_ref().clone())
+    }
+    Err(error) => plain_response(StatusCode::INTERNAL_SERVER_ERROR, &error),
+  }
+}
+
+fn png_response(bytes: Vec<u8>) -> Response<Vec<u8>> {
+  Response::builder()
+    .status(StatusCode::OK)
+    .header(header::CONTENT_TYPE, "image/png")
+    .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+    .body(bytes)
+    .expect("a response built from constant headers is valid")
+}
+
+// An error is never cached: the same hash can become known after the next compile.
+fn plain_response(status: StatusCode, message: &str) -> Response<Vec<u8>> {
+  Response::builder()
+    .status(status)
+    .header(header::CONTENT_TYPE, "text/plain")
+    .header(header::CACHE_CONTROL, "no-store")
+    .body(message.as_bytes().to_vec())
+    .expect("a response built from constant headers is valid")
+}
+
+// ####################
+// # TESTS
+// ####################
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::typst_compile::compile_document_for_tests;
+
+  fn compiled(source: &str) -> PagedDocument {
+    compile_document_for_tests(source).expect("the test source compiles")
+  }
+
+  fn hashes_of(document: &PagedDocument) -> Vec<u128> {
+    document.pages().iter().map(visual_hash).collect()
+  }
+
+  const THREE_PAGES: &str = "#set page(width: 200pt, height: 200pt)\nFirst page.\n#pagebreak()\nSecond page.\n#pagebreak()\nThird page.";
+
+  #[test]
+  fn hashes_identical_compiles_identically() {
+    let first = hashes_of(&compiled(THREE_PAGES));
+    let second = hashes_of(&compiled(THREE_PAGES));
+    assert_eq!(first.len(), 3, "expected three pages");
+    assert_eq!(first, second, "the same source hashes the same");
+  }
+
+  #[test]
+  fn changes_the_hash_when_the_content_changes() {
+    let before = hashes_of(&compiled(THREE_PAGES));
+    let after = hashes_of(&compiled(&THREE_PAGES.replace("Second page.", "Second page, edited.")));
+    assert_eq!(before[0], after[0], "the untouched first page keeps its hash");
+    assert_ne!(before[1], after[1], "the edited page gets a new hash");
+    assert_eq!(before[2], after[2], "the untouched last page keeps its hash");
+  }
+
+  #[test]
+  fn keeps_earlier_hashes_when_the_last_page_is_edited() {
+    let before = hashes_of(&compiled(THREE_PAGES));
+    let after = hashes_of(&compiled(&THREE_PAGES.replace("Third page.", "Third page, with more words.")));
+    assert_eq!(before[..2], after[..2], "pages before the edit keep their hashes");
+    assert_ne!(before[2], after[2], "the edited last page changes");
+  }
+
+  #[test]
+  fn changes_the_hash_when_only_the_page_fill_changes() {
+    let light = hashes_of(&compiled("#set page(width: 200pt, height: 200pt, fill: rgb(\"#ffffff\"))\nSame text."));
+    let dark = hashes_of(&compiled("#set page(width: 200pt, height: 200pt, fill: rgb(\"#161b22\"))\nSame text."));
+    assert_ne!(light[0], dark[0], "a new page fill is a new image");
+  }
+
+  #[test]
+  fn renders_a_page_to_a_png_of_the_expected_size() {
+    let document = compiled("#set page(width: 200pt, height: 100pt, fill: white)\nHello.");
+    let bytes = render_page_png(&document.pages()[0], 2.0).expect("the page renders");
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let reader = decoder.read_info().expect("the bytes are a valid PNG");
+    let info = reader.info();
+    assert_eq!((info.width, info.height), (400, 200), "2 px per pt doubles the pt size");
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+  }
+
+  #[test]
+  fn demultiplies_a_translucent_page() {
+    let document = compiled("#set page(width: 20pt, height: 20pt, margin: 0pt, fill: none)\n#rect(width: 100%, height: 100%, fill: rgb(255, 0, 0, 50%))");
+    let bytes = render_page_png(&document.pages()[0], 1.0).expect("the page renders");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().expect("a valid PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("a bounded buffer")];
+    reader.next_frame(&mut pixels).expect("the frame decodes");
+    let center = (10 * 20 + 10) * 4;
+    assert_eq!(pixels[center], 255, "straight red stays full, not halved by the alpha");
+    assert!((i32::from(pixels[center + 3]) - 128).abs() <= 1, "alpha is about half: {}", pixels[center + 3]);
+  }
+
+  #[test]
+  fn retains_only_the_pages_of_the_last_few_compiles() {
+    let mut store = PageStore::default();
+    let documents: Vec<PagedDocument> = (0..=RETAINED_COMPILES)
+      .map(|index| compiled(&format!("#set page(width: 100pt, height: 100pt)\nDocument {index}.")))
+      .collect();
+    let descriptors: Vec<Vec<PageDescriptor>> = documents.iter().map(|document| store.remember(document.pages())).collect();
+    let first_hash = u128::from_str_radix(&descriptors[0][0].hash, 16).expect("a hex hash");
+    let last_hash = u128::from_str_radix(&descriptors[RETAINED_COMPILES][0].hash, 16).expect("a hex hash");
+    assert!(store.page(first_hash).is_none(), "the oldest compile's page is dropped");
+    assert!(store.page(last_hash).is_some(), "the newest compile's page is kept");
+    assert_eq!(store.pages.len(), RETAINED_COMPILES, "one page per retained compile");
+  }
+
+  #[test]
+  fn describes_pages_with_their_size_in_pt() {
+    let mut store = PageStore::default();
+    let document = compiled("#set page(width: 300pt, height: 150pt)\nWide.");
+    let descriptors = store.remember(document.pages());
+    assert_eq!(descriptors.len(), 1);
+    assert_eq!(descriptors[0].hash.len(), 32, "a 128-bit hash in hex");
+    assert!((descriptors[0].width_pt - 300.0).abs() < 0.01 && (descriptors[0].height_pt - 150.0).abs() < 0.01);
+    let json = serde_json::to_value(&descriptors[0]).expect("a descriptor serializes");
+    assert!(json["widthPt"].is_number() && json["heightPt"].is_number() && json["hash"].is_string(), "camelCase keys: {json}");
+  }
+
+  #[test]
+  fn parses_the_page_path_with_an_encoded_or_plain_separator() {
+    let hash = "0123456789abcdef0123456789abcdef";
+    let expected = Some((0x0123456789abcdef0123456789abcdef, 2000));
+    assert_eq!(parse_page_path(&format!("/{hash}%2F2000.png")), expected);
+    assert_eq!(parse_page_path(&format!("/{hash}/2000.png")), expected);
+    assert_eq!(parse_page_path("/nothex%2F2000.png"), None);
+    assert_eq!(parse_page_path(&format!("/{hash}%2F2000.jpg")), None);
+  }
+
+  #[test]
+  fn answers_an_unknown_hash_with_not_found() {
+    let response = serve_page("/ffffffffffffffffffffffffffffffff%2F2000.png");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+  }
+
+  #[test]
+  fn rejects_a_malformed_or_out_of_bounds_request() {
+    assert_eq!(serve_page("/favicon.ico").status(), StatusCode::BAD_REQUEST);
+    assert_eq!(serve_page("/ffffffffffffffffffffffffffffffff%2F99000.png").status(), StatusCode::BAD_REQUEST);
+  }
+
+  #[test]
+  fn serves_a_remembered_page_as_an_immutable_png() {
+    let document = compiled("#set page(width: 120pt, height: 80pt)\nServed.");
+    let descriptors = remember_pages(&document);
+    let response = serve_page(&format!("/{}%2F1500.png", descriptors[0].hash));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+    assert!(response.body().starts_with(b"\x89PNG"), "the body is a PNG");
+  }
+
+  #[test]
+  fn keeps_the_png_cache_bounded_and_evicts_the_least_recently_used() {
+    let mut cache = PngCache::default();
+    for index in 0..PNG_CACHE_ENTRIES as u128 {
+      cache.insert((index, 1000), Arc::new(vec![0]));
+    }
+    assert!(cache.get((0, 1000)).is_some(), "a hit refreshes the oldest entry");
+    cache.insert((999, 1000), Arc::new(vec![0]));
+    assert_eq!(cache.entries.len(), PNG_CACHE_ENTRIES, "the cache stays at its bound");
+    assert!(cache.get((0, 1000)).is_some(), "the refreshed entry survives");
+    assert!(cache.get((1, 1000)).is_none(), "the least recently used entry is gone");
+    assert!(cache.get((0, 2000)).is_none(), "another density is another image");
+  }
+
+  // Prints render and encode cost on a dense A4 page at 2 px per pt:
+  // `cargo test --lib -- --ignored --nocapture times_a_dense_a4_page`.
+  #[test]
+  #[ignore]
+  fn times_a_dense_a4_page() {
+    let paragraph = "Typesetting a dense page of justified body text with enough words per line to fill the measure. ".repeat(6);
+    let body: String = (0..14).map(|index| format!("== Section {index}\n{paragraph}\n\n")).collect();
+    let source = format!("#set page(paper: \"a4\", margin: 20mm, fill: white)\n#set text(font: \"Inter\", size: 10pt)\n#set par(justify: true)\n{body}");
+    let document = compiled(&source);
+    let page = &document.pages()[0];
+    let samples = 7;
+    let mut render_ms = Vec::new();
+    let mut encode_ms = Vec::new();
+    let mut size_bytes = 0;
+    for _ in 0..samples {
+      let started = std::time::Instant::now();
+      let pixmap = typst_render::render(page, &typst_render::RenderOptions { pixel_per_pt: typst::utils::Scalar::new(2.0), render_bleed: false });
+      render_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+      drop(pixmap);
+      let started = std::time::Instant::now();
+      let bytes = render_page_png(page, 2.0).expect("the page renders");
+      encode_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+      size_bytes = bytes.len();
+    }
+    render_ms.sort_by(f64::total_cmp);
+    encode_ms.sort_by(f64::total_cmp);
+    let render_median = render_ms[samples / 2];
+    let total_median = encode_ms[samples / 2];
+    let hash_started = std::time::Instant::now();
+    let _ = visual_hash(page);
+    println!(
+      "dense A4 at 2 px/pt ({} pages): render {:.1} ms, PNG encode {:.1} ms (render + encode {:.1} ms), PNG {} KB, visual hash {:.2} ms",
+      document.pages().len(),
+      render_median,
+      total_median - render_median,
+      total_median,
+      size_bytes / 1024,
+      hash_started.elapsed().as_secs_f64() * 1000.0,
+    );
+  }
+}

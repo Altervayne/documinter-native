@@ -9,13 +9,14 @@ import type { DocMeta, Section } from '../types'
 import type { DocFormat } from '../lib/format'
 
 // -- Lib / Context / Hook Imports --
-import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
+import { NOT_TAURI_SENTINEL, type ClickRegion, type TypstPageDescriptor } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary } from '../lib/typst/blockDiagnostics'
-import { paddedRegionBox, parsePageWidthPt } from '../lib/typst/svgMetrics'
+import { paddedRegionBox } from '../lib/typst/svgMetrics'
+import { createPageLoadScheduler, type PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
-import { TypstPageSvg } from '../molecules/TypstPageSvg'
+import { TypstPageImage } from '../molecules/TypstPageImage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import { TypstQuarantineFrame } from '../molecules/TypstQuarantineFrame'
@@ -35,7 +36,9 @@ interface TypstPreviewPanelProps {
 }
 
 interface TypstRenderedPageProps {
-   svg:        string
+   page:       TypstPageDescriptor
+   docTheme:   'light' | 'dark'
+   pageLoads:  PageLoadScheduler
    regions:    ClickRegion[]
    selectedId: string | null
    onSelect:   (regionId: string) => void
@@ -48,16 +51,16 @@ interface TypstRenderedPageProps {
 // # PAGE COMPONENT #
 // ################
 
-/** One rendered page: the compiler's SVG plus a transparent overlay of clickable hit regions keyed to the
- *  model blocks. The SVG is injected read-only and made pointer-transparent so the overlay owns the
- *  clicks. The pane is user-resizable, so a ResizeObserver tracks the wrapper's pixel width and the
- *  pt->px scale rescales the regions live. A region hovers with a faint accent ring and, once selected,
- *  holds a stronger one; the click itself is wired by the parent. */
-function TypstRenderedPage({ svg, regions, selectedId, onSelect, quarantine, onGoToError }: TypstRenderedPageProps) {
+/** One rendered page: the compiled page image plus a transparent overlay of clickable hit regions keyed to
+ *  the model blocks, clipped to the page. The image is pointer-transparent so the overlay owns the clicks.
+ *  The pane is user-resizable, so a ResizeObserver tracks the wrapper's pixel width and the pt->px scale
+ *  rescales the regions live. A region hovers with a faint accent ring and, once selected, holds a stronger
+ *  one; the click itself is wired by the parent. */
+function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, quarantine, onGoToError }: TypstRenderedPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
 
-   // The wrapper renders at w-full, so its pixel width is the SVG's rendered width. Track it so the scale
+   // The wrapper renders at w-full, so its pixel width is the page's rendered width. Track it so the scale
    // follows the pane as the user resizes it.
    useEffect(() => {
       const element = wrapperRef.current
@@ -71,46 +74,46 @@ function TypstRenderedPage({ svg, regions, selectedId, onSelect, quarantine, onG
       return () => observer.disconnect()
    }, [])
 
-   const pageWidthPt = parsePageWidthPt(svg)
    // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
-   const scale = pageWidthPt !== null && renderedWidth > 0 ? renderedWidth / pageWidthPt : 0
+   const scale = renderedWidth > 0 ? renderedWidth / page.widthPt : 0
 
    return (
-      <div ref={wrapperRef} className="relative w-full max-w-[760px] shadow-lg rounded-sm overflow-hidden">
-         <TypstPageSvg svg={svg} />
-         {scale > 0 && regions.map(region => {
-            const isSelected = selectedId === region.id
-            // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
-            const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
-            return (
-               <button
-                  key={region.id}
-                  type="button"
-                  data-preview-region-id={region.id}
-                  onClick={() => onSelect(region.id)}
-                  // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
-                  className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
-                     isSelected
-                        ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
-                        : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
-                  }`}
-                  style={paddedRegionBox(region, scale)}
-               />
-            )
-         })}
-         {scale > 0 && regions.map(region => {
-            const blockId = region.id.replace(/^blk-/, '')
-            const summary = quarantine.get(blockId)
-            if (summary === undefined) return null
-            return (
-               <TypstQuarantineFrame
-                  key={`quarantine-${region.id}`}
-                  box={paddedRegionBox(region, scale)}
-                  state={summary.state}
-                  onGoToError={() => onGoToError(blockId)}
-               />
-            )
-         })}
+      <div ref={wrapperRef} className="w-full max-w-[760px]">
+         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads}>
+            {scale > 0 && regions.map(region => {
+               const isSelected = selectedId === region.id
+               // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
+               const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
+               return (
+                  <button
+                     key={region.id}
+                     type="button"
+                     data-preview-region-id={region.id}
+                     onClick={() => onSelect(region.id)}
+                     // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
+                     className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
+                        isSelected
+                           ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
+                           : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
+                     }`}
+                     style={paddedRegionBox(region, scale)}
+                  />
+               )
+            })}
+            {scale > 0 && regions.map(region => {
+               const blockId = region.id.replace(/^blk-/, '')
+               const summary = quarantine.get(blockId)
+               if (summary === undefined) return null
+               return (
+                  <TypstQuarantineFrame
+                     key={`quarantine-${region.id}`}
+                     box={paddedRegionBox(region, scale)}
+                     state={summary.state}
+                     onGoToError={() => onGoToError(blockId)}
+                  />
+               )
+            })}
+         </TypstPageImage>
       </div>
    )
 }
@@ -119,8 +122,8 @@ function TypstRenderedPage({ svg, regions, selectedId, onSelect, quarantine, onG
 // # COMPONENT #
 // #############
 
-/** The Typst preview workspace pane: compiles the active document to per-page SVG through the native
- *  compiler and stacks the pages vertically, so it reads like the paged document view. Sits beside the
+/** The Typst preview workspace pane: compiles the active document through the native compiler and stacks
+ *  the page images vertically, so it reads like the paged document view. Sits beside the
  *  Editor and Markdown panes in the repositionable workspace. Recompiles as the document changes and on an
  *  explicit refresh; lazy, so nothing compiles until the pane is mounted. Native-only: in the browser PWA
  *  the compiler is absent and a desktop-only note stands in. */
@@ -132,6 +135,15 @@ export function TypstPreviewPanel({ documentKey, meta, sections, format, docThem
    // The rendered region the user last clicked, kept so it holds a selection ring across re-renders.
    const [selectedId, setSelectedId] = useState<string | null>(null)
    const scrollRef = useRef<HTMLDivElement>(null)
+
+   // Which page images load now and which wait for idle, measured against the scrolling pane.
+   const [pageLoads] = useState(createPageLoadScheduler)
+   useEffect(() => {
+      const scroller = scrollRef.current
+      if (scroller === null) return
+      pageLoads.attach(scroller)
+      return () => pageLoads.detach()
+   }, [pageLoads])
 
    // A region click selects it and jumps the editor to its block. The click-map id is the `blk-` label;
    // the editor keys each block wrapper by the bare block id, so strip the prefix before the lookup.
@@ -193,10 +205,12 @@ export function TypstPreviewPanel({ documentKey, meta, sections, format, docThem
                         {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                      </div>
                   )}
-                  {lastGoodResult.pages.map((svg, pageIndex) => (
+                  {lastGoodResult.pages.map((page, pageIndex) => (
                      <TypstRenderedPage
-                        key={pageIndex}
-                        svg={svg}
+                        key={`${documentKey}:${pageIndex}`}
+                        page={page}
+                        docTheme={docTheme}
+                        pageLoads={pageLoads}
                         regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
                         selectedId={selectedId}
                         onSelect={handleRegionSelect}

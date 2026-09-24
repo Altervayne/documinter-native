@@ -1,5 +1,5 @@
 // -- Type Imports --
-import type { TypstCompileResult } from '../lib/typst/compilePreview'
+import type { TypstPreviewResult } from '../lib/typst/compilePreview'
 
 // -- Lib Imports --
 import { blockCountLabel, quarantineCounts } from '../lib/typst/blockDiagnostics'
@@ -13,7 +13,7 @@ import { useLang } from '../contexts/LangContext'
 
 interface TypstCompileStatusProps {
    /** The newest settled compile, or null before the first one settles. */
-   result:            TypstCompileResult | null
+   result:            TypstPreviewResult | null
    hasLastGoodResult: boolean
    isCompileSlow:     boolean
 }

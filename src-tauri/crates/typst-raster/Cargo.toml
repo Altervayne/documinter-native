@@ -1,0 +1,16 @@
+[package]
+name = "typst-raster"
+version = "0.1.0"
+description = "Documinter's preview page rasterizer: a page's visual hash and its PNG"
+authors = ["Florian Douay"]
+license = "Apache-2.0"
+edition = "2021"
+publish = false
+
+# A separate crate so the dev profile's `[profile.dev.package."*"] opt-level = 3` covers it: the PNG encoder's
+# generic code is instantiated here rather than in the unoptimized app crate, where an encode ran ~13x slower.
+[dependencies]
+typst = "0.15"
+typst-layout = "0.15"
+typst-render = "0.15"
+png = "0.18"

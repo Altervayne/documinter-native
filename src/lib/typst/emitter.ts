@@ -93,6 +93,11 @@ function resolveColors(theme: 'light' | 'dark' | undefined): DocumintColors {
    return theme === 'dark' ? DARK_COLORS : LIGHT_COLORS
 }
 
+/** The page fill the emitted document sets for a theme, which a page shows before its image arrives. */
+export function typstPageFill(theme: 'light' | 'dark'): string {
+   return resolveColors(theme).pageFill
+}
+
 /** The Documint heading identity as Typst show rules, mirroring the HTML export's h2 / h3 / h4: a section
  *  (level 1) gets an accent left bar plus a bottom rule and carries its number in the text; an h3 (level 2)
  *  is a medium heading; an h4 (level 3) is a small uppercase muted label. Reads the `accent` binding the

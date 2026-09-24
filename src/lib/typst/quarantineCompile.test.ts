@@ -4,7 +4,7 @@ import {
    compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextLastGoodBlocks, regionHeightsPt,
    type QuarantineHistory, type QuarantinePanelWording,
 } from './quarantineCompile'
-import type { TypstCompileResult, TypstDiagnostic } from './compilePreview'
+import type { TypstDiagnostic, TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
 import type { QuarantinedBlock } from './emitter'
 import type { Block, Section } from '../../types'
 
@@ -14,15 +14,19 @@ import type { Block, Section } from '../../types'
 
 type Quarantine = ReadonlyMap<string, QuarantinedBlock>
 
-function okResult(overrides: Partial<TypstCompileResult> = {}): TypstCompileResult {
-   return { ok: true, pages: ['<svg/>'], errors: [], warnings: [], clickMap: [], ...overrides }
+function page(hash: string): TypstPageDescriptor {
+   return { hash, widthPt: 595.28, heightPt: 841.89 }
+}
+
+function okResult(overrides: Partial<TypstPreviewResult> = {}): TypstPreviewResult {
+   return { ok: true, pages: [page('first')], errors: [], warnings: [], clickMap: [], ...overrides }
 }
 
 function blockError(blockId: string | null, message = `broken ${blockId ?? 'document'}`): TypstDiagnostic {
    return { message, severity: 'error', blockId, blockLine: blockId === null ? null : 1 }
 }
 
-function failedResult(diagnostics: TypstDiagnostic[]): TypstCompileResult {
+function failedResult(diagnostics: TypstDiagnostic[]): TypstPreviewResult {
    return { ok: false, pages: [], errors: diagnostics.map(diagnostic => diagnostic.message), warnings: [], clickMap: [], diagnostics }
 }
 
@@ -34,9 +38,9 @@ const wording: QuarantinePanelWording = {
 
 /** Runs the loop against a scripted compiler that answers from the quarantine each pass was emitted with. */
 async function run(
-   respond: (quarantine: Quarantine, pass: number) => TypstCompileResult,
+   respond: (quarantine: Quarantine, pass: number) => TypstPreviewResult,
    history: QuarantineHistory = EMPTY_QUARANTINE_HISTORY,
-): Promise<{ result: TypstCompileResult; passes: Quarantine[] }> {
+): Promise<{ result: TypstPreviewResult; passes: Quarantine[] }> {
    const passes: Quarantine[] = []
    const result = await compileWithQuarantine(
       quarantine => {
@@ -67,13 +71,13 @@ describe('compileWithQuarantine', () => {
 
    it('shows a settled failing block as its error panel and reports it as an error', async () => {
       const { result, passes } = await run(
-         quarantine => quarantine.has('math') ? okResult({ pages: ['<svg>current</svg>'] }) : failedResult([blockError('math')]),
+         quarantine => quarantine.has('math') ? okResult({ pages: [page('current')] }) : failedResult([blockError('math')]),
       )
       expect(passes[1].get('math')).toEqual({
          kind: 'errorPanel', header: 'math error - line 1', message: 'broken math', hints: [], hintPrefix: 'Hint: ', moreErrors: null,
       })
       expect(result.ok).toBe(true)
-      expect(result.pages).toEqual(['<svg>current</svg>'])
+      expect(result.pages).toEqual([page('current')])
       expect(result.quarantined).toEqual([{ blockId: 'math', diagnostics: [blockError('math')], state: 'error' }])
    })
 

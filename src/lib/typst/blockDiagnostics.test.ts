@@ -3,11 +3,13 @@ import { describe, it, expect } from 'vitest'
 import {
    diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantinePanelWording,
 } from './blockDiagnostics'
-import type { TypstCompileResult } from './compilePreview'
+import type { TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
 import type { Section } from '../../types'
 import { translations } from '../i18n'
 
-function failedResult(overrides: Partial<TypstCompileResult> = {}): TypstCompileResult {
+const PAGE: TypstPageDescriptor = { hash: '0123456789abcdef0123456789abcdef', widthPt: 595.28, heightPt: 841.89 }
+
+function failedResult(overrides: Partial<TypstPreviewResult> = {}): TypstPreviewResult {
    return { ok: false, pages: [], errors: [], warnings: [], clickMap: [], ...overrides }
 }
 
@@ -36,9 +38,9 @@ describe('diagnosticLines', () => {
    })
 })
 
-function quarantinedResult(): TypstCompileResult {
+function quarantinedResult(): TypstPreviewResult {
    return {
-      ok: true, pages: ['<svg/>'], errors: [], warnings: [], clickMap: [],
+      ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [],
       quarantined: [
          { blockId: 'beta', state: 'error', diagnostics: [
             { message: 'unclosed delimiter', severity: 'error', blockId: 'beta', blockLine: 3 },
@@ -62,7 +64,7 @@ describe('quarantineById', () => {
    it('draws nothing for a failed compile, a missing result or a clean compile', () => {
       expect(quarantineById(failedResult({ quarantined: quarantinedResult().quarantined })).size).toBe(0)
       expect(quarantineById(null).size).toBe(0)
-      expect(quarantineById({ ok: true, pages: ['<svg/>'], errors: [], warnings: [], clickMap: [] }).size).toBe(0)
+      expect(quarantineById({ ok: true, pages: [PAGE], errors: [], warnings: [], clickMap: [] }).size).toBe(0)
    })
 })
 

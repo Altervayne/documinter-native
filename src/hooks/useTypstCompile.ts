@@ -7,11 +7,13 @@ import type { DocFormat } from '../lib/format'
 import type { T } from '../lib/i18n'
 
 // -- Lib Imports --
-import { compileTypstPreview, type TypstCompileResult } from '../lib/typst/compilePreview'
+import { compileTypstPreview, failedPreviewResult, type TypstPreviewResult } from '../lib/typst/compilePreview'
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
 import { nextLastGoodBlocks, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
-import { isPerfTraceEnabled, nowMs, recordCompileSample, type CompileTraceSample } from '../lib/typst/perfTrace'
+import {
+   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, type PendingCompileTrace,
+} from '../lib/typst/perfTrace'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -51,23 +53,20 @@ interface DocumentHistory {
 }
 
 interface CompileOutcome {
-   compiled:          TypstCompileResult
+   compiled:          TypstPreviewResult
    invokeStartedAtMs: number | null
 }
 
 interface SettledResult {
    documentKey: string
-   compiled:    TypstCompileResult
+   compiled:    TypstPreviewResult
 }
-
-/** A settled compile waiting for its paint before it becomes a trace sample. */
-type UnpaintedTrace = Omit<CompileTraceSample, 'paintedAtMs'>
 
 export interface TypstCompileState {
    /** The newest settled compile, ok or failed, or null before the first one settles. */
-   result:         TypstCompileResult | null
+   result:         TypstPreviewResult | null
    /** The newest successful compile, kept through later failures so the pages never blank. */
-   lastGoodResult: TypstCompileResult | null
+   lastGoodResult: TypstPreviewResult | null
    /** True from the moment a compile starts until the queue drains. */
    isCompiling:    boolean
    /** True once a compile has been running for SLOW_COMPILE_THRESHOLD_MS, until the queue drains. */
@@ -81,7 +80,7 @@ export interface TypstCompileState {
 // ########
 
 /**
- * Compiles the active document to per-page SVG + click-map through the native compiler whenever it changes,
+ * Compiles the active document to page descriptors + click-map through the native compiler whenever it changes,
  * with one compile in flight and only the newest edit queued behind it. Shared by the Typst preview pane and
  * the Typst canvas editor. Native-only: off-desktop `compileTypstPreview` resolves to the desktop-only
  * sentinel result rather than throwing.
@@ -99,12 +98,12 @@ export function useTypstCompile(
 ): TypstCompileState {
    const { t } = useLang()
    const [settledResult, setSettledResult]             = useState<SettledResult | null>(null)
-   const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, TypstCompileResult>>(new Map())
+   const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, TypstPreviewResult>>(new Map())
    const [isCompiling, setCompiling]                   = useState(false)
    const [isCompileSlow, setCompileSlow]     = useState(false)
 
    const requestCompileRef = useRef<((request: CompileRequest) => void) | null>(null)
-   const unpaintedTraceRef = useRef<UnpaintedTrace | null>(null)
+   const unpaintedTraceRef = useRef<PendingCompileTrace | null>(null)
 
    // The scheduler lives for the mount. The time of the first edit not yet picked up by a compile is kept
    // here too, so the trace measures from the oldest keystroke a compile serves, not the newest.
@@ -114,7 +113,7 @@ export function useTypstCompile(
       let slowTimer: ReturnType<typeof setTimeout> | null = null
       let settleTimer: ReturnType<typeof setTimeout> | null = null
       // The same result object comes back when an unchanged document recompiles; it paints nothing new.
-      let lastAppliedResult: TypstCompileResult | null = null
+      let lastAppliedResult: TypstPreviewResult | null = null
       let latestRequest: CompileRequest | null = null
       const historyByDocument = new Map<string, DocumentHistory>()
 
@@ -130,7 +129,7 @@ export function useTypstCompile(
          settleTimer = null
       }
 
-      function recordHistory(request: CompileRequest, compiled: TypstCompileResult): void {
+      function recordHistory(request: CompileRequest, compiled: TypstPreviewResult): void {
          if (!compiled.ok) return
          const previous = historyByDocument.get(request.documentKey)
          const quarantinedIds = new Set((compiled.quarantined ?? []).map(report => report.blockId))
@@ -142,7 +141,7 @@ export function useTypstCompile(
 
       // A pending block settles into an error only through a compile that runs after the edit window closes,
       // so one is queued for then unless a newer edit has taken over.
-      function scheduleSettle(request: CompileRequest, compiled: TypstCompileResult): void {
+      function scheduleSettle(request: CompileRequest, compiled: TypstPreviewResult): void {
          const hasPending = (compiled.quarantined ?? []).some(report => report.state === 'pending')
          if (!hasPending || request.editedAtMs === null) return
          const delayMs = Math.max(0, request.editedAtMs + PENDING_WINDOW_MS - nowMs())
@@ -153,18 +152,18 @@ export function useTypstCompile(
          }, delayMs)
       }
 
-      function apply(documentKey: string, compiled: TypstCompileResult, invokeStartedAtMs: number | null): void {
+      function apply(documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null): void {
          const appliedAtMs = nowMs()
          setSettledResult({ documentKey, compiled })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, compiled))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
-            unpaintedTraceRef.current = {
+            unpaintedTraceRef.current = beginCompileTrace({
                editSeenAtMs:  runEditSeenAtMs,
                invokeStartedAtMs,
                rustCompileMs: compiled.timings?.compileMs ?? null,
                rustRenderMs:  compiled.timings?.renderMs ?? null,
                appliedAtMs,
-            }
+            })
          }
          lastAppliedResult = compiled
       }
@@ -203,7 +202,7 @@ export function useTypstCompile(
          },
          onFailure: (error, request) => {
             clearSlowTimer()
-            apply(request.documentKey, { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }, null)
+            apply(request.documentKey, failedPreviewResult([String(error)]), null)
          },
          onIdle: () => {
             setCompiling(false)
@@ -237,20 +236,13 @@ export function useTypstCompile(
    const result         = settledResult?.documentKey === documentKey ? settledResult.compiled : null
    const lastGoodResult = lastGoodByDocument.get(documentKey) ?? null
 
-   // The trace's paint mark: two animation frames after the commit that shows the result, by which point the
-   // frame carrying it has been presented.
+   // The trace ends at the paint of the commit that shows the result, unless a page in view started loading a
+   // new image by then: the page then closes the trace once that image is swapped in.
    useEffect(() => {
       const trace = unpaintedTraceRef.current
       if (trace === null) return
       unpaintedTraceRef.current = null
-      let secondFrame = 0
-      const firstFrame = requestAnimationFrame(() => {
-         secondFrame = requestAnimationFrame(() => recordCompileSample({ ...trace, paintedAtMs: nowMs() }))
-      })
-      return () => {
-         cancelAnimationFrame(firstFrame)
-         cancelAnimationFrame(secondFrame)
-      }
+      return afterNextPaint(() => finishTraceWithoutImage(trace))
    }, [settledResult])
 
    function recompile(): void {

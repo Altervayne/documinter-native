@@ -5,12 +5,15 @@
  *
  * Segments, in order:
  *   wait    edit seen by the hook -> native invoke starts (queueing behind a running compile, plus emission)
- *   ipc     invoke round trip minus the Rust compile and render (serialization and transfer)
+ *   ipc     invoke round trip minus the Rust compile and hashing (serialization and transfer)
  *   compile Rust typst::compile
- *   render  Rust SVG rendering
- *   paint   result applied -> the second animation frame after the commit that shows it
+ *   render  Rust page hashing (the page images are rasterized later, on request)
+ *   image   result applied -> the first page in or near view that needed a new image has fetched, decoded and
+ *           swapped it in: the PNG render in Rust, its transfer and its decode. '-' when no page in view changed.
+ *   paint   image swapped in (or, with no image, result applied) -> the second animation frame after it
  *   total   edit seen -> painted
- * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full.
+ * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
+ * compile superseded before its image lands logs nothing: the next one takes over the trace.
  */
 
 // #############
@@ -21,7 +24,7 @@ const STORAGE_KEY = 'documinter-typst-perf'
 const SUMMARY_EVERY = 20
 const WINDOW_SIZE = 200
 
-const SEGMENTS = ['wait', 'ipc', 'compile', 'render', 'paint', 'total'] as const
+const SEGMENTS = ['wait', 'ipc', 'compile', 'render', 'image', 'paint', 'total'] as const
 
 // #########
 // # TYPES #
@@ -36,7 +39,18 @@ export interface CompileTraceSample {
    rustCompileMs:     number | null
    rustRenderMs:      number | null
    appliedAtMs:       number
+   /** When the first page in view swapped in its new image, or null when no page in view needed one. */
+   imageSwappedAtMs:  number | null
    paintedAtMs:       number
+}
+
+/** A compile just applied, still waiting for its page image and its paint. */
+export type AppliedCompileTrace = Omit<CompileTraceSample, 'imageSwappedAtMs' | 'paintedAtMs'>
+
+/** The open trace: the compile it measures, and how many pages in view started loading its images. */
+export interface PendingCompileTrace {
+   applied:           AppliedCompileTrace
+   imageLoadsStarted: number
 }
 
 export type SegmentDurations = Record<Segment, number | null>
@@ -53,6 +67,7 @@ export interface SegmentSummary {
 
 const recentSamples: SegmentDurations[] = []
 let sampleCount = 0
+let pendingTrace: PendingCompileTrace | null = null
 
 // ###########
 // # HELPERS #
@@ -74,14 +89,15 @@ export function isPerfTraceEnabled(): boolean {
 /** Splits a sample into its segments. A segment whose inputs are missing (an off-desktop result carries no
  *  Rust timings, a coalesced compile may have no invoke start) is null rather than a misleading number. */
 export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
-   const { editSeenAtMs, invokeStartedAtMs, rustCompileMs, rustRenderMs, appliedAtMs, paintedAtMs } = sample
+   const { editSeenAtMs, invokeStartedAtMs, rustCompileMs, rustRenderMs, appliedAtMs, imageSwappedAtMs, paintedAtMs } = sample
    const hasRust = rustCompileMs !== null && rustRenderMs !== null
    return {
       wait:    invokeStartedAtMs !== null ? invokeStartedAtMs - editSeenAtMs : null,
       ipc:     invokeStartedAtMs !== null && hasRust ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs : null,
       compile: rustCompileMs,
       render:  rustRenderMs,
-      paint:   paintedAtMs - appliedAtMs,
+      image:   imageSwappedAtMs !== null ? imageSwappedAtMs - appliedAtMs : null,
+      paint:   paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
       total:   paintedAtMs - editSeenAtMs,
    }
 }
@@ -110,6 +126,46 @@ function formatMs(value: number | null): string {
 // ##########
 // # RECORD #
 // ##########
+
+/** Runs `callback` on the second animation frame from now, by which point the frame carrying the current DOM
+ *  has been presented. Returns a cancel. */
+export function afterNextPaint(callback: () => void): () => void {
+   let secondFrame = 0
+   const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(callback)
+   })
+   return () => {
+      cancelAnimationFrame(firstFrame)
+      cancelAnimationFrame(secondFrame)
+   }
+}
+
+/** Opens the trace of a compile just applied, replacing one still waiting for its image. */
+export function beginCompileTrace(applied: AppliedCompileTrace): PendingCompileTrace {
+   pendingTrace = { applied, imageLoadsStarted: 0 }
+   return pendingTrace
+}
+
+/** A page in or near view started loading the newest image of the applied compile. */
+export function notePageImageRequested(): void {
+   if (pendingTrace !== null) pendingTrace.imageLoadsStarted += 1
+}
+
+/** A page in or near view swapped in its newest image: the first one closes the image segment. */
+export function notePageImageShown(): void {
+   const trace = pendingTrace
+   if (trace === null || trace.imageLoadsStarted === 0) return
+   pendingTrace = null
+   const imageSwappedAtMs = nowMs()
+   afterNextPaint(() => recordCompileSample({ ...trace.applied, imageSwappedAtMs, paintedAtMs: nowMs() }))
+}
+
+/** Closes a trace at the paint of its own result when no page in view started loading a new image by then. */
+export function finishTraceWithoutImage(trace: PendingCompileTrace): void {
+   if (pendingTrace !== trace || trace.imageLoadsStarted > 0) return
+   pendingTrace = null
+   recordCompileSample({ ...trace.applied, imageSwappedAtMs: null, paintedAtMs: nowMs() })
+}
 
 /** Logs one sample and, every SUMMARY_EVERY samples, the rolling p50 / p95 table. */
 export function recordCompileSample(sample: CompileTraceSample): void {
