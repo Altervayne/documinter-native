@@ -21,7 +21,7 @@ import {
 import { invoke } from '@tauri-apps/api/core'
 
 import { DocumentIndex } from './documentIndex'
-import { serializeMint, parseMint, buildMintFile, type ParsedMint, type MintFile } from './mintFile'
+import { serializeMint, parseMint, buildMintFile, mintBodyFromState, type ParsedMint, type MintFile } from './mintFile'
 import { serializeTemplateFile, parseTemplateFile } from './templateFile'
 import { planTinMerge } from './tinMergePlan'
 import {
@@ -36,15 +36,16 @@ import {
    dedupeFolderName,
 } from './binderPaths'
 import { buildDocumentRecord, cloneSectionsWithFreshIds, assembleLoadedDocument } from '../documentRecord'
+import { cloneTypstWithFreshIds } from '../typst/model/clone'
 import { migrateMeta } from '../documentMigration'
 import { matchesCriteria, documentComparator } from '../binderSearch'
 import { captureTemplate } from '../documentTemplate'
 import { remapTinForMerge, toTinFolder, toTinDocument, toTinTemplate } from '../tinMapping'
-import { TIN_SCHEMA_VERSION } from '../tinFile'
+import { tinSchemaVersionFor } from '../tinFile'
 import { ROOT_FOLDER_ID } from '../binderConstants'
 
 import type { BinderBackend, BinderChange } from '../binderBackend'
-import type { DocState, BinderDocumentRecord, BinderFolderRecord } from '../../types'
+import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome } from '../../types'
 import type { DocPresentation, LoadedDocument } from '../documentRecord'
 import type { DocumentListFilter } from '../binderSearch'
 import type { DocumentTemplate } from '../documentTemplate'
@@ -149,14 +150,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const parsed = parseMint(await readTextFile(absolutePath(path)))
       if (!parsed) return
       const mint = buildMintFile({
+         ...parsed.loaded,
          id:           existing.id,
-         kind:         parsed.loaded.kind,
          meta:         { ...migrateMeta(parsed.loaded.meta), title },
-         sections:     parsed.loaded.sections,
-         docTheme:     parsed.loaded.docTheme,
-         docAccent:    parsed.loaded.docAccent,
-         presentation: parsed.loaded.presentation,
-         format:       parsed.loaded.format,
          createdAt:    existing.createdAt,
          updatedAt:    existing.updatedAt,
          lastOpenedAt: existing.lastOpenedAt,
@@ -190,9 +186,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       if (!parsed) return
       const record = buildDocumentRecord({
          id:           existing.id,
-         kind:         parsed.loaded.kind,
+         content:      parsed.loaded,
          meta:         migrateMeta(parsed.loaded.meta),
-         sections:     parsed.loaded.sections,
          docTheme:     existing.docTheme,
          docAccent:    existing.docAccent,
          createdAt:    existing.createdAt,
@@ -307,14 +302,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          const updatedAt = parsed.updatedAt ?? now
          const lastOpenedAt = parsed.lastOpenedAt ?? undefined
          const mint = buildMintFile({
-            id:           newId,
-            kind:         parsed.loaded.kind,
-            meta:         parsed.loaded.meta,
-            sections:     parsed.loaded.sections,
-            docTheme:     parsed.loaded.docTheme,
-            docAccent:    parsed.loaded.docAccent,
-            presentation: parsed.loaded.presentation,
-            format:       parsed.loaded.format,
+            ...parsed.loaded,
+            id: newId,
             createdAt, updatedAt, lastOpenedAt,
          })
          await writeTextFile(absolutePath(file.path), serializeMint(mint))
@@ -351,14 +340,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          if (sanitizeForFilename(parsed.loaded.meta.title) !== stem && sanitizeForFilename(stem) === stem) {
             parsed.loaded.meta = { ...parsed.loaded.meta, title: stem }
             await writeTextFile(absolutePath(entry.path), serializeMint(buildMintFile({
+               ...parsed.loaded,
                id,
-               kind:         parsed.loaded.kind,
-               meta:         parsed.loaded.meta,
-               sections:     parsed.loaded.sections,
-               docTheme:     parsed.loaded.docTheme,
-               docAccent:    parsed.loaded.docAccent,
-               presentation: parsed.loaded.presentation,
-               format:       parsed.loaded.format,
                createdAt:    parsed.createdAt ?? now,
                updatedAt:    parsed.updatedAt ?? now,
                lastOpenedAt: parsed.lastOpenedAt ?? undefined,
@@ -368,9 +351,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          documentRecords.push({
             record: buildDocumentRecord({
                id,
-               kind:         parsed.loaded.kind,
+               content:      parsed.loaded,
                meta:         migrateMeta(parsed.loaded.meta),
-               sections:     parsed.loaded.sections,
                docTheme:     parsed.loaded.docTheme,
                docAccent:    parsed.loaded.docAccent,
                createdAt:    parsed.createdAt ?? now,
@@ -462,14 +444,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
                : existingPath
 
             const mint = buildMintFile({
+               ...mintBodyFromState(state, presentation),
                id:           existingId,
-               kind:         state.kind,
-               meta:         state.meta,
-               sections:     state.sections,
-               docTheme:     presentation.docTheme,
-               docAccent:    presentation.docAccent,
-               presentation: presentation.presentation,
-               format:       presentation.format,
                createdAt:    existingRecord.createdAt,
                updatedAt:    now,
                lastOpenedAt: existingRecord.lastOpenedAt,
@@ -478,9 +454,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
             await writeTextFile(absolutePath(path), serializeMint(mint))
             const record = buildDocumentRecord({
                id:           existingId,
-               kind:         state.kind,
+               content:      state,
                meta:         state.meta,
-               sections:     state.sections,
                docTheme:     presentation.docTheme,
                docAccent:    presentation.docAccent,
                createdAt:    existingRecord.createdAt,
@@ -508,23 +483,17 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const sortOrder = await appendDocumentSort(folderId)
 
       const mint = buildMintFile({
+         ...mintBodyFromState(state, presentation),
          id,
-         kind:         state.kind,
          meta,
-         sections:     state.sections,
-         docTheme:     presentation.docTheme,
-         docAccent:    presentation.docAccent,
-         presentation: presentation.presentation,
-         format:       presentation.format,
          createdAt:    now,
          updatedAt:    now,
       })
       await writeTextFile(absolutePath(path), serializeMint(mint))
       const record = buildDocumentRecord({
          id,
-         kind:         state.kind,
+         content:      state,
          meta,
-         sections:     state.sections,
          docTheme:     presentation.docTheme,
          docAccent:    presentation.docAccent,
          createdAt:    now,
@@ -592,7 +561,14 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       const newId = crypto.randomUUID()
       const now = new Date().toISOString()
-      const clonedSections = cloneSectionsWithFreshIds(parsed.loaded.sections)
+      const clonedContent: DocumentChrome = parsed.loaded.kind === 'typst'
+         ? { kind: 'typst', typst: cloneTypstWithFreshIds(parsed.loaded.typst, () => crypto.randomUUID()) }
+         : {
+              kind:         'documint',
+              sections:     cloneSectionsWithFreshIds(parsed.loaded.sections),
+              presentation: parsed.loaded.presentation,
+              format:       parsed.loaded.format,
+           }
       const sourceMeta = migrateMeta(parsed.loaded.meta)
       const folderId = sourceRecord.folderId
       const directory = relativeDirForFolderId(folderId)
@@ -604,23 +580,19 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const sortOrder = await appendDocumentSort(folderId)
 
       const mint = buildMintFile({
+         ...clonedContent,
          id:           newId,
-         kind:         parsed.loaded.kind,
          meta,
-         sections:     clonedSections,
          docTheme:     parsed.loaded.docTheme,
          docAccent:    parsed.loaded.docAccent,
-         presentation: parsed.loaded.presentation,
-         format:       parsed.loaded.format,
          createdAt:    now,
          updatedAt:    now,
       })
       await writeTextFile(absolutePath(newPath), serializeMint(mint))
       const record = buildDocumentRecord({
          id:           newId,
-         kind:         parsed.loaded.kind,
+         content:      clonedContent,
          meta,
-         sections:     clonedSections,
          docTheme:     parsed.loaded.docTheme,
          docAccent:    parsed.loaded.docAccent,
          createdAt:    now,
@@ -939,25 +911,28 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     *  migrated body too, so the caller can build the matching
     *  index record without migrating twice. */
    const prepareTinDocument = (document: TinDocument, id: string): { loaded: LoadedDocument; mint: MintFile } => {
-      const loaded = assembleLoadedDocument({
-         kind:         document.kind,
-         meta:         document.meta,
-         sections:     document.sections,
-         docTheme:     document.docTheme,
-         docAccent:    document.docAccent,
-         presentation: document.presentation,
-         format:       document.format,
-         updatedAt:    document.updatedAt,
-      })
+      // A Typst payload was already read strictly by parseTin; only a Documint body runs the migrators.
+      const loaded: LoadedDocument = document.kind === 'typst'
+         ? {
+              kind:      'typst',
+              meta:      migrateMeta(document.meta),
+              typst:     document.typst,
+              docTheme:  document.docTheme,
+              docAccent: document.docAccent,
+              updatedAt: document.updatedAt,
+           }
+         : assembleLoadedDocument({
+              meta:         document.meta,
+              sections:     document.sections,
+              docTheme:     document.docTheme,
+              docAccent:    document.docAccent,
+              presentation: document.presentation,
+              format:       document.format,
+              updatedAt:    document.updatedAt,
+           })
       const mint = buildMintFile({
+         ...loaded,
          id,
-         kind:         loaded.kind,
-         meta:         loaded.meta,
-         sections:     loaded.sections,
-         docTheme:     loaded.docTheme,
-         docAccent:    loaded.docAccent,
-         presentation: loaded.presentation,
-         format:       loaded.format,
          createdAt:    document.createdAt,
          updatedAt:    document.updatedAt,
       })
@@ -992,7 +967,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       return {
          documinterTin: true,
-         schemaVersion: TIN_SCHEMA_VERSION,
+         schemaVersion: tinSchemaVersionFor(documents),
          exportedAt:    new Date().toISOString(),
          templates:     templates.filter(template => !template.builtIn).map(toTinTemplate),
          // A system-named folder never reaches the tree scan, so the index never holds one; filter anyway
@@ -1039,7 +1014,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       // A subtree Tin carries structure + documents only, never the app-wide templates.
       return {
          documinterTin: true,
-         schemaVersion: TIN_SCHEMA_VERSION,
+         schemaVersion: tinSchemaVersionFor(documents),
          exportedAt:    new Date().toISOString(),
          templates:     [],
          // Guard against a system-named folder leaking into a Tin (see collectBinderForTin).
@@ -1110,9 +1085,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          await writeTextFile(absolutePath(path), serializeMint(mint))
          await index.upsertDocument(buildDocumentRecord({
             id,
-            kind:         loaded.kind,
+            content:      loaded,
             meta:         loaded.meta,
-            sections:     loaded.sections,
             docTheme:     loaded.docTheme,
             docAccent:    loaded.docAccent,
             createdAt:    document.createdAt,
@@ -1199,9 +1173,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          documentUpserts.push({
             record: buildDocumentRecord({
                id:           document.id,
-               kind:         loaded.kind,
+               content:      loaded,
                meta:         loaded.meta,
-               sections:     loaded.sections,
                docTheme:     loaded.docTheme,
                docAccent:    loaded.docAccent,
                createdAt:    document.createdAt,

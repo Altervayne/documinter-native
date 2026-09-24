@@ -2,15 +2,17 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Type Imports --
-import type { Block, DocMeta, Section } from '../types'
-import type { DocFormat } from '../lib/format'
 import type { T } from '../lib/i18n'
+import type { DocumintSource } from '../lib/typst/model/promote'
+import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { TypstEnvelope } from '../lib/typst/emitDocument'
 
 // -- Lib Imports --
 import { compileTypstPreview, failedPreviewResult, type TypstPreviewResult } from '../lib/typst/compilePreview'
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
-import { nextLastGoodBlocks, regionHeightsPt } from '../lib/typst/quarantineCompile'
+import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
+import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import {
    afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
@@ -33,28 +35,32 @@ const PENDING_WINDOW_MS = 600
 // # TYPES #
 // #########
 
+/** What a pane compiles: a Typst document as it is, or a Documint document through its promotion (the
+ *  Typst preview of a Documint document). */
+export type TypstCompileSource =
+   | { kind: 'typst'; document: TypstDocument; title: string; docTheme: 'light' | 'dark'; docAccent: string }
+   | { kind: 'documint'; source: DocumintSource }
+
 interface CompileRequest {
    documentKey: string
-   meta:      DocMeta
-   sections:  Section[]
-   format:    DocFormat | undefined
-   docTheme:  'light' | 'dark'
-   docAccent: string
-   /** The active translations, which word a quarantined block's error panel. */
-   t:         T
+   source:      TypstCompileSource
+   /** The active translations, which word a quarantined node's error panel and the page. */
+   t:           T
    /** When the document last changed, or null for a compile that is not answering an edit. */
-   editedAtMs: number | null
+   editedAtMs:  number | null
 }
 
-/** What a document's earlier successful compiles leave behind for quarantining a failing block. */
+/** What a document's earlier successful compiles leave behind for quarantining a failing node. */
 interface DocumentHistory {
-   lastGoodBlocks: ReadonlyMap<string, Block>
-   heightsPt:      ReadonlyMap<string, number>
+   lastGoodNodes: ReadonlyMap<NodeId, FlowNode>
+   heightsPt:     ReadonlyMap<NodeId, number>
 }
 
 interface CompileOutcome {
    compiled:          TypstPreviewResult
    invokeStartedAtMs: number | null
+   /** The Typst document the compile served, promoted for a Documint source. */
+   document:          TypstDocument
 }
 
 interface SettledResult {
@@ -88,14 +94,7 @@ export interface TypstCompileState {
  * Results are kept per `documentKey` (the tab), so switching tabs shows that document's own last good pages at
  * once, never the previous tab's, and a compile that settles after a switch lands on the document it compiled.
  */
-export function useTypstCompile(
-   documentKey: string,
-   meta:        DocMeta,
-   sections:    Section[],
-   format:      DocFormat | undefined,
-   docTheme:    'light' | 'dark',
-   docAccent:   string,
-): TypstCompileState {
+export function useTypstCompile(documentKey: string, source: TypstCompileSource): TypstCompileState {
    const { t } = useLang()
    const [settledResult, setSettledResult]             = useState<SettledResult | null>(null)
    const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, TypstPreviewResult>>(new Map())
@@ -129,13 +128,14 @@ export function useTypstCompile(
          settleTimer = null
       }
 
-      function recordHistory(request: CompileRequest, compiled: TypstPreviewResult): void {
+      function recordHistory(request: CompileRequest, outcome: CompileOutcome): void {
+         const { compiled } = outcome
          if (!compiled.ok) return
          const previous = historyByDocument.get(request.documentKey)
          const quarantinedIds = new Set((compiled.quarantined ?? []).map(report => report.blockId))
          historyByDocument.set(request.documentKey, {
-            lastGoodBlocks: nextLastGoodBlocks(previous?.lastGoodBlocks ?? new Map(), request.sections, quarantinedIds),
-            heightsPt:      regionHeightsPt(compiled.clickMap),
+            lastGoodNodes: nextLastGoodNodes(previous?.lastGoodNodes ?? new Map(), outcome.document, quarantinedIds),
+            heightsPt:     regionHeightsPt(compiled.clickMap),
          })
       }
 
@@ -173,19 +173,22 @@ export function useTypstCompile(
             let invokeStartedAtMs: number | null = null
             const history   = historyByDocument.get(request.documentKey)
             const isEditing = request.editedAtMs !== null && nowMs() - request.editedAtMs < PENDING_WINDOW_MS
+            const { t } = request
+            const document = request.source.kind === 'typst'
+               ? request.source.document
+               : await promoteDocumintForTypst(request.source.source, t.typstDefaultMasterName)
             const compiled = await compileTypstPreview(
-               request.meta,
-               request.sections,
-               { format: request.format, docTheme: request.docTheme, docAccent: request.docAccent },
+               document,
+               envelopeOf(request.source, t),
                startedAtMs => { invokeStartedAtMs ??= startedAtMs },
                {
-                  lastGoodBlocks: history?.lastGoodBlocks ?? new Map(),
-                  heightsPt:      history?.heightsPt ?? new Map(),
+                  lastGoodNodes: history?.lastGoodNodes ?? new Map(),
+                  heightsPt:     history?.heightsPt ?? new Map(),
                   isEditing,
                },
-               quarantinePanelWording(request.sections, request.t),
+               quarantinePanelWording(document, t),
             )
-            return { compiled, invokeStartedAtMs }
+            return { compiled, invokeStartedAtMs, document }
          },
          onStart: () => {
             runEditSeenAtMs = firstUnservedEditAtMs ?? nowMs()
@@ -196,7 +199,7 @@ export function useTypstCompile(
          },
          onSettle: (outcome, request) => {
             clearSlowTimer()
-            recordHistory(request, outcome.compiled)
+            recordHistory(request, outcome)
             apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs)
             scheduleSettle(request, outcome.compiled)
          },
@@ -230,8 +233,8 @@ export function useTypstCompile(
    }, [])
 
    useEffect(() => {
-      requestCompileRef.current?.({ documentKey, meta, sections, format, docTheme, docAccent, t, editedAtMs: nowMs() })
-   }, [documentKey, meta, sections, format, docTheme, docAccent, t])
+      requestCompileRef.current?.({ documentKey, source, t, editedAtMs: nowMs() })
+   }, [documentKey, source, t])
 
    const result         = settledResult?.documentKey === documentKey ? settledResult.compiled : null
    const lastGoodResult = lastGoodByDocument.get(documentKey) ?? null
@@ -246,7 +249,7 @@ export function useTypstCompile(
    }, [settledResult])
 
    function recompile(): void {
-      requestCompileRef.current?.({ documentKey, meta, sections, format, docTheme, docAccent, t, editedAtMs: null })
+      requestCompileRef.current?.({ documentKey, source, t, editedAtMs: null })
    }
 
    return { result, lastGoodResult, isCompiling, isCompileSlow, recompile }
@@ -256,8 +259,26 @@ export function useTypstCompile(
 // # HELPERS #
 // ###########
 
+/** What the emitter reads beside the payload: the title, theme and accent, and the words the page prints. */
+function envelopeOf(source: TypstCompileSource, t: T): TypstEnvelope {
+   const words = { pageWords: { page: t.pageNumberWordPage, of: t.pageNumberWordOf }, missingImage: t.typstMissingImage }
+   if (source.kind === 'typst') return { title: source.title, docTheme: source.docTheme, docAccent: source.docAccent, ...words }
+   return { title: source.source.meta.title, docTheme: source.source.docTheme, docAccent: source.source.docAccent, ...words }
+}
+
 /** True when two requests compile the same document content, whatever else differs. */
 function hasSameDocument(previous: CompileRequest, next: CompileRequest): boolean {
-   return previous.meta === next.meta && previous.sections === next.sections && previous.format === next.format &&
-      previous.docTheme === next.docTheme && previous.docAccent === next.docAccent
+   const before = previous.source
+   const after  = next.source
+   if (before.kind === 'typst' && after.kind === 'typst') {
+      return before.document === after.document && before.title === after.title &&
+         before.docTheme === after.docTheme && before.docAccent === after.docAccent
+   }
+   if (before.kind === 'documint' && after.kind === 'documint') {
+      const first = before.source
+      const second = after.source
+      return first.meta === second.meta && first.sections === second.sections && first.format === second.format &&
+         first.presentation === second.presentation && first.docTheme === second.docTheme && first.docAccent === second.docAccent
+   }
+   return false
 }

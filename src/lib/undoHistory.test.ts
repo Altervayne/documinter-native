@@ -14,6 +14,7 @@ import {
 // snapshot as opaque.
 function snap(marker: string): DocSnapshot {
    return {
+      kind:      'documint',
       meta:      { title: marker, fields: [] },
       sections:  [],
       docTheme:  'light',
@@ -119,7 +120,7 @@ describe('undoHistory reducer', () => {
       // A same-kind edit right after the undo must start a fresh entry, not merge into the pre-undo one.
       const next = recordEdit(undone.history, snap('c'), 'sections', 1050, COALESCE, CAP)
       expect(next.undo).toHaveLength(1)
-      expect(next.undo[0].meta.title).toBe('c')
+      expect(next.undo[0].snapshot.meta.title).toBe('c')
    })
 
    it('caps the undo depth, dropping the oldest entries', () => {
@@ -130,19 +131,46 @@ describe('undoHistory reducer', () => {
          history = recordEdit(history, snap(`s${index}`), `k${index}`, 1000 + index * 1000, COALESCE, cap)
       }
       expect(history.undo).toHaveLength(3)
-      expect(history.undo.map(entry => entry.meta.title)).toEqual(['s3', 's4', 's5'])
+      expect(history.undo.map(entry => entry.snapshot.meta.title)).toEqual(['s3', 's4', 's5'])
    })
 
    it('caps the undo depth on redo too', () => {
       const cap = 2
       const history: UndoHistory = {
-         undo:       [snap('u0'), snap('u1')],
-         redo:       [snap('r0')],
+         undo:       [{ snapshot: snap('u0'), touched: [] }, { snapshot: snap('u1'), touched: [] }],
+         redo:       [{ snapshot: snap('r0'), touched: [] }],
          lastKind:   null,
          lastEditAt: 0,
       }
       const redone = applyRedo(history, snap('current'), cap)!
       expect(redone.history.undo).toHaveLength(2)
-      expect(redone.history.undo.map(entry => entry.meta.title)).toEqual(['u1', 'current'])
+      expect(redone.history.undo.map(entry => entry.snapshot.meta.title)).toEqual(['u1', 'current'])
+   })
+
+   it('never coalesces a structural edit, and the next like edit opens a fresh entry', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('typing'), 'typst-text:a:richText', 1000, COALESCE, CAP)
+      history = recordEdit(history, snap('delete'), 'typst-structure', 1010, COALESCE, CAP, { coalesce: false })
+      history = recordEdit(history, snap('delete-again'), 'typst-structure', 1020, COALESCE, CAP, { coalesce: false })
+      expect(history.undo.map(entry => entry.snapshot.meta.title)).toEqual(['typing', 'delete', 'delete-again'])
+      history = recordEdit(history, snap('typing-2'), 'typst-text:a:richText', 1030, COALESCE, CAP)
+      expect(history.undo).toHaveLength(4)
+   })
+
+   it('hands back the touched ids on undo and again on redo', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('before'), 'typst-structure', 1000, COALESCE, CAP, { coalesce: false, touched: ['node-1'] })
+      const undone = applyUndo(history, snap('after'))!
+      expect(undone.touched).toEqual(['node-1'])
+      const redone = applyRedo(undone.history, snap('before'), CAP)!
+      expect(redone.touched).toEqual(['node-1'])
+   })
+
+   it('merges the touched ids of a coalesced burst', () => {
+      let history = emptyHistory()
+      history = recordEdit(history, snap('a'), 'typst-prop:x:align', 1000, COALESCE, CAP, { touched: ['x'] })
+      history = recordEdit(history, snap('b'), 'typst-prop:x:align', 1100, COALESCE, CAP, { touched: ['x', 'y'] })
+      expect(history.undo).toHaveLength(1)
+      expect(history.undo[0].touched).toEqual(['x', 'y'])
    })
 })

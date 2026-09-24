@@ -34,10 +34,6 @@ export function readAutosave(): AutosaveData | null {
    }
 }
 
-export function writeAutosave(data: AutosaveData): void {
-   localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(data))
-}
-
 export function clearLegacyAutosave(): void {
    localStorage.removeItem(AUTOSAVE_KEY)
 }

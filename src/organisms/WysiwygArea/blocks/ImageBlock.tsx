@@ -12,13 +12,15 @@ interface ImageBlockProps {
    block: Block
    patch: (partial: Partial<Block>) => void
    readOnly?: boolean
+   /** Where a marked-up image's editor window opens when something outside the block opens it. */
+   initialAnchorRect?: DOMRect
 }
 
 /** The image block. A plain image (no `block.imageMarkup`) renders and edits byte-identically; once
  *  markup is added, rendering + editing hand off to ImageMarkupEditor. Markup is a feature ON an
  *  image, not a separate block type. */
-export function ImageBlock({ block, patch, readOnly }: ImageBlockProps) {
-   if (block.imageMarkup) return <ImageMarkupEditor block={block} patch={patch} readOnly={readOnly} />
+export function ImageBlock({ block, patch, readOnly, initialAnchorRect }: ImageBlockProps) {
+   if (block.imageMarkup) return <ImageMarkupEditor block={block} patch={patch} readOnly={readOnly} initialAnchorRect={initialAnchorRect} />
    return <PlainImageBlock block={block} patch={patch} readOnly={readOnly} />
 }
 

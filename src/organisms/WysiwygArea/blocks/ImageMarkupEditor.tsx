@@ -171,6 +171,9 @@ interface ImageMarkupEditorProps {
    block:     Block
    patch:     (partial: Partial<Block>) => void
    readOnly?: boolean
+   /** Where the editor window opens when something outside the block opens it (the Typst leaf editor);
+    *  the block's own Edit button measures the block instead. */
+   initialAnchorRect?: DOMRect
 }
 
 /*
@@ -185,7 +188,7 @@ interface ImageMarkupEditorProps {
  * re-decodes the base64) or a placeholder; a base64-free element overlay re-parsed per draft; and a
  * transparent interaction layer. Every interaction's geometry is pure in lib/imageMarkup/edit.ts.
  */
-export function ImageMarkupEditor({ block, patch, readOnly }: ImageMarkupEditorProps) {
+export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }: ImageMarkupEditorProps) {
    const { t }        = useLang()
    const editorWindow = usePopAWindow()
    const isEditing    = !readOnly && editorWindow.isOpen(block.id)
@@ -212,7 +215,7 @@ export function ImageMarkupEditor({ block, patch, readOnly }: ImageMarkupEditorP
    const overlayRef  = useRef<HTMLDivElement>(null)
    const fileInputRef = useRef<HTMLInputElement>(null)
    const interactionRef = useRef<Interaction | null>(null)
-   const [anchorRect, setAnchorRect] = useState<DOMRect>(() => new DOMRect())
+   const [anchorRect, setAnchorRect] = useState<DOMRect>(() => initialAnchorRect ?? new DOMRect())
 
    // Raw freehand pointer capture (accumulated during a pen drag, simplified on release).
    const rawPointsRef = useRef<NormalizedPoint[]>([])

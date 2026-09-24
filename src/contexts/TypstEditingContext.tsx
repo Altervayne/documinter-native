@@ -1,0 +1,51 @@
+/*
+ * The editing seam of the active Typst document, shared by the page canvas, the Structure panel and the leaf
+ * editor window: the document itself, the one commit path for node operations (App routes it through the
+ * undo choke point), the selected node, and the node whose editor window is open. Selection and the open
+ * window are tab UI state, never part of the document.
+ */
+
+/* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
+import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
+import type { NodeId, OperationResult, TypstDocument } from '../lib/typst/model/types'
+
+/** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
+export interface TypstCommitOptions {
+   coalesce?: boolean
+}
+
+/** The node whose editor window is open, the screen rect it opens beside, and the source line to focus
+ *  (a Go to error). */
+export interface TypstEditorRequest {
+   nodeId:     NodeId
+   anchorRect: DOMRect
+   focusLine?: number | null
+}
+
+export interface TypstEditing {
+   document:     TypstDocument
+   /** Runs a pure node operation on the active document through the edit choke point and returns the ids
+    *  it touched. An operation that changes nothing records nothing. The operation may run more than once
+    *  (it composes on the freshest state), so it must be deterministic. */
+   commit:       (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => readonly NodeId[]
+   selectedId:   NodeId | null
+   select:       (nodeId: NodeId | null) => void
+   editor:       TypstEditorRequest | null
+   openEditor:   (request: TypstEditorRequest) => void
+   closeEditor:  () => void
+}
+
+const TypstEditingContext = createContext<TypstEditing | null>(null)
+
+export function TypstEditingProvider({ value, children }: { value: TypstEditing; children: ReactNode }) {
+   return <TypstEditingContext.Provider value={value}>{children}</TypstEditingContext.Provider>
+}
+
+/** The active Typst document's editing seam. Only mounted under a Typst document, so a consumer outside one
+ *  is a wiring bug. */
+export function useTypstEditing(): TypstEditing {
+   const value = useContext(TypstEditingContext)
+   if (value === null) throw new Error('useTypstEditing is read outside a Typst document')
+   return value
+}

@@ -18,6 +18,7 @@ import type { ReactNode } from 'react'
 import type { PanelId, DockSide } from './dockLayout'
 import type { PageKind } from './format'
 import type { T } from './i18n'
+import type { DocumentKind } from '../types'
 
 // #########
 // # TYPES #
@@ -25,6 +26,9 @@ import type { T } from './i18n'
 
 /** What a panel's `isApplicable` needs about the active document. Grows as panels need more context. */
 export interface PanelContext {
+   /** The active document's kind: the Documint panels (pages, anchors, page setup, presentation,
+    *  navigation, templates) edit Documint sections and chrome, which a Typst document does not carry. */
+   documentKind: DocumentKind
    /** The active document's page-format kind, so Pages can require a paged (A4) document. */
    formatKind: PageKind
    /** True in preview (read-only) mode, where the page-editing sorter has nothing to act on. */
@@ -71,7 +75,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       title:        translations => translations.pageSorterTitle,
       // Pages only makes sense for a paged (A4) document being edited; an infinite canvas has no
       // discrete pages, and preview mode has nothing for the sorter to reorder.
-      isApplicable: context => context.formatKind !== 'infinite' && !context.readOnly,
+      isApplicable: context => context.documentKind === 'documint' && context.formatKind !== 'infinite' && !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  true,
@@ -82,7 +86,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       title:        translations => translations.anchorsPanel,
       // A navigation aid: it lists every deep-link handle in the document, so it is useful in any
       // format and in preview too (navigation still works read-only).
-      isApplicable: () => true,
+      isApplicable: context => context.documentKind === 'documint',
       defaultSide:  'left',
       canFloat:     true,
       defaultOpen:  true,
@@ -93,7 +97,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       title:        translations => translations.formatWindowTitle,
       // Editing surface, not a preview aid: the format controls only mean something while the document
       // is being edited, so it is applicable outside read-only (preview) mode.
-      isApplicable: context => !context.readOnly,
+      isApplicable: context => context.documentKind === 'documint' && !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  false,
@@ -102,7 +106,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       id:           'presentation',
       icon:         <ImageIcon size={16} />,
       title:        translations => translations.presentationWindowTitle,
-      isApplicable: context => !context.readOnly,
+      isApplicable: context => context.documentKind === 'documint' && !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  false,
@@ -111,7 +115,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       id:           'documentnav',
       icon:         <PanelLeft size={16} />,
       title:        translations => translations.navigationWindowTitle,
-      isApplicable: context => !context.readOnly,
+      isApplicable: context => context.documentKind === 'documint' && !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  false,
@@ -121,7 +125,7 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       icon:         <LayoutTemplate size={16} />,
       title:        translations => translations.binderTemplates,
       // An editing surface (save current / apply to current), not a preview aid.
-      isApplicable: context => !context.readOnly,
+      isApplicable: context => context.documentKind === 'documint' && !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  false,

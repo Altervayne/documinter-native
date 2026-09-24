@@ -1,18 +1,19 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextLastGoodBlocks, regionHeightsPt,
+   compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextLastGoodNodes, regionHeightsPt,
    type QuarantineHistory, type QuarantinePanelWording,
 } from './quarantineCompile'
 import type { TypstDiagnostic, TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
-import type { QuarantinedBlock } from './emitter'
-import type { Block, Section } from '../../types'
+import type { QuarantinedNode } from './emitBlock'
+import type { BlockNode, FlowNode, GridNode } from './model/types'
+import { flowDocument, leaf } from './emitTestDocuments'
 
 // ###########
 // # HELPERS #
 // ###########
 
-type Quarantine = ReadonlyMap<string, QuarantinedBlock>
+type Quarantine = ReadonlyMap<string, QuarantinedNode>
 
 function page(hash: string): TypstPageDescriptor {
    return { hash, widthPt: 595.28, heightPt: 841.89 }
@@ -54,8 +55,8 @@ async function run(
    return { result, passes }
 }
 
-const brokenMath: Block = { id: 'math', type: 'math', mathLang: 'typst', typstMath: 'x^(' }
-const goodMath:   Block = { id: 'math', type: 'math', mathLang: 'typst', typstMath: 'x^2' }
+const brokenMath: BlockNode = leaf('math', 'math', { mathLang: 'typst', typstMath: 'x^(' })
+const goodMath:   BlockNode = leaf('math', 'math', { mathLang: 'typst', typstMath: 'x^2' })
 
 // ########
 // # LOOP #
@@ -108,17 +109,17 @@ describe('compileWithQuarantine', () => {
    })
 
    it('keeps the last good version of a block being typed, as pending', async () => {
-      const history: QuarantineHistory = { lastGoodBlocks: new Map([['math', goodMath]]), heightsPt: new Map(), isEditing: true }
+      const history: QuarantineHistory = { lastGoodNodes: new Map([['math', goodMath]]), heightsPt: new Map(), isEditing: true }
       const { result, passes } = await run(
          quarantine => quarantine.has('math') ? okResult() : failedResult([blockError('math')]),
          history,
       )
-      expect(passes[1].get('math')).toEqual({ kind: 'lastGood', block: goodMath })
+      expect(passes[1].get('math')).toEqual({ kind: 'lastGood', node: goodMath })
       expect(result.quarantined?.[0].state).toBe('pending')
    })
 
    it('falls back to a stub when the last good version fails too, still pending', async () => {
-      const history: QuarantineHistory = { lastGoodBlocks: new Map([['math', brokenMath]]), heightsPt: new Map([['math', 20]]), isEditing: true }
+      const history: QuarantineHistory = { lastGoodNodes: new Map([['math', brokenMath]]), heightsPt: new Map([['math', 20]]), isEditing: true }
       const { result, passes } = await run(
          quarantine => quarantine.get('math')?.kind === 'stub' ? okResult() : failedResult([blockError('math', `pass error`)]),
          history,
@@ -192,23 +193,24 @@ describe('regionHeightsPt', () => {
    })
 })
 
-describe('nextLastGoodBlocks', () => {
-   const paragraph: Block = { id: 'p', type: 'p', richText: [{ text: 'Hi' }] }
-   const container: Block = { id: 'box', type: 'container', left: [brokenMath], right: [] }
-   const sections: Section[] = [{ id: 's', title: 'S', collapsed: false, blocks: [paragraph, container] }]
+describe('nextLastGoodNodes', () => {
+   const paragraph = leaf('p', 'p', { richText: [{ text: 'Hi' }] })
+   const grid = (child: FlowNode): GridNode => ({ kind: 'grid', id: 'box', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [child] }] })
+   const document = flowDocument([paragraph, grid(brokenMath)])
 
-   it('records clean blocks and keeps the earlier version of a quarantined one and of its container', () => {
-      const earlierContainer: Block = { ...container, left: [goodMath] }
-      const previous = new Map<string, Block>([['math', goodMath], ['box', earlierContainer], ['gone', paragraph]])
-      const next = nextLastGoodBlocks(previous, sections, new Set(['math']))
+   it('records clean nodes and keeps the earlier version of a quarantined one and of its grid', () => {
+      const earlierGrid = grid(goodMath)
+      const previous = new Map<string, FlowNode>([['math', goodMath], ['box', earlierGrid], ['gone', paragraph]])
+      const next = nextLastGoodNodes(previous, document, new Set(['math']))
       expect(next.get('p')).toBe(paragraph)
       expect(next.get('math')).toBe(goodMath)
-      expect(next.get('box')).toBe(earlierContainer)
+      expect(next.get('box')).toBe(earlierGrid)
       expect(next.has('gone')).toBe(false)
    })
 
-   it('records every block of a fully clean compile', () => {
-      const next = nextLastGoodBlocks(new Map(), sections, new Set())
-      expect([...next.keys()].sort()).toEqual(['box', 'math', 'p'])
+   it('records every node of a fully clean compile, master content included', () => {
+      const withHeader = { ...document, masters: [{ ...document.masters[0], header: [leaf('head', 'p', { richText: [{ text: 'H' }] })] }] }
+      const next = nextLastGoodNodes(new Map(), withHeader, new Set())
+      expect([...next.keys()].sort()).toEqual(['box', 'head', 'math', 'p'])
    })
 })

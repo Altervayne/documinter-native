@@ -43,7 +43,7 @@ describe('serializeMint / parseMint round-trip', () => {
       })
       const parsed = parseMint(serializeMint(file))
       expect(parsed).not.toBeNull()
-      if (!parsed) return
+      if (!parsed || parsed.loaded.kind !== 'documint') throw new Error('expected a Documint document')
       expect(parsed.id).toBe('doc-1')
       expect(parsed.loaded.meta).toEqual(meta)
       expect(parsed.loaded.sections).toEqual(sections)
@@ -92,18 +92,6 @@ describe('serializeMint write-guards', () => {
 })
 
 describe('document kind round-trip and byte-cleanliness', () => {
-   it('round-trips a typst kind through serialize -> parse', () => {
-      const file = buildMintFile({
-         id: 'doc-typst', kind: 'typst', meta, sections,
-         docTheme: 'light', docAccent: '#2dcea8',
-         createdAt: '2026-01-01T00:00:00.000Z',
-         updatedAt: '2026-01-01T00:00:00.000Z',
-      })
-      const text = serializeMint(file)
-      expect(text).toContain('"kind": "typst"')
-      const parsed = parseMint(text)
-      expect(parsed?.loaded.kind).toBe('typst')
-   })
 
    it('omits the kind key from a documint file, so it stays byte-identical to a pre-kind file', () => {
       const file = buildMintFile({
@@ -127,7 +115,7 @@ describe('parseMint on a legacy .documinter.json shape', () => {
       const legacy = JSON.stringify({ meta, sections, docTheme: 'light', docAccent: '#2dcea8' })
       const parsed = parseMint(legacy)
       expect(parsed).not.toBeNull()
-      if (!parsed) return
+      if (!parsed || parsed.loaded.kind !== 'documint') throw new Error('expected a Documint document')
       expect(parsed.id).toBeNull()
       expect(parsed.createdAt).toBeNull()
       expect(parsed.updatedAt).toBeNull()

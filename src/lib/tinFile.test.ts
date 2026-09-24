@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
-   TIN_SCHEMA_VERSION,
+   TIN_SCHEMA_VERSION, TIN_SCHEMA_VERSION_TYPST,
    serializeTin, parseTin, gzipString, gunzipToString,
    type TinFile,
 } from './tinFile'
 import type { Section } from '../types'
+import { buildTypstFixture } from './typst/model/fixtures'
 
 // A minimal-but-real manifest: one folder, one document with a section, one template.
 function makeTin(overrides: Partial<TinFile> = {}): TinFile {
@@ -59,7 +60,7 @@ describe('serializeTin / parseTin', () => {
    })
 
    it('rejects a schemaVersion above what this build knows', () => {
-      expect(parseTin(serializeTin(makeTin({ schemaVersion: TIN_SCHEMA_VERSION + 1 })))).toBeNull()
+      expect(parseTin(serializeTin(makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST + 1 })))).toBeNull()
    })
 
    it('rejects a non-finite schemaVersion', () => {
@@ -88,11 +89,11 @@ describe('serializeTin / parseTin', () => {
       expect(parsed!.documents[0].kind).toBe('documint')
    })
 
-   it('round-trips a typst document kind', () => {
-      const tin    = makeTin({ documents: [{
+   it('round-trips a typst document with its payload', () => {
+      const tin    = makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST, documents: [{
          id: 'doc-typst', kind: 'typst', meta: { title: 'Typst', fields: [] }, folderId: '0', sortOrder: 0,
          createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
-         docTheme: 'light', docAccent: '#2dcea8', sections: [],
+         docTheme: 'light', docAccent: '#2dcea8', typst: buildTypstFixture(),
       }] })
       const parsed = parseTin(serializeTin(tin))
       expect(parsed!.documents[0].kind).toBe('typst')

@@ -1,0 +1,550 @@
+import { describe, it, expect } from 'vitest'
+
+import { emitTypstDocument, projectEmitOptions, typstDocumentSource, type TypstEmitOptions, type TypstEnvelope } from './emitDocument'
+import { mathFilePath, writeBlockNode, type BlockEmitContext, type QuarantinedNode, type QuarantineErrorPanel } from './emitBlock'
+import { rawFilePath } from './emitNode'
+import { resolveColors } from './documintStyle'
+import { typstStringLiteral } from './inlineTypst'
+import { SourceWriter } from './sourceWriter'
+import { DARK_GRAPH_THEME } from '../graph'
+import { buildFixtureDocument } from '../../test/fixtures'
+import {
+   documintSource, flowDocument, imageLeaf, leaf, promotedDocument, testAssetKey, testMaster, TEST_ENVELOPE,
+} from './emitTestDocuments'
+import type { Block, DocMeta } from '../../types'
+import type { FlowNode, GridNode, PageMaster, TypstDocument, TypstStyles } from './model/types'
+
+// ###########
+// # HELPERS #
+// ###########
+
+function emit(flow: FlowNode[], options: TypstEmitOptions = {}, envelope: Partial<TypstEnvelope> = {}, styles?: TypstStyles, masters?: PageMaster[]): string {
+   return emitTypstDocument(flowDocument(flow, { styles, masters }), { ...TEST_ENVELOPE, ...envelope }, options).main
+}
+
+// One block's source on its own, standalone and light unless the context says otherwise.
+function blockSource(block: Block, context: Partial<BlockEmitContext> = {}): string {
+   const writer = new SourceWriter()
+   writeBlockNode(writer, block, { colors: resolveColors('light'), layout: 'standalone', ...context })
+   return writer.finish().main
+}
+
+function text(id: string, value: string): FlowNode {
+   return leaf(id, 'p', { richText: [{ text: value }] })
+}
+
+function grid(id: string, cells: FlowNode[][], extra: Partial<GridNode> = {}): GridNode {
+   return {
+      kind: 'grid', id, columns: cells.map(() => ({ kind: 'fr', value: 1 })),
+      cells: cells.map((body, index) => ({ id: `${id}-cell-${index}`, body })),
+      ...extra,
+   }
+}
+
+const PNG_1X1 =
+   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+const PLAIN: TypstStyles = { base: 'plain' }
+
+// ############
+// # PREAMBLE #
+// ############
+
+describe('preamble and page setup', () => {
+   it('sets an A4 page from the first master, its margins in mm', () => {
+      expect(emit([])).toContain('#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff")')
+      const custom = emit([], {}, {}, undefined, [testMaster({ margins: { top: 10, right: 15, bottom: 25, left: 30 } })])
+      expect(custom).toContain('(top: 10mm, right: 15mm, bottom: 25mm, left: 30mm)')
+   })
+
+   it('flips a landscape master and grows an auto page to its content', () => {
+      expect(emit([], {}, {}, undefined, [testMaster({ landscape: true })])).toContain('flipped: true')
+      expect(emit([], {}, {}, undefined, [testMaster({ paper: 'auto' })])).toContain('#set page(width: auto, height: auto, margin: (')
+      expect(emit([], {}, {}, undefined, [testMaster({ paper: 'us-letter' })])).toContain('#set page(paper: "us-letter"')
+   })
+
+   it('binds the accent and the document title, and draws the Documint look', () => {
+      const out = emit([], {}, { title: 'My Report', docAccent: '#123456' })
+      expect(out).toContain('#let accent = rgb("#123456")')
+      expect(out).toContain('#set document(title: "My Report")')
+      expect(out).toContain('#show heading.where(level: 1): it => [#v(1.6em, weak: true)#block(')
+      expect(out).toContain('stroke: (left: 3pt + accent, bottom: 0.5pt + rgb("#e5e7eb"))')
+      expect(out).toContain('#upper(it.body)')
+      expect(out).toContain('background: [#place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))]')
+   })
+
+   it('numbers level-1 headings only when the styles ask for it', () => {
+      const numbered = emit([])
+      expect(numbered).toContain('#set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })')
+      expect(numbered.match(/counter\(heading\)\.display/g)).toHaveLength(1)
+      expect(emit([], {}, {}, { base: 'documint' })).not.toContain('#set heading(numbering')
+   })
+
+   it('keeps stock headings and no accent bar on the plain base, in the bundled face', () => {
+      const out = emit([], {}, {}, PLAIN)
+      expect(out).not.toContain('#show heading.where')
+      expect(out).not.toContain('background:')
+      expect(out).toContain('#set text(font: "Inter", fill: rgb("#374151"))')
+   })
+
+   it('applies the text styles and the dark theme', () => {
+      const out = emit([], {}, { docTheme: 'dark' }, { base: 'plain', text: { font: 'JetBrains Mono', sizePt: 12, lang: 'fr' } })
+      expect(out).toContain('#set text(font: "JetBrains Mono", fill: rgb("#c9d1d9"), size: 12pt, lang: "fr")')
+      expect(out).toContain('fill: rgb("#161b22")')
+   })
+
+   it('writes the raw preamble after the styles', () => {
+      const document: TypstDocument = { ...flowDocument([]), preamble: '#let brand = "x"' }
+      expect(emitTypstDocument(document, TEST_ENVELOPE).main).toContain('#show raw: set text(font: "JetBrains Mono")\n#let brand = "x"\n')
+   })
+})
+
+// ###################
+// # TITLE, HEADINGS #
+// ###################
+
+describe('title and headings', () => {
+   it('prints the title node in the look of its base, and nothing for an empty one', () => {
+      expect(emit([{ kind: 'title', id: 't', text: 'Title Here' }]))
+         .toContain('#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb("#111827"), tracking: -0.02em)[Title Here]]')
+      expect(emit([{ kind: 'title', id: 't', text: 'Plain' }], {}, {}, PLAIN)).toContain('#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Plain]]')
+      expect(emit([{ kind: 'title', id: 't', text: '  ' }])).not.toContain('#block(below')
+   })
+
+   it('writes a level-1 heading leaf the numbering rule numbers, the number never baked in', () => {
+      const out = emit([leaf('h', 'h2', { richText: [{ text: 'Section' }] })])
+      expect(out).toContain('\n= Section\n')
+      expect(out).not.toContain('= 1.')
+   })
+
+   it('escapes the title and heading text', () => {
+      const out = emit([{ kind: 'title', id: 't', text: '#1 *draft*' }, leaf('h', 'h2', { richText: [{ text: '1. Intro // notes' }] })])
+      expect(out).toContain('[\\#1 \\*draft\\*]]')
+      expect(out).toContain('= 1\\. Intro \\// notes')
+   })
+})
+
+// ##########
+// # BLOCKS #
+// ##########
+
+describe('block emission', () => {
+   it('writes marks as function calls, nested inside-out', () => {
+      expect(blockSource({ id: '1', type: 'p', richText: [{ text: 'x', bold: true, italic: true }] })).toBe('#strong[#emph[x]]')
+      expect(blockSource({ id: '2', type: 'p', richText: [{ text: 'y', underline: true, strikethrough: true }] })).toBe('#underline[#strike[y]]')
+      expect(blockSource({ id: '3', type: 'p', richText: [{ text: 'c', color: '#ff0000' }] })).toBe('#text(fill: rgb("#ff0000"))[c]')
+      expect(blockSource({ id: '4', type: 'p', richText: [{ text: 'h', highlight: '#ffff00' }] })).toBe('#highlight(fill: rgb("#ffff00"))[h]')
+      expect(blockSource({ id: '5', type: 'p', richText: [{ text: 'l', link: 'https://example.com/p' }] })).toBe('#link("https://example.com/p")[l]')
+   })
+
+   it('writes nothing for an empty paragraph', () => {
+      expect(blockSource({ id: '1', type: 'p', richText: [] })).toBe('')
+      expect(blockSource({ id: '2', type: 'p' })).toBe('')
+   })
+
+   it('emits headings with a Typst label for a handle Typst can read, and drops any other', () => {
+      expect(blockSource({ id: '0', type: 'h2', richText: [{ text: 'Top' }], handle: 'top' })).toBe('= Top <top>')
+      expect(blockSource({ id: '1', type: 'h3', richText: [{ text: 'Head' }], handle: 'my-note' })).toBe('== Head <my-note>')
+      expect(blockSource({ id: '2', type: 'h4', richText: [{ text: 'Sub' }] })).toBe('=== Sub')
+      expect(blockSource({ id: '3', type: 'h3', richText: [{ text: 'Head' }], handle: 'not valid>' })).toBe('== Head')
+   })
+
+   it('emits a callout block with the theme fill and left stroke, a custom hex tinting it', () => {
+      const out = blockSource({ id: '1', type: 'callout', style: 'warning', richText: [{ text: 'heads up' }] })
+      expect(out).toContain('#block(fill: rgb("#fffbeb"), stroke: (left: 3pt + rgb("#d97706"))')
+      expect(out).toContain('[heads up]')
+      const custom = blockSource({ id: '2', type: 'callout', style: 'info', calloutColor: '#abcdef', richText: [{ text: 'x' }] })
+      expect(custom).toContain('color.mix((rgb("#abcdef"), 12%), (rgb("#ffffff"), 88%), space: rgb)')
+   })
+
+   it('uses the dark callout and rule colors under the dark theme', () => {
+      const out = emit([leaf('c', 'callout', { style: 'info', richText: [{ text: 'note' }] }), leaf('h', 'hr')], {}, { docTheme: 'dark' })
+      expect(out).toContain('#block(fill: rgb("#051d40"), stroke: (left: 3pt + rgb("#388bfd"))')
+      expect(out).toContain('#line(length: 100%, stroke: 0.5pt + rgb("#30363d"))')
+   })
+
+   it('emits code with a lang tag, and none for untagged langs, its payload a string literal', () => {
+      expect(blockSource({ id: '1', type: 'code', lang: 'js', code: 'a()' })).toBe('#raw(block: true, lang: "js", "a()")')
+      expect(blockSource({ id: '2', type: 'code', lang: 'plain', code: 'hi' })).toBe('#raw(block: true, lang: none, "hi")')
+      expect(blockSource({ id: '4', type: 'code', lang: 'plain', code: 'say "hi"\nbye' })).toBe('#raw(block: true, lang: none, "say \\"hi\\"\\nbye")')
+   })
+
+   it('emits lists, enums, nested lists and checklists', () => {
+      const item = { id: 'i', richText: [{ text: 'one' }], children: [] }
+      expect(blockSource({ id: '1', type: 'list', items: [item] })).toBe(`#list(marker: [${String.fromCodePoint(0x2022)}], [one])`)
+      expect(blockSource({ id: '2', type: 'list', listMarker: 'decimal', items: [item] })).toBe('#enum(numbering: "1.", [one])')
+      expect(blockSource({ id: '4', type: 'list', items: [] })).toBe('')
+      const nested = blockSource({ id: '5', type: 'list', items: [{ id: 'p', richText: [{ text: 'parent' }], children: [{ id: 'c', richText: [{ text: 'child' }], children: [] }] }] })
+      expect(nested).toContain('[parent #list(marker:')
+      const checklist = blockSource({ id: '6', type: 'checklist', items: [
+         { id: 'a', richText: [{ text: 'done' }], checked: true, children: [] },
+         { id: 'b', richText: [{ text: 'todo' }], checked: false, children: [] },
+      ] })
+      expect(checklist).toBe(`#list(marker: [], [${String.fromCodePoint(0x2611)} done], [${String.fromCodePoint(0x2610)} todo])`)
+   })
+
+   it('emits a table with a header row and body cells', () => {
+      const out = blockSource({ id: '1', type: 'table', richHeaders: [[{ text: 'A' }], [{ text: 'B' }]], richRows: [[[{ text: 'a1' }], [{ text: 'b1' }]]] })
+      expect(out).toBe('#table(\n  columns: 2,\n  table.header([A], [B]),\n  [a1], [b1],\n)')
+      expect(blockSource({ id: '2', type: 'table', richHeaders: [], richRows: [] })).toBe('')
+   })
+
+   it('emits a placeholder for a LaTeX equation that preserves its source', () => {
+      const out = blockSource({ id: '1', type: 'math', latex: '\\int_0^\\infty e^{-x^2}', typstMath: 'sqrt(pi)' })
+      expect(out).toContain('// documinter: math block - not yet exported')
+      expect(out).toContain('#raw("\\\\int_0^\\\\infty e^{-x^2}")')
+      expect(out).not.toContain('sqrt(pi)')
+   })
+})
+
+// ###################
+// # TYPST EQUATIONS #
+// ###################
+
+describe('Typst equations', () => {
+   const equation: Block = { id: 'eq', type: 'math', mathLang: 'typst', typstMath: 'a_1^2 + sum_(i=1)^n x_i' }
+
+   it('writes the equation verbatim inside a block in the standalone layout', () => {
+      expect(blockSource(equation)).toBe('#block[$ a_1^2 + sum_(i=1)^n x_i $]')
+      expect(blockSource({ ...equation, mathScale: 1.5 })).toBe('#block[#text(size: 1.5em)[$ a_1^2 + sum_(i=1)^n x_i $]]')
+   })
+
+   it('puts the equation in its own side file in the project layout', () => {
+      const writer = new SourceWriter()
+      writeBlockNode(writer, { ...equation, mathScale: 1.5 }, { colors: resolveColors('light'), layout: 'project' })
+      const written = writer.finish()
+      expect(written.main).toBe('#block(text(size: 1.5em, include "/math/eq.typ"))')
+      expect(written.sideFiles).toEqual([{ path: '/math/eq.typ', text: '$ a_1^2 + sum_(i=1)^n x_i $' }])
+      expect(written.sourceMap.nodes.map(span => [span.nodeId, span.file, span.contentStartLine])).toEqual([
+         ['eq', '/main.typ', 1],
+         ['eq', '/math/eq.typ', 1],
+      ])
+   })
+
+   it('emits nothing for an empty equation, and names side files safely', () => {
+      expect(blockSource({ id: '1', type: 'math', mathLang: 'typst', typstMath: '   ' })).toBe('')
+      expect(mathFilePath('0b9f-uuid-like')).toBe('/math/0b9f-uuid-like.typ')
+      expect(mathFilePath('a/../b')).toBe('/math/612f2e2e2f62.typ')
+   })
+})
+
+// ###########
+// # FIGURES #
+// ###########
+
+describe('figure leaves', () => {
+   const bars = { type: 'bar' as const, data: { labels: ['A'], series: [{ name: 'S', values: [1] }] }, options: {} }
+
+   it('embeds graphs, diagrams and marked-up images as SVG, in the dark theme when asked', () => {
+      expect(blockSource({ id: '1', type: 'graph', graph: bars })).toContain('format: "svg"')
+      expect(blockSource({ id: '2', type: 'diagram', diagram: { nodes: [], edges: [], options: {} } })).toContain('format: "svg"')
+      expect(blockSource({ id: '5', type: 'image', imageMarkup: { width: 100, height: 60, elements: [] } })).toContain('format: "svg"')
+      expect(blockSource({ id: 'g', type: 'graph', graph: bars }, { docTheme: 'dark' })).toContain(DARK_GRAPH_THEME.palette[0])
+      expect(blockSource({ id: 'g', type: 'graph', graph: bars })).not.toContain('system-ui')
+   })
+
+   it('degrades a payload-less figure to nothing', () => {
+      expect(blockSource({ id: '1', type: 'graph' })).toBe('')
+      expect(blockSource({ id: '3', type: 'image' })).toBe('')
+   })
+
+   it('reads an image leaf from the asset table, sized and aligned like before', () => {
+      const out = emit([imageLeaf('img', PNG_1X1, { align: 'right', imageHeight: 200 })])
+      expect(out).toContain('#align(right)[#image(bytes(')
+      expect(out).toContain('height: 150pt')
+   })
+
+   it('names the asset path in table mode and keeps the bytes out of the source', () => {
+      const path = `/assets/${testAssetKey(PNG_1X1)}.png`
+      const out = emit([imageLeaf('img', PNG_1X1, { blockWidth: 74, align: 'left' })], { assetMode: 'table', assetPathFor: source => (source === PNG_1X1 ? path : null) })
+      expect(out).toContain(`#align(left)[#image("${path}", width: 74%)]`)
+      expect(out).not.toContain('base64')
+   })
+
+   it('prints a visible box for an image whose bytes are missing', () => {
+      const orphan = leaf('lost', 'image', { asset: '0123456789abcdef0123456789abcdef' })
+      const out = emit([orphan], {}, { missingImage: 'Image manquante' })
+      expect(out).toContain('#block(width: 100%, stroke: 1pt + gray, inset: 6pt, radius: 3pt)[#text(fill: gray, "Image manquante")]')
+   })
+})
+
+describe('leaf layout (width / align / spacing)', () => {
+   it('wraps, aligns and spaces a non-figure leaf, nesting width inside align inside spacing', () => {
+      expect(blockSource({ id: '1', type: 'p', richText: [{ text: 'narrow' }], blockWidth: 60 })).toBe('#block(width: 60%)[narrow]')
+      expect(blockSource({ id: '2', type: 'p', richText: [{ text: 'full' }], blockWidth: 100 })).toBe('full')
+      expect(blockSource({ id: '3', type: 'p', richText: [{ text: 'x' }], blockWidth: 50, align: 'right', spaceAbove: 2 }))
+         .toBe('#block(width: 100%, above: 2em)[#align(right)[#block(width: 50%)[x]]]')
+      expect(blockSource({ id: '4', type: 'p', richText: [], blockWidth: 50, spaceAbove: 1 })).toBe('')
+   })
+})
+
+// #####################
+// # STRUCTURED NODES #
+// #####################
+
+describe('structured nodes', () => {
+   it('writes a grid with its tracks, gutter and one content block per cell', () => {
+      const out = emit([{
+         kind: 'grid', id: 'g', columns: [{ kind: 'percent', value: 25 }, { kind: 'percent', value: 75 }], columnGap: { unit: 'em', value: 1 },
+         cells: [
+            { id: 'left', body: [text('l', 'left side'), text('l2', 'more')] },
+            { id: 'right', body: [leaf('r', 'h4', { richText: [{ text: 'right head' }] })] },
+         ],
+      }])
+      expect(out).toContain('#grid(\n  columns: (25%, 75%),\n  column-gutter: 1em,\n  [left side\n\nmore],\n  [=== right head],\n)')
+   })
+
+   it('writes cell spans, fills, alignment, rows and an empty cell', () => {
+      const out = emit([{
+         kind: 'grid', id: 'g', columns: [{ kind: 'auto' }, { kind: 'length', length: { unit: 'mm', value: 30 } }], rows: [{ kind: 'fr', value: 1 }],
+         rowGap: { unit: 'pt', value: 4 },
+         cells: [{ id: 'c1', body: [text('a', 'A')], colSpan: 2, fill: '#eeeeee', align: 'center' }, { id: 'c2', body: [] }],
+      }])
+      expect(out).toContain('columns: (auto, 30mm),\n  rows: (1fr,),\n  row-gutter: 4pt')
+      expect(out).toContain('grid.cell(colspan: 2, fill: rgb("#eeeeee"), align: center)[A]')
+      expect(out).toContain(',\n  [],\n)')
+   })
+
+   it('maps a leaf inside a grid cell to its own node, under the grid', () => {
+      const written = emitTypstDocument(flowDocument([grid('g', [[text('inner', 'Inner')], [text('other', 'Other')]])]), TEST_ENVELOPE)
+      const gridIndex = written.sourceMap.nodes.findIndex(span => span.nodeId === 'g')
+      const inner = written.sourceMap.nodes.find(span => span.nodeId === 'inner')
+      expect(inner?.parent).toBe(gridIndex)
+      expect(written.main.slice(inner?.start, inner?.end)).toBe('Inner')
+   })
+
+   it('writes columns and placed nodes around their bodies', () => {
+      expect(emit([{ kind: 'columns', id: 'c', count: 2, gutter: { unit: 'em', value: 1 }, body: [text('a', 'A'), text('b', 'B')] }]))
+         .toContain('#columns(2, gutter: 1em)[A\n\nB]')
+      expect(emit([{ kind: 'placed', id: 'p', align: 'top-left', dx: { unit: 'mm', value: 5 }, dy: { unit: 'pt', value: 3 }, body: [text('x', 'Anchored')] }]))
+         .toContain('#place(top + left, dx: 5mm, dy: 3pt)[Anchored]')
+      expect(emit([{
+         kind: 'placed', id: 'p', align: 'bottom-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
+         width: { unit: 'mm', value: 40 }, height: { unit: 'mm', value: 10 }, clip: true, rotation: 15, body: [text('x', 'X')],
+      }])).toContain('#place(bottom + right, dx: 0mm, dy: 0mm)[#rotate(15deg, reflow: true)[#box(width: 40mm, height: 10mm, clip: true)[X]]]')
+   })
+
+   it('breaks the page or column, and switches master from the next page on', () => {
+      const wide = testMaster({ id: 'wide', paper: 'a5', landscape: true })
+      const out = emit([text('a', 'A'), { kind: 'break', id: 'b1', break: 'page' }, text('b', 'B'), { kind: 'break', id: 'b2', break: 'column' },
+         { kind: 'break', id: 'b3', break: 'page', master: 'wide' }, text('c', 'C')], {}, {}, undefined, [testMaster(), wide])
+      expect(out).toContain('A\n\n#pagebreak()\n\nB\n\n#colbreak()\n\n#set page(paper: "a5"')
+      expect(out).toMatch(/#set page\(paper: "a5".*flipped: true.*\)\n\nC\n$/)
+   })
+
+   it('writes raw source to its own file in the project layout, evaluated in a block standalone', () => {
+      const document = flowDocument([{ kind: 'raw', id: 'r1', source: '#rect(width: 1cm' }])
+      const project = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project' })
+      expect(project.main).toContain('#block(include "/raw/r1.typ")')
+      expect(project.sideFiles).toEqual([{ path: '/raw/r1.typ', text: '#rect(width: 1cm' }])
+      expect(project.sourceMap.nodes.filter(span => span.nodeId === 'r1').map(span => span.file)).toEqual(['/main.typ', '/raw/r1.typ'])
+      expect(typstDocumentSource(document, TEST_ENVELOPE)).toContain(`#block(eval(${typstStringLiteral('#rect(width: 1cm')}, mode: "markup"))`)
+      expect(emit([{ kind: 'raw', id: 'r2', source: '  ' }])).not.toContain('eval(')
+      expect(rawFilePath('a/b')).toBe('/raw/612f62.typ')
+   })
+
+   it('writes a slot as its text, and nothing while it is empty', () => {
+      expect(emit([{ kind: 'slot', id: 's', label: 'Client', placeholder: 'Name', richText: [{ text: 'ACME', bold: true }] }])).toContain('\n#strong[ACME]\n')
+      expect(emit([{ kind: 'slot', id: 's', label: 'Client', placeholder: 'Name', richText: [] }])).not.toContain('Name')
+   })
+})
+
+// ###########
+// # MASTERS #
+// ###########
+
+describe('page masters', () => {
+   const numbered = testMaster({
+      header: [text('h', 'Header text')],
+      footer: [{ kind: 'pageNumber', id: 'n', style: 'pageOf' }],
+      items:  [
+         { kind: 'placed', id: 'stamp', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, layer: 'background', body: [text('d', 'Draft')] },
+         { kind: 'placed', id: 'seal', align: 'bottom', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('s', 'Seal')] },
+      ],
+   })
+
+   it('writes the header, footer and placed items into the page setup, page numbers in the page words', () => {
+      const out = emit([], {}, { pageWords: { page: 'Page', of: 'sur' } }, PLAIN, [numbered])
+      expect(out).toContain(', header: [Header text]')
+      expect(out).toContain(', footer: [#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }]')
+      expect(out).toContain(', background: [#place(top + right, dx: 0mm, dy: 0mm)[Draft]]')
+      expect(out).toContain(', foreground: [#place(bottom + center, dx: 0mm, dy: 0mm)[Seal]]')
+   })
+
+   it('prints every page-number style', () => {
+      const styles = ['plain', 'page', 'slash', 'dashes'] as const
+      const expected = ['str(counter(page).get().first())', '"Page " + str(', ' + " / " + str(counter(page).final()', '"- " + str(']
+      styles.forEach((style, index) => {
+         const out = emit([], {}, {}, PLAIN, [testMaster({ footer: [{ kind: 'pageNumber', id: 'n', style }] })])
+         expect(out).toContain(expected[index])
+      })
+   })
+
+   it('replaces a region on the first page when the master sets a first-page variant', () => {
+      const out = emit([], {}, {}, PLAIN, [testMaster({ header: [text('r', 'Regular')], firstPage: { header: [text('f', 'First')] } })])
+      expect(out).toContain(', header: context if counter(page).get().first() == 1 [First] else [Regular]')
+   })
+
+   it('keeps master content selectable: its nodes are mapped outside the template range', () => {
+      const written = emitTypstDocument(flowDocument([], { masters: [numbered] }), TEST_ENVELOPE)
+      const header = written.sourceMap.nodes.find(span => span.nodeId === 'h')
+      expect(written.main.slice(header?.start, header?.end)).toBe('Header text')
+      expect(written.sourceMap.owners.every(owned => header === undefined || owned.end <= header.start || owned.start >= header.end)).toBe(true)
+   })
+})
+
+// ##############
+// # QUARANTINE #
+// ##############
+
+describe('quarantine stand-ins', () => {
+   const broken = leaf('bad', 'math', { mathLang: 'typst', typstMath: 'x^(' })
+   const good   = leaf('bad', 'math', { mathLang: 'typst', typstMath: 'x^2' })
+   const paragraph = text('ok', 'Fine')
+   const quarantined = (standIn: QuarantinedNode): ReadonlyMap<string, QuarantinedNode> => new Map([['bad', standIn]])
+   const panel = (overrides: Partial<QuarantineErrorPanel> = {}): QuarantinedNode => ({
+      kind: 'errorPanel', header: 'Math error - line 1', message: 'unclosed delimiter', hints: [], hintPrefix: 'Hint: ', moreErrors: null,
+      ...overrides,
+   })
+
+   it('emits a stub as an empty block of the known height, anchored by its label', () => {
+      const out = emit([paragraph, broken], { quarantine: quarantined({ kind: 'stub', heightPt: 31.256 }) })
+      expect(out).toContain('\nFine\n\n#block(width: 100%, height: 31.26pt)[] <blk-bad>\n')
+      expect(out).not.toContain('x^(')
+      expect(emit([broken], { quarantine: quarantined({ kind: 'stub' }) })).toContain('#block(width: 100%, height: 2.5em)[] <blk-bad>')
+   })
+
+   it('emits the last good version of a node in place of the current one, with no label', () => {
+      const out = emit([paragraph, broken], { quarantine: quarantined({ kind: 'lastGood', node: good }) })
+      expect(out).toContain('#block[$ x^2 $]')
+      expect(out).not.toContain('x^(')
+      expect(out).not.toContain('<blk-')
+   })
+
+   it('stubs a leaf inside a grid cell, and any other node kind', () => {
+      expect(emit([grid('g', [[text('l', 'L')], [broken]])], { quarantine: quarantined({ kind: 'stub', heightPt: 12 }) }))
+         .toContain('[#block(width: 100%, height: 12pt)[] <blk-bad>]')
+      expect(emit([{ kind: 'raw', id: 'bad', source: '#(' }], { quarantine: quarantined({ kind: 'stub', heightPt: 8 }) }))
+         .toContain('#block(width: 100%, height: 8pt)[] <blk-bad>')
+   })
+
+   it('draws an error panel in the danger-callout colors, anchored by its label', () => {
+      const out = emit([paragraph, broken], { quarantine: quarantined(panel()) })
+      expect(out).toContain(
+         '#block(width: 100%, fill: rgb("#fff1f2"), stroke: (left: 3pt + rgb("#e11d48"), rest: 0.75pt + rgb("#e11d48").transparentize(55%)), ' +
+         'radius: 3pt, inset: (x: 10pt, y: 8pt))[#{ set text(size: 0.8em); set par(spacing: 0.45em); ' +
+         `text(weight: 600, fill: rgb("#e11d48"), "${String.fromCodePoint(0x26A0)} Math error - line 1"); parbreak(); ` +
+         'text(fill: rgb("#374151"), "unclosed delimiter") }] <blk-bad>',
+      )
+      const dark = emit([broken], { quarantine: quarantined(panel({ hints: ['check it'] })) }, { docTheme: 'dark' })
+      expect(dark).toContain('text(fill: rgb("#8b949e"), "Hint: check it")')
+   })
+
+   it('prints a hostile message as a plain string literal', () => {
+      const hostile = '"); panic("pwned") }] <blk-ok> #let x = \\'
+      const out = emit([broken], { quarantine: quarantined(panel({ header: '#strong[*x*]', message: hostile })) })
+      expect(out).toContain(`text(fill: rgb("#374151"), ${typstStringLiteral(hostile)})`)
+      expect(out).not.toContain('panic("pwned")')
+      expect(out.match(/ <blk-[a-z]+>$/gm)).toEqual([' <blk-bad>'])
+   })
+
+   it('records the anchor on the stand-in node', () => {
+      const written = emitTypstDocument(flowDocument([grid('g', [[broken]])]), TEST_ENVELOPE, { quarantine: quarantined({ kind: 'stub', heightPt: 12 }) })
+      const stub = written.sourceMap.nodes.find(span => span.nodeId === 'bad')
+      expect(stub?.anchor).toBe('blk-bad')
+      expect(written.main.slice(stub?.start, stub?.end)).toBe('#block(width: 100%, height: 12pt)[] <blk-bad>')
+   })
+
+   it('changes nothing without quarantine entries', () => {
+      const flow = [paragraph, grid('g', [[broken]])]
+      expect(emit(flow, { quarantine: new Map() })).toBe(emit(flow))
+   })
+})
+
+// #####################
+// # PREVIEW VS EXPORT #
+// #####################
+
+describe('preview and export sources', () => {
+   const fixture = buildFixtureDocument()
+   const document = flowDocument([
+      ...promotedDocument(documintSource(fixture.meta, fixture.sections)).flow,
+      grid('eq-grid', [[leaf('eq', 'math', { mathLang: 'typst', typstMath: 'x^2' })], [leaf('broken', 'math', { mathLang: 'typst', typstMath: 'x^(' })]]),
+      { kind: 'raw', id: 'raw', source: '#lorem(3)' },
+      text('after', 'After'),
+   ])
+   const envelope: TypstEnvelope = { title: 'Fixture', docTheme: 'dark', docAccent: '#123456' }
+   const assetPathFor = (): string | null => '/assets/0123456789abcdef0123456789abcdef.png'
+
+   it('are the same files when nothing is quarantined', () => {
+      const previewed = emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor, new Map()))
+      const exported  = emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor))
+      expect(previewed.main).toBe(exported.main)
+      expect(previewed.sideFiles).toEqual(exported.sideFiles)
+      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/broken.typ', '/math/eq.typ', '/raw/raw.typ'])
+      expect(previewed.main).not.toContain('<blk-')
+   })
+
+   it('differ only inside a quarantined node', () => {
+      const quarantine = new Map<string, QuarantinedNode>([['broken', { kind: 'stub', heightPt: 20 }]])
+      const previewed = emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor, quarantine))
+      const exported  = emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor))
+      const inPreview = previewed.sourceMap.nodes.find(span => span.nodeId === 'broken' && span.file === '/main.typ')
+      const inExport  = exported.sourceMap.nodes.find(span => span.nodeId === 'broken' && span.file === '/main.typ')
+      if (inPreview === undefined || inExport === undefined) throw new Error('the quarantined node is mapped in both')
+      const bytes = (value: string): Uint8Array => new TextEncoder().encode(value)
+      const decode = (data: Uint8Array): string => new TextDecoder().decode(data)
+      expect(decode(bytes(previewed.main).slice(0, inPreview.start))).toBe(decode(bytes(exported.main).slice(0, inExport.start)))
+      expect(decode(bytes(previewed.main).slice(inPreview.end))).toBe(decode(bytes(exported.main).slice(inExport.end)))
+      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/eq.typ', '/raw/raw.typ'])
+   })
+
+   it('inline equations and raw sources in the standalone export, which is otherwise the same document', () => {
+      const project    = emitTypstDocument(document, envelope, { layout: 'project' }).main
+      const standalone = typstDocumentSource(document, envelope)
+      expect(standalone).not.toContain('include')
+      expect(project
+         .replace('#block(include "/math/eq.typ")', '#block[$ x^2 $]')
+         .replace('#block(include "/math/broken.typ")', '#block[$ x^( $]')
+         .replace('#block(include "/raw/raw.typ")', `#block(eval(${typstStringLiteral('#lorem(3)')}, mode: "markup"))`))
+         .toBe(standalone)
+   })
+})
+
+// #######################################
+// # A DOCUMINT DOCUMENT THROUGH PROMOTION #
+// #######################################
+
+describe('a Documint document emitted through its promotion', () => {
+   const meta: DocMeta = {
+      title: 'Report',
+      fields: [
+         { id: 'a', label: 'Module', value: 'Testing', position: 'above', color: 'accent' },
+         { id: 'b', label: 'Author', value: 'Jane', position: 'below' },
+      ],
+   }
+   const fixture = buildFixtureDocument()
+   const out = emitTypstDocument(promotedDocument(documintSource(meta, [
+      { id: 'untitled', title: '', collapsed: false, blocks: [{ id: 'intro', type: 'p', richText: [{ text: 'Intro' }] }] },
+      ...fixture.sections,
+   ])), { ...TEST_ENVELOPE, title: meta.title }).main
+
+   it('prints the fields around the title as paragraphs and each titled section as a numbered heading', () => {
+      const above = out.indexOf('#text(fill: rgb("#2dcea8"))[#strong[Module:]]')
+      const title = out.indexOf('tracking: -0.02em)[Report]]')
+      const below = out.indexOf('Author:')
+      expect(above).toBeGreaterThan(-1)
+      expect(title).toBeGreaterThan(above)
+      expect(below).toBeGreaterThan(title)
+      expect(out).toContain('\n= Main Section\n')
+      expect(out).not.toContain('#counter(heading).step()')
+   })
+
+   it('turns a container into a two-column grid and keeps every block form', () => {
+      expect(out).toContain('#grid(')
+      expect(out).toContain('== Heading three <heading-three>')
+      expect(out).toContain('#raw(block: true, lang: "js", "console.log(\\"js\\")")')
+      expect(out).toContain('plain #strong[bold] #emph[italic] #underline[underline] #strike[strike] #link("https://example.com/page")[link]')
+      for (const border of ['#2563eb', '#16a34a', '#d97706', '#e11d48']) expect(out).toContain(`rgb("${border}")`)
+   })
+})

@@ -6,8 +6,11 @@
  * when the compiler turns out to have lost its store. Framework-free: the registration call is injected.
  */
 
+// -- Utils Imports --
+import { walkDocument } from './model/nodeIndex'
+
 // -- Type Imports --
-import type { Block, Section } from '../../types'
+import type { TypstDocument } from './model/types'
 
 // #############
 // # CONSTANTS #
@@ -46,10 +49,10 @@ export type AssetRegistrar = (path: string, bytes: Uint8Array) => Promise<void>
 export type AssetPathResolver = (dataUrl: string) => string | null
 
 export interface TypstAssetTable {
-   /** Registers every plain raster of the document the compiler does not hold yet, then resolves each image
-    *  data URL to its path. An image whose registration failed, or whose format the compiler cannot read, is
-    *  left out, so it stays inline. */
-   prepare:              (sections: Section[]) => Promise<AssetPathResolver>
+   /** Registers every listed image the compiler does not hold yet, then resolves each image data URL to its
+    *  path. An image whose registration failed, or whose format the compiler cannot read, is left out, so it
+    *  stays inline. */
+   prepare:              (dataUrls: readonly string[]) => Promise<AssetPathResolver>
    /** Forgets which paths the compiler holds, so the next `prepare` sends every image again. */
    forgetRegistrations:  () => void
 }
@@ -94,18 +97,15 @@ export async function hashedAssetPath(payload: RasterPayload): Promise<string> {
    return `${ASSET_DIRECTORY}${hex}.${payload.extension}`
 }
 
-/** Every distinct data URL a plain image block of the document embeds, in reading order, container columns
- *  included. A marked-up image is left out: it embeds its own SVG, pixels and all. */
-export function collectImageDataUrls(sections: Section[]): string[] {
+/** Every distinct data URL a plain image leaf of the document names, in document order, masters and grid
+ *  cells included. A marked-up image is left out: it embeds its own SVG, pixels and all. */
+export function collectImageDataUrls(document: TypstDocument): string[] {
    const dataUrls = new Set<string>()
-   const visit = (blocks: Block[]): void => {
-      for (const block of blocks) {
-         if (block.type === 'image' && !block.imageMarkup && block.src?.startsWith('data:')) dataUrls.add(block.src)
-         if (block.left)  visit(block.left)
-         if (block.right) visit(block.right)
-      }
-   }
-   for (const section of sections) visit(section.blocks)
+   walkDocument(document, ({ node }) => {
+      if (node.kind !== 'block' || node.type !== 'image' || node.imageMarkup || node.asset === undefined) return
+      const source = document.assets[node.asset]?.src
+      if (source?.startsWith('data:')) dataUrls.add(source)
+   })
    return [...dataUrls]
 }
 
@@ -163,8 +163,7 @@ export function createTypstAssetTable(register: AssetRegistrar): TypstAssetTable
    }
 
    return {
-      prepare: async sections => {
-         const dataUrls = collectImageDataUrls(sections)
+      prepare: async dataUrls => {
          const current = new Set(dataUrls)
          for (const dataUrl of pathsByDataUrl.keys()) {
             if (!current.has(dataUrl)) pathsByDataUrl.delete(dataUrl)

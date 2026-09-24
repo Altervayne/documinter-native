@@ -145,6 +145,9 @@ interface DiagramBlockProps {
    block:     Block
    patch:     (partial: Partial<Block>) => void
    readOnly?: boolean
+   /** Where the editor window opens when something outside the block opens it (the Typst leaf editor);
+    *  the block's own Edit button measures the block instead. */
+   initialAnchorRect?: DOMRect
 }
 
 /** A live pointer-drag session, kept in a ref (mutating it must not re-render). */
@@ -159,7 +162,7 @@ type Interaction =
 // # COMPONENT #
 // #############
 
-export function DiagramBlock({ block, patch, readOnly }: DiagramBlockProps) {
+export function DiagramBlock({ block, patch, readOnly, initialAnchorRect }: DiagramBlockProps) {
    const { t }          = useLang()
    const docTheme       = useDocTheme()
    const diagramTheme   = docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
@@ -197,7 +200,7 @@ export function DiagramBlock({ block, patch, readOnly }: DiagramBlockProps) {
 
    const rootRef = useRef<HTMLDivElement>(null)
    const interactionRef = useRef<Interaction | null>(null)
-   const [anchorRect, setAnchorRect] = useState<DOMRect>(() => new DOMRect())
+   const [anchorRect, setAnchorRect] = useState<DOMRect>(() => initialAnchorRect ?? new DOMRect())
 
    // The fixed editor canvas extent (diagram units), captured on open so the coordinate frame stays
    // stable while nodes are dragged (unlike the read-only block, which autofits).

@@ -121,8 +121,8 @@ describe('applyTemplateChrome', () => {
    const currentSections: Section[] = [{ id: 's1', title: 'Section one', collapsed: false, blocks: [] }]
    const currentMeta: DocMeta = { title: 'Live doc title', fields: [{ id: 'live-1', label: 'Owner', value: 'Dana', position: 'above' }] }
 
-   function current(extra: Partial<DocSnapshot> = {}): DocSnapshot {
-      return { meta: currentMeta, sections: currentSections, docTheme: 'dark', docAccent: '#111111', ...extra }
+   function current(extra: Partial<Extract<DocSnapshot, { kind: 'documint' }>> = {}): Extract<DocSnapshot, { kind: 'documint' }> {
+      return { kind: 'documint', meta: currentMeta, sections: currentSections, docTheme: 'dark', docAccent: '#111111', ...extra }
    }
 
    function template(extra: Partial<DocumentTemplate> = {}): DocumentTemplate {
@@ -136,6 +136,7 @@ describe('applyTemplateChrome', () => {
    it('keeps meta and sections verbatim (same references), adopts theme + accent from the template', () => {
       const result = applyTemplateChrome(current(), template())
       expect(result.meta).toBe(currentMeta)
+      if (result.kind !== 'documint') throw new Error('expected a Documint document')
       expect(result.sections).toBe(currentSections)
       expect(result.docTheme).toBe('light')
       expect(result.docAccent).toBe('#2dcea8')

@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Type Imports --
-import type { DocMeta, DocState, DocumentKind, Mode, PaneId, PaneNode, SaveStatus, Section } from '../types'
+import type { DocState, DocumentKind, Mode, PaneId, PaneNode, SaveStatus } from '../types'
 import { isPanelVisible } from '../lib/paneTree'
 
 // -- Atom Imports --
@@ -23,13 +23,13 @@ import { WindowControls } from '../molecules/WindowControls'
 
 // -- Lib Imports --
 import { isTauri } from '../lib/platform'
-import { parseDocumentBackup } from '../lib/documentBackupFile'
+import { readDocumentFile } from '../lib/documentBackupFile'
 import type { DocPresentation } from '../lib/documentRecord'
+import type { MintBody } from '../lib/filesystem/mintFile'
+import { refusalMessage } from '../lib/refusalMessage'
 import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
 import { importMarkdownFile } from '../lib/markdown'
 import { openTextFile } from '../lib/platform/fileTransfer'
-import type { DocPresentationExtras } from '../lib/presentation'
-import type { DocFormat } from '../lib/format'
 
 // -- Icon Imports --
 import { Eye, Library, PanelLeftClose, CircleDot, Loader2, CircleCheck, TriangleAlert, Undo2, Redo2 } from 'lucide-react'
@@ -123,10 +123,11 @@ function SaveStatusIndicator({ status, neverSaved, labelDirty, labelSaving, labe
 interface HeaderMenuBarProps {
    /** Binder vs document context, read from App's binderOpen state. Drives menu greying + actions. */
    mode:             'binder' | 'document'
-   meta:             DocMeta
-   sections:         Section[]
-   /** Authoring kind of the active document, threaded into the Export dialog so its format rows and PDF
-    *  route match the document (a Typst PDF compiles; a Documint PDF prints the export HTML). */
+   /** The active document as the Export dialog reads it: its content by kind, its theme and accent, and
+    *  (Documint only) its presentation extras and page format. */
+   document:         MintBody
+   /** Authoring kind of the active document: the View menu lists the panes it offers, and the Document
+    *  menu drops what a Typst document does not carry (sections, presentation, navigation, page setup). */
    kind:             DocumentKind
    theme:            'dark' | 'light'
    docTheme:         'light' | 'dark'
@@ -177,17 +178,11 @@ interface HeaderMenuBarProps {
    exportOpen:       boolean
    onOpenExport:     () => void
    onCloseExport:    () => void
-   /** Presentation extras of the active document, threaded into the Export dialog's ExportOptions so
-    *  a watermark bakes into the exported HTML. */
-   presentation?:    DocPresentationExtras
    /** Opens the document-level Presentation window (from the Export dialog's HTML branch and the
     *  Document menu's "Presentation..." entry). */
    onOpenPresentation?: () => void
    /** Opens the document-level Navigation window (the Document menu's "Navigation..." entry). */
    onOpenNav?:          () => void
-   /** Document page format (infinite width or paged A4) of the active document, threaded into
-    *  the Export dialog's ExportOptions so a non-default width bakes into the exported HTML. */
-   format?:    DocFormat
    /** Opens the document-level Page setup window (the Document menu's "Page setup..." entry). */
    onOpenFormat?: () => void
 }
@@ -232,13 +227,13 @@ function useHeaderCompaction(resetKey: string) {
    // flex-1 box excluding the window controls), so the controls are never part of the budget. A content
    // change (mode / language) while compact drops to expanded first, since compact widths can't tell us
    // the true full-label width.
+   // eslint-disable-next-line react-hooks/exhaustive-deps
    useLayoutEffect(() => {
       const collapsible = collapsibleRef.current, left = leftRef.current, right = rightRef.current
       if (!collapsible || !left || !right) return
       const available = collapsible.clientWidth
       const contentChanged = resetKey !== prevKeyRef.current
       prevKeyRef.current = resetKey
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCompact(wasCompact => {
          if (contentChanged && wasCompact) return false
          if (!wasCompact) {
@@ -257,19 +252,20 @@ function useHeaderCompaction(resetKey: string) {
 // #############
 
 export function HeaderMenuBar({
-   mode, meta, sections, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
+   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
    onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
    onPromoteToTypst, canPromoteToTypst,
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
-   exportOpen, onOpenExport, onCloseExport, presentation, onOpenPresentation, onOpenNav,
-   format, onOpenFormat,
+   exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
+   onOpenFormat,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
    const backend                           = useBinderBackend()
 
    const isDocumentMode = mode === 'document'
+   const isTypst        = kind === 'typst'
    const isMarkdownOnly = !isPanelVisible(paneLayout, 'wysiwyg')
 
    // Title-bar responsive collapse, keyed on mode + lang (both resize the labels) so it re-measures.
@@ -300,9 +296,9 @@ export function HeaderMenuBar({
       try {
          const format = detectOpenFormat(picked.name, picked.text)
          if (format === 'backup') {
-            const parsed = parseDocumentBackup(picked.text)
-            if (!parsed) { showToast(t.importFailed, { type: 'error' }); return }
-            onLoad(parsed.state, parsed.presentation)
+            const read = readDocumentFile(picked.text)
+            if (read.status === 'refused') { showToast(refusalMessage(read.reason, t), { type: 'error' }); return }
+            onLoad(read.state, read.presentation)
             showToast(t.documentImported, { type: 'success' })
          } else {
             await onImportMarkdownFile(picked.text)
@@ -322,9 +318,9 @@ export function HeaderMenuBar({
       try {
          const format = detectOpenFormat(picked.name, picked.text)
          if (format === 'backup') {
-            const parsed = parseDocumentBackup(picked.text)
-            if (!parsed) { showToast(t.importFailed, { type: 'error' }); return }
-            await backend.saveDocument(parsed.state, parsed.presentation)
+            const read = readDocumentFile(picked.text)
+            if (read.status === 'refused') { showToast(refusalMessage(read.reason, t), { type: 'error' }); return }
+            await backend.saveDocument(read.state, read.presentation)
          } else {
             const loaded = importMarkdownFile(picked.text)
             const state: DocState = { kind: 'documint', meta: loaded.meta, sections: loaded.sections }
@@ -381,13 +377,14 @@ export function HeaderMenuBar({
                onSave={onManualSave}
                onSaveAs={onSaveAs}
                onSaveAsTemplate={onSaveAsTemplate}
+               canSaveAsTemplate={!isTypst}
                onExport={onOpenExport}
                onImport={handleImport}
                onSaveTin={onSaveTin}
                onOpenTin={onOpenTin}
                t={t}
             />
-            {isDocumentMode && <ViewMenu paneLayout={paneLayout} onTogglePanel={onTogglePanel} dockPanels={dockPanels} t={t} />}
+            {isDocumentMode && <ViewMenu kind={kind} paneLayout={paneLayout} onTogglePanel={onTogglePanel} dockPanels={dockPanels} t={t} />}
             {/* Preferences = app-wide settings (chrome theme + language). */}
             <PreferencesMenu
                theme={theme}
@@ -406,18 +403,18 @@ export function HeaderMenuBar({
                   docAccent={docAccent}
                   previewMode={previewMode}
                   readOnly={previewMode === 'preview'}
-                  onAddSection={onAddSection}
+                  onAddSection={isTypst ? undefined : onAddSection}
                   onDocThemeChange={onDocThemeChange}
                   onDocAccentChange={onDocAccentChange}
-                  onOpenPresentation={onOpenPresentation}
-                  onOpenNavigation={onOpenNav}
-                  onOpenFormat={onOpenFormat}
+                  onOpenPresentation={isTypst ? undefined : onOpenPresentation}
+                  onOpenNavigation={isTypst ? undefined : onOpenNav}
+                  onOpenFormat={isTypst ? undefined : onOpenFormat}
                   onOpenExport={onOpenExport}
                   onManualSave={onManualSave}
                   onSaveAs={onSaveAs}
                   onPromoteToTypst={onPromoteToTypst}
                   canPromoteToTypst={canPromoteToTypst}
-                  onTogglePreview={() => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')}
+                  onTogglePreview={isTypst ? undefined : () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')}
                />
             )}
             <AboutMenu theme={theme} t={t} />
@@ -482,7 +479,7 @@ export function HeaderMenuBar({
             </Button>
 
             {/* Document-only quick actions; Export lives in File -> Export... (Ctrl+E). */}
-            {isDocumentMode && (
+            {isDocumentMode && !isTypst && (
                <Button
                   variant="ghost"
                   onClick={handlePreviewClick}
@@ -504,13 +501,7 @@ export function HeaderMenuBar({
 
          {exportOpen && (
             <ExportModal
-               meta={meta}
-               sections={sections}
-               kind={kind}
-               defaultTheme={docTheme}
-               defaultAccent={docAccent}
-               presentation={presentation}
-               format={format}
+               body={activeDocument}
                lang={lang}
                onClose={onCloseExport}
                onOpenPresentation={onOpenPresentation}

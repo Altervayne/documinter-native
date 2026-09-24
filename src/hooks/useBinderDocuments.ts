@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import type { BinderDocumentRecord } from '../types'
 import { parseDocumentBackup } from '../lib/documentBackupFile'
+import { splitLoadedDocument } from '../lib/documentRecord'
 import type { DocumentListFilter } from '../lib/binderSearch'
 import { downloadHTML } from '../lib/exportLayout'
 import { exportMarkdownFile } from '../lib/markdown'
@@ -54,11 +55,8 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
                ? {
                     label: t.undo,
                     onClick: () => {
-                       void backend.saveDocument(
-                          { kind: snapshot.kind, meta: snapshot.meta, sections: snapshot.sections },
-                          { docTheme: snapshot.docTheme, docAccent: snapshot.docAccent, presentation: snapshot.presentation },
-                          id,
-                       ).then(onChanged)
+                       const { state, presentation } = splitLoadedDocument(snapshot)
+                       void backend.saveDocument(state, presentation, id).then(onChanged)
                     },
                  }
                : undefined,
@@ -129,6 +127,7 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
       try {
          const loaded = await backend.loadDocument(id, { touch: false })
          if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+         if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
          await downloadHTML(loaded.meta, loaded.sections, { theme: loaded.docTheme, accent: loaded.docAccent, lang })
          showToast(t.downloaded, { type: 'success' })
       } catch {
@@ -140,6 +139,7 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
       try {
          const loaded = await backend.loadDocument(id, { touch: false })
          if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+         if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
          await exportMarkdownFile(loaded.sections, loaded.meta)
          showToast(t.markdownExported, { type: 'success' })
       } catch {

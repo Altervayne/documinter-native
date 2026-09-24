@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
    RECORD_SCHEMA_VERSION,
-   buildDocumentRecord, buildDocumentContent, cloneSectionsWithFreshIds,
-   assembleLoadedDocument, migrateListRecord,
+   buildDocumentRecord, cloneSectionsWithFreshIds,
+   assembleLoadedDocument, migrateListRecord, splitLoadedDocument,
 } from './documentRecord'
+import { buildTypstFixture } from './typst/model/fixtures'
 import type { BinderDocumentRecord, DocMeta, Section } from '../types'
 
 const meta: DocMeta = { title: 'Doc', fields: [] }
@@ -23,9 +24,8 @@ describe('buildDocumentRecord', () => {
    it('derives the light-record shape from sections and passes the rest through', () => {
       const record = buildDocumentRecord({
          id: 'doc-1',
-         kind: 'documint',
+         content: { kind: 'documint', sections },
          meta,
-         sections,
          docTheme: 'dark',
          docAccent: '#abcdef',
          createdAt: '2026-01-01T00:00:00.000Z',
@@ -51,12 +51,11 @@ describe('buildDocumentRecord', () => {
       expect(record.schemaVersion).toBe(RECORD_SCHEMA_VERSION)
    })
 
-   it('carries a typst kind through onto the record', () => {
+   it('reads a Typst document: level-1 headings as titles, every text as search text, leaves as the preview', () => {
       const record = buildDocumentRecord({
          id: 'doc-typst',
-         kind: 'typst',
+         content: { kind: 'typst', typst: buildTypstFixture() },
          meta,
-         sections,
          docTheme: 'light',
          docAccent: '#2dcea8',
          createdAt: '2026-01-01T00:00:00.000Z',
@@ -66,22 +65,15 @@ describe('buildDocumentRecord', () => {
          sortOrder: 0,
       })
       expect(record.kind).toBe('typst')
-   })
-})
-
-describe('buildDocumentContent', () => {
-   it('omits presentation and format when absent, so an untouched document stays byte-clean', () => {
-      const content = buildDocumentContent('doc-1', sections, {})
-      expect(content).toEqual({ id: 'doc-1', sections })
-      expect('presentation' in content).toBe(false)
-      expect('format' in content).toBe(false)
-   })
-
-   it('spreads presentation and format only when truthy', () => {
-      const format = { kind: 'a4-portrait' as const }
-      const content = buildDocumentContent('doc-1', sections, { format })
-      expect(content.format).toBe(format)
-      expect('presentation' in content).toBe(false)
+      expect(record.sectionTitles).toEqual(['Section'])
+      // Flow, grid cells, masters, the title and raw source all reach the search text.
+      for (const text of ['Bonjour', 'Droite', 'En-t\u00eate', 'Pied', 'Brouillon', 'Rapport', '#lorem(5)', 'H1']) {
+         expect(record.contentText).toContain(text)
+      }
+      expect(record.previewSections.map(section => section.title)).toEqual(['Section'])
+      expect(record.previewSections[0].blocks.map(block => block.id)).toContain('paragraph')
+      // Image bytes never reach a card.
+      expect(record.previewSections[0].blocks.find(block => block.id === 'cell-image')?.src).toBe('')
    })
 })
 
@@ -110,20 +102,18 @@ describe('assembleLoadedDocument', () => {
       expect(loaded.presentation).toBeUndefined()
       // format normalizes to a concrete DocFormat even when absent (infinite default).
       expect(loaded.format).toEqual({ kind: 'infinite' })
-      // An omitted kind defaults to the block-document kind.
       expect(loaded.kind).toBe('documint')
+      if (loaded.kind !== 'documint') return
       expect(loaded.sections.map(section => section.title)).toEqual(['Alpha', 'Beta'])
    })
+})
 
-   it('carries an explicit typst kind through', () => {
-      const loaded = assembleLoadedDocument({
-         kind: 'typst',
-         meta,
-         sections,
-         docTheme: 'light',
-         docAccent: '#123456',
-      })
-      expect(loaded.kind).toBe('typst')
+describe('splitLoadedDocument', () => {
+   it('gives a Typst document no Documint chrome', () => {
+      const typst = buildTypstFixture()
+      const split = splitLoadedDocument({ kind: 'typst', meta, typst, docTheme: 'dark', docAccent: '#123456', updatedAt: '' })
+      expect(split.state).toEqual({ kind: 'typst', meta, typst })
+      expect(split.presentation).toEqual({ docTheme: 'dark', docAccent: '#123456' })
    })
 })
 

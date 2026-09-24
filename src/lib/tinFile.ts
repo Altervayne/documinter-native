@@ -10,19 +10,24 @@
 import { slugify } from './text'
 import { saveBinaryFile } from './platform/fileTransfer'
 
+// -- Model Imports --
+import { parseTypstDocument } from './typst/model/parse'
+
 // -- Type Imports --
-import type { DocMeta, Section, DocumentKind } from '../types'
+import type { DocMeta, DocumentChrome } from '../types'
 import type { TemplateChrome } from './documentTemplate'
-import type { DocPresentationExtras } from './presentation'
-import type { DocFormat } from './format'
 
 // #########
 // # TYPES #
 // #########
 
-/** Current on-disk format version. A file whose schemaVersion is higher than this is refused
- *  rather than mis-parsed; read-time record migrators heal anything at or below it on import. */
+/** The on-disk format version of a Tin holding Documint documents only. */
 export const TIN_SCHEMA_VERSION = 1
+
+/** The version of a Tin holding at least one Typst document. A build that knows only version 1 refuses such
+ *  a Tin instead of importing documents it cannot read; a Documint-only Tin keeps version 1, unchanged. A
+ *  file whose schemaVersion is higher than this is refused rather than mis-parsed. */
+export const TIN_SCHEMA_VERSION_TYPST = 2
 
 /** A user template inside a Tin: the portable chrome plus its display name. No id / timestamps,
  *  those are per-install and re-minted on import (like the single-template `.template` file). */
@@ -40,11 +45,11 @@ export interface TinFolder {
 }
 
 /** A document inside a Tin: its binder placement (folderId / sortOrder / timestamps) plus the full
- *  self-contained body. Every image, watermark and band logo is already inline base64 in `sections`
- *  / `presentation`, so a document needs no separate asset payload. */
-export interface TinDocument {
+ *  self-contained body, by kind. Every image is already inside the body (inline base64 in Documint
+ *  `sections` / `presentation`, the asset table of a Typst payload), so a document needs no separate asset
+ *  payload. */
+export type TinDocument = DocumentChrome & {
    id:        string
-   kind:      DocumentKind
    meta:      DocMeta
    folderId:  string
    sortOrder: number
@@ -52,9 +57,6 @@ export interface TinDocument {
    updatedAt: string
    docTheme:  'light' | 'dark'
    docAccent: string
-   sections:  Section[]
-   presentation?: DocPresentationExtras
-   format?:       DocFormat
 }
 
 /** The whole manifest, before gzip. `templates` is empty for a folder-subtree export (a subtree
@@ -78,24 +80,43 @@ export function serializeTin(tin: TinFile): string {
    return JSON.stringify(tin)
 }
 
+/** The schemaVersion a Tin holding these documents is written with. */
+export function tinSchemaVersionFor(documents: readonly TinDocument[]): number {
+   return documents.some(document => document.kind === 'typst') ? TIN_SCHEMA_VERSION_TYPST : TIN_SCHEMA_VERSION
+}
+
+/** One manifest document, read: a Documint body kept for the import's own healing, a Typst payload read
+ *  strictly. Null for a document this build cannot open (a pre-release, newer or broken Typst payload, a
+ *  Documint body with no sections), which the import leaves out. */
+function readTinDocument(raw: Record<string, unknown>): TinDocument | null {
+   if (raw.kind !== 'typst') {
+      if (!Array.isArray(raw.sections)) return null
+      // Fill an absent kind (a Tin written before the field) with the block-document default.
+      return { ...(raw as TinDocument), kind: 'documint' } as TinDocument
+   }
+   if ('sections' in raw) return null
+   const parsed = parseTypstDocument(raw.typst)
+   if (parsed.status !== 'ok') return null
+   return { ...(raw as TinDocument), kind: 'typst', typst: parsed.document } as TinDocument
+}
+
 /**
  * Parse a manifest string, or null if it is not a valid Tin (never throws). Rejects non-JSON, a missing
  * `documinterTin` marker, a schemaVersion above what this build knows, and a non-array templates /
- * folders / documents. Per-record healing happens later on import.
+ * folders / documents. A document this build cannot open is left out; per-record healing of the rest
+ * happens later on import.
  */
 export function parseTin(text: string): TinFile | null {
    try {
       const raw = JSON.parse(text) as Partial<TinFile>
       if (raw.documinterTin !== true) return null
       if (typeof raw.schemaVersion !== 'number' || !Number.isFinite(raw.schemaVersion)) return null
-      if (raw.schemaVersion > TIN_SCHEMA_VERSION) return null
+      if (raw.schemaVersion > TIN_SCHEMA_VERSION_TYPST) return null
       if (!Array.isArray(raw.templates) || !Array.isArray(raw.folders) || !Array.isArray(raw.documents)) return null
-      // Fill an absent document kind (a Tin written before the field) with the block-document default, so
-      // every parsed TinDocument carries a real kind. Other per-record healing runs later on import.
-      const documents = (raw.documents as TinDocument[]).map(document => ({
-         ...document,
-         kind: document.kind === 'typst' ? 'typst' as const : 'documint' as const,
-      }))
+      const documents = (raw.documents as unknown[])
+         .filter((document): document is Record<string, unknown> => document !== null && typeof document === 'object')
+         .map(readTinDocument)
+         .filter((document): document is TinDocument => document !== null)
       return { ...(raw as TinFile), documents }
    } catch {
       return null

@@ -1,4 +1,4 @@
-import type { DocState, Block, ListItem } from '../types'
+import type { DocumintState, Block, ListItem } from '../types'
 
 // Blanks every id (section, block, container child, list-item tree) to a constant so two DocStates
 // can be deep-equal-compared without their random UUIDs causing spurious mismatches. Pure; no DOM.
@@ -18,7 +18,7 @@ function normalizeBlock(block: Block): Block {
    return normalized
 }
 
-export function normalizeIds(state: DocState): DocState {
+export function normalizeIds(state: DocumintState): DocumintState {
    return {
       kind: state.kind,
       meta: state.meta,

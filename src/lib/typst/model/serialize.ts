@@ -5,8 +5,8 @@
  * `sections`, and it NEVER carries a `sections` key, nor `format` or `presentation` (the page masters own
  * what those described). The missing `sections` is deliberate: an older reader rejects a file without it
  * instead of opening the document empty and autosaving an empty `sections` over the payload. A file with
- * `sections` and kind 'typst' is the older Typst shape, upgraded when opened. A file with both keys is
- * refused.
+ * `sections` and kind 'typst' is a pre-release Typst shape, refused like a file with both keys: nothing
+ * Typst shipped in that shape, so there is nothing to carry forward.
  *
  * Only assets some node references are written, sorted by key, so one document always saves to the same
  * bytes and a deleted image's bytes leave the file on the next save.
@@ -23,7 +23,7 @@ import type { AssetHash, TypstAsset, TypstDocument } from './types'
 /** How the content of a stored file with kind 'typst' reads. */
 export type StoredTypstContent =
    | { form: 'current'; result: TypstParseResult }
-   /** The older shape: Documint sections, to upgrade through promotion. The sections are not checked here. */
+   /** The pre-release shape: Documint sections under kind 'typst'. Refused, never opened. */
    | { form: 'legacy'; sections: unknown[] }
    | { form: 'invalid'; reason: string }
 

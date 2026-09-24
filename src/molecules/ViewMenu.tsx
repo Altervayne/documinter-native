@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Layout, FileText, ScanEye, PencilRuler, Check, ChevronDown } from 'lucide-react'
-import type { PaneId, PaneNode } from '../types'
+import type { DocumentKind, PaneId, PaneNode } from '../types'
 import type { T } from '../lib/i18n'
 import { isPanelVisible } from '../lib/paneTree'
+import { panesForKind } from '../lib/workspacePanes'
 
 // #########
 // # TYPES #
@@ -20,6 +21,8 @@ export interface DockPanelToggle {
 }
 
 interface ViewMenuProps {
+   /** The active document's kind: only the panes it offers are listed. */
+   kind:          DocumentKind
    paneLayout:    PaneNode
    onTogglePanel: (id: PaneId) => void
    /** The dockable side panels for the current document, listed under the workspace panes. */
@@ -52,7 +55,9 @@ const EDGE_MARGIN     = 8
 // # COMPONENT #
 // #############
 
-export function ViewMenu({ paneLayout, onTogglePanel, dockPanels, t }: ViewMenuProps) {
+export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, t }: ViewMenuProps) {
+   const offered = panesForKind(kind)
+   const paneOptions = PANEL_OPTIONS.filter(option => offered.includes(option.id))
    const [open, setOpen]  = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const containerRef     = useRef<HTMLDivElement>(null)
@@ -97,7 +102,7 @@ export function ViewMenu({ paneLayout, onTogglePanel, dockPanels, t }: ViewMenuP
                className={`absolute top-full mt-1.5 w-56 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`}
                style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}
             >
-               {PANEL_OPTIONS.map(({ id, icon, labelKey, shortcutKey }) => {
+               {paneOptions.map(({ id, icon, labelKey, shortcutKey }) => {
                   const isActive = isPanelVisible(paneLayout, id)
                   return (
                      <button

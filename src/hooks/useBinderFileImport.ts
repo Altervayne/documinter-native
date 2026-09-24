@@ -3,7 +3,9 @@ import { useCallback, useState } from 'react'
 
 // -- Lib Imports --
 import { parseTemplateBackup } from '../lib/templateBackupFile'
-import { parseDocumentBackup } from '../lib/documentBackupFile'
+import { readDocumentFile } from '../lib/documentBackupFile'
+import { refusalMessage } from '../lib/refusalMessage'
+import type { MintRefusal } from '../lib/filesystem/mintFile'
 import { captureTemplate } from '../lib/documentTemplate'
 import { gunzipToString, parseTin, type TinFile } from '../lib/tinFile'
 
@@ -78,6 +80,8 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
 
       let documentsImported = 0
       let templatesImported = 0
+      // A Typst file this build cannot open says why, rather than reading as any other stray file.
+      let typstRefusal: MintRefusal | null = null
       for (const file of files) {
          try {
             const text = await file.text()
@@ -88,18 +92,20 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
                templatesImported++
                continue
             }
-            const document = parseDocumentBackup(text)
-            if (document) {
+            const document = readDocumentFile(text)
+            if (document.status === 'ok') {
                await backend.saveDocument(document.state, document.presentation, undefined, currentFolderId)
                documentsImported++
                continue
             }
+            if (document.reason !== 'not-a-document') typstRefusal = document.reason
             // Not a Documinter file, skip it and keep importing the rest.
          } catch { /* skip this file, keep importing the rest */ }
       }
 
+      if (typstRefusal !== null) showToast(refusalMessage(typstRefusal, t), { type: 'error' })
       if (documentsImported === 0 && templatesImported === 0) {
-         showToast(t.binderImportInvalid, { type: 'error' })
+         if (typstRefusal === null) showToast(t.binderImportInvalid, { type: 'error' })
          return
       }
       onImported()

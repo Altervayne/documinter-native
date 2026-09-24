@@ -6,6 +6,7 @@ import type { T } from './i18n'
 export function blockTypeLabel(type: BlockType, t: T): string {
    switch (type) {
       case 'p':         return t.blockParagraph
+      case 'h2':        return t.blockH2
       case 'h3':        return t.blockH3
       case 'h4':        return t.blockH4
       case 'callout':   return t.blockCallout

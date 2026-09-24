@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { parseDocumentBackup } from './documentBackupFile'
+import { parseDocumentBackup, readDocumentFile } from './documentBackupFile'
+import { serializeStandaloneMint } from './filesystem/mintFile'
+import { buildTypstFixture } from './typst/model/fixtures'
 import { INFINITE_WIDTH_WIDE_PX, resolveInfiniteWidthPx } from './format'
 
 // parseDocumentBackup is the pure half of the document-file round-trip (downloadMint's counterpart is
@@ -51,11 +53,18 @@ describe('parseDocumentBackup, document kind', () => {
       expect(parsed!.state.kind).toBe('documint')
    })
 
-   it('round-trips a stored typst kind', () => {
+   it('reads a Typst file carrying its payload', () => {
+      const stored = serializeStandaloneMint({ kind: 'typst', meta: { title: 'Doc', fields: [] }, typst: buildTypstFixture(), docTheme: 'light', docAccent: '#2dcea8' })
+      const read = readDocumentFile(stored)
+      expect(read.status).toBe('ok')
+      if (read.status !== 'ok' || read.state.kind !== 'typst') throw new Error('expected a Typst document')
+      expect(read.state.typst.flow.map(node => node.id)).toEqual(buildTypstFixture().flow.map(node => node.id))
+   })
+
+   it('refuses a pre-release Typst file (sections under kind typst) with its reason, never as a document', () => {
       const stored = JSON.stringify({ kind: 'typst', meta: { title: 'Doc', fields: [] }, sections: [] })
-      const parsed = parseDocumentBackup(stored)
-      expect(parsed).not.toBeNull()
-      expect(parsed!.state.kind).toBe('typst')
+      expect(parseDocumentBackup(stored)).toBeNull()
+      expect(readDocumentFile(stored)).toEqual({ status: 'refused', reason: 'typst-prerelease' })
    })
 })
 
@@ -75,7 +84,9 @@ describe('parseDocumentBackup, keepTogether persistence', () => {
       }
       const parsed = parseDocumentBackup(JSON.stringify(stored))
       expect(parsed).not.toBeNull()
-      const blocks = parsed!.state.sections[0].blocks
+      const state = parsed!.state
+      if (state.kind !== 'documint') throw new Error('expected a Documint document')
+      const blocks = state.sections[0].blocks
       expect(blocks[0].keepTogether).toBe(true)
       expect(blocks[1].keepTogether).toBeUndefined()
    })

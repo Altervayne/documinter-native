@@ -1,7 +1,7 @@
 /*
  * Storage-agnostic document record logic shared by every binder backend: the pure record-building and
- * read-time migration bodies, no transaction plumbing. Both backends import the SAME builders and
- * migrators, so they emit byte-identical light records and run the identical read-time pipeline.
+ * read-time migration bodies, no transaction plumbing. Both document kinds build their light record here,
+ * so the index, the search text and the card preview never depend on which backend wrote them.
  */
 
 import { buildPreviewSections, extractDocumentText } from './documentPreview'
@@ -9,29 +9,27 @@ import { migrateIds, migrateMeta, migrateFormatPageBreaks, migrateFormatBands } 
 import { normalizePresentation, type DocPresentationExtras } from './presentation'
 import { normalizeFormat, type DocFormat } from './format'
 import { cloneBlock } from './document'
+import { typstHeadingTitles, typstPreviewSections, typstSearchText } from './typst/model/text'
 import type {
-   DocMeta, Section, DocumentKind,
-   BinderDocumentRecord, BinderDocumentContent,
+   DocMeta, DocState, Section, DocumentChrome, DocumentContent,
+   BinderDocumentRecord, PreviewSection,
 } from '../types'
 
 export const RECORD_SCHEMA_VERSION = 4   // v4: field zones (position) + color on freeform meta
 
-/** Full editable document returned by loadDocument, DocState plus presentation. `updatedAt` is the disk
- *  version this read reflects, so a tab can record which version it is in sync with in one round trip. */
-export interface LoadedDocument {
-   kind:      DocumentKind
+/** Full editable document returned by loadDocument: the content by kind plus the envelope. `updatedAt` is
+ *  the disk version this read reflects, so a tab can record which version it is in sync with in one round
+ *  trip. */
+export type LoadedDocument = DocumentChrome & {
    meta:      DocMeta
-   sections:  Section[]
    docTheme:  'light' | 'dark'
    docAccent: string
-   presentation?: DocPresentationExtras
-   format?: DocFormat
    updatedAt: string
 }
 
 /** Persisted per-document alongside the DocState. `presentation` carries the image-bearing export /
  *  editor extras (watermark, ...); `format` rides the same bundle, absent means infinite / normal
- *  behavior. Storage-agnostic, so both backends bundle the same shape. */
+ *  behavior. Both are Documint-only: a Typst document passes neither. */
 export interface DocPresentation {
    docTheme:  'light' | 'dark'
    docAccent: string
@@ -44,13 +42,12 @@ export interface DocPresentation {
 // ####################
 
 /** The caller-supplied identity + placement + presentation fields. Everything derived (sectionTitles,
- *  contentText, previewSections, schemaVersion) comes from `sections`, so save and duplicate can never
+ *  contentText, previewSections, schemaVersion) comes from `content`, so save and duplicate can never
  *  drift there. `meta` is taken verbatim; the caller chooses live-state vs migrated. */
 export interface DocumentRecordParams {
    id:           string
-   kind:         DocumentKind
+   content:      DocumentContent
    meta:         DocMeta
-   sections:     Section[]
    docTheme:     'light' | 'dark'
    docAccent:    string
    createdAt:    string
@@ -60,46 +57,38 @@ export interface DocumentRecordParams {
    sortOrder:    number
 }
 
-/** The light card record (no sections, no base64). Derived fields come from `sections`. */
+/** The derived card fields: a Documint document reads its sections, a Typst document its level-1
+ *  headings and every text leaf. */
+function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[] } {
+   if (content.kind === 'typst') {
+      return {
+         sectionTitles:   typstHeadingTitles(content.typst),
+         contentText:     typstSearchText(content.typst),
+         previewSections: typstPreviewSections(content.typst),
+      }
+   }
+   return {
+      sectionTitles:   content.sections.map(section => section.title),
+      contentText:     extractDocumentText(content.sections),
+      previewSections: buildPreviewSections(content.sections),
+   }
+}
+
+/** The light card record (no content, no base64). Derived fields come from `content`. */
 export function buildDocumentRecord(params: DocumentRecordParams): BinderDocumentRecord {
    return {
       id:            params.id,
-      kind:          params.kind,
+      kind:          params.content.kind,
       meta:          params.meta,
       createdAt:     params.createdAt,
       updatedAt:     params.updatedAt,
       lastOpenedAt:  params.lastOpenedAt,
       folderId:      params.folderId,
       sortOrder:     params.sortOrder,
-      sectionTitles: params.sections.map(section => section.title),
-      contentText:   extractDocumentText(params.sections),
-      previewSections: buildPreviewSections(params.sections),
+      ...derivedRecordFields(params.content),
       docTheme:      params.docTheme,
       docAccent:     params.docAccent,
       schemaVersion: RECORD_SCHEMA_VERSION,
-   }
-}
-
-// #####################
-// # HEAVY CONTENT BUILD #
-// #####################
-
-/** Spread onto a heavy content record. An absent field is omitted, never written as `undefined`, so
- *  an untouched document stays byte-clean. */
-export interface DocumentContentExtras {
-   presentation?: DocPresentationExtras
-   format?: DocFormat
-}
-
-/** The heavy content record (full sections, base64 retained). Presentation and format spread in only
- *  when present. The default-format guard is NOT here: it is save-specific and stays at the save call
- *  site; duplicate passes source.format verbatim. */
-export function buildDocumentContent(id: string, sections: Section[], extras: DocumentContentExtras): BinderDocumentContent {
-   return {
-      id,
-      sections,
-      ...(extras.presentation ? { presentation: extras.presentation } : {}),
-      ...(extras.format ? { format: extras.format } : {}),
    }
 }
 
@@ -117,11 +106,8 @@ export function cloneSectionsWithFreshIds(sections: Section[], newId: () => stri
 // # READ-TIME ASSEMBLY #
 // ####################
 
-/** The raw stored halves fed into assembleLoadedDocument: the light record's meta + presentation
- *  fields plus the heavy record's sections + format. */
+/** The raw stored halves of a Documint document fed into assembleLoadedDocument. */
 export interface LoadedDocumentInput {
-   // Optional so a builder with no kind on hand (a bare-meta assemble) safely falls back to 'documint'.
-   kind?:     DocumentKind
    meta:      DocMeta
    sections:  Section[]
    docTheme:  'light' | 'dark'
@@ -133,13 +119,14 @@ export interface LoadedDocumentInput {
    updatedAt?: string
 }
 
-/** The read-time pipeline: migrate ids first (so page-break anchors resolve against the migrated block
- *  ids), then normalize presentation and format after their own legacy migrations. Absent presentation
- *  collapses to undefined; absent format becomes DEFAULT_FORMAT. */
+/** The Documint read-time pipeline: migrate ids first (so page-break anchors resolve against the migrated
+ *  block ids), then normalize presentation and format after their own legacy migrations. Absent
+ *  presentation collapses to undefined; absent format becomes DEFAULT_FORMAT. A Typst payload is read by
+ *  its own strict parser instead (see mintFile.ts). */
 export function assembleLoadedDocument(input: LoadedDocumentInput): LoadedDocument {
    const migrated = migrateIds({ meta: input.meta, sections: input.sections })
    return {
-      kind: input.kind ?? 'documint',
+      kind: 'documint',
       meta: migrated.meta,
       sections: migrated.sections,
       docTheme: input.docTheme,
@@ -148,6 +135,18 @@ export function assembleLoadedDocument(input: LoadedDocumentInput): LoadedDocume
       presentation: normalizePresentation(input.presentation),
       format: normalizeFormat(migrateFormatBands(migrateFormatPageBreaks(input.format, migrated.sections))),
       updatedAt: input.updatedAt ?? '',
+   }
+}
+
+/** A loaded document as the state + presentation pair a save takes. */
+export function splitLoadedDocument(loaded: LoadedDocument): { state: DocState; presentation: DocPresentation } {
+   const theme = { docTheme: loaded.docTheme, docAccent: loaded.docAccent }
+   if (loaded.kind === 'typst') {
+      return { state: { kind: 'typst', meta: loaded.meta, typst: loaded.typst }, presentation: theme }
+   }
+   return {
+      state:        { kind: 'documint', meta: loaded.meta, sections: loaded.sections },
+      presentation: { ...theme, presentation: loaded.presentation, format: loaded.format },
    }
 }
 

@@ -13,8 +13,8 @@ interface ParagraphBlockProps {
 export function ParagraphBlock({ block, patch, readOnly }: ParagraphBlockProps) {
    const { t } = useLang()
    const paragraphFocus = useParagraphFocus()
-   const tag = block.type as 'p' | 'h3' | 'h4'
-   const placeholder = tag === 'h3' ? t.blockH3 : tag === 'h4' ? t.blockH4 : t.clickToEdit
+   const tag = block.type as 'p' | 'h2' | 'h3' | 'h4'
+   const placeholder = tag === 'h2' ? t.blockH2 : tag === 'h3' ? t.blockH3 : tag === 'h4' ? t.blockH4 : t.clickToEdit
    const content: InlineContent = block.richText ?? []
 
    // A page-split fragment (pageLayout.ts sliceParagraphBlock) is only a slice of the richText, so it

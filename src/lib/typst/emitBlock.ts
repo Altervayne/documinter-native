@@ -1,10 +1,12 @@
 /*
- * One model block to Typst, through the source writer: the block is a node, its text fields are leaves, and
- * everything else is syntax the emitter authors. Graph, diagram and marked-up image blocks embed the app's own
- * SVG render as `#image(bytes(...), format: "svg")`; a plain raster names a compiler-held asset path when the
- * asset table is on, else embeds inline. A Typst equation is display math, written to its own side file in the
- * project layout so a stray `$` or a `set page` inside it cannot reach the rest of the document; a LaTeX
- * equation stays a visible placeholder carrying its source.
+ * One leaf to Typst, through the source writer: the leaf is a node, its text fields are leaves of the source
+ * map, and everything else is syntax the emitter authors. A leaf is written as the Block the block editors
+ * see, its image bytes looked up from the document's asset table. Graph, diagram and marked-up image blocks
+ * embed the app's own SVG render as `#image(bytes(...), format: "svg")`; a plain raster names a compiler-held
+ * asset path when the asset table is on, else embeds inline. A Typst equation is display math, written to its
+ * own side file in the project layout so a stray `$` or a `set page` inside it cannot reach the rest of the
+ * document; a LaTeX equation stays a visible placeholder carrying its source. The quarantine stand-ins live
+ * here too, since any node, leaf or not, can be held out of a compile.
  */
 
 // -- Type Imports --
@@ -12,6 +14,7 @@ import type { Block, ListItem, ListMarker } from '../../types'
 import type { GraphTableCatalog } from '../graphTableData'
 import type { SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
+import type { FlowNode, NodeId } from './model/types'
 
 // -- Utils Imports --
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
@@ -87,9 +90,6 @@ const CHECKBOX_UNCHECKED = String.fromCodePoint(0x2610)
 // wrapper only adds their spacing.
 export const FIGURE_TYPES: ReadonlySet<string> = new Set(['image', 'graph', 'diagram'])
 
-/** The gap between a container's two columns, in em of the body text. */
-export const CONTAINER_GUTTER_EM = 1
-
 // A stub with no known height keeps roughly one line of body text open.
 const DEFAULT_STUB_HEIGHT = '2.5em'
 
@@ -111,11 +111,11 @@ export type TypstAssetMode = 'inline' | 'table'
  *  the PDF); 'standalone' writes one self-contained source (the .typ export). */
 export type TypstSourceLayout = 'project' | 'standalone'
 
-/** What stands in for a quarantined block: an empty block of its last rendered height (`heightPt`, a default
- *  height when unknown), an earlier version of the block that compiled, or a panel showing its error. */
-export type QuarantinedBlock =
+/** What stands in for a quarantined node: an empty block of its last rendered height (`heightPt`, a default
+ *  height when unknown), an earlier version of the node that compiled, or a panel showing its error. */
+export type QuarantinedNode =
    | { kind: 'stub'; heightPt?: number }
-   | { kind: 'lastGood'; block: Block }
+   | { kind: 'lastGood'; node: FlowNode }
    | ({ kind: 'errorPanel' } & QuarantineErrorPanel)
 
 /** The text of a quarantined block's error panel. Every string arrives localized and is printed as plain text,
@@ -131,8 +131,8 @@ export interface QuarantineErrorPanel {
    moreErrors: string | null
 }
 
-/** What a block needs beyond its own fields: the colors and theme it renders in, the table catalog a linked graph
- *  resolves against, the source layout, the raster carriage, and the quarantined blocks' stand-ins. */
+/** What a node needs beyond its own fields: the colors and theme it renders in, the table catalog a linked graph
+ *  resolves against, the source layout, the raster carriage, and the quarantined nodes' stand-ins. */
 export interface BlockEmitContext {
    colors:        DocumintColors
    docTheme?:     'light' | 'dark'
@@ -140,7 +140,7 @@ export interface BlockEmitContext {
    layout:        TypstSourceLayout
    assetMode?:    TypstAssetMode
    assetPathFor?: (dataUrl: string) => string | null
-   quarantine?:   ReadonlyMap<string, QuarantinedBlock>
+   quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>
 }
 
 /** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
@@ -297,9 +297,10 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
          return
 
+      case 'h2':
       case 'h3':
       case 'h4':
-         writer.syntax(block.type === 'h3' ? '== ' : '=== ')
+         writer.syntax(block.type === 'h2' ? '= ' : block.type === 'h3' ? '== ' : '=== ')
          writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
          writer.syntax(handleLabel(block))
          return
@@ -371,16 +372,6 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
       case 'hr':
          writer.syntax(`#line(length: 100%, stroke: 0.5pt + ${typstRgb(context.colors.border)})`)
          return
-
-      case 'container': {
-         const leftPercent = Math.round((block.ratio ?? 0.5) * 100)
-         writer.syntax(`#grid(\n  columns: (${leftPercent}%, ${100 - leftPercent}%),\n  column-gutter: ${CONTAINER_GUTTER_EM}em,\n  [`)
-         writeBlockSequence(writer, block.left ?? [], context)
-         writer.syntax('],\n  [')
-         writeBlockSequence(writer, block.right ?? [], context)
-         writer.syntax('],\n)')
-         return
-      }
 
       case 'math':
          writeMath(writer, block, context)
@@ -461,29 +452,47 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
 // # PUBLIC API #
 // ##############
 
-/** One block as a node, or its quarantine stand-in under its id. A stub or an error panel ends with its anchor
- *  label, since a stub draws nothing a glyph walk could find. `leading` is written before the node when it
+/** A quarantined node's stub or error panel, under the node's id, ending with its anchor label since a stub
+ *  draws nothing a glyph walk could find. `leading` is written before it. */
+export function writeStandIn(
+   writer:      SourceWriter,
+   nodeId:      NodeId,
+   kind:        string,
+   quarantined: Exclude<QuarantinedNode, { kind: 'lastGood' }>,
+   colors:      DocumintColors,
+   leading?:    string,
+): boolean {
+   const anchor = anchorLabel(nodeId)
+   const standIn = quarantined.kind === 'stub'
+      ? `#block(width: 100%, height: ${quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`})[]`
+      : errorPanelSource(quarantined, colors)
+   return writer.node(nodeId, kind, node => node.syntax(`${standIn} <${anchor}>`), { leading, anchor })
+}
+
+/** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
+ *  `lastGood`, the Block form of the node's last good version. `leading` is written before the node when it
  *  writes anything. Returns whether it did. */
-export function writeBlockNode(writer: SourceWriter, block: Block, context: BlockEmitContext, leading?: string): boolean {
+export function writeBlockNode(
+   writer:    SourceWriter,
+   block:     Block,
+   context:   BlockEmitContext,
+   leading?:  string,
+   lastGood?: Block,
+): boolean {
    const quarantined = context.quarantine?.get(block.id)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
-      const anchor = anchorLabel(block.id)
-      const standIn = quarantined.kind === 'stub'
-         ? `#block(width: 100%, height: ${quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`})[]`
-         : errorPanelSource(quarantined, context.colors)
-      return writer.node(block.id, block.type, node => node.syntax(`${standIn} <${anchor}>`), { leading, anchor })
+      return writeStandIn(writer, block.id, block.type, quarantined, context.colors, leading)
    }
-   const emitted = quarantined?.kind === 'lastGood' ? quarantined.block : block
+   const emitted = quarantined?.kind === 'lastGood' && lastGood !== undefined ? lastGood : block
    const { open, close } = layoutWrapper(emitted)
    return writer.node(block.id, emitted.type, node => {
       node.wrapped(open, close, core => writeCore(core, emitted, context))
    }, { leading })
 }
 
-/** Blocks one after another, a blank line between each two that write anything. */
-export function writeBlockSequence(writer: SourceWriter, blocks: readonly Block[], context: BlockEmitContext): void {
-   let written = 0
-   for (const block of blocks) {
-      if (writeBlockNode(writer, block, context, written > 0 ? '\n\n' : undefined)) written += 1
-   }
+/** A visible box for an image leaf whose bytes are missing from the document, so it never vanishes silently. */
+export function writeMissingImage(writer: SourceWriter, nodeId: NodeId, label: string, leading?: string): boolean {
+   return writer.node(nodeId, 'image', node => {
+      node.syntax(`#block(width: 100%, stroke: 1pt + gray, inset: 6pt, radius: 3pt)[#text(fill: gray, ${typstStringLiteral(label)})]`)
+   }, { leading })
 }

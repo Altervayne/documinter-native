@@ -46,7 +46,7 @@ function inlineText(content?: InlineContent): string {
 }
 
 /** All searchable plain text within a single block (recurses lists + container columns). */
-function blockText(block: Block): string {
+export function blockText(block: Block): string {
    const parts: string[] = []
    if (block.richText) parts.push(inlineText(block.richText))
    if (block.code)     parts.push(block.code)

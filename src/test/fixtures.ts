@@ -1,4 +1,4 @@
-import type { DocState, Block, ListItem, InlineContent } from '../types'
+import type { DocumintState, Block, ListItem, InlineContent } from '../types'
 
 // ###########################################################################
 // # SHARED ROUND-TRIP FIXTURE                                               #
@@ -132,7 +132,7 @@ const allBlocks: Block[] = [
 // =====================
 
 /** The full fixture, including containers, used by the lossless Markdown round-trip. */
-export function buildFixtureDocument(): DocState {
+export function buildFixtureDocument(): DocumintState {
    return {
       kind: 'documint',
       meta: {
@@ -162,7 +162,7 @@ export function buildFixtureDocument(): DocState {
  * The same fixture minus container blocks, used by the Markdown round-trip, since Markdown flattens
  * containers by design.
  */
-export function buildFixtureWithoutContainers(): DocState {
+export function buildFixtureWithoutContainers(): DocumintState {
    const document = buildFixtureDocument()
    return {
       kind: document.kind,

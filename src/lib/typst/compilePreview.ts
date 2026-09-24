@@ -12,20 +12,20 @@
 import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../../types'
 import type { WrittenSource } from './sourceWriter'
+import type { TypstDocument } from './model/types'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
 
 // -- Emitter Imports --
-import { emitTypstDocument, projectEmitOptions, type TypstEmitOptions } from './emitter'
+import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from './emitDocument'
 import { bundleFiles } from './sourceWriter'
 import { locateInSourceMap, nodeTable, type SourceMap } from './sourceMap'
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
-import { isMissingAssetMessage } from './assetTable'
+import { collectImageDataUrls, isMissingAssetMessage } from './assetTable'
 import { regionsInContainers } from './regionGeometry'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 
@@ -71,7 +71,7 @@ export interface NativeDiagnostic {
 }
 
 /** A diagnostic placed in the model: `blockId` is the node it points into, or null when it sits outside every
- *  node (the preamble, a section heading) or points nowhere. `blockLine` is its 1-based line counted from the
+ *  node (the preamble, a page setup rule) or points nowhere. `blockLine` is its 1-based line counted from the
  *  start of that node's source, null without a node. */
 export interface TypstDiagnostic extends NativeDiagnostic {
    blockId:    string | null
@@ -142,23 +142,23 @@ let lastInvokeStartedAtMs = 0
 
 /** Emit the document's project bundle and compile it to page descriptors and node boxes through the native
  *  command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a
- *  compiler crash, a missing command) is caught and surfaced as a failed result rather than rejecting. Blocks
+ *  compiler crash, a missing command) is caught and surfaced as a failed result rather than rejecting. Nodes
  *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
  *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles coalesce onto
  *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
  *  first and named by path in the source. `onInvokeStart` receives the performance.now() time each serving
  *  invoke began (the shared one when the call coalesced), for the latency trace. */
 export async function compileTypstPreview(
-   meta:          DocMeta,
-   sections:      Section[],
-   options:       TypstEmitOptions | undefined,
+   document:      TypstDocument,
+   envelope:      TypstEnvelope,
    onInvokeStart: ((startedAtMs: number) => void) | undefined,
    history:       QuarantineHistory,
    wording:       QuarantinePanelWording,
 ): Promise<TypstPreviewResult> {
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
-   const assetPathFor = await nativeAssetTable.prepare(sections)
+   const dataUrls = collectImageDataUrls(document)
+   const assetPathFor = await nativeAssetTable.prepare(dataUrls)
    let hasReregistered = false
    const compile = async (bundle: WrittenSource): Promise<TypstPreviewResult> => {
       const result = await compileBundleCoalesced(bundle, onInvokeStart)
@@ -166,18 +166,18 @@ export async function compileTypstPreview(
       // The compiler lost images it was sent earlier (it restarted). Send them again and retry once, before the
       // quarantine loop would hold the image blocks out as broken.
       hasReregistered = true
-      await reregisterNativeAssets(sections)
+      await reregisterNativeAssets(dataUrls)
       forgetCoalescedCompile(bundle)
       return compileBundleCoalesced(bundle, onInvokeStart)
    }
    const result = await compileWithQuarantine(
-      quarantine => emitTypstDocument(meta, sections, projectEmitOptions(options, assetPathFor, quarantine)),
+      quarantine => emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor, quarantine)),
       compile,
       history,
       wording,
    )
    if (!result.ok) return result
-   return { ...result, clickMap: regionsInContainers(result.clickMap, result.pages, sections, options?.format) }
+   return { ...result, clickMap: regionsInContainers(result.clickMap, result.pages, document) }
 }
 
 // The node table is derived from the files, so the files alone identify a compile.

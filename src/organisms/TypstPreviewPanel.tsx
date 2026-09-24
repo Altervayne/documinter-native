@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, ScanEye } from 'lucide-react'
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../types'
-import type { DocFormat } from '../lib/format'
+import type { DocumintSource } from '../lib/typst/model/promote'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL, type ClickRegion, type TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -28,11 +27,8 @@ import { TypstQuarantineFrame } from '../molecules/TypstQuarantineFrame'
 interface TypstPreviewPanelProps {
    /** The open tab's key, so compiled pages stay with the document they came from. */
    documentKey: string
-   meta:      DocMeta
-   sections:  Section[]
-   format?:   DocFormat
-   docTheme:  'light' | 'dark'
-   docAccent: string
+   /** The Documint document, compiled as the Typst document its promotion produces. */
+   source:      DocumintSource
 }
 
 interface TypstRenderedPageProps {
@@ -122,15 +118,17 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
 // # COMPONENT #
 // #############
 
-/** The Typst preview workspace pane: compiles the active document through the native compiler and stacks
- *  the page images vertically, so it reads like the paged document view. Sits beside the
- *  Editor and Markdown panes in the repositionable workspace. Recompiles as the document changes and on an
- *  explicit refresh; lazy, so nothing compiles until the pane is mounted. Native-only: in the browser PWA
- *  the compiler is absent and a desktop-only note stands in. */
-export function TypstPreviewPanel({ documentKey, meta, sections, format, docTheme, docAccent }: TypstPreviewPanelProps) {
+/** The Typst preview of a Documint document: compiles what promoting the document would produce through the
+ *  native compiler and stacks the page images vertically. A translation helper beside the Editor and
+ *  Markdown panes, never an authoring surface; promotion keeps the block ids, so a page click still reaches
+ *  the block in the editor. Recompiles as the document changes and on an explicit refresh; lazy, so nothing
+ *  compiles until the pane is mounted. Native-only: in the browser PWA the compiler is absent and a
+ *  desktop-only note stands in. */
+export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProps) {
    const { t } = useLang()
+   const docTheme = source.docTheme
 
-   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, meta, sections, format, docTheme, docAccent)
+   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, { kind: 'documint', source })
 
    // The rendered region the user last clicked, kept so it holds a selection ring across re-renders.
    const [selectedId, setSelectedId] = useState<string | null>(null)

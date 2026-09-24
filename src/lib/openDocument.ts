@@ -1,0 +1,93 @@
+/*
+ * An open tab's content, by kind, in the shapes the rest of the app takes: the undo snapshot, the state and
+ * presentation a save writes, the body an export reads, and a tab built from (or refreshed by) a loaded
+ * document. One place reads the kind union, so a Typst tab never gains Documint chrome by accident.
+ */
+
+// -- Type Imports --
+import type { DocState, OpenDocument } from '../types'
+import type { NodeId, OperationResult, TypstDocument } from './typst/model/types'
+import type { DocPresentation, LoadedDocument } from './documentRecord'
+import type { DocSnapshot } from './undoHistory'
+import type { MintBody } from './filesystem/mintFile'
+
+/** The undoable slice of a tab. References the immutable model, so it is cheap and shares untouched
+ *  subtrees with the live state. */
+export function snapshotOf(document: OpenDocument): DocSnapshot {
+   const theme = { meta: document.meta, docTheme: document.docTheme, docAccent: document.docAccent }
+   if (document.kind === 'typst') return { ...theme, kind: 'typst', typst: document.typst }
+   return { ...theme, kind: 'documint', sections: document.sections, presentation: document.presentation, format: document.format }
+}
+
+/** The tab with a snapshot's content in place of its own, its identity and save bookkeeping untouched. */
+export function withSnapshot(document: OpenDocument, snapshot: DocSnapshot): OpenDocument {
+   const identity = {
+      tabKey:                document.tabKey,
+      documentId:            document.documentId,
+      saveStatus:            document.saveStatus,
+      pendingNewDocFolderId: document.pendingNewDocFolderId,
+      syncedUpdatedAt:       document.syncedUpdatedAt,
+   }
+   return { ...identity, ...snapshot }
+}
+
+/** A node operation applied to a Typst tab: the tab holding the new document and the ids the operation
+ *  touched, or null when the tab is not a Typst tab or the operation changes nothing. */
+export function applyTypstOperation(
+   tab:       OpenDocument,
+   operation: (document: TypstDocument) => OperationResult,
+): { tab: OpenDocument; touched: readonly NodeId[] } | null {
+   if (tab.kind !== 'typst') return null
+   const result = operation(tab.typst)
+   if (result.document === tab.typst) return null
+   return { tab: { ...tab, typst: result.document }, touched: result.touched }
+}
+
+/** The state + presentation a save writes for the tab. */
+export function saveArgumentsOf(document: OpenDocument): { state: DocState; presentation: DocPresentation } {
+   const theme = { docTheme: document.docTheme, docAccent: document.docAccent }
+   if (document.kind === 'typst') {
+      return { state: { kind: 'typst', meta: document.meta, typst: document.typst }, presentation: theme }
+   }
+   return {
+      state:        { kind: 'documint', meta: document.meta, sections: document.sections },
+      presentation: { ...theme, presentation: document.presentation, format: document.format },
+   }
+}
+
+/** The tab's body as the exports and the standalone `.mint` read it. */
+export function mintBodyOf(document: OpenDocument): MintBody {
+   return snapshotOf(document)
+}
+
+/** A tab showing a loaded document: a fresh key, clean, in sync with the disk version it was read at. */
+export function tabFromLoaded(loaded: LoadedDocument, documentId: string | null): OpenDocument {
+   return {
+      ...contentOfLoaded(loaded),
+      tabKey:                crypto.randomUUID(),
+      documentId,
+      saveStatus:            'clean',
+      pendingNewDocFolderId: null,
+      // A real load carries a non-empty ISO stamp; an empty one (a legacy autosave with no timestamp) means
+      // never-synced, so it maps to null.
+      syncedUpdatedAt:       loaded.updatedAt || null,
+   }
+}
+
+/** The tab with a loaded document's content in place of its own, clean and synced to the loaded version. */
+export function withLoadedContent(document: OpenDocument, loaded: LoadedDocument): OpenDocument {
+   return {
+      ...contentOfLoaded(loaded),
+      tabKey:                document.tabKey,
+      documentId:            document.documentId,
+      pendingNewDocFolderId: document.pendingNewDocFolderId,
+      saveStatus:            'clean',
+      syncedUpdatedAt:       loaded.updatedAt,
+   }
+}
+
+function contentOfLoaded(loaded: LoadedDocument): MintBody {
+   const theme = { meta: loaded.meta, docTheme: loaded.docTheme, docAccent: loaded.docAccent }
+   if (loaded.kind === 'typst') return { ...theme, kind: 'typst', typst: loaded.typst }
+   return { ...theme, kind: 'documint', sections: loaded.sections, presentation: loaded.presentation, format: loaded.format }
+}

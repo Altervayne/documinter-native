@@ -7,14 +7,14 @@
  */
 
 // -- Type Imports --
-import type { Section } from '../../types'
 import type { TypstPreviewResult } from './compilePreview'
 import type { QuarantinePanelWording, QuarantineState } from './quarantineCompile'
+import type { TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // -- Utils Imports --
-import { blockTypeLabel } from '../blockTypeLabel'
-import { resolveBlockSelection } from './resolveBlockSelection'
+import { findNode } from './model/nodeIndex'
+import { typstNodeLabel } from './nodeLabel'
 
 // #########
 // # TYPES #
@@ -66,13 +66,13 @@ export function quarantineById(result: TypstPreviewResult | null): ReadonlyMap<s
    return summaries
 }
 
-/** The error panel's words in the active language: "<Block type> error", with " - line N" when the line is
- *  known. A block missing from `sections` is named by the generic block label. */
-export function quarantinePanelWording(sections: Section[], t: T): QuarantinePanelWording {
+/** The error panel's words in the active language: "<Node type> error", with " - line N" when the line is
+ *  known. A node missing from the document is named by the generic block label. */
+export function quarantinePanelWording(document: TypstDocument, t: T): QuarantinePanelWording {
    return {
       header: (blockId, blockLine) => {
-         const resolved  = resolveBlockSelection(sections, blockId)
-         const typeLabel = resolved === null ? t.typstCanvasInspectorTitle : blockTypeLabel(resolved.block.type, t)
+         const location  = findNode(document, blockId)
+         const typeLabel = location === null ? t.typstCanvasInspectorTitle : typstNodeLabel(location.node, t)
          // Replacer functions, so a `$` in a label is never read as a replacement pattern.
          const template = blockLine === null ? t.typstQuarantineErrorTitleNoLine : t.typstQuarantineErrorTitle
          return template.replace('{type}', () => typeLabel).replace('{line}', () => String(blockLine))

@@ -1,19 +1,16 @@
 /*
  * The two ways the app runs a promotion. Promoting a Documint document behaves like Duplicate: a new
  * document with fresh ids and a suffixed name, the original untouched, an infinite canvas paged as A4
- * portrait. Upgrading a Typst document stored in the older sections shape keeps its ids (the open tab, its
- * labels and its compile cache stay valid) and keeps its page geometry, infinite included, so its look does
- * not change beyond what the conversion itself adds.
+ * portrait. The Typst preview of a Documint document runs the same promotion with the source's own ids,
+ * so it shows what promotion produces while its labels and compile cache stay stable across compiles.
  */
 
 // -- Utils Imports --
 import { freshIds, keepSourceIds, promoteToTypst } from './promote'
-import { validateTypstDocument } from './validate'
 
 // -- Type Imports --
 import type { DocumintSource, PromotionResult } from './promote'
 import type { AssetHash, NodeId } from './types'
-import type { ValidationNotice } from './validate'
 
 export interface PromotionModeOptions {
    assetKeyFor:       (source: string) => AssetHash
@@ -38,18 +35,15 @@ export function promoteAsCopy(source: DocumintSource, options: PromotionModeOpti
    return { ...result, meta: { ...result.meta, title: promotedCopyTitle(result.meta.title) } }
 }
 
-/** Upgrades a legacy Typst document in place. `generateId` only replaces ids the stored document
- *  duplicated, which the older shape did not guard against. */
-export function upgradeLegacyTypst(
+/** The promotion the Typst preview of a Documint document compiles: the copy's settings, the source's ids. */
+export function promoteForPreview(
    source: DocumintSource,
-   options: PromotionModeOptions,
-): PromotionResult & { notices: ValidationNotice[] } {
-   const result = promoteToTypst(source, {
+   options: Omit<PromotionModeOptions, 'generateId'>,
+): PromotionResult {
+   return promoteToTypst(source, {
       idFor:             keepSourceIds(),
       assetKeyFor:       options.assetKeyFor,
-      infinitePage:      'auto',
+      infinitePage:      'a4-portrait',
       defaultMasterName: options.defaultMasterName,
    })
-   const validated = validateTypstDocument(result.document, options.generateId)
-   return { ...result, document: validated.document, notices: validated.notices }
 }

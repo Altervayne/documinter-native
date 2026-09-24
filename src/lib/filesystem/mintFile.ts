@@ -1,39 +1,42 @@
 /**
  * mintFile.ts, the on-disk `.mint` document envelope: serialize + parse + construct.
  *
- * A `.mint` file is the full-fidelity document JSON (the same payload the .documinter.json backup
- * carries, see documentBackupFile.ts) PLUS the native identity + timestamps: a top-level `id` (the
- * stable document UUID that rides INSIDE the file so it survives an Explorer move/rename) and the
- * createdAt / updatedAt / lastOpenedAt / schemaVersion fields the index mirrors. Self-contained: the
- * `sections` array is kept verbatim, inline base64 assets and all, never stripped, that is the whole
- * portability promise (drop one file on another machine and it just works).
+ * A `.mint` file is the full-fidelity document JSON (the same body the standalone `.mint` download
+ * carries) PLUS the native identity + timestamps: a top-level `id` (the stable document UUID that rides
+ * INSIDE the file so it survives an Explorer move/rename) and the createdAt / updatedAt / lastOpenedAt /
+ * schemaVersion fields the index mirrors. Self-contained: images are kept inline, never stripped, which
+ * is the whole portability promise (drop one file on another machine and it just works).
  *
- * This is the SINGLE source of truth for turning a document into on-disk bytes and back. It is pure:
- * no plugin-fs, no async, no crypto. Migration goes through assembleLoadedDocument (documentRecord.ts),
- * never reimplemented here, so a `.mint` and a legacy `.documinter.json` run the identical read
- * pipeline. The filesystem backend owns the actual file I/O and calls into here.
+ * The body depends on the kind. A Documint file carries `sections` (plus optional presentation / format)
+ * and never a `kind`, so it stays byte-identical to files written before Typst documents existed. A Typst
+ * file carries its payload under `typst` in the same place, `kind: 'typst'`, and never `sections`,
+ * `presentation` or `format`: an older build rejects a file without `sections` instead of opening it empty
+ * and saving over it. A Typst file in any other shape (a pre-release `sections` body, a newer payload, a
+ * malformed one) is refused with its reason, never opened and never rewritten.
+ *
+ * This is the SINGLE source of truth for turning a document into on-disk bytes and back. It is pure: no
+ * plugin-fs, no async. Documint migration goes through assembleLoadedDocument (documentRecord.ts), so a
+ * `.mint` and a legacy `.documinter.json` run the identical read pipeline; the Typst payload goes through
+ * its own strict reader. The filesystem backend owns the actual file I/O and calls into here.
  */
 
-import { assembleLoadedDocument, RECORD_SCHEMA_VERSION, type LoadedDocument } from '../documentRecord'
-import { isDefaultFormat, type DocFormat } from '../format'
-import type { DocPresentationExtras } from '../presentation'
-import type { DocMeta, Section, DocumentKind } from '../../types'
+import { assembleLoadedDocument, RECORD_SCHEMA_VERSION, type DocPresentation, type LoadedDocument } from '../documentRecord'
+import { migrateMeta } from '../documentMigration'
+import { isDefaultFormat } from '../format'
+import { readStoredTypstContent, typstMintContent } from '../typst/model/serialize'
+import type { DocMeta, DocState, DocumentChrome } from '../../types'
 
-/**
- * The `.mint` envelope in memory. Extends the .documinter.json backup shape (meta + sections +
- * docTheme + docAccent + optional presentation/format) with the native-only identity + lifecycle
- * fields. presentation / format / lastOpenedAt are optional so an untouched, never-opened document
- * stays byte-clean once serialized (see serializeMint's write-guards).
- */
-export interface MintFile {
+/** The document body as both the binder `.mint` and the standalone download write it. */
+export type MintBody = DocumentChrome & {
+   meta:      DocMeta
+   docTheme:  'light' | 'dark'
+   docAccent: string
+}
+
+/** The `.mint` envelope in memory: the body plus the native identity + lifecycle fields. lastOpenedAt is
+ *  optional so a never-opened document stays byte-clean once serialized. */
+export type MintFile = MintBody & {
    id:            string
-   kind:          DocumentKind
-   meta:          DocMeta
-   sections:      Section[]
-   docTheme:      'light' | 'dark'
-   docAccent:     string
-   presentation?: DocPresentationExtras
-   format?:       DocFormat
    createdAt:     string             // ISO 8601, set once at first save
    updatedAt:     string             // ISO 8601, rewritten on every save
    lastOpenedAt?: string             // ISO 8601, absent until first open
@@ -41,11 +44,10 @@ export interface MintFile {
 }
 
 /**
- * The result of parsing on-disk bytes. `loaded` is the migrated, editable document (through the
- * shared read pipeline). The identity + timestamp fields come back null when absent, which is the
- * normal case for a legacy `.documinter.json` or a hand-authored file carrying no native fields: the
- * scanner then mints a fresh id and stamps timestamps. schemaVersion is the file's own, not the
- * migrated record's (that is RECORD_SCHEMA_VERSION on the LoadedDocument side).
+ * The result of parsing on-disk bytes. `loaded` is the editable document (migrated, for Documint). The
+ * identity + timestamp fields come back null when absent, which is the normal case for a legacy
+ * `.documinter.json` or a standalone download: the scanner then mints a fresh id and stamps timestamps.
+ * schemaVersion is the file's own.
  */
 export interface ParsedMint {
    id:            string | null
@@ -56,43 +58,60 @@ export interface ParsedMint {
    schemaVersion: number | null
 }
 
+/** Why a file did not open. `not-a-document`: not Documinter JSON at all. The Typst reasons name a Typst
+ *  file this build must not open: a pre-release shape, a payload from a newer build, a broken payload. */
+export type MintRefusal = 'not-a-document' | 'typst-prerelease' | 'typst-newer' | 'typst-malformed'
+
+export type MintRead =
+   | { status: 'ok'; parsed: ParsedMint }
+   | { status: 'refused'; reason: MintRefusal }
+
 /** The identity + state fields a caller assembles a MintFile from. schemaVersion defaults to
- *  RECORD_SCHEMA_VERSION so the backend never hand-picks it. presentation / format / lastOpenedAt are
- *  carried verbatim; the default-format write-guard is applied at serialize time, not here (mirrors how
- *  downloadMint guards format at the serialize call site, not in the record builder). */
-export interface BuildMintFileParams {
+ *  RECORD_SCHEMA_VERSION so the backend never hand-picks it. */
+export type BuildMintFileParams = MintBody & {
    id:            string
-   kind:          DocumentKind
-   meta:          DocMeta
-   sections:      Section[]
-   docTheme:      'light' | 'dark'
-   docAccent:     string
-   presentation?: DocPresentationExtras
-   format?:       DocFormat
    createdAt:     string
    updatedAt:     string
    lastOpenedAt?: string
    schemaVersion?: number
 }
 
+// #############
+// # SERIALIZE #
+// #############
+
 /**
- * Serialize a MintFile to pretty (2-space) JSON, the on-disk text. Same conditional write-guards as
- * downloadMint so an untouched document stays byte-clean: `presentation` is written only when present,
- * `format` only when present AND diverging from the default (isDefaultFormat), and `lastOpenedAt` only
- * when set. So a never-Page-Setup, never-opened document carries neither presentation, format, nor
- * lastOpenedAt. `kind` follows the same rule: written only for a 'typst' document, so a 'documint' file
- * stays byte-identical to a pre-kind one.
+ * The body's keys in their fixed order. A Documint body writes `presentation` only when present and
+ * `format` only when present AND diverging from the default (isDefaultFormat), and no `kind`, so an
+ * untouched Documint document stays byte-identical to a pre-kind file. A Typst body writes its payload
+ * (referenced assets only, sorted) where `sections` would sit, then `kind`.
  */
+function bodyFields(body: MintBody): Record<string, unknown> {
+   if (body.kind === 'typst') {
+      return {
+         meta:      body.meta,
+         ...typstMintContent(body.typst),
+         docTheme:  body.docTheme,
+         docAccent: body.docAccent,
+         kind:      'typst',
+      }
+   }
+   return {
+      meta:      body.meta,
+      sections:  body.sections,
+      docTheme:  body.docTheme,
+      docAccent: body.docAccent,
+      ...(body.presentation ? { presentation: body.presentation } : {}),
+      ...(body.format && !isDefaultFormat(body.format) ? { format: body.format } : {}),
+   }
+}
+
+/** Serialize a MintFile to pretty (2-space) JSON, the on-disk text. `lastOpenedAt` is written only when
+ *  set. */
 export function serializeMint(file: MintFile): string {
    const serialized = {
       id:        file.id,
-      meta:      file.meta,
-      sections:  file.sections,
-      docTheme:  file.docTheme,
-      docAccent: file.docAccent,
-      ...(file.kind === 'typst' ? { kind: 'typst' } : {}),
-      ...(file.presentation ? { presentation: file.presentation } : {}),
-      ...(file.format && !isDefaultFormat(file.format) ? { format: file.format } : {}),
+      ...bodyFields(file),
       createdAt: file.createdAt,
       updatedAt: file.updatedAt,
       ...(file.lastOpenedAt !== undefined ? { lastOpenedAt: file.lastOpenedAt } : {}),
@@ -101,58 +120,112 @@ export function serializeMint(file: MintFile): string {
    return JSON.stringify(serialized, null, 2)
 }
 
-/**
- * Parse on-disk `.mint` text into a migrated document plus its identity + timestamps, or null when the
- * text is not a Documinter document (bad JSON, missing meta, or a non-array sections). The read pipeline
- * is assembleLoadedDocument (id migration, presentation/format normalization), never reimplemented, so a
- * legacy `.documinter.json` object (no id, no timestamps) parses fine, the identity fields simply come
- * back null. Theme / accent defaults mirror documentBackupFile.ts exactly ('light' / '#2dcea8').
- */
-export function parseMint(text: string): ParsedMint | null {
+/** The standalone `.mint` download: the body alone, no binder identity or timestamps, so a copy dropped
+ *  into a binder gets its own id on ingest. */
+export function serializeStandaloneMint(body: MintBody): string {
+   return JSON.stringify(bodyFields(body), null, 2)
+}
+
+// #########
+// # PARSE #
+// #########
+
+/** Read on-disk `.mint` text into a document plus its identity + timestamps, or the reason it is refused.
+ *  Theme / accent defaults are 'light' / '#2dcea8'. */
+export function readMint(text: string): MintRead {
+   let raw: Record<string, unknown>
    try {
-      const raw = JSON.parse(text) as Partial<MintFile>
-      if (!raw || !raw.meta || !Array.isArray(raw.sections)) return null
-      const loaded = assembleLoadedDocument({
-         kind:      raw.kind === 'typst' ? 'typst' : 'documint',
-         meta:      raw.meta,
-         sections:  raw.sections,
-         docTheme:  raw.docTheme  ?? 'light',
-         docAccent: raw.docAccent ?? '#2dcea8',
-         presentation: raw.presentation,
-         format:    raw.format,
-         updatedAt: raw.updatedAt,
+      const value: unknown = JSON.parse(text)
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return { status: 'refused', reason: 'not-a-document' }
+      raw = value as Record<string, unknown>
+   } catch {
+      return { status: 'refused', reason: 'not-a-document' }
+   }
+   if (!raw.meta) return { status: 'refused', reason: 'not-a-document' }
+
+   const docTheme  = raw.docTheme === 'dark' ? 'dark' : 'light'
+   const docAccent = typeof raw.docAccent === 'string' ? raw.docAccent : '#2dcea8'
+   const updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
+
+   let loaded: LoadedDocument
+   if (raw.kind === 'typst') {
+      const stored = readStoredTypstContent(raw)
+      if (stored.form === 'legacy') return { status: 'refused', reason: 'typst-prerelease' }
+      if (stored.form === 'invalid') return { status: 'refused', reason: 'typst-malformed' }
+      if (stored.result.status === 'newer') return { status: 'refused', reason: 'typst-newer' }
+      if (stored.result.status === 'malformed') return { status: 'refused', reason: 'typst-malformed' }
+      loaded = {
+         kind:      'typst',
+         meta:      migrateMeta(raw.meta),
+         typst:     stored.result.document,
+         docTheme,
+         docAccent,
+         updatedAt: updatedAt ?? '',
+      }
+   } else {
+      if (!Array.isArray(raw.sections)) return { status: 'refused', reason: 'not-a-document' }
+      loaded = assembleLoadedDocument({
+         meta:         raw.meta as DocMeta,
+         sections:     raw.sections,
+         docTheme,
+         docAccent,
+         presentation: raw.presentation as never,
+         format:       raw.format as never,
+         updatedAt,
       })
-      return {
+   }
+   return {
+      status: 'ok',
+      parsed: {
          id:            typeof raw.id === 'string' ? raw.id : null,
          loaded,
          createdAt:     typeof raw.createdAt === 'string' ? raw.createdAt : null,
-         updatedAt:     typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+         updatedAt:     updatedAt ?? null,
          lastOpenedAt:  typeof raw.lastOpenedAt === 'string' ? raw.lastOpenedAt : null,
          schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : null,
-      }
-   } catch {
-      return null
+      },
    }
 }
 
-/** Assemble a MintFile from an id + document state + timestamps. A thin constructor so the backend
- *  never hand-builds the envelope: presentation / format / lastOpenedAt are dropped when absent (kept
- *  off the object entirely rather than written as undefined), and schemaVersion defaults to the current
- *  RECORD_SCHEMA_VERSION. The default-format guard is deferred to serializeMint (a stored format rides
- *  verbatim on the in-memory envelope). */
+/** readMint for the backend's scans and reads: a refused file is simply not a document it can hold, so
+ *  it is skipped and never rewritten. */
+export function parseMint(text: string): ParsedMint | null {
+   const read = readMint(text)
+   return read.status === 'ok' ? read.parsed : null
+}
+
+// #############
+// # CONSTRUCT #
+// #############
+
+/** Assemble a MintFile from an id + document state + timestamps. A thin constructor so the backend never
+ *  hand-builds the envelope: absent optional fields are kept off the object entirely rather than written
+ *  as undefined, and schemaVersion defaults to the current RECORD_SCHEMA_VERSION. The default-format guard
+ *  is deferred to serializeMint. */
 export function buildMintFile(params: BuildMintFileParams): MintFile {
-   return {
+   const envelope = {
       id:        params.id,
-      kind:      params.kind,
       meta:      params.meta,
-      sections:  params.sections,
       docTheme:  params.docTheme,
       docAccent: params.docAccent,
-      ...(params.presentation ? { presentation: params.presentation } : {}),
-      ...(params.format ? { format: params.format } : {}),
       createdAt: params.createdAt,
       updatedAt: params.updatedAt,
       ...(params.lastOpenedAt !== undefined ? { lastOpenedAt: params.lastOpenedAt } : {}),
       schemaVersion: params.schemaVersion ?? RECORD_SCHEMA_VERSION,
    }
+   if (params.kind === 'typst') return { ...envelope, kind: 'typst', typst: params.typst }
+   return {
+      ...envelope,
+      kind:     'documint',
+      sections: params.sections,
+      ...(params.presentation ? { presentation: params.presentation } : {}),
+      ...(params.format ? { format: params.format } : {}),
+   }
+}
+
+/** The body a save writes: the state's content with the chrome that kind carries. */
+export function mintBodyFromState(state: DocState, presentation: DocPresentation): MintBody {
+   const theme = { meta: state.meta, docTheme: presentation.docTheme, docAccent: presentation.docAccent }
+   if (state.kind === 'typst') return { ...theme, kind: 'typst', typst: state.typst }
+   return { ...theme, kind: 'documint', sections: state.sections, presentation: presentation.presentation, format: presentation.format }
 }

@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import {
    collectImageDataUrls, createTypstAssetTable, decodeRasterDataUrl, hashedAssetPath, isMissingAssetMessage,
 } from './assetTable'
-import { documentToTypst } from './emitter'
+import { emitTypstDocument } from './emitDocument'
+import { flowDocument, imageLeaf, leaf, promotedDocument, documintSource, TEST_ENVELOPE } from './emitTestDocuments'
 import { buildFixtureDocument } from '../../test/fixtures'
-import type { Block, Section } from '../../types'
 
 // A valid 1x1 grayscale PNG, 67 bytes, and the first 32 hex digits of its SHA-256.
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
@@ -17,14 +17,6 @@ function toBase64(bytes: Uint8Array): string {
    let binary = ''
    for (const byte of bytes) binary += String.fromCharCode(byte)
    return btoa(binary)
-}
-
-function sectionOf(blocks: Block[]): Section[] {
-   return [{ id: 's1', title: 'Section', collapsed: false, blocks }]
-}
-
-function imageBlock(id: string, src: string, fields: Partial<Block> = {}): Block {
-   return { id, type: 'image', src, ...fields }
 }
 
 /** A registrar stub recording every call, failing the paths listed in `failing`. */
@@ -83,14 +75,15 @@ describe('hashedAssetPath', () => {
 })
 
 describe('collectImageDataUrls', () => {
-   it('collects each plain image data URL once, container columns included', () => {
-      const sections = sectionOf([
-         imageBlock('a', PNG_1X1),
-         imageBlock('remote', 'https://example.com/picture.png'),
-         imageBlock('marked', GIF_1X1, { imageMarkup: { width: 10, height: 10, elements: [] } }),
-         { id: 'box', type: 'container', left: [imageBlock('b', GIF_1X1)], right: [imageBlock('c', PNG_1X1)] },
+   it('collects each plain image data URL once, grid cells and masters included', () => {
+      const document = flowDocument([
+         imageLeaf('a', PNG_1X1),
+         imageLeaf('remote', 'https://example.com/picture.png'),
+         imageLeaf('marked', GIF_1X1, { imageMarkup: { width: 10, height: 10, elements: [] } }),
+         { kind: 'grid', id: 'box', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [imageLeaf('b', GIF_1X1), imageLeaf('c', PNG_1X1)] }] },
+         leaf('orphan', 'image', { asset: '0123456789abcdef0123456789abcdef' }),
       ])
-      expect(collectImageDataUrls(sections)).toEqual([PNG_1X1, GIF_1X1])
+      expect(collectImageDataUrls(document)).toEqual([PNG_1X1, GIF_1X1])
    })
 })
 
@@ -108,10 +101,10 @@ describe('createTypstAssetTable', () => {
    it('registers an image once and resolves it on every later prepare', async () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
-      const sections = sectionOf([imageBlock('a', PNG_1X1)])
+      const sources = [PNG_1X1]
 
-      const first = await table.prepare(sections)
-      const second = await table.prepare(sections)
+      const first = await table.prepare(sources)
+      const second = await table.prepare(sources)
       expect(first(PNG_1X1)).toBe(pngPath)
       expect(second(PNG_1X1)).toBe(pngPath)
       expect(calls).toEqual([{ path: pngPath, size: PNG_BYTE_COUNT }])
@@ -121,7 +114,7 @@ describe('createTypstAssetTable', () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
       const respelled = `data:image/png;name=a.png;base64,${PNG_BASE64}`
-      const resolve = await table.prepare(sectionOf([imageBlock('a', PNG_1X1), imageBlock('b', respelled)]))
+      const resolve = await table.prepare([PNG_1X1, respelled])
       expect(resolve(PNG_1X1)).toBe(pngPath)
       expect(resolve(respelled)).toBe(pngPath)
       expect(calls.length).toBe(1)
@@ -130,8 +123,8 @@ describe('createTypstAssetTable', () => {
    it('shares one registration between concurrent prepares', async () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
-      const sections = sectionOf([imageBlock('a', PNG_1X1)])
-      const [first, second] = await Promise.all([table.prepare(sections), table.prepare(sections)])
+      const sources = [PNG_1X1]
+      const [first, second] = await Promise.all([table.prepare(sources), table.prepare(sources)])
       expect(first(PNG_1X1)).toBe(pngPath)
       expect(second(PNG_1X1)).toBe(pngPath)
       expect(calls.length).toBe(1)
@@ -141,11 +134,11 @@ describe('createTypstAssetTable', () => {
       const failing = new Set([pngPath])
       const { calls, register } = recordingRegistrar(failing)
       const table = createTypstAssetTable(register)
-      const sections = sectionOf([imageBlock('a', PNG_1X1)])
+      const sources = [PNG_1X1]
 
-      expect((await table.prepare(sections))(PNG_1X1)).toBeNull()
+      expect((await table.prepare(sources))(PNG_1X1)).toBeNull()
       failing.clear()
-      expect((await table.prepare(sections))(PNG_1X1)).toBe(pngPath)
+      expect((await table.prepare(sources))(PNG_1X1)).toBe(pngPath)
       expect(calls.length).toBe(2)
    })
 
@@ -153,17 +146,17 @@ describe('createTypstAssetTable', () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
       const svg = 'data:image/svg+xml;base64,PHN2Zy8+'
-      expect((await table.prepare(sectionOf([imageBlock('a', svg)])))(svg)).toBeNull()
+      expect((await table.prepare([svg]))(svg)).toBeNull()
       expect(calls).toEqual([])
    })
 
    it('sends every image again after forgetting its registrations', async () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
-      const sections = sectionOf([imageBlock('a', PNG_1X1), imageBlock('b', GIF_1X1)])
-      await table.prepare(sections)
+      const sources = [PNG_1X1, GIF_1X1]
+      await table.prepare(sources)
       table.forgetRegistrations()
-      const resolve = await table.prepare(sections)
+      const resolve = await table.prepare(sources)
       expect(resolve(PNG_1X1)).toBe(pngPath)
       const paths = calls.map(call => call.path)
       expect(paths.filter(path => path === pngPath).length).toBe(2)
@@ -173,7 +166,7 @@ describe('createTypstAssetTable', () => {
    it('resolves nothing for an image outside the prepared document', async () => {
       const { register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
-      const resolve = await table.prepare(sectionOf([imageBlock('a', PNG_1X1)]))
+      const resolve = await table.prepare([PNG_1X1])
       expect(resolve(GIF_1X1)).toBeNull()
    })
 })
@@ -181,17 +174,15 @@ describe('createTypstAssetTable', () => {
 describe('emitted source size with a large image', () => {
    it('drops the image bytes from the source in table mode', async () => {
       const fixture = buildFixtureDocument()
-      const largeImage = largePngDataUrl(1_000_000)
-      const sections: Section[] = [
-         ...fixture.sections,
-         { id: 'photos', title: 'Photos', collapsed: false, blocks: [imageBlock('photo', largeImage, { blockWidth: 80 })] },
-      ]
+      const baseFlow = promotedDocument(documintSource(fixture.meta, fixture.sections)).flow
+      const without = flowDocument(baseFlow)
+      const withImage = flowDocument([...baseFlow, imageLeaf('photo', largePngDataUrl(1_000_000), { blockWidth: 80 })])
       const { register } = recordingRegistrar()
-      const assetPathFor = await createTypstAssetTable(register).prepare(sections)
+      const assetPathFor = await createTypstAssetTable(register).prepare(collectImageDataUrls(withImage))
 
-      const withoutImage = documentToTypst(fixture.meta, fixture.sections).length
-      const inline = documentToTypst(fixture.meta, sections).length
-      const table = documentToTypst(fixture.meta, sections, { assetMode: 'table', assetPathFor }).length
+      const withoutImage = emitTypstDocument(without, TEST_ENVELOPE).main.length
+      const inline = emitTypstDocument(withImage, TEST_ENVELOPE).main.length
+      const table = emitTypstDocument(withImage, TEST_ENVELOPE, { assetMode: 'table', assetPathFor }).main.length
 
       expect(inline).toBeGreaterThan(1_300_000)
       expect(table - withoutImage).toBeLessThan(200)

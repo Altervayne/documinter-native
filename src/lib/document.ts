@@ -5,8 +5,9 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import type { Block, BlockType, DocMeta, ListItem, Section, Side } from '../types'
+import type { Block, BlockType, DocMeta, DocumentContent, ListItem, Section, Side } from '../types'
 import type { T } from './i18n'
+import { isEmptyTypstDocument } from './typst/model/text'
 
 
 // #############
@@ -44,6 +45,7 @@ export function mkBlock(type: BlockType, t: T): Block {
    const id = crypto.randomUUID()
    switch (type) {
       case 'p':       return { id, type, richText: [{ text: t.blockDefaultP }] }
+      case 'h2':      return { id, type, richText: [{ text: t.blockDefaultH2 }] }
       case 'h3':      return { id, type, richText: [{ text: t.blockDefaultH3 }] }
       case 'h4':      return { id, type, richText: [{ text: t.blockDefaultH4 }] }
       case 'callout': return { id, type, style: 'info', richText: [{ text: t.blockDefaultCallout }] }
@@ -155,7 +157,7 @@ export function generateUniqueHandle(block: Block, existingHandles: string[]): s
 
 /** Short plain-text preview of a block's content, used in the panel. */
 export function blkPreview(block: Block): string {
-   if (block.type === 'p' || block.type === 'h3' || block.type === 'h4')
+   if (block.type === 'p' || block.type === 'h2' || block.type === 'h3' || block.type === 'h4')
       return blockPlainText(block).substring(0, 32)
    if (block.type === 'callout')
       return `[${block.style}] ${blockPlainText(block).substring(0, 20)}`
@@ -224,15 +226,17 @@ export function mutateSec(
 // ##############################################################################################
 
 /**
- * Whether a document holds nothing worth warning about before discarding: no blocks, no title, no
+ * Whether a document holds nothing worth warning about before discarding: no content, no title, no
  * filled-in meta values. True of a fresh blank OR a template-created doc (a template seeds only blank
  * values), false of a document opened from a file. closeTab uses it to decide whether losing an
  * unsaved, not-yet-in-the-binder tab warrants a confirmation.
  */
-export function isEmptyDocument(document: { meta: DocMeta; sections: Section[] }): boolean {
-   const hasBlocks      = document.sections.some(section => section.blocks.length > 0)
+export function isEmptyDocument(document: { meta: DocMeta } & DocumentContent): boolean {
+   const hasContent = document.kind === 'typst'
+      ? !isEmptyTypstDocument(document.typst)
+      : document.sections.some(section => section.blocks.length > 0)
    const hasFieldValues = document.meta.fields.some(field => field.value.trim() !== '')
-   return !hasBlocks && !document.meta.title.trim() && !hasFieldValues
+   return !hasContent && !document.meta.title.trim() && !hasFieldValues
 }
 
 /** Find a block anywhere on the canvas (section body or container column) with its owning section.

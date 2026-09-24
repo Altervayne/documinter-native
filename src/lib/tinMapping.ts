@@ -9,6 +9,7 @@
 // -- Lib Imports --
 import { isDefaultFormat } from './format'
 import { ROOT_FOLDER_ID } from './binderConstants'
+import { serializeTypstDocument } from './typst/model/serialize'
 
 // -- Type Imports --
 import type { LoadedDocument } from './documentRecord'
@@ -42,12 +43,10 @@ export function toTinFolder(folder: BinderFolderRecord): TinFolder {
    }
 }
 
-/** Light placement + heavy body -> TinDocument. Drops a default format so a document that never
- *  touched Page Setup stays byte-clean. */
+/** Light placement + body -> TinDocument. Drops a default format so a Documint document that never
+ *  touched Page Setup stays byte-clean; a Typst payload is written as the `.mint` writes it. */
 export function toTinDocument(record: BinderDocumentRecord, loaded: LoadedDocument): TinDocument {
-   return {
-      id:        record.id,
-      kind:      loaded.kind,
+   const placement = {
       meta:      loaded.meta,
       folderId:  record.folderId,
       sortOrder: record.sortOrder,
@@ -55,6 +54,14 @@ export function toTinDocument(record: BinderDocumentRecord, loaded: LoadedDocume
       updatedAt: record.updatedAt,
       docTheme:  loaded.docTheme,
       docAccent: loaded.docAccent,
+   }
+   if (loaded.kind === 'typst') {
+      return { id: record.id, kind: 'typst', ...placement, typst: serializeTypstDocument(loaded.typst) }
+   }
+   return {
+      id:        record.id,
+      kind:      'documint',
+      ...placement,
       sections:  loaded.sections,
       ...(loaded.presentation ? { presentation: loaded.presentation } : {}),
       ...(loaded.format && !isDefaultFormat(loaded.format) ? { format: loaded.format } : {}),

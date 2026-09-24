@@ -1,17 +1,20 @@
 /*
- * The quarantine compile loop: when a compile fails on errors that sit inside blocks, those blocks are held out
- * of the flow and the document compiles again, so one broken block never costs the rest of the pages. A block
- * edited moments ago stands in with its last good version (pending); a settled one stands in as a panel
- * showing its error. When that stand-in fails too, the block falls back to an empty stub of its last rendered
- * height. An error outside every block ends the loop as a plain failure. Framework-free: the source builder,
- * the compiler and the panel wording are injected.
+ * The quarantine compile loop: when a compile fails on errors that sit inside nodes, those nodes are held out
+ * of the flow and the document compiles again, so one broken node never costs the rest of the pages. The
+ * innermost node a diagnostic points into is the one held out. A node edited moments ago stands in with its
+ * last good version (pending); a settled one stands in as a panel showing its error. When that stand-in fails
+ * too, the node falls back to an empty stub of its last rendered height. An error outside every node ends the
+ * loop as a plain failure. Framework-free: the source builder, the compiler and the panel wording are injected.
  */
 
+// -- Utils Imports --
+import { masterRegionLists } from './model/nodeIndex'
+
 // -- Type Imports --
-import type { Block, Section } from '../../types'
 import type { ClickRegion, TypstPreviewResult, TypstDiagnostic } from './compilePreview'
-import type { QuarantinedBlock } from './emitter'
+import type { QuarantinedNode } from './emitBlock'
 import type { WrittenSource } from './sourceWriter'
+import type { FlowNode, NodeId, TypstDocument } from './model/types'
 
 // #############
 // # CONSTANTS #
@@ -28,7 +31,8 @@ export const MAX_QUARANTINE_PASSES = 4
 /** 'pending' while the block was edited too recently to call it broken; 'error' once it has settled. */
 export type QuarantineState = 'pending' | 'error'
 
-/** One block held out of a compile: its own errors, and whether it still counts as being typed. */
+/** One node held out of a compile: its own errors, and whether it still counts as being typed. The field keeps
+ *  its block name: every consumer frames a block on the page. */
 export interface QuarantinedBlockReport {
    blockId:     string
    diagnostics: TypstDiagnostic[]
@@ -37,16 +41,16 @@ export interface QuarantinedBlockReport {
 
 /** What the loop knows about the document's earlier compiles. */
 export interface QuarantineHistory {
-   /** Each block as it was in the last compile it passed cleanly in, by block id. */
-   lastGoodBlocks: ReadonlyMap<string, Block>
-   /** Each block's rendered height in pt from the last good click map, by block id. */
-   heightsPt:      ReadonlyMap<string, number>
+   /** Each node as it was in the last compile it passed cleanly in, by node id. */
+   lastGoodNodes: ReadonlyMap<NodeId, FlowNode>
+   /** Each node's rendered height in pt from the last good click map, by node id. */
+   heightsPt:      ReadonlyMap<NodeId, number>
    /** True while the document changed too recently for a failing block to be shown as an error. */
    isEditing:      boolean
 }
 
 export const EMPTY_QUARANTINE_HISTORY: QuarantineHistory = {
-   lastGoodBlocks: new Map(),
+   lastGoodNodes:  new Map(),
    heightsPt:      new Map(),
    isEditing:      false,
 }
@@ -70,12 +74,12 @@ export interface QuarantinePanelWording {
  *  its current pages plus `quarantined`. A failure keeps the quarantined blocks' errors in its diagnostics so
  *  none of them drops out of sight. */
 export async function compileWithQuarantine(
-   emit:    (quarantine: ReadonlyMap<string, QuarantinedBlock>) => WrittenSource,
+   emit:    (quarantine: ReadonlyMap<NodeId, QuarantinedNode>) => WrittenSource,
    compile: (bundle: WrittenSource) => Promise<TypstPreviewResult>,
    history: QuarantineHistory,
    wording: QuarantinePanelWording,
 ): Promise<TypstPreviewResult> {
-   const quarantine = new Map<string, QuarantinedBlock>()
+   const quarantine = new Map<NodeId, QuarantinedNode>()
    const reports    = new Map<string, QuarantinedBlockReport>()
    let compileMs = 0
    let renderMs  = 0
@@ -126,27 +130,37 @@ export function regionHeightsPt(clickMap: ClickRegion[]): Map<string, number> {
    return heights
 }
 
-/** The last good blocks after a successful compile of `sections`: every block that rendered as itself, and
- *  for a quarantined one its earlier entry. A container counts as clean only when none of its children were
- *  quarantined either. Blocks no longer in the document drop out. */
-export function nextLastGoodBlocks(
-   previous:       ReadonlyMap<string, Block>,
-   sections:       Section[],
-   quarantinedIds: ReadonlySet<string>,
-): Map<string, Block> {
-   const next = new Map<string, Block>()
-   const visit = (blocks: Block[]): boolean => {
+/** A structured node's direct child lists: a grid's cell bodies, a columns or placed body. */
+function childLists(node: FlowNode): readonly (readonly FlowNode[])[] {
+   if (node.kind === 'grid') return node.cells.map(cell => cell.body)
+   if (node.kind === 'columns' || node.kind === 'placed') return [node.body]
+   return []
+}
+
+/** The last good nodes after a successful compile of `document`: every node that rendered as itself, and for
+ *  a quarantined one its earlier entry. A structured node counts as clean only when none of its descendants
+ *  were quarantined either. Nodes no longer in the document drop out. */
+export function nextLastGoodNodes(
+   previous:       ReadonlyMap<NodeId, FlowNode>,
+   document:       TypstDocument,
+   quarantinedIds: ReadonlySet<NodeId>,
+): Map<NodeId, FlowNode> {
+   const next = new Map<NodeId, FlowNode>()
+   const visit = (nodes: readonly FlowNode[]): boolean => {
       let isAllClean = true
-      for (const block of blocks) {
-         const areChildrenClean = visit([...(block.left ?? []), ...(block.right ?? [])])
-         const isClean = !quarantinedIds.has(block.id) && areChildrenClean
-         const kept = isClean ? block : previous.get(block.id)
-         if (kept !== undefined) next.set(block.id, kept)
+      for (const node of nodes) {
+         const areChildrenClean = childLists(node).map(visit).every(Boolean)
+         const isClean = !quarantinedIds.has(node.id) && areChildrenClean
+         const kept = isClean ? node : previous.get(node.id)
+         if (kept !== undefined) next.set(node.id, kept)
          isAllClean &&= isClean
       }
       return isAllClean
    }
-   for (const section of sections) visit(section.blocks)
+   for (const master of document.masters) {
+      for (const { list } of masterRegionLists(master)) visit(list)
+   }
+   visit(document.flow)
    return next
 }
 
@@ -154,7 +168,7 @@ export function nextLastGoodBlocks(
 // # HELPERS #
 // ###########
 
-function stubFor(blockId: string, history: QuarantineHistory): QuarantinedBlock {
+function stubFor(blockId: string, history: QuarantineHistory): QuarantinedNode {
    return { kind: 'stub', heightPt: history.heightsPt.get(blockId) }
 }
 
@@ -165,10 +179,10 @@ function firstStandIn(
    diagnostics: TypstDiagnostic[],
    history:     QuarantineHistory,
    wording:     QuarantinePanelWording,
-): QuarantinedBlock {
+): QuarantinedNode {
    if (history.isEditing) {
-      const lastGood = history.lastGoodBlocks.get(blockId)
-      return lastGood === undefined ? stubFor(blockId, history) : { kind: 'lastGood', block: lastGood }
+      const lastGood = history.lastGoodNodes.get(blockId)
+      return lastGood === undefined ? stubFor(blockId, history) : { kind: 'lastGood', node: lastGood }
    }
    const first = diagnostics[0]
    return {

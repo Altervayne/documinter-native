@@ -1,14 +1,15 @@
 /*
- * The Documint look in Typst: the document theme colors, the page setup, and the preamble (accent binding, body
- * and raw fonts, heading identity, level-1-only section numbering). The values match the HTML / PDF export
- * (lib/export.ts getColors), which is what makes a Typst render look like the same document.
+ * The look of a Typst document: the document theme colors, a master's page geometry, and the preamble (accent
+ * binding, body and raw fonts, heading identity, level-1-only section numbering). The `documint` base mirrors
+ * the HTML / PDF export (lib/export.ts getColors), which is what makes a promoted document look like the same
+ * document; the `plain` base keeps stock Typst headings and adds only the theme colors and the bundled fonts.
  */
 
 // -- Type Imports --
 import type { CalloutStyle } from '../../types'
+import type { Length, PageMaster, TypstStyles } from './model/types'
 
 // -- Utils Imports --
-import { DEFAULT_A4_MARGINS, type DocFormat } from '../format'
 import { typstStringLiteral } from './inlineTypst'
 
 // #############
@@ -16,9 +17,6 @@ import { typstStringLiteral } from './inlineTypst'
 // #############
 
 export const DEFAULT_ACCENT = '#2dcea8'
-
-/** The margin on every side of an infinite-canvas page, which is as wide as its content. */
-export const INFINITE_PAGE_MARGIN_CM = 2
 
 /** The body text size: Typst's default, which the preamble keeps. An `em` in the emitted layout is this long. */
 export const BODY_TEXT_SIZE_PT = 11
@@ -85,59 +83,74 @@ export function typstRgb(hex: string): string {
 // # PREAMBLE #
 // ############
 
-/** The `#set page` rule for a format: A4 sheets with real mm margins (landscape flipped), or an auto-sized page
- *  with a plain margin for the infinite canvas. Both carry the theme page fill and, when `topAccentLine`, the
- *  accent bar across the top edge (the `accent` binding the preamble declares first). */
-function pageSetup(format: DocFormat | undefined, pageFill: string, topAccentLine: boolean): string {
-   const kind = format?.kind ?? 'infinite'
-   const fillPart = `fill: ${typstRgb(pageFill)}`
-   const backgroundPart = topAccentLine
-      ? ', background: place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))'
-      : ''
-   if (kind === 'infinite') {
-      return `#set page(width: auto, height: auto, margin: ${INFINITE_PAGE_MARGIN_CM}cm, ${fillPart}${backgroundPart})`
-   }
-   const margins = format?.margins ?? DEFAULT_A4_MARGINS
-   const marginExpr = `(top: ${margins.top}mm, right: ${margins.right}mm, bottom: ${margins.bottom}mm, left: ${margins.left}mm)`
-   const flipped = kind === 'a4-landscape' ? ', flipped: true' : ''
-   return `#set page(paper: "a4", margin: ${marginExpr}, ${fillPart}${backgroundPart}${flipped})`
+/** A model length as Typst source. */
+export function typstLength(length: Length): string {
+   return `${length.value}${length.unit}`
 }
 
-/** The Documint heading identity, mirroring the HTML export's h2 / h3 / h4: a section (level 1) gets an accent
- *  left bar, a bottom rule and its number; an h3 (level 2) is a medium heading; an h4 (level 3) a small
- *  uppercase muted label. Only level 1 is numbered: the numbering returns none deeper down, and only the level-1
- *  rule prints the counter, since each rule prints the body alone. */
-function headingRules(colors: DocumintColors): string[] {
+/** The accent bar across the top edge of every page, the Documint document identity. */
+export const ACCENT_BAR = 'place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))'
+
+/** A master's page geometry as `#set page` arguments: A-series or letter paper with real mm margins (landscape
+ *  flipped), or an auto-sized page for a master that grows to its content, plus the theme page fill. */
+export function pageGeometryArguments(master: PageMaster, pageFill: string): string {
+   const { top, right, bottom, left } = master.margins
+   const margin = `margin: (top: ${top}mm, right: ${right}mm, bottom: ${bottom}mm, left: ${left}mm)`
+   const size = master.paper === 'auto' ? 'width: auto, height: auto' : `paper: ${typstStringLiteral(master.paper)}`
+   const flipped = master.landscape ? ', flipped: true' : ''
+   return `${size}, ${margin}, fill: ${typstRgb(pageFill)}${flipped}`
+}
+
+/** The level-1-only numbering: the numbering returns none below level 1. */
+const LEVEL_ONE_NUMBERING = '#set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })'
+
+/** The Documint heading identity, mirroring the HTML export's h2 / h3 / h4: a level-1 heading gets an accent
+ *  left bar, a bottom rule and its number when numbering is on; a level-2 heading is a medium heading; a level-3
+ *  heading a small uppercase muted label. Each rule prints the body alone, so the level-1 rule prints the
+ *  counter itself. */
+function documintHeadingRules(colors: DocumintColors): string[] {
    const heading = typstRgb(colors.heading)
    const muted   = typstRgb(colors.textMuted)
    const border  = typstRgb(colors.border)
    // Weak `v()` spacing brackets each heading so the gap survives regardless of block-spacing defaults; a
    // heading is otherwise flush against the block that follows it. Values track the HTML export's margins.
    return [
-      '#set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })',
       `#show heading.where(level: 1): it => [#v(1.6em, weak: true)#block(width: 100%, inset: (left: 0.75em, bottom: 0.45em), stroke: (left: 3pt + accent, bottom: 0.5pt + ${border}))[#text(size: 1.2em, weight: 600, fill: ${heading})[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]#v(1em, weak: true)]`,
       `#show heading.where(level: 2): it => [#v(1.75em, weak: true)#block[#text(size: 0.95em, weight: 600, fill: ${heading})[#it.body]]#v(0.6em, weak: true)]`,
       `#show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: ${muted}, tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]`,
    ]
 }
 
-export interface PreambleOptions {
-   title:         string
-   format?:       DocFormat
-   colors:        DocumintColors
-   accent:        string
-   topAccentLine: boolean
+/** The body text rule: the bundled Inter face (the compiler holds no other text face) in the theme text color,
+ *  with the styles' own font, size, color and language on top. */
+function textRule(styles: TypstStyles, colors: DocumintColors): string {
+   const text = styles.text
+   const settings = [
+      `font: ${typstStringLiteral(text?.font ?? 'Inter')}`,
+      `fill: ${typstRgb(text?.color ?? colors.text)}`,
+   ]
+   if (text?.sizePt !== undefined) settings.push(`size: ${text.sizePt}pt`)
+   if (text?.lang !== undefined) settings.push(`lang: ${typstStringLiteral(text.lang)}`)
+   return `#set text(${settings.join(', ')})`
 }
 
-/** The preamble lines: the accent binding first (the page background reads it), the page, body text, document
- *  title, headings, links in the accent, and code in the document's mono family. */
-export function documintPreamble({ title, format, colors, accent, topAccentLine }: PreambleOptions): string[] {
+export interface PreambleOptions {
+   title:  string
+   styles: TypstStyles
+   colors: DocumintColors
+   accent: string
+}
+
+/** The preamble lines before the page setup: the accent binding first (the page background reads it), body
+ *  text, document title, heading numbering and identity, links in the accent, and code in the mono family. */
+export function documentPreamble({ title, styles, colors, accent }: PreambleOptions): string[] {
+   const numbering = styles.headingNumbering === 'documint-sections' ? [LEVEL_ONE_NUMBERING] : []
    return [
       `#let accent = ${typstRgb(accent)}`,
-      pageSetup(format, colors.pageFill, topAccentLine),
-      `#set text(font: "Inter", fill: ${typstRgb(colors.text)})`,
+      textRule(styles, colors),
       `#set document(title: ${typstStringLiteral(title)})`,
-      ...headingRules(colors),
+      ...numbering,
+      ...(styles.base === 'documint' ? documintHeadingRules(colors) : []),
       '#show link: set text(fill: accent)',
       '#show raw: set text(font: "JetBrains Mono")',
    ]

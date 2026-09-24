@@ -109,13 +109,14 @@ export function instantiateTemplate(template: DocumentTemplate, newFieldId: Fiel
 
 /**
  * Re-style the ACTIVE document with a template's chrome, keeping its content: `meta` and `sections`
- * pass through. Theme / accent / presentation are fully adopted (an absent template presentation
+ * pass through. A Typst document takes no template: it comes back unchanged. Theme / accent / presentation are fully adopted (an absent template presentation
  * clears the document's own; a template is a complete look, not a patch). `format` adopts the
  * template's kind / width / margins / bands, but the document's own `format.pages` always wins: page
  * breaks are content-relative and a template never carries them, so blending must never drop them.
  * Deep-clones presentation / format so the document never aliases the stored template.
  */
 export function applyTemplateChrome(current: DocSnapshot, template: DocumentTemplate): DocSnapshot {
+   if (current.kind === 'typst') return current
    const templateFormat = template.format ? structuredClone(template.format) : { ...DEFAULT_FORMAT }
    const { pages: _templatePages, ...formatWithoutPages } = templateFormat
    const currentPages = current.format?.pages
@@ -124,6 +125,7 @@ export function applyTemplateChrome(current: DocSnapshot, template: DocumentTemp
       : formatWithoutPages
 
    return {
+      kind:         'documint',
       meta:         current.meta,
       sections:     current.sections,
       docTheme:     template.docTheme,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { DndContext, DragOverlay, pointerWithin, useDndMonitor } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
 import { Folder, ArrowDown, ArrowUp, FilePlus, FileJson } from 'lucide-react'
@@ -88,13 +88,14 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    const [dataVersion, setDataVersion]         = useState(0)
    const bumpData = useCallback(() => setDataVersion(version => version + 1), [])
 
-   // File -> Import... adds a document from outside this component, then bumps refreshToken. Skip the
-   // mount-time firing; the initial list read below already covers it.
-   const isFirstRefreshTokenRef = useRef(true)
-   useEffect(() => {
-      if (isFirstRefreshTokenRef.current) { isFirstRefreshTokenRef.current = false; return }
-      bumpData()
-   }, [refreshToken, bumpData])
+   // File -> Import... adds a document from outside this component, then bumps refreshToken. The mount-time
+   // token is already covered by the initial list read below, so only a change re-reads (adjusted during
+   // render, so the re-read lands in the same commit).
+   const [seenRefreshToken, setSeenRefreshToken] = useState(refreshToken)
+   if (seenRefreshToken !== refreshToken) {
+      setSeenRefreshToken(refreshToken)
+      setDataVersion(version => version + 1)
+   }
 
    // =======================================================================================
    //  Search + sort (session-local; an active search goes global, escaping the current folder).
@@ -168,6 +169,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
       // Save mode: capture only the document's chrome, no content.
       const loaded = await backend.loadDocument(dialog.documentId, { touch: false })
       if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+      if (loaded.kind === 'typst') { showToast(t.templatesTypstUnavailable, { type: 'error' }); return }
       await templates.handleSave(name, {
          meta:         loaded.meta,
          docTheme:     loaded.docTheme,

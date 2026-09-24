@@ -4,7 +4,7 @@ import { isEmptyDocument } from './document'
 import type { DocMeta, Section } from '../types'
 
 function doc(meta: Partial<DocMeta>, sections: Section[]) {
-   return { meta: { title: '', fields: [], ...meta }, sections }
+   return { kind: 'documint' as const, meta: { title: '', fields: [], ...meta }, sections }
 }
 function section(blocks: Section['blocks'] = []): Section {
    return { id: 's', title: 'S', collapsed: false, blocks }

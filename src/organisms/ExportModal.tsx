@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { X, Download, Copy, Image, Sun, Moon, Printer } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
-import type { DocMeta, DocumentKind, Section } from '../types'
-import type { DocPresentationExtras } from '../lib/presentation'
-import type { DocFormat } from '../lib/format'
+import type { Section } from '../types'
+import type { MintBody } from '../lib/filesystem/mintFile'
+import type { TypstEnvelope } from '../lib/typst/emitDocument'
+import type { TypstDocument } from '../lib/typst/model/types'
 import { generateExportHTML, type ExportOptions } from '../lib/export'
 import { downloadHTML, printDocument, computeDocumentPages, buildPagedExportHtml } from '../lib/exportLayout'
 import { savePdf } from '../lib/platform/fileTransfer'
@@ -14,6 +15,7 @@ import { exportMarkdownFile } from '../lib/markdown'
 import { exportTypstFile } from '../lib/typst/exportTypst'
 import { exportTypstPdf } from '../lib/typst/compilePdf'
 import { downloadMint } from '../lib/documentBackupFile'
+import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { ensureTemmlReady } from '../lib/math'
 import type { Lang } from '../lib/i18n'
 import { useLang } from '../contexts/LangContext'
@@ -27,18 +29,10 @@ import { ACCENT_PRESETS, accentPresetName } from '../lib/constants'
 type ExportFormat = 'html' | 'pdf' | 'markdown' | 'mint' | 'typ'
 
 interface ExportModalProps {
-   meta: DocMeta
-   sections: Section[]
-   /** Authoring kind of the active document. Drives which format rows show and how the PDF row renders:
-    *  a Documint PDF prints the export HTML, a Typst PDF compiles the source through the native engine. */
-   kind: DocumentKind
-   defaultTheme:  'light' | 'dark'
-   defaultAccent: string
-   /** Active document's presentation extras, baked into the exported HTML (watermark, and so on). */
-   presentation?: DocPresentationExtras
-   /** Active document's page format (infinite width or paged A4), baked into the exported HTML's
-    *  `.doc-card` width. */
-   format?: DocFormat
+   /** The active document, by kind. The kind drives which format rows show and how the PDF row renders: a
+    *  Documint PDF prints the export HTML, a Typst PDF compiles the source through the native engine. Its
+    *  own theme and accent are the defaults of the HTML export's overrides. */
+   body: MintBody
    lang: Lang
    onClose: () => void
    /** Opens the document-level Presentation window (watermark / header / nav editing). */
@@ -53,8 +47,11 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ meta, sections, kind, defaultTheme, defaultAccent, presentation, format: docFormat, lang, onClose, onOpenPresentation }: ExportModalProps) {
-   const isTypst = kind === 'typst'
+export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportModalProps) {
+   const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
+   // The Documint exports read sections; a Typst document offers none of them.
+   const sections: Section[] = body.kind === 'documint' ? body.sections : []
+   const isTypst = body.kind === 'typst'
    // Typst has no HTML target, so its dialog opens on the native document file instead of HTML.
    const [format, setFormat] = useState<ExportFormat>(isTypst ? 'mint' : 'html')
    const [theme, setTheme]   = useState<'light' | 'dark'>(defaultTheme)
@@ -71,6 +68,15 @@ export function ExportModal({ meta, sections, kind, defaultTheme, defaultAccent,
    // `format` state (the export FILE format). The paged layout is not threaded in: downloadHTML /
    // printDocument / computeDocumentPages self-measure it from the model.
    const opts: ExportOptions = { theme, accent, lang, presentation, format: docFormat }
+
+   // The Typst exports print the document's own title, theme and accent, and the page words of the language.
+   const typstEnvelope: TypstEnvelope = {
+      title:        meta.title,
+      docTheme:     defaultTheme,
+      docAccent:    defaultAccent,
+      pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
+      missingImage: t.typstMissingImage,
+   }
 
    // =========
    //  Actions
@@ -116,12 +122,13 @@ export function ExportModal({ meta, sections, kind, defaultTheme, defaultAccent,
    // document's real theme / accent / format so the PDF matches the document. Desktop app only; a compile
    // failure surfaces as a toast rather than a silent no-op.
    async function handleTypstPdf() {
+      if (body.kind !== 'typst') return
       if (!isTauri()) {
          showToast(t.exportTypstPdfDesktopOnly, { type: 'error' })
          return
       }
       try {
-         await exportTypstPdf(meta, sections, { format: docFormat, docTheme: defaultTheme, docAccent: defaultAccent })
+         await exportTypstPdf(body.typst, typstEnvelope)
          showToast(t.downloaded, { type: 'success' })
          onClose()
       } catch {
@@ -136,23 +143,22 @@ export function ExportModal({ meta, sections, kind, defaultTheme, defaultAccent,
       onClose()
    }
 
-   // Typst: pure serialize to a .typ source, then the save dialog. Snapshots the document's real theme /
-   // accent / format so the preamble matches the document, not the HTML-export overrides above.
+   // Typst: pure serialize to a .typ source, then the save dialog. Snapshots the document's real theme and
+   // accent so the preamble matches the document, not the HTML-export overrides above. A Documint document
+   // exports the Typst document its promotion produces.
    async function handleTypstDownload() {
-      await exportTypstFile(meta, sections, { format: docFormat, docTheme: defaultTheme, docAccent: defaultAccent })
+      const document: TypstDocument = body.kind === 'typst'
+         ? body.typst
+         : await promoteDocumintForTypst({ meta, sections: body.sections, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat }, t.typstDefaultMasterName)
+      await exportTypstFile(document, typstEnvelope)
       showToast(t.downloaded, { type: 'success' })
       onClose()
    }
 
-   // Mint: the native, reopenable document file. Snapshots the DOCUMENT's real theme / accent /
-   // presentation / format (defaultTheme / defaultAccent), NOT the HTML-export overrides above.
+   // Mint: the native, reopenable document file. Snapshots the DOCUMENT as it is, NOT the HTML-export
+   // overrides above.
    async function handleMintDownload() {
-      await downloadMint(meta, sections, {
-         docTheme:  defaultTheme,
-         docAccent: defaultAccent,
-         presentation,
-         format:    docFormat,
-      })
+      await downloadMint(body)
       showToast(t.downloaded, { type: 'success' })
       onClose()
    }

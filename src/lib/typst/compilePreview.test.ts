@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest'
 
 import { placeDiagnostics } from './compilePreview'
-import { emitTypstDocument } from './emitter'
+import { emitTypstDocument } from './emitDocument'
+import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 
 describe('placeDiagnostics', () => {
-   const bundle = emitTypstDocument({ title: '', fields: [] }, [{ id: 's', title: 'S', collapsed: false, blocks: [
-      { id: 'intro', type: 'p', richText: [{ text: 'Intro' }] },
-      { id: 'eq', type: 'math', mathLang: 'typst', typstMath: 'x +\n  #(1 +)' },
-   ] }], { layout: 'project' })
+   const bundle = emitTypstDocument(flowDocument([
+      leaf('intro', 'p', { richText: [{ text: 'Intro' }] }),
+      leaf('eq', 'math', { mathLang: 'typst', typstMath: 'x +\n  #(1 +)' }),
+   ]), TEST_ENVELOPE, { layout: 'project' })
 
    it('places each diagnostic in its node, with its line counted from the node', () => {
       const result = placeDiagnostics({

@@ -8,6 +8,7 @@ import {
    removePanel,
    visiblePanels,
 } from '../lib/paneTree'
+import { panesForKind } from '../lib/workspacePanes'
 
 // ##################
 // # STORAGE SCHEMA #
@@ -19,8 +20,8 @@ interface WorkspaceStorage {
 }
 
 // One stored layout per document kind, so a Typst document and a Documint document each keep their own
-// pane arrangement (a Documint doc defaults to the editor alone; a Typst doc defaults to the editor beside
-// the live compiled render). The legacy single-key layout seeds the Documint slot on first run.
+// pane arrangement (a Documint doc defaults to the editor alone; a Typst doc is its page alone). The legacy
+// single-key layout seeds the Documint slot on first run.
 const STORAGE_KEY_PREFIX = 'documinter-pane-layout-'
 const LEGACY_STORAGE_KEY = 'documinter-pane-layout'
 
@@ -34,18 +35,9 @@ const DOCUMINT_DEFAULT: WorkspaceStorage = {
    storedPositions: {},
 }
 
-/** The Typst default: the canvas editor as the primary surface, with the block editor beside it as a
- *  co-pane for text entry until on-canvas editing lands. The canvas takes the larger share. */
+/** The Typst default: the page alone, the one surface a Typst document is edited on. */
 const TYPST_DEFAULT: WorkspaceStorage = {
-   activeLayout: {
-      kind:        'split',
-      orientation: 'h',
-      ratio:       0.62,
-      children:    [
-         { kind: 'leaf', paneId: 'typst-canvas' },
-         { kind: 'leaf', paneId: 'wysiwyg' },
-      ],
-   },
+   activeLayout:    { kind: 'leaf', paneId: 'typst-canvas' },
    storedPositions: {},
 }
 
@@ -69,16 +61,28 @@ function parseStorage(raw: string | null): WorkspaceStorage | null {
    return null
 }
 
+/** A stored arrangement with every pane the kind does not offer dropped (an older build put the Documint
+ *  editor beside a Typst page), or null when nothing the kind offers is left. */
+function sanitizeStorage(kind: DocumentKind, storage: WorkspaceStorage): WorkspaceStorage | null {
+   const allowed = new Set(panesForKind(kind))
+   let layout: PaneNode | null = storage.activeLayout
+   for (const paneId of visiblePanels(storage.activeLayout)) {
+      if (!allowed.has(paneId) && layout !== null) layout = removePanel(layout, paneId)
+   }
+   if (layout === null) return null
+   const storedPositions: Partial<Record<PaneId, PaneNode>> = {}
+   for (const [paneId, position] of Object.entries(storage.storedPositions) as [PaneId, PaneNode][]) {
+      if (allowed.has(paneId) && [...visiblePanels(position)].every(visible => allowed.has(visible))) storedPositions[paneId] = position
+   }
+   return { activeLayout: layout, storedPositions }
+}
+
 function loadKind(kind: DocumentKind): WorkspaceStorage {
    const stored = parseStorage(localStorage.getItem(storageKey(kind)))
-   if (stored) return stored
    // First run for this kind: the Documint slot inherits the pre-per-kind single-key layout so an existing
    // user keeps their arrangement; the Typst slot starts from its own default.
-   if (kind === 'documint') {
-      const legacy = parseStorage(localStorage.getItem(LEGACY_STORAGE_KEY))
-      if (legacy) return legacy
-   }
-   return defaultStorage(kind)
+   const candidate = stored ?? (kind === 'documint' ? parseStorage(localStorage.getItem(LEGACY_STORAGE_KEY)) : null)
+   return (candidate === null ? null : sanitizeStorage(kind, candidate)) ?? defaultStorage(kind)
 }
 
 function saveKind(kind: DocumentKind, storage: WorkspaceStorage): void {
@@ -118,6 +122,7 @@ export function useWorkspaceState(kind: DocumentKind): WorkspaceStateResult {
    }, [kind])
 
    const togglePanel = useCallback((id: PaneId) => {
+      if (!panesForKind(kind).includes(id)) return
       updateActive(current => {
          const { activeLayout, storedPositions } = current
 
@@ -148,7 +153,7 @@ export function useWorkspaceState(kind: DocumentKind): WorkspaceStateResult {
             return { activeLayout: newLayout, storedPositions: newPositions }
          }
       })
-   }, [updateActive])
+   }, [updateActive, kind])
 
    const setPaneLayout = useCallback((layout: PaneNode) => {
       updateActive(current => ({ ...current, activeLayout: layout }))

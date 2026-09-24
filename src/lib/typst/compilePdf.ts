@@ -9,7 +9,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../../types'
+import type { TypstDocument } from './model/types'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
@@ -19,21 +19,22 @@ import { slugify } from '../text'
 import { saveBinaryFile } from '../platform/fileTransfer'
 
 // -- Emitter Imports --
-import { emitTypstDocument, projectEmitOptions, type TypstEmitOptions } from './emitter'
+import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from './emitDocument'
 import { bundleFiles } from './sourceWriter'
-import { isMissingAssetMessage } from './assetTable'
+import { collectImageDataUrls, isMissingAssetMessage } from './assetTable'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 
 /** Emit the document, compile it to a PDF through the native command, then save the bytes to a user-chosen
  *  `.pdf`, named from the title via slugify. Native-only: off-desktop it rejects so the caller can show a
  *  "desktop only" note. A rejected invoke (a compile or write failure) propagates so the caller can toast the
  *  message. Plain raster images are registered with the compiler and named by path, as in the preview. */
-export async function exportTypstPdf(meta: DocMeta, sections: Section[], options?: TypstEmitOptions): Promise<void> {
+export async function exportTypstPdf(document: TypstDocument, envelope: TypstEnvelope): Promise<void> {
    if (!isTauri()) {
       throw new Error('NOT_TAURI')
    }
-   const assetPathFor = await nativeAssetTable.prepare(sections)
-   const files = bundleFiles(emitTypstDocument(meta, sections, projectEmitOptions(options, assetPathFor)))
+   const dataUrls = collectImageDataUrls(document)
+   const assetPathFor = await nativeAssetTable.prepare(dataUrls)
+   const files = bundleFiles(emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor)))
    const compile = (): Promise<number[]> => invoke<number[]>('compile_typst_to_pdf', { files })
    let bytes: number[]
    try {
@@ -41,11 +42,11 @@ export async function exportTypstPdf(meta: DocMeta, sections: Section[], options
    } catch (error) {
       // The compiler lost images it was sent earlier (it restarted): send them again and retry once.
       if (!isMissingAssetMessage(String(error))) throw error
-      await reregisterNativeAssets(sections)
+      await reregisterNativeAssets(dataUrls)
       bytes = await compile()
    }
    await saveBinaryFile({
-      suggestedName: `${slugify(meta.title) || 'document'}.pdf`,
+      suggestedName: `${slugify(envelope.title) || 'document'}.pdf`,
       bytes:         Uint8Array.from(bytes),
       filters:       [{ name: 'PDF', extensions: ['pdf'] }],
    })

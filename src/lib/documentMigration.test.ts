@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { migrateIds, migrateMeta } from './documentMigration'
 import { normalizeIds } from '../test/normalizeIds'
-import type { DocState } from '../types'
+import type { DocumintState } from '../types'
 
 // migrateIds upgrades historical document shapes: numeric ids -> strings, legacy string fields ->
 // richText (via parseInlineContent, hence jsdom), and legacy list-item formats -> ListItem trees.
@@ -32,21 +32,21 @@ describe('migrateIds', () => {
    }
 
    it('coerces numeric section and block ids to strings', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       expect(migrated.sections[0].id).toBe('1')
       expect(migrated.sections[0].blocks[0].id).toBe('10')
       expect(migrated.sections[0].blocks[1].id).toBe('11')
    })
 
    it('populates richText from a legacy HTML-string block and drops the legacy field', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       const paragraph = migrated.sections[0].blocks[0]
       expect(paragraph.richText).toEqual([{ text: 'Bold', bold: true }, { text: ' plain' }])
       expect('text' in paragraph).toBe(false)
    })
 
    it('normalizes legacy string items and recursive string children into a ListItem tree', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       // Structure (ids blanked): the bare string and the id-less object both become full items.
       expect(normalizeIds({ ...migrated, kind: 'documint' }).sections[0].blocks[1].items).toEqual([
          { id: '', richText: [{ text: 'first' }], children: [] },
@@ -60,7 +60,7 @@ describe('migrateIds', () => {
    })
 
    it('assigns non-empty ids to list items that lacked them', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       const items = migrated.sections[0].blocks[1].items!
       expect(items[0].id.length).toBeGreaterThan(0)               // from the bare string 'first'
       expect(items[1].id.length).toBeGreaterThan(0)               // from the id-less object
@@ -68,7 +68,7 @@ describe('migrateIds', () => {
    })
 
    it('migrates the legacy flat meta to the freeform { title, fields } shape', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       expect(migrated.meta.title).toBe('T')
       expect(migrated.meta.fields.map(field => [field.label, field.value])).toEqual([
          ['Module', 'M'],
@@ -79,7 +79,7 @@ describe('migrateIds', () => {
    })
 
    it('reproduces the old layout: module goes above the title in the accent color', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       const moduleField = migrated.meta.fields.find(field => field.label === 'Module')
       expect(moduleField).toMatchObject({ position: 'above', color: 'accent' })
       // The remaining fixed fields sit below the title in the default (undefined) color.
@@ -156,7 +156,7 @@ describe('migrateIds, legacy image-markup block → image block with overlay', (
    }
 
    it('converts the block type to image and re-homes src/alt/caption onto the block', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       const block = migrated.sections[0].blocks[0]
       expect(block.type).toBe('image')
       expect(block.src).toBe('data:image/webp;base64,PIXELS')
@@ -166,7 +166,7 @@ describe('migrateIds, legacy image-markup block → image block with overlay', (
    })
 
    it('keeps only the viewBox dims + element stack on the overlay', () => {
-      const migrated = migrateIds(legacyState as unknown as DocState)
+      const migrated = migrateIds(legacyState as unknown as DocumintState)
       const overlay = migrated.sections[0].blocks[0].imageMarkup
       expect(overlay).toEqual({
          width: 800, height: 600,

@@ -59,6 +59,7 @@ function withHandle(block: Block, html: string): string {
 
 function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme?: 'light' | 'dark'; tables?: GraphTableCatalog }): string {
    if (block.type === 'p')       return withHandle(block, `<p>${richToHtml(block.richText)}</p>`)
+   if (block.type === 'h2')      return withHandle(block, `<h2>${richToHtml(block.richText)}</h2>`)
    if (block.type === 'h3')      return withHandle(block, `<h3>${richToHtml(block.richText)}</h3>`)
    if (block.type === 'h4')      return withHandle(block, `<h4>${richToHtml(block.richText)}</h4>`)
    if (block.type === 'callout') {

@@ -1,0 +1,165 @@
+/*
+ * The Typst document emitter: a TypstDocument to Typst source, its side files and its source map, all written
+ * through one SourceWriter. A preamble (styles, then the first master's page setup with its header, footer and
+ * placed items), then the main flow. Pure and deterministic. The preview and the PDF compile the project
+ * layout (equations and raw sources in side files, rasters named by asset path) and differ only by the
+ * quarantine stand-ins the preview passes; the .typ export is the standalone layout of the same document.
+ */
+
+// -- Type Imports --
+import type { BlockNode, FlowNode, NodeId, PageMaster, TypstDocument } from './model/types'
+import type { QuarantinedNode, TypstAssetMode, TypstSourceLayout } from './emitBlock'
+import type { FlowEmitContext, PageNumberWords } from './emitNode'
+
+// -- Utils Imports --
+import { collectTableSources } from '../graphTableData'
+import { SourceWriter, type WrittenSource } from './sourceWriter'
+import { ACCENT_BAR, DEFAULT_ACCENT, documentPreamble, pageGeometryArguments, resolveColors } from './documintStyle'
+import { writeFlowNode, writeFlowSequence } from './emitNode'
+import { leafAsBlock } from './model/leafBlock'
+import { walkDocument } from './model/nodeIndex'
+
+export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
+export type { PageNumberWords } from './emitNode'
+
+// ###########
+// # OPTIONS #
+// ###########
+
+/** What the document emitter reads from outside the payload: the envelope title, theme and accent, and the
+ *  localized words the page carries (page numbers, the missing-image box). */
+export interface TypstEnvelope {
+   title:        string
+   docTheme:     'light' | 'dark'
+   docAccent:    string
+   pageWords?:   PageNumberWords
+   missingImage?: string
+}
+
+export interface TypstEmitOptions {
+   /** 'standalone' (the default) writes one self-contained source; 'project' puts each Typst equation and
+    *  each raw source in its own side file. */
+   layout?:       TypstSourceLayout
+   /** Nodes held out of the flow because they fail to compile, keyed by node id, each emitted as its
+    *  stand-in. */
+   quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>
+   /** How a plain raster carries its bytes: 'inline' (the default) embeds them; 'table' names the path
+    *  `assetPathFor` gives it, for a compiler that holds the bytes. */
+   assetMode?:    TypstAssetMode
+   /** Read in 'table' mode: the path the compiler holds an image data URL under, or null to embed it inline. */
+   assetPathFor?: (dataUrl: string) => string | null
+}
+
+const DEFAULT_PAGE_WORDS: PageNumberWords = { page: 'Page', of: 'of' }
+const DEFAULT_MISSING_IMAGE = 'Missing image'
+
+/** The options of a compiled source (the preview and the PDF): the project layout and the asset table. Both
+ *  compile paths build their options here, so their sources only differ by the stand-ins in `quarantine`. */
+export function projectEmitOptions(
+   assetPathFor: (dataUrl: string) => string | null,
+   quarantine?:  ReadonlyMap<NodeId, QuarantinedNode>,
+): TypstEmitOptions {
+   return { layout: 'project', assetMode: 'table', assetPathFor, quarantine }
+}
+
+// ##############
+// # PAGE SETUP #
+// ##############
+
+/** One region of a master as page content, the first-page variant replacing it on page one when set. */
+function writeRegion(
+   writer:    SourceWriter,
+   name:      string,
+   regular:   readonly FlowNode[] | undefined,
+   firstPage: readonly FlowNode[] | undefined,
+   context:   FlowEmitContext,
+   extra:     string = '',
+): void {
+   const hasRegular = regular !== undefined && regular.length > 0
+   const hasFirst   = firstPage !== undefined
+   if (!hasRegular && !hasFirst && extra === '') return
+   writer.syntax(`, ${name}: `)
+   if (hasFirst) {
+      writer.syntax('context if counter(page).get().first() == 1 [')
+      writer.syntax(extra)
+      writeFlowSequence(writer, firstPage, context)
+      writer.syntax('] else [')
+   } else {
+      writer.syntax('[')
+   }
+   writer.syntax(extra)
+   writeFlowSequence(writer, regular ?? [], context)
+   writer.syntax(']')
+}
+
+/** A master's `#set page` rule: its geometry, then its header, footer and placed items as page content. The
+ *  Documint look draws its accent bar behind every page. */
+function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
+   const background = master.items.filter(item => item.layer === 'background')
+   const foreground = master.items.filter(item => item.layer !== 'background')
+   const firstBackground = master.firstPage?.items?.filter(item => item.layer === 'background')
+   const firstForeground = master.firstPage?.items?.filter(item => item.layer !== 'background')
+   writer.syntax(`#set page(${pageGeometryArguments(master, context.colors.pageFill)}`)
+   writeRegion(writer, 'header', master.header, master.firstPage?.header, context)
+   writeRegion(writer, 'footer', master.footer, master.firstPage?.footer, context)
+   writeRegion(writer, 'background', background, firstBackground, context, context.styles.base === 'documint' ? `#${ACCENT_BAR}` : '')
+   writeRegion(writer, 'foreground', foreground, firstForeground, context)
+   writer.syntax(')')
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The document as Typst source plus its side files and source map. */
+export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {}): WrittenSource {
+   const colors = resolveColors(envelope.docTheme)
+   const leaves: BlockNode[] = []
+   walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
+   const context: FlowEmitContext = {
+      colors,
+      docTheme:       envelope.docTheme,
+      tables:         collectTableSources(leaves.map(leaf => leafAsBlock(leaf, document.assets))),
+      layout:         options.layout ?? 'standalone',
+      assetMode:      options.assetMode,
+      assetPathFor:   options.assetPathFor,
+      quarantine:     options.quarantine,
+      assets:         document.assets,
+      styles:         document.styles,
+      masters:        document.masters,
+      pageWords:      envelope.pageWords ?? DEFAULT_PAGE_WORDS,
+      missingImage:   envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
+      writePageSetup: (target, master) => writePageSetup(target, master, context),
+   }
+   const writer = new SourceWriter()
+
+   writer.owned('template', preamble => {
+      preamble.syntax(documentPreamble({
+         title:  envelope.title,
+         styles: document.styles,
+         colors,
+         accent: envelope.docAccent || DEFAULT_ACCENT,
+      }).join('\n'))
+      preamble.syntax('\n')
+      if (document.preamble !== undefined && document.preamble.trim() !== '') {
+         preamble.syntax(document.preamble)
+         preamble.syntax('\n')
+      }
+   })
+   // The first master's page setup holds nodes (header and footer content), so it is written outside the
+   // template-owned range: its nodes stay selectable.
+   writePageSetup(writer, document.masters[0], context)
+   writer.syntax('\n')
+
+   let written = 0
+   for (const node of document.flow) {
+      if (writeFlowNode(writer, node, context, written === 0 ? '\n' : '\n\n')) written += 1
+   }
+   writer.syntax('\n')
+   return writer.finish()
+}
+
+/** The document as one self-contained Typst source, the .typ export. */
+export function typstDocumentSource(document: TypstDocument, envelope: TypstEnvelope): string {
+   return emitTypstDocument(document, envelope, { layout: 'standalone' }).main
+}

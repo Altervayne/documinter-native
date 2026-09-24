@@ -3,12 +3,15 @@ import type { DiagramSpec } from './lib/diagram/types'
 import type { MarkupElement } from './lib/imageMarkup'
 import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat } from './lib/format'
+import type { TypstDocument } from './lib/typst/model/types'
 
-export type BlockType = 'p' | 'h3' | 'h4' | 'callout' | 'code' | 'math' | 'graph' | 'diagram' | 'list' | 'checklist' | 'table' | 'image' | 'container' | 'hr'
+/** 'h2' is the level-1 heading of a Typst flow only: a Documint document uses sections for that level, and
+ *  its block picker never offers it. */
+export type BlockType = 'p' | 'h2' | 'h3' | 'h4' | 'callout' | 'code' | 'math' | 'graph' | 'diagram' | 'list' | 'checklist' | 'table' | 'image' | 'container' | 'hr'
 export type Side = 'left' | 'right'
 
-/** Which authoring surface a document is edited through. Both kinds share the `{ meta, sections }` block
- *  model; `kind` is the discriminator. Absent on any legacy file / record, which loads as 'documint'. */
+/** Which authoring surface a document is edited through, and so which content it holds (see
+ *  DocumentContent). Absent on a stored Documint file or record, which loads as 'documint'. */
 export type DocumentKind = 'documint' | 'typst'
 export type CalloutStyle = 'info' | 'valid' | 'warning' | 'danger'
 export type CodeLang =
@@ -164,37 +167,49 @@ export interface DocMeta {
    fields: MetaField[]
 }
 
-export interface DocState {
-   kind: DocumentKind
-   meta: DocMeta
-   sections: Section[]
-}
+/** A document's content, by kind: Documint sections, or a Typst document (page masters and one flow of
+ *  nodes). A reader of either branch narrows on `kind` first. */
+export type DocumentContent =
+   | { kind: 'documint'; sections: Section[] }
+   | { kind: 'typst'; typst: TypstDocument }
+
+export type DocState = { meta: DocMeta } & DocumentContent
+
+/** A Documint document's editable state. */
+export type DocumintState = Extract<DocState, { kind: 'documint' }>
+
+/** The chrome a Documint document carries beside its sections. A Typst document never carries either:
+ *  its page masters own the page, so the fields are typed `never` on that branch. */
+export type DocumentChrome =
+   | {
+        kind: 'documint'
+        sections: Section[]
+        /** Export-only / editor-only presentation extras (watermark, ...); absent = default behavior.
+         *  NEVER serialized to Markdown. */
+        presentation?: DocPresentationExtras
+        /** Page format (infinite width, or paged A4); absent = default infinite. NEVER serialized to
+         *  Markdown (chrome, not content, see lib/format.ts). */
+        format?: DocFormat
+     }
+   | { kind: 'typst'; typst: TypstDocument; presentation?: never; format?: never }
 
 /** One open document in the workspace (a tab). Holds the document content plus a stable in-session
  *  key. `tabKey` is a fresh UUID, distinct from any binder id, so a never-saved document still has
  *  identity. */
-export interface OpenDocument {
+export type OpenDocument = DocumentChrome & {
    tabKey:    string
-   kind:      DocumentKind
    meta:      DocMeta
-   sections:  Section[]
    docTheme:  'light' | 'dark'
    docAccent: string
-   /** Export-only / editor-only presentation extras (watermark, ...); absent = default behavior.
-    *  Rides on the same seams as docTheme / docAccent; NEVER serialized to Markdown. */
-   presentation?: DocPresentationExtras
-   /** Page format (infinite width, or paged A4); absent = default infinite. Rides on the same seams as
-    *  presentation; NEVER serialized to Markdown (chrome, not content, see lib/format.ts). */
-   format?: DocFormat
    documentId:            string | null   // binder record id; null until first save
    saveStatus:            SaveStatus       // per-tab dirty/saving/saved cycle
    pendingNewDocFolderId: string | null    // folder a fresh doc lands in on first save; null = root
    syncedUpdatedAt:       string | null    // disk updatedAt this tab is in sync with; null for a never-saved scratch tab
 }
 
-// #######################################
-// # BINDER, INDEXEDDB DOCUMENT LIBRARY #
-// #######################################
+// ###########################
+// # BINDER DOCUMENT LIBRARY #
+// ###########################
 
 /** A section's title + a slice of its blocks, for the card preview (image src stripped). */
 export interface PreviewSection {
@@ -232,27 +247,15 @@ export interface BinderDocumentRecord {
    schemaVersion:   number
 }
 
-/** Heavy binder content (the `documentContent` object store), the full sections
- *  array, base64 image src retained. Read only when a document is opened/exported. */
-export interface BinderDocumentContent {
-   id:       string
-   sections: Section[]
-   /** Image-bearing presentation extras (watermark base64, ...) live on the HEAVY store, not the light
-    *  card record, so a full-bleed base64 never bloats the card-list query. Absent on older documents. */
-   presentation?: DocPresentationExtras
-   /** Page format; grouped with presentation on the heavy store for seam consistency though it carries
-    *  no base64. Absent on a document that never left the default (see isDefaultFormat). */
-   format?: DocFormat
-}
-
 export type Mode = 'wysiwyg' | 'preview'
 
 // ######################################
 // # PANE TREE, WORKSPACE LAYOUT MODEL #
 // ######################################
 
-/** Which content lives in a leaf pane. `typst-canvas` is the Typst document's WYSIWYG canvas editor (the
- *  compiled render as the editing surface); `typst` is the read-only Typst preview of a Documint document. */
+/** Which content lives in a leaf pane. `typst-canvas` is the Typst document's page (the compiled render as
+ *  the editing surface), the only pane a Typst document offers; `typst` is the read-only Typst preview of a
+ *  Documint document. */
 export type PaneId = 'wysiwyg' | 'markdown' | 'typst' | 'typst-canvas'
 
 /** A leaf pane, shows one editor surface. */

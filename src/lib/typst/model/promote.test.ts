@@ -7,7 +7,7 @@ import { findNode, walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
 import { collectPromotionImageSources, freshIds, keepSourceIds, promoteToTypst } from './promote'
 import type { DocumintSource, PromotionOptions } from './promote'
-import { promoteAsCopy, promotedCopyTitle, upgradeLegacyTypst } from './promotionModes'
+import { promoteAsCopy, promotedCopyTitle, promoteForPreview } from './promotionModes'
 import { serializeTypstDocument } from './serialize'
 import type { Block } from '../../../types'
 import type { BlockNode, GridNode, TypstDocument } from './types'
@@ -283,24 +283,20 @@ describe('promoteAsCopy', () => {
    })
 })
 
-describe('upgradeLegacyTypst', () => {
-   it('keeps the stored ids and an infinite page, and names no copy', async () => {
+describe('promoteForPreview', () => {
+   it('keeps the source ids and pages an infinite source as A4, like the copy', async () => {
       const source = infiniteSource()
       const keys = await prepareAssetKeys(collectPromotionImageSources(source))
-      const result = upgradeLegacyTypst(source, { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME, generateId: sequentialIds('repair') })
+      const result = promoteForPreview(source, { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME })
       expect(result.meta.title).toBe(FRENCH_TITLE)
-      expect(result.document.masters[0].paper).toBe('auto')
+      expect(result.document.masters[0].paper).toBe('a4')
       expect(findNode(result.document, 'paragraph-rich')).not.toBeNull()
-      expect(result.notices).toEqual([])
    })
 
-   it('replaces ids the stored document duplicated', async () => {
+   it('gives the same ids on every run, so repeated previews agree', async () => {
       const source = buildRichDocumintSource()
-      const twin: Block = { id: 'intro', type: 'p', richText: [{ text: 'Twin' }] }
-      const duplicated = { ...source, sections: [...source.sections, { id: 'section-extra', title: 'Extra', collapsed: false, blocks: [twin] }] }
-      const keys = await prepareAssetKeys(collectPromotionImageSources(duplicated))
-      const result = upgradeLegacyTypst(duplicated, { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME, generateId: sequentialIds('repair') })
-      expect(result.notices).toEqual([{ kind: 'duplicateIdReplaced', id: 'intro', replacement: 'repair-1' }])
-      expect(result.document.flow.at(-1)).toMatchObject({ id: 'repair-1', richText: [{ text: 'Twin' }] })
+      const keys = await prepareAssetKeys(collectPromotionImageSources(source))
+      const options = { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME }
+      expect(allIds(promoteForPreview(source, options).document)).toEqual(allIds(promoteForPreview(source, options).document))
    })
 })

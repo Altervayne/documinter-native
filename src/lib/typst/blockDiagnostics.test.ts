@@ -4,8 +4,8 @@ import {
    diagnosticLines, errorStripOf, quarantineById, quarantineCounts, quarantinedErrorLines, quarantinePanelWording,
 } from './blockDiagnostics'
 import type { TypstPageDescriptor, TypstPreviewResult } from './compilePreview'
-import type { Section } from '../../types'
 import { translations } from '../i18n'
+import { flowDocument, leaf } from './emitTestDocuments'
 
 const PAGE: TypstPageDescriptor = { hash: '0123456789abcdef0123456789abcdef', widthPt: 595.28, heightPt: 841.89 }
 
@@ -99,22 +99,24 @@ describe('quarantineCounts', () => {
 })
 
 describe('quarantinePanelWording', () => {
-   const sections: Section[] = [{ id: 's', title: 'S', collapsed: false, blocks: [
-      { id: 'eq', type: 'math', mathLang: 'typst', typstMath: 'x^(' },
-      { id: 'box', type: 'container', left: [{ id: 'inner', type: 'code', code: '' }], right: [] },
-   ] }]
+   const document = flowDocument([
+      leaf('eq', 'math', { mathLang: 'typst', typstMath: 'x^(' }),
+      { kind: 'grid', id: 'box', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [leaf('inner', 'code', { code: '' })] }] },
+      { kind: 'raw', id: 'raw', source: '#(' },
+   ])
 
    it('names the block type and the line in English', () => {
-      const wording = quarantinePanelWording(sections, translations.en)
+      const wording = quarantinePanelWording(document, translations.en)
       expect(wording.header('eq', 3)).toBe('Math error - line 3')
       expect(wording.header('inner', null)).toBe('Code block error')
+      expect(wording.header('raw', 2)).toBe('Raw Typst error - line 2')
       expect(wording.header('gone', 1)).toBe('Block error - line 1')
       expect(wording.hintPrefix).toBe('Hint: ')
       expect(wording.moreErrors(2)).toBe('+2 more')
    })
 
    it('words the panel in French with its accents and spacing', () => {
-      const wording = quarantinePanelWording(sections, translations.fr)
+      const wording = quarantinePanelWording(document, translations.fr)
       expect(wording.header('eq', 3)).toBe(`Erreur (${translations.fr.blockMath}) - ligne 3`)
       expect(wording.hintPrefix).toBe('Indice : ')
       expect(wording.moreErrors(2)).toBe('+2 de plus')

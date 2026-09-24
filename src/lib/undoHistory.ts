@@ -6,34 +6,52 @@
  */
 
 // -- Type Imports --
-import type { DocMeta, Section } from '../types'
-import type { DocPresentationExtras } from './presentation'
-import type { DocFormat } from './format'
+import type { DocMeta, DocumentChrome } from '../types'
+import type { NodeId } from './typst/model/types'
 
 // #########
 // # TYPES #
 // #########
 
-/** The undoable slice of one document: the fields the binder persists, nothing tab-local. */
-export interface DocSnapshot {
-   meta:          DocMeta
-   sections:      Section[]
-   docTheme:      'light' | 'dark'
-   docAccent:     string
-   presentation?: DocPresentationExtras
-   format?:       DocFormat
+/** The undoable slice of one document: the fields the binder persists, nothing tab-local. A Typst document
+ *  snapshot holds its own asset table, so undoing an image delete brings the bytes back with it. */
+export type DocSnapshot = DocumentChrome & {
+   meta:      DocMeta
+   docTheme:  'light' | 'dark'
+   docAccent: string
+}
+
+/** One step of history: the slice to restore, and the Typst node ids the edit it undoes touched, so the
+ *  node can be handed back selected. */
+export interface HistoryEntry {
+   snapshot: DocSnapshot
+   touched:  readonly NodeId[]
 }
 
 /**
- * One tab's history. `undo` holds prior slices oldest-first (the last element is the state to
- * restore next); `redo` holds slices undone away, ready to re-apply. `lastKind` / `lastEditAt` drive
- * coalescing so a burst of same-kind edits collapses into one entry.
+ * One tab's history. `undo` holds prior entries oldest-first (the last element is the state to restore
+ * next); `redo` holds entries undone away, ready to re-apply. `lastKind` / `lastEditAt` drive coalescing
+ * so a burst of same-kind edits collapses into one entry.
  */
 export interface UndoHistory {
-   undo:       DocSnapshot[]
-   redo:       DocSnapshot[]
+   undo:       HistoryEntry[]
+   redo:       HistoryEntry[]
    lastKind:   string | null
    lastEditAt: number
+}
+
+/** How one edit is recorded. `coalesce: false` always opens a new entry and closes the coalescing window
+ *  behind it, so a structural edit never merges into the typing around it. */
+export interface RecordOptions {
+   coalesce?: boolean
+   touched?:  readonly NodeId[]
+}
+
+/** What an undo or redo restores, and the node ids to hand back selected. */
+export interface HistoryStep {
+   history:  UndoHistory
+   snapshot: DocSnapshot
+   touched:  readonly NodeId[]
 }
 
 // #############
@@ -65,6 +83,10 @@ export function canRedo(history: UndoHistory): boolean {
    return history.redo.length > 0
 }
 
+function mergedTouched(first: readonly NodeId[], second: readonly NodeId[]): NodeId[] {
+   return [...new Set([...first, ...second])]
+}
+
 /**
  * Fold a committed edit into the history: push the pre-edit slice onto the undo stack and drop any
  * redo (a new edit invalidates the redo branch). When the edit is the same kind as the last and lands
@@ -78,46 +100,57 @@ export function recordEdit(
    now:        number,
    coalesceMs: number,
    depthCap:   number,
+   options:    RecordOptions = {},
 ): UndoHistory {
+   const touched = options.touched ?? []
+   const canCoalesce = options.coalesce !== false
    const coalesce =
+      canCoalesce &&
       history.undo.length > 0 &&
       kind === history.lastKind &&
       now - history.lastEditAt <= coalesceMs
    if (coalesce) {
-      return { ...history, redo: [], lastEditAt: now }
+      const undo = [...history.undo]
+      const top = undo[undo.length - 1]
+      undo[undo.length - 1] = { ...top, touched: mergedTouched(top.touched, touched) }
+      return { ...history, undo, redo: [], lastEditAt: now }
    }
-   const undo = [...history.undo, before]
+   const undo = [...history.undo, { snapshot: before, touched }]
    while (undo.length > depthCap) undo.shift()
-   return { undo, redo: [], lastKind: kind, lastEditAt: now }
+   return canCoalesce
+      ? { undo, redo: [], lastKind: kind, lastEditAt: now }
+      : { undo, redo: [], lastKind: null, lastEditAt: 0 }
 }
 
 /**
- * Step back one entry: pop the last undo slice as the state to restore, and stash `current` on the
- * redo stack so it can be re-applied. Returns null when there is nothing to undo. Coalescing is reset
- * so the next edit starts a fresh entry rather than merging across the undo.
+ * Step back one entry: pop the last undo entry as the state to restore, and stash `current` on the
+ * redo stack (carrying the same touched ids) so it can be re-applied. Returns null when there is nothing
+ * to undo. Coalescing is reset so the next edit starts a fresh entry rather than merging across the undo.
  */
-export function applyUndo(history: UndoHistory, current: DocSnapshot): { history: UndoHistory; snapshot: DocSnapshot } | null {
+export function applyUndo(history: UndoHistory, current: DocSnapshot): HistoryStep | null {
    if (history.undo.length === 0) return null
    const undo = [...history.undo]
-   const snapshot = undo.pop()!
+   const entry = undo.pop()!
    return {
-      history: { undo, redo: [...history.redo, current], lastKind: null, lastEditAt: 0 },
-      snapshot,
+      history:  { undo, redo: [...history.redo, { snapshot: current, touched: entry.touched }], lastKind: null, lastEditAt: 0 },
+      snapshot: entry.snapshot,
+      touched:  entry.touched,
    }
 }
 
 /**
- * Step forward one entry: pop the last redo slice as the state to restore, and push `current` back
+ * Step forward one entry: pop the last redo entry as the state to restore, and push `current` back
  * onto the undo stack (respecting the depth cap). Returns null when there is nothing to redo.
  */
-export function applyRedo(history: UndoHistory, current: DocSnapshot, depthCap: number): { history: UndoHistory; snapshot: DocSnapshot } | null {
+export function applyRedo(history: UndoHistory, current: DocSnapshot, depthCap: number): HistoryStep | null {
    if (history.redo.length === 0) return null
    const redo = [...history.redo]
-   const snapshot = redo.pop()!
-   const undo = [...history.undo, current]
+   const entry = redo.pop()!
+   const undo = [...history.undo, { snapshot: current, touched: entry.touched }]
    while (undo.length > depthCap) undo.shift()
    return {
-      history: { undo, redo, lastKind: null, lastEditAt: 0 },
-      snapshot,
+      history:  { undo, redo, lastKind: null, lastEditAt: 0 },
+      snapshot: entry.snapshot,
+      touched:  entry.touched,
    }
 }

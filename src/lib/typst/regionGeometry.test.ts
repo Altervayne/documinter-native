@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 
 import { containerWidthOf, regionsInContainers, resizedWidthPercent } from './regionGeometry'
+import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
-import type { Block, Section } from '../../types'
+import type { FlowNode, GridNode, PageMaster } from './model/types'
 
 // ###########
 // # HELPERS #
@@ -14,8 +15,12 @@ const MARGIN = 20 * MM
 const CONTENT = A4.widthPt - 2 * MARGIN
 const GUTTER = 11
 
-function sectionOf(blocks: Block[]): Section[] {
-   return [{ id: 's', title: 'S', collapsed: false, blocks }]
+function regions(measuredRegions: ClickRegion[], flow: FlowNode[], masters?: PageMaster[], pages: TypstPageDescriptor[] = [A4]): ClickRegion[] {
+   return regionsInContainers(measuredRegions, pages, flowDocument(flow, { masters }))
+}
+
+function text(id: string, fields = {}): FlowNode {
+   return leaf(id, 'p', { richText: [{ text: id }], ...fields })
 }
 
 /** A glyph-sized box, as the compiler measures a short line of text. */
@@ -30,71 +35,87 @@ function spanOf(region: ClickRegion | undefined): [number, number, number | unde
 
 const round = (value: number): number => Number(value.toFixed(2))
 
+function twoColumns(leftPercent: number, left: FlowNode[], right: FlowNode[]): GridNode {
+   return {
+      kind: 'grid', id: 'box', columns: [{ kind: 'percent', value: leftPercent }, { kind: 'percent', value: 100 - leftPercent }],
+      columnGap: { unit: 'em', value: 1 },
+      cells: [{ id: 'box-left', body: left }, { id: 'box-right', body: right }],
+   }
+}
+
 // ############
 // # GEOMETRY #
 // ############
 
 describe('regionsInContainers', () => {
    it('spans a short one-line paragraph across the page between its margins, keeping its height', () => {
-      const [region] = regionsInContainers([measured('p')], [A4], sectionOf([{ id: 'p', type: 'p', richText: [{ text: 'Short.' }] }]), { kind: 'a4-portrait' })
+      const [region] = regions([measured('p')], [text('p')])
       expect(spanOf(region)).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
       expect([region.y, region.height]).toEqual([100, 13])
    })
 
-   it('spans a paragraph in a container column across its cell', () => {
-      const container: Block = {
-         id: 'box', type: 'container', ratio: 0.25,
-         left:  [{ id: 'left', type: 'p', richText: [{ text: 'L' }] }],
-         right: [{ id: 'right', type: 'p', richText: [{ text: 'R' }] }],
+   it('spans a paragraph in a grid cell across its cell, the grid across the page', () => {
+      const result = regions([measured('box'), measured('left'), measured('right', 300)], [twoColumns(25, [text('left')], [text('right')])])
+      expect(spanOf(result[0])).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
+      expect(spanOf(result[1])).toEqual([round(MARGIN), round(CONTENT * 0.25), round(CONTENT * 0.25)])
+      expect(spanOf(result[2])).toEqual([round(MARGIN + CONTENT * 0.25 + GUTTER), round(CONTENT * 0.75), round(CONTENT * 0.75)])
+   })
+
+   it('shares fr tracks after fixed tracks and gutters, and spans a cell across its columns', () => {
+      const grid: GridNode = {
+         kind: 'grid', id: 'g', columnGap: { unit: 'pt', value: 10 },
+         columns: [{ kind: 'length', length: { unit: 'pt', value: 100 } }, { kind: 'fr', value: 1 }, { kind: 'fr', value: 3 }],
+         cells: [
+            { id: 'c1', body: [text('a')] }, { id: 'c2', body: [text('b')] }, { id: 'c3', body: [text('c')] },
+            { id: 'c4', body: [text('wide')], colSpan: 2 }, { id: 'c5', body: [text('last')] },
+         ],
       }
-      const regions = regionsInContainers([measured('box'), measured('left'), measured('right', 300)], [A4], sectionOf([container]), { kind: 'a4-portrait' })
-      expect(spanOf(regions[0])).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
-      expect(spanOf(regions[1])).toEqual([round(MARGIN), round(CONTENT * 0.25), round(CONTENT * 0.25)])
-      expect(spanOf(regions[2])).toEqual([round(MARGIN + CONTENT * 0.25 + GUTTER), round(CONTENT * 0.75), round(CONTENT * 0.75)])
+      const fraction = (CONTENT - 100 - 20) / 4
+      const result = regions(['a', 'b', 'c', 'wide', 'last'].map(id => measured(id)), [grid])
+      expect(spanOf(result[1])).toEqual([round(MARGIN + 110), round(fraction), round(fraction)])
+      expect(spanOf(result[2])).toEqual([round(MARGIN + 120 + fraction), round(3 * fraction), round(3 * fraction)])
+      expect(spanOf(result[3])).toEqual([round(MARGIN), round(110 + fraction), round(110 + fraction)])
+      expect(spanOf(result[4])).toEqual([round(MARGIN + 120 + fraction), round(3 * fraction), round(3 * fraction)])
    })
 
-   it('gives a narrower block its real width at its alignment', () => {
-      const blocks: Block[] = [
-         { id: 'center', type: 'p', richText: [{ text: 'Half' }], blockWidth: 50, align: 'center' },
-         { id: 'right', type: 'callout', richText: [{ text: 'Third' }], blockWidth: 30, align: 'right', spaceAbove: 1 },
-         { id: 'left', type: 'p', richText: [{ text: 'Quarter' }], blockWidth: 25 },
+   it('gives a narrower leaf its real width at its alignment', () => {
+      const flow = [
+         text('center', { blockWidth: 50, align: 'center' }),
+         leaf('right', 'callout', { richText: [{ text: 'Third' }], blockWidth: 30, align: 'right', spaceAbove: 1 }),
+         text('left', { blockWidth: 25 }),
       ]
-      const regions = regionsInContainers(blocks.map(block => measured(block.id)), [A4], sectionOf(blocks), { kind: 'a4-portrait' })
-      expect(spanOf(regions[0])).toEqual([round(MARGIN + CONTENT / 4), round(CONTENT / 2), round(CONTENT)])
-      expect(spanOf(regions[1])).toEqual([round(MARGIN + CONTENT * 0.7), round(CONTENT * 0.3), round(CONTENT)])
-      expect(spanOf(regions[2])).toEqual([round(MARGIN), round(CONTENT / 4), round(CONTENT)])
-   })
-
-   it('lays out a narrower container before splitting it into columns', () => {
-      const container: Block = { id: 'box', type: 'container', ratio: 0.5, blockWidth: 60, align: 'right', left: [], right: [{ id: 'right', type: 'p', richText: [{ text: 'R' }] }] }
-      const [, right] = regionsInContainers([measured('box'), measured('right')], [A4], sectionOf([container]), { kind: 'a4-portrait' })
-      const grid = { x: MARGIN + CONTENT * 0.4, width: CONTENT * 0.6 }
-      expect(spanOf(right)).toEqual([round(grid.x + grid.width / 2 + GUTTER), round(grid.width / 2), round(grid.width / 2)])
+      const result = regions(flow.map(node => measured(node.id)), flow)
+      expect(spanOf(result[0])).toEqual([round(MARGIN + CONTENT / 4), round(CONTENT / 2), round(CONTENT)])
+      expect(spanOf(result[1])).toEqual([round(MARGIN + CONTENT * 0.7), round(CONTENT * 0.3), round(CONTENT)])
+      expect(spanOf(result[2])).toEqual([round(MARGIN), round(CONTENT / 4), round(CONTENT)])
    })
 
    it('keeps the measured size of a figure, with its container', () => {
-      const image: Block = { id: 'img', type: 'image', src: 'data:image/png;base64,AAAA', blockWidth: 40, align: 'center' }
-      const [region] = regionsInContainers([measured('img', 200, 150)], [A4], sectionOf([image]), { kind: 'a4-portrait' })
+      const [region] = regions([measured('img', 200, 150)], [imageLeaf('img', 'data:image/png;base64,AAAA', { blockWidth: 40, align: 'center' })])
       expect(spanOf(region)).toEqual([200, 150, round(CONTENT)])
    })
 
-   it('reads the margins of the format: custom, landscape and the infinite canvas', () => {
-      const paragraph = sectionOf([{ id: 'p', type: 'p', richText: [{ text: 'x' }] }])
-      const custom = regionsInContainers([measured('p')], [A4], paragraph, { kind: 'a4-portrait', margins: { top: 10, right: 25, bottom: 10, left: 15 } })
+   it('reads the margins of the first master, on a landscape or growing page too', () => {
+      const custom = regions([measured('p')], [text('p')], [testMaster({ margins: { top: 10, right: 25, bottom: 10, left: 15 } })])
       expect(spanOf(custom[0])).toEqual([round(15 * MM), round(A4.widthPt - 40 * MM), round(A4.widthPt - 40 * MM)])
       const landscape: TypstPageDescriptor = { hash: 'l', widthPt: A4.heightPt, heightPt: A4.widthPt }
-      expect(spanOf(regionsInContainers([measured('p')], [landscape], paragraph, { kind: 'a4-landscape' })[0]))
+      expect(spanOf(regions([measured('p')], [text('p')], [testMaster({ landscape: true })], [landscape])[0]))
          .toEqual([round(MARGIN), round(landscape.widthPt - 2 * MARGIN), round(landscape.widthPt - 2 * MARGIN)])
-      const infinite: TypstPageDescriptor = { hash: 'i', widthPt: 413.39, heightPt: 200 }
-      expect(spanOf(regionsInContainers([measured('p')], [infinite], paragraph, { kind: 'infinite' })[0]))
-         .toEqual([round(20 * MM), round(413.39 - 40 * MM), round(413.39 - 40 * MM)])
+   })
+
+   it('spans header and footer content across the page, and leaves placed and column content as measured', () => {
+      const master = testMaster({ header: [text('head')] })
+      expect(spanOf(regions([measured('head')], [], [master])[0])).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
+      const inColumns: FlowNode = { kind: 'columns', id: 'cols', count: 2, body: [text('inside')] }
+      const kept = measured('inside', 300, 40)
+      expect(regions([kept], [inColumns])).toEqual([kept])
    })
 
    it('leaves a region it cannot place as it is', () => {
       const unknown = measured('gone')
-      expect(regionsInContainers([unknown], [A4], sectionOf([]), undefined)).toEqual([unknown])
+      expect(regions([unknown], [])).toEqual([unknown])
       const offPage = { ...measured('p'), page: 3 }
-      expect(regionsInContainers([offPage], [A4], sectionOf([{ id: 'p', type: 'p' }]), undefined)).toEqual([offPage])
+      expect(regions([offPage], [text('p')])).toEqual([offPage])
    })
 })
 
