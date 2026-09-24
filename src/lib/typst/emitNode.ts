@@ -16,7 +16,7 @@ import type {
 import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
-import { writeBlockNode, writeMissingImage, writeStandIn } from './emitBlock'
+import { writeBlockNode, writeMissingImage, writeOmitted, writeStandIn } from './emitBlock'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb } from './documintStyle'
 import { leafAsBlock } from './model/leafBlock'
@@ -196,6 +196,7 @@ function writeTitle(writer: SourceWriter, nodeId: NodeId, text: string, context:
 export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitContext, leading?: string): boolean {
    if (node.kind === 'block') return writeLeaf(writer, node, context, leading)
    const quarantined = context.quarantine?.get(node.id)
+   if (quarantined?.kind === 'omitted') return writeOmitted(writer, node.id, node.kind, quarantined.heightPt, leading)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
       return writeStandIn(writer, node.id, node.kind, quarantined, context.colors, leading)
    }

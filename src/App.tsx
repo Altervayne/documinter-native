@@ -28,7 +28,7 @@ import {
 import { blankTypstDocument } from './lib/typst/model/blank'
 import { cloneTypstWithFreshIds } from './lib/typst/model/clone'
 import { findNode } from './lib/typst/model/nodeIndex'
-import { collectPromotionImageSources } from './lib/typst/model/promote'
+import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
 import { promoteAsCopy } from './lib/typst/model/promotionModes'
 import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
 import type { NodeId, OperationResult, TypstDocument } from './lib/typst/model/types'
@@ -46,6 +46,7 @@ import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
+import { useTypstAssetRetention } from './hooks/useTypstAssetRetention'
 
 // -- Component Imports --
 import { HeaderMenuBar } from './organisms/HeaderMenuBar'
@@ -84,6 +85,7 @@ import { TinImportDialog } from './molecules/TinImportDialog'
 import { SaveAsDialog } from './molecules/SaveAsDialog'
 import { PromptDialog } from './molecules/PromptDialog'
 import { NewDocumentDialog, type NewDocumentChoice } from './molecules/NewDocumentDialog'
+import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
 
 // -- Markdown Imports --
@@ -310,6 +312,9 @@ export default function App() {
    // A scratch tab (no binder record) holding real content: no autosave runs, so closing it loses it.
    // Drives the red "Never saved" indicator. Gated on isEmptyDocument so a pristine blank stays quiet.
    const activeNeverSaved = documentId === null && !isEmptyDocument(activeDocument)
+
+   // The compiler's image store follows the open documents: evicted on tab close, tab switch and save.
+   useTypstAssetRetention(openDocuments, activeTabKey, saveStatus)
 
    // Binder records that currently have an open tab (for the open-vs-active card highlight).
    const openDocumentIds = openDocuments
@@ -1134,24 +1139,33 @@ export default function App() {
       await handleOpenDocument(duplicateId)
    }, [persistNow, handleOpenDocument, activateTab, backend])
 
-   // Promote the active Documint document to a fresh Typst tab. One-way and like a duplicate: the original
-   // is left untouched, and the Typst copy (fresh ids, a suffixed name) lands as an unsaved scratch tab
-   // (documentId null), staying unsaved until an explicit save. Image keys hash the bytes first.
-   const handlePromoteToTypst = useCallback(async () => {
-      const sourceTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
-      if (!sourceTab || sourceTab.kind !== 'documint') return
+   // Promote to Typst opens its dialog over the active Documint document; nothing is created before Promote.
+   // The focused field is blurred first, so its latest text is in the source the dialog reads.
+   const [promotionRequest, setPromotionRequest] = useState<{ source: DocumintSource; documentId: string | null } | null>(null)
+   function handlePromoteToTypst(): void {
+      const active = document.activeElement as HTMLElement | null
+      if (active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) active.blur()
+      // On the next tick, once a blur's commit has landed in the ref.
+      setTimeout(() => {
+         const sourceTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+         if (!sourceTab || sourceTab.kind !== 'documint') return
+         const { meta, sections, docTheme, docAccent, presentation, format } = sourceTab
+         setPromotionRequest({ source: { meta, sections, docTheme, docAccent, presentation, format }, documentId: sourceTab.documentId })
+      }, 0)
+   }
+
+   // Promote, like Duplicate: a saved original gets a saved copy "<title> (Typst)" in its own folder, opened in
+   // a tab or announced by a toast; a never-saved original gets an unsaved tab. `previewed` is the copy the
+   // dialog showed, else it is promoted here (image keys hash the bytes first). One-way: the original is
+   // untouched and its history gains nothing.
+   async function handleConfirmPromotion(previewed: PromotionResult | null, openNewDocument: boolean): Promise<void> {
+      const request = promotionRequest
+      if (request === null) return
+      setPromotionRequest(null)
+      const { source, documentId: originalId } = request
       try {
-         const source = {
-            meta:         sourceTab.meta,
-            sections:     sourceTab.sections,
-            docTheme:     sourceTab.docTheme,
-            docAccent:    sourceTab.docAccent,
-            presentation: sourceTab.presentation,
-            format:       sourceTab.format,
-         }
-         const keys = await prepareAssetKeys(collectPromotionImageSources(source))
-         const promotion = promoteAsCopy(source, {
-            assetKeyFor:       assetKeyLookup(keys),
+         const promotion = previewed ?? promoteAsCopy(source, {
+            assetKeyFor:       assetKeyLookup(await prepareAssetKeys(collectPromotionImageSources(source))),
             defaultMasterName: t.typstDefaultMasterName,
             generateId:        () => crypto.randomUUID(),
          })
@@ -1160,21 +1174,38 @@ export default function App() {
             kind:                  'typst',
             meta:                  promotion.meta,
             typst:                 promotion.document,
-            docTheme:              sourceTab.docTheme,
-            docAccent:             sourceTab.docAccent,
+            docTheme:              source.docTheme,
+            docAccent:             source.docAccent,
             documentId:            null,
             saveStatus:            'clean',
             pendingNewDocFolderId: null,
             syncedUpdatedAt:       null,
          }
-         setOpenDocuments(documents => [...documents, promotedTab])
-         void activateTab(promotedTab.tabKey)
-         showToast(t.documentPromotedToTypst, { type: 'success' })
+         if (originalId === null) {
+            setOpenDocuments(documents => [...documents, promotedTab])
+            void activateTab(promotedTab.tabKey)
+            return
+         }
+         const folderId = await backend.getDocumentFolderId(originalId)
+         const { state, presentation: chrome } = saveArgumentsOf(promotedTab)
+         const savedId = await backend.saveDocument(state, chrome, undefined, folderId ?? undefined)
+         setBinderRefreshToken(token => token + 1)
+         if (openNewDocument) {
+            // Read back what was written: a title taken in the folder was bumped to the next free one.
+            const loaded = await backend.loadDocument(savedId)
+            const savedTab = loaded ? tabFromLoaded(loaded, savedId) : { ...promotedTab, documentId: savedId }
+            setOpenDocuments(documents => [...documents, savedTab])
+            void activateTab(savedTab.tabKey)
+            return
+         }
+         const savedRecord = await backend.getDocumentRecord(savedId)
+         const savedTitle = savedRecord?.meta.title ?? promotion.meta.title
+         showToast(t.documentPromotedToTypst.replace('{title}', () => savedTitle), { type: 'success' })
       } catch (error) {
          console.error('[promote] promotion to Typst failed:', error)
          showToast(t.documentPromoteFailed, { type: 'error' })
       }
-   }, [activateTab, showToast, t])
+   }
 
    // Save As opens a dialog to pick a destination folder; the fork happens on confirm (handleConfirmSaveAs).
    // The picker opens at the document's current folder (root for an unsaved doc).
@@ -1522,6 +1553,8 @@ export default function App() {
    // Menu launchers for the document-editor panels: reveal the panel (docking it if hidden). Presentation
    // also closes the Export dialog first, since one of its launch points is the dialog's HTML branch.
    const handleOpenPresentation = () => { setExportOpen(false); dock.revealPanel('presentation') }
+   // The export question's Go to error: the dialogs close and the page runs its own Go to error.
+   const handleGoToTypstError = (nodeId: NodeId) => { setExportOpen(false); typstEditingState.goToError(nodeId) }
    const handleOpenNav          = () => dock.revealPanel('documentnav')
    const handleOpenFormat       = () => dock.revealPanel('pagesetup')
 
@@ -1641,6 +1674,7 @@ export default function App() {
             onOpenPresentation={handleOpenPresentation}
             onOpenNav={handleOpenNav}
             onOpenFormat={handleOpenFormat}
+            onGoToTypstError={handleGoToTypstError}
          />
 
          {binderOpen ? (
@@ -1831,6 +1865,15 @@ export default function App() {
                <NewDocumentDialog
                   onCreate={handleCreateNewDocument}
                   onCancel={handleCancelNewDocument}
+               />
+            )}
+
+            {promotionRequest && (
+               <PromoteToTypstDialog
+                  source={promotionRequest.source}
+                  isSourceSaved={promotionRequest.documentId !== null}
+                  onPromote={(promotion, openNewDocument) => void handleConfirmPromotion(promotion, openNewDocument)}
+                  onCancel={() => setPromotionRequest(null)}
                />
             )}
 

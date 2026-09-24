@@ -5,7 +5,7 @@
 // reports every diagnostic as a file byte range with its line and node, so a compile failure surfaces as readable
 // errors rather than a crash. Nothing here knows the model: ids are opaque strings from the table. Raster images
 // are registered once into the world's asset store and named by path in the source, so their bytes are not
-// re-sent and re-parsed on every compile.
+// re-sent and re-parsed on every compile; the frontend evicts the ones no open document names any more.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -147,6 +147,14 @@ impl CompileWorld {
   /// hash, so the bytes are the same, and keeping the stored `Bytes` keeps its cached hash for comemo.
   fn add_asset(&mut self, id: FileId, bytes: Vec<u8>) {
     self.assets.entry(id).or_insert_with(|| Bytes::new(bytes));
+  }
+
+  /// Drops every stored asset whose id is not in `keep`, returning how many went. A compile that still names a
+  /// dropped path fails with a missing-file diagnostic, which the frontend answers by registering it again.
+  fn retain_assets(&mut self, keep: &HashSet<FileId>) -> usize {
+    let before = self.assets.len();
+    self.assets.retain(|id, _| keep.contains(id));
+    before - self.assets.len()
   }
 }
 
@@ -462,6 +470,26 @@ pub fn register_asset(path: &str, bytes: Vec<u8>) -> Result<(), String> {
   Ok(())
 }
 
+/// The ids of the listed asset paths. A path outside the asset folder, or one that does not parse, names nothing
+/// the store could hold, so it is left out rather than failing the whole list.
+fn asset_ids(paths: &[String]) -> HashSet<FileId> {
+  paths
+    .iter()
+    .filter_map(|path| {
+      let vpath = VirtualPath::new(path).ok()?;
+      (path.starts_with(ASSET_DIRECTORY) && vpath.get_with_slash().starts_with(ASSET_DIRECTORY)).then(|| project_file_id(vpath))
+    })
+    .collect()
+}
+
+/// Keeps only the listed assets in the store and drops the rest, returning how many were dropped. The frontend
+/// lists every asset its open documents still name, so the store holds no image the session no longer shows.
+pub fn retain_assets(paths: &[String]) -> usize {
+  let keep = asset_ids(paths);
+  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  world.retain_assets(&keep)
+}
+
 // ####################
 // # COMMAND
 // ####################
@@ -520,6 +548,15 @@ pub async fn register_typst_assets(request: tauri::ipc::Request<'_>) -> Result<(
   tauri::async_runtime::spawn_blocking(move || register_asset(&path, bytes))
     .await
     .map_err(|join_error| join_error.to_string())?
+}
+
+/// Evicts every registered asset not in `paths` and resolves to the count evicted. Waits on the compile world's
+/// lock, so it runs on the blocking pool like the registration.
+#[tauri::command]
+pub async fn retain_typst_assets(paths: Vec<String>) -> Result<usize, String> {
+  tauri::async_runtime::spawn_blocking(move || retain_assets(&paths))
+    .await
+    .map_err(|join_error| join_error.to_string())
 }
 
 #[cfg(test)]

@@ -112,11 +112,14 @@ export type TypstAssetMode = 'inline' | 'table'
 export type TypstSourceLayout = 'project' | 'standalone'
 
 /** What stands in for a quarantined node: an empty block of its last rendered height (`heightPt`, a default
- *  height when unknown), an earlier version of the node that compiled, or a panel showing its error. */
+ *  height when unknown), an earlier version of the node that compiled, or a panel showing its error. An export
+ *  that leaves the node out writes `omitted`: a bare empty block of the height the node took on the page, with
+ *  no label, or nothing at all when that height is unknown. */
 export type QuarantinedNode =
    | { kind: 'stub'; heightPt?: number }
    | { kind: 'lastGood'; node: FlowNode }
    | ({ kind: 'errorPanel' } & QuarantineErrorPanel)
+   | { kind: 'omitted'; heightPt?: number }
 
 /** The text of a quarantined block's error panel. Every string arrives localized and is printed as plain text,
  *  never read as Typst. */
@@ -132,7 +135,8 @@ export interface QuarantineErrorPanel {
 }
 
 /** What a node needs beyond its own fields: the colors and theme it renders in, the table catalog a linked graph
- *  resolves against, the source layout, the raster carriage, and the quarantined nodes' stand-ins. */
+ *  resolves against, the source layout, the raster carriage, the rendered figures' carriage, and the quarantined
+ *  nodes' stand-ins. */
 export interface BlockEmitContext {
    colors:        DocumintColors
    docTheme?:     'light' | 'dark'
@@ -140,6 +144,9 @@ export interface BlockEmitContext {
    layout:        TypstSourceLayout
    assetMode?:    TypstAssetMode
    assetPathFor?: (dataUrl: string) => string | null
+   /** The file path a rendered figure's SVG (a graph, a diagram, a marked-up image) is written to, or null to
+    *  embed it in the source. Absent embeds every figure. */
+   figurePathFor?: (svg: string) => string | null
    quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>
 }
 
@@ -191,9 +198,16 @@ function typstImageFromSvg(svg: string, options?: TypstImageOptions): string {
    return alignedImage(`#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${imageSizeArgument(options)})`, options)
 }
 
-/** A raster the compiler holds under `path`; its format comes from the path's extension. */
+/** An image read from a file under `path`; its format comes from the path's extension. */
 function typstImageFromPath(path: string, options?: TypstImageOptions): string {
    return alignedImage(`#image(${typstStringLiteral(path)}${imageSizeArgument(options)})`, options)
+}
+
+/** A rendered figure: a file of its own when the context names one for its SVG, else embedded in the source. */
+function typstFigure(svg: string, context: BlockEmitContext, options?: TypstImageOptions): string {
+   const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
+   const path = context.figurePathFor?.(retargeted) ?? null
+   return path === null ? typstImageFromSvg(retargeted, options) : typstImageFromPath(path, options)
 }
 
 /** A base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds through the same
@@ -383,14 +397,14 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          if (!block.graph) return
          const graphTheme = context.docTheme === 'dark' ? DARK_GRAPH_THEME : LIGHT_GRAPH_THEME
          const { renderSpec } = resolveGraphSpec(block.graph, context.tables ?? EMPTY_TABLE_CATALOG)
-         writer.syntax(typstImageFromSvg(renderGraphToSvg(renderSpec, graphTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         writer.syntax(typstFigure(renderGraphToSvg(renderSpec, graphTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
          return
       }
 
       case 'diagram': {
          if (!block.diagram) return
          const diagramTheme = context.docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
-         writer.syntax(typstImageFromSvg(renderDiagramToSvg(block.diagram, diagramTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         writer.syntax(typstFigure(renderDiagramToSvg(block.diagram, diagramTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
          return
       }
 
@@ -428,7 +442,7 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-      writer.syntax(typstImageFromSvg(svg, { align, widthPercent: block.blockWidth ?? 100 }))
+      writer.syntax(typstFigure(svg, context, { align, widthPercent: block.blockWidth ?? 100 }))
       return
    }
    // A .mint reopen drops the base64 pixels; there is nothing to embed.
@@ -458,7 +472,7 @@ export function writeStandIn(
    writer:      SourceWriter,
    nodeId:      NodeId,
    kind:        string,
-   quarantined: Exclude<QuarantinedNode, { kind: 'lastGood' }>,
+   quarantined: Extract<QuarantinedNode, { kind: 'stub' | 'errorPanel' }>,
    colors:      DocumintColors,
    leading?:    string,
 ): boolean {
@@ -467,6 +481,15 @@ export function writeStandIn(
       ? `#block(width: 100%, height: ${quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`})[]`
       : errorPanelSource(quarantined, colors)
    return writer.node(nodeId, kind, node => node.syntax(`${standIn} <${anchor}>`), { leading, anchor })
+}
+
+/** A node an export leaves out: an empty block holding its height on the page, or nothing when the height is
+ *  unknown. It carries no label, so the exported source names nothing of the app. */
+export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string, heightPt: number | undefined, leading?: string): boolean {
+   if (heightPt === undefined) return false
+   return writer.node(nodeId, kind, node => {
+      node.syntax(`#block(width: 100%, height: ${Number(heightPt.toFixed(2))}pt)[]`)
+   }, { leading })
 }
 
 /** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
@@ -480,6 +503,7 @@ export function writeBlockNode(
    lastGood?: Block,
 ): boolean {
    const quarantined = context.quarantine?.get(block.id)
+   if (quarantined?.kind === 'omitted') return writeOmitted(writer, block.id, block.type, quarantined.heightPt, leading)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
       return writeStandIn(writer, block.id, block.type, quarantined, context.colors, leading)
    }

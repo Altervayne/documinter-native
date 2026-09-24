@@ -6,28 +6,32 @@ import type { TypstEditorRequest, TypstRevealRequest } from '../contexts/TypstEd
 import type { NodeId } from '../lib/typst/model/types'
 
 export interface TypstEditingState {
-   selectedId:    NodeId | null
-   select:        (nodeId: NodeId | null) => void
-   reveal:        (nodeId: NodeId) => void
-   revealRequest: TypstRevealRequest | null
-   editor:        TypstEditorRequest | null
-   openEditor:    (request: TypstEditorRequest) => void
-   closeEditor:   () => void
+   selectedId:       NodeId | null
+   select:           (nodeId: NodeId | null) => void
+   reveal:           (nodeId: NodeId) => void
+   revealRequest:    TypstRevealRequest | null
+   goToError:        (nodeId: NodeId) => void
+   goToErrorRequest: TypstRevealRequest | null
+   editor:           TypstEditorRequest | null
+   openEditor:       (request: TypstEditorRequest) => void
+   closeEditor:      () => void
 }
 
-/** The selected node, the pending reveal and the open editor window of the active tab, cleared when the tab
- *  changes: node ids belong to one document. */
+/** The selected node, the pending reveal or Go to error and the open editor window of the active tab, cleared
+ *  when the tab changes: node ids belong to one document. */
 export function useTypstEditingState(tabKey: string): TypstEditingState {
-   const [owner, setOwner]                 = useState(tabKey)
-   const [selectedId, setSelectedId]       = useState<NodeId | null>(null)
-   const [revealRequest, setRevealRequest] = useState<TypstRevealRequest | null>(null)
-   const [editor, setEditor]               = useState<TypstEditorRequest | null>(null)
+   const [owner, setOwner]                       = useState(tabKey)
+   const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
+   const [revealRequest, setRevealRequest]       = useState<TypstRevealRequest | null>(null)
+   const [goToErrorRequest, setGoToErrorRequest] = useState<TypstRevealRequest | null>(null)
+   const [editor, setEditor]                     = useState<TypstEditorRequest | null>(null)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
       setOwner(tabKey)
       setSelectedId(null)
       setRevealRequest(null)
+      setGoToErrorRequest(null)
       setEditor(null)
    }
 
@@ -40,6 +44,11 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
          setRevealRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1 }))
       },
       revealRequest: isOwner ? revealRequest : null,
+      goToError:     nodeId => {
+         setSelectedId(nodeId)
+         setGoToErrorRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1 }))
+      },
+      goToErrorRequest: isOwner ? goToErrorRequest : null,
       editor:        isOwner ? editor : null,
       openEditor:    request => {
          setSelectedId(request.nodeId)

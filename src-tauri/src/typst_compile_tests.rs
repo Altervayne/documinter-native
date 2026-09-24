@@ -762,6 +762,48 @@ fn reports_a_missing_asset_as_a_node_diagnostic_naming_its_path() {
   assert!(pdf_error.contains("searched at /assets/never-registered.png"), "the PDF error names the path: {pdf_error}");
 }
 
+fn asset_path_id(path: &str) -> FileId {
+  project_file_id(VirtualPath::new(path).expect("a valid asset path"))
+}
+
+// Eviction runs on a world of its own: the shared world serves the other asset tests in parallel.
+#[test]
+fn retains_only_the_listed_assets() {
+  let mut world = CompileWorld::new();
+  for path in ["/assets/kept-a.png", "/assets/kept-b.png", "/assets/dropped.png"] {
+    world.add_asset(asset_path_id(path), PNG_1X1.to_vec());
+  }
+  let keep = asset_ids(&["/assets/kept-a.png".to_string(), "/assets/kept-b.png".to_string()]);
+  assert_eq!(world.retain_assets(&keep), 1, "one asset is not listed");
+  assert!(world.file(asset_path_id("/assets/kept-a.png")).is_ok(), "a listed asset stays");
+  assert!(world.file(asset_path_id("/assets/kept-b.png")).is_ok(), "a listed asset stays");
+  let dropped = world.file(asset_path_id("/assets/dropped.png")).expect_err("an unlisted asset is gone");
+  assert!(matches!(dropped, FileError::NotFound(_)), "a dropped asset reads as a missing file: {dropped:?}");
+  assert_eq!(world.retain_assets(&keep), 0, "retaining the same list again drops nothing");
+  assert_eq!(world.retain_assets(&HashSet::new()), 2, "an empty list drops everything");
+}
+
+#[test]
+fn an_evicted_asset_can_be_registered_again() {
+  let mut world = CompileWorld::new();
+  let id = asset_path_id("/assets/again.png");
+  world.add_asset(id, PNG_1X1.to_vec());
+  world.retain_assets(&HashSet::new());
+  world.add_asset(id, PNG_1X1.to_vec());
+  assert_eq!(world.file(id).expect("registered again").as_slice(), PNG_1X1, "the bytes are back");
+}
+
+#[test]
+fn lists_only_paths_inside_the_asset_folder() {
+  let ids = asset_ids(&[
+    "/assets/one.png".to_string(),
+    "/main.typ".to_string(),
+    "assets/relative.png".to_string(),
+    "/assets/../main.typ".to_string(),
+  ]);
+  assert_eq!(ids, HashSet::from([asset_path_id("/assets/one.png")]), "only the asset path counts");
+}
+
 #[test]
 fn rejects_an_asset_path_outside_the_asset_folder() {
   assert!(register_asset("/main.typ", PNG_1X1.to_vec()).is_err(), "the main source cannot be shadowed");

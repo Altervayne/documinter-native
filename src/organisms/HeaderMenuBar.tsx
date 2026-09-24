@@ -185,6 +185,8 @@ interface HeaderMenuBarProps {
    onOpenNav?:          () => void
    /** Opens the document-level Page setup window (the Document menu's "Page setup..." entry). */
    onOpenFormat?: () => void
+   /** Closes the Export dialog and shows a Typst document's failing block. */
+   onGoToTypstError?: (nodeId: string) => void
 }
 
 // ####################
@@ -258,7 +260,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat,
+   onOpenFormat, onGoToTypstError,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -505,6 +507,7 @@ export function HeaderMenuBar({
                lang={lang}
                onClose={onCloseExport}
                onOpenPresentation={onOpenPresentation}
+               onGoToTypstError={onGoToTypstError}
             />
          )}
       </>

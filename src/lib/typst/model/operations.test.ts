@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { buildTypstFixture, PNG_KEY, sequentialIds } from './fixtures'
 import { collectSubtreeIds, findCell, findMaster, findNode, walkDocument } from './nodeIndex'
 import { addAsset, duplicateNode, insertNodes, moveNode, removeNodes, updateLeaf, updateNode } from './operations'
+import { serializeTypstDocument } from './serialize'
 import type { BlockNode, FlowNode, TypstDocument } from './types'
 
 function paragraph(id: string, text = 'x'): BlockNode {
@@ -316,6 +317,18 @@ describe('duplicateNode', () => {
 // ##########
 // # ASSETS #
 // ##########
+
+describe('an image removed from the flow', () => {
+   it('keeps its bytes in memory for undo, and leaves them out of the saved file', () => {
+      const document = buildTypstFixture()
+      const removed = removeNodes(document, ['cell-image'])
+      expect(removed.document.assets[PNG_KEY]).toBe(document.assets[PNG_KEY])
+      // The undo snapshot is the document before the removal; putting it back needs no bytes from anywhere.
+      expect(findNode(document, 'cell-image')?.node).toMatchObject({ asset: PNG_KEY })
+      expect(serializeTypstDocument(removed.document).assets).toEqual({})
+      expect(Object.keys(serializeTypstDocument(document).assets)).toEqual([PNG_KEY])
+   })
+})
 
 describe('addAsset', () => {
    it('adds a new asset and keeps the first bytes for a known hash', () => {

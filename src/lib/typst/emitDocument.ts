@@ -48,6 +48,8 @@ export interface TypstEmitOptions {
    assetMode?:    TypstAssetMode
    /** Read in 'table' mode: the path the compiler holds an image data URL under, or null to embed it inline. */
    assetPathFor?: (dataUrl: string) => string | null
+   /** The file a rendered figure's SVG is written to, or null to embed it. Absent embeds every figure. */
+   figurePathFor?: (svg: string) => string | null
 }
 
 const DEFAULT_PAGE_WORDS: PageNumberWords = { page: 'Page', of: 'of' }
@@ -123,6 +125,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       layout:         options.layout ?? 'standalone',
       assetMode:      options.assetMode,
       assetPathFor:   options.assetPathFor,
+      figurePathFor:  options.figurePathFor,
       quarantine:     options.quarantine,
       assets:         document.assets,
       styles:         document.styles,
@@ -159,7 +162,12 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    return writer.finish()
 }
 
-/** The document as one self-contained Typst source, the .typ export. */
-export function typstDocumentSource(document: TypstDocument, envelope: TypstEnvelope): string {
-   return emitTypstDocument(document, envelope, { layout: 'standalone' }).main
+/** The document as one self-contained Typst source, the Single .typ export. `quarantine` holds the nodes the
+ *  export leaves out. */
+export function typstDocumentSource(
+   document:    TypstDocument,
+   envelope:    TypstEnvelope,
+   quarantine?: ReadonlyMap<NodeId, QuarantinedNode>,
+): string {
+   return emitTypstDocument(document, envelope, { layout: 'standalone', quarantine }).main
 }

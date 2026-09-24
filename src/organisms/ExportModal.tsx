@@ -2,24 +2,22 @@ import { useState } from 'react'
 import { X, Download, Copy, Image, Sun, Moon, Printer } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
+import { ExportTypstFilesGroup } from '../molecules/ExportTypstFilesGroup'
+import { ExportQuarantineDialog } from '../molecules/ExportQuarantineDialog'
 import type { Section } from '../types'
 import type { MintBody } from '../lib/filesystem/mintFile'
-import type { TypstEnvelope } from '../lib/typst/emitDocument'
-import type { TypstDocument } from '../lib/typst/model/types'
+import type { NodeId } from '../lib/typst/model/types'
 import { generateExportHTML, type ExportOptions } from '../lib/export'
 import { downloadHTML, printDocument, computeDocumentPages, buildPagedExportHtml } from '../lib/exportLayout'
 import { savePdf } from '../lib/platform/fileTransfer'
-import { isTauri } from '../lib/platform'
 import { slugify } from '../lib/text'
 import { exportMarkdownFile } from '../lib/markdown'
-import { exportTypstFile } from '../lib/typst/exportTypst'
-import { exportTypstPdf } from '../lib/typst/compilePdf'
 import { downloadMint } from '../lib/documentBackupFile'
-import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { ensureTemmlReady } from '../lib/math'
 import type { Lang } from '../lib/i18n'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
+import { useTypstExport } from '../hooks/useTypstExport'
 import { ACCENT_PRESETS, accentPresetName } from '../lib/constants'
 
 // #########
@@ -37,6 +35,9 @@ interface ExportModalProps {
    onClose: () => void
    /** Opens the document-level Presentation window (watermark / header / nav editing). */
    onOpenPresentation?: () => void
+   /** Closes the dialog and shows a Typst document's failing block, from the question an export asks when
+    *  blocks do not compile. */
+   onGoToTypstError?: (nodeId: NodeId) => void
 }
 
 // #############
@@ -47,7 +48,7 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportModalProps) {
+export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError }: ExportModalProps) {
    const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
    // The Documint exports read sections; a Typst document offers none of them.
    const sections: Section[] = body.kind === 'documint' ? body.sections : []
@@ -69,14 +70,17 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
    // printDocument / computeDocumentPages self-measure it from the model.
    const opts: ExportOptions = { theme, accent, lang, presentation, format: docFormat }
 
-   // The Typst exports print the document's own title, theme and accent, and the page words of the language.
-   const typstEnvelope: TypstEnvelope = {
-      title:        meta.title,
-      docTheme:     defaultTheme,
-      docAccent:    defaultAccent,
-      pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
-      missingImage: t.typstMissingImage,
-   }
+   // The Typst exports (.typ in either form, and a Typst document's PDF) snapshot the document's own theme and
+   // accent, never the HTML overrides above.
+   const typstExport = useTypstExport({
+      body,
+      isTypSelected: format === 'typ',
+      onExported:    () => {
+         showToast(t.downloaded, { type: 'success' })
+         onClose()
+      },
+      onGoToError:   nodeId => onGoToTypstError?.(nodeId),
+   })
 
    // =========
    //  Actions
@@ -117,41 +121,10 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
       onClose()
    }
 
-   // Typst PDF: compile the source through the native Typst engine and save the returned bytes. Distinct
-   // from the Documint PDF path (which prints the export HTML): this never touches WebView2. Snapshots the
-   // document's real theme / accent / format so the PDF matches the document. Desktop app only; a compile
-   // failure surfaces as a toast rather than a silent no-op.
-   async function handleTypstPdf() {
-      if (body.kind !== 'typst') return
-      if (!isTauri()) {
-         showToast(t.exportTypstPdfDesktopOnly, { type: 'error' })
-         return
-      }
-      try {
-         await exportTypstPdf(body.typst, typstEnvelope)
-         showToast(t.downloaded, { type: 'success' })
-         onClose()
-      } catch {
-         showToast(t.exportTypstPdfError, { type: 'error' })
-      }
-   }
-
    // Markdown: pure serialize, then the save dialog.
    async function handleMarkdownDownload() {
       await exportMarkdownFile(sections, meta)
       showToast(t.markdownExported, { type: 'success' })
-      onClose()
-   }
-
-   // Typst: pure serialize to a .typ source, then the save dialog. Snapshots the document's real theme and
-   // accent so the preamble matches the document, not the HTML-export overrides above. A Documint document
-   // exports the Typst document its promotion produces.
-   async function handleTypstDownload() {
-      const document: TypstDocument = body.kind === 'typst'
-         ? body.typst
-         : await promoteDocumintForTypst({ meta, sections: body.sections, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat }, t.typstDefaultMasterName)
-      await exportTypstFile(document, typstEnvelope)
-      showToast(t.downloaded, { type: 'success' })
       onClose()
    }
 
@@ -222,7 +195,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
    return (
       <div
          className="fixed inset-0 z-50 flex items-center justify-center"
-         onClick={onClose}
+         onClick={() => { if (!typstExport.isBusy) onClose() }}
       >
          <div className="absolute inset-0 bg-black/50" />
 
@@ -233,7 +206,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
             <div className="flex items-center justify-between">
                <span className="text-sm font-semibold text-text">{t.exportOptions}</span>
                <button
-                  onClick={onClose}
+                  onClick={() => { if (!typstExport.isBusy) onClose() }}
                   className="text-muted hover:text-text transition-colors rounded p-0.5"
                >
                   <X size={14} />
@@ -252,7 +225,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
                               // aria-disabled, not `disabled`, so the tooltip still shows on a greyed-out
                               // PDF option (disabled elements swallow title hovers).
                               aria-disabled={formatOption.disabled || undefined}
-                              onClick={() => { if (!formatOption.disabled) setFormat(formatOption.value) }}
+                              onClick={() => { if (!formatOption.disabled && !typstExport.isBusy) setFormat(formatOption.value) }}
                               className={`flex-1 py-1.5 rounded-lg border text-xs font-medium transition-colors
                                  ${format === formatOption.value
                                     ? 'bg-accent/10 border-accent/50 text-accent'
@@ -322,9 +295,17 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
                <p className="text-xs text-muted leading-relaxed">{t.exportMintDescription}</p>
             )}
 
-            {/* Typst: a one-way .typ source export, no styling options (the preamble tracks the doc). */}
+            {/* Typst: a one-way .typ source export in one of two forms, no styling options (the preamble
+                tracks the document). */}
             {format === 'typ' && (
-               <p className="text-xs text-muted leading-relaxed">{t.exportTypstDescription}</p>
+               <ExportTypstFilesGroup
+                  files={typstExport.files}
+                  onChooseFiles={typstExport.chooseFiles}
+                  folderPreview={typstExport.folderPreview}
+                  slug={typstExport.slug}
+                  hasLatex={typstExport.hasLatex}
+                  disabled={typstExport.isBusy}
+               />
             )}
 
             {/* Typst PDF: compiled by the native engine from the doc as-is, no styling options. */}
@@ -344,7 +325,12 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
                   </>
                )}
                {format === 'pdf' && (
-                  <Button variant="primary" className="flex-1" onClick={isTypst ? handleTypstPdf : handlePdf}>
+                  <Button
+                     variant="primary"
+                     className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
+                     disabled={isTypst && typstExport.isBusy}
+                     onClick={isTypst ? typstExport.savePdf : handlePdf}
+                  >
                      <Printer size={13} />{t.saveAsPdf}
                   </Button>
                )}
@@ -359,12 +345,28 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation }: ExportM
                   </Button>
                )}
                {format === 'typ' && (
-                  <Button variant="primary" className="flex-1" onClick={handleTypstDownload}>
-                     <Download size={13} />{t.download}
+                  <Button
+                     variant="primary"
+                     className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
+                     disabled={typstExport.isBusy}
+                     onClick={typstExport.downloadTyp}
+                  >
+                     <Download size={13} />{typstExport.isExportingLabel ? t.exportTypstExporting : t.download}
                   </Button>
                )}
             </div>
          </div>
+
+         {typstExport.question !== null && (
+            <ExportQuarantineDialog
+               title={meta.title || t.untitledDoc}
+               issues={typstExport.question.issues}
+               typstDocument={typstExport.question.document}
+               onGoToError={typstExport.goToError}
+               onExportWithout={typstExport.exportWithout}
+               onCancel={typstExport.dismissQuestion}
+            />
+         )}
       </div>
    )
 }

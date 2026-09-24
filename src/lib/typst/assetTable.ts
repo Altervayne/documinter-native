@@ -3,7 +3,8 @@
  * document is named by the SHA-256 of its bytes (`/assets/<hash>.<ext>`), sent to the compiler once per
  * session, and from then on referenced by path, so the emitted source stays small however large the images
  * are. The table remembers which paths the compiler already holds; `forgetRegistrations` drops that record
- * when the compiler turns out to have lost its store. Framework-free: the registration call is injected.
+ * when the compiler turns out to have lost its store, and `retain` evicts what no open document names any more
+ * from both sides. Framework-free: the compiler calls are injected.
  */
 
 // -- Utils Imports --
@@ -45,6 +46,9 @@ const MISSING_ASSET_PATTERN = /file not found \(searched at \/?assets\//
 /** Sends one asset's bytes to the compiler under its path. Rejects when the compiler refused it. */
 export type AssetRegistrar = (path: string, bytes: Uint8Array) => Promise<void>
 
+/** Tells the compiler to keep only the listed asset paths and drop every other one it holds. */
+export type AssetEvictor = (keepPaths: readonly string[]) => Promise<void>
+
 /** The path the compiler holds an image data URL under, or null to embed the image inline. */
 export type AssetPathResolver = (dataUrl: string) => string | null
 
@@ -55,6 +59,9 @@ export interface TypstAssetTable {
    prepare:              (dataUrls: readonly string[]) => Promise<AssetPathResolver>
    /** Forgets which paths the compiler holds, so the next `prepare` sends every image again. */
    forgetRegistrations:  () => void
+   /** Drops every asset outside `keepPaths` from the compiler and from this record, so a later `prepare` sends
+    *  a dropped image again rather than trusting it is still held. */
+   retain:               (keepPaths: readonly string[]) => Promise<void>
 }
 
 interface RasterPayload {
@@ -90,6 +97,16 @@ export function decodeRasterDataUrl(dataUrl: string): RasterPayload | null {
    return format.matches(bytes) ? { extension: format.extension, bytes } : null
 }
 
+/** The asset path the compiler holds a raster under, from its asset key (the hash of its bytes) and the MIME
+ *  type of its data URL, without decoding it. Null for a source that is not a raster data URL. */
+export function assetPathForKey(key: string, dataUrl: string): string | null {
+   if (!dataUrl.startsWith('data:')) return null
+   const comma = dataUrl.indexOf(',')
+   const mimeType = dataUrl.slice(5, comma === -1 ? undefined : comma).split(';')[0].toLowerCase()
+   const format = RASTER_FORMATS[mimeType]
+   return format === undefined ? null : `${ASSET_DIRECTORY}${key}.${format.extension}`
+}
+
 /** The asset path for a raster's bytes: the first 32 hex digits of their SHA-256, under the asset folder. */
 export async function hashedAssetPath(payload: RasterPayload): Promise<string> {
    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', payload.bytes))
@@ -118,7 +135,7 @@ export function isMissingAssetMessage(message: string): boolean {
 // # TABLE #
 // #########
 
-export function createTypstAssetTable(register: AssetRegistrar): TypstAssetTable {
+export function createTypstAssetTable(register: AssetRegistrar, evict?: AssetEvictor): TypstAssetTable {
    // Path per data URL, so an unchanged image is never decoded or hashed twice. Keyed by the data URL string
    // the document already holds, and pruned to the current document on every prepare.
    const pathsByDataUrl = new Map<string, Promise<string | null>>()
@@ -180,6 +197,19 @@ export function createTypstAssetTable(register: AssetRegistrar): TypstAssetTable
          generation += 1
          registeredPaths.clear()
          pendingRegistrations.clear()
+      },
+      retain: async keepPaths => {
+         const kept = new Set(keepPaths)
+         const forgetUnkept = (): void => {
+            for (const path of registeredPaths) {
+               if (!kept.has(path)) registeredPaths.delete(path)
+            }
+         }
+         // Forgotten on both sides of the eviction, so a registration that lands meanwhile is sent again on
+         // the next prepare instead of being trusted after the compiler dropped it.
+         forgetUnkept()
+         await evict?.(keepPaths)
+         forgetUnkept()
       },
    }
 }

@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
@@ -128,6 +128,17 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       const anchor = region?.getBoundingClientRect() ?? scroller?.getBoundingClientRect() ?? new DOMRect()
       openEditor(nodeId, anchor, quarantineById(lastGoodResult).get(nodeId)?.blockLine ?? null)
    }
+
+   // A Go to error asked from outside the page (the export question) runs here, where the regions are, once
+   // per request.
+   const { goToErrorRequest } = editing
+   const handledGoToErrorSerial = useRef(0)
+   const runGoToError = useEffectEvent((nodeId: NodeId) => handleGoToError(nodeId))
+   useEffect(() => {
+      if (goToErrorRequest === null || goToErrorRequest.serial === handledGoToErrorSerial.current) return
+      handledGoToErrorSerial.current = goToErrorRequest.serial
+      runGoToError(goToErrorRequest.nodeId)
+   }, [goToErrorRequest])
 
    // Drag-to-reorder from the toolbar grip: snapshot the siblings' on-screen positions at grab time, track a
    // drop line between them as the pointer moves, and move once on release (the render recompiles then, not

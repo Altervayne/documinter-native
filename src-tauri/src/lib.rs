@@ -407,7 +407,8 @@ pub fn run() {
       typst_compile::compile_typst_to_svg,
       typst_compile::compile_typst_preview,
       typst_compile::compile_typst_to_pdf,
-      typst_compile::register_typst_assets
+      typst_compile::register_typst_assets,
+      typst_compile::retain_typst_assets
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

@@ -1,0 +1,228 @@
+// -- React Imports --
+import { useEffect, useRef, useState } from 'react'
+
+// -- Type Imports --
+import type { T } from '../lib/i18n'
+import type { MintBody } from '../lib/filesystem/mintFile'
+import type { QuarantinedNode, TypstEnvelope } from '../lib/typst/emitDocument'
+import type { TypstFolder } from '../lib/typst/exportFolder'
+import type { ExportQuarantineIssue } from '../lib/typst/exportQuarantine'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { DocumintSource } from '../lib/typst/model/promote'
+
+// -- Lib Imports --
+import { isTauri } from '../lib/platform'
+import { exportTypstFile, exportTypstFolder } from '../lib/typst/exportTypst'
+import { exportTypstPdf } from '../lib/typst/compilePdf'
+import { buildTypstFolder, hasLatexEquation, typstExportSlug } from '../lib/typst/exportFolder'
+import { checkTypstExport, omittedStandIns } from '../lib/typst/exportQuarantine'
+import { readTypstExportFiles, writeTypstExportFiles, type TypstExportFiles } from '../lib/typst/exportFilesChoice'
+import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
+import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
+
+// -- Context Imports --
+import { useLang } from '../contexts/LangContext'
+import { useToast } from '../contexts/ToastContext'
+
+// #############
+// # CONSTANTS #
+// #############
+
+// A write that settles sooner than this never relabels the button, so a quick export does not flicker.
+const EXPORTING_LABEL_DELAY_MS = 400
+
+// #########
+// # TYPES #
+// #########
+
+type TypstExportTarget = 'single' | 'folder' | 'pdf'
+
+/** An export held back because the document has blocks that do not compile. */
+export interface TypstExportQuestion {
+   issues:   ExportQuarantineIssue[]
+   document: TypstDocument
+}
+
+interface PendingExport extends TypstExportQuestion {
+   target: TypstExportTarget
+}
+
+export interface TypstExportState {
+   files:            TypstExportFiles
+   chooseFiles:      (files: TypstExportFiles) => void
+   /** The Folder form of the document with nothing left out, for the dialog's summary; null until built. */
+   folderPreview:    TypstFolder | null
+   slug:             string
+   hasLatex:         boolean
+   isBusy:           boolean
+   isExportingLabel: boolean
+   question:         TypstExportQuestion | null
+   downloadTyp:      () => void
+   savePdf:          () => void
+   exportWithout:    () => void
+   goToError:        () => void
+   dismissQuestion:  () => void
+}
+
+interface UseTypstExportOptions {
+   body:          MintBody
+   /** True while the .typ format is selected: only then is the document's Typst form worked out ahead. */
+   isTypSelected: boolean
+   /** Called after a successful export, to toast and close the dialog. */
+   onExported:    () => void
+   onGoToError?:  (nodeId: NodeId) => void
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** What the exports print beside the payload: the document's own title, theme and accent (never the HTML
+ *  export's overrides), and the words of the language. */
+function envelopeOf(body: MintBody, t: T): TypstEnvelope {
+   return {
+      title:        body.meta.title,
+      docTheme:     body.docTheme,
+      docAccent:    body.docAccent,
+      pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
+      missingImage: t.typstMissingImage,
+   }
+}
+
+function documintSourceOf(body: MintBody & { kind: 'documint' }): DocumintSource {
+   const { meta, sections, docTheme, docAccent, presentation, format } = body
+   return { meta, sections, docTheme, docAccent, presentation, format }
+}
+
+// ########
+// # HOOK #
+// ########
+
+/**
+ * The Typst exports of the dialog: the Files choice and what it previews, and the three exports (Single .typ,
+ * Folder, PDF). A Typst document is compiled first, as the page compiles it; when that holds blocks out, the
+ * export waits on a question (go to the error, or export without them). A Documint document exports what its
+ * promotion produces and is never held.
+ */
+export function useTypstExport({ body, isTypSelected, onExported, onGoToError }: UseTypstExportOptions): TypstExportState {
+   const { t } = useLang()
+   const { showToast } = useToast()
+   const [files, setFiles]                     = useState<TypstExportFiles>(readTypstExportFiles)
+   const [promoted, setPromoted]               = useState<TypstDocument | null>(null)
+   const [folderPreview, setFolderPreview]     = useState<TypstFolder | null>(null)
+   const [isBusy, setBusy]                     = useState(false)
+   const [isExportingLabel, setExportingLabel] = useState(false)
+   const [pending, setPending]                 = useState<PendingExport | null>(null)
+   const labelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+   const typstDocument = body.kind === 'typst' ? body.typst : promoted
+   const documintSections = body.kind === 'documint' ? body.sections : null
+   const { meta, docTheme, docAccent, presentation, format } = body
+
+   // A Documint document's Typst form comes from its promotion, which hashes its images first.
+   useEffect(() => {
+      if (!isTypSelected || documintSections === null) return
+      let isCurrent = true
+      const source: DocumintSource = { meta, sections: documintSections, docTheme, docAccent, presentation, format }
+      void promoteDocumintForTypst(source, t.typstDefaultMasterName).then(document => { if (isCurrent) setPromoted(document) })
+      return () => { isCurrent = false }
+   }, [isTypSelected, documintSections, meta, docTheme, docAccent, presentation, format, t])
+
+   useEffect(() => {
+      if (!isTypSelected || typstDocument === null) return
+      let isCurrent = true
+      const envelope: TypstEnvelope = { title: meta.title, docTheme, docAccent, missingImage: t.typstMissingImage }
+      void buildTypstFolder(typstDocument, envelope).then(folder => { if (isCurrent) setFolderPreview(folder) })
+      return () => { isCurrent = false }
+   }, [isTypSelected, typstDocument, meta.title, docTheme, docAccent, t])
+
+   useEffect(() => () => {
+      if (labelTimerRef.current !== null) clearTimeout(labelTimerRef.current)
+   }, [])
+
+   function chooseFiles(next: TypstExportFiles): void {
+      setFiles(next)
+      writeTypstExportFiles(next)
+   }
+
+   function startBusy(target: TypstExportTarget): void {
+      setBusy(true)
+      if (target === 'pdf') return
+      labelTimerRef.current = setTimeout(() => setExportingLabel(true), EXPORTING_LABEL_DELAY_MS)
+   }
+
+   function endBusy(): void {
+      if (labelTimerRef.current !== null) clearTimeout(labelTimerRef.current)
+      labelTimerRef.current = null
+      setBusy(false)
+      setExportingLabel(false)
+   }
+
+   async function resolveDocument(): Promise<TypstDocument> {
+      if (body.kind === 'typst') return body.typst
+      return promoted ?? promoteDocumintForTypst(documintSourceOf(body), t.typstDefaultMasterName)
+   }
+
+   async function write(target: TypstExportTarget, document: TypstDocument, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>): Promise<void> {
+      const envelope = envelopeOf(body, t)
+      if (target === 'pdf') await exportTypstPdf(document, envelope, quarantine)
+      else if (target === 'folder') await exportTypstFolder(document, envelope, quarantine)
+      else await exportTypstFile(document, envelope, quarantine)
+   }
+
+   /** Runs one export. Without `quarantine`, a Typst document is checked first and may stop on the question;
+    *  with it, the listed nodes are left out and nothing is asked again. */
+   async function run(target: TypstExportTarget, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>, known?: TypstDocument): Promise<void> {
+      startBusy(target)
+      try {
+         const document = known ?? await resolveDocument()
+         if (quarantine === undefined && body.kind === 'typst') {
+            const check = await checkTypstExport(document, envelopeOf(body, t), quarantinePanelWording(document, t))
+            if (check.kind === 'ask') {
+               setPending({ target, document, issues: check.issues })
+               return
+            }
+         }
+         await write(target, document, quarantine)
+         onExported()
+      } catch (error) {
+         console.error('[export] Typst export failed:', error)
+         // A single .typ is plain text with nothing to compile or pack; its only failure is the write itself.
+         if (target === 'pdf') showToast(t.exportTypstPdfError, { type: 'error' })
+         else if (target === 'folder') showToast(t.exportTypstFolderError, { type: 'error' })
+      } finally {
+         endBusy()
+      }
+   }
+
+   return {
+      files,
+      chooseFiles,
+      folderPreview,
+      slug:             typstExportSlug(meta.title),
+      hasLatex:         typstDocument !== null && hasLatexEquation(typstDocument),
+      isBusy,
+      isExportingLabel,
+      question:         pending === null ? null : { issues: pending.issues, document: pending.document },
+      downloadTyp:      () => { if (!isBusy) void run(files) },
+      savePdf:          () => {
+         if (isBusy) return
+         if (!isTauri()) {
+            showToast(t.exportTypstPdfDesktopOnly, { type: 'error' })
+            return
+         }
+         void run('pdf')
+      },
+      exportWithout:    () => {
+         if (pending === null) return
+         setPending(null)
+         void run(pending.target, omittedStandIns(pending.issues), pending.document)
+      },
+      goToError:        () => {
+         const first = pending?.issues[0]
+         setPending(null)
+         if (first !== undefined) onGoToError?.(first.blockId)
+      },
+      dismissQuestion:  () => setPending(null),
+   }
+}

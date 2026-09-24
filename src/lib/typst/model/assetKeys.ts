@@ -15,7 +15,8 @@ import type { AssetHash, TypstAsset } from './types'
 // The hash is truncated for shorter asset paths; 128 bits keeps a collision out of reach for one document.
 const HASH_HEX_LENGTH = 32
 
-async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+/** The first 32 hex digits of the SHA-256 of `bytes`: the naming scheme of every asset file. */
+export async function contentHash(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
    return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('').slice(0, HASH_HEX_LENGTH)
 }
@@ -23,7 +24,7 @@ async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
 /** The asset key of one image source (a data URL, or any other image reference). */
 export async function computeAssetKey(source: string): Promise<AssetHash> {
    const raster = decodeRasterDataUrl(source)
-   return sha256Hex(raster === null ? new TextEncoder().encode(source) : raster.bytes)
+   return contentHash(raster === null ? new TextEncoder().encode(source) : raster.bytes)
 }
 
 /** Keys for many sources at once, each distinct source hashed once. */

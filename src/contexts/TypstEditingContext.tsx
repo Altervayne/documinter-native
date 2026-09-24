@@ -41,6 +41,8 @@ export interface TypstEditing {
    /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
    reveal:        (nodeId: NodeId) => void
    revealRequest: TypstRevealRequest | null
+   /** A Go to error asked from outside the page (the export question), which the page runs once. */
+   goToErrorRequest: TypstRevealRequest | null
    editor:        TypstEditorRequest | null
    openEditor:    (request: TypstEditorRequest) => void
    closeEditor:   () => void

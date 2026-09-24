@@ -9,7 +9,7 @@
 import { freshIds, keepSourceIds, promoteToTypst } from './promote'
 
 // -- Type Imports --
-import type { DocumintSource, PromotionResult } from './promote'
+import type { DocumintSource, PromotionReport, PromotionResult } from './promote'
 import type { AssetHash, NodeId } from './types'
 
 export interface PromotionModeOptions {
@@ -33,6 +33,17 @@ export function promoteAsCopy(source: DocumintSource, options: PromotionModeOpti
       defaultMasterName: options.defaultMasterName,
    })
    return { ...result, meta: { ...result.meta, title: promotedCopyTitle(result.meta.title) } }
+}
+
+/** What promoting `source` carries over and drops, known at once: the report never depends on the image keys,
+ *  so it runs without hashing the images. */
+export function promotionReport(source: DocumintSource): PromotionReport {
+   return promoteToTypst(source, {
+      idFor:             keepSourceIds(),
+      assetKeyFor:       image => image,
+      infinitePage:      'a4-portrait',
+      defaultMasterName: '',
+   }).report
 }
 
 /** The promotion the Typst preview of a Documint document compiles: the copy's settings, the source's ids. */
