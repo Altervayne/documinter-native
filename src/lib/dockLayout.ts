@@ -15,7 +15,7 @@
 export type DockSide = 'left' | 'right'
 
 // A given panel id appears in a DockLayout at most once: the no-duplicates rule.
-export type PanelId = 'structure' | 'pages' | 'anchors' | 'pagesetup' | 'presentation' | 'documentnav' | 'templates'
+export type PanelId = 'structure' | 'pages' | 'anchors' | 'pagesetup' | 'presentation' | 'documentnav' | 'templates' | 'blocks' | 'block' | 'outline'
 
 export interface DockGroup {
    /** Stable id. Survives reorder so it can key React nodes and be a drag / config-menu target. */

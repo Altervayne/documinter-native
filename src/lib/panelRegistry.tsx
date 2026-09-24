@@ -11,7 +11,9 @@
 // ###############################################################################################
 
 // -- Icon Imports --
-import { PanelsTopLeft, BookOpen, Anchor, Ruler, Image as ImageIcon, PanelLeft, LayoutTemplate } from 'lucide-react'
+import {
+   PanelsTopLeft, BookOpen, Anchor, Ruler, Image as ImageIcon, PanelLeft, LayoutTemplate, Blocks, MousePointerClick, TableOfContents,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 
 // -- Type Imports --
@@ -53,6 +55,10 @@ export interface PanelDescriptor {
     *  is applicable. The settings-editor panels (Page setup, Presentation, Document nav) are all
     *  default-closed so they do not clutter a fresh document with three open editors. */
    defaultOpen: boolean
+   /** Docks above the column's existing groups the first time it opens, instead of below them. */
+   defaultAtTop?: boolean
+   /** Joins this panel's group as a background tab the first time it opens, when that panel is docked. */
+   defaultTabHost?: PanelId
 }
 
 // ############
@@ -130,6 +136,37 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       canFloat:     true,
       defaultOpen:  false,
    },
+   blocks: {
+      id:           'blocks',
+      icon:         <Blocks size={16} />,
+      title:        translations => translations.typstBlocksPanel,
+      // The catalog inserts into a Typst flow; it has nothing to insert into while previewing.
+      isApplicable: context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:  'left',
+      canFloat:     true,
+      defaultOpen:  true,
+      defaultAtTop: true,
+   },
+   block: {
+      id:           'block',
+      icon:         <MousePointerClick size={16} />,
+      title:        translations => translations.typstBlockPanel,
+      isApplicable: context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:  'right',
+      canFloat:     true,
+      defaultOpen:  true,
+      defaultAtTop: true,
+   },
+   outline: {
+      id:             'outline',
+      icon:           <TableOfContents size={16} />,
+      title:          translations => translations.typstOutlinePanel,
+      isApplicable:   context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:    'left',
+      canFloat:       true,
+      defaultOpen:    true,
+      defaultTabHost: 'structure',
+   },
 }
 
 /** All registered panel ids, in a stable order (used to iterate the catalog). */
@@ -149,10 +186,26 @@ export const DEFAULT_PANEL_SIDES: Record<PanelId, DockSide> = {
    presentation: PANEL_REGISTRY.presentation.defaultSide,
    documentnav:  PANEL_REGISTRY.documentnav.defaultSide,
    templates:    PANEL_REGISTRY.templates.defaultSide,
+   blocks:       PANEL_REGISTRY.blocks.defaultSide,
+   block:        PANEL_REGISTRY.block.defaultSide,
+   outline:      PANEL_REGISTRY.outline.defaultSide,
 }
 
 /** The panels that auto-dock the first time they apply, derived from each descriptor's `defaultOpen`.
  *  The dock policy consults this so a default-closed panel with no prior memory is never auto-opened. */
 export const PANELS_DEFAULT_OPEN: Set<PanelId> = new Set(
    ALL_PANEL_IDS.filter(panelId => PANEL_REGISTRY[panelId].defaultOpen),
+)
+
+/** The panels that first dock above the groups already in their column. */
+export const PANELS_DEFAULT_AT_TOP: ReadonlySet<PanelId> = new Set(
+   ALL_PANEL_IDS.filter(panelId => PANEL_REGISTRY[panelId].defaultAtTop === true),
+)
+
+/** The panel each tab-hosted panel first joins as a background tab. */
+export const DEFAULT_PANEL_TAB_HOSTS: Partial<Record<PanelId, PanelId>> = Object.fromEntries(
+   ALL_PANEL_IDS.flatMap((panelId): [PanelId, PanelId][] => {
+      const host = PANEL_REGISTRY[panelId].defaultTabHost
+      return host === undefined ? [] : [[panelId, host]]
+   }),
 )

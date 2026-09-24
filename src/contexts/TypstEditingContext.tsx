@@ -1,8 +1,8 @@
 /*
- * The editing seam of the active Typst document, shared by the page canvas, the Structure panel and the leaf
- * editor window: the document itself, the one commit path for node operations (App routes it through the
- * undo choke point), the selected node, and the node whose editor window is open. Selection and the open
- * window are tab UI state, never part of the document.
+ * The editing seam of the active Typst document, shared by the page canvas, the dock panels, the source pane
+ * and the leaf editor window: the document itself, the one commit path for node operations (App routes it
+ * through the undo choke point), the selected node, and the node whose editor window is open. Selection and
+ * the open window are tab UI state, never part of the document.
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
@@ -23,17 +23,27 @@ export interface TypstEditorRequest {
    focusLine?: number | null
 }
 
+/** A request to scroll a node into view on the page, told apart from an earlier one for the same node by
+ *  `serial`. */
+export interface TypstRevealRequest {
+   nodeId: NodeId
+   serial: number
+}
+
 export interface TypstEditing {
-   document:     TypstDocument
+   document:      TypstDocument
    /** Runs a pure node operation on the active document through the edit choke point and returns the ids
     *  it touched. An operation that changes nothing records nothing. The operation may run more than once
     *  (it composes on the freshest state), so it must be deterministic. */
-   commit:       (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => readonly NodeId[]
-   selectedId:   NodeId | null
-   select:       (nodeId: NodeId | null) => void
-   editor:       TypstEditorRequest | null
-   openEditor:   (request: TypstEditorRequest) => void
-   closeEditor:  () => void
+   commit:        (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => readonly NodeId[]
+   selectedId:    NodeId | null
+   select:        (nodeId: NodeId | null) => void
+   /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
+   reveal:        (nodeId: NodeId) => void
+   revealRequest: TypstRevealRequest | null
+   editor:        TypstEditorRequest | null
+   openEditor:    (request: TypstEditorRequest) => void
+   closeEditor:   () => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

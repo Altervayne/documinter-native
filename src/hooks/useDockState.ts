@@ -24,7 +24,9 @@ import {
    type WindowPlacement,
 } from '../lib/dockLayout'
 import { togglePanelVisibility as togglePanelVisibilityPure, reconcileDock, reconcileFloating, isPanelVisible, type ClosedPanels } from '../lib/dockPolicy'
-import { ALL_PANEL_IDS, applicablePanels, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, type PanelContext } from '../lib/panelRegistry'
+import {
+   ALL_PANEL_IDS, applicablePanels, DEFAULT_PANEL_SIDES, DEFAULT_PANEL_TAB_HOSTS, PANELS_DEFAULT_AT_TOP, PANELS_DEFAULT_OPEN, type PanelContext,
+} from '../lib/panelRegistry'
 
 // ##################
 // # STORAGE SCHEMA #
@@ -181,7 +183,10 @@ export function useDockState(context: PanelContext): DockStateResult {
          // panels that are neither floating nor already placed (a floating panel must not also auto-dock).
          const floated = reconcileFloating(current.floatingPanels, current.closedPanels, applicable, DEFAULT_PANEL_SIDES)
          const dockApplicable = applicable.filter(panelId => !(panelId in floated.floating))
-         const docked = reconcileDock(current.activeLayout, floated.closed, dockApplicable, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, newGroupId)
+         const docked = reconcileDock(
+            current.activeLayout, floated.closed, dockApplicable, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, newGroupId, PANELS_DEFAULT_AT_TOP,
+            DEFAULT_PANEL_TAB_HOSTS,
+         )
          const next: DockStorage = { activeLayout: docked.layout, closedPanels: docked.closed, floatingPanels: floated.floating }
          return sameStorage(current, next) ? current : next
       })
@@ -210,7 +215,7 @@ export function useDockState(context: PanelContext): DockStateResult {
       togglePanelVisibility: panelId => setStorage(current => {
          const result = togglePanelVisibilityPure(
             { layout: current.activeLayout, floating: current.floatingPanels, hidden: current.closedPanels },
-            panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId,
+            panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId, PANELS_DEFAULT_AT_TOP.has(panelId), DEFAULT_PANEL_TAB_HOSTS[panelId],
          )
          return { activeLayout: result.layout, floatingPanels: result.floating, closedPanels: result.hidden }
       }),
@@ -221,7 +226,7 @@ export function useDockState(context: PanelContext): DockStateResult {
          if (isPanelVisible(current.activeLayout, current.floatingPanels, panelId)) return current
          const result = togglePanelVisibilityPure(
             { layout: current.activeLayout, floating: current.floatingPanels, hidden: current.closedPanels },
-            panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId,
+            panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId, PANELS_DEFAULT_AT_TOP.has(panelId), DEFAULT_PANEL_TAB_HOSTS[panelId],
          )
          return { activeLayout: result.layout, floatingPanels: result.floating, closedPanels: result.hidden }
       }),

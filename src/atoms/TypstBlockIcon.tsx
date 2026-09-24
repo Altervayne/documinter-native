@@ -1,0 +1,48 @@
+// -- React Imports --
+import { createElement } from 'react'
+
+// -- Icon Imports --
+import {
+   Braces, ChartLine, Code, Columns2, Columns3, Frame, Hash, Heading, Image as ImageIcon, List, ListChecks,
+   MessageSquareWarning, Minus, Move, Pilcrow, SeparatorHorizontal, Sigma, Table, TextCursorInput, Type, Workflow,
+   type LucideIcon,
+} from 'lucide-react'
+
+// -- Type Imports --
+import type { TypstBlockKind } from '../lib/typst/blockKinds'
+
+/** The one icon per block kind, shared by the catalog cards, the Structure rows and the Block panel header. An
+ *  icon belongs to one kind only. */
+const BLOCK_KIND_ICONS: Record<TypstBlockKind, LucideIcon> = {
+   'paragraph':   Pilcrow,
+   'heading':     Heading,
+   'callout':     MessageSquareWarning,
+   'list':        List,
+   'checklist':   ListChecks,
+   'grid-row':    Columns2,
+   'columns':     Columns3,
+   'placed':      Move,
+   'page-break':  SeparatorHorizontal,
+   'divider':     Minus,
+   'slot':        TextCursorInput,
+   'image':       ImageIcon,
+   'figure':      Frame,
+   'table':       Table,
+   'graph':       ChartLine,
+   'diagram':     Workflow,
+   'math':        Sigma,
+   'code':        Code,
+   'raw':         Braces,
+   'title':       Type,
+   'page-number': Hash,
+}
+
+interface TypstBlockIconProps {
+   kind:       TypstBlockKind
+   size:       number
+   className?: string
+}
+
+export function TypstBlockIcon({ kind, size, className }: TypstBlockIconProps) {
+   return createElement(BLOCK_KIND_ICONS[kind], { size, className, 'aria-hidden': true })
+}

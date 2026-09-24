@@ -1,0 +1,210 @@
+/*
+ * The block kinds a Typst document shows to its author: one kind per catalog card, Structure row and Block
+ * panel header, so the three always name and draw a node the same way. A node maps to its kind here; the
+ * catalog lists the kinds that can be inserted, each in a category and at the lowest density that offers it.
+ */
+
+// -- Type Imports --
+import type { FlowNode } from './model/types'
+import type { T } from '../i18n'
+
+// #########
+// # TYPES #
+// #########
+
+/** A kind the catalog can insert. */
+export type CatalogBlockKind =
+   | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist'
+   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'slot'
+   | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
+   | 'math' | 'code' | 'raw'
+
+/** Every kind a node can read as: the catalog kinds, plus the nodes a document carries but never inserts. */
+export type TypstBlockKind = CatalogBlockKind | 'title' | 'page-number'
+
+export type CatalogCategory = 'text' | 'layout' | 'media' | 'advanced'
+
+/** How much of the catalog an author sees, from everyday blocks to the raw escape hatch. */
+export type CatalogDensity = 'focused' | 'standard' | 'pro'
+
+export interface CatalogEntry {
+   kind:     CatalogBlockKind
+   category: CatalogCategory
+   /** The lowest density that offers the entry. */
+   density:  CatalogDensity
+}
+
+export interface CatalogFilter {
+   density:  CatalogDensity
+   category: CatalogCategory | 'all'
+   query:    string
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+/** The catalog in display order. */
+export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
+   { kind: 'paragraph',  category: 'text',     density: 'focused' },
+   { kind: 'heading',    category: 'text',     density: 'focused' },
+   { kind: 'callout',    category: 'text',     density: 'focused' },
+   { kind: 'list',       category: 'text',     density: 'focused' },
+   { kind: 'checklist',  category: 'text',     density: 'focused' },
+   { kind: 'grid-row',   category: 'layout',   density: 'standard' },
+   { kind: 'columns',    category: 'layout',   density: 'standard' },
+   { kind: 'placed',     category: 'layout',   density: 'standard' },
+   { kind: 'page-break', category: 'layout',   density: 'standard' },
+   { kind: 'divider',    category: 'layout',   density: 'standard' },
+   { kind: 'slot',       category: 'layout',   density: 'standard' },
+   { kind: 'image',      category: 'media',    density: 'focused' },
+   { kind: 'figure',     category: 'media',    density: 'standard' },
+   { kind: 'table',      category: 'media',    density: 'focused' },
+   { kind: 'graph',      category: 'media',    density: 'standard' },
+   { kind: 'diagram',    category: 'media',    density: 'standard' },
+   { kind: 'math',       category: 'advanced', density: 'standard' },
+   { kind: 'code',       category: 'advanced', density: 'standard' },
+   { kind: 'raw',        category: 'advanced', density: 'pro' },
+]
+
+export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout', 'media', 'advanced']
+
+const DENSITY_RANK: Record<CatalogDensity, number> = { focused: 0, standard: 1, pro: 2 }
+
+// #########
+// # NODES #
+// #########
+
+/** The kind a node reads as. An image reads as an image whatever its caption. */
+export function kindOfNode(node: FlowNode): TypstBlockKind {
+   switch (node.kind) {
+      case 'grid':       return 'grid-row'
+      case 'columns':    return 'columns'
+      case 'placed':     return 'placed'
+      case 'break':      return 'page-break'
+      case 'raw':        return 'raw'
+      case 'slot':       return 'slot'
+      case 'pageNumber': return 'page-number'
+      case 'title':      return 'title'
+      case 'block':
+         switch (node.type) {
+            case 'p':         return 'paragraph'
+            case 'h2':
+            case 'h3':
+            case 'h4':        return 'heading'
+            case 'callout':   return 'callout'
+            case 'list':      return 'list'
+            case 'checklist': return 'checklist'
+            case 'hr':        return 'divider'
+            case 'image':     return 'image'
+            case 'table':     return 'table'
+            case 'graph':     return 'graph'
+            case 'diagram':   return 'diagram'
+            case 'math':      return 'math'
+            case 'code':      return 'code'
+         }
+   }
+}
+
+/** The plain text a node shows, or '' when it holds none: a leaf's text (a list's first item), a title's text,
+ *  a slot's text, a raw node's first line. */
+export function nodeTextPreview(node: FlowNode, maxLength: number): string {
+   let text = ''
+   switch (node.kind) {
+      case 'block': text = (node.richText ?? node.items?.[0]?.richText ?? []).map(run => run.text).join(''); break
+      case 'title': text = node.text; break
+      case 'slot':  text = node.richText.map(run => run.text).join(''); break
+      case 'raw':   text = node.source.split('\n')[0]; break
+      default:      text = ''
+   }
+   return text.replace(/\s+/g, ' ').trim().slice(0, maxLength)
+}
+
+// ##########
+// # LABELS #
+// ##########
+
+export function blockKindLabel(kind: TypstBlockKind, t: T): string {
+   switch (kind) {
+      case 'paragraph':   return t.typstCatalogParagraph
+      case 'heading':     return t.typstCatalogHeading
+      case 'callout':     return t.typstCatalogCallout
+      case 'list':        return t.typstCatalogList
+      case 'checklist':   return t.typstCatalogChecklist
+      case 'grid-row':    return t.typstCatalogGridRow
+      case 'columns':     return t.typstCatalogColumns
+      case 'placed':      return t.typstCatalogPlaced
+      case 'page-break':  return t.typstCatalogPageBreak
+      case 'divider':     return t.typstCatalogDivider
+      case 'slot':        return t.typstCatalogSlot
+      case 'image':       return t.typstCatalogImage
+      case 'figure':      return t.typstCatalogFigure
+      case 'table':       return t.typstCatalogTable
+      case 'graph':       return t.typstCatalogGraph
+      case 'diagram':     return t.typstCatalogDiagram
+      case 'math':        return t.typstCatalogMath
+      case 'code':        return t.typstCatalogCode
+      case 'raw':         return t.typstCatalogRaw
+      case 'title':       return t.typstNodeTitle
+      case 'page-number': return t.typstNodePageNumber
+   }
+}
+
+export function catalogDescription(kind: CatalogBlockKind, t: T): string {
+   switch (kind) {
+      case 'paragraph':  return t.typstCatalogParagraphInfo
+      case 'heading':    return t.typstCatalogHeadingInfo
+      case 'callout':    return t.typstCatalogCalloutInfo
+      case 'list':       return t.typstCatalogListInfo
+      case 'checklist':  return t.typstCatalogChecklistInfo
+      case 'grid-row':   return t.typstCatalogGridRowInfo
+      case 'columns':    return t.typstCatalogColumnsInfo
+      case 'placed':     return t.typstCatalogPlacedInfo
+      case 'page-break': return t.typstCatalogPageBreakInfo
+      case 'divider':    return t.typstCatalogDividerInfo
+      case 'slot':       return t.typstCatalogSlotInfo
+      case 'image':      return t.typstCatalogImageInfo
+      case 'figure':     return t.typstCatalogFigureInfo
+      case 'table':      return t.typstCatalogTableInfo
+      case 'graph':      return t.typstCatalogGraphInfo
+      case 'diagram':    return t.typstCatalogDiagramInfo
+      case 'math':       return t.typstCatalogMathInfo
+      case 'code':       return t.typstCatalogCodeInfo
+      case 'raw':        return t.typstCatalogRawInfo
+   }
+}
+
+export function catalogCategoryLabel(category: CatalogCategory | 'all', t: T): string {
+   switch (category) {
+      case 'all':      return t.typstCatalogAll
+      case 'text':     return t.typstCatalogText
+      case 'layout':   return t.typstCatalogLayout
+      case 'media':    return t.typstCatalogMedia
+      case 'advanced': return t.typstCatalogAdvanced
+   }
+}
+
+// ##########
+// # FILTER #
+// ##########
+
+/** Lower case with the accents stripped, so a query typed without accents still finds an accented name. */
+function foldForSearch(text: string): string {
+   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+/** The search text a query matches: a leading slash is the insert shortcut, not part of the query. */
+export function normalizedCatalogQuery(query: string): string {
+   return query.trim().replace(/^\//, '').trim()
+}
+
+/** The entries offered at a density, in a category, whose name or description holds the query. */
+export function filterCatalog(filter: CatalogFilter, t: T): CatalogEntry[] {
+   const query = foldForSearch(normalizedCatalogQuery(filter.query))
+   return CATALOG_ENTRIES.filter(entry => {
+      if (DENSITY_RANK[entry.density] > DENSITY_RANK[filter.density]) return false
+      if (filter.category !== 'all' && entry.category !== filter.category) return false
+      if (query === '') return true
+      return foldForSearch(`${blockKindLabel(entry.kind, t)} ${catalogDescription(entry.kind, t)}`).includes(query)
+   })
+}

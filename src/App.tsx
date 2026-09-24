@@ -61,7 +61,11 @@ import { TemplatesPanelBody } from './organisms/TemplatesPanelBody'
 import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
 import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
 import { TypstLeafEditor } from './organisms/TypstLeafEditor'
-import { TypstStructureList } from './organisms/TypstStructureList'
+import { TypstStructurePanel } from './organisms/TypstStructurePanel'
+import { TypstBlockPanel } from './organisms/TypstBlockPanel'
+import { TypstBlocksPanel } from './organisms/TypstBlocksPanel'
+import { TypstOutlinePanel } from './organisms/TypstOutlinePanel'
+import { TypstSourcePane } from './organisms/TypstSourcePane'
 import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
 import { printDocument, computeDocumentPages } from './lib/exportLayout'
@@ -1365,19 +1369,20 @@ export default function App() {
 
    const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState(kind)
 
-   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T/E
+   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T/E. T toggles the Typst view of the document's kind: the
+   // preview of a Documint document, the generated source of a Typst document.
    useEffect(() => {
       function handleKeyDown(event: KeyboardEvent): void {
          if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return
          const key = event.key.toLowerCase()
          if (key === 'd') { event.preventDefault(); togglePanel('wysiwyg') }
          else if (key === 'k') { event.preventDefault(); togglePanel('markdown') }
-         else if (key === 't') { event.preventDefault(); togglePanel('typst') }
+         else if (key === 't') { event.preventDefault(); togglePanel(kind === 'typst' ? 'typst-source' : 'typst') }
          else if (key === 'e') { event.preventDefault(); togglePanel('typst-canvas') }
       }
       document.addEventListener('keydown', handleKeyDown)
       return () => document.removeEventListener('keydown', handleKeyDown)
-   }, [togglePanel])
+   }, [togglePanel, kind])
 
    // Document-history shortcuts: Ctrl+Z = undo, Ctrl+Shift+Z / Ctrl+Y = redo. Focus decides ownership:
    // while a text field is focused the browser's native in-field undo runs untouched, so the global
@@ -1523,7 +1528,7 @@ export default function App() {
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
    // wires each body's data + handlers here; the dock hosts only the chrome.
    const panelBodies: Record<PanelId, ReactNode> = {
-      structure: kind === 'typst' ? <TypstStructureList /> : (
+      structure: kind === 'typst' ? <TypstStructurePanel /> : (
          <StructurePanelBody
             sections={sections}
             onAddSection={sectionMutations.addSection}
@@ -1573,6 +1578,9 @@ export default function App() {
             onApply={handleApplyTemplate}
          />
       ),
+      blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
+      block:   kind === 'typst' ? <TypstBlockPanel /> : null,
+      outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
    }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor
@@ -1762,6 +1770,9 @@ export default function App() {
                               docTheme={docTheme}
                               docAccent={docAccent}
                            />
+                        ),
+                        'typst-source': kind !== 'typst' ? null : (
+                           <TypstSourcePane title={meta.title} docTheme={docTheme} docAccent={docAccent} />
                         ),
                      }}
                   />

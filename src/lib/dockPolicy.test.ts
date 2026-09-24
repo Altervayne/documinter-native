@@ -12,6 +12,7 @@ function makeIdFactory() {
 
 const DEFAULT_SIDES: Record<PanelId, DockSide> = {
    structure: 'left', pages: 'right', anchors: 'left', pagesetup: 'right', presentation: 'right', documentnav: 'right', templates: 'right',
+   blocks: 'left', block: 'right', outline: 'left',
 }
 
 // The panels that auto-dock the first time they apply. Structure / Pages / Anchors are default-open; the
@@ -29,7 +30,7 @@ describe('togglePanelVisibility', () => {
    it('hides a docked panel, remembering its side and group', () => {
       const result = togglePanelVisibility({ layout: base(), floating: {}, hidden: {} }, 'structure', 'left', makeIdFactory())
       expect(isPanelDocked(result.layout, 'structure')).toBe(false)
-      expect(result.hidden.structure).toEqual({ side: 'left', auto: false, groupId: 'group-structure', tabIndex: 0 })
+      expect(result.hidden.structure).toEqual({ side: 'left', auto: false, groupId: 'group-structure', tabIndex: 0, groupIndex: 0 })
    })
 
    it('shows a hidden docked panel back to its remembered side', () => {
@@ -113,7 +114,7 @@ describe('reconcileDock', () => {
       const pagesGroupId = locatePanel(paged, 'pages')!.groupId
       const { layout, closed } = reconcileDock(paged, {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
       expect(isPanelDocked(layout, 'pages')).toBe(false)
-      expect(closed.pages).toEqual({ side: 'right', auto: true, groupId: pagesGroupId, tabIndex: 0 })
+      expect(closed.pages).toEqual({ side: 'right', auto: true, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
    })
 
    it('auto-restores an auto-undocked panel when it applies again', () => {
@@ -149,7 +150,7 @@ describe('reconcileDock', () => {
       expect(groupOf(layout, 'pages')?.collapsed).toBe(true)
       // Switch to infinite (Pages undocks, remembering it was collapsed)...
       const undocked = reconcileDock(layout, {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(undocked.closed.pages).toEqual({ side: 'right', auto: true, collapsed: true, groupId: pagesGroupId, tabIndex: 0 })
+      expect(undocked.closed.pages).toEqual({ side: 'right', auto: true, collapsed: true, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
       // Pages was alone in its group, so the group was dropped when it left: the remembered groupId no
       // longer exists, and restoring correctly falls back to a new group (still collapsed, per memory).
       expect(groupExists(undocked.layout, pagesGroupId)).toBe(false)
@@ -207,7 +208,7 @@ describe('reconcileDock', () => {
       const pagesGroupId = locatePanel(layout, 'pages')!.groupId
       // user hides Pages by hand
       const hiddenState = togglePanelVisibility({ layout, floating: {}, hidden: {} }, 'pages', 'right', idFactory)
-      expect(hiddenState.hidden.pages).toEqual({ side: 'right', auto: false, groupId: pagesGroupId, tabIndex: 0 })
+      expect(hiddenState.hidden.pages).toEqual({ side: 'right', auto: false, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
       // switch to infinite (pages not applicable), then back to paged
       let reconciled = reconcileDock(hiddenState.layout, hiddenState.hidden, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
       reconciled = reconcileDock(reconciled.layout, reconciled.closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)

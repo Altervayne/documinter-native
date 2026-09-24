@@ -37,6 +37,11 @@ function samePath(first: number[], second: number[]): boolean {
    return first.length === second.length && first.every((value, index) => value === second[index])
 }
 
+/** Stops the page text from being selected while a pane header is dragged, and allows it again after. */
+function setPageTextSelectable(selectable: boolean): void {
+   document.body.style.userSelect = selectable ? '' : 'none'
+}
+
 // ############################
 // # PANEHEADER SUB-COMPONENT #
 // ############################
@@ -156,10 +161,6 @@ export function WorkspaceLayout({
    // Leaf wrapper divs, for drop-zone hit-testing during a drag.
    const leafRefsMap = useRef<Map<PaneId, HTMLDivElement | null>>(new Map())
 
-   // Always-current paneLayout for the pointer handlers (avoids stale closures mid-drag).
-   const paneLayoutRef = useRef(paneLayout)
-   paneLayoutRef.current = paneLayout
-
    // Live divider ratio while a resize is in progress. Held locally so a drag only re-renders the split
    // divs (the pane contents skip re-render because `panels` stays referentially stable), then commits to
    // the real layout once on release. Without this, every pointer move re-rendered the whole workspace and
@@ -180,6 +181,7 @@ export function WorkspaceLayout({
          case 'markdown':     return t.paneMarkdown
          case 'typst':        return t.paneTypst
          case 'typst-canvas': return t.paneTypstCanvas
+         case 'typst-source': return t.paneTypstSource
       }
    }
 
@@ -195,7 +197,7 @@ export function WorkspaceLayout({
       event.currentTarget.setPointerCapture(event.pointerId)
       setDraggingPaneId(paneId)
       setDragPosition({ x: event.clientX, y: event.clientY })
-      document.body.style.userSelect = 'none'
+      setPageTextSelectable(false)
    }
 
    function handlePaneHeaderPointerMove(
@@ -219,10 +221,10 @@ export function WorkspaceLayout({
       paneId: PaneId,
    ): void {
       event.currentTarget.releasePointerCapture(event.pointerId)
-      document.body.style.userSelect = ''
+      setPageTextSelectable(true)
 
       if (hoveredDropInfo !== null) {
-         onPaneLayoutChange(relocatePanel(paneLayoutRef.current, paneId, hoveredDropInfo.paneId, hoveredDropInfo.zone))
+         onPaneLayoutChange(relocatePanel(paneLayout, paneId, hoveredDropInfo.paneId, hoveredDropInfo.zone))
       }
       setDraggingPaneId(null)
       setHoveredDropInfo(null)
@@ -260,7 +262,7 @@ export function WorkspaceLayout({
       // Commit the resize once, so the expensive workspace re-render and the persist happen on release.
       const drag = liveDragRef.current
       if (drag !== null) {
-         onPaneLayoutChange(setSplitRatio(paneLayoutRef.current, drag.path, drag.ratio))
+         onPaneLayoutChange(setSplitRatio(paneLayout, drag.path, drag.ratio))
       }
       liveDragRef.current = null
       setLiveDrag(null)

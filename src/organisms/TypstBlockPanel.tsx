@@ -2,19 +2,25 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { MousePointerClick, AlignLeft, AlignCenter, AlignRight } from 'lucide-react'
+import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Rows3 } from 'lucide-react'
 
 // -- Type Imports --
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
-import type { BlockNode, GridNode, TrackSize } from '../lib/typst/model/types'
+import type { NodeHome } from '../lib/typst/nodeHome'
+import type { BlockNode, FlowNode, GridNode, TrackSize } from '../lib/typst/model/types'
+import type { T } from '../lib/i18n'
 
-// -- Lib / Context Imports --
-import { typstNodeLabel } from '../lib/typst/nodeLabel'
+// -- Lib / Context / Hook Imports --
+import { blockKindLabel, kindOfNode, nodeTextPreview } from '../lib/typst/blockKinds'
+import { nodeHome } from '../lib/typst/nodeHome'
 import { useLang } from '../contexts/LangContext'
+import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { RichEditable } from '../atoms/RichEditable'
+import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 
 // #############
 // # CONSTANTS #
@@ -45,15 +51,29 @@ function splitTracks(leftPercent: number): TrackSize[] {
 // # COMPONENT #
 // #############
 
-/** The right-hand inspector: the selected node's editable properties. A leaf shows its text (for the text
- *  types), its layout and spacing, an image's size and caption, and its anchor; the title its text; a
- *  two-column grid its column split. Everything else a leaf holds is edited in its editor window. */
-export function TypstNodeInspector({ operations }: { operations: NodeOperations | null }) {
+const TITLE_LENGTH = 60
+
+/** The name the header gives a node: its text, a slot's label, an image's caption, else its kind. */
+function nodeTitle(node: FlowNode, t: T): string {
+   const preview = nodeTextPreview(node, TITLE_LENGTH)
+   if (preview !== '') return preview
+   if (node.kind === 'slot' && node.label.trim() !== '') return node.label
+   if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return node.caption ?? ''
+   return blockKindLabel(kindOfNode(node), t)
+}
+
+/** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
+ *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
+ *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split.
+ *  Everything else a leaf holds is edited in its editor window. */
+export function TypstBlockPanel() {
    const { t } = useLang()
+   const editing = useTypstEditing()
+   const operations = useTypstNodeOperations(editing.selectedId)
 
    if (operations === null) {
       return (
-         <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
             <MousePointerClick size={20} className="text-muted/40" />
             <span className="text-xs text-muted/60">{t.typstCanvasInspectorEmpty}</span>
          </div>
@@ -61,15 +81,21 @@ export function TypstNodeInspector({ operations }: { operations: NodeOperations 
    }
 
    const { node } = operations.location
+   const kind = kindOfNode(node)
+   const home = nodeHome(editing.document, node.id)
 
    return (
-      <div className="flex h-full flex-col overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
          <div className="shrink-0 border-b border-border px-3 py-2.5">
-            <span className="text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">{t.typstCanvasInspectorTitle}</span>
-            <div className="mt-0.5 text-sm font-semibold text-text">{typstNodeLabel(node, t)}</div>
+            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">
+               <TypstBlockIcon kind={kind} size={12} className="shrink-0 text-accent" />
+               <span className="truncate">{blockKindLabel(kind, t)}</span>
+            </div>
+            <div className="mt-0.5 truncate text-sm font-semibold text-text">{nodeTitle(node, t)}</div>
          </div>
 
          <div className="flex flex-col gap-4 px-3 py-3">
+            {home !== null && <LivesOnField home={home} />}
             {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
             {node.kind === 'title' && (
                <InspectorField label={t.typstCanvasContent}>
@@ -97,6 +123,27 @@ export function TypstNodeInspector({ operations }: { operations: NodeOperations 
                </InspectorField>
             )}
             {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
+         </div>
+      </div>
+   )
+}
+
+// ############
+// # LIVES ON #
+// ############
+
+function LivesOnField({ home }: { home: NodeHome }) {
+   const { t } = useLang()
+   const icon = home.kind === 'template' ? <LayoutTemplate size={13} /> : home.kind === 'cell' ? <Grid2x2 size={13} /> : <Rows3 size={13} />
+   const text = home.kind === 'template'
+      ? t.typstBlockLivesOnTemplate.replace('{name}', home.masterName)
+      : home.kind === 'cell' ? t.typstBlockLivesOnCell : t.typstBlockLivesOnFlow
+   return (
+      <div className="flex flex-col gap-1">
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstBlockLivesOn}</span>
+         <div className="flex items-center gap-1.5 text-xs text-text">
+            <span className="shrink-0 text-muted">{icon}</span>
+            <span className="min-w-0 truncate">{text}</span>
          </div>
       </div>
    )

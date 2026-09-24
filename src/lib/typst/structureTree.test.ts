@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest'
+
+import { buildOutline, buildStructureTree } from './structureTree'
+import { buildTypstFixture, FRENCH_TITLE, sequentialIds } from './model/fixtures'
+import { blankTypstDocument } from './model/blank'
+import { nodeHome } from './nodeHome'
+
+describe('the Structure tree of a Typst document', () => {
+   it('lists the page templates with their items, nested under their grid or placed node', () => {
+      const { templates } = buildStructureTree(buildTypstFixture())
+      expect(templates.map(template => template.name)).toEqual(['Main', 'Wide'])
+      expect(templates[0].rows.map(row => [row.nodeId, row.depth, row.tag])).toEqual([
+         ['header-grid', 0, 'grid'],
+         ['header-text', 1, null],
+         ['header-page-number', 1, null],
+         ['footer-text', 0, null],
+         ['stamp', 0, 'placed'],
+         ['stamp-text', 1, null],
+      ])
+      expect(templates[1].rows.map(row => row.nodeId)).toEqual(['wide-first-header'])
+   })
+
+   it('lists the flow in reading order, grid cells folded into their grid', () => {
+      const { flow } = buildStructureTree(buildTypstFixture())
+      expect(flow.map(row => [row.nodeId, row.kind, row.depth])).toEqual([
+         ['title', 'title', 0],
+         ['heading', 'heading', 0],
+         ['paragraph', 'paragraph', 0],
+         ['grid', 'grid-row', 0],
+         ['cell-image', 'image', 1],
+         ['cell-text', 'paragraph', 1],
+         ['columns', 'columns', 0],
+         ['columns-list', 'list', 1],
+         ['placed', 'placed', 0],
+         ['placed-text', 'paragraph', 1],
+         ['break', 'page-break', 0],
+         ['table', 'table', 0],
+         ['raw', 'raw', 0],
+         ['slot', 'slot', 0],
+      ])
+   })
+
+   it('labels a row with its text and marks the empty text rows and the editable ones', () => {
+      const { flow } = buildStructureTree(buildTypstFixture())
+      const row = (id: string) => flow.find(candidate => candidate.nodeId === id)!
+      expect(row('title').preview).toBe(FRENCH_TITLE)
+      expect(row('paragraph').preview).toBe('Bonjour monde')
+      expect(row('columns-list').preview).toBe('A')
+      expect(row('raw').preview).toBe('#lorem(5)')
+      expect(row('slot')).toMatchObject({ preview: '', isEmpty: true, tag: 'slot', hasEditorWindow: false })
+      expect(row('grid')).toMatchObject({ preview: '', isEmpty: false, hasEditorWindow: false })
+      expect(row('table').hasEditorWindow).toBe(true)
+      expect(row('raw').hasEditorWindow).toBe(true)
+
+      const blank = buildStructureTree(blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') }))
+      expect(blank.flow.map(entry => [entry.kind, entry.isEmpty])).toEqual([['title', true], ['paragraph', true]])
+   })
+})
+
+describe('the outline of a Typst document', () => {
+   it('lists the title and the headings with their levels', () => {
+      const document = buildTypstFixture()
+      document.flow.push({ kind: 'block', id: 'sub', type: 'h3', richText: [{ text: 'Sous-partie' }] })
+      document.flow.push({ kind: 'block', id: 'empty-heading', type: 'h4', richText: [] })
+      expect(buildOutline(document)).toEqual([
+         { nodeId: 'title', level: 1, text: FRENCH_TITLE },
+         { nodeId: 'heading', level: 1, text: 'Section' },
+         { nodeId: 'sub', level: 2, text: 'Sous-partie' },
+         { nodeId: 'empty-heading', level: 3, text: '' },
+      ])
+   })
+
+   it('leaves out an empty title', () => {
+      expect(buildOutline(blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') }))).toEqual([])
+   })
+})
+
+describe('where a node lives', () => {
+   it('tells the flow, a grid cell and a page template apart', () => {
+      const document = buildTypstFixture()
+      expect(nodeHome(document, 'paragraph')).toEqual({ kind: 'flow' })
+      expect(nodeHome(document, 'placed-text')).toEqual({ kind: 'flow' })
+      expect(nodeHome(document, 'cell-text')).toEqual({ kind: 'cell' })
+      expect(nodeHome(document, 'header-text')).toEqual({ kind: 'template', masterName: 'Main' })
+      expect(nodeHome(document, 'wide-first-header')).toEqual({ kind: 'template', masterName: 'Wide' })
+      expect(nodeHome(document, 'missing')).toBeNull()
+   })
+})

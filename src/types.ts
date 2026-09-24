@@ -256,7 +256,7 @@ export type Mode = 'wysiwyg' | 'preview'
 /** Which content lives in a leaf pane. `typst-canvas` is the Typst document's page (the compiled render as
  *  the editing surface), the only pane a Typst document offers; `typst` is the read-only Typst preview of a
  *  Documint document. */
-export type PaneId = 'wysiwyg' | 'markdown' | 'typst' | 'typst-canvas'
+export type PaneId = 'wysiwyg' | 'markdown' | 'typst' | 'typst-canvas' | 'typst-source'
 
 /** A leaf pane, shows one editor surface. */
 export interface PaneLeaf {

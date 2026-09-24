@@ -16,7 +16,10 @@
 import type { DockLayout, DockSide, PanelId, FloatingPanels, WindowPlacement } from './dockLayout'
 
 // -- Lib Imports --
-import { addPanel, removePanel, isPanelDocked, locatePanel, dockedPanels, toggleGroupCollapsed, groupExists, mergePanelIntoGroup } from './dockLayout'
+import {
+   addPanel, removePanel, isPanelDocked, locatePanel, dockedPanels, toggleGroupCollapsed, groupExists, mergePanelIntoGroup,
+   splitPanelToNewGroup, setActiveTab,
+} from './dockLayout'
 
 // #########
 // # TYPES #
@@ -44,6 +47,12 @@ export interface PanelMemory {
    /** The tab position within `groupId`. Only meaningful alongside `groupId`; clamped on restore since
     *  the group's tab count may have shifted while the panel was gone. */
    tabIndex?: number
+   /** The group's position in its column. A panel alone in its group takes the group with it, so this is
+    *  where the fresh group goes back (clamped), instead of the bottom of the column. */
+   groupIndex?: number
+   /** The panel was a background tab when the system undocked it, so it rejoins its group without taking
+    *  the front from the tab the user is looking at. */
+   background?: boolean
 }
 
 export type ClosedPanels = Partial<Record<PanelId, PanelMemory>>
@@ -56,12 +65,29 @@ export type GroupIdFactory = () => string
 // # INTERNAL HELPERS #
 // ####################
 
+function activePanelOf(layout: DockLayout, groupId: string): PanelId | null {
+   for (const column of [layout.left, layout.right]) {
+      const group = column?.groups.find(candidate => candidate.id === groupId)
+      if (group) return group.activePanel
+   }
+   return null
+}
+
+/** Tabs a panel into a group without changing which tab the group shows. */
+function mergeAsBackgroundTab(layout: DockLayout, panelId: PanelId, groupId: string, tabIndex: number): DockLayout {
+   const front  = activePanelOf(layout, groupId)
+   const merged = mergePanelIntoGroup(layout, panelId, groupId, tabIndex)
+   return front === null ? merged : setActiveTab(merged, groupId, front)
+}
+
 /**
  * Docks a panel back at `side`, rejoining the group it was tabbed into when it still exists, else a
- * fresh standalone group. Capturing `groupId` on the way out is always safe: a panel alone in its
- * group takes the group with it, so `groupExists` is false here and this falls back to the new-group
- * path. The remembered `collapsed` state is restored only on that new-group path; a group we merge
- * into already owns its collapsed state, so toggling it here would fight the user's current setting.
+ * fresh standalone group at its remembered position (the top of the column for a first-time panel that
+ * docks on top, the bottom otherwise). A first-time panel with a docked `tabHost` joins the host's group
+ * as a background tab instead. Capturing `groupId` on the way out is always safe: a panel alone in
+ * its group takes the group with it, so `groupExists` is false here and this falls back to the new-group
+ * path. The remembered `collapsed` state is restored only on that new-group path; a group we merge into
+ * already owns its collapsed state, so toggling it here would fight the user's current setting.
  */
 function dockRemembered(
    layout:      DockLayout,
@@ -69,12 +95,22 @@ function dockRemembered(
    memory:      PanelMemory | undefined,
    side:        DockSide,
    nextGroupId: GroupIdFactory,
+   atTop:       boolean,
+   tabHost:     PanelId | undefined,
 ): DockLayout {
    if (memory?.groupId && groupExists(layout, memory.groupId)) {
-      return mergePanelIntoGroup(layout, panelId, memory.groupId, memory.tabIndex ?? Infinity)
+      const tabIndex = memory.tabIndex ?? Infinity
+      return memory.background
+         ? mergeAsBackgroundTab(layout, panelId, memory.groupId, tabIndex)
+         : mergePanelIntoGroup(layout, panelId, memory.groupId, tabIndex)
    }
+   const host = memory === undefined && tabHost !== undefined ? locatePanel(layout, tabHost) : null
+   if (host !== null) return mergeAsBackgroundTab(layout, panelId, host.groupId, Infinity)
    const newId = nextGroupId()
-   let next = addPanel(layout, panelId, side, newId)
+   const groupIndex = memory === undefined ? (atTop ? 0 : undefined) : memory.groupIndex
+   let next = groupIndex === undefined
+      ? addPanel(layout, panelId, side, newId)
+      : splitPanelToNewGroup(layout, panelId, side, groupIndex, newId)
    if (memory?.collapsed) next = toggleGroupCollapsed(next, newId)
    return next
 }
@@ -100,13 +136,16 @@ export function isPanelVisible(layout: DockLayout, floating: FloatingPanels, pan
  * Toggles a panel between visible and hidden, remembering enough to restore it exactly. Showing
  * restores it the way it was hidden (floating at its geometry, or docked at its side), or docks it at
  * its default side the first time. All hides are deliberate (auto: false), so the applicability
- * reconcile leaves them alone until the user shows them again.
+ * reconcile leaves them alone until the user shows them again. `defaultAtTop` docks a never-placed panel
+ * above the column's groups rather than below them; `defaultTabHost` tabs it in with that panel instead.
  */
 export function togglePanelVisibility(
-   state:       VisibilityState,
-   panelId:     PanelId,
-   defaultSide: DockSide,
-   nextGroupId: GroupIdFactory,
+   state:          VisibilityState,
+   panelId:        PanelId,
+   defaultSide:    DockSide,
+   nextGroupId:    GroupIdFactory,
+   defaultAtTop:   boolean = false,
+   defaultTabHost: PanelId | undefined = undefined,
 ): VisibilityState {
    const { layout, floating, hidden } = state
 
@@ -119,7 +158,9 @@ export function togglePanelVisibility(
 
    if (isPanelDocked(layout, panelId)) {
       const location = locatePanel(layout, panelId)!
-      const memory: PanelMemory = { side: location.side, auto: false, groupId: location.groupId, tabIndex: location.tabIndex }
+      const memory: PanelMemory = {
+         side: location.side, auto: false, groupId: location.groupId, tabIndex: location.tabIndex, groupIndex: location.groupIndex,
+      }
       return { layout: removePanel(layout, panelId), floating, hidden: { ...hidden, [panelId]: memory } }
    }
 
@@ -130,7 +171,11 @@ export function togglePanelVisibility(
       return { layout, floating: { ...floating, [panelId]: memory.placement }, hidden: nextHidden }
    }
    const side = memory?.side ?? defaultSide
-   return { layout: dockRemembered(layout, panelId, memory, side, nextGroupId), floating, hidden: nextHidden }
+   return {
+      layout: dockRemembered(layout, panelId, memory, side, nextGroupId, defaultAtTop, defaultTabHost),
+      floating,
+      hidden: nextHidden,
+   }
 }
 
 // #####################
@@ -142,16 +187,19 @@ export function togglePanelVisibility(
  *  1. A docked panel that is no longer applicable is undocked and remembered (auto).
  *  2. An applicable panel that is not docked is auto-restored (if auto-undocked), left closed (if the
  *     user closed it), or first-time docked to its default side (default-open panels only); a
- *     default-closed panel never placed stays hidden until revealed.
+ *     default-closed panel never placed stays hidden until revealed. A first-time panel in
+ *     `defaultAtTop` docks above the column's groups; one in `defaultTabHosts` tabs in with its host.
  * Deliberate closes are never overridden. Returns the reconciled layout + updated memory map.
  */
 export function reconcileDock(
-   layout:      DockLayout,
-   closed:      ClosedPanels,
-   applicable:  PanelId[],
-   defaultSides: Record<PanelId, DockSide>,
-   defaultOpen: Set<PanelId>,
-   nextGroupId: GroupIdFactory,
+   layout:          DockLayout,
+   closed:          ClosedPanels,
+   applicable:      PanelId[],
+   defaultSides:    Record<PanelId, DockSide>,
+   defaultOpen:     Set<PanelId>,
+   nextGroupId:     GroupIdFactory,
+   defaultAtTop:    ReadonlySet<PanelId> = new Set(),
+   defaultTabHosts: Partial<Record<PanelId, PanelId>> = {},
 ): { layout: DockLayout; closed: ClosedPanels } {
    let nextLayout = layout
    const nextClosed: ClosedPanels = { ...closed }
@@ -162,13 +210,15 @@ export function reconcileDock(
       const location = locatePanel(nextLayout, panelId)
       if (!location) continue
       // Remember the collapsed state and group / tab so re-docking rejoins that group, not a new one.
-      const wasCollapsed = !!nextLayout[location.side]?.groups[location.groupIndex]?.collapsed
+      const group = nextLayout[location.side]?.groups[location.groupIndex]
       nextClosed[panelId] = {
          side: location.side,
          auto: true,
          groupId: location.groupId,
          tabIndex: location.tabIndex,
-         ...(wasCollapsed ? { collapsed: true } : {}),
+         groupIndex: location.groupIndex,
+         ...(group?.collapsed ? { collapsed: true } : {}),
+         ...(group !== undefined && group.activePanel !== panelId ? { background: true } : {}),
       }
       nextLayout = removePanel(nextLayout, panelId)
    }
@@ -187,7 +237,7 @@ export function reconcileDock(
       if (!memory && !defaultOpen.has(panelId)) continue
 
       const side = memory?.side ?? defaultSides[panelId]
-      nextLayout = dockRemembered(nextLayout, panelId, memory, side, nextGroupId)
+      nextLayout = dockRemembered(nextLayout, panelId, memory, side, nextGroupId, defaultAtTop.has(panelId), defaultTabHosts[panelId])
       delete nextClosed[panelId]
    }
 

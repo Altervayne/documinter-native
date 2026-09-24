@@ -25,7 +25,6 @@ import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import { TypstFloatingToolbar, type ToolbarEditAction } from '../molecules/TypstFloatingToolbar'
-import { TypstNodeInspector } from './TypstNodeInspector'
 
 // #########
 // # TYPES #
@@ -67,9 +66,10 @@ interface ReorderDrag {
 
 /** The Typst page: the authoring surface of a Typst document, where the compiled render itself is the editing
  *  surface. Selecting a node on the page (top-level or inside a grid cell) draws a selection ring, floats a
- *  contextual toolbar above it and fills the inspector; double-click or the toolbar's edit button opens the
- *  node's editor window. Every edit is a node operation through the one commit path. Native-only: off-desktop
- *  the compiler is absent and a desktop-only note stands in. */
+ *  contextual toolbar above it and fills the Block panel; double-click or the toolbar's edit button opens the
+ *  node's editor window. A node revealed from a panel scrolls into view, once its region exists. Every edit is
+ *  a node operation through the one commit path. Native-only: off-desktop the compiler is absent and a
+ *  desktop-only note stands in. */
 export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: TypstCanvasEditorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -92,6 +92,20 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       pageLoads.attach(scroller)
       return () => pageLoads.detach()
    }, [pageLoads])
+
+   // Bring a node revealed from a panel into view. A node inserted a moment ago has no region until its compile
+   // lands, so the request stays pending until then, and lapses once another node is selected.
+   const { revealRequest } = editing
+   const handledRevealSerial = useRef(0)
+   useEffect(() => {
+      if (revealRequest === null || revealRequest.serial === handledRevealSerial.current) return
+      if (revealRequest.nodeId !== selectedId) return
+      const scroller = scrollRef.current
+      const region = scroller?.querySelector(`[data-region-id="${CSS.escape(revealRequest.nodeId)}"]`) ?? null
+      if (scroller === null || region === null) return
+      handledRevealSerial.current = revealRequest.serial
+      scrollToCenterWithin(scroller, region)
+   }, [revealRequest, selectedId, lastGoodResult])
 
    /** Opens a node's editor window beside `anchorRect`, for a node that has one. */
    function openEditor(nodeId: NodeId, anchorRect: DOMRect, focusLine: number | null = null): void {
@@ -198,7 +212,6 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
 
    return (
       <div className="flex h-full overflow-hidden">
-         {/* ==== Canvas ==== */}
          <div className="flex min-w-0 flex-1 flex-col">
             <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border px-2 py-1.5">
                <button
@@ -216,6 +229,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
 
             <div
                ref={scrollRef}
+               // Found by the Blocks panel while a card is dragged over the page.
+               data-typst-canvas=""
                className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8"
                onClick={() => editing.select(null)}
             >
@@ -234,6 +249,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                      {lastGoodResult.pages.map((page, pageIndex) => (
                         <TypstCanvasPage
                            key={`${documentKey}:${pageIndex}`}
+                           pageIndex={pageIndex}
                            page={page}
                            docTheme={docTheme}
                            pageLoads={pageLoads}
@@ -257,11 +273,6 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewEmpty} />
                )}
             </div>
-         </div>
-
-         {/* ==== Inspector ==== */}
-         <div className="w-[264px] shrink-0 border-l border-border bg-raised">
-            <TypstNodeInspector operations={operations} />
          </div>
 
          {/* Reorder drop line, spanning the canvas column at the landing gap (viewport coordinates). */}

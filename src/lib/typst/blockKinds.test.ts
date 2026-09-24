@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest'
+
+import { translations } from '../i18n'
+import { CATALOG_ENTRIES, filterCatalog, kindOfNode, normalizedCatalogQuery } from './blockKinds'
+import { buildTypstFixture } from './model/fixtures'
+import { findNode } from './model/nodeIndex'
+
+const en = translations.en
+const fr = translations.fr
+
+function kinds(entries: { kind: string }[]): string[] {
+   return entries.map(entry => entry.kind)
+}
+
+describe('the block catalog', () => {
+   it('offers every block but Raw Typst at the Standard density, and Raw Typst only in Pro', () => {
+      const standard = kinds(filterCatalog({ density: 'standard', category: 'all', query: '' }, en))
+      expect(standard).not.toContain('raw')
+      expect(standard).toHaveLength(CATALOG_ENTRIES.length - 1)
+      expect(kinds(filterCatalog({ density: 'pro', category: 'all', query: '' }, en))).toContain('raw')
+   })
+
+   it('offers the everyday blocks alone at the Focused density', () => {
+      expect(kinds(filterCatalog({ density: 'focused', category: 'all', query: '' }, en)))
+         .toEqual(['paragraph', 'heading', 'callout', 'list', 'checklist', 'image', 'table'])
+   })
+
+   it('keeps one category, in catalog order', () => {
+      expect(kinds(filterCatalog({ density: 'standard', category: 'layout', query: '' }, en)))
+         .toEqual(['grid-row', 'columns', 'placed', 'page-break', 'divider', 'slot'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'advanced', query: '' }, en))).toEqual(['math', 'code'])
+   })
+
+   it('searches names and descriptions, case and accents aside, the leading slash dropped', () => {
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'SIDE' }, en))).toEqual(['grid-row', 'columns'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: '/table' }, en))).toEqual(['table'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'encadre' }, fr))).toEqual(['callout'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'media', query: 'paragraph' }, en))).toEqual([])
+      expect(normalizedCatalogQuery('  /math ')).toBe('math')
+   })
+})
+
+describe('the kind a node reads as', () => {
+   it('maps every node to one kind', () => {
+      const document = buildTypstFixture()
+      const kindOf = (id: string) => kindOfNode(findNode(document, id)!.node)
+      expect(kindOf('title')).toBe('title')
+      expect(kindOf('heading')).toBe('heading')
+      expect(kindOf('paragraph')).toBe('paragraph')
+      expect(kindOf('grid')).toBe('grid-row')
+      expect(kindOf('cell-image')).toBe('image')
+      expect(kindOf('columns')).toBe('columns')
+      expect(kindOf('placed')).toBe('placed')
+      expect(kindOf('break')).toBe('page-break')
+      expect(kindOf('raw')).toBe('raw')
+      expect(kindOf('slot')).toBe('slot')
+      expect(kindOf('header-page-number')).toBe('page-number')
+   })
+})
