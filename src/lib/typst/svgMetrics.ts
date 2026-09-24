@@ -1,3 +1,6 @@
+// -- Type Imports --
+import type { ClickRegion } from './compilePreview'
+
 // #############
 // # CONSTANTS #
 // #############
@@ -27,4 +30,15 @@ export function parsePageWidthPt(svg: string): number | null {
       if (Number.isFinite(width) && width > 0) return width
    }
    return null
+}
+
+/** A click-map region's box on a rendered page at the given pt->px scale, padded by REGION_PADDING_PX on
+ *  every side. */
+export function paddedRegionBox(region: ClickRegion, scale: number): { left: number; top: number; width: number; height: number } {
+   return {
+      left:   region.x * scale - REGION_PADDING_PX,
+      top:    region.y * scale - REGION_PADDING_PX,
+      width:  region.width * scale + REGION_PADDING_PX * 2,
+      height: region.height * scale + REGION_PADDING_PX * 2,
+   }
 }

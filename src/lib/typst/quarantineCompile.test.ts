@@ -1,0 +1,203 @@
+import { describe, it, expect } from 'vitest'
+
+import {
+   compileWithQuarantine, EMPTY_QUARANTINE_HISTORY, MAX_QUARANTINE_PASSES, nextLastGoodBlocks, regionHeightsPt,
+   type QuarantineHistory, type QuarantinePanelWording,
+} from './quarantineCompile'
+import type { TypstCompileResult, TypstDiagnostic } from './compilePreview'
+import type { QuarantinedBlock } from './emitter'
+import type { Block, Section } from '../../types'
+
+// ###########
+// # HELPERS #
+// ###########
+
+type Quarantine = ReadonlyMap<string, QuarantinedBlock>
+
+function okResult(overrides: Partial<TypstCompileResult> = {}): TypstCompileResult {
+   return { ok: true, pages: ['<svg/>'], errors: [], warnings: [], clickMap: [], ...overrides }
+}
+
+function blockError(blockId: string | null, message = `broken ${blockId ?? 'document'}`): TypstDiagnostic {
+   return { message, severity: 'error', blockId, blockLine: blockId === null ? null : 1 }
+}
+
+function failedResult(diagnostics: TypstDiagnostic[]): TypstCompileResult {
+   return { ok: false, pages: [], errors: diagnostics.map(diagnostic => diagnostic.message), warnings: [], clickMap: [], diagnostics }
+}
+
+const wording: QuarantinePanelWording = {
+   header:     (blockId, blockLine) => blockLine === null ? `${blockId} error` : `${blockId} error - line ${blockLine}`,
+   hintPrefix: 'Hint: ',
+   moreErrors: count => `+${count} more`,
+}
+
+/** Runs the loop against a scripted compiler that answers from the quarantine each pass was emitted with. */
+async function run(
+   respond: (quarantine: Quarantine, pass: number) => TypstCompileResult,
+   history: QuarantineHistory = EMPTY_QUARANTINE_HISTORY,
+): Promise<{ result: TypstCompileResult; passes: Quarantine[] }> {
+   const passes: Quarantine[] = []
+   const result = await compileWithQuarantine(
+      quarantine => {
+         passes.push(new Map(quarantine))
+         return `source-${passes.length}`
+      },
+      async () => respond(passes[passes.length - 1], passes.length),
+      history,
+      wording,
+   )
+   return { result, passes }
+}
+
+const brokenMath: Block = { id: 'math', type: 'math', mathLang: 'typst', typstMath: 'x^(' }
+const goodMath:   Block = { id: 'math', type: 'math', mathLang: 'typst', typstMath: 'x^2' }
+
+// ########
+// # LOOP #
+// ########
+
+describe('compileWithQuarantine', () => {
+   it('returns a clean compile untouched after one pass', async () => {
+      const clean = okResult()
+      const { result, passes } = await run(() => clean)
+      expect(result).toBe(clean)
+      expect(passes).toHaveLength(1)
+   })
+
+   it('shows a settled failing block as its error panel and reports it as an error', async () => {
+      const { result, passes } = await run(
+         quarantine => quarantine.has('math') ? okResult({ pages: ['<svg>current</svg>'] }) : failedResult([blockError('math')]),
+      )
+      expect(passes[1].get('math')).toEqual({
+         kind: 'errorPanel', header: 'math error - line 1', message: 'broken math', hints: [], hintPrefix: 'Hint: ', moreErrors: null,
+      })
+      expect(result.ok).toBe(true)
+      expect(result.pages).toEqual(['<svg>current</svg>'])
+      expect(result.quarantined).toEqual([{ blockId: 'math', diagnostics: [blockError('math')], state: 'error' }])
+   })
+
+   it('carries the first error, its hints and a count of the others into the panel', async () => {
+      const first:  TypstDiagnostic = { message: 'unknown variable: ab', severity: 'error', blockId: 'math', blockLine: 2, hints: ['try adding spaces: `a b`', 'or quote it'] }
+      const second: TypstDiagnostic = { message: 'expected comma', severity: 'error', blockId: 'math', blockLine: 4 }
+      const third:  TypstDiagnostic = { message: 'unclosed delimiter', severity: 'error', blockId: 'math', blockLine: null }
+      const { passes } = await run(quarantine => quarantine.has('math') ? okResult() : failedResult([first, second, third]))
+      expect(passes[1].get('math')).toEqual({
+         kind:       'errorPanel',
+         header:     'math error - line 2',
+         message:    'unknown variable: ab',
+         hints:      ['try adding spaces: `a b`', 'or quote it'],
+         hintPrefix: 'Hint: ',
+         moreErrors: '+2 more',
+      })
+   })
+
+   it('falls back to a stub at the last height when the error panel fails too', async () => {
+      const history: QuarantineHistory = { ...EMPTY_QUARANTINE_HISTORY, heightsPt: new Map([['math', 42]]) }
+      const { result, passes } = await run(
+         quarantine => quarantine.get('math')?.kind === 'stub' ? okResult() : failedResult([blockError('math')]),
+         history,
+      )
+      expect(passes[2].get('math')).toEqual({ kind: 'stub', heightPt: 42 })
+      expect(result.ok).toBe(true)
+      expect(result.quarantined?.[0].state).toBe('error')
+   })
+
+   it('keeps the last good version of a block being typed, as pending', async () => {
+      const history: QuarantineHistory = { lastGoodBlocks: new Map([['math', goodMath]]), heightsPt: new Map(), isEditing: true }
+      const { result, passes } = await run(
+         quarantine => quarantine.has('math') ? okResult() : failedResult([blockError('math')]),
+         history,
+      )
+      expect(passes[1].get('math')).toEqual({ kind: 'lastGood', block: goodMath })
+      expect(result.quarantined?.[0].state).toBe('pending')
+   })
+
+   it('falls back to a stub when the last good version fails too, still pending', async () => {
+      const history: QuarantineHistory = { lastGoodBlocks: new Map([['math', brokenMath]]), heightsPt: new Map([['math', 20]]), isEditing: true }
+      const { result, passes } = await run(
+         quarantine => quarantine.get('math')?.kind === 'stub' ? okResult() : failedResult([blockError('math', `pass error`)]),
+         history,
+      )
+      expect(passes.map(quarantine => quarantine.get('math')?.kind)).toEqual([undefined, 'lastGood', 'stub'])
+      expect(result.quarantined).toEqual([{ blockId: 'math', diagnostics: [blockError('math', 'pass error')], state: 'pending' }])
+   })
+
+   it('stubs a block being typed that has no last good version', async () => {
+      const history: QuarantineHistory = { ...EMPTY_QUARANTINE_HISTORY, isEditing: true }
+      const { result, passes } = await run(quarantine => quarantine.has('math') ? okResult() : failedResult([blockError('math')]), history)
+      expect(passes[1].get('math')).toEqual({ kind: 'stub', heightPt: undefined })
+      expect(result.quarantined?.[0].state).toBe('pending')
+   })
+
+   it('ends on a document-level error as a plain failure', async () => {
+      const failure = failedResult([blockError('math'), blockError(null)])
+      const { result, passes } = await run(() => failure)
+      expect(result).toBe(failure)
+      expect(passes).toHaveLength(1)
+   })
+
+   it('keeps the quarantined errors in a later document-level failure', async () => {
+      const { result } = await run(quarantine => quarantine.has('math')
+         ? failedResult([blockError(null, 'invalid color')])
+         : failedResult([blockError('math')]))
+      expect(result.ok).toBe(false)
+      expect(result.diagnostics?.map(diagnostic => diagnostic.blockId)).toEqual(['math', null])
+      expect(result.errors).toEqual(['broken math', 'invalid color'])
+   })
+
+   it('gives up after the last pass', async () => {
+      const { result, passes } = await run((_quarantine, pass) => failedResult([blockError(`block-${pass}`)]))
+      expect(passes).toHaveLength(MAX_QUARANTINE_PASSES)
+      expect(result.ok).toBe(false)
+   })
+
+   it('stops when a stubbed block keeps failing', async () => {
+      const { result, passes } = await run(() => failedResult([blockError('math')]))
+      expect(passes.map(quarantine => quarantine.get('math')?.kind)).toEqual([undefined, 'errorPanel', 'stub'])
+      expect(result.ok).toBe(false)
+   })
+
+   it('sums the native timings across passes', async () => {
+      const { result } = await run(quarantine => quarantine.has('math')
+         ? okResult({ timings: { compileMs: 5, renderMs: 3 } })
+         : { ...failedResult([blockError('math')]), timings: { compileMs: 2, renderMs: 0 } })
+      expect(result.timings).toEqual({ compileMs: 7, renderMs: 3 })
+   })
+})
+
+// ###########
+// # HISTORY #
+// ###########
+
+describe('regionHeightsPt', () => {
+   it('sums the pieces of a block split across pages under its bare id', () => {
+      const heights = regionHeightsPt([
+         { id: 'blk-a', page: 0, x: 0, y: 700, width: 400, height: 60 },
+         { id: 'blk-a', page: 1, x: 0, y: 0,   width: 400, height: 40 },
+         { id: 'blk-b', page: 1, x: 0, y: 50,  width: 400, height: 12 },
+      ])
+      expect(heights).toEqual(new Map([['a', 100], ['b', 12]]))
+   })
+})
+
+describe('nextLastGoodBlocks', () => {
+   const paragraph: Block = { id: 'p', type: 'p', richText: [{ text: 'Hi' }] }
+   const container: Block = { id: 'box', type: 'container', left: [brokenMath], right: [] }
+   const sections: Section[] = [{ id: 's', title: 'S', collapsed: false, blocks: [paragraph, container] }]
+
+   it('records clean blocks and keeps the earlier version of a quarantined one and of its container', () => {
+      const earlierContainer: Block = { ...container, left: [goodMath] }
+      const previous = new Map<string, Block>([['math', goodMath], ['box', earlierContainer], ['gone', paragraph]])
+      const next = nextLastGoodBlocks(previous, sections, new Set(['math']))
+      expect(next.get('p')).toBe(paragraph)
+      expect(next.get('math')).toBe(goodMath)
+      expect(next.get('box')).toBe(earlierContainer)
+      expect(next.has('gone')).toBe(false)
+   })
+
+   it('records every block of a fully clean compile', () => {
+      const next = nextLastGoodBlocks(new Map(), sections, new Set())
+      expect([...next.keys()].sort()).toEqual(['box', 'math', 'p'])
+   })
+})

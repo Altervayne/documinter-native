@@ -17,6 +17,9 @@ import { isTauri } from '../platform'
 
 // -- Emitter Imports --
 import { documentToTypst, type TypstEmitOptions } from './emitter'
+import {
+   compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
+} from './quarantineCompile'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
@@ -34,16 +37,39 @@ export interface ClickRegion {
    height: number
 }
 
+/** How long the native side spent in `typst::compile` and in SVG rendering, in milliseconds. */
+export interface TypstCompileTimings {
+   compileMs: number
+   renderMs:  number
+}
+
+/** One compiler diagnostic and the block it points into: `blockId` is the bare block id (no `blk-` prefix),
+ *  or null when it sits outside every block (the preamble, a section heading) or could not be placed.
+ *  `blockLine` is the 1-based line counted from the start of that block's content, null without a block.
+ *  `hints` are the compiler's follow-up suggestions, absent from an older native build. */
+export interface TypstDiagnostic {
+   message:    string
+   severity:   'error' | 'warning'
+   blockId:    string | null
+   blockLine?: number | null
+   hints?:     string[]
+}
+
 /** The native compiler's result, camelCase across the invoke boundary. `pages` holds one SVG document
- *  string per page in order; `errors` / `warnings` are human-readable diagnostic lines; `clickMap` ties a
- *  rendered region to its model block (empty unless the source was instrumented). When `ok` is false
- *  `pages` may be empty and `errors` carries at least one line. */
+ *  string per page in order; `errors` / `warnings` are human-readable diagnostic lines; `diagnostics`
+ *  repeats them with their severity and block; `clickMap` ties a rendered region to its model block (empty
+ *  unless the source was instrumented). When `ok` is false `pages` may be empty and `errors` carries at
+ *  least one line. `timings` and `diagnostics` are absent on a result built on this side (off-desktop, or a
+ *  failed invoke). `quarantined`, set on this side, lists the blocks held out of an otherwise good compile. */
 export interface TypstCompileResult {
-   ok:       boolean
-   pages:    string[]
-   errors:   string[]
-   warnings: string[]
-   clickMap: ClickRegion[]
+   ok:           boolean
+   pages:        string[]
+   errors:       string[]
+   warnings:     string[]
+   diagnostics?: TypstDiagnostic[]
+   clickMap:     ClickRegion[]
+   timings?:     TypstCompileTimings
+   quarantined?: QuarantinedBlockReport[]
 }
 
 /** The `blk-{id}` label for every block in the document, in reading order, recursing into container
@@ -66,29 +92,52 @@ function collectBlockLabels(sections: Section[]): string[] {
 // single compile instead of doing the work twice. Only the latest source is kept; a new source replaces it.
 let lastCompileKey:     string | null = null
 let lastCompilePromise: Promise<TypstCompileResult> | null = null
+let lastInvokeStartedAtMs = 0
 
 /** Serialize the document to instrumented Typst source and compile it to per-page SVG + a click-map
  *  through the native command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a
  *  thrown invoke (a compiler crash, a missing command) is caught and surfaced as a failed result rather
- *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built.
- *  Identical calls (same source + labels) coalesce onto one invoke, so N render panes cost one compile. */
+ *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built. Blocks
+ *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
+ *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles (same
+ *  effective source + labels) coalesce onto one invoke, so N render panes cost one compile per pass.
+ *  `onInvokeStart` receives the performance.now() time each serving invoke began (the shared one when the
+ *  call coalesced), for the latency trace. */
 export async function compileTypstPreview(
-   meta:     DocMeta,
-   sections: Section[],
-   options?: TypstEmitOptions,
+   meta:          DocMeta,
+   sections:      Section[],
+   options:       TypstEmitOptions | undefined,
+   onInvokeStart: ((startedAtMs: number) => void) | undefined,
+   history:       QuarantineHistory,
+   wording:       QuarantinePanelWording,
 ): Promise<TypstCompileResult> {
-   const source = documentToTypst(meta, sections, { ...options, instrument: true })
-
    if (!isTauri()) {
       return { ok: false, pages: [], errors: [NOT_TAURI_SENTINEL], warnings: [], clickMap: [] }
    }
 
    const labels = collectBlockLabels(sections)
+   return compileWithQuarantine(
+      quarantine => documentToTypst(meta, sections, { ...options, instrument: true, quarantine }),
+      source => compileSourceCoalesced(source, labels, onInvokeStart),
+      history,
+      wording,
+   )
+}
+
+/** One native compile of an already emitted source, shared with any identical call still in flight. */
+function compileSourceCoalesced(
+   source:         string,
+   labels:         string[],
+   onInvokeStart?: (startedAtMs: number) => void,
+): Promise<TypstCompileResult> {
    const key = `${labels.length}\u0000${source}`
    if (key === lastCompileKey && lastCompilePromise !== null) {
+      onInvokeStart?.(lastInvokeStartedAtMs)
       return lastCompilePromise
    }
 
+   lastInvokeStartedAtMs = performance.now()
+   onInvokeStart?.(lastInvokeStartedAtMs)
    const promise = (async (): Promise<TypstCompileResult> => {
       try {
          return await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels })

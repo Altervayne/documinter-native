@@ -4,7 +4,7 @@ import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
 import {
-   RefreshCw, Loader2, TriangleAlert, ScanEye, MousePointerClick, GripVertical,
+   RefreshCw, ScanEye, MousePointerClick, GripVertical,
    ArrowUp, ArrowDown, Copy, Trash2, AlignLeft, AlignCenter, AlignRight,
 } from 'lucide-react'
 
@@ -14,21 +14,30 @@ import type { DocFormat } from '../lib/format'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
-import { parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import {
+   diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary,
+} from '../lib/typst/blockDiagnostics'
+import { paddedRegionBox, parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { resolveBlockSelection, type ResolvedBlockSelection } from '../lib/typst/resolveBlockSelection'
-import { scrollAndFlash } from '../lib/treeNavigation'
+import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
+import { blockTypeLabel } from '../lib/blockTypeLabel'
 import { useLang } from '../contexts/LangContext'
 import { useDocumentMutations } from '../contexts/DocumentMutationsContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { RichEditable } from '../atoms/RichEditable'
 import { TypstPageSvg } from '../molecules/TypstPageSvg'
+import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
+import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
+import { TypstQuarantineFrame } from '../molecules/TypstQuarantineFrame'
 
 // #########
 // # TYPES #
 // #########
 
 interface TypstCanvasEditorProps {
+   /** The open tab's key, so compiled pages stay with the document they came from. */
+   documentKey: string
    meta:      DocMeta
    sections:  Section[]
    format?:   DocFormat
@@ -100,6 +109,9 @@ interface CanvasPageProps {
    selectedWidthPct: number | null
    /** Commit a new width percentage for the selected block (fires on drag release, not per frame). */
    onResizeWidth:    (percent: number) => void
+   /** The shown compile's quarantined blocks by bare block id, framed over their regions. */
+   quarantine:       ReadonlyMap<string, QuarantineSummary>
+   onGoToError:      (blockId: string) => void
 }
 
 /** An in-progress width resize: which side is dragged, the pointer's start x, the block's rendered px width
@@ -122,7 +134,7 @@ const MAX_WIDTH_PERCENT = 100
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidthPct, onResizeWidth }: CanvasPageProps) {
+function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError }: CanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [resize, setResize] = useState<ResizeDrag | null>(null)
@@ -154,7 +166,10 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
          height: selectedRegion.height * scale + REGION_PADDING_PX * 2,
       }
       : null
-   const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null
+   // A quarantined block, pending or in error, stands in for content that does not compile: it takes no layout
+   // or formatting tools until it compiles again; an error keeps only its "Go to error" button.
+   const isSelectedQuarantined = selectedRegion !== null && quarantine.has(blockIdFromRegion(selectedRegion.id))
+   const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null && !isSelectedQuarantined
 
    function startResize(side: 'east' | 'west', event: PointerEvent): void {
       if (selectedRegion === null || selectedWidthPct === null) return
@@ -196,6 +211,8 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
          </div>
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
+            // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
+            const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
             return (
                <button
                   key={region.id}
@@ -205,8 +222,8 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
                   // Inset box-shadow rings, not borders, so selection never shifts the region box.
                   className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
                      isSelected
-                        ? 'bg-accent/10 shadow-[inset_0_0_0_2px_var(--color-accent)]'
-                        : 'bg-transparent hover:bg-accent/8 hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
+                        ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
+                        : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
                   }`}
                   style={{
                      left:   region.x * scale - REGION_PADDING_PX,
@@ -217,7 +234,20 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
                />
             )
          })}
-         {box !== null && toolbar !== null && (
+         {scale > 0 && regions.map(region => {
+            const blockId = blockIdFromRegion(region.id)
+            const summary = quarantine.get(blockId)
+            if (summary === undefined) return null
+            return (
+               <TypstQuarantineFrame
+                  key={`quarantine-${region.id}`}
+                  box={paddedRegionBox(region, scale)}
+                  state={summary.state}
+                  onGoToError={() => onGoToError(blockId)}
+               />
+            )
+         })}
+         {box !== null && toolbar !== null && !isSelectedQuarantined && (
             <div className="absolute z-20 -translate-y-full" style={{ left: box.left, top: box.top - 6 }}>
                {toolbar}
             </div>
@@ -238,7 +268,7 @@ function CanvasPage({ svg, regions, selectedId, onSelect, toolbar, selectedWidth
                   height: box.height,
                }}
             >
-               <span className="absolute -top-6 right-0 rounded bg-accent px-1.5 py-0.5 text-[0.65rem] font-semibold text-on">
+               <span className="absolute -top-6 right-0 rounded bg-accent px-1.5 py-0.5 text-[0.65rem] font-semibold text-on-accent">
                   {resize.previewPct}%
                </span>
             </div>
@@ -585,26 +615,6 @@ function InspectorField({ label, children }: InspectorFieldProps) {
    )
 }
 
-/** Localized display name for a block type, reusing the block-menu labels. */
-function blockTypeLabel(type: BlockType, t: ReturnType<typeof useLang>['t']): string {
-   switch (type) {
-      case 'p':         return t.blockParagraph
-      case 'h3':        return t.blockH3
-      case 'h4':        return t.blockH4
-      case 'callout':   return t.blockCallout
-      case 'code':      return t.blockCode
-      case 'math':      return t.blockMath
-      case 'graph':     return t.blockGraph
-      case 'diagram':   return t.blockDiagram
-      case 'image':     return t.blockImage
-      case 'list':      return t.blockList
-      case 'checklist': return t.blockChecklist
-      case 'table':     return t.blockTable
-      case 'container': return t.blockContainer
-      case 'hr':        return t.blockHr
-   }
-}
-
 // #############
 // # COMPONENT #
 // #############
@@ -615,10 +625,10 @@ function blockTypeLabel(type: BlockType, t: ReturnType<typeof useLang>['t']): st
  *  selection-first shell (selection, toolbar, inspector); direct manipulation (resize handles, drag, the
  *  insert palette) and on-canvas text editing arrive next, with the editor co-pane covering text entry in
  *  the meantime. Native-only: off-desktop the compiler is absent and a desktop-only note stands in. */
-export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent }: TypstCanvasEditorProps) {
+export function TypstCanvasEditor({ documentKey, meta, sections, format, docTheme, docAccent }: TypstCanvasEditorProps) {
    const { t } = useLang()
    const mutations = useDocumentMutations()
-   const { result, isCompiling, recompile } = useTypstCompile(meta, sections, format, docTheme, docAccent)
+   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, meta, sections, format, docTheme, docAccent)
 
    // The selected block's `blk-`-prefixed region id, held across recompiles so the ring survives an edit.
    const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -639,6 +649,20 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
    function handleSelect(regionId: string): void {
       setSelectedId(regionId)
       scrollAndFlash(`[data-block-id="${blockIdFromRegion(regionId)}"]`, 'nearest')
+   }
+
+   // A block missing from the last good render (added since) has no region to select or scroll to, so only
+   // the editor co-pane, where every block type is edited, reveals it.
+   function handleGoToError(blockId: string): void {
+      const regionId = `blk-${blockId}`
+      const scroller = scrollRef.current
+      const region   = scroller?.querySelector(`[data-region-id="${regionId}"]`) ?? null
+      if (scroller && region !== null) {
+         setSelectedId(regionId)
+         scrollToCenterWithin(scroller, region)
+      }
+      scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')
+      focusBlockSourceLine(blockId, quarantineById(lastGoodResult).get(blockId)?.blockLine ?? null)
    }
 
    // Structural operations for a top-level block; a nested (container-column) selection gets none, so its
@@ -715,7 +739,10 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
    }
 
    const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
-   const hasWarnings   = result !== null && !isDesktopOnly && result.warnings.length > 0
+   const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t) : null
+   const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
+   // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
+   const quarantine   = quarantineById(lastGoodResult)
 
    const toolbar: ReactNode =
       selection !== null && ops !== null
@@ -742,11 +769,8 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
                   <RefreshCw size={13} />
                   {t.typstPreviewCompile}
                </button>
-               {isCompiling && (
-                  <span className="flex items-center gap-1.5 text-xs text-muted/70">
-                     <Loader2 size={13} className="animate-spin" />
-                     {t.typstPreviewCompiling}
-                  </span>
+               {!isDesktopOnly && (
+                  <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} />
                )}
             </div>
 
@@ -757,40 +781,34 @@ export function TypstCanvasEditor({ meta, sections, format, docTheme, docAccent 
             >
                {isDesktopOnly ? (
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
-               ) : result !== null && !result.ok ? (
-                  <div className="flex flex-col gap-2">
-                     <div className="flex flex-col gap-1.5 rounded-md border border-red/40 bg-red/10 px-3 py-2.5">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-red">
-                           <TriangleAlert size={13} />
-                           {t.typstPreviewErrors}
-                        </span>
-                        {result.errors.map((line, lineIndex) => (
-                           <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-red/90">{line}</pre>
-                        ))}
-                     </div>
-                  </div>
-               ) : result !== null && result.pages.length > 0 ? (
+               ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
+                  // Pages and click-map come from the newest good compile (one that quarantined blocks included),
+                  // so a failed one never blanks the canvas; its errors sit in a strip above the pages.
                   <div className="flex flex-col items-center gap-8">
-                     {hasWarnings && (
-                        <div className="flex w-full max-w-[760px] flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
-                           <span className="text-xs font-semibold text-yellow">{t.typstPreviewWarnings}</span>
-                           {result.warnings.map((line, lineIndex) => (
-                              <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-yellow/90">{line}</pre>
-                           ))}
+                     {(errorStrip !== null || warningLines !== null) && (
+                        <div className="flex w-full max-w-[760px] flex-col gap-2">
+                           {errorStrip !== null && <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />}
+                           {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                         </div>
                      )}
-                     {result.pages.map((svg, pageIndex) => (
+                     {lastGoodResult.pages.map((svg, pageIndex) => (
                         <CanvasPage
                            key={pageIndex}
                            svg={svg}
-                           regions={result.clickMap.filter(region => region.page === pageIndex)}
+                           regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
                            selectedId={selectedId}
                            onSelect={handleSelect}
                            toolbar={toolbar}
                            selectedWidthPct={selectedWidthPct}
                            onResizeWidth={handleResizeWidth}
+                           quarantine={quarantine}
+                           onGoToError={handleGoToError}
                         />
                      ))}
+                  </div>
+               ) : errorStrip !== null ? (
+                  <div className="flex flex-col gap-2">
+                     <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />
                   </div>
                ) : (
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewEmpty} />

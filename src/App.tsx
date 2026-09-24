@@ -1686,6 +1686,7 @@ export default function App() {
                         ),
                         typst: (
                            <TypstPreviewPanel
+                              documentKey={activeTabKey}
                               meta={meta}
                               sections={sections}
                               format={format}
@@ -1695,6 +1696,7 @@ export default function App() {
                         ),
                         'typst-canvas': (
                            <TypstCanvasEditor
+                              documentKey={activeTabKey}
                               meta={meta}
                               sections={sections}
                               format={format}

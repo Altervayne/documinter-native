@@ -1794,8 +1794,11 @@
 .doc-render .math-empty   { font-size: 0.8rem; color: #767676; font-style: italic; }
 .doc-render .math-loading { font-size: 0.8rem; color: #767676; font-style: italic; }
 .doc-render .math-error   { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--callout-danger-accent); white-space: pre-wrap; }
-/* The Typst equation preview embeds a compiler-produced SVG; cap its height so a large glyph stays in the editor flow. */
-.doc-render .math-typst-preview svg { display: block; max-width: 100%; max-height: 6rem; height: auto; }
+/* The Typst equation preview embeds a compiler-produced SVG. The wrapper gets an em width from the SVG's pt
+   width (so it scales with the font size like MathML), and the SVG fills it. No percentage max-width: inside
+   the flex preview a replaced element with one collapses to almost nothing. */
+.doc-render .math-typst-preview     { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+.doc-render .math-typst-preview svg { display: block; width: 100%; height: auto; }
 
 /* Symbol palette (assisted input). Portaled to <body>, so it is NOT scoped under .doc-render
    and themes itself through the app-level --color-* tokens (which flip on html[data-theme]),

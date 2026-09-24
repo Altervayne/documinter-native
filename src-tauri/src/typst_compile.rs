@@ -5,12 +5,15 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use serde::Serialize;
-use typst::diag::{FileError, FileResult, SourceResult, Warned};
+use typst::diag::{FileError, FileResult, Severity, SourceDiagnostic, SourceResult, Warned};
 use typst::foundations::{Bytes, Datetime, Label, Str};
 use typst::layout::{Frame, FrameItem, Point};
-use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
+use typst::syntax::{
+  DiagSpan, DiagSpanKind, FileId, LinkedNode, RootedPath, Source, SyntaxKind, VirtualPath, VirtualRoot,
+};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
@@ -25,9 +28,13 @@ use typst_svg::SvgOptions;
 // variable fonts; Typst 0.15 instances every weight the emitter asks for from the single file. Bundled at
 // build time so the compiler is self-contained and the preview matches the exported document. The paths
 // resolve relative to this source file.
+//
+// Equations need a font with an OpenType MATH table, which neither text font has; Typst sets equations in New
+// Computer Modern Math by default, so that one face (from typst-assets, GUST Font License) is bundled too.
 
 const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
 const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
+const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
 
 /// How many compiles a memoized result survives before comemo evicts it, bounding memory while preserving the
 /// warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
@@ -57,9 +64,10 @@ struct CompileWorld {
 
 impl CompileWorld {
   fn new() -> Self {
-    // Parsing the two variable fonts is a real per-compile cost that only needs doing once.
+    // Parsing the bundled fonts is a real per-compile cost that only needs doing once.
     let fonts: Vec<Font> = Font::iter(Bytes::new(INTER_FONT.to_vec()))
       .chain(Font::iter(Bytes::new(MONO_FONT.to_vec())))
+      .chain(Font::iter(Bytes::new(MATH_FONT.to_vec())))
       .collect();
     let book = FontBook::from_fonts(&fonts);
     let vpath = VirtualPath::new(MAIN_PATH).expect("the main virtual path is valid");
@@ -110,7 +118,7 @@ impl World for CompileWorld {
 }
 
 /// The process-wide compile world, built on first use and reused (kept warm) across every compile. Compiles
-/// serialize on the mutex, which is fine: the frontend debounces and coalesces them to one at a time.
+/// serialize on the mutex, which is fine: the frontend keeps one preview compile in flight at a time.
 fn compile_world() -> &'static Mutex<CompileWorld> {
   static WORLD: OnceLock<Mutex<CompileWorld>> = OnceLock::new();
   WORLD.get_or_init(|| Mutex::new(CompileWorld::new()))
@@ -121,7 +129,8 @@ fn compile_world() -> &'static Mutex<CompileWorld> {
 // ####################
 // Serialized to the frontend with camelCase keys to match the TypeScript result type. `ok` distinguishes a
 // clean render (pages populated, errors empty) from a compile failure (pages empty, errors populated);
-// warnings are carried in both cases.
+// warnings are carried in both cases. `diagnostics` repeats the same messages with their severity and the
+// block each one points into; `errors` and `warnings` stay as plain lines for the callers that only print.
 
 /// One compiled preview: the rendered pages, any diagnostics, and the click-map tying a rendered region
 /// back to the model block that produced it (empty unless labels were requested).
@@ -132,7 +141,40 @@ pub struct TypstCompileResult {
   pub pages: Vec<String>,
   pub errors: Vec<String>,
   pub warnings: Vec<String>,
+  pub diagnostics: Vec<TypstDiagnostic>,
   pub click_map: Vec<ClickRegion>,
+  pub timings: CompileTimings,
+}
+
+/// One compiler diagnostic and the model block it points into: `block_id` is the bare block id (without the
+/// `blk-` label prefix), or `None` when the diagnostic sits outside every labeled block (the preamble, a
+/// section heading, or a span the compiler could not place in the main source). `block_line` is the 1-based
+/// line of the diagnostic counted from the start of that block's content, `None` with no block. `hints` are the
+/// compiler's follow-up suggestions, in order, possibly empty.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypstDiagnostic {
+  pub message: String,
+  pub severity: DiagnosticSeverity,
+  pub block_id: Option<String>,
+  pub block_line: Option<u32>,
+  pub hints: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiagnosticSeverity {
+  Error,
+  Warning,
+}
+
+/// Where the native time of one preview compile went, in milliseconds, for the frontend's latency trace.
+/// `render_ms` is zero when the compile failed and nothing was rendered.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompileTimings {
+  pub compile_ms: f64,
+  pub render_ms: f64,
 }
 
 /// One labeled model node's on-page footprint: the id it was emitted with, its 0-based page index (aligned
@@ -157,12 +199,20 @@ pub struct ClickRegion {
 /// memo entries. The one place a compile happens, so the SVG preview and the PDF export share it and keep the
 /// cache warm together. Returns the compiled document (or the compile diagnostics) alongside the warnings;
 /// neither surface treats a warning as a failure. Holding the lock across the compile serializes compiles.
-fn compile_document(source: &str) -> Warned<SourceResult<PagedDocument>> {
+/// Also returns the milliseconds spent compiling, timed after the lock is taken so a wait behind another
+/// compile does not count, and the parsed main source the diagnostics' spans resolve against (a cheap
+/// shared clone, so the lock can be released before the spans are read).
+fn compile_document(source: &str) -> (Warned<SourceResult<PagedDocument>>, f64, Source) {
   let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  let started = Instant::now();
   world.set_source(source);
   let compiled = typst::compile::<PagedDocument>(&*world);
   comemo::evict(COMEMO_EVICT_MAX_AGE);
-  compiled
+  (compiled, elapsed_ms(started), world.source.clone())
+}
+
+fn elapsed_ms(started: Instant) -> f64 {
+  started.elapsed().as_secs_f64() * 1000.0
 }
 
 /// Compiles a Typst source string to one SVG document per page, plus a click-map for the requested labels.
@@ -172,23 +222,30 @@ fn compile_document(source: &str) -> Warned<SourceResult<PagedDocument>> {
 /// Never panics on bad input: an invalid document returns `ok = false` with the collected error messages,
 /// reserving a genuine failure for the caller to treat as a host error. Warnings are always collected.
 pub fn compile_source_to_svg(source: &str, labels: &[String]) -> TypstCompileResult {
-  let Warned { output, warnings } = compile_document(source);
-  let warnings = diagnostic_messages(&warnings);
+  let (Warned { output, warnings: warning_diagnostics }, compile_ms, parsed) = compile_document(source);
+  let warnings = diagnostic_messages(&warning_diagnostics);
 
   match output {
     Ok(document) => {
+      let render_started = Instant::now();
       let options = SvgOptions::default();
       let pages: Vec<String> = document
         .pages()
         .iter()
         .map(|page| typst_svg::svg(page, &options))
         .collect();
+      let timings = CompileTimings { compile_ms, render_ms: elapsed_ms(render_started) };
       let click_map = collect_click_regions(&document, labels);
-      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, click_map }
+      let diagnostics = locate_diagnostics(&parsed, labels, &warning_diagnostics);
+      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, timings }
     }
-    Err(diagnostics) => {
-      let errors = diagnostic_messages(&diagnostics);
-      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, click_map: Vec::new() }
+    Err(error_diagnostics) => {
+      let errors = diagnostic_messages(&error_diagnostics);
+      let timings = CompileTimings { compile_ms, render_ms: 0.0 };
+      let all_diagnostics: Vec<SourceDiagnostic> =
+        error_diagnostics.iter().chain(warning_diagnostics.iter()).cloned().collect();
+      let diagnostics = locate_diagnostics(&parsed, labels, &all_diagnostics);
+      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), timings }
     }
   }
 }
@@ -249,6 +306,110 @@ fn walk_frame(
   }
 }
 
+// ####################
+// # DIAGNOSTIC BLOCKS
+// ####################
+// The emitter wraps each block as `#block[...] <blk-{id}>`, so a block's label always FOLLOWS its content and a
+// container child's label comes before its container's. The block owning a byte offset is therefore the first
+// label at or after it whose block also starts at or before it: the innermost labeled block around it.
+
+/// One labeled block's extent in the main source: where its label sits, and where its `#block[` call begins
+/// when the parse tree still pairs the two (`None` when a broken parse swallowed the label).
+struct LabeledBlockSpan {
+  block_id:    String,
+  label_start: usize,
+  block_start: Option<usize>,
+}
+
+/// Maps each diagnostic to its severity and the block it points into. Labels are found in the source text
+/// rather than in the parse tree, so a block whose own syntax is broken is still located.
+fn locate_diagnostics(source: &Source, labels: &[String], diagnostics: &[SourceDiagnostic]) -> Vec<TypstDiagnostic> {
+  let spans = if labels.is_empty() || diagnostics.is_empty() { Vec::new() } else { labeled_block_spans(source, labels) };
+  diagnostics
+    .iter()
+    .map(|diagnostic| {
+      let owner = diagnostic_range(source, diagnostic.span)
+        .and_then(|range| owning_block(&spans, range.start).map(|span| (span, range.start)));
+      let block_id = owner.map(|(span, _)| span.block_id.clone());
+      let block_line = owner.and_then(|(span, offset)| block_relative_line(source.text(), span, offset));
+      let severity = match diagnostic.severity {
+        Severity::Error => DiagnosticSeverity::Error,
+        Severity::Warning => DiagnosticSeverity::Warning,
+      };
+      let hints = diagnostic.hints.iter().map(|hint| hint.v.to_string()).collect();
+      TypstDiagnostic { message: diagnostic.message.to_string(), severity, block_id, block_line, hints }
+    })
+    .collect()
+}
+
+/// The 1-based line of `offset` counted from the start of its block's content, just after the `#block[` that
+/// opens it. When a broken parse left the label unpaired, the nearest `#block[` before the offset stands in
+/// for the block's own opening.
+fn block_relative_line(text: &str, span: &LabeledBlockSpan, offset: usize) -> Option<u32> {
+  const BLOCK_OPENING: &str = "#block[";
+  let content_start = match span.block_start {
+    Some(start) => start + text.get(start..)?.find('[')? + 1,
+    None => text.get(..offset)?.rfind(BLOCK_OPENING)? + BLOCK_OPENING.len(),
+  };
+  let before_offset = text.get(content_start..offset.max(content_start))?;
+  u32::try_from(before_offset.matches('\n').count()).ok().map(|newlines| newlines + 1)
+}
+
+/// The byte range a diagnostic points at in the main source, or `None` for a detached span or one in
+/// another file.
+fn diagnostic_range(source: &Source, span: DiagSpan) -> Option<std::ops::Range<usize>> {
+  match span.get() {
+    DiagSpanKind::Number { id, num, sub_range } if id == source.id() => source.range(num, sub_range),
+    DiagSpanKind::Range { id, range } if id == source.id() => Some(range),
+    _ => None,
+  }
+}
+
+/// Every occurrence of a requested label in the source text, in source order, paired with the start of the
+/// block call it closes.
+fn labeled_block_spans(source: &Source, labels: &[String]) -> Vec<LabeledBlockSpan> {
+  let mut block_starts = HashMap::new();
+  collect_block_starts(&LinkedNode::new(source.root()), &mut block_starts);
+
+  let text = source.text();
+  let mut spans: Vec<LabeledBlockSpan> = labels
+    .iter()
+    .flat_map(|label| {
+      let block_id = label.strip_prefix("blk-").unwrap_or(label);
+      let needle = format!("<{label}>");
+      text
+        .match_indices(&needle)
+        .map(|(label_start, _)| LabeledBlockSpan {
+          block_id: block_id.to_string(),
+          label_start,
+          block_start: block_starts.get(&label_start).copied(),
+        })
+        .collect::<Vec<_>>()
+    })
+    .collect();
+  spans.sort_by_key(|span| span.label_start);
+  spans
+}
+
+/// Records, for every label node in the tree, the offset of the expression it is attached to (its previous
+/// non-trivia sibling), keyed by the label's own offset.
+fn collect_block_starts(node: &LinkedNode, block_starts: &mut HashMap<usize, usize>) {
+  if node.kind() == SyntaxKind::Label {
+    if let Some(previous) = node.prev_sibling() {
+      block_starts.insert(node.offset(), previous.offset());
+    }
+  }
+  for child in node.children() {
+    collect_block_starts(&child, block_starts);
+  }
+}
+
+fn owning_block(spans: &[LabeledBlockSpan], offset: usize) -> Option<&LabeledBlockSpan> {
+  spans
+    .iter()
+    .find(|span| span.label_start >= offset && span.block_start.map_or(true, |start| start <= offset))
+}
+
 /// Flattens a set of Typst diagnostics to their plain message lines.
 fn diagnostic_messages(diagnostics: &[typst::diag::SourceDiagnostic]) -> Vec<String> {
   diagnostics
@@ -278,7 +439,7 @@ fn join_diagnostics(diagnostics: &[typst::diag::SourceDiagnostic]) -> String {
 /// source fails to compile or the PDF writer rejects the document. This is the export path, so a failure is
 /// a plain `Err` rather than the preview's `ok = false` result. Warnings never fail the export.
 pub fn compile_source_to_pdf(source: &str) -> Result<Vec<u8>, String> {
-  let Warned { output, .. } = compile_document(source);
+  let (Warned { output, .. }, _compile_ms, _parsed) = compile_document(source);
   let document = match output {
     Ok(document) => document,
     Err(diagnostics) => return Err(join_diagnostics(&diagnostics)),
@@ -333,6 +494,17 @@ mod tests {
   }
 
   #[test]
+  fn reports_native_timings_with_the_result() {
+    let result = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nTimed.", &[]);
+    assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+    assert!(result.timings.compile_ms > 0.0, "a compile takes measurable time: {:?}", result.timings);
+    assert!(result.timings.render_ms >= 0.0, "render time is never negative: {:?}", result.timings);
+
+    let broken = compile_source_to_svg("#let broken = (", &[]);
+    assert_eq!(broken.timings.render_ms, 0.0, "a failed compile renders nothing");
+  }
+
+  #[test]
   fn reports_errors_for_a_broken_document() {
     let result = compile_source_to_svg("#let broken = (", &[]);
     assert!(!result.ok, "expected a compile failure for malformed source");
@@ -384,6 +556,29 @@ mod tests {
     assert!(!unknown_font, "the bundled fonts should resolve, warnings: {:?}", result.warnings);
   }
 
+  #[test]
+  fn typesets_equations_with_the_bundled_math_font() {
+    let in_document = compile_source_to_svg(
+      "#set text(font: \"Inter\")\nInline $x^2 + y^2 = z^2$ and display:\n\n$ sum_(i=1)^n x_i = integral_0^1 f(t) dif t $",
+      &[],
+    );
+    assert!(in_document.ok, "equations in a document should compile: {:?}", in_document.errors);
+
+    let scaled = compile_source_to_svg("#text(size: 1.5em)[$ x^2 $]", &[]);
+    assert!(scaled.ok, "a scaled equation should compile: {:?}", scaled.errors);
+
+    // The math block preview's source shape (src/lib/typst/compileMathPreview.ts): a transparent page, and a
+    // sentinel ink the frontend swaps for currentColor, so it must reach the SVG as that literal hex.
+    let math_block_preview = compile_source_to_svg(
+      "#set page(width: auto, height: auto, margin: 0pt, fill: none)\n#set text(size: 11pt, fill: rgb(\"#010203\"))\n$ a/b + sqrt(c) $",
+      &[],
+    );
+    assert!(math_block_preview.ok, "the math block preview should compile: {:?}", math_block_preview.errors);
+    let svg = &math_block_preview.pages[0];
+    assert!(svg.contains("#010203"), "the sentinel ink should appear literally in the SVG");
+    assert!(!svg.to_lowercase().contains("#ffffff"), "a transparent page should paint no white background");
+  }
+
   // Guards the graph / diagram / image embedding path: Typst rasterizes an embedded SVG via resvg using the
   // bundled fonts, so its text must render as real pixels. A rendered raster compresses larger than a blank
   // one, so a clear size delta confirms the text is not silently dropped.
@@ -422,6 +617,217 @@ mod tests {
       assert_eq!(region.page, 0, "both blocks are on the first page");
       assert!(region.width > 0.0 && region.height > 0.0, "a region should carry a non-zero bbox: {region:?}");
     }
+  }
+
+  fn labels_of(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| format!("blk-{id}")).collect()
+  }
+
+  fn error_block_ids(result: &TypstCompileResult) -> Vec<Option<&str>> {
+    result
+      .diagnostics
+      .iter()
+      .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+      .map(|diagnostic| diagnostic.block_id.as_deref())
+      .collect()
+  }
+
+  #[test]
+  fn maps_an_error_to_the_block_that_holds_it() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First paragraph.] <blk-aaa>\n\n#block[#(1 +)] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(!result.ok, "expected the broken second block to fail the compile");
+    let block_ids = error_block_ids(&result);
+    assert!(!block_ids.is_empty(), "a failed compile carries error diagnostics");
+    assert!(block_ids.iter().all(|id| *id == Some("bbb")), "every error belongs to the second block: {block_ids:?}");
+    assert_eq!(result.errors.len(), block_ids.len(), "the plain error lines stay in step with the diagnostics");
+  }
+
+  #[test]
+  fn maps_an_error_in_a_container_child_to_the_child() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[Intro.] <blk-intro>\n\n#block[#grid(\n  columns: (50%, 50%),\n  [#block[Left.] <blk-left>],\n  [#block[#(1 +)] <blk-right>],\n)] <blk-box>";
+    let result = compile_source_to_svg(source, &labels_of(&["intro", "box", "left", "right"]));
+    assert!(!result.ok, "expected the broken child to fail the compile");
+    let block_ids = error_block_ids(&result);
+    assert!(!block_ids.is_empty(), "a failed compile carries error diagnostics");
+    assert!(block_ids.iter().all(|id| *id == Some("right")), "the error belongs to the nested child: {block_ids:?}");
+  }
+
+  #[test]
+  fn leaves_a_preamble_error_at_document_level() {
+    let source = "#let accent = rgb(\"#zz\")\n#set page(width: 300pt, height: 400pt)\n#block[First.] <blk-aaa>\n\n#block[Second.] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(!result.ok, "expected the invalid color to fail the compile");
+    let block_ids = error_block_ids(&result);
+    assert!(!block_ids.is_empty(), "a failed compile carries error diagnostics");
+    assert!(block_ids.iter().all(Option::is_none), "a preamble error belongs to no block: {block_ids:?}");
+  }
+
+  #[test]
+  fn a_valid_document_carries_no_error_diagnostics() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First.] <blk-aaa>\n\n#block[Second.] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+    assert!(error_block_ids(&result).is_empty(), "a clean compile has no error diagnostics: {:?}", result.diagnostics);
+    assert_eq!(result.diagnostics.len(), result.warnings.len(), "any diagnostic left is a warning");
+  }
+
+  #[test]
+  fn serializes_diagnostics_in_camel_case() {
+    let result = compile_source_to_svg("#block[#(1 +)] <blk-aaa>", &labels_of(&["aaa"]));
+    let json = serde_json::to_value(&result).expect("the result serializes");
+    let first = &json["diagnostics"][0];
+    assert_eq!(first["severity"], "error");
+    assert_eq!(first["blockId"], "aaa");
+    assert_eq!(first["blockLine"], 1);
+    assert!(first["message"].is_string(), "a diagnostic carries its message: {first}");
+  }
+
+  fn error_block_lines(result: &TypstCompileResult) -> Vec<Option<u32>> {
+    result
+      .diagnostics
+      .iter()
+      .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+      .map(|diagnostic| diagnostic.block_line)
+      .collect()
+  }
+
+  #[test]
+  fn counts_the_error_line_from_the_start_of_its_block() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First.\n\nStill first.] <blk-aaa>\n\n#block[Line one\n\nline three #(1 +)] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(!result.ok, "expected the broken second block to fail the compile");
+    let lines = error_block_lines(&result);
+    assert!(!lines.is_empty(), "a failed compile carries error diagnostics");
+    assert!(lines.iter().all(|line| *line == Some(3)), "the error sits on the block's third line: {lines:?}");
+  }
+
+  #[test]
+  fn puts_an_error_on_the_first_line_of_a_one_line_block() {
+    let source = "#set page(width: 300pt, height: 400pt)\n\n\n#block[#(1 +)] <blk-aaa>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa"]));
+    let lines = error_block_lines(&result);
+    assert!(!lines.is_empty(), "a failed compile carries error diagnostics");
+    assert!(lines.iter().all(|line| *line == Some(1)), "the error sits on the block's first line: {lines:?}");
+  }
+
+  #[test]
+  fn counts_the_error_line_inside_a_container_child() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[#grid(\n  columns: (50%, 50%),\n  [#block[Left.] <blk-left>],\n  [#block[Right\n\n#(1 +)] <blk-right>],\n)] <blk-box>";
+    let result = compile_source_to_svg(source, &labels_of(&["box", "left", "right"]));
+    let block_ids = error_block_ids(&result);
+    assert!(block_ids.iter().all(|id| *id == Some("right")), "the error belongs to the nested child: {block_ids:?}");
+    let lines = error_block_lines(&result);
+    assert!(!lines.is_empty() && lines.iter().all(|line| *line == Some(3)), "line counted from the child's content: {lines:?}");
+  }
+
+  #[test]
+  fn leaves_a_document_level_error_without_a_block_line() {
+    let source = "#let accent = rgb(\"#zz\")\n#set page(width: 300pt, height: 400pt)\n#block[First.] <blk-aaa>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa"]));
+    let lines = error_block_lines(&result);
+    assert!(!lines.is_empty(), "a failed compile carries error diagnostics");
+    assert!(lines.iter().all(Option::is_none), "a preamble error has no block line: {lines:?}");
+  }
+
+  #[test]
+  fn places_an_error_whose_broken_parse_swallows_the_label() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First.] <blk-aaa>\n\n#block[One\n\n#(1 + ] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(!result.ok, "expected the unclosed delimiter to fail the compile");
+    let located: Vec<(Option<&str>, Option<u32>)> = result
+      .diagnostics
+      .iter()
+      .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+      .map(|diagnostic| (diagnostic.block_id.as_deref(), diagnostic.block_line))
+      .collect();
+    assert!(located.iter().any(|(id, _)| *id == Some("bbb")), "the error belongs to the broken block: {located:?}");
+    assert!(
+      located.iter().filter(|(id, _)| *id == Some("bbb")).all(|(_, line)| line.is_some_and(|value| value >= 1)),
+      "a located error carries a block line: {located:?}",
+    );
+  }
+
+  // The frontend's quarantine stub: an empty block of the failing block's last height, keeping its label, so
+  // the page keeps its layout and the click map still yields the block's region at that height.
+  #[test]
+  fn maps_a_quarantine_stub_to_a_region_of_its_height() {
+    let source = "#set page(width: 300pt, height: 400pt)\n#block[First.] <blk-aaa>\n\n#block(width: 100%, height: 42pt)[] <blk-bbb>";
+    let result = compile_source_to_svg(source, &labels_of(&["aaa", "bbb"]));
+    assert!(result.ok, "a stub compiles: {:?}", result.errors);
+    let stub = result.click_map.iter().find(|region| region.id == "blk-bbb").expect("the stub keeps its region");
+    assert!((stub.height - 42.0).abs() < 0.01, "the stub region has the stub height: {stub:?}");
+  }
+
+  #[test]
+  fn carries_the_compiler_hints_of_a_diagnostic() {
+    let result = compile_source_to_svg("#block[$ ab $] <blk-aaa>", &labels_of(&["aaa"]));
+    assert!(!result.ok, "a multi-letter math variable fails the compile");
+    let error = result
+      .diagnostics
+      .iter()
+      .find(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+      .expect("a failed compile carries an error diagnostic");
+    assert!(!error.hints.is_empty(), "the unknown variable error comes with hints: {error:?}");
+    assert!(error.hints.iter().all(|hint| !hint.is_empty()), "no hint is blank: {:?}", error.hints);
+
+    let json = serde_json::to_value(&result).expect("the result serializes");
+    let hints = json["diagnostics"][0]["hints"].as_array().expect("hints serialize as an array");
+    assert_eq!(hints.len(), error.hints.len());
+
+    let clean = compile_source_to_svg("#block[#(1 +)] <blk-aaa>", &labels_of(&["aaa"]));
+    let json = serde_json::to_value(&clean).expect("the result serializes");
+    assert!(json["diagnostics"][0]["hints"].is_array(), "a diagnostic without hints still carries the array");
+  }
+
+  // The frontend's quarantine error panel (errorPanelToTypst in src/lib/typst/emitter.ts), with the document
+  // colors of each theme: a warning-glyph title, a two-line message, a hint, and a message written to break out
+  // of its string. It compiles, keeps its labeled region at full width, and grows with its text.
+  fn error_panel_source(colors: (&str, &str, &str, &str), message: &str) -> String {
+    let (fill, accent, text, muted) = colors;
+    format!(
+      "#set page(width: 300pt, height: 400pt, margin: 20pt)\n#set text(font: \"Inter\")\n#block[Before.] <blk-aaa>\n\n\
+       #block(width: 100%, fill: rgb(\"{fill}\"), stroke: (left: 3pt + rgb(\"{accent}\"), rest: 0.75pt + rgb(\"{accent}\").transparentize(55%)), \
+       radius: 3pt, inset: (x: 10pt, y: 8pt))[#{{ set text(size: 0.8em); set par(spacing: 0.45em); \
+       text(weight: 600, fill: rgb(\"{accent}\"), \"\u{26A0} Math error - line 3\"); parbreak(); {message}; parbreak(); \
+       text(fill: rgb(\"{muted}\"), \"Hint: close the bracket\") }}] <blk-bbb>\n\n#block[After.] <blk-ccc>",
+      message = message.replace("TEXT", text),
+    )
+  }
+
+  #[test]
+  fn compiles_a_quarantine_error_panel_in_both_themes() {
+    const LIGHT: (&str, &str, &str, &str) = ("#fff1f2", "#e11d48", "#374151", "#6b7280");
+    const DARK: (&str, &str, &str, &str) = ("#1f0a0a", "#f85149", "#c9d1d9", "#8b949e");
+    let one_line = r#"text(fill: rgb("TEXT"), "unclosed delimiter")"#;
+    let two_lines = r#"text(fill: rgb("TEXT"), "expected expression"); linebreak(); text(fill: rgb("TEXT"), "\"); panic(\"pwned\") }] <blk-ccc> #let x = \\")"#;
+    let labels = labels_of(&["aaa", "bbb", "ccc"]);
+
+    for colors in [LIGHT, DARK] {
+      let short = compile_source_to_svg(&error_panel_source(colors, one_line), &labels);
+      let tall = compile_source_to_svg(&error_panel_source(colors, two_lines), &labels);
+      for result in [&short, &tall] {
+        assert!(result.ok, "the error panel compiles: {:?}", result.errors);
+        let ids: Vec<&str> = result.click_map.iter().map(|region| region.id.as_str()).collect();
+        assert_eq!(ids.iter().filter(|id| **id == "blk-ccc").count(), 1, "the hostile message adds no label: {ids:?}");
+      }
+      let panel_of = |result: &TypstCompileResult| {
+        result.click_map.iter().find(|region| region.id == "blk-bbb").map(|region| (region.width, region.height)).expect("the panel keeps its region")
+      };
+      let (short_width, short_height) = panel_of(&short);
+      let (_, tall_height) = panel_of(&tall);
+      assert!((short_width - 260.0).abs() < 0.01, "the panel spans the text width: {short_width}");
+      assert!(tall_height > short_height + 5.0, "a second message line grows the panel ({short_height} -> {tall_height})");
+    }
+  }
+
+  #[test]
+  fn covers_the_error_panel_warning_glyph_with_a_bundled_font() {
+    let world = CompileWorld::new();
+    assert!(
+      world.fonts.iter().any(|font| font.info().coverage.contains(0x26A0)),
+      "a bundled font draws the warning sign",
+    );
   }
 
   #[test]

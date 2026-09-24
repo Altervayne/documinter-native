@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { renderLatexToMathML, ensureTemmlStyles, isTemmlReady, onTemmlReady } from '../../../lib/math'
 import { DEFAULT_MATH_SCALE, MATH_SCALE_STEPS, stepMathScale } from '../../../lib/mathScale'
 import { buildSnippetInsertion } from '../../../lib/mathSymbols'
-import { compileTypstMath } from '../../../lib/typst/compileMathPreview'
+import { compileTypstMath, TYPST_MATH_BASE_PT } from '../../../lib/typst/compileMathPreview'
 import { NOT_TAURI_SENTINEL, type TypstCompileResult } from '../../../lib/typst/compilePreview'
+import { parsePageWidthPt } from '../../../lib/typst/svgMetrics'
 import { MathSymbolPaletteContent } from '../../../molecules/MathSymbolPalette'
 import { MathBuilderModal } from '../../../molecules/MathBuilderModal'
 import { BlockEditorWindow } from '../../../molecules/BlockEditorWindow'
@@ -20,6 +21,13 @@ const TYPST_PREVIEW_DEBOUNCE_MS = 300
  *  default markup is untouched, keeping in-app parity with the byte-identical HTML export. */
 function mathScaleStyle(scale: number): { fontSize: string } | undefined {
    return scale === DEFAULT_MATH_SCALE ? undefined : { fontSize: `${scale}em` }
+}
+
+/** Sizes a compiled Typst equation in `em` from its width in points, so its glyphs match the surrounding
+ *  font size (and the display scale on the wrapper) the way the LaTeX MathML does. */
+function typstEquationWidth(svg: string): { width: string } | undefined {
+   const widthPt = parsePageWidthPt(svg)
+   return widthPt === null ? undefined : { width: `${widthPt / TYPST_MATH_BASE_PT}em` }
 }
 
 interface MathBlockProps {
@@ -253,30 +261,26 @@ export function MathBlock({ block, patch, readOnly }: MathBlockProps) {
                >ƒ(x)</button>
             )}
             <span className="math-toolbar-spacer" />
-            {activeLang === 'latex' && (
-               <>
-                  <span className="math-size-label">{t.blockMathSize}</span>
-                  <div className="math-size-stepper">
-                     <button
-                        type="button"
-                        className="math-size-btn"
-                        onClick={() => changeScale(-1)}
-                        disabled={atMinScale}
-                        aria-label={t.blockMathSizeDecrease}
-                        title={t.blockMathSizeDecrease}
-                     >A−</button>
-                     <span className="math-size-value">{Math.round(scale * 100)}%</span>
-                     <button
-                        type="button"
-                        className="math-size-btn"
-                        onClick={() => changeScale(1)}
-                        disabled={atMaxScale}
-                        aria-label={t.blockMathSizeIncrease}
-                        title={t.blockMathSizeIncrease}
-                     >A+</button>
-                  </div>
-               </>
-            )}
+            <span className="math-size-label">{t.blockMathSize}</span>
+            <div className="math-size-stepper">
+               <button
+                  type="button"
+                  className="math-size-btn"
+                  onClick={() => changeScale(-1)}
+                  disabled={atMinScale}
+                  aria-label={t.blockMathSizeDecrease}
+                  title={t.blockMathSizeDecrease}
+               >A−</button>
+               <span className="math-size-value">{Math.round(scale * 100)}%</span>
+               <button
+                  type="button"
+                  className="math-size-btn"
+                  onClick={() => changeScale(1)}
+                  disabled={atMaxScale}
+                  aria-label={t.blockMathSizeIncrease}
+                  title={t.blockMathSizeIncrease}
+               >A+</button>
+            </div>
          </div>
 
          {activeLang === 'latex' ? (
@@ -319,8 +323,14 @@ export function MathBlock({ block, patch, readOnly }: MathBlockProps) {
                      <span className="math-loading">{t.blockMathTypstDesktopOnly}</span>
                   )}
                   {trimmed !== '' && !typstDesktopOnly && typstHasPages && (
-                     // The SVG is produced by the bundled Typst compiler over the user's own equation.
-                     <div className="math-typst-preview" dangerouslySetInnerHTML={{ __html: typstResult!.pages[0] }} />
+                     <div className="doc-math" style={scaleStyle}>
+                        {/* The SVG is produced by the bundled Typst compiler over the user's own equation. */}
+                        <div
+                           className="math-typst-preview"
+                           style={typstEquationWidth(typstResult!.pages[0])}
+                           dangerouslySetInnerHTML={{ __html: typstResult!.pages[0] }}
+                        />
+                     </div>
                   )}
                   {trimmed !== '' && !typstDesktopOnly && !typstHasPages && typstFailed && (
                      <span className="math-error">{typstResult!.errors.join('\n')}</span>

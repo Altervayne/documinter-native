@@ -10,6 +10,7 @@
 import type { Block, CalloutStyle, DocMeta, ListItem, ListMarker, MetaField, Section } from '../../types'
 import { DEFAULT_A4_MARGINS, type DocFormat } from '../format'
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
+import { DEFAULT_MATH_SCALE } from '../mathScale'
 import { renderGraphToSvg, LIGHT_GRAPH_THEME, DARK_GRAPH_THEME } from '../graph'
 import { renderDiagramToSvg, LIGHT_DIAGRAM_THEME, DARK_DIAGRAM_THEME } from '../diagram'
 import { renderImageMarkupToSvg } from '../imageMarkup'
@@ -162,6 +163,29 @@ export interface TypstEmitOptions {
     *  a click-map tying a rendered region back to its model block. Never set for a portable `.typ` export,
     *  which must stay clean. Default off. */
    instrument?: boolean
+   /** Editor-only, read only when instrumenting: blocks held out of the flow because they fail to compile,
+    *  keyed by block id, each emitted as its stand-in under its own label. */
+   quarantine?: ReadonlyMap<string, QuarantinedBlock>
+}
+
+/** What stands in for a quarantined block: an empty block of its last rendered height (`heightPt`, a default
+ *  height when unknown), an earlier version of the block that compiled, or a panel showing its error. */
+export type QuarantinedBlock =
+   | { kind: 'stub'; heightPt?: number }
+   | { kind: 'lastGood'; block: Block }
+   | ({ kind: 'errorPanel' } & QuarantineErrorPanel)
+
+/** The text of a quarantined block's error panel. Every string arrives localized and is printed as plain text,
+ *  never read as Typst. */
+export interface QuarantineErrorPanel {
+   /** The title line, for example "Math error - line 3"; the warning glyph is added here. */
+   header:     string
+   message:    string
+   hints:      readonly string[]
+   /** Printed before each hint, for example "Hint: ". */
+   hintPrefix: string
+   /** A muted last line counting the block's further errors, null when it has only the one. */
+   moreErrors: string | null
 }
 
 /** Render context threaded through a block traversal, supplying what the figure blocks need beyond a
@@ -173,13 +197,58 @@ export interface BlockEmitContext {
    tables?:   GraphTableCatalog
    /** Editor-only: wrap each emitted block in a labeled block for the click-map (see TypstEmitOptions). */
    instrument?: boolean
+   /** Editor-only: the quarantined blocks' stand-ins (see TypstEmitOptions). */
+   quarantine?: ReadonlyMap<string, QuarantinedBlock>
 }
+
+// A stub with no known height keeps roughly one line of body text open.
+const DEFAULT_STUB_HEIGHT = '2.5em'
+
+const WARNING_SIGN = String.fromCodePoint(0x26A0)   // warning sign
 
 /** Wrap a block's Typst in a labeled block so the compiled layout carries a group the introspection
  *  frame-walk can match back to the model block. The `blk-` prefix keeps a letter-leading, valid Typst
  *  label namespaced away from user `<handle>` anchors. Editor-only; never in a portable export. */
 function instrumentedBlock(blockTypst: string, id: string): string {
    return `#block[${blockTypst}] <blk-${id}>`
+}
+
+/** One block of the instrumented flow: labeled, or swapped for its quarantine stand-in. A stub or an error
+ *  panel keeps the block's label, so the click-map still yields the block's region. Empty when the block
+ *  emits nothing. */
+function instrumentedFlowBlock(block: Block, colors: DocumintColors, context: BlockEmitContext): string {
+   const quarantined = context.quarantine?.get(block.id)
+   if (quarantined?.kind === 'stub') {
+      const height = quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`
+      return `#block(width: 100%, height: ${height})[] <blk-${block.id}>`
+   }
+   if (quarantined?.kind === 'errorPanel') return `${errorPanelToTypst(quarantined, colors)} <blk-${block.id}>`
+   const emitted = quarantined?.kind === 'lastGood' ? quarantined.block : block
+   const serialized = blockToTypst(emitted, colors, context)
+   return serialized.length === 0 ? '' : instrumentedBlock(serialized, block.id)
+}
+
+/** A quarantined block's error panel, tinted like a danger callout and as tall as its text. Each line is its
+ *  own paragraph and every string rides a Typst string literal, so no compiler message can break the source. */
+function errorPanelToTypst(panel: QuarantineErrorPanel, colors: DocumintColors): string {
+   const accent = `rgb(${typstStringLiteral(colors.callout.danger.border)})`
+   const fill   = `rgb(${typstStringLiteral(colors.callout.danger.bg)})`
+   const text   = `rgb(${typstStringLiteral(colors.text)})`
+   const muted  = `rgb(${typstStringLiteral(colors.textMuted)})`
+   const line = (value: string, fillColor: string, weight = ''): string =>
+      value
+         .split(/\r?\n/)
+         .map(segment => `text(${weight}fill: ${fillColor}, ${typstStringLiteral(segment)})`)
+         .join('; linebreak(); ')
+   const paragraphs = [
+      line(`${WARNING_SIGN} ${panel.header}`, accent, 'weight: 600, '),
+      line(panel.message, text),
+      ...panel.hints.map(hint => line(`${panel.hintPrefix}${hint}`, muted)),
+      ...(panel.moreErrors === null ? [] : [line(panel.moreErrors, muted)]),
+   ]
+   const stroke = `(left: 3pt + ${accent}, rest: 0.75pt + ${accent}.transparentize(55%))`
+   const body = `set text(size: 0.8em); set par(spacing: 0.45em); ${paragraphs.join('; parbreak(); ')}`
+   return `#block(width: 100%, fill: ${fill}, stroke: ${stroke}, radius: 3pt, inset: (x: 10pt, y: 8pt))[#{ ${body} }]`
 }
 
 // ####################
@@ -416,11 +485,9 @@ function coreBlockToTypst(block: Block, colors: DocumintColors, context?: BlockE
          const rightPct = 100 - leftPct
          // A column child is labeled individually when instrumenting, so a click inside a container still
          // resolves to the inner block (not just the container).
-         const emitChild = (inner: Block): string => {
-            const childTypst = blockToTypst(inner, colors, context)
-            if (childTypst.length === 0) return ''
-            return context?.instrument ? instrumentedBlock(childTypst, inner.id) : childTypst
-         }
+         const emitChild = (inner: Block): string => context?.instrument
+            ? instrumentedFlowBlock(inner, colors, context)
+            : blockToTypst(inner, colors, context)
          const left  = (block.left  ?? []).map(emitChild).filter(part => part.length > 0).join('\n\n')
          const right = (block.right ?? []).map(emitChild).filter(part => part.length > 0).join('\n\n')
          return `#grid(\n  columns: (${leftPct}%, ${rightPct}%),\n  column-gutter: 1em,\n  [${left}],\n  [${right}],\n)`
@@ -434,7 +501,10 @@ function coreBlockToTypst(block: Block, colors: DocumintColors, context?: BlockE
          if (block.mathLang === 'typst') {
             const typstMath = block.typstMath ?? ''
             if (typstMath.trim() === '') return ''
-            return `$ ${typstMath} $`
+            const equation = `$ ${typstMath} $`
+            // The block's display scale sizes the equation's text; the default emits the equation bare.
+            const scale = block.mathScale
+            return scale === undefined || scale === DEFAULT_MATH_SCALE ? equation : `#text(size: ${scale}em)[${equation}]`
          }
          return deferredPlaceholder('math', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`)
       }
@@ -500,6 +570,7 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
       docTheme:   options?.docTheme,
       tables:     collectTableSources(sections.flatMap(section => section.blocks)),
       instrument: options?.instrument,
+      quarantine: options?.quarantine,
    }
 
    // ---- Preamble ----
@@ -535,10 +606,10 @@ export function documentToTypst(meta: DocMeta, sections: Section[], options?: Ty
          body.push(`= ${sectionIndex + 1}. ${escapeTypst(section.title)}`)
       }
       for (const block of section.blocks) {
-         const serialized = blockToTypst(block, colors, context)
-         if (serialized.length > 0) {
-            body.push(context.instrument ? instrumentedBlock(serialized, block.id) : serialized)
-         }
+         const serialized = context.instrument
+            ? instrumentedFlowBlock(block, colors, context)
+            : blockToTypst(block, colors, context)
+         if (serialized.length > 0) body.push(serialized)
       }
    })
 

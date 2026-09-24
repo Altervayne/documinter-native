@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { documentToTypst, blockToTypst } from './emitter'
-import { escapeTypst, inlineContentToTypst } from './inlineTypst'
+import { documentToTypst, blockToTypst, type QuarantinedBlock, type QuarantineErrorPanel } from './emitter'
+import { escapeTypst, inlineContentToTypst, typstStringLiteral } from './inlineTypst'
 import { DARK_GRAPH_THEME } from '../graph'
 import { buildFixtureDocument } from '../../test/fixtures'
 import type { Block, DocMeta, Section } from '../../types'
@@ -240,6 +240,13 @@ describe('bilingual math', () => {
       expect(out).toBe('$ a_1^2 + sum_(i=1)^n x_i $')
    })
 
+   it('sizes a scaled Typst equation and leaves a default-size one bare', () => {
+      expect(blockToTypst({ id: '1', type: 'math', mathLang: 'typst', typstMath: 'x^2', mathScale: 1.5 }))
+         .toBe('#text(size: 1.5em)[$ x^2 $]')
+      expect(blockToTypst({ id: '2', type: 'math', mathLang: 'typst', typstMath: 'x^2', mathScale: 1 }))
+         .toBe('$ x^2 $')
+   })
+
    it('emits nothing for an empty or absent Typst equation', () => {
       expect(blockToTypst({ id: '1', type: 'math', mathLang: 'typst', typstMath: '' })).toBe('')
       expect(blockToTypst({ id: '2', type: 'math', mathLang: 'typst', typstMath: '   ' })).toBe('')
@@ -423,5 +430,109 @@ describe('instrumentation (editor-only click-map labels)', () => {
       expect(out).toContain('<blk-c>')
       expect(out).toContain('<blk-l1>')
       expect(out).toContain('<blk-r1>')
+   })
+})
+
+describe('quarantine (editor-only stand-ins for failing blocks)', () => {
+   const broken: Block = { id: 'bad', type: 'math', mathLang: 'typst', typstMath: 'x^(' }
+   const good:   Block = { id: 'bad', type: 'math', mathLang: 'typst', typstMath: 'x^2' }
+   const paragraph: Block = { id: 'ok', type: 'p', richText: [{ text: 'Fine' }] }
+   const container = (child: Block): Block => ({
+      id: 'box', type: 'container',
+      left:  [{ id: 'l1', type: 'p', richText: [{ text: 'L' }] }],
+      right: [child],
+   })
+
+   it('emits a top-level stub as an empty block of the known height under the same label', () => {
+      const out = emit([paragraph, broken], undefined, { instrument: true, quarantine: new Map([['bad', { kind: 'stub', heightPt: 31.256 }]]) })
+      expect(out).toContain('#block(width: 100%, height: 31.26pt)[] <blk-bad>')
+      expect(out).not.toContain('x^(')
+      expect(out).toContain('#block[Fine] <blk-ok>')
+   })
+
+   it('falls back to a default stub height when none is known', () => {
+      const out = emit([broken], undefined, { instrument: true, quarantine: new Map([['bad', { kind: 'stub' }]]) })
+      expect(out).toContain('#block(width: 100%, height: 2.5em)[] <blk-bad>')
+   })
+
+   it('emits the last good version of a block in place of the current one', () => {
+      const out = emit([paragraph, broken], undefined, { instrument: true, quarantine: new Map([['bad', { kind: 'lastGood', block: good }]]) })
+      expect(out).toContain('#block[$ x^2 $] <blk-bad>')
+      expect(out).not.toContain('x^(')
+   })
+
+   it('stubs a container child inside its column', () => {
+      const out = emit([container(broken)], undefined, { instrument: true, quarantine: new Map([['bad', { kind: 'stub', heightPt: 12 }]]) })
+      expect(out).toContain('[#block(width: 100%, height: 12pt)[] <blk-bad>]')
+      expect(out).toContain('#block[L] <blk-l1>')
+      expect(out).toContain('<blk-box>')
+   })
+
+   it('swaps a container child for its last good version', () => {
+      const out = emit([container(broken)], undefined, { instrument: true, quarantine: new Map([['bad', { kind: 'lastGood', block: good }]]) })
+      expect(out).toContain('[#block[$ x^2 $] <blk-bad>]')
+      expect(out).not.toContain('x^(')
+   })
+
+   const panel = (overrides: Partial<QuarantineErrorPanel> = {}): QuarantinedBlock => ({
+      kind: 'errorPanel', header: 'Math error - line 1', message: 'unclosed delimiter', hints: [], hintPrefix: 'Hint: ', moreErrors: null,
+      ...overrides,
+   })
+
+   it('draws an error panel in the danger-callout colors under the same label', () => {
+      const out = emit([paragraph, broken], undefined, { instrument: true, quarantine: new Map([['bad', panel()]]) })
+      expect(out).toContain(
+         '#block(width: 100%, fill: rgb("#fff1f2"), stroke: (left: 3pt + rgb("#e11d48"), rest: 0.75pt + rgb("#e11d48").transparentize(55%)), ' +
+         'radius: 3pt, inset: (x: 10pt, y: 8pt))[#{ set text(size: 0.8em); set par(spacing: 0.45em); ' +
+         `text(weight: 600, fill: rgb("#e11d48"), "${String.fromCodePoint(0x26A0)} Math error - line 1"); parbreak(); ` +
+         'text(fill: rgb("#374151"), "unclosed delimiter") }] <blk-bad>',
+      )
+      expect(out).not.toContain('x^(')
+      expect(out).toContain('#block[Fine] <blk-ok>')
+   })
+
+   it('uses the dark document colors in the dark theme', () => {
+      const out = emit([broken], undefined, { docTheme: 'dark', instrument: true, quarantine: new Map([['bad', panel({ hints: ['check it'] })]]) })
+      expect(out).toContain('fill: rgb("#1f0a0a"), stroke: (left: 3pt + rgb("#f85149"), rest: 0.75pt + rgb("#f85149").transparentize(55%))')
+      expect(out).toContain('text(weight: 600, fill: rgb("#f85149"), ')
+      expect(out).toContain('text(fill: rgb("#c9d1d9"), "unclosed delimiter")')
+      expect(out).toContain('text(fill: rgb("#8b949e"), "Hint: check it")')
+   })
+
+   it('breaks a multi-line message and puts each hint, then the extra count, on its own muted line', () => {
+      const out = emit([broken], undefined, { instrument: true, quarantine: new Map([['bad', panel({
+         message:    'expected expression\r\nfound a closing bracket',
+         hints:      ['close the bracket', 'or escape it'],
+         hintPrefix: 'Indice : ',
+         moreErrors: '+2 de plus',
+      })]]) })
+      expect(out).toContain(
+         'text(fill: rgb("#374151"), "expected expression"); linebreak(); text(fill: rgb("#374151"), "found a closing bracket"); parbreak(); ' +
+         'text(fill: rgb("#6b7280"), "Indice : close the bracket"); parbreak(); text(fill: rgb("#6b7280"), "Indice : or escape it"); parbreak(); ' +
+         'text(fill: rgb("#6b7280"), "+2 de plus") }] <blk-bad>',
+      )
+   })
+
+   it('prints a hostile message as a plain string literal', () => {
+      const hostile = '"); panic("pwned") }] <blk-ok> #let x = \\'
+      const out = emit([broken], undefined, { instrument: true, quarantine: new Map([['bad', panel({ header: '#strong[*x*]', message: hostile })]]) })
+      expect(out).toContain(`text(fill: rgb("#374151"), ${typstStringLiteral(hostile)})`)
+      expect(out).toContain(`"${String.fromCodePoint(0x26A0)} #strong[*x*]"`)
+      expect(out).not.toContain('panic("pwned")')
+      expect(out.match(/ <blk-[a-z]+>$/gm)).toEqual([' <blk-bad>'])
+   })
+
+   it('draws the error panel of a container child inside its column', () => {
+      const out = emit([container(broken)], undefined, { instrument: true, quarantine: new Map([['bad', panel()]]) })
+      expect(out).toContain('"unclosed delimiter") }] <blk-bad>]')
+      expect(out).toContain('#block[L] <blk-l1>')
+   })
+
+   it('changes nothing without quarantine entries, and never touches a portable export', () => {
+      const blocks = [paragraph, container(broken)]
+      const quarantine = new Map([['bad', { kind: 'stub' as const, heightPt: 12 }]])
+      expect(emit(blocks, undefined, { quarantine: new Map([['bad', panel()]]) })).toBe(emit(blocks))
+      expect(emit(blocks, undefined, { instrument: true, quarantine: new Map() })).toBe(emit(blocks, undefined, { instrument: true }))
+      expect(emit(blocks, undefined, { quarantine })).toBe(emit(blocks))
    })
 })

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Icon Imports --
-import { RefreshCw, Loader2, TriangleAlert, ScanEye } from 'lucide-react'
+import { RefreshCw, ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta, Section } from '../types'
@@ -10,17 +10,23 @@ import type { DocFormat } from '../lib/format'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL, type ClickRegion } from '../lib/typst/compilePreview'
-import { parsePageWidthPt, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
-import { scrollAndFlash } from '../lib/treeNavigation'
+import { diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary } from '../lib/typst/blockDiagnostics'
+import { paddedRegionBox, parsePageWidthPt } from '../lib/typst/svgMetrics'
+import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { TypstPageSvg } from '../molecules/TypstPageSvg'
+import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
+import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
+import { TypstQuarantineFrame } from '../molecules/TypstQuarantineFrame'
 
 // #########
 // # TYPES #
 // #########
 
 interface TypstPreviewPanelProps {
+   /** The open tab's key, so compiled pages stay with the document they came from. */
+   documentKey: string
    meta:      DocMeta
    sections:  Section[]
    format?:   DocFormat
@@ -33,6 +39,9 @@ interface TypstRenderedPageProps {
    regions:    ClickRegion[]
    selectedId: string | null
    onSelect:   (regionId: string) => void
+   /** The shown compile's quarantined blocks by bare block id, framed over their regions. */
+   quarantine:  ReadonlyMap<string, QuarantineSummary>
+   onGoToError: (blockId: string) => void
 }
 
 // ################
@@ -44,7 +53,7 @@ interface TypstRenderedPageProps {
  *  clicks. The pane is user-resizable, so a ResizeObserver tracks the wrapper's pixel width and the
  *  pt->px scale rescales the regions live. A region hovers with a faint accent ring and, once selected,
  *  holds a stronger one; the click itself is wired by the parent. */
-function TypstRenderedPage({ svg, regions, selectedId, onSelect }: TypstRenderedPageProps) {
+function TypstRenderedPage({ svg, regions, selectedId, onSelect, quarantine, onGoToError }: TypstRenderedPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
 
@@ -71,23 +80,34 @@ function TypstRenderedPage({ svg, regions, selectedId, onSelect }: TypstRendered
          <TypstPageSvg svg={svg} />
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
+            // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
+            const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
             return (
                <button
                   key={region.id}
                   type="button"
+                  data-preview-region-id={region.id}
                   onClick={() => onSelect(region.id)}
                   // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
                   className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
                      isSelected
-                        ? 'bg-accent/10 shadow-[inset_0_0_0_2px_var(--color-accent)]'
-                        : 'bg-transparent hover:bg-accent/8 hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
+                        ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
+                        : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
                   }`}
-                  style={{
-                     left:   region.x * scale - REGION_PADDING_PX,
-                     top:    region.y * scale - REGION_PADDING_PX,
-                     width:  region.width * scale + REGION_PADDING_PX * 2,
-                     height: region.height * scale + REGION_PADDING_PX * 2,
-                  }}
+                  style={paddedRegionBox(region, scale)}
+               />
+            )
+         })}
+         {scale > 0 && regions.map(region => {
+            const blockId = region.id.replace(/^blk-/, '')
+            const summary = quarantine.get(blockId)
+            if (summary === undefined) return null
+            return (
+               <TypstQuarantineFrame
+                  key={`quarantine-${region.id}`}
+                  box={paddedRegionBox(region, scale)}
+                  state={summary.state}
+                  onGoToError={() => onGoToError(blockId)}
                />
             )
          })}
@@ -101,16 +121,17 @@ function TypstRenderedPage({ svg, regions, selectedId, onSelect }: TypstRendered
 
 /** The Typst preview workspace pane: compiles the active document to per-page SVG through the native
  *  compiler and stacks the pages vertically, so it reads like the paged document view. Sits beside the
- *  Editor and Markdown panes in the repositionable workspace. Recompiles on a debounce as the document
- *  changes and on an explicit refresh; lazy, so nothing compiles until the pane is mounted. Native-only:
- *  in the browser PWA the compiler is absent and a desktop-only note stands in. */
-export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent }: TypstPreviewPanelProps) {
+ *  Editor and Markdown panes in the repositionable workspace. Recompiles as the document changes and on an
+ *  explicit refresh; lazy, so nothing compiles until the pane is mounted. Native-only: in the browser PWA
+ *  the compiler is absent and a desktop-only note stands in. */
+export function TypstPreviewPanel({ documentKey, meta, sections, format, docTheme, docAccent }: TypstPreviewPanelProps) {
    const { t } = useLang()
 
-   const { result, isCompiling, recompile } = useTypstCompile(meta, sections, format, docTheme, docAccent)
+   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, meta, sections, format, docTheme, docAccent)
 
    // The rendered region the user last clicked, kept so it holds a selection ring across re-renders.
    const [selectedId, setSelectedId] = useState<string | null>(null)
+   const scrollRef = useRef<HTMLDivElement>(null)
 
    // A region click selects it and jumps the editor to its block. The click-map id is the `blk-` label;
    // the editor keys each block wrapper by the bare block id, so strip the prefix before the lookup.
@@ -119,12 +140,28 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
       scrollAndFlash(`[data-block-id="${regionId.replace(/^blk-/, '')}"]`, 'nearest')
    }
 
+   // A block missing from the last good render (added since) has no region, so only the editor reveals it.
+   function handleGoToError(blockId: string) {
+      const regionId = `blk-${blockId}`
+      const scroller = scrollRef.current
+      const region   = scroller?.querySelector(`[data-preview-region-id="${regionId}"]`) ?? null
+      if (scroller && region !== null) {
+         setSelectedId(regionId)
+         scrollToCenterWithin(scroller, region)
+      }
+      scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')
+      focusBlockSourceLine(blockId, quarantineById(lastGoodResult).get(blockId)?.blockLine ?? null)
+   }
+
    const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
-   const hasWarnings   = result !== null && !isDesktopOnly && result.warnings.length > 0
+   const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t) : null
+   const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
+   // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
+   const quarantine   = quarantineById(lastGoodResult)
 
    return (
       <div className="h-full flex flex-col overflow-hidden">
-         {/* Toolbar: the manual refresh plus a compiling indicator. */}
+         {/* Toolbar: the manual refresh plus the compile status. */}
          <div className="shrink-0 flex items-center justify-between gap-2 px-2 py-1.5 border-b border-border">
             <button
                type="button"
@@ -134,61 +171,44 @@ export function TypstPreviewPanel({ meta, sections, format, docTheme, docAccent 
                <RefreshCw size={13} />
                {t.typstPreviewCompile}
             </button>
-            {isCompiling && (
-               <span className="flex items-center gap-1.5 text-xs text-muted/70">
-                  <Loader2 size={13} className="animate-spin" />
-                  {t.typstPreviewCompiling}
-               </span>
+            {!isDesktopOnly && (
+               <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} />
             )}
          </div>
 
-         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
+         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
             {isDesktopOnly ? (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
                   <ScanEye size={20} className="text-accent/35" />
                   <span className="text-xs font-medium text-muted/70">{t.typstPreviewDesktopOnly}</span>
                </div>
-            ) : result !== null && !result.ok ? (
-               <div className="flex flex-col gap-2">
-                  <div className="flex flex-col gap-1.5 rounded-md border border-red/40 bg-red/10 px-3 py-2.5">
-                     <span className="flex items-center gap-1.5 text-xs font-semibold text-red">
-                        <TriangleAlert size={13} />
-                        {t.typstPreviewErrors}
-                     </span>
-                     {result.errors.map((line, lineIndex) => (
-                        <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-red/90">{line}</pre>
-                     ))}
-                  </div>
-                  {hasWarnings && (
-                     <div className="flex flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
-                        <span className="text-xs font-semibold text-yellow">{t.typstPreviewWarnings}</span>
-                        {result.warnings.map((line, lineIndex) => (
-                           <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-yellow/90">{line}</pre>
-                        ))}
-                     </div>
-                  )}
-               </div>
-            ) : result !== null && result.pages.length > 0 ? (
-               // Pages are capped and centered so a wide pane frames them in canvas rather than stretching
-               // them to the edges, leaving margin for the eye to rest.
+            ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
+               // Pages come from the newest good compile (one that quarantined blocks included), so a failed one
+               // never blanks them; its errors sit in a strip above. Pages are capped and centered so a wide pane
+               // frames them in canvas rather than stretching them to the edges, leaving margin for the eye to rest.
                <div className="flex flex-col items-center gap-8">
-                  {hasWarnings && (
-                     <div className="w-full max-w-[760px] flex flex-col gap-1.5 rounded-md border border-yellow/40 bg-yellow/10 px-3 py-2.5">
-                        <span className="text-xs font-semibold text-yellow">{t.typstPreviewWarnings}</span>
-                        {result.warnings.map((line, lineIndex) => (
-                           <pre key={lineIndex} className="whitespace-pre-wrap break-words font-mono text-[0.7rem] text-yellow/90">{line}</pre>
-                        ))}
+                  {(errorStrip !== null || warningLines !== null) && (
+                     <div className="w-full max-w-[760px] flex flex-col gap-2">
+                        {errorStrip !== null && <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />}
+                        {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                      </div>
                   )}
-                  {result.pages.map((svg, pageIndex) => (
+                  {lastGoodResult.pages.map((svg, pageIndex) => (
                      <TypstRenderedPage
                         key={pageIndex}
                         svg={svg}
-                        regions={result.clickMap.filter(region => region.page === pageIndex)}
+                        regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
                         selectedId={selectedId}
                         onSelect={handleRegionSelect}
+                        quarantine={quarantine}
+                        onGoToError={handleGoToError}
                      />
                   ))}
+               </div>
+            ) : errorStrip !== null ? (
+               <div className="flex flex-col gap-2">
+                  <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />
+                  {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                </div>
             ) : (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">

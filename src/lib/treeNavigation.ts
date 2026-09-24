@@ -28,3 +28,26 @@ export function scrollAndFlash(
 
    observer.observe(target)
 }
+
+/** Put the caret in a block's source editor on a 1-based line, with that line selected, so a compile error
+ *  opens where it happened. A block without a source textarea, or no line, is left alone. */
+export function focusBlockSourceLine(blockId: string, line: number | null): void {
+   if (line === null) return
+   const textarea = document.querySelector(`[data-block-id="${blockId}"] textarea`)
+   if (!(textarea instanceof HTMLTextAreaElement)) return
+   const lines = textarea.value.split('\n')
+   const lineIndex = Math.min(Math.max(line, 1), lines.length) - 1
+   const lineStart = lines.slice(0, lineIndex).reduce((offset, text) => offset + text.length + 1, 0)
+   textarea.focus({ preventScroll: true })
+   textarea.setSelectionRange(lineStart, lineStart + lines[lineIndex].length)
+}
+
+/** Smooth-scroll one scroll container so the target sits in its vertical center. Unlike `scrollIntoView`,
+ *  only that container moves, never the target's outer ancestors, so a reveal in one pane leaves the
+ *  surrounding workspace where it is. */
+export function scrollToCenterWithin(scroller: HTMLElement, target: Element): void {
+   const scrollerRect = scroller.getBoundingClientRect()
+   const targetRect   = target.getBoundingClientRect()
+   const top = scroller.scrollTop + targetRect.top - scrollerRect.top - (scroller.clientHeight - targetRect.height) / 2
+   scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+}
