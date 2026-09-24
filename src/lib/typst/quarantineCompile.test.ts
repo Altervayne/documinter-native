@@ -45,7 +45,7 @@ async function run(
    const result = await compileWithQuarantine(
       quarantine => {
          passes.push(new Map(quarantine))
-         return `source-${passes.length}`
+         return { main: `source-${passes.length}`, sideFiles: [], sourceMap: { nodes: [], leaves: [], owners: [] } }
       },
       async () => respond(passes[passes.length - 1], passes.length),
       history,
@@ -168,6 +168,13 @@ describe('compileWithQuarantine', () => {
          : { ...failedResult([blockError('math')]), timings: { compileMs: 2, renderMs: 0 } })
       expect(result.timings).toEqual({ compileMs: 7, renderMs: 3 })
    })
+
+   it('sums the node boxes walk too when the compiler reports it', async () => {
+      const { result } = await run(quarantine => quarantine.has('math')
+         ? okResult({ timings: { compileMs: 5, renderMs: 3, regionsMs: 1 } })
+         : { ...failedResult([blockError('math')]), timings: { compileMs: 2, renderMs: 0, regionsMs: 0 } })
+      expect(result.timings).toEqual({ compileMs: 7, renderMs: 3, regionsMs: 1 })
+   })
 })
 
 // ###########
@@ -175,11 +182,11 @@ describe('compileWithQuarantine', () => {
 // ###########
 
 describe('regionHeightsPt', () => {
-   it('sums the pieces of a block split across pages under its bare id', () => {
+   it('sums the pieces of a block split across pages', () => {
       const heights = regionHeightsPt([
-         { id: 'blk-a', page: 0, x: 0, y: 700, width: 400, height: 60 },
-         { id: 'blk-a', page: 1, x: 0, y: 0,   width: 400, height: 40 },
-         { id: 'blk-b', page: 1, x: 0, y: 50,  width: 400, height: 12 },
+         { id: 'a', page: 0, x: 0, y: 700, width: 400, height: 60 },
+         { id: 'a', page: 1, x: 0, y: 0,   width: 400, height: 40 },
+         { id: 'b', page: 1, x: 0, y: 50,  width: 400, height: 12 },
       ])
       expect(heights).toEqual(new Map([['a', 100], ['b', 12]]))
    })

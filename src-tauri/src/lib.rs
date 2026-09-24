@@ -6,6 +6,8 @@ use tauri_plugin_fs::FsExt;
 mod typst_compile;
 // The preview's page images, rasterized on request and served under their own URI scheme.
 mod typst_pages;
+// The node table sent with each compile and the node boxes walked from the laid-out pages.
+mod typst_regions;
 
 // ####################
 // # BINDER FOLDER GRANT

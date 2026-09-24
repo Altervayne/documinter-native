@@ -1,18 +1,13 @@
 /*
- * InlineContent to Typst markup. The one-way counterpart to inlineContentToMintdown: it escapes Typst's
- * markup specials and wraps each run inside-out so nested marks compose the way Typst parses them. There
- * is no reverse parser; a .typ export never re-opens here.
+ * InlineContent to Typst: each run's marks as the syntax that opens and closes them, around text the source
+ * writer escapes. Every mark is a function call (`#strong[...]`, never `*...*`), so marks inside a word work and
+ * nest the way inlineContentToMintdown nests its own. There is no reverse parser; a .typ export never re-opens
+ * here.
  */
 
-import type { InlineContent } from '../../types'
-
-// #############
-// # CONSTANTS #
-// #############
-
-// Typst markup specials that must be backslash-escaped so authored text renders literally rather than
-// triggering strong / emph / raw / math / reference / label / bracket syntax.
-const TYPST_SPECIALS = /[\\#$*_`@<[\]]/g
+// -- Type Imports --
+import type { InlineContent, InlineRun } from '../../types'
+import type { LeafRun } from './sourceWriter'
 
 // ###########
 // # HELPERS #
@@ -30,36 +25,28 @@ export function typstStringLiteral(value: string): string {
    return `"${escaped}"`
 }
 
-/** Escape body text for Typst markup. Markup specials are backslash-escaped; a '\n' becomes a Typst
- *  hard line break (` \ `), matching the model's rule that a newline inside a run is a line break. */
-export function escapeTypst(text: string): string {
-   return text
-      .split('\n')
-      .map(segment => segment.replace(TYPST_SPECIALS, match => `\\${match}`))
-      .join(' \\ ')
+/** The calls opening a run's marks, outermost first: link, highlight, text fill, strong, emph, underline,
+ *  strike. The run's highlight value is its color, so it rides the `fill` argument. */
+function markOpenings(run: InlineRun): string[] {
+   const openings: string[] = []
+   if (run.link !== undefined) openings.push(`#link(${typstStringLiteral(run.link)})[`)
+   if (run.highlight)          openings.push(`#highlight(fill: rgb(${typstStringLiteral(run.highlight)}))[`)
+   if (run.color)              openings.push(`#text(fill: rgb(${typstStringLiteral(run.color)}))[`)
+   if (run.bold)               openings.push('#strong[')
+   if (run.italic)             openings.push('#emph[')
+   if (run.underline)          openings.push('#underline[')
+   if (run.strikethrough)      openings.push('#strike[')
+   return openings
 }
 
 // ##############
 // # PUBLIC API #
 // ##############
 
-/** InlineContent to Typst markup. Wraps each run inside-out: strike, underline, emph, strong, text
- *  fill, highlight, link, so the marks nest the same way inlineContentToMintdown nests its own. An
- *  absent or empty content yields an empty string. */
-export function inlineContentToTypst(content: InlineContent | undefined): string {
-   if (!content) return ''
-   return content.map(run => {
-      let inner = escapeTypst(run.text)
-
-      if (run.strikethrough) inner = `#strike[${inner}]`
-      if (run.underline)     inner = `#underline[${inner}]`
-      if (run.italic)        inner = `_${inner}_`
-      if (run.bold)          inner = `*${inner}*`
-      if (run.color)         inner = `#text(fill: rgb(${typstStringLiteral(run.color)}))[${inner}]`
-      // The run's highlight value IS its color, so it rides the `fill` param rather than being dropped.
-      if (run.highlight)     inner = `#highlight(fill: rgb(${typstStringLiteral(run.highlight)}))[${inner}]`
-      if (run.link !== undefined) inner = `#link(${typstStringLiteral(run.link)})[${inner}]`
-
-      return inner
-   }).join('')
+/** InlineContent as leaf runs for the source writer. An absent content is no runs. */
+export function inlineLeafRuns(content: InlineContent | undefined): LeafRun[] {
+   return (content ?? []).map(run => {
+      const openings = markOpenings(run)
+      return { open: openings.join(''), text: run.text, close: ']'.repeat(openings.length) }
+   })
 }

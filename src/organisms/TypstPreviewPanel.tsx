@@ -83,7 +83,7 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
             {scale > 0 && regions.map(region => {
                const isSelected = selectedId === region.id
                // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
-               const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
+               const isErrorPanel = quarantine.get(region.id)?.state === 'error'
                return (
                   <button
                      key={region.id}
@@ -101,7 +101,7 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
                )
             })}
             {scale > 0 && regions.map(region => {
-               const blockId = region.id.replace(/^blk-/, '')
+               const blockId = region.id
                const summary = quarantine.get(blockId)
                if (summary === undefined) return null
                return (
@@ -145,20 +145,18 @@ export function TypstPreviewPanel({ documentKey, meta, sections, format, docThem
       return () => pageLoads.detach()
    }, [pageLoads])
 
-   // A region click selects it and jumps the editor to its block. The click-map id is the `blk-` label;
-   // the editor keys each block wrapper by the bare block id, so strip the prefix before the lookup.
-   function handleRegionSelect(regionId: string) {
-      setSelectedId(regionId)
-      scrollAndFlash(`[data-block-id="${regionId.replace(/^blk-/, '')}"]`, 'nearest')
+   // A region click selects it and jumps the editor to its block; a region carries its block's id.
+   function handleRegionSelect(blockId: string) {
+      setSelectedId(blockId)
+      scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')
    }
 
    // A block missing from the last good render (added since) has no region, so only the editor reveals it.
    function handleGoToError(blockId: string) {
-      const regionId = `blk-${blockId}`
       const scroller = scrollRef.current
-      const region   = scroller?.querySelector(`[data-preview-region-id="${regionId}"]`) ?? null
+      const region   = scroller?.querySelector(`[data-preview-region-id="${blockId}"]`) ?? null
       if (scroller && region !== null) {
-         setSelectedId(regionId)
+         setSelectedId(blockId)
          scrollToCenterWithin(scroller, region)
       }
       scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')

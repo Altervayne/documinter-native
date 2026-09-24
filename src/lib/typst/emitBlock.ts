@@ -1,0 +1,489 @@
+/*
+ * One model block to Typst, through the source writer: the block is a node, its text fields are leaves, and
+ * everything else is syntax the emitter authors. Graph, diagram and marked-up image blocks embed the app's own
+ * SVG render as `#image(bytes(...), format: "svg")`; a plain raster names a compiler-held asset path when the
+ * asset table is on, else embeds inline. A Typst equation is display math, written to its own side file in the
+ * project layout so a stray `$` or a `set page` inside it cannot reach the rest of the document; a LaTeX
+ * equation stays a visible placeholder carrying its source.
+ */
+
+// -- Type Imports --
+import type { Block, ListItem, ListMarker } from '../../types'
+import type { GraphTableCatalog } from '../graphTableData'
+import type { SourceWriter } from './sourceWriter'
+import type { DocumintColors } from './documintStyle'
+
+// -- Utils Imports --
+import { isOrderedMarker, markerOrDefault } from '../listMarkers'
+import { DEFAULT_MATH_SCALE } from '../mathScale'
+import { renderGraphToSvg, LIGHT_GRAPH_THEME, DARK_GRAPH_THEME } from '../graph'
+import { renderDiagramToSvg, LIGHT_DIAGRAM_THEME, DARK_DIAGRAM_THEME } from '../diagram'
+import { renderImageMarkupToSvg } from '../imageMarkup'
+import { imageBlockToMarkupSpec } from '../imageMarkupBlock'
+import { resolveGraphSpec } from '../graphTableData'
+import { CODE_LANG_TO_TYPST } from './typstLang'
+import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
+import { imageDataUrlDimensions } from './imageDimensions'
+import { typstRgb } from './documintStyle'
+
+// #############
+// # CONSTANTS #
+// #############
+
+// A CSS pixel is 1/96 inch and a Typst point is 1/72 inch, so a px length in pt is px * 72 / 96.
+const PX_TO_PT = 0.75
+
+// A plain raster with no readable header falls back to this aspect at the requested height, or full
+// width when no height is set, so a figure never collapses to nothing.
+const DEFAULT_IMAGE_WIDTH = 16
+const DEFAULT_IMAGE_HEIGHT = 10
+
+const EMPTY_TABLE_CATALOG: GraphTableCatalog = new Map()
+
+// The graph / diagram / image-markup renderers bake a system font stack into their SVG text. Typst rasterizes an
+// embedded SVG through resvg against the bundled fonts only, so the stack is retargeted to Inter.
+const SVG_SYSTEM_FONT_STACK = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+const SVG_EMBED_FONT_STACK  = 'Inter, sans-serif'
+
+/** Typst #enum numbering pattern per ordered marker (the counting symbol plus a trailing dot). */
+const ORDERED_NUMBERING: Record<ListMarker, string> = {
+   dot:           '1.',
+   circle:        '1.',
+   square:        '1.',
+   dash:          '1.',
+   arrow:         '1.',
+   decimal:       '1.',
+   'lower-alpha': 'a.',
+   'upper-alpha': 'A.',
+   'lower-roman': 'i.',
+   'upper-roman': 'I.',
+}
+
+// Bullet / box glyphs built from code points, so the source stays ASCII while the emitted .typ carries the real
+// characters.
+const BULLET       = String.fromCodePoint(0x2022)
+const WHITE_BULLET = String.fromCodePoint(0x25E6)
+const SMALL_SQUARE = String.fromCodePoint(0x25AA)
+const RIGHT_ARROW  = String.fromCodePoint(0x2192)
+
+/** Typst #list `marker` content per unordered marker. */
+const UNORDERED_MARKER_CONTENT: Record<ListMarker, string> = {
+   dot:           `[${BULLET}]`,
+   circle:        `[${WHITE_BULLET}]`,
+   square:        `[${SMALL_SQUARE}]`,
+   dash:          '[-]',
+   arrow:         `[${RIGHT_ARROW}]`,
+   decimal:       `[${BULLET}]`,
+   'lower-alpha': `[${BULLET}]`,
+   'upper-alpha': `[${BULLET}]`,
+   'lower-roman': `[${BULLET}]`,
+   'upper-roman': `[${BULLET}]`,
+}
+
+const CHECKBOX_CHECKED   = String.fromCodePoint(0x2611)
+const CHECKBOX_UNCHECKED = String.fromCodePoint(0x2610)
+
+// Figure blocks carry their width and alignment in their own `#image(width: ..)` + `#align(..)`, so the layout
+// wrapper only adds their spacing.
+export const FIGURE_TYPES: ReadonlySet<string> = new Set(['image', 'graph', 'diagram'])
+
+/** The gap between a container's two columns, in em of the body text. */
+export const CONTAINER_GUTTER_EM = 1
+
+// A stub with no known height keeps roughly one line of body text open.
+const DEFAULT_STUB_HEIGHT = '2.5em'
+
+const WARNING_SIGN = String.fromCodePoint(0x26A0)
+
+// Characters a Typst label literal accepts: identifier characters plus `-`, `:` and `.`.
+const LABEL_LITERAL = /^[\p{ID_Continue}\-:.]+$/u
+
+// A node id used verbatim in a side-file path; anything else is spelled out in hex.
+const PATH_SAFE_ID = /^[A-Za-z0-9-]+$/
+
+// #########
+// # TYPES #
+// #########
+
+export type TypstAssetMode = 'inline' | 'table'
+
+/** 'project' writes each Typst equation to its own side file, included from the main source (the preview and
+ *  the PDF); 'standalone' writes one self-contained source (the .typ export). */
+export type TypstSourceLayout = 'project' | 'standalone'
+
+/** What stands in for a quarantined block: an empty block of its last rendered height (`heightPt`, a default
+ *  height when unknown), an earlier version of the block that compiled, or a panel showing its error. */
+export type QuarantinedBlock =
+   | { kind: 'stub'; heightPt?: number }
+   | { kind: 'lastGood'; block: Block }
+   | ({ kind: 'errorPanel' } & QuarantineErrorPanel)
+
+/** The text of a quarantined block's error panel. Every string arrives localized and is printed as plain text,
+ *  never read as Typst. */
+export interface QuarantineErrorPanel {
+   /** The title line, for example "Math error - line 3"; the warning glyph is added here. */
+   header:     string
+   message:    string
+   hints:      readonly string[]
+   /** Printed before each hint, for example "Hint: ". */
+   hintPrefix: string
+   /** A muted last line counting the block's further errors, null when it has only the one. */
+   moreErrors: string | null
+}
+
+/** What a block needs beyond its own fields: the colors and theme it renders in, the table catalog a linked graph
+ *  resolves against, the source layout, the raster carriage, and the quarantined blocks' stand-ins. */
+export interface BlockEmitContext {
+   colors:        DocumintColors
+   docTheme?:     'light' | 'dark'
+   tables?:       GraphTableCatalog
+   layout:        TypstSourceLayout
+   assetMode?:    TypstAssetMode
+   assetPathFor?: (dataUrl: string) => string | null
+   quarantine?:   ReadonlyMap<string, QuarantinedBlock>
+}
+
+/** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
+ *  with an explicit display height); `align` wraps the image in an `#align(...)`. */
+interface TypstImageOptions {
+   align?:        'left' | 'center' | 'right'
+   widthPercent?: number
+   heightPt?:     number
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** The label a quarantine stand-in carries, so the click map still finds a box for it. The `blk-` prefix keeps it
+ *  apart from user `<handle>` anchors. */
+export function anchorLabel(blockId: string): string {
+   return `blk-${blockId}`
+}
+
+/** The side-file path of a block's Typst equation. */
+export function mathFilePath(blockId: string): string {
+   const safe = PATH_SAFE_ID.test(blockId)
+      ? blockId
+      : Array.from(new TextEncoder().encode(blockId), byte => byte.toString(16).padStart(2, '0')).join('')
+   return `/math/${safe}.typ`
+}
+
+/** ` <handle>` for a handle Typst can read as a label, else nothing. */
+function handleLabel(block: Block): string {
+   return block.handle !== undefined && LABEL_LITERAL.test(block.handle) ? ` <${block.handle}>` : ''
+}
+
+function imageSizeArgument(options?: TypstImageOptions): string {
+   if (options?.heightPt !== undefined)     return `, height: ${options.heightPt}pt`
+   if (options?.widthPercent !== undefined) return `, width: ${options.widthPercent}%`
+   return ''
+}
+
+function alignedImage(image: string, options?: TypstImageOptions): string {
+   return options?.align ? `#align(${options.align})[${image}]` : image
+}
+
+/** An SVG string as a Typst `#image(bytes(...), format: "svg")`, sized and optionally aligned. The SVG rides a
+ *  Typst string literal, so its own quotes survive intact. */
+function typstImageFromSvg(svg: string, options?: TypstImageOptions): string {
+   const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
+   return alignedImage(`#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${imageSizeArgument(options)})`, options)
+}
+
+/** A raster the compiler holds under `path`; its format comes from the path's extension. */
+function typstImageFromPath(path: string, options?: TypstImageOptions): string {
+   return alignedImage(`#image(${typstStringLiteral(path)}${imageSizeArgument(options)})`, options)
+}
+
+/** A base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds through the same
+ *  path as the SVG-native blocks (Typst has no base64 decoder). */
+function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: number } | null): string {
+   const width  = dimensions?.width  ?? DEFAULT_IMAGE_WIDTH
+   const height = dimensions?.height ?? DEFAULT_IMAGE_HEIGHT
+   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><image href="${dataUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
+}
+
+/** A visible placeholder for a block Typst cannot render, carrying a line comment and a boxed note. `preserved`
+ *  is extra Typst kept inside the box so no source is lost. */
+function deferredPlaceholder(kind: Block['type'], label: string, preserved: string): string {
+   return `// documinter: ${kind} block - not yet exported\n#block(stroke: 1pt + gray, inset: 6pt, radius: 3pt)[#text(fill: gray)[${label} - not yet exported]\n  ${preserved}]`
+}
+
+/** A quarantined block's error panel, tinted like a danger callout and as tall as its text. Each line is its own
+ *  paragraph and every string rides a string literal, so no compiler message can break the source. */
+function errorPanelSource(panel: QuarantineErrorPanel, colors: DocumintColors): string {
+   const accent = typstRgb(colors.callout.danger.border)
+   const fill   = typstRgb(colors.callout.danger.bg)
+   const text   = typstRgb(colors.text)
+   const muted  = typstRgb(colors.textMuted)
+   const line = (value: string, fillColor: string, weight = ''): string =>
+      value
+         .split(/\r?\n/)
+         .map(segment => `text(${weight}fill: ${fillColor}, ${typstStringLiteral(segment)})`)
+         .join('; linebreak(); ')
+   const paragraphs = [
+      line(`${WARNING_SIGN} ${panel.header}`, accent, 'weight: 600, '),
+      line(panel.message, text),
+      ...panel.hints.map(hint => line(`${panel.hintPrefix}${hint}`, muted)),
+      ...(panel.moreErrors === null ? [] : [line(panel.moreErrors, muted)]),
+   ]
+   const stroke = `(left: 3pt + ${accent}, rest: 0.75pt + ${accent}.transparentize(55%))`
+   const body = `set text(size: 0.8em); set par(spacing: 0.45em); ${paragraphs.join('; parbreak(); ')}`
+   return `#block(width: 100%, fill: ${fill}, stroke: ${stroke}, radius: 3pt, inset: (x: 10pt, y: 8pt))[#{ ${body} }]`
+}
+
+/** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment, then a
+ *  width under 100%. Absent fields add no wrapper. */
+function layoutWrapper(block: Block): { open: string; close: string } {
+   const openings: string[] = []
+   const spacing: string[] = []
+   if (block.spaceAbove !== undefined) spacing.push(`above: ${block.spaceAbove}em`)
+   if (block.spaceBelow !== undefined) spacing.push(`below: ${block.spaceBelow}em`)
+   // Full width, or an auto-width block would shrink to its content and the alignment inside it would do nothing.
+   if (spacing.length > 0) openings.push(`#block(width: 100%, ${spacing.join(', ')})[`)
+   if (!FIGURE_TYPES.has(block.type)) {
+      if (block.align !== undefined) openings.push(`#align(${block.align})[`)
+      if (block.blockWidth !== undefined && block.blockWidth < 100) openings.push(`#block(width: ${block.blockWidth}%)[`)
+   }
+   return { open: openings.join(''), close: ']'.repeat(openings.length) }
+}
+
+// #########
+// # LISTS #
+// #########
+
+function writeList(writer: SourceWriter, blockId: string, items: ListItem[], marker: ListMarker, path: readonly number[]): void {
+   writer.syntax(isOrderedMarker(marker)
+      ? `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, `
+      : `#list(marker: ${UNORDERED_MARKER_CONTENT[marker]}, `)
+   items.forEach((item, index) => {
+      const itemPath = [...path, index]
+      writer.syntax(index === 0 ? '[' : ', [')
+      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText))
+      if (item.children.length > 0) {
+         writer.syntax(' ')
+         writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath)
+      }
+      writer.syntax(']')
+   })
+   writer.syntax(')')
+}
+
+/** A checklist level, marker-less: the checked or unchecked box is the marker. */
+function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[], path: readonly number[]): void {
+   writer.syntax('#list(marker: [], ')
+   items.forEach((item, index) => {
+      const itemPath = [...path, index]
+      writer.syntax(`${index === 0 ? '' : ', '}[${item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED} `)
+      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText))
+      if (item.children.length > 0) {
+         writer.syntax(' ')
+         writeChecklist(writer, blockId, item.children, itemPath)
+      }
+      writer.syntax(']')
+   })
+   writer.syntax(')')
+}
+
+// ########
+// # CORE #
+// ########
+
+/** A block's source before its layout wrapper. Writes nothing for a block with nothing to show. */
+function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
+   switch (block.type) {
+      case 'p':
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         return
+
+      case 'h3':
+      case 'h4':
+         writer.syntax(block.type === 'h3' ? '== ' : '=== ')
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         writer.syntax(handleLabel(block))
+         return
+
+      case 'callout': {
+         let fill:        string
+         let borderColor: string
+         if (block.calloutColor) {
+            borderColor = typstRgb(block.calloutColor)
+            // The HTML export tints a custom-colored callout at 12% over the page surface; mirrored in sRGB.
+            fill = `color.mix((${typstRgb(block.calloutColor)}, 12%), (${typstRgb(context.colors.pageFill)}, 88%), space: rgb)`
+         } else {
+            const style = block.style ?? 'info'
+            fill        = typstRgb(context.colors.callout[style].bg)
+            borderColor = typstRgb(context.colors.callout[style].border)
+         }
+         writer.syntax(`#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`)
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         writer.syntax(']')
+         return
+      }
+
+      case 'code': {
+         const langTag  = CODE_LANG_TO_TYPST[block.lang ?? 'windev']
+         const langPart = langTag === null ? 'none' : typstStringLiteral(langTag)
+         writer.syntax(`#raw(block: true, lang: ${langPart}, ${typstStringLiteral(block.code ?? '')})`)
+         return
+      }
+
+      case 'list': {
+         const items = block.items ?? []
+         if (items.length > 0) writeList(writer, block.id, items, markerOrDefault(block.listMarker), [])
+         return
+      }
+
+      case 'checklist': {
+         const items = block.items ?? []
+         if (items.length > 0) writeChecklist(writer, block.id, items, [])
+         return
+      }
+
+      case 'table': {
+         const headers = block.richHeaders ?? []
+         const rows    = block.richRows ?? []
+         const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
+         if (columnCount === 0) return
+         writer.syntax(`#table(\n  columns: ${columnCount}`)
+         if (headers.length > 0) {
+            writer.syntax(',\n  table.header(')
+            headers.forEach((header, column) => {
+               writer.syntax(column === 0 ? '[' : ', [')
+               writer.leaf(block.id, { kind: 'cell', row: 0, column, header: true }, inlineLeafRuns(header))
+               writer.syntax(']')
+            })
+            writer.syntax(')')
+         }
+         rows.forEach((row, rowIndex) => {
+            writer.syntax(',\n  ')
+            for (let column = 0; column < columnCount; column += 1) {
+               writer.syntax(column === 0 ? '[' : ', [')
+               writer.leaf(block.id, { kind: 'cell', row: rowIndex, column, header: false }, inlineLeafRuns(row[column] ?? []))
+               writer.syntax(']')
+            }
+         })
+         writer.syntax(',\n)')
+         return
+      }
+
+      case 'hr':
+         writer.syntax(`#line(length: 100%, stroke: 0.5pt + ${typstRgb(context.colors.border)})`)
+         return
+
+      case 'container': {
+         const leftPercent = Math.round((block.ratio ?? 0.5) * 100)
+         writer.syntax(`#grid(\n  columns: (${leftPercent}%, ${100 - leftPercent}%),\n  column-gutter: ${CONTAINER_GUTTER_EM}em,\n  [`)
+         writeBlockSequence(writer, block.left ?? [], context)
+         writer.syntax('],\n  [')
+         writeBlockSequence(writer, block.right ?? [], context)
+         writer.syntax('],\n)')
+         return
+      }
+
+      case 'math':
+         writeMath(writer, block, context)
+         return
+
+      case 'graph': {
+         // Colors baked for the resolved theme; a linked graph bakes concrete cells from the table catalog, a
+         // dangling source falls back to the snapshot in `block.graph.data`.
+         if (!block.graph) return
+         const graphTheme = context.docTheme === 'dark' ? DARK_GRAPH_THEME : LIGHT_GRAPH_THEME
+         const { renderSpec } = resolveGraphSpec(block.graph, context.tables ?? EMPTY_TABLE_CATALOG)
+         writer.syntax(typstImageFromSvg(renderGraphToSvg(renderSpec, graphTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         return
+      }
+
+      case 'diagram': {
+         if (!block.diagram) return
+         const diagramTheme = context.docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
+         writer.syntax(typstImageFromSvg(renderDiagramToSvg(block.diagram, diagramTheme), { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         return
+      }
+
+      case 'image':
+         writeImage(writer, block, context)
+         return
+   }
+}
+
+/** A Typst equation as display math in a block, which keeps the equation's own rules (a `set page`) inside it.
+ *  In the project layout the math lives in its own side file, its first line the equation's first line, so a
+ *  compiler line in it is a line of the block's source; the standalone layout writes the same content inline. A
+ *  LaTeX equation stays a placeholder that prompts a rewrite rather than a lossy conversion. */
+function writeMath(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
+   if (block.mathLang !== 'typst') {
+      writer.syntax(deferredPlaceholder('math', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`))
+      return
+   }
+   const typstMath = block.typstMath ?? ''
+   if (typstMath.trim() === '') return
+   const equation = `$ ${typstMath} $`
+   const scale = block.mathScale === undefined || block.mathScale === DEFAULT_MATH_SCALE ? null : block.mathScale
+   if (context.layout === 'standalone') {
+      writer.syntax(scale === null ? `#block[${equation}]` : `#block[#text(size: ${scale}em)[${equation}]]`)
+      return
+   }
+   const path = mathFilePath(block.id)
+   writer.sideFile(path, file => file.node(block.id, block.type, math => math.syntax(equation)))
+   const include = `include ${typstStringLiteral(path)}`
+   writer.syntax(scale === null ? `#block(${include})` : `#block(text(size: ${scale}em, ${include}))`)
+}
+
+function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
+   const align = block.align ?? 'center'
+   // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
+   if (block.imageMarkup) {
+      const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
+      writer.syntax(typstImageFromSvg(svg, { align, widthPercent: block.blockWidth ?? 100 }))
+      return
+   }
+   // A .mint reopen drops the base64 pixels; there is nothing to embed.
+   if (!block.src) return
+   // An explicit width wins; else a display height maps to a Typst image height; else the image fills the width.
+   let sizing: TypstImageOptions
+   if (block.blockWidth !== undefined) {
+      sizing = { align, widthPercent: block.blockWidth }
+   } else if (block.imageHeight !== undefined) {
+      sizing = { align, heightPt: block.imageHeight * PX_TO_PT }
+   } else {
+      sizing = { align, widthPercent: 100 }
+   }
+   const assetPath = context.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
+   writer.syntax(assetPath !== null
+      ? typstImageFromPath(assetPath, sizing)
+      : typstImageFromSvg(plainImageToSvg(block.src, imageDataUrlDimensions(block.src)), sizing))
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** One block as a node, or its quarantine stand-in under its id. A stub or an error panel ends with its anchor
+ *  label, since a stub draws nothing a glyph walk could find. `leading` is written before the node when it
+ *  writes anything. Returns whether it did. */
+export function writeBlockNode(writer: SourceWriter, block: Block, context: BlockEmitContext, leading?: string): boolean {
+   const quarantined = context.quarantine?.get(block.id)
+   if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
+      const anchor = anchorLabel(block.id)
+      const standIn = quarantined.kind === 'stub'
+         ? `#block(width: 100%, height: ${quarantined.heightPt === undefined ? DEFAULT_STUB_HEIGHT : `${Number(quarantined.heightPt.toFixed(2))}pt`})[]`
+         : errorPanelSource(quarantined, context.colors)
+      return writer.node(block.id, block.type, node => node.syntax(`${standIn} <${anchor}>`), { leading, anchor })
+   }
+   const emitted = quarantined?.kind === 'lastGood' ? quarantined.block : block
+   const { open, close } = layoutWrapper(emitted)
+   return writer.node(block.id, emitted.type, node => {
+      node.wrapped(open, close, core => writeCore(core, emitted, context))
+   }, { leading })
+}
+
+/** Blocks one after another, a blank line between each two that write anything. */
+export function writeBlockSequence(writer: SourceWriter, blocks: readonly Block[], context: BlockEmitContext): void {
+   let written = 0
+   for (const block of blocks) {
+      if (writeBlockNode(writer, block, context, written > 0 ? '\n\n' : undefined)) written += 1
+   }
+}

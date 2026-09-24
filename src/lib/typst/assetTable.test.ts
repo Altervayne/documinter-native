@@ -189,9 +189,9 @@ describe('emitted source size with a large image', () => {
       const { register } = recordingRegistrar()
       const assetPathFor = await createTypstAssetTable(register).prepare(sections)
 
-      const withoutImage = documentToTypst(fixture.meta, fixture.sections, { instrument: true }).length
-      const inline = documentToTypst(fixture.meta, sections, { instrument: true }).length
-      const table = documentToTypst(fixture.meta, sections, { instrument: true, assetMode: 'table', assetPathFor }).length
+      const withoutImage = documentToTypst(fixture.meta, fixture.sections).length
+      const inline = documentToTypst(fixture.meta, sections).length
+      const table = documentToTypst(fixture.meta, sections, { assetMode: 'table', assetPathFor }).length
 
       expect(inline).toBeGreaterThan(1_300_000)
       expect(table - withoutImage).toBeLessThan(200)

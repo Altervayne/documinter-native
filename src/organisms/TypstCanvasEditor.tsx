@@ -18,6 +18,7 @@ import {
    diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary,
 } from '../lib/typst/blockDiagnostics'
 import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { containerWidthOf, resizedWidthPercent } from '../lib/typst/regionGeometry'
 import { createPageLoadScheduler, type PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { resolveBlockSelection, type ResolvedBlockSelection } from '../lib/typst/resolveBlockSelection'
 import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
@@ -87,11 +88,6 @@ interface ReorderDrag {
 // table, container) are handled separately.
 const INSPECTOR_TEXT_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(['p', 'h3', 'h4', 'callout'])
 
-/** The raw block id behind a `blk-`-prefixed click-map region id. */
-function blockIdFromRegion(regionId: string): string {
-   return regionId.replace(/^blk-/, '')
-}
-
 // #################
 // # PAGE COMPONENT #
 // #################
@@ -117,12 +113,11 @@ interface CanvasPageProps {
    onGoToError:      (blockId: string) => void
 }
 
-/** An in-progress width resize: which side is dragged, the pointer's start x, the block's rendered px width
- *  and width percentage at grab time, and the live preview percentage the box follows. */
+/** An in-progress width resize: which side is dragged, the pointer's start x, the block's width percentage at
+ *  grab time, and the live preview percentage the box follows. */
 interface ResizeDrag {
    side:       'east' | 'west'
    startX:     number
-   blockPx:    number
    startPct:   number
    previewPct: number
 }
@@ -170,7 +165,7 @@ function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, 
       : null
    // A quarantined block, pending or in error, stands in for content that does not compile: it takes no layout
    // or formatting tools until it compiles again; an error keeps only its "Go to error" button.
-   const isSelectedQuarantined = selectedRegion !== null && quarantine.has(blockIdFromRegion(selectedRegion.id))
+   const isSelectedQuarantined = selectedRegion !== null && quarantine.has(selectedRegion.id)
    const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null && !isSelectedQuarantined
 
    function startResize(side: 'east' | 'west', event: PointerEvent): void {
@@ -178,16 +173,18 @@ function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, 
       event.stopPropagation()
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
-      setResize({ side, startX: event.clientX, blockPx: selectedRegion.width * scale, startPct: selectedWidthPct, previewPct: selectedWidthPct })
+      setResize({ side, startX: event.clientX, startPct: selectedWidthPct, previewPct: selectedWidthPct })
    }
 
+   // The percentage is the dragged width over the width the block is laid out in (its column, or the page
+   // between its margins), so a short paragraph at full width resizes from the full width.
    function moveResize(event: PointerEvent): void {
       const clientX = event.clientX
+      const region = selectedRegion
       setResize(current => {
-         if (current === null || current.blockPx <= 0) return current
+         if (current === null || region === null || scale <= 0) return current
          const signedDelta = current.side === 'east' ? clientX - current.startX : current.startX - clientX
-         const factor      = (current.blockPx + signedDelta) / current.blockPx
-         const previewPct  = Math.max(MIN_WIDTH_PERCENT, Math.min(MAX_WIDTH_PERCENT, Math.round(current.startPct * factor)))
+         const previewPct = resizedWidthPercent(region, current.startPct, signedDelta / scale, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT)
          return { ...current, previewPct }
       })
    }
@@ -195,14 +192,14 @@ function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, 
    function endResize(event: PointerEvent): void {
       if (resize !== null) {
          event.currentTarget.releasePointerCapture?.(event.pointerId)
-         onResizeWidth(resize.previewPct)
+         if (resize.previewPct !== resize.startPct) onResizeWidth(resize.previewPct)
       }
       setResize(null)
    }
 
-   // The dashed preview box: the block scaled to the live percentage, anchored on the side NOT being dragged.
+   // The dashed preview box: the live percentage of the container, anchored on the side NOT being dragged.
    const previewCoreWidth = resize !== null && box !== null && selectedRegion !== null
-      ? selectedRegion.width * scale * (resize.previewPct / resize.startPct)
+      ? containerWidthOf(selectedRegion, resize.startPct) * scale * resize.previewPct / 100
       : 0
    const previewWidth = previewCoreWidth + REGION_PADDING_PX * 2
 
@@ -212,7 +209,7 @@ function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, 
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
-            const isErrorPanel = quarantine.get(region.id.replace(/^blk-/, ''))?.state === 'error'
+            const isErrorPanel = quarantine.get(region.id)?.state === 'error'
             return (
                <button
                   key={region.id}
@@ -235,7 +232,7 @@ function CanvasPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, 
             )
          })}
          {scale > 0 && regions.map(region => {
-            const blockId = blockIdFromRegion(region.id)
+            const blockId = region.id
             const summary = quarantine.get(blockId)
             if (summary === undefined) return null
             return (
@@ -630,9 +627,8 @@ export function TypstCanvasEditor({ documentKey, meta, sections, format, docThem
    const mutations = useDocumentMutations()
    const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(documentKey, meta, sections, format, docTheme, docAccent)
 
-   // The selected block's `blk-`-prefixed region id, held across recompiles so the ring survives an edit.
+   // The selected block's id, which is also its regions' id, held across recompiles so the ring survives an edit.
    const [selectedId, setSelectedId] = useState<string | null>(null)
-
 
    // The scrolling canvas column (for the reorder drop line's horizontal extent) and the active reorder.
    const scrollRef = useRef<HTMLDivElement>(null)
@@ -652,22 +648,21 @@ export function TypstCanvasEditor({ documentKey, meta, sections, format, docThem
    // so the toolbar and inspector clear and no region matches the stale id until the next click replaces it.
    const selection = selectedId === null
       ? null
-      : resolveBlockSelection(sections, blockIdFromRegion(selectedId))
+      : resolveBlockSelection(sections, selectedId)
 
    // A selection jumps the editor co-pane to the same block, so the two surfaces stay in step.
-   function handleSelect(regionId: string): void {
-      setSelectedId(regionId)
-      scrollAndFlash(`[data-block-id="${blockIdFromRegion(regionId)}"]`, 'nearest')
+   function handleSelect(blockId: string): void {
+      setSelectedId(blockId)
+      scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')
    }
 
    // A block missing from the last good render (added since) has no region to select or scroll to, so only
    // the editor co-pane, where every block type is edited, reveals it.
    function handleGoToError(blockId: string): void {
-      const regionId = `blk-${blockId}`
       const scroller = scrollRef.current
-      const region   = scroller?.querySelector(`[data-region-id="${regionId}"]`) ?? null
+      const region   = scroller?.querySelector(`[data-region-id="${blockId}"]`) ?? null
       if (scroller && region !== null) {
-         setSelectedId(regionId)
+         setSelectedId(blockId)
          scrollToCenterWithin(scroller, region)
       }
       scrollAndFlash(`[data-block-id="${blockId}"]`, 'nearest')
@@ -876,7 +871,7 @@ function buildDropTargets(sections: Section[], draggedId: string): DropTarget[] 
    for (const section of sections) {
       for (const block of section.blocks) {
          if (block.id === draggedId) continue
-         const element = document.querySelector(`[data-region-id="blk-${block.id}"]`)
+         const element = document.querySelector(`[data-region-id="${block.id}"]`)
          if (element === null) continue
          const rect = element.getBoundingClientRect()
          targets.push({

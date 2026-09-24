@@ -16,7 +16,7 @@ import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
 // -- Lib / Hook Imports --
 import { pageImageUrl, pagePixelsPerPt } from '../lib/typst/pageImage'
-import { typstPageFill } from '../lib/typst/emitter'
+import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 

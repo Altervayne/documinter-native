@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest'
+import { buildTypstFixture, PNG_KEY, sequentialIds } from './fixtures'
+import { parseTypstDocument } from './parse'
+import { readStoredTypstContent, referencedAssetKeys, serializeTypstDocument, typstMintContent } from './serialize'
+import type { TypstDocument } from './types'
+
+const ORPHAN_KEY = 'ffffffffffffffffffffffffffffffff'
+
+/** The payload as a file holds it: serialized, then through JSON text and back. */
+function throughJson(document: TypstDocument): Record<string, unknown> {
+   return JSON.parse(JSON.stringify(serializeTypstDocument(document)))
+}
+
+function malformedPath(raw: unknown): string | null {
+   const result = parseTypstDocument(raw)
+   return result.status === 'malformed' ? result.path : null
+}
+
+type PathKey = string | number
+
+const REMOVE = Symbol('remove')
+
+/** A payload with edits applied to its JSON form, each a path and the value to set there (REMOVE deletes). */
+function edited(...edits: [readonly PathKey[], unknown][]): Record<string, unknown> {
+   const payload = throughJson(buildTypstFixture())
+   for (const [path, value] of edits) {
+      let target = payload as Record<PathKey, unknown>
+      for (const key of path.slice(0, -1)) target = target[key] as Record<PathKey, unknown>
+      const last = path[path.length - 1]
+      if (value === REMOVE) delete target[last]
+      else target[last] = value
+   }
+   return payload
+}
+
+// #############
+// # SERIALIZE #
+// #############
+
+describe('serializeTypstDocument', () => {
+   it('round-trips every node kind through JSON text', () => {
+      const document = buildTypstFixture()
+      expect(parseTypstDocument(throughJson(document))).toEqual({ status: 'ok', document, notices: [] })
+   })
+
+   it('writes only referenced assets, sorted by key', () => {
+      const document = buildTypstFixture()
+      const withOrphan = { ...document, assets: { [ORPHAN_KEY]: { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, ...document.assets } }
+      const extra = { kind: 'block', id: 'second-image', type: 'image', asset: '00000000000000000000000000000000' } as const
+      const referencing = {
+         ...withOrphan,
+         flow: [...withOrphan.flow, extra],
+         assets: { ...withOrphan.assets, '00000000000000000000000000000000': { src: 'data:image/png;base64,AAAA' } },
+      }
+      expect(referencedAssetKeys(referencing)).toEqual(new Set([PNG_KEY, '00000000000000000000000000000000']))
+      expect(Object.keys(serializeTypstDocument(referencing).assets)).toEqual(['00000000000000000000000000000000', PNG_KEY])
+   })
+
+   it('writes the same bytes for the same document', () => {
+      const document = buildTypstFixture()
+      expect(JSON.stringify(serializeTypstDocument(document))).toBe(JSON.stringify(serializeTypstDocument(buildTypstFixture())))
+   })
+
+   it('keeps a preamble and places the payload under `typst` with no sections', () => {
+      const document = { ...buildTypstFixture(), preamble: '#set par(justify: true)' }
+      const content = typstMintContent(document)
+      expect(Object.keys(content)).toEqual(['typst'])
+      expect(content.typst.preamble).toBe('#set par(justify: true)')
+      expect(Object.keys(content.typst)).toEqual(['version', 'styles', 'masters', 'flow', 'assets', 'preamble'])
+   })
+})
+
+// ##########
+// # STORED #
+// ##########
+
+describe('readStoredTypstContent', () => {
+   it('reads a current payload, recognizes the older sections shape and refuses both at once', () => {
+      const current = readStoredTypstContent({ kind: 'typst', ...typstMintContent(buildTypstFixture()) })
+      expect(current.form === 'current' && current.result.status).toBe('ok')
+      expect(readStoredTypstContent({ kind: 'typst', sections: [] })).toEqual({ form: 'legacy', sections: [] })
+      expect(readStoredTypstContent({ typst: {}, sections: [] }).form).toBe('invalid')
+      expect(readStoredTypstContent({ kind: 'typst' }).form).toBe('invalid')
+   })
+})
+
+// #########
+// # PARSE #
+// #########
+
+describe('parseTypstDocument', () => {
+   it('reports a newer payload version instead of refusing it silently', () => {
+      expect(parseTypstDocument(edited([['version'], 2]))).toEqual({ status: 'newer', version: 2 })
+   })
+
+   it('refuses a missing or unsupported version and a non-object', () => {
+      expect(malformedPath(edited([['version'], REMOVE]))).toBe('typst.version')
+      expect(malformedPath(edited([['version'], 0]))).toBe('typst.version')
+      expect(malformedPath('typst')).toBe('typst')
+      expect(malformedPath(null)).toBe('typst')
+   })
+
+   it('refuses unknown keys, the reserved press layer included', () => {
+      expect(malformedPath(edited([['press'], {}]))).toBe('typst.press')
+      expect(malformedPath(edited([['sections'], []]))).toBe('typst.sections')
+      expect(malformedPath(edited([['styles', 'theme'], 'dark']))).toBe('typst.styles.theme')
+      expect(malformedPath(edited([['flow', 3, 'ratio'], 0.5]))).toBe('typst.flow[3].ratio')
+   })
+
+   it('refuses an empty master list and malformed master fields', () => {
+      expect(malformedPath(edited([['masters'], []]))).toBe('typst.masters')
+      expect(malformedPath(edited([['masters', 0, 'paper'], 'a3']))).toBe('typst.masters[0].paper')
+      expect(malformedPath(edited([['masters', 0, 'margins', 'top'], '20']))).toBe('typst.masters[0].margins.top')
+      expect(malformedPath(edited([['masters', 0, 'items', 1], { kind: 'block', id: 'x', type: 'p' }]))).toBe('typst.masters[0].items[1].kind')
+      expect(malformedPath(edited([['masters', 1, 'items'], REMOVE]))).toBe('typst.masters[1].items')
+   })
+
+   it('refuses a leaf still carrying src or container fields, and an unknown leaf type', () => {
+      expect(malformedPath(edited([['flow', 2, 'src'], 'data:image/png;base64,AAAA']))).toBe('typst.flow[2].src')
+      expect(malformedPath(edited([['flow', 2, 'left'], []]))).toBe('typst.flow[2].left')
+      expect(malformedPath(edited([['flow', 2, 'type'], 'container']))).toBe('typst.flow[2].type')
+      expect(malformedPath(edited([['flow', 2, 'richText'], [{ bold: true }]]))).toBe('typst.flow[2].richText[0].text')
+      expect(malformedPath(edited([['flow', 3, 'cells', 0, 'body', 0, 'asset'], 'not-a-key']))).toBe('typst.flow[3].cells[0].body[0].asset')
+   })
+
+   it('refuses misplaced breaks and page numbers', () => {
+      const innerBreak = { kind: 'break', id: 'inner-break', break: 'page' }
+      expect(malformedPath(edited([['flow', 3, 'cells', 0, 'body', 1], innerBreak]))).toBe('typst.flow[3].cells[0].body[1]')
+      const looseNumber = { kind: 'pageNumber', id: 'loose-number', style: 'plain' }
+      expect(malformedPath(edited([['flow', 10], looseNumber]))).toBe('typst.flow[10]')
+   })
+
+   it('refuses unknown node kinds, empty ids and malformed geometry', () => {
+      expect(malformedPath(edited([['flow', 0, 'kind'], 'banner']))).toBe('typst.flow[0].kind')
+      expect(malformedPath(edited([['flow', 0, 'id'], '']))).toBe('typst.flow[0].id')
+      expect(malformedPath(edited([['flow', 5, 'dx'], { unit: 'px', value: 1 }]))).toBe('typst.flow[5].dx.unit')
+      expect(malformedPath(edited([['flow', 3, 'columns', 0], { kind: 'percent' }]))).toBe('typst.flow[3].columns[0].value')
+      expect(malformedPath(edited([['flow', 4, 'count'], 0]))).toBe('typst.flow[4].count')
+   })
+
+   it('refuses malformed asset entries', () => {
+      expect(malformedPath(edited([['assets', 'NOT-HEX'], { src: 'x' }]))).toBe('typst.assets.NOT-HEX')
+      expect(malformedPath(edited([['assets', PNG_KEY], { src: '' }]))).toBe(`typst.assets.${PNG_KEY}.src`)
+      expect(malformedPath(edited([['assets', PNG_KEY, 'bytes'], []]))).toBe(`typst.assets.${PNG_KEY}.bytes`)
+   })
+
+   it('repairs duplicate ids and dangling master switches, and reports missing assets', () => {
+      const raw = edited(
+         [['flow', 2, 'id'], 'heading'],
+         [['flow', 6, 'master'], 'ghost-master'],
+         [['flow', 3, 'cells', 0, 'body', 0, 'asset'], ORPHAN_KEY],
+      )
+      const result = parseTypstDocument(raw, { newId: sequentialIds('repair') })
+      if (result.status !== 'ok') throw new Error(result.status)
+      expect(result.notices).toEqual([
+         { kind: 'duplicateIdReplaced', id: 'heading', replacement: 'repair-1' },
+         { kind: 'breakMasterCleared', nodeId: 'break', master: 'ghost-master' },
+         { kind: 'missingAsset', nodeId: 'cell-image', asset: ORPHAN_KEY },
+      ])
+      expect(result.document.flow[2].id).toBe('repair-1')
+      expect(result.document.flow[6]).toEqual({ kind: 'break', id: 'break', break: 'page' })
+   })
+})

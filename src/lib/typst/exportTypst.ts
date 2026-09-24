@@ -1,6 +1,7 @@
 /*
- * The Typst export seam: serialize the document, then save it as a .typ file through the platform
- * transfer layer. Mirrors exportMarkdownFile; the emitter does the real work.
+ * The Typst export seam: serialize the document as one self-contained source (equations and images inline),
+ * then save it as a .typ file through the platform transfer layer. Mirrors exportMarkdownFile; the emitter does
+ * the real work.
  */
 
 import type { DocMeta, Section } from '../../types'

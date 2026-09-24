@@ -52,9 +52,8 @@ export async function compileTypstMath(typstMath: string): Promise<TypstCompileR
       `$ ${typstMath} $`,
    ].join('\n')
 
-   // No labels: the math preview needs no click-map, just the rendered SVG.
    try {
-      return inheritTextColor(await invoke<TypstCompileResult>('compile_typst_to_svg', { source, labels: [] }))
+      return inheritTextColor(await invoke<TypstCompileResult>('compile_typst_to_svg', { source }))
    } catch (error) {
       return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
    }

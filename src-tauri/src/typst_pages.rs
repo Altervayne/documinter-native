@@ -61,13 +61,13 @@ struct PageStore {
 }
 
 impl PageStore {
-  /// Adds one compile's pages and drops every page no retained compile references any more.
-  fn remember(&mut self, pages: &[Page]) -> Vec<PageDescriptor> {
-    let hashes: Vec<u128> = pages.iter().map(visual_hash).collect();
-    for (page, hash) in pages.iter().zip(&hashes) {
+  /// Adds one compile's pages, under their visual hashes, and drops every page no retained compile references
+  /// any more.
+  fn remember(&mut self, pages: &[Page], hashes: &[u128]) -> Vec<PageDescriptor> {
+    for (page, hash) in pages.iter().zip(hashes) {
       self.pages.entry(*hash).or_insert_with(|| page.clone());
     }
-    self.recent_compiles.push_back(hashes.clone());
+    self.recent_compiles.push_back(hashes.to_vec());
     if self.recent_compiles.len() > RETAINED_COMPILES {
       self.recent_compiles.pop_front();
       let referenced: HashSet<u128> = self.recent_compiles.iter().flatten().copied().collect();
@@ -78,7 +78,7 @@ impl PageStore {
       .zip(hashes)
       .map(|(page, hash)| {
         let size = page.frame.size();
-        PageDescriptor { hash: hash_hex(hash), width_pt: size.x.to_pt(), height_pt: size.y.to_pt() }
+        PageDescriptor { hash: hash_hex(*hash), width_pt: size.x.to_pt(), height_pt: size.y.to_pt() }
       })
       .collect()
   }
@@ -94,8 +94,15 @@ fn page_store() -> &'static Mutex<PageStore> {
 }
 
 /// Keeps a preview compile's pages for the image requests that follow, and describes them for the frontend.
-pub fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
-  page_store().lock().expect("the page store mutex is not poisoned").remember(document.pages())
+/// `hashes` are the pages' visual hashes, in page order.
+pub fn remember_hashed_pages(document: &PagedDocument, hashes: &[u128]) -> Vec<PageDescriptor> {
+  page_store().lock().expect("the page store mutex is not poisoned").remember(document.pages(), hashes)
+}
+
+#[cfg(test)]
+fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  remember_hashed_pages(document, &hashes)
 }
 
 // ####################
@@ -285,7 +292,7 @@ mod tests {
     let documents: Vec<PagedDocument> = (0..=RETAINED_COMPILES)
       .map(|index| compiled(&format!("#set page(width: 100pt, height: 100pt)\nDocument {index}.")))
       .collect();
-    let descriptors: Vec<Vec<PageDescriptor>> = documents.iter().map(|document| store.remember(document.pages())).collect();
+    let descriptors: Vec<Vec<PageDescriptor>> = documents.iter().map(|document| store.remember(document.pages(), &hashes_of(document))).collect();
     let first_hash = u128::from_str_radix(&descriptors[0][0].hash, 16).expect("a hex hash");
     let last_hash = u128::from_str_radix(&descriptors[RETAINED_COMPILES][0].hash, 16).expect("a hex hash");
     assert!(store.page(first_hash).is_none(), "the oldest compile's page is dropped");
@@ -297,7 +304,7 @@ mod tests {
   fn describes_pages_with_their_size_in_pt() {
     let mut store = PageStore::default();
     let document = compiled("#set page(width: 300pt, height: 150pt)\nWide.");
-    let descriptors = store.remember(document.pages());
+    let descriptors = store.remember(document.pages(), &hashes_of(&document));
     assert_eq!(descriptors.len(), 1);
     assert_eq!(descriptors[0].hash.len(), 32, "a 128-bit hash in hex");
     assert!((descriptors[0].width_pt - 300.0).abs() < 0.01 && (descriptors[0].height_pt - 150.0).abs() < 0.01);

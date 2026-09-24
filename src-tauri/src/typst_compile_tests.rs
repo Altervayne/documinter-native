@@ -1,0 +1,817 @@
+use std::collections::HashMap;
+
+use serde::Deserialize;
+use typst::layout::{Frame, FrameItem};
+use typst::syntax::{FileId, Source, SyntaxKind};
+use typst_layout::PagedDocument;
+
+use super::*;
+use crate::typst_regions::{file_id_of, node_regions, NodeEntry, NodeTable, RegionCache};
+
+// ####################
+// # HELPERS
+// ####################
+
+fn file(path: &str, text: &str) -> SourceFile {
+  SourceFile { path: path.to_string(), text: text.to_string() }
+}
+
+fn entry(id: &str, path: &str, start: usize, end: usize) -> NodeEntry {
+  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None }
+}
+
+/// The node row covering the first occurrence of `fragment` in the main source.
+fn node_over(source: &str, fragment: &str, id: &str) -> NodeEntry {
+  let start = source.find(fragment).unwrap_or_else(|| panic!("{fragment:?} is in the source"));
+  entry(id, MAIN_PATH, start, start + fragment.len())
+}
+
+fn anchored(mut node: NodeEntry, label: &str) -> NodeEntry {
+  node.anchor = Some(label.to_string());
+  node
+}
+
+fn preview(source: &str, nodes: Vec<NodeEntry>) -> TypstCompileResult<PageDescriptor> {
+  compile_files_to_preview(&main_only(source), nodes)
+}
+
+fn region<'a>(result: &'a TypstCompileResult<PageDescriptor>, id: &str) -> &'a ClickRegion {
+  result.click_map.iter().find(|region| region.id == id).unwrap_or_else(|| panic!("{id} has a region: {:?}", result.click_map))
+}
+
+fn errors_of<Page>(result: &TypstCompileResult<Page>) -> Vec<&TypstDiagnostic> {
+  result.diagnostics.iter().filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error).collect()
+}
+
+/// A compiled bundle with its sources, for tests that walk the pages themselves.
+fn compiled(files: &[SourceFile]) -> (PagedDocument, HashMap<FileId, Source>) {
+  let compiled = compile_files(files).expect("the bundle is valid");
+  let document = compiled.warned.output.unwrap_or_else(|errors| panic!("the bundle compiles: {errors:?}"));
+  (document, compiled.sources)
+}
+
+/// Every glyph of a document in layout order: its text, and the file and byte its span resolves to (the node
+/// offset plus the span offset for a Text node, the node offset for any other).
+fn glyphs(document: &PagedDocument, sources: &HashMap<FileId, Source>) -> Vec<(String, Option<(FileId, usize)>)> {
+  fn walk(frame: &Frame, sources: &HashMap<FileId, Source>, out: &mut Vec<(String, Option<(FileId, usize)>)>) {
+    for (_, item) in frame.items() {
+      match item {
+        FrameItem::Group(group) => walk(&group.frame, sources, out),
+        FrameItem::Text(text) => {
+          for glyph in &text.glyphs {
+            let (span, span_offset) = glyph.span;
+            let place = span.id().and_then(|id| {
+              let node = sources.get(&id)?.find(span)?;
+              let byte = if node.kind() == SyntaxKind::Text { node.offset() + usize::from(span_offset) } else { node.offset() };
+              Some((id, byte))
+            });
+            out.push((text.text[glyph.range()].to_string(), place));
+          }
+        }
+        _ => {}
+      }
+    }
+  }
+  let mut out = Vec::new();
+  for page in document.pages() {
+    walk(&page.frame, sources, &mut out);
+  }
+  out
+}
+
+fn rendered_text(document: &PagedDocument, sources: &HashMap<FileId, Source>) -> String {
+  glyphs(document, sources).into_iter().map(|(text, _)| text).collect()
+}
+
+fn page_hashes(files: &[SourceFile]) -> Vec<u128> {
+  let (document, _) = compiled(files);
+  document.pages().iter().map(visual_hash).collect()
+}
+
+// ####################
+// # COMPILE
+// ####################
+
+#[test]
+fn compiles_a_valid_document_to_at_least_one_page() {
+  let result = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\n= Title\n\nBody text.");
+  assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+  assert!(!result.pages.is_empty(), "expected at least one rendered page");
+  assert!(result.pages[0].contains("<svg"), "expected the page to be an SVG document");
+  assert!(result.click_map.is_empty(), "the SVG path has no node table");
+}
+
+#[test]
+fn reports_native_timings_with_the_result() {
+  let result = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nTimed.");
+  assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+  assert!(result.timings.compile_ms > 0.0, "a compile takes measurable time: {:?}", result.timings);
+  assert!(result.timings.render_ms >= 0.0, "render time is never negative: {:?}", result.timings);
+
+  let broken = compile_source_to_svg("#let broken = (");
+  assert_eq!(broken.timings.render_ms, 0.0, "a failed compile renders nothing");
+}
+
+#[test]
+fn describes_preview_pages_by_hash_and_size() {
+  let source = "#set page(width: 200pt, height: 300pt)\nOne.\n#pagebreak()\nTwo.";
+  let result = preview(source, vec![node_over(source, "One.", "aaa"), node_over(source, "Two.", "bbb")]);
+  assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+  assert_eq!(result.pages.len(), 2, "one descriptor per page");
+  assert_ne!(result.pages[0].hash, result.pages[1].hash, "different pages look different");
+  assert!(result.pages.iter().all(|page| (page.width_pt - 200.0).abs() < 0.01 && (page.height_pt - 300.0).abs() < 0.01));
+  assert_eq!((region(&result, "aaa").page, region(&result, "bbb").page), (0, 1), "the boxes come with the descriptors");
+
+  let broken = preview("#let broken = (", Vec::new());
+  assert!(!broken.ok && broken.pages.is_empty(), "a failed compile describes no pages");
+  assert_eq!(broken.timings.render_ms, 0.0, "a failed compile hashes nothing");
+}
+
+#[test]
+fn reports_errors_for_a_broken_document() {
+  let result = compile_source_to_svg("#let broken = (");
+  assert!(!result.ok, "expected a compile failure for malformed source");
+  assert!(result.pages.is_empty(), "a failed compile should render no pages");
+  assert!(!result.errors.is_empty(), "a failed compile should report at least one error");
+}
+
+#[test]
+fn compiles_a_valid_document_to_pdf_bytes() {
+  let bytes = compile_files_to_pdf(&main_only("#set page(width: 200pt, height: 200pt)\n= Title\n\nBody text."))
+    .expect("expected a valid document to produce PDF bytes");
+  assert!(bytes.starts_with(b"%PDF"), "expected the PDF magic header, got {:?}", &bytes[..bytes.len().min(8)]);
+}
+
+#[test]
+fn reports_a_pdf_error_for_a_broken_document() {
+  let error = compile_files_to_pdf(&main_only("#let x = (")).expect_err("expected a broken source to fail");
+  assert!(!error.is_empty(), "a failed PDF compile should carry a message");
+}
+
+#[test]
+fn reuses_the_world_across_changing_sources() {
+  let first = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\n= Alpha\n\nFirst body.");
+  assert!(first.ok && !first.pages.is_empty(), "first source should compile: {:?}", first.errors);
+
+  let second = compile_source_to_svg("#set page(width: 300pt, height: 300pt)\n= Beta\n\nSecond body, longer.\n\nMore.");
+  assert!(second.ok && !second.pages.is_empty(), "a different source should compile: {:?}", second.errors);
+
+  let broken = compile_source_to_svg("#let x = (");
+  assert!(!broken.ok, "a broken source should fail");
+
+  let recovered = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nRecovered.");
+  assert!(recovered.ok && !recovered.pages.is_empty(), "the world should recover after a broken source: {:?}", recovered.errors);
+}
+
+#[test]
+fn resolves_the_bundled_font_families() {
+  let result =
+    compile_source_to_svg("#set text(font: \"Inter\")\nBody in Inter.\n\n#show raw: set text(font: \"JetBrains Mono\")\n`code in mono`");
+  assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+  let unknown_font = result.warnings.iter().any(|warning| warning.to_lowercase().contains("unknown font"));
+  assert!(!unknown_font, "the bundled fonts should resolve, warnings: {:?}", result.warnings);
+}
+
+#[test]
+fn typesets_equations_with_the_bundled_math_font() {
+  let in_document = compile_source_to_svg(
+    "#set text(font: \"Inter\")\nInline $x^2 + y^2 = z^2$ and display:\n\n$ sum_(i=1)^n x_i = integral_0^1 f(t) dif t $",
+  );
+  assert!(in_document.ok, "equations in a document should compile: {:?}", in_document.errors);
+
+  let scaled = compile_source_to_svg("#text(size: 1.5em)[$ x^2 $]");
+  assert!(scaled.ok, "a scaled equation should compile: {:?}", scaled.errors);
+
+  // The math block preview's source shape (src/lib/typst/compileMathPreview.ts): a transparent page, and a
+  // sentinel ink the frontend swaps for currentColor, so it must reach the SVG as that literal hex.
+  let math_block_preview = compile_source_to_svg(
+    "#set page(width: auto, height: auto, margin: 0pt, fill: none)\n#set text(size: 11pt, fill: rgb(\"#010203\"))\n$ a/b + sqrt(c) $",
+  );
+  assert!(math_block_preview.ok, "the math block preview should compile: {:?}", math_block_preview.errors);
+  let svg = &math_block_preview.pages[0];
+  assert!(svg.contains("#010203"), "the sentinel ink should appear literally in the SVG");
+  assert!(!svg.to_lowercase().contains("#ffffff"), "a transparent page should paint no white background");
+}
+
+// Guards the graph / diagram / image embedding path: Typst rasterizes an embedded SVG via resvg using the
+// bundled fonts, so its text must render as real pixels. A rendered raster compresses larger than a blank one,
+// so a clear size delta confirms the text is not silently dropped.
+#[test]
+fn embeds_an_svg_whose_text_renders() {
+  fn embedded_svg_length(text_line_count: usize) -> usize {
+    let lines: String = (0..text_line_count)
+      .map(|row| {
+        format!("<text x=\"6\" y=\"{}\" font-family=\"Inter\" font-size=\"18\">The quick brown fox 0123456789</text>", 24 + row * 30)
+      })
+      .collect();
+    let inner_svg =
+      format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"280\" viewBox=\"0 0 420 280\">{lines}</svg>");
+    let escaped = inner_svg.replace('\\', "\\\\").replace('"', "\\\"");
+    let source = format!("#set page(width: auto, height: auto, margin: 0pt)\n#image(bytes(\"{escaped}\"), format: \"svg\")");
+    let result = compile_source_to_svg(&source);
+    assert!(result.ok, "an embedded svg should compile: {:?}", result.errors);
+    assert!(!result.pages.is_empty(), "expected a rendered page");
+    result.pages[0].len()
+  }
+  let blank_length = embedded_svg_length(0);
+  let text_length = embedded_svg_length(8);
+  assert!(text_length > blank_length + 400, "embedded svg text should render as pixels (blank={blank_length}, with text={text_length})");
+}
+
+// ####################
+// # MULTI-FILE WORLD
+// ####################
+
+#[test]
+fn includes_a_side_file_and_replaces_it_in_place() {
+  let main = "#set page(width: 200pt, height: auto, margin: 10pt)\n#set text(font: \"Inter\")\nBefore.\n\n#block(include \"/math/one.typ\")\n";
+  let (document, sources) = compiled(&[file(MAIN_PATH, main), file("/math/one.typ", "$ x + y $")]);
+  let first = rendered_text(&document, &sources);
+  assert!(first.starts_with("Before.") && first.chars().count() > 7, "the side file is laid out: {first:?}");
+
+  let (document, sources) = compiled(&[file(MAIN_PATH, main), file("/math/one.typ", "$ a - b $")]);
+  let second = rendered_text(&document, &sources);
+  assert!(second != first && second.contains('\u{1d44e}'), "the new side file text replaces the old: {second:?}");
+  let side = file_id_of("/math/one.typ").expect("a valid path");
+  assert_eq!(sources[&side].text(), "$ a - b $", "the side file keeps its id across the edit");
+}
+
+#[test]
+fn drops_a_side_file_the_bundle_no_longer_names() {
+  let main = "#set page(width: 200pt, height: auto)\n#block(include \"/math/gone.typ\")\n";
+  let never_sent = preview(main, Vec::new());
+  assert!(!never_sent.ok, "the file was never sent");
+  let with_file = compile_files_to_preview(&[file(MAIN_PATH, main), file("/math/gone.typ", "$ z $")], Vec::new());
+  assert!(with_file.ok, "the side file compiles: {:?}", with_file.errors);
+  let include = node_over(main, "#block(include \"/math/gone.typ\")", "math");
+  let without = compile_files_to_preview(&main_only(main), vec![include]);
+  assert!(!without.ok, "a side file left out of the bundle is gone");
+  let error = errors_of(&without)[0];
+  assert!(error.message.contains("/math/gone.typ"), "the error names the missing file: {}", error.message);
+  assert_eq!(error.node.as_deref(), Some("math"), "the error sits in the node that includes it");
+}
+
+#[test]
+fn refuses_a_bundle_without_its_main_source_or_with_a_bad_path() {
+  let no_main = compile_files_to_preview(&[file("/math/a.typ", "$ a $")], Vec::new());
+  assert!(!no_main.ok && no_main.errors[0].contains(MAIN_PATH), "a bundle needs its main source: {:?}", no_main.errors);
+  let shadowing = compile_files_to_preview(&[file(MAIN_PATH, "Hi."), file("/assets/x.png", "not an image")], Vec::new());
+  assert!(!shadowing.ok, "a source cannot shadow an asset");
+  let climbing = compile_files_to_pdf(&[file(MAIN_PATH, "Hi."), file("/math/../main.typ", "Other.")]);
+  assert!(climbing.is_err(), "a source path cannot climb");
+  let after = compile_source_to_svg("#set page(width: 100pt, height: 100pt)\nStill fine.");
+  assert!(after.ok, "a refused bundle leaves the world usable: {:?}", after.errors);
+}
+
+// ####################
+// # DIAGNOSTICS
+// ####################
+
+#[test]
+fn places_an_error_in_a_side_file_by_file_range_line_and_node() {
+  let main = "#set page(width: 200pt, height: auto)\nIntro.\n\n#block(include \"/math/m1.typ\")\n";
+  let math = "$ x +\n  y +\n  #(1 +) $";
+  let nodes = vec![
+    node_over(main, "Intro.", "intro"),
+    node_over(main, "#block(include \"/math/m1.typ\")", "m1"),
+    entry("m1", "/math/m1.typ", 0, math.len()),
+  ];
+  let result = compile_files_to_preview(&[file(MAIN_PATH, main), file("/math/m1.typ", math)], nodes);
+  assert!(!result.ok, "the broken equation fails the compile");
+  let error = errors_of(&result)[0];
+  assert_eq!(error.file.as_deref(), Some("/math/m1.typ"), "the error names the side file");
+  assert_eq!(error.line, Some(3), "the error sits on the equation's third line");
+  assert!(error.start.is_some_and(|start| start >= 14), "the range points into the third line: {error:?}");
+  assert_eq!(error.node.as_deref(), Some("m1"), "the side file belongs to its node");
+}
+
+#[test]
+fn places_an_error_in_the_main_file_in_its_innermost_node() {
+  let source = "#set page(width: 300pt, height: 400pt)\nIntro.\n\n#grid(columns: (50%, 50%), [Left.], [#(1 +)])";
+  let nodes = vec![
+    node_over(source, "Intro.", "intro"),
+    node_over(source, "#grid(columns: (50%, 50%), [Left.], [#(1 +)])", "box"),
+    node_over(source, "Left.", "left"),
+    node_over(source, "#(1 +)", "right"),
+  ];
+  let result = preview(source, nodes);
+  let errors = errors_of(&result);
+  assert!(!errors.is_empty(), "a failed compile carries error diagnostics");
+  assert!(errors.iter().all(|error| error.node.as_deref() == Some("right")), "the error belongs to the nested node: {errors:?}");
+  assert!(errors.iter().all(|error| error.file.as_deref() == Some(MAIN_PATH) && error.line == Some(4)));
+  assert_eq!(result.errors.len(), errors.len(), "the plain error lines stay in step with the diagnostics");
+}
+
+#[test]
+fn leaves_a_preamble_error_outside_every_node() {
+  let source = "#let accent = rgb(\"#zz\")\n#set page(width: 300pt, height: 400pt)\nFirst.";
+  let result = preview(source, vec![node_over(source, "First.", "aaa")]);
+  let errors = errors_of(&result);
+  assert!(!errors.is_empty(), "the invalid color fails the compile");
+  assert!(errors.iter().all(|error| error.node.is_none() && error.line == Some(1)), "a preamble error belongs to no node: {errors:?}");
+}
+
+#[test]
+fn a_valid_document_carries_no_error_diagnostics() {
+  let source = "#set page(width: 300pt, height: 400pt)\nFirst.\n\nSecond.";
+  let result = preview(source, vec![node_over(source, "First.", "aaa"), node_over(source, "Second.", "bbb")]);
+  assert!(result.ok, "expected a clean compile, got errors: {:?}", result.errors);
+  assert!(errors_of(&result).is_empty(), "a clean compile has no error diagnostics: {:?}", result.diagnostics);
+  assert_eq!(result.diagnostics.len(), result.warnings.len(), "any diagnostic left is a warning");
+}
+
+#[test]
+fn carries_the_compiler_hints_of_a_diagnostic() {
+  let result = compile_source_to_svg("$ ab $");
+  assert!(!result.ok, "a multi-letter math variable fails the compile");
+  let error = errors_of(&result)[0];
+  assert!(!error.hints.is_empty(), "the unknown variable error comes with hints: {error:?}");
+  assert!(error.hints.iter().all(|hint| !hint.is_empty()), "no hint is blank: {:?}", error.hints);
+}
+
+#[test]
+fn serializes_diagnostics_in_camel_case() {
+  let source = "#block[#(1 +)]";
+  let result = preview(source, vec![node_over(source, source, "aaa")]);
+  let json = serde_json::to_value(&result).expect("the result serializes");
+  let first = &json["diagnostics"][0];
+  assert_eq!(first["severity"], "error");
+  assert_eq!(first["node"], "aaa");
+  assert_eq!(first["file"], MAIN_PATH);
+  assert_eq!(first["line"], 1);
+  assert!(first["start"].is_number() && first["end"].is_number() && first["column"].is_number(), "a located diagnostic: {first}");
+  assert!(first["hints"].is_array(), "a diagnostic without hints still carries the array");
+  assert!(json["timings"]["regionsMs"].is_number(), "the region walk is timed: {}", json["timings"]);
+}
+
+// ####################
+// # NODE BOXES
+// ####################
+
+#[test]
+fn gives_each_node_a_box_on_its_page() {
+  let source = "#set page(width: 300pt, height: 400pt, margin: 20pt)\n#set text(font: \"Inter\")\nFirst paragraph.\n\nSecond paragraph.";
+  let result = preview(source, vec![node_over(source, "First paragraph.", "aaa"), node_over(source, "Second paragraph.", "bbb")]);
+  assert!(result.ok, "a clean compile: {:?}", result.errors);
+  let (first, second) = (region(&result, "aaa"), region(&result, "bbb"));
+  assert!(first.width > 0.0 && first.height > 0.0, "a box has an extent: {first:?}");
+  assert!(first.x >= 19.9 && first.y >= 15.0 && first.y < 25.0, "the box starts at the top margin: {first:?}");
+  assert!(second.y >= first.y + first.height, "the second paragraph sits below the first: {first:?} {second:?}");
+}
+
+#[test]
+fn grows_a_parent_box_over_its_children() {
+  let source =
+    "#set page(width: 300pt, height: 400pt, margin: 20pt)\n#set text(font: \"Inter\")\n#grid(columns: (50%, 50%), column-gutter: 1em, [Left side.], [Right side.])";
+  let nodes = vec![
+    node_over(source, "#grid(columns: (50%, 50%), column-gutter: 1em, [Left side.], [Right side.])", "box"),
+    node_over(source, "Left side.", "left"),
+    node_over(source, "Right side.", "right"),
+  ];
+  let result = preview(source, nodes);
+  let (parent, left, right) = (region(&result, "box"), region(&result, "left"), region(&result, "right"));
+  assert!(left.x + left.width <= right.x, "the columns sit side by side: {left:?} {right:?}");
+  for child in [left, right] {
+    assert!(
+      child.x >= parent.x - 0.01 && child.x + child.width <= parent.x + parent.width + 0.01 && child.y >= parent.y - 0.01,
+      "a child box sits inside its parent: {parent:?} {child:?}",
+    );
+  }
+  let order: Vec<&str> = result.click_map.iter().map(|region| region.id.as_str()).collect();
+  assert_eq!(order, ["box", "left", "right"], "a parent comes before its children, so theirs draw on top");
+}
+
+#[test]
+fn boxes_a_node_by_what_it_draws_and_the_height_of_its_own_block() {
+  let source = "#set page(width: 300pt, height: 400pt, margin: 20pt)\n#set text(font: \"Inter\")\n#block(fill: luma(230), inset: 8pt, width: 100%)[Short.]\n\n#block(inset: (bottom: 12pt))[Heading.]\n\n#block(width: 100%, above: 2em)[#align(center)[#box(width: 50pt, height: 20pt, fill: luma(100))]]";
+  let result = preview(source, vec![
+    node_over(source, "#block(fill: luma(230), inset: 8pt, width: 100%)[Short.]", "callout"),
+    node_over(source, "#block(inset: (bottom: 12pt))[Heading.]", "heading"),
+    node_over(source, "#block(width: 100%, above: 2em)[#align(center)[#box(width: 50pt, height: 20pt, fill: luma(100))]]", "figure"),
+  ]);
+  assert!((region(&result, "callout").width - 260.0).abs() < 0.01, "a callout draws its fill across the width: {:?}", region(&result, "callout"));
+  let heading = region(&result, "heading");
+  assert!(heading.width < 100.0, "a heading spans its glyphs: {heading:?}");
+  assert!(heading.height > 20.0, "a heading's box takes its block's inset below the text: {heading:?}");
+  let figure = region(&result, "figure");
+  assert!((figure.width - 50.0).abs() < 0.01 && (figure.x - 125.0).abs() < 0.01, "a figure keeps its own size inside a spacing block: {figure:?}");
+}
+
+// ####################
+// # LAYOUT GEOMETRY
+// ####################
+// The frontend gives a block the width of its container from the emitted layout (src/lib/typst/regionGeometry.ts):
+// the page between its margins, a grid cell from its percentage of the grid and the 1em gutter at the default
+// 11pt text size, and a narrower block from its percentage and alignment. These pin those rules to what Typst
+// lays out, measured by full-width fills.
+
+const MM_TO_PT: f64 = 72.0 / 25.4;
+const A4_WIDTH_PT: f64 = 595.2756;
+
+fn fill_regions(page_setup: &str, body: &str, fills: &[(&str, &str)]) -> TypstCompileResult<PageDescriptor> {
+  let source = format!("{page_setup}\n#set text(font: \"Inter\")\n{body}");
+  let nodes = fills.iter().map(|(fragment, id)| node_over(&source, fragment, id)).collect();
+  let result = preview(&source, nodes);
+  assert!(result.ok, "the geometry source compiles: {:?}", result.errors);
+  result
+}
+
+fn assert_span(region: &ClickRegion, x: f64, width: f64) {
+  assert!((region.x - x).abs() < 0.05 && (region.width - width).abs() < 0.05, "expected x {x:.2} width {width:.2}, got {region:?}");
+}
+
+#[test]
+fn lays_a_top_level_block_between_the_page_margins() {
+  let fill = "#block(width: 100%, fill: luma(200))[Short.]";
+  let a4 = fill_regions("#set page(paper: \"a4\", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 15mm))", fill, &[(fill, "a")]);
+  assert_span(region(&a4, "a"), 15.0 * MM_TO_PT, A4_WIDTH_PT - 40.0 * MM_TO_PT);
+  let landscape = fill_regions("#set page(paper: \"a4\", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))", fill, &[(fill, "a")]);
+  assert_span(region(&landscape, "a"), 20.0 * MM_TO_PT, landscape.pages[0].width_pt - 40.0 * MM_TO_PT);
+  // An auto-width page is as wide as its widest content plus the margins, so its content box is that content.
+  let widest = "#block(width: 300pt, fill: luma(200))[Sets the width.]";
+  let infinite = fill_regions("#set page(width: auto, height: auto, margin: 2cm)", &format!("{widest}\n\n{fill}"), &[(widest, "widest")]);
+  assert_span(region(&infinite, "widest"), 20.0 * MM_TO_PT, infinite.pages[0].width_pt - 40.0 * MM_TO_PT);
+}
+
+#[test]
+fn lays_a_grid_cell_at_its_percentage_of_the_grid_after_the_gutter() {
+  let left = "#block(width: 100%, fill: luma(200))[L]";
+  let right = "#block(width: 100%, fill: luma(150))[R]";
+  let body = format!("#grid(\n  columns: (25%, 75%),\n  column-gutter: 1em,\n  [{left}],\n  [{right}],\n)");
+  let result = fill_regions("#set page(paper: \"a4\", margin: 20mm)", &body, &[(left, "left"), (right, "right")]);
+  let (margin, width) = (20.0 * MM_TO_PT, A4_WIDTH_PT - 40.0 * MM_TO_PT);
+  assert_span(region(&result, "left"), margin, width * 0.25);
+  assert_span(region(&result, "right"), margin + width * 0.25 + 11.0, width * 0.75);
+}
+
+#[test]
+fn lays_a_narrower_block_at_its_percentage_and_alignment() {
+  let block = "#block(width: 50%, fill: luma(200))[Half.]";
+  let body = format!("#block(width: 100%, above: 1em)[#align(center)[{block}]]\n\n#align(right)[#block(width: 30%, height: 10pt, fill: luma(150))[]]");
+  let result = fill_regions("#set page(paper: \"a4\", margin: 20mm)", &body, &[(block, "half"), ("#block(width: 30%, height: 10pt, fill: luma(150))[]", "right")]);
+  let (margin, width) = (20.0 * MM_TO_PT, A4_WIDTH_PT - 40.0 * MM_TO_PT);
+  assert_span(region(&result, "half"), margin + width * 0.25, width * 0.5);
+  assert_span(region(&result, "right"), margin + width * 0.7, width * 0.3);
+}
+
+#[test]
+fn splits_a_node_across_pages() {
+  let words = "word ".repeat(400);
+  let source = format!("#set page(width: 200pt, height: 200pt, margin: 20pt)\n#set text(font: \"Inter\")\n{words}");
+  let result = preview(&source, vec![node_over(&source, words.trim_end(), "long")]);
+  let pages: Vec<usize> = result.click_map.iter().filter(|region| region.id == "long").map(|region| region.page).collect();
+  assert!(pages.len() >= 2 && pages.windows(2).all(|pair| pair[1] == pair[0] + 1), "one box per page: {pages:?}");
+}
+
+#[test]
+fn maps_a_side_file_equation_to_its_node() {
+  let main = "#set page(width: 300pt, height: auto, margin: 20pt)\nIntro.\n\n#block(include \"/math/eq.typ\")\n";
+  let math = "$ a^2 + b^2 = c^2 $";
+  let nodes = vec![
+    node_over(main, "Intro.", "intro"),
+    node_over(main, "#block(include \"/math/eq.typ\")", "eq"),
+    entry("eq", "/math/eq.typ", 0, math.len()),
+  ];
+  let result = compile_files_to_preview(&[file(MAIN_PATH, main), file("/math/eq.typ", math)], nodes);
+  assert!(result.ok, "a clean compile: {:?}", result.errors);
+  let equation = region(&result, "eq");
+  assert!(equation.y > region(&result, "intro").y && equation.height > 5.0, "the equation has its own box: {equation:?}");
+  assert_eq!(result.click_map.iter().filter(|region| region.id == "eq").count(), 1, "one box for the two rows of one node");
+}
+
+#[test]
+fn walks_only_pages_it_has_not_seen() {
+  let source = "#set page(width: 200pt, height: 200pt)\nOne.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.";
+  let nodes = || vec![node_over(source, "One.", "a"), node_over(source, "Two.", "b"), node_over(source, "Three.", "c")];
+  let (document, sources) = compiled(&main_only(source));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let mut cache = RegionCache::default();
+
+  let (first, walked) = node_regions(&document, &sources, &NodeTable::new(nodes()), &hashes, &mut cache);
+  assert_eq!((first.len(), walked), (3, 3), "a first walk visits every page");
+  let (again, walked) = node_regions(&document, &sources, &NodeTable::new(nodes()), &hashes, &mut cache);
+  assert_eq!((again.clone(), walked), (first.clone(), 0), "unchanged pages reuse their boxes");
+
+  let edited = source.replace("Two.", "Two, edited.");
+  let (document, sources) = compiled(&main_only(&edited));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let edited_nodes = vec![node_over(&edited, "One.", "a"), node_over(&edited, "Two, edited.", "b"), node_over(&edited, "Three.", "c")];
+  let (_, walked) = node_regions(&document, &sources, &NodeTable::new(edited_nodes), &hashes, &mut cache);
+  assert_eq!(walked, 1, "only the edited page is walked");
+
+  let reshaped = vec![node_over(&edited, "One.", "a"), node_over(&edited, "Three.", "c")];
+  let (_, walked) = node_regions(&document, &sources, &NodeTable::new(reshaped), &hashes, &mut cache);
+  assert_eq!(walked, 3, "another table shape walks every page");
+}
+
+// The frontend's quarantine stub: an empty block of the failing block's last height, anchored by a label, so
+// the page keeps its layout and the node still gets a box at that height.
+#[test]
+fn boxes_a_quarantine_stub_by_its_anchor() {
+  let source = "#set page(width: 300pt, height: 400pt)\nFirst.\n\n#block(width: 100%, height: 42pt)[] <blk-bbb>";
+  let stub = anchored(node_over(source, "#block(width: 100%, height: 42pt)[] <blk-bbb>", "bbb"), "blk-bbb");
+  let result = preview(source, vec![node_over(source, "First.", "aaa"), stub]);
+  assert!(result.ok, "a stub compiles: {:?}", result.errors);
+  assert!((region(&result, "bbb").height - 42.0).abs() < 0.01, "the stub box has the stub height: {:?}", region(&result, "bbb"));
+}
+
+// The frontend's quarantine error panel (errorPanelSource in src/lib/typst/emitBlock.ts), in the document colors
+// of each theme: a warning-glyph title, a message, a hint, and a message written to break out of its string. It
+// compiles, keeps its box at full width, and grows with its text.
+#[test]
+fn compiles_a_quarantine_error_panel_in_both_themes() {
+  fn panel_source(colors: (&str, &str, &str, &str), message: &str) -> String {
+    let (fill, accent, text, muted) = colors;
+    format!(
+      "#set page(width: 300pt, height: 400pt, margin: 20pt)\n#set text(font: \"Inter\")\nBefore.\n\n\
+       #block(width: 100%, fill: rgb(\"{fill}\"), stroke: (left: 3pt + rgb(\"{accent}\"), rest: 0.75pt + rgb(\"{accent}\").transparentize(55%)), \
+       radius: 3pt, inset: (x: 10pt, y: 8pt))[#{{ set text(size: 0.8em); set par(spacing: 0.45em); \
+       text(weight: 600, fill: rgb(\"{accent}\"), \"\u{26A0} Math error - line 3\"); parbreak(); {message}; parbreak(); \
+       text(fill: rgb(\"{muted}\"), \"Hint: close the bracket\") }}] <blk-bbb>\n\nAfter.",
+      message = message.replace("TEXT", text),
+    )
+  }
+  const LIGHT: (&str, &str, &str, &str) = ("#fff1f2", "#e11d48", "#374151", "#6b7280");
+  const DARK: (&str, &str, &str, &str) = ("#1f0a0a", "#f85149", "#c9d1d9", "#8b949e");
+  let one_line = r#"text(fill: rgb("TEXT"), "unclosed delimiter")"#;
+  let two_lines = r#"text(fill: rgb("TEXT"), "expected expression"); linebreak(); text(fill: rgb("TEXT"), "\"); panic(\"pwned\") }] <blk-ccc> #let x = \\")"#;
+
+  for colors in [LIGHT, DARK] {
+    let boxes = [one_line, two_lines].map(|message| {
+      let source = panel_source(colors, message);
+      let panel_start = source.find("#block(width: 100%, fill").expect("the panel is in the source");
+      let panel_end = source.find(" <blk-bbb>").expect("the anchor is in the source") + " <blk-bbb>".len();
+      let nodes = vec![
+        node_over(&source, "Before.", "aaa"),
+        anchored(entry("bbb", MAIN_PATH, panel_start, panel_end), "blk-bbb"),
+        node_over(&source, "After.", "ccc"),
+      ];
+      let result = preview(&source, nodes);
+      assert!(result.ok, "the error panel compiles: {:?}", result.errors);
+      assert_eq!(result.click_map.iter().filter(|region| region.id == "ccc").count(), 1, "the hostile message adds no box");
+      let panel = region(&result, "bbb");
+      (panel.width, panel.height)
+    });
+    assert!((260.0..262.0).contains(&boxes[0].0), "the panel spans the text width, its stroke included: {}", boxes[0].0);
+    assert!(boxes[1].1 > boxes[0].1 + 5.0, "a second message line grows the panel ({} -> {})", boxes[0].1, boxes[1].1);
+  }
+}
+
+#[test]
+fn covers_the_error_panel_warning_glyph_with_a_bundled_font() {
+  let world = CompileWorld::new();
+  assert!(world.fonts.iter().any(|font| font.info().coverage.contains(0x26A0)), "a bundled font draws the warning sign");
+}
+
+// ####################
+// # EMITTED FORMS
+// ####################
+
+const DOCUMINT_HEADINGS: &str = "#let accent = rgb(\"#2dcea8\")\n#set page(width: 300pt, height: auto, margin: 20pt)\n#set text(font: \"Inter\")\n\
+  #set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering(\"1.\", ..nums) })\n\
+  #show heading.where(level: 1): it => [#v(1.6em, weak: true)#block(width: 100%, inset: (left: 0.75em, bottom: 0.45em), stroke: (left: 3pt + accent, bottom: 0.5pt + rgb(\"#e5e7eb\")))[#text(size: 1.2em, weight: 600, fill: rgb(\"#111827\"))[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]#v(1em, weak: true)]\n\
+  #show heading.where(level: 2): it => [#v(1.75em, weak: true)#block[#text(size: 0.95em, weight: 600, fill: rgb(\"#111827\"))[#it.body]]#v(0.6em, weak: true)]\n";
+
+#[test]
+fn numbers_level_one_headings_only() {
+  let source = format!("{DOCUMINT_HEADINGS}\n= First title\n\nBody.\n\n== Sub one\n\n#counter(heading).step()\n\n= Third title\n");
+  let (document, sources) = compiled(&main_only(&source));
+  let text = rendered_text(&document, &sources);
+  assert!(text.contains("1. First title"), "a section carries its number: {text:?}");
+  assert!(text.contains("Sub one") && !text.contains("1.1"), "a level-2 heading stays unnumbered: {text:?}");
+  assert!(text.contains("3. Third title"), "an untitled section still counts: {text:?}");
+}
+
+#[test]
+fn a_counter_step_leaves_the_layout_unchanged() {
+  let with_step = format!("{DOCUMINT_HEADINGS}\nOne paragraph.\n\n#counter(heading).step()\n\nAnother paragraph.\n");
+  let without = format!("{DOCUMINT_HEADINGS}\nOne paragraph.\n\nAnother paragraph.\n");
+  assert_eq!(page_hashes(&main_only(&with_step)), page_hashes(&main_only(&without)));
+}
+
+#[test]
+fn an_included_equation_lays_out_like_the_inline_one() {
+  let head = "#set page(width: 300pt, height: auto, margin: 20pt)\n#set text(font: \"Inter\")\nBefore the equation.\n\n";
+  let math = "$ sum_(i=1)^n x_i = integral_0^1 f(t) dif t $";
+  for (included, inline) in [
+    ("#block(include \"/math/m.typ\")", format!("#block[{math}]")),
+    ("#block(text(size: 1.5em, include \"/math/m.typ\"))", format!("#block[#text(size: 1.5em)[{math}]]")),
+  ] {
+    let project = page_hashes(&[file(MAIN_PATH, &format!("{head}{included}\n\nAfter.\n")), file("/math/m.typ", math)]);
+    let standalone = page_hashes(&main_only(&format!("{head}{inline}\n\nAfter.\n")));
+    assert_eq!(project, standalone, "{included} lays out like {inline}");
+  }
+}
+
+#[test]
+fn keeps_a_page_setup_inside_an_equation_to_its_own_file() {
+  let main = "#set page(width: 300pt, height: auto)\nText.\n\n#block(include \"/math/m.typ\")\n";
+  let math = "$ x $\n#set page(width: 120pt)\n$ y $";
+  let result =
+    compile_files_to_preview(&[file(MAIN_PATH, main), file("/math/m.typ", math)], vec![entry("m", "/math/m.typ", 0, math.len())]);
+  let error = errors_of(&result).into_iter().next().expect("the page setup is refused");
+  assert_eq!((error.file.as_deref(), error.node.as_deref()), (Some("/math/m.typ"), Some("m")), "and located in the equation: {error:?}");
+}
+
+// ####################
+// # HOSTILE STRINGS
+// ####################
+
+/// One case of the shared hostile-string fixture: the model text, the leaf source the writer produced, and its
+/// segments as `[sourceStart, sourceEnd, modelStart, modelEnd, kind]` (UTF-8 bytes, UTF-16 units).
+#[derive(Deserialize)]
+struct HostileCase {
+  name: String,
+  lang: String,
+  model: String,
+  source: String,
+  segments: Vec<(usize, usize, usize, usize, String)>,
+}
+
+#[derive(Deserialize)]
+struct HostileFixture {
+  cases: Vec<HostileCase>,
+}
+
+const HOSTILE_FIXTURE: &str = include_str!("../../src/lib/typst/hostileStrings.fixture.json");
+
+/// The model offset (UTF-16) a leaf byte stands for, or `None` on syntax: the fixture's segments read the way the
+/// frontend's source map reads them.
+fn model_offset(case: &HostileCase, characters: &HashMap<usize, char>, byte: usize) -> Option<usize> {
+  let (source_start, _, model_start, model_end, kind) = case.segments.iter().find(|segment| byte >= segment.0 && byte < segment.1)?;
+  match kind.as_str() {
+    "syntax" => None,
+    "text" => {
+      let (mut consumed, mut model) = (*source_start, *model_start);
+      while model < *model_end {
+        let character = characters[&model];
+        if consumed + character.len_utf8() > byte {
+          return Some(model);
+        }
+        consumed += character.len_utf8();
+        model += character.len_utf16();
+      }
+      Some(model)
+    }
+    _ => Some(*model_start),
+  }
+}
+
+#[test]
+fn prints_every_hostile_string_as_its_model_text() {
+  let fixture: HostileFixture = serde_json::from_str(HOSTILE_FIXTURE).expect("the fixture parses");
+  assert!(fixture.cases.len() >= 22, "the fixture holds the hostile corpus");
+  for case in &fixture.cases {
+    let mut characters = HashMap::new();
+    let mut unit = 0;
+    for character in case.model.chars() {
+      characters.insert(unit, character);
+      unit += character.len_utf16();
+    }
+    for (context, open, close) in [("top", "", "\n"), ("block", "#block[", "]\n"), ("cell", "#table(columns: 1, [", "])\n")] {
+      let preamble = format!(
+        "#set page(width: 460pt, height: auto, margin: 10pt)\n#set text(font: \"Inter\", size: 10pt, lang: \"{}\")\n\n{open}",
+        case.lang,
+      );
+      let source = format!("{preamble}{}{close}", case.source);
+      let leaf = preamble.len()..preamble.len() + case.source.len();
+      let label = format!("{} / {context}", case.name);
+      let (document, sources) = compiled(&main_only(&source));
+      let mut covered = std::collections::HashSet::new();
+      let mut previous = 0;
+      for (text, place) in glyphs(&document, &sources) {
+        let byte = place.map(|(_, byte)| byte).filter(|byte| leaf.contains(byte));
+        let model = byte.and_then(|byte| model_offset(case, &characters, byte - leaf.start));
+        let model = model.unwrap_or_else(|| panic!("{label}: glyph {text:?} maps to no model character"));
+        assert!(model >= previous, "{label}: glyph {text:?} at {model} runs backwards from {previous}");
+        previous = model;
+        covered.insert(model);
+        let expected = characters[&model];
+        let loose = matches!(expected, '"' | '\'') || expected.is_whitespace() || text == "\u{ad}";
+        assert!(loose || text.starts_with(expected), "{label}: glyph {text:?} stands for {expected:?}");
+      }
+      for (&unit, &character) in &characters {
+        // A glyph-less character is normal for a second space, a line break or a combining mark.
+        let may_vanish = character.is_whitespace() || ('\u{300}'..='\u{36f}').contains(&character);
+        assert!(may_vanish || covered.contains(&unit), "{label}: {character:?} at {unit} printed no glyph");
+      }
+    }
+  }
+}
+
+// ####################
+// # ASSETS
+// ####################
+
+// A 1x1 grayscale PNG with valid chunk checksums. Each asset test registers under its own path, since the world
+// is shared by every test.
+const PNG_1X1: &[u8] = &[
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+  0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x7e, 0x9b, 0x55, 0x00, 0x00, 0x00, 0x0a, 0x49,
+  0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x68, 0x00, 0x00, 0x00, 0x82, 0x00, 0x81, 0x77, 0xcd, 0x72, 0xb6, 0x00, 0x00,
+  0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+fn image_source(path: &str) -> String {
+  format!("#set page(width: 200pt, height: 200pt, margin: 20pt)\n#align(center)[#image(\"{path}\", width: 50%)]")
+}
+
+fn image_node(source: &str) -> Vec<NodeEntry> {
+  vec![node_over(source, &source[source.find("#align").expect("the image is in the source")..], "img")]
+}
+
+#[test]
+fn compiles_an_image_from_a_registered_asset() {
+  register_asset("/assets/registered-test.png", PNG_1X1.to_vec()).expect("a valid asset path registers");
+  let source = image_source("/assets/registered-test.png");
+  let result = preview(&source, image_node(&source));
+  assert!(result.ok, "a registered asset compiles: {:?}", result.errors);
+  assert_eq!(result.pages.len(), 1, "expected one page");
+  let image = region(&result, "img");
+  assert!((image.height - 80.0).abs() < 0.01, "a square image at half of the 160pt text width is 80pt tall: {image:?}");
+}
+
+#[test]
+fn keeps_serving_a_registered_asset_across_compiles() {
+  register_asset("/assets/kept-test.png", PNG_1X1.to_vec()).expect("a valid asset path registers");
+  let first = compile_source_to_svg(&image_source("/assets/kept-test.png"));
+  assert!(first.ok, "the first compile reads the asset: {:?}", first.errors);
+  let unrelated = compile_source_to_svg("#set page(width: 200pt, height: 200pt)\nNo image.");
+  assert!(unrelated.ok, "an unrelated compile runs in between: {:?}", unrelated.errors);
+  let again = compile_source_to_svg(&image_source("/assets/kept-test.png"));
+  assert!(again.ok, "a later compile still reads the asset: {:?}", again.errors);
+  register_asset("/assets/kept-test.png", PNG_1X1.to_vec()).expect("registering a held path again is harmless");
+  let pdf = compile_files_to_pdf(&main_only(&image_source("/assets/kept-test.png"))).expect("the PDF export reads the asset");
+  assert!(pdf.starts_with(b"%PDF"), "expected the PDF magic header");
+}
+
+#[test]
+fn reports_a_missing_asset_as_a_node_diagnostic_naming_its_path() {
+  let source = image_source("/assets/never-registered.png");
+  let result = preview(&source, image_node(&source));
+  assert!(!result.ok, "an unregistered asset fails the compile");
+  let error = errors_of(&result)[0];
+  assert!(
+    error.message.contains("file not found (searched at /assets/never-registered.png)"),
+    "the message names the missing asset path: {}",
+    error.message,
+  );
+  assert_eq!(error.node.as_deref(), Some("img"), "the error sits in the image node");
+
+  let pdf_error = compile_files_to_pdf(&main_only(&source)).expect_err("the PDF export fails too");
+  assert!(pdf_error.contains("searched at /assets/never-registered.png"), "the PDF error names the path: {pdf_error}");
+}
+
+#[test]
+fn rejects_an_asset_path_outside_the_asset_folder() {
+  assert!(register_asset("/main.typ", PNG_1X1.to_vec()).is_err(), "the main source cannot be shadowed");
+  assert!(register_asset("assets/relative.png", PNG_1X1.to_vec()).is_err(), "a path must be rooted in the asset folder");
+  assert!(register_asset("/assets/../main.typ", PNG_1X1.to_vec()).is_err(), "a path cannot climb out of the folder");
+}
+
+// ####################
+// # TIMING
+// ####################
+
+// Prints the node boxes' cost on a long document, cold and after a one-page edit:
+// `cargo test --lib -- --ignored --nocapture times_the_node_boxes_of_a_long_document`.
+#[test]
+#[ignore]
+fn times_the_node_boxes_of_a_long_document() {
+  let paragraph = "Typesetting a dense page of body text with enough words per line to fill the measure. ".repeat(5);
+  let build = |edited: &str| {
+    let mut source = format!("{DOCUMINT_HEADINGS}#set page(paper: \"a4\", margin: 20mm)\n");
+    let mut nodes = Vec::new();
+    for section in 0..40 {
+      source.push_str(&format!("\n= Section {section}\n"));
+      for index in 0..6 {
+        let text = if section == 20 && index == 2 { format!("{edited}{paragraph}") } else { paragraph.clone() };
+        source.push('\n');
+        let start = source.len();
+        source.push_str(&text);
+        nodes.push(entry(&format!("p-{section}-{index}"), MAIN_PATH, start, source.len()));
+        source.push('\n');
+      }
+    }
+    (source, nodes)
+  };
+  let (source, nodes) = build("");
+  let (document, sources) = compiled(&main_only(&source));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let mut cache = RegionCache::default();
+  let started = Instant::now();
+  let (regions, walked) = node_regions(&document, &sources, &NodeTable::new(nodes), &hashes, &mut cache);
+  let cold_ms = elapsed_ms(started);
+
+  let (source, nodes) = build("Edited. ");
+  let (document, sources) = compiled(&main_only(&source));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let started = Instant::now();
+  let (_, walked_after_edit) = node_regions(&document, &sources, &NodeTable::new(nodes), &hashes, &mut cache);
+  let edit_ms = elapsed_ms(started);
+  println!(
+    "{} pages, {} boxes: full walk {cold_ms:.2} ms ({walked} pages), after a one-paragraph edit {edit_ms:.2} ms ({walked_after_edit} pages)",
+    document.pages().len(),
+    regions.len(),
+  );
+}

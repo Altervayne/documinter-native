@@ -11,6 +11,7 @@
 import type { Block, Section } from '../../types'
 import type { ClickRegion, TypstPreviewResult, TypstDiagnostic } from './compilePreview'
 import type { QuarantinedBlock } from './emitter'
+import type { WrittenSource } from './sourceWriter'
 
 // #############
 // # CONSTANTS #
@@ -69,8 +70,8 @@ export interface QuarantinePanelWording {
  *  its current pages plus `quarantined`. A failure keeps the quarantined blocks' errors in its diagnostics so
  *  none of them drops out of sight. */
 export async function compileWithQuarantine(
-   emit:    (quarantine: ReadonlyMap<string, QuarantinedBlock>) => string,
-   compile: (source: string) => Promise<TypstPreviewResult>,
+   emit:    (quarantine: ReadonlyMap<string, QuarantinedBlock>) => WrittenSource,
+   compile: (bundle: WrittenSource) => Promise<TypstPreviewResult>,
    history: QuarantineHistory,
    wording: QuarantinePanelWording,
 ): Promise<TypstPreviewResult> {
@@ -78,12 +79,16 @@ export async function compileWithQuarantine(
    const reports    = new Map<string, QuarantinedBlockReport>()
    let compileMs = 0
    let renderMs  = 0
+   let regionsMs = 0
 
    for (let pass = 1; ; pass += 1) {
       const result = await compile(emit(quarantine))
       compileMs += result.timings?.compileMs ?? 0
       renderMs  += result.timings?.renderMs ?? 0
-      const timings = result.timings === undefined ? undefined : { compileMs, renderMs }
+      regionsMs += result.timings?.regionsMs ?? 0
+      const timings = result.timings === undefined
+         ? undefined
+         : { compileMs, renderMs, ...(result.timings.regionsMs === undefined ? {} : { regionsMs }) }
 
       if (result.ok) {
          if (reports.size === 0) return result
@@ -117,10 +122,7 @@ export async function compileWithQuarantine(
  *  pages. */
 export function regionHeightsPt(clickMap: ClickRegion[]): Map<string, number> {
    const heights = new Map<string, number>()
-   for (const region of clickMap) {
-      const blockId = region.id.replace(/^blk-/, '')
-      heights.set(blockId, (heights.get(blockId) ?? 0) + region.height)
-   }
+   for (const region of clickMap) heights.set(region.id, (heights.get(region.id) ?? 0) + region.height)
    return heights
 }
 

@@ -1,36 +1,42 @@
 /*
- * The Typst compile-preview seam: serialize the document, then hand the source to the native compiler
- * command and get back a descriptor per page (its visual hash and size) plus a click-map (a rendered region
- * per model block). The page images themselves are fetched by hash from the `typstpage` URI scheme, so a page
- * an edit did not touch is never transferred again. Mirrors exportTypst; the emitter builds the source and the
- * Rust side does the compile, the hashing and the introspection walk. Native-only: the browser PWA has no
- * compiler, so the call resolves to a sentinel result the preview panel maps to a localized "desktop only" note.
+ * The Typst compile-preview seam: emit the document's project bundle (main source plus side files, with its
+ * source map), hand the files and the node table to the native compiler command, and get back a descriptor per
+ * page (its visual hash and size), each node's boxes on the pages, and the diagnostics as file byte ranges. The
+ * frontend places each diagnostic in its node through the source map. The page images themselves are fetched by
+ * hash from the `typstpage` URI scheme, so a page an edit did not touch is never transferred again. Native-only:
+ * the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel maps to a
+ * localized "desktop only" note.
  */
 
 // -- Library Imports --
 import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
-import type { Block, DocMeta, Section } from '../../types'
+import type { DocMeta, Section } from '../../types'
+import type { WrittenSource } from './sourceWriter'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
 
 // -- Emitter Imports --
-import { documentToTypst, type TypstEmitOptions } from './emitter'
+import { emitTypstDocument, projectEmitOptions, type TypstEmitOptions } from './emitter'
+import { bundleFiles } from './sourceWriter'
+import { locateInSourceMap, nodeTable, type SourceMap } from './sourceMap'
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
 import { isMissingAssetMessage } from './assetTable'
+import { regionsInContainers } from './regionGeometry'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
 export const NOT_TAURI_SENTINEL = 'NOT_TAURI'
 
-/** One labeled block's on-page footprint from the compiler's introspection walk: the block id it was
- *  emitted with, its 0-based page index (aligned with `pages`), and its bounding box in Typst points (the
- *  page size uses the same unit, so a page's pt->px scale maps these straight to screen). */
+/** One node's box on one page: the node id, the 0-based page index (aligned with `pages`), and the box in Typst
+ *  points (the page size uses the same unit, so a page's pt->px scale maps these straight to screen). The height
+ *  comes from the compiler's glyph walk, the horizontal extent from the block's container (regionGeometry.ts),
+ *  whose width is `containerWidth`. A node split across pages has one region per page. */
 export interface ClickRegion {
    id:     string
    page:   number
@@ -38,25 +44,38 @@ export interface ClickRegion {
    y:      number
    width:  number
    height: number
+   containerWidth?: number
 }
 
-/** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the
- *  math preview, page hashing for the live preview. */
+/** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math
+ *  preview, page hashing for the live preview, and the node boxes' glyph walk. */
 export interface TypstCompileTimings {
-   compileMs: number
-   renderMs:  number
+   compileMs:  number
+   renderMs:   number
+   regionsMs?: number
 }
 
-/** One compiler diagnostic and the block it points into: `blockId` is the bare block id (no `blk-` prefix),
- *  or null when it sits outside every block (the preamble, a section heading) or could not be placed.
- *  `blockLine` is the 1-based line counted from the start of that block's content, null without a block.
- *  `hints` are the compiler's follow-up suggestions, absent from an older native build. */
-export interface TypstDiagnostic {
-   message:    string
-   severity:   'error' | 'warning'
+/** One compiler diagnostic as the native side reports it: where it points (a file, a UTF-8 byte range, and the
+ *  1-based line and column of its start), all null when it points nowhere, and the node the node table places it
+ *  in. `hints` are the compiler's follow-up suggestions. */
+export interface NativeDiagnostic {
+   message:  string
+   severity: 'error' | 'warning'
+   hints?:   string[]
+   file?:    string | null
+   start?:   number | null
+   end?:     number | null
+   line?:    number | null
+   column?:  number | null
+   node?:    string | null
+}
+
+/** A diagnostic placed in the model: `blockId` is the node it points into, or null when it sits outside every
+ *  node (the preamble, a section heading) or points nowhere. `blockLine` is its 1-based line counted from the
+ *  start of that node's source, null without a node. */
+export interface TypstDiagnostic extends NativeDiagnostic {
    blockId:    string | null
    blockLine?: number | null
-   hints?:     string[]
 }
 
 /** One live preview page: the hash of what it looks like, which names its image (an unchanged page keeps its
@@ -67,29 +86,33 @@ export interface TypstPageDescriptor {
    heightPt: number
 }
 
-/** The fields every native compile result carries, camelCase across the invoke boundary. `errors` /
- *  `warnings` are human-readable diagnostic lines; `diagnostics` repeats them with their severity and block;
- *  `clickMap` ties a rendered region to its model block (empty unless the source was instrumented). When `ok`
- *  is false `pages` may be empty and `errors` carries at least one line. `timings` and `diagnostics` are absent
- *  on a result built on this side (off-desktop, or a failed invoke). */
-interface TypstCompileResultFields {
+/** The fields every compile result carries. `errors` / `warnings` are human-readable lines; `diagnostics`
+ *  repeats them with their severity and place; `clickMap` holds each node's boxes. When `ok` is false `pages`
+ *  may be empty and `errors` carries at least one line. `timings` and `diagnostics` are absent on a result built
+ *  on this side (off-desktop, or a failed invoke). */
+interface TypstCompileResultFields<Diagnostic> {
    ok:           boolean
    errors:       string[]
    warnings:     string[]
-   diagnostics?: TypstDiagnostic[]
+   diagnostics?: Diagnostic[]
    clickMap:     ClickRegion[]
    timings?:     TypstCompileTimings
 }
 
 /** The SVG compile command's result, one SVG document string per page in order. The math block preview
  *  reads it. */
-export interface TypstCompileResult extends TypstCompileResultFields {
+export interface TypstCompileResult extends TypstCompileResultFields<NativeDiagnostic> {
    pages: string[]
 }
 
-/** The live preview's result: one descriptor per page in order. `quarantined`, set on this side, lists the
- *  blocks held out of an otherwise good compile. */
-export interface TypstPreviewResult extends TypstCompileResultFields {
+/** The preview command's result as it crosses the invoke boundary. */
+interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
+   pages: TypstPageDescriptor[]
+}
+
+/** The live preview's result: one descriptor per page in order, diagnostics placed in their nodes.
+ *  `quarantined`, set on this side, lists the blocks held out of an otherwise good compile. */
+export interface TypstPreviewResult extends TypstCompileResultFields<TypstDiagnostic> {
    pages:        TypstPageDescriptor[]
    quarantined?: QuarantinedBlockReport[]
 }
@@ -99,38 +122,32 @@ export function failedPreviewResult(errors: string[]): TypstPreviewResult {
    return { ok: false, pages: [], errors, warnings: [], clickMap: [] }
 }
 
-/** The `blk-{id}` label for every block in the document, in reading order, recursing into container
- *  columns. Handed to the compiler so its frame-walk can key each labeled region back to a block id. */
-function collectBlockLabels(sections: Section[]): string[] {
-   const labels: string[] = []
-   const visit = (blocks: Block[]): void => {
-      for (const block of blocks) {
-         labels.push(`blk-${block.id}`)
-         if (block.left)  visit(block.left)
-         if (block.right) visit(block.right)
-      }
+/** A native result with each diagnostic placed in its node through the bundle's source map. */
+export function placeDiagnostics(result: NativePreviewResult, sourceMap: SourceMap): TypstPreviewResult {
+   return {
+      ...result,
+      diagnostics: result.diagnostics?.map(diagnostic => ({
+         ...diagnostic,
+         ...locateInSourceMap(sourceMap, diagnostic.file, diagnostic.start, diagnostic.line),
+      })),
    }
-   for (const section of sections) visit(section.blocks)
-   return labels
 }
 
-// Coalesces identical compiles onto one native invoke: the last requested source keyed to its in-flight (or
-// resolved) promise. Two render panes recompiling the same edit, or an unchanged recompile, then share a
-// single compile instead of doing the work twice. Only the latest source is kept; a new source replaces it.
+// Coalesces identical compiles onto one native invoke: the last requested bundle keyed to its in-flight (or
+// resolved) promise. Two render panes recompiling the same edit, or an unchanged recompile, then share a single
+// compile instead of doing the work twice. Only the latest bundle is kept; a new one replaces it.
 let lastCompileKey:     string | null = null
 let lastCompilePromise: Promise<TypstPreviewResult> | null = null
 let lastInvokeStartedAtMs = 0
 
-/** Serialize the document to instrumented Typst source and compile it to page descriptors + a click-map
- *  through the native command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a
- *  thrown invoke (a compiler crash, a missing command) is caught and surfaced as a failed result rather
- *  than rejecting. The source is instrumented (editor-only labels) so the click-map can be built. Blocks
+/** Emit the document's project bundle and compile it to page descriptors and node boxes through the native
+ *  command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a
+ *  compiler crash, a missing command) is caught and surfaced as a failed result rather than rejecting. Blocks
  *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
- *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles (same
- *  effective source + labels) coalesce onto one invoke, so N render panes cost one compile per pass. Plain
- *  raster images are registered with the compiler first and named by path in the source. `onInvokeStart`
- *  receives the performance.now() time each serving invoke began (the shared one when the call coalesced),
- *  for the latency trace. */
+ *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles coalesce onto
+ *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
+ *  first and named by path in the source. `onInvokeStart` receives the performance.now() time each serving
+ *  invoke began (the shared one when the call coalesced), for the latency trace. */
 export async function compileTypstPreview(
    meta:          DocMeta,
    sections:      Section[],
@@ -141,45 +158,43 @@ export async function compileTypstPreview(
 ): Promise<TypstPreviewResult> {
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
-   const labels = collectBlockLabels(sections)
    const assetPathFor = await nativeAssetTable.prepare(sections)
    let hasReregistered = false
-   const compile = async (source: string): Promise<TypstPreviewResult> => {
-      const result = await compileSourceCoalesced(source, labels, onInvokeStart)
+   const compile = async (bundle: WrittenSource): Promise<TypstPreviewResult> => {
+      const result = await compileBundleCoalesced(bundle, onInvokeStart)
       if (hasReregistered || !result.errors.some(isMissingAssetMessage)) return result
       // The compiler lost images it was sent earlier (it restarted). Send them again and retry once, before the
       // quarantine loop would hold the image blocks out as broken.
       hasReregistered = true
       await reregisterNativeAssets(sections)
-      forgetCoalescedCompile(source, labels)
-      return compileSourceCoalesced(source, labels, onInvokeStart)
+      forgetCoalescedCompile(bundle)
+      return compileBundleCoalesced(bundle, onInvokeStart)
    }
-   return compileWithQuarantine(
-      quarantine => documentToTypst(meta, sections, { ...options, instrument: true, quarantine, assetMode: 'table', assetPathFor }),
+   const result = await compileWithQuarantine(
+      quarantine => emitTypstDocument(meta, sections, projectEmitOptions(options, assetPathFor, quarantine)),
       compile,
       history,
       wording,
    )
+   if (!result.ok) return result
+   return { ...result, clickMap: regionsInContainers(result.clickMap, result.pages, sections, options?.format) }
 }
 
-function coalescingKey(source: string, labels: string[]): string {
-   return `${labels.length}\u0000${source}`
+// The node table is derived from the files, so the files alone identify a compile.
+function coalescingKey(bundle: WrittenSource): string {
+   return bundleFiles(bundle).map(file => `${file.path}\u0000${file.text}`).join('\u0000\u0000')
 }
 
 /** Drops the shared result for this compile, so the next identical call invokes the compiler again. */
-function forgetCoalescedCompile(source: string, labels: string[]): void {
-   if (lastCompileKey !== coalescingKey(source, labels)) return
+function forgetCoalescedCompile(bundle: WrittenSource): void {
+   if (lastCompileKey !== coalescingKey(bundle)) return
    lastCompileKey = null
    lastCompilePromise = null
 }
 
-/** One native compile of an already emitted source, shared with any identical call still in flight. */
-function compileSourceCoalesced(
-   source:         string,
-   labels:         string[],
-   onInvokeStart?: (startedAtMs: number) => void,
-): Promise<TypstPreviewResult> {
-   const key = coalescingKey(source, labels)
+/** One native compile of an emitted bundle, shared with any identical call still in flight. */
+function compileBundleCoalesced(bundle: WrittenSource, onInvokeStart?: (startedAtMs: number) => void): Promise<TypstPreviewResult> {
+   const key = coalescingKey(bundle)
    if (key === lastCompileKey && lastCompilePromise !== null) {
       onInvokeStart?.(lastInvokeStartedAtMs)
       return lastCompilePromise
@@ -189,7 +204,11 @@ function compileSourceCoalesced(
    onInvokeStart?.(lastInvokeStartedAtMs)
    const promise = (async (): Promise<TypstPreviewResult> => {
       try {
-         return await invoke<TypstPreviewResult>('compile_typst_preview', { source, labels })
+         const result = await invoke<NativePreviewResult>('compile_typst_preview', {
+            files: bundleFiles(bundle),
+            nodes: nodeTable(bundle.sourceMap),
+         })
+         return placeDiagnostics(result, bundle.sourceMap)
       } catch (error) {
          // Drop the cache on failure so the next attempt re-invokes rather than returning the error forever.
          if (lastCompileKey === key) {
