@@ -309,3 +309,39 @@ describe('run marks and chips', () => {
       expect(splitInlineContent(content, 0)[1]).toEqual(content)
    })
 })
+
+describe('chip rules and text ranges', () => {
+   const red = { styles: [{ condition: { join: 'all' as const, terms: [{ path: 'total', operator: 'present' as const }] }, effects: { color: '#b3261e' } }] }
+   const styled = fieldChipRun('client.name', { rules: red })
+
+   it('never lets typed text carry the rules of a chip, so the saved file reopens', () => {
+      expect(marksForTypedText({ ...styled, bold: true })).toEqual({ text: FIELD_CHIP_TEXT, bold: true })
+      expect(marksForTypedText({ ...styled, range: 'r' })).toEqual({ text: FIELD_CHIP_TEXT, range: 'r' })
+   })
+
+   it('tells two chips apart by their rules, key order aside', () => {
+      const reordered = { styles: [{ effects: { color: '#b3261e' }, condition: { terms: [{ operator: 'present' as const, path: 'total' }], join: 'all' as const } }] }
+      expect(sameRunMarks(styled, fieldChipRun('client.name', { rules: reordered }))).toBe(true)
+      expect(sameRunMarks(styled, fieldChipRun('client.name'))).toBe(false)
+      expect(inlineContentEquals([styled], [fieldChipRun('client.name', { rules: { styles: [{ ...red.styles[0], effects: { color: '#000000' } }] } })])).toBe(false)
+   })
+
+   it('treats a text range as a mark: runs of one range merge, a range edge keeps runs apart', () => {
+      expect(mergeRuns([{ text: 'a', range: 'r' }, { text: 'b', range: 'r' }])).toEqual([{ text: 'ab', range: 'r' }])
+      expect(mergeRuns([{ text: 'a', range: 'r' }, { text: 'b' }])).toHaveLength(2)
+      expect(mergeRuns([{ text: 'a', range: 'r' }, { text: 'b', range: 's' }])).toHaveLength(2)
+   })
+
+   it('keeps the range on both halves of a split, and joins them back', () => {
+      const content: InlineContent = [{ text: 'Hello ' }, { text: 'dear reader', range: 'r' }, { text: '!' }]
+      const [before, after] = splitInlineContent(content, 10)
+      expect(before).toEqual([{ text: 'Hello ' }, { text: 'dear', range: 'r' }])
+      expect(after).toEqual([{ text: ' reader', range: 'r' }, { text: '!' }])
+      expect(mergeRuns([...before, ...after])).toEqual(content)
+   })
+
+   it('renders a chip and a range with their data, escaped', () => {
+      expect(renderInlineContent([{ text: 'x', range: 'r"1' }])).toBe('<span data-range="r&quot;1">x</span>')
+      expect(renderInlineContent([{ ...styled, bold: true }])).toBe(`<strong><span data-field="client.name" data-rules="${JSON.stringify(red).replaceAll('"', '&quot;')}">${FIELD_CHIP_TEXT}</span></strong>`)
+   })
+})

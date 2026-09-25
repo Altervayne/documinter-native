@@ -1,8 +1,9 @@
 /*
  * Data paths and the field tree they address. A path is the developer's key names joined by '.', each array
- * key followed by '[]' where the path steps into its items: 'client.name', 'items[].qty'. The path is the
- * contract with the data, so chips, conditions and row bindings all hold paths, and one rename rewrites
- * every copy (pressOperations.ts). Keys are restricted so a path always splits back into its keys.
+ * key followed by '[]' where the path steps into its items: 'client.name', 'items[].qty'. A path ending with
+ * '[]' reads the item itself, for an array of plain values ('tags[]'). The path is the contract with the data,
+ * so chips, rules and row bindings all hold paths, and one rename rewrites every copy (pressCascade.ts). Keys
+ * are restricted so a path always splits back into its keys.
  */
 
 // -- Type Imports --
@@ -42,8 +43,8 @@ export function isDataKey(key: string): boolean {
 // # PATHS #
 // #########
 
-/** The segments of a path, or null when it is not a valid path. '[]' never ends a path, and the row
- *  number '#' only follows an array's '[]'. */
+/** The segments of a path, or null when it is not a valid path. The row number '#' only follows an array's
+ *  '[]'. */
 export function parseDataPath(path: string): DataPathSegment[] | null {
    if (path === '') return null
    const segments: DataPathSegment[] = []
@@ -54,7 +55,6 @@ export function parseDataPath(path: string): DataPathSegment[] | null {
       const key = match[1]
       const array = match[2] !== undefined
       const isLast = index === parts.length - 1
-      if (array && isLast) return null
       if (key === ROW_NUMBER_KEY && (!isLast || array || index === 0 || !segments[index - 1].array)) return null
       if (key !== ROW_NUMBER_KEY && !isDataKey(key)) return null
       segments.push({ key, array })
@@ -76,9 +76,10 @@ export function childPath(parent: DataPath | null, parentIsArray: boolean, key: 
    return parentIsArray ? `${parent}[].${key}` : `${parent}.${key}`
 }
 
-/** Whether `path` is `prefix` itself or a path below it (through an object or through an array's items). */
+/** Whether `path` is `prefix` itself or a path below it (through an object, through an array's items, or an
+ *  array's item itself). */
 export function isPathAtOrUnder(path: DataPath, prefix: DataPath): boolean {
-   return path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[].`)
+   return path === prefix || path === `${prefix}[]` || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[].`)
 }
 
 /** `path` with its `prefix` part replaced by `replacement`, or `path` itself when it is not at or under
@@ -97,6 +98,11 @@ export function arrayAncestors(path: DataPath): DataPath[] {
       if (segment.array) arrays.push(formatDataPath([...segments.slice(0, index), { key: segment.key, array: false }]))
    })
    return arrays
+}
+
+/** The path of the array whose item itself `path` reads ('tags' for 'tags[]'), or null. */
+export function itemValueArray(path: DataPath): DataPath | null {
+   return path.endsWith('[]') && isDataPath(path) ? path.slice(0, -2) : null
 }
 
 export function isRowNumberPath(path: DataPath): boolean {
@@ -124,10 +130,10 @@ export function walkFields(fields: readonly DataField[], visit: FieldVisitor, pa
 }
 
 /** The field a path names, or null. An array is named by its bare path ('items'), its item fields through
- *  '[]' ('items[].qty'); a row-number path names no field. */
+ *  '[]' ('items[].qty'); a row-number path and an item-itself path ('tags[]') name no field. */
 export function fieldAt(fields: readonly DataField[], path: DataPath): DataField | null {
    const segments = parseDataPath(path)
-   if (segments === null) return null
+   if (segments === null || segments[segments.length - 1].array) return null
    let level: readonly DataField[] = fields
    let found: DataField | null = null
    for (let index = 0; index < segments.length; index += 1) {

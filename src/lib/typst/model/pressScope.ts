@@ -7,9 +7,9 @@
 
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
-import { arrayAncestors, fieldAt, isDataPath, rowNumberArray } from './dataPath'
+import { arrayAncestors, fieldAt, isDataPath, itemValueArray, rowNumberArray } from './dataPath'
 import { mapInlineContents } from './inlineFields'
-import { isContainerType } from './pressFields'
+import { isContainerType, plainItemType } from './pressFields'
 
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
@@ -34,12 +34,17 @@ export function isPathInScope(path: DataPath, repeated: DataPath | null): boolea
    return arrays.length === 1 && arrays[0] === repeated
 }
 
-/** Whether a chip can name `path`: a declared field that prints a value (not an object or an array), or
- *  the row number of a declared array. */
+/** Whether a chip can name `path`: a declared field that prints a value (not an object or an array), the
+ *  item itself of a declared array of plain values, or the row number of a declared array. */
 export function isChipPath(press: PressLayer | undefined, path: DataPath): boolean {
    if (press === undefined || !isDataPath(path)) return false
    const array = rowNumberArray(path)
    if (array !== null) return fieldAt(press.fields, array)?.type === 'array'
+   const itself = itemValueArray(path)
+   if (itself !== null) {
+      const field = fieldAt(press.fields, itself)
+      return field !== null && plainItemType(field) !== null
+   }
    const field = fieldAt(press.fields, path)
    return field !== null && !isContainerType(field.type)
 }

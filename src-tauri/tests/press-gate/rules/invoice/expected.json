@@ -1,0 +1,716 @@
+{
+  "short.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "long.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r1-empty-payment.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r2-overdue.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      1,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      1,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r2-disputed.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      1,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r2-draft.json": {
+    "draft": [
+      1,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r2-capital.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r3-discount.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      1,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r3-zero.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r3-negative.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r3-string.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r4-boundary.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      1,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      2
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r5-zero.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      3
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r5-zero-float.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      2,
+      3
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r5-missing.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      0,
+      4
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      3,
+      3
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      1,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r6-be.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      1,
+      1
+    ]
+  },
+  "r6-fr.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r6-ch.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r6-consumer.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r6-no-eu.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  },
+  "r6-string-eu.json": {
+    "draft": [
+      0,
+      1
+    ],
+    "overdue": [
+      0,
+      1
+    ],
+    "large-amount": [
+      6,
+      18
+    ],
+    "has-discount": [
+      0,
+      1
+    ],
+    "zero-vat": [
+      1,
+      1
+    ],
+    "late": [
+      0,
+      1
+    ],
+    "unpaid": [
+      0,
+      1
+    ],
+    "reverse-charge": [
+      0,
+      1
+    ]
+  }
+}

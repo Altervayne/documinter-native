@@ -9,11 +9,11 @@
 // -- Utils Imports --
 import { childPath, parseDataPath } from './dataPath'
 import { isJsonObject, readJsonObject, readJsonText, setOwn } from './jsonText'
-import { effectiveFormat } from './pressFields'
+import { effectiveFormat, holdsFields, plainItemType } from './pressFields'
 
 // -- Type Imports --
 import type { JsonObject, JsonValue } from './jsonText'
-import type { DataField, DataFieldType, DataPath, PressLayer } from './types'
+import type { ArrayItemType, DataField, DataFieldType, DataPath, PressLayer } from './types'
 
 // #########
 // # TYPES #
@@ -34,7 +34,7 @@ export type SampleProblem =
    | { kind: 'notAnObject' }
    /** `path` names the value with item indices ('items[3].qty'); `fieldPath` names the field. */
    | { kind: 'missing'; path: string; fieldPath: DataPath }
-   | { kind: 'type'; path: string; fieldPath: DataPath; expected: DataFieldType; found: JsonKind; value?: string | number | boolean | null }
+   | { kind: 'type'; path: string; fieldPath: DataPath; expected: DataFieldType | ArrayItemType; found: JsonKind; value?: string | number | boolean | null }
 
 // #############
 // # CONSTANTS #
@@ -108,7 +108,7 @@ function resolveLevel(fields: readonly DataField[], parents: readonly JsonObject
       const resolved: ResolvedField = { field, path, required }
       if (field.type === 'object') {
          resolved.fields = resolveLevel(field.fields ?? [], values.filter(isJsonObject), path, false)
-      } else if (field.type === 'array') {
+      } else if (field.type === 'array' && holdsFields(field)) {
          const items = values.flatMap(value => Array.isArray(value) ? value.filter(isJsonObject) : [])
          resolved.fields = resolveLevel(field.fields ?? [], items, path, true)
       }
@@ -146,6 +146,15 @@ function objectSchema(fields: readonly ResolvedField[]): JsonObject {
    return schema
 }
 
+function plainSchema(type: Exclude<DataFieldType, 'object' | 'array'>): JsonObject {
+   switch (type) {
+      case 'string':  return { type: 'string' }
+      case 'number':  return { type: 'number' }
+      case 'date':    return { type: 'string', format: 'date' }
+      case 'boolean': return { type: 'boolean' }
+   }
+}
+
 function fieldSchema(resolved: ResolvedField): JsonObject {
    const { field } = resolved
    const schema: JsonObject = {}
@@ -154,12 +163,13 @@ function fieldSchema(resolved: ResolvedField): JsonObject {
    if (description !== '') schema.description = description
    let base: JsonObject
    switch (field.type) {
-      case 'string':  base = { type: 'string' }; break
-      case 'number':  base = { type: 'number' }; break
-      case 'date':    base = { type: 'string', format: 'date' }; break
-      case 'boolean': base = { type: 'boolean' }; break
-      case 'object':  base = objectSchema(resolved.fields ?? []); break
-      case 'array':   base = { type: 'array', items: objectSchema(resolved.fields ?? []) }; break
+      case 'object': base = objectSchema(resolved.fields ?? []); break
+      case 'array': {
+         const itemType = plainItemType(field)
+         base = { type: 'array', items: itemType === null ? objectSchema(resolved.fields ?? []) : plainSchema(itemType) }
+         break
+      }
+      default: base = plainSchema(field.type)
    }
    if (!resolved.required) base.type = [base.type, 'null']
    return { ...schema, ...base }
@@ -183,7 +193,7 @@ function kindOf(value: JsonValue): JsonKind {
    return typeof value as JsonKind
 }
 
-function matchesType(value: JsonValue, type: DataFieldType): boolean {
+function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boolean {
    switch (type) {
       case 'string':  return typeof value === 'string'
       case 'number':  return typeof value === 'number'
@@ -212,10 +222,17 @@ function checkObject(fields: readonly ResolvedField[], object: JsonObject, value
       }
       if (field.type === 'object') checkObject(resolved.fields ?? [], value as JsonObject, path, problems)
       if (field.type === 'array') {
-         (value as JsonValue[]).forEach((item, index) => {
+         const itemType = field.itemType ?? 'object'
+         const items = value as JsonValue[]
+         items.forEach((item, index) => {
             const itemPath = `${path}[${index}]`
-            if (isJsonObject(item)) checkObject(resolved.fields ?? [], item, itemPath, problems)
-            else problems.push({ kind: 'type', path: itemPath, fieldPath: resolved.path, expected: 'object', found: kindOf(item) })
+            if (itemType === 'object' && isJsonObject(item)) {
+               checkObject(resolved.fields ?? [], item, itemPath, problems)
+            } else if (!matchesType(item, itemType)) {
+               const problem: Extract<SampleProblem, { kind: 'type' }> = { kind: 'type', path: itemPath, fieldPath: resolved.path, expected: itemType, found: kindOf(item) }
+               if (item === null || typeof item !== 'object') problem.value = item
+               problems.push(problem)
+            }
          })
       }
    }
@@ -242,7 +259,7 @@ function collectUnknownKeys(fields: readonly DataField[], objects: readonly Json
          const value = object[key]
          const path = childPath(parentPath, parentIsArray, key)
          if (field.type === 'object' && isJsonObject(value)) collectUnknownKeys(field.fields ?? [], [value], path, false, unknown)
-         if (field.type === 'array' && Array.isArray(value)) collectUnknownKeys(field.fields ?? [], value.filter(isJsonObject), path, true, unknown)
+         if (field.type === 'array' && holdsFields(field) && Array.isArray(value)) collectUnknownKeys(field.fields ?? [], value.filter(isJsonObject), path, true, unknown)
       }
    }
 }

@@ -2,7 +2,7 @@
  * Test fixtures for the Typst model: a Documint document exercising every block type and document feature
  * promotion maps, and a small Typst document exercising every node kind and master region. Ids are fixed
  * strings so assertions can name them. Non-ASCII text is built from escapes. The Press fixture is an
- * invoice filled from two samples kept as JSON text.
+ * invoice filled from two samples kept as JSON text. Rules are written through the short builders below.
  */
 
 // -- Utils Imports --
@@ -11,7 +11,8 @@ import { FIELD_CHIP_TEXT } from '../../inline'
 // -- Type Imports --
 import type { Block, InlineContent, InlineRun, ListItem } from '../../../types'
 import type { DocumintSource } from './promote'
-import type { DataField, NodeId, TypstDocument } from './types'
+import type { Comparison, ComparisonOperand, ComparisonOperator, Condition, ConditionTerm, StyleEffects, StyleRule, TargetRules, VisibilityMode } from './ruleTypes'
+import type { DataField, DataPath, NodeId, TypstDocument } from './types'
 
 // A valid 1x1 grayscale PNG and the first 32 hex digits of its SHA-256 (the compiler's asset name).
 export const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
@@ -22,6 +23,44 @@ export const SVG_DATA_URL = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL
 // "Rapport d'activite ete" with the typographic apostrophe and accented e, and "Presentation" accented.
 export const FRENCH_TITLE = 'Rapport d\u2019activit\u00e9 \u00e9t\u00e9'
 export const FRENCH_SECTION = 'Pr\u00e9sentation g\u00e9n\u00e9rale'
+
+// #################
+// # RULE BUILDERS #
+// #################
+
+/** A comparison; a bare literal or list becomes its operand, `{ field }` a right-hand field. */
+export function compare(path: DataPath, operator: ComparisonOperator, operand?: string | number | boolean | string[] | { field: DataPath }): Comparison {
+   const comparison: Comparison = { path, operator }
+   if (operand === undefined) return comparison
+   let written: ComparisonOperand
+   if (Array.isArray(operand)) written = { values: operand }
+   else if (typeof operand === 'object') written = { field: operand.field }
+   else written = { value: operand }
+   return { ...comparison, operand: written }
+}
+
+export function allOf(...terms: ConditionTerm[]): Condition {
+   return { join: 'all', terms }
+}
+
+export function anyOf(...terms: ConditionTerm[]): Condition {
+   return { join: 'any', terms }
+}
+
+/** A visibility of one condition (a bare comparison is a condition of one term). */
+export function visibility(mode: VisibilityMode, condition: Condition | Comparison, name?: string): TargetRules {
+   const written = 'terms' in condition ? condition : allOf(condition)
+   return { visibility: { ...(name === undefined ? {} : { name }), mode, condition: written } }
+}
+
+/** "Shown when present": the one rule a data binding took before rules. */
+export function shownWhenPresent(path: DataPath): TargetRules {
+   return visibility('showWhen', compare(path, 'present'))
+}
+
+export function styleRule(condition: Condition | Comparison, effects: StyleEffects, name?: string): StyleRule {
+   return { ...(name === undefined ? {} : { name }), condition: 'terms' in condition ? condition : allOf(condition), effects }
+}
 
 /** An id generator yielding `<prefix>-1`, `<prefix>-2`, ... */
 export function sequentialIds(prefix: string): () => NodeId {
@@ -261,7 +300,7 @@ export const INVOICE_FIELDS: DataField[] = [
       { key: 'city', type: 'string' },
       { key: 'vatNumber', type: 'string' },
    ] },
-   { key: 'items', type: 'array', fields: [
+   { key: 'items', type: 'array', itemType: 'object', fields: [
       { key: 'description', type: 'string' },
       { key: 'quantity', type: 'number' },
       { key: 'unitPrice', type: 'number', format: 'amount' },
@@ -302,7 +341,7 @@ export function buildPressFixture(): TypstDocument {
             rowBindings: [{ row: 0, repeat: 'items' }],
             columnAlign: ['left', 'left', 'right'],
          },
-         { kind: 'block', id: 'paid', type: 'callout', style: 'valid', richText: [{ text: 'Pay' + E_ACUTE + ' le ' }, chip('payment.date')], showWhen: 'payment' },
+         { kind: 'block', id: 'paid', type: 'callout', style: 'valid', richText: [{ text: 'Pay' + E_ACUTE + ' le ' }, chip('payment.date')], rules: shownWhenPresent('payment') },
       ],
       assets: {},
       press: {

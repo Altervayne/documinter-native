@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reminder",
+  "type": "object",
+  "properties": {
+    "reminder": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "number"
+        },
+        "date": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "level",
+        "date"
+      ]
+    },
+    "invoice": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "dueDate": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "number",
+        "dueDate"
+      ]
+    },
+    "balanceDue": {
+      "description": "Money in major units (EUR), printed with 2 decimals and the currency sign.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "reminder",
+    "invoice",
+    "balanceDue"
+  ]
+}

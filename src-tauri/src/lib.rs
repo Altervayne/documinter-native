@@ -13,9 +13,15 @@ mod typst_regions;
 // A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.
 #[cfg(test)]
 mod typst_disk_world;
+// What the Press pass tests share: the checked-in folders, a stock compile, the pages read back as text and looks.
+#[cfg(test)]
+mod typst_gate_support;
 // The invoice filled from data, exported as a Folder and compiled from each of its data files.
 #[cfg(test)]
 mod typst_press_gate_tests;
+// The conditional rules on the invoice, a statement and a reminder, and the parity probe of the rule evaluator.
+#[cfg(test)]
+mod typst_rules_gate_tests;
 
 // ####################
 // # BINDER FOLDER GRANT

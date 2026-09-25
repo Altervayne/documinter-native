@@ -7,7 +7,7 @@
 
 // -- Utils Imports --
 import { isTypstNewline } from './markupEscape'
-import { effectiveFormat } from './model/pressFields'
+import { effectiveFormat, plainItemType } from './model/pressFields'
 import { resolveFields } from './model/pressData'
 
 // -- Type Imports --
@@ -31,7 +31,9 @@ function fieldRows(fields: readonly ResolvedField[]): string[] {
       const { field } = resolved
       const format = effectiveFormat(field)
       const shown = format === 'money' ? `money (${field.currency ?? 'EUR'})` : format ?? ''
-      const row = `| \`${resolved.path}\` | ${field.type} | ${shown} | ${resolved.required ? 'yes' : 'no'} | ${cell(field.note ?? '')} |`
+      const itemType = plainItemType(field)
+      const type = itemType === null ? field.type : `array of ${itemType}`
+      const row = `| \`${resolved.path}\` | ${type} | ${shown} | ${resolved.required ? 'yes' : 'no'} | ${cell(field.note ?? '')} |`
       return [row, ...fieldRows(resolved.fields ?? [])]
    })
 }

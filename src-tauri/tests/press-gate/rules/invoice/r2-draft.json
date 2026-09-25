@@ -1,0 +1,57 @@
+{
+  "invoice": {
+    "number": "2026-0157",
+    "issueDate": "2026-10-01",
+    "dueDate": "2026-10-31",
+    "project": "Autumn reading festival",
+    "status": "draft"
+  },
+  "client": {
+    "name": "Librairie L'Atelier & Fils",
+    "street": "3 place Carnot",
+    "city": "71000 Mâcon",
+    "country": "France"
+  },
+  "items": [
+    {
+      "description": "Shop window poster",
+      "detail": "40 x 60 cm, *matte* finish, ref #P_12 [v2]",
+      "quantity": 1,
+      "unitPrice": 320,
+      "amount": 320
+    },
+    {
+      "description": "Event flyer",
+      "detail": "A5, two sides, $ and € price variants",
+      "quantity": 1,
+      "unitPrice": 180,
+      "amount": 180
+    },
+    {
+      "description": "Reading booklet, printing",
+      "detail": "48 pages, 200 copies",
+      "quantity": 200,
+      "unitPrice": 3.1,
+      "amount": 620
+    },
+    {
+      "description": "Project management",
+      "detail": "Hours, September 2026",
+      "quantity": 2.5,
+      "unitPrice": 65,
+      "amount": 162.5
+    }
+  ],
+  "subtotal": 1282.5,
+  "taxes": [
+    {
+      "rate": 20,
+      "amount": 132.5
+    },
+    {
+      "rate": 5.5,
+      "amount": 34.1
+    }
+  ],
+  "total": 1449.1
+}

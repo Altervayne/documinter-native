@@ -2,7 +2,9 @@
  * InlineContent to Typst: each run's marks as the syntax that opens and closes them, around text the source
  * writer escapes. Every mark is a function call (`#strong[...]`, never `*...*`), so marks inside a word work and
  * nest the way inlineContentToMintdown nests its own. A bound field is the call printing its value, inside the
- * run's marks. There is no reverse parser; a .typ export never re-opens here.
+ * run's marks. The rules of a run (a chip's own, its text range's) wrap it too: visibility outside the marks,
+ * looks inside them, so a rule's color beats the run's own. There is no reverse parser; a .typ export never
+ * re-opens here.
  */
 
 // -- Type Imports --
@@ -46,11 +48,21 @@ function markOpenings(run: InlineRun): string[] {
 /** The expression printing a bound field's value where a leaf sits, or null when it prints nothing there. */
 export type ChipResolver = (path: string) => string | null
 
+/** The rule openings around one run, outermost first: `outer` (visibility) outside its marks, `inner` (looks)
+ *  inside them. Each opening ends with `[` and closes with one `]`. */
+export interface RunWrappers {
+   outer: readonly string[]
+   inner: readonly string[]
+}
+
+export type RunRuleResolver = (run: InlineRun) => RunWrappers
+
 /** InlineContent as leaf runs for the source writer. An absent content is no runs. A bound field becomes the
  *  expression `chips` gives it inside its marks; without a resolver (no data layer) it prints nothing. */
-export function inlineLeafRuns(content: InlineContent | undefined, chips?: ChipResolver): LeafRun[] {
+export function inlineLeafRuns(content: InlineContent | undefined, chips?: ChipResolver, rules?: RunRuleResolver): LeafRun[] {
    return (content ?? []).map(run => {
-      const openings = markOpenings(run)
+      const wrappers = rules?.(run)
+      const openings = [...(wrappers?.outer ?? []), ...markOpenings(run), ...(wrappers?.inner ?? [])]
       const leafRun: LeafRun = { open: openings.join(''), text: run.text, close: ']'.repeat(openings.length) }
       if (run.field !== undefined) leafRun.atom = chips?.(run.field) ?? null
       return leafRun

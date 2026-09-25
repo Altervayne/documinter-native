@@ -33,6 +33,7 @@
     {"name":"after call .","lang":"en","leafRuns":[{"open":"","text":"c","close":"#h(0pt)"},{"open":"","text":".x","close":""}],"model":"c.x","source":"c#h(0pt)\\.x","segments":[[0,1,0,1,"text"],[1,8,1,1,"syntax"],[8,10,1,2,"escape"],[10,11,2,3,"text"]]},
     {"name":"after call ;","lang":"en","leafRuns":[{"open":"","text":"e","close":"#h(0pt)"},{"open":"","text":";f","close":""}],"model":"e;f","source":"e#h(0pt)\\;f","segments":[[0,1,0,1,"text"],[1,8,1,1,"syntax"],[8,10,1,2,"escape"],[10,11,2,3,"text"]]},
     {"name":"after call [","lang":"en","leafRuns":[{"open":"","text":"g","close":"#h(0pt)"},{"open":"","text":"[y]","close":""}],"model":"g[y]","source":"g#h(0pt)\\[y\\]","segments":[[0,1,0,1,"text"],[1,8,1,1,"syntax"],[8,10,1,2,"escape"],[10,11,2,3,"text"],[11,13,3,4,"escape"]]},
-    {"name":"emoji run","lang":"en","runs":[{"text":"\ud83d\ude00","bold":true},{"text":" - 5"}],"model":"\ud83d\ude00 - 5","source":"#strong[\ud83d\ude00] - 5","segments":[[0,8,0,0,"syntax"],[8,12,0,2,"text"],[12,13,2,2,"syntax"],[13,17,2,6,"text"]]}
+    {"name":"emoji run","lang":"en","runs":[{"text":"\ud83d\ude00","bold":true},{"text":" - 5"}],"model":"\ud83d\ude00 - 5","source":"#strong[\ud83d\ude00] - 5","segments":[[0,8,0,0,"syntax"],[8,12,0,2,"text"],[12,13,2,2,"syntax"],[13,17,2,6,"text"]]},
+    {"name":"else after a closed call","lang":"en","leafRuns":[{"open":"","text":"Before ","close":""},{"open":"#text(fill: gray)[","text":"x","close":"]"},{"open":"","text":" else after.","close":""}],"model":"Before x else after.","source":"Before #text(fill: gray)[x] else after.","segments":[[0,7,0,7,"text"],[7,25,7,7,"syntax"],[25,26,7,8,"text"],[26,27,8,8,"syntax"],[27,39,8,20,"text"]]}
   ]
 }

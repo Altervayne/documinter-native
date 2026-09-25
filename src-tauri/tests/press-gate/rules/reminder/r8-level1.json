@@ -1,0 +1,11 @@
+{
+  "reminder": {
+    "level": 1,
+    "date": "2026-10-20"
+  },
+  "invoice": {
+    "number": "2026-0142",
+    "dueDate": "2026-10-14"
+  },
+  "balanceDue": 19890
+}

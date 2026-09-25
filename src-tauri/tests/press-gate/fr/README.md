@@ -23,6 +23,7 @@ The data is described in data.schema.json (JSON Schema); samples/ holds example 
 | `invoice.dueDate` | date | date | yes |  |
 | `invoice.purchaseOrder` | string | text | no |  |
 | `invoice.project` | string | text | yes |  |
+| `invoice.status` | string | text | no | draft, open, overdue, disputed or paid. |
 | `client` | object |  | yes |  |
 | `client.name` | string | text | yes |  |
 | `client.attention` | string | text | no |  |
@@ -30,6 +31,8 @@ The data is described in data.schema.json (JSON Schema); samples/ holds example 
 | `client.city` | string | text | yes |  |
 | `client.country` | string | text | yes |  |
 | `client.vatNumber` | string | text | no |  |
+| `client.countryCode` | string | text | no |  |
+| `client.isEU` | boolean |  | no |  |
 | `items` | array |  | yes |  |
 | `items[].description` | string | text | yes |  |
 | `items[].detail` | string | text | yes |  |
@@ -37,6 +40,7 @@ The data is described in data.schema.json (JSON Schema); samples/ holds example 
 | `items[].unitPrice` | number | amount | yes |  |
 | `items[].amount` | number | amount | yes |  |
 | `subtotal` | number | money (EUR) | yes |  |
+| `discount` | number | money (EUR) | no |  |
 | `taxes` | array |  | yes |  |
 | `taxes[].rate` | number | percent | yes |  |
 | `taxes[].amount` | number | money (EUR) | yes |  |

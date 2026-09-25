@@ -124,9 +124,26 @@ describe('validateSample', () => {
          { kind: 'type', path: 'invoice.issueDate', fieldPath: 'invoice.issueDate', expected: 'date', found: 'string', value: '2026-02-30' },
          { kind: 'missing', path: 'client.city', fieldPath: 'client.city' },
          { kind: 'type', path: 'items[0].quantity', fieldPath: 'items[].quantity', expected: 'number', found: 'string', value: 'two' },
-         { kind: 'type', path: 'items[1]', fieldPath: 'items', expected: 'object', found: 'number' },
+         { kind: 'type', path: 'items[1]', fieldPath: 'items', expected: 'object', found: 'number', value: 3 },
          { kind: 'type', path: 'total', fieldPath: 'total', expected: 'number', found: 'null', value: null },
       ])
+   })
+
+   it('checks each item of an array of plain values against its item type', () => {
+      const tagged: PressLayer = { ...press, fields: [{ key: 'rates', type: 'array', itemType: 'number' }, { key: 'days', type: 'array', itemType: 'date' }] }
+      expect(validateSample(tagged, '{"rates":[20,5.5],"days":["2026-10-14"]}')).toEqual([])
+      expect(validateSample(tagged, '{"rates":[20,"5.5",null],"days":["2026-02-30"]}')).toEqual([
+         { kind: 'type', path: 'rates[1]', fieldPath: 'rates', expected: 'number', found: 'string', value: '5.5' },
+         { kind: 'type', path: 'rates[2]', fieldPath: 'rates', expected: 'number', found: 'null', value: null },
+         { kind: 'type', path: 'days[0]', fieldPath: 'days', expected: 'date', found: 'string', value: '2026-02-30' },
+      ])
+   })
+
+   it('gives an array of plain values its item type in the schema', () => {
+      const tagged: PressLayer = { fields: [{ key: 'tags', type: 'array', itemType: 'string' }, { key: 'days', type: 'array', itemType: 'date' }], samples: [] }
+      const properties = jsonSchema(tagged).properties as Record<string, unknown>
+      expect(properties.tags).toEqual({ type: 'array', items: { type: 'string' } })
+      expect(properties.days).toEqual({ description: 'A calendar date, YYYY-MM-DD.', type: 'array', items: { type: 'string', format: 'date' } })
    })
 
    it('reports text that is not JSON with its line, and a root that is not an object', () => {
@@ -159,15 +176,29 @@ describe('inferFields', () => {
       expect(fields[2].fields?.map(field => field.type)).toEqual(['string', 'number', 'number', 'number'])
    })
 
-   it('skips keys a path cannot hold and arrays of plain values, and reports a type disagreement', () => {
+   it('skips keys a path cannot hold and arrays mixing item types, and reports a type disagreement', () => {
       const result = inferFields([
-         { 'bad key': 1, tags: ['a'], x: 1, when: '2026-01-01', empty: [], nothing: null },
-         { x: 'one', when: 'soon' },
+         { 'bad key': 1, tags: ['a'], x: 1, when: '2026-01-01', empty: [], nothing: null, mixed: [1, 'a'] },
+         { x: 'one', when: 'soon', tags: [] },
       ])
-      expect(result.skipped).toEqual(['bad key', 'tags'])
+      expect(result.skipped).toEqual(['bad key', 'mixed'])
       expect(result.conflicts).toEqual(['x'])
       expect(result.fields).toEqual([
-         { key: 'x', type: 'number' }, { key: 'when', type: 'string' }, { key: 'empty', type: 'array', fields: [] }, { key: 'nothing', type: 'string' },
+         { key: 'tags', type: 'array', itemType: 'string' }, { key: 'x', type: 'number' }, { key: 'when', type: 'string' },
+         { key: 'empty', type: 'array', itemType: 'object', fields: [] }, { key: 'nothing', type: 'string' },
+      ])
+   })
+
+   it('reads an array of plain values as an array of one item type, dates among strings as strings', () => {
+      const { fields } = inferFields([
+         { rates: [20, 5.5], flags: [true, false], days: ['2026-10-14', '2026-10-31'], codes: ['2026-10-14', 'FR'] },
+         { rates: [], days: ['2026-11-01'] },
+      ])
+      expect(fields).toEqual([
+         { key: 'rates', type: 'array', itemType: 'number' },
+         { key: 'flags', type: 'array', itemType: 'boolean' },
+         { key: 'days', type: 'array', itemType: 'date' },
+         { key: 'codes', type: 'array', itemType: 'string' },
       ])
    })
 })

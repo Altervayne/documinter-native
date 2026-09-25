@@ -77,18 +77,29 @@
   if number == none { none } else { number + number-marks.at(locale, default: number-marks.en).percent }
 }
 
+// A value as a calendar date, "2026-10-01" (a time part dropped), or none when it is not an ISO date that
+// exists. Dates compare as text.
+#let date-of(value) = {
+  if type(value) != str { return none }
+  let found = value.match(regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})"))
+  if found == none { return none }
+  let (year, month, day) = found.captures.map(int)
+  let leap = calc.rem(year, 4) == 0 and (calc.rem(year, 100) != 0 or calc.rem(year, 400) == 0)
+  let days = (31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+  if month < 1 or month > 12 or day < 1 or day > days.at(month - 1) { none } else { found.text }
+}
+
 #let month-names = (
   en: ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
   fr: ("janvier", "f\u{E9}vrier", "mars", "avril", "mai", "juin", "juillet", "ao\u{FB}t", "septembre", "octobre", "novembre", "d\u{E9}cembre"),
 )
 
-// A calendar date ("2026-10-01", a time part ignored) written out: "1 October 2026", "1er octobre 2026".
+// A calendar date ("2026-10-01", a time part ignored) written out: "1 October 2026", "1er octobre 2026". A date
+// that does not exist ("2026-02-30") prints nothing.
 #let format-date(value) = {
-  if type(value) != str { return none }
-  let found = value.match(regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})"))
-  if found == none { return none }
-  let (year, month, day) = found.captures.map(int)
-  if month < 1 or month > 12 or day < 1 or day > 31 { return none }
+  let date = date-of(value)
+  if date == none { return none }
+  let (year, month, day) = date.split("-").map(int)
   let day-text = if locale == "fr" and day == 1 { "1er" } else { str(day) }
   day-text + " " + month-names.at(locale, default: month-names.en).at(month - 1) + " " + str(year)
 }
@@ -107,3 +118,52 @@
   else if type(value) in (int, float) { format-number(value, digits: digits) }
   else { none }
 }
+
+// The value at a path when it is text, else none.
+#let text-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) == str { value } else { none }
+}
+
+// The value at a path when it is a JSON number, else none: "12" is text, not a number.
+#let number-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) in (int, float) { value } else { none }
+}
+
+// Order tests: false when either side is missing, or the two are not both numbers or both dates.
+#let comparable(a, b) = (type(a) in (int, float) and type(b) in (int, float)) or (type(a) == str and type(b) == str)
+#let above(a, b) = comparable(a, b) and a > b
+#let at-least(a, b) = comparable(a, b) and a >= b
+
+// The body with these looks while the condition holds, else unchanged: fill (text color), background (a color
+// behind the text), bold, italic, underline, strike, hide (prints nothing). Nested, the inner one wins where
+// both set the same look.
+#let when(condition, fill: none, background: none, bold: false, italic: false, underline: false, strike: false, hide: false, body) = {
+  if not condition { return body }
+  if hide { return none }
+  let looks = (:)
+  if fill != none { looks.insert("fill", fill) }
+  if bold { looks.insert("weight", "bold") }
+  if italic { looks.insert("style", "italic") }
+  let result = { set strong(delta: 0) if bold; text(..looks, body) }
+  if underline { result = std.underline(result) }
+  if strike { result = std.strike(result) }
+  if background != none { result = std.highlight(fill: background, result) }
+  result
+}
+
+// Conditions over the data, each defined once. One that reads an item of an array takes the item, and its
+// number when it reads the row number.
+#let draft = text-at("invoice.status") == "draft"
+#let overdue = text-at("invoice.status") == "overdue"
+#let rule-1 = present("client.attention")
+#let rule-2 = present("client.vatNumber")
+#let rule-3 = present("invoice.purchaseOrder")
+#let large-amount(item) = at-least(number-at("amount", from: item), 1000)
+#let has-discount = above(number-at("discount"), 0)
+#let zero-vat(item) = number-at("amount", from: item) == 0
+#let late = text-at("invoice.status") in ("overdue", "disputed",)
+#let rule-4 = present("payment")
+#let unpaid = not present("payment")
+#let reverse-charge = present("client.vatNumber") and text-at("client.countryCode") != "FR" and value-at("client.isEU") == true

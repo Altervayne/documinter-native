@@ -4,6 +4,7 @@ import type { MarkupElement } from './lib/imageMarkup'
 import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat } from './lib/format'
 import type { TypstDocument } from './lib/typst/model/types'
+import type { TargetRules, TextRangeId } from './lib/typst/model/ruleTypes'
 
 /** 'h2' is the level-1 heading of a Typst flow only: a Documint document uses sections for that level, and
  *  its block picker never offers it. */
@@ -44,6 +45,11 @@ export interface InlineRun {
     *  chip). Its text is exactly U+FFFC, so it is one indivisible unit to every offset, splice and split; it
     *  prints the value from the data with this run's marks and never merges with a neighbour. */
    field?:         string
+   /** Typst documents only, on a chip only: the chip's visibility and looks by the data. */
+   rules?:         TargetRules
+   /** Typst documents only: the text range of the node this run belongs to (its rules live in the node's range
+    *  table). A mark like any other: text typed inside the range joins it, and runs of one range merge. */
+   range?:         TextRangeId
 }
 
 export type InlineContent = InlineRun[]

@@ -4,8 +4,8 @@ import { FIELD_CHIP_TEXT } from '../inline'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { buildTypstFolder } from './exportFolder'
 import { typstStringLiteral } from './inlineTypst'
-import { buildPressFixture, buildTypstFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './model/fixtures'
-import { chipExpression, conditionExpression, DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressLocale, repeatScope } from './pressEmit'
+import { buildPressFixture, buildTypstFixture, compare, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, visibility } from './model/fixtures'
+import { chipExpression, DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressLocale, repeatScope } from './pressEmit'
 import { modelOffsetAt } from './sourceMap'
 import { TEST_ENVELOPE } from './emitTestDocuments'
 import type { BlockNode, TypstDocument } from './model/types'
@@ -119,8 +119,12 @@ describe('chips', () => {
       expect(chipExpression(press, 'items[].amount', null)).toBeNull()
       expect(chipExpression(press, 'items[].#', null)).toBeNull()
       expect(chipExpression(press, 'invoice.number', items)).toBe('field("invoice.number")')
-      expect(conditionExpression('items[].amount', items)).toBe('present("amount", from: row)')
-      expect(conditionExpression('payment', items)).toBe('present("payment")')
+   })
+
+   it('read the item itself of an array of plain values, formatted by the array', () => {
+      const tagged = { ...press, fields: [...press.fields, { key: 'rates', type: 'array' as const, itemType: 'number' as const, format: 'percent' as const }] }
+      expect(chipExpression(tagged, 'rates[]', repeatScope('rates'))).toBe('field(none, from: row, format: "percent")')
+      expect(chipExpression(tagged, 'rates[]', null)).toBeNull()
    })
 
    it('write the call inside the marks, and record it as one atom a click resolves to whole', () => {
@@ -165,8 +169,10 @@ describe('chips', () => {
 
 describe('conditions and repeats', () => {
    it('show a node only when its value is present, closed before the next node starts', () => {
-      const main = projectBundle(buildPressFixture()).main
-      expect(main).toMatch(/\n#if present\("payment"\) \[#block\(fill: [^\n]*\[Pay\u00e9 le #field\("payment\.date", format: "date"\)\]\]\n/)
+      const document = buildPressFixture()
+      const main = projectBundle(document).main
+      expect(main).toMatch(/\n#if rule-1 \[#block\(fill: [^\n]*\[Pay. le #field\("payment\.date", format: "date"\)\]\]\n/)
+      expect(sideFile(document, PRESS_FILE)).toContain('\n#let rule-1 = present("payment")\n')
    })
 
    it('spread a repeated row range into the table under its header, the columns aligned', () => {
@@ -186,14 +192,18 @@ describe('conditions and repeats', () => {
       ].join('\n'))
    })
 
-   it('write a row condition inside the repeat, or on its own', () => {
+   it('pick the printed items of a repeat before numbering them, and wrap a static range in an if', () => {
       const document = buildPressFixture()
       const table = document.flow[2] as BlockNode
-      const conditioned = withFlow(document, { ...table, rowBindings: [{ row: 0, repeat: 'items', showWhen: 'items[].amount' }, { row: 1, showWhen: 'payment' }] })
-      const main = projectBundle(conditioned).main
-      expect(main).toContain('  ..for (row-number, row) in rows("items").enumerate(start: 1) { if present("amount", from: row) {(\n')
-      expect(main).toContain('\n  )} },\n')
-      expect(main).toContain('  ..if present("payment") {(\n    [],\n    [Total],\n    [#field("total", format: "money", currency: "EUR")],\n  )},\n')
+      const conditioned = withFlow(document, { ...table, rowBindings: [
+         { row: 0, repeat: 'items', rules: visibility('showWhen', compare('items[].amount', 'present'), 'priced') },
+         { row: 1, rules: visibility('hideWhen', compare('payment', 'present'), 'paid') },
+      ] })
+      const bundle = projectBundle(conditioned)
+      expect(bundle.main).toContain('  ..for (row-number, row) in rows("items").filter(priced).enumerate(start: 1) {(\n')
+      expect(bundle.main).toContain('  ..if not paid {(\n    [],\n    [Total],\n    [#field("total", format: "money", currency: "EUR")],\n  )},\n')
+      const press = bundle.sideFiles.find(file => file.path === PRESS_FILE)?.text ?? ''
+      expect(press).toContain('#let priced(item) = present("amount", from: item)\n#let paid = present("payment")\n')
    })
 
    it('keep a table without bindings as it was, the header and rows unchanged', () => {

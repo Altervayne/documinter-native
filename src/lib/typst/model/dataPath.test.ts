@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-   arrayAncestors, childPath, fieldAt, formatDataPath, isDataKey, isPathAtOrUnder, isRowNumberPath, parentOf, parseDataPath,
-   replacePathPrefix, rowNumberArray, walkFields,
+   arrayAncestors, childPath, fieldAt, formatDataPath, isDataKey, isPathAtOrUnder, isRowNumberPath, itemValueArray, parentOf,
+   parseDataPath, replacePathPrefix, rowNumberArray, walkFields,
 } from './dataPath'
 import { INVOICE_FIELDS } from './fixtures'
 
@@ -13,11 +13,22 @@ describe('data paths', () => {
    })
 
    it('refuses what does not split back into keys', () => {
-      for (const path of ['', 'a..b', 'items[]', 'a.b[]', '#', 'a.#', 'items[].#.x', 'items[].#[]', '9lives', 'a b', 'a.__proto__']) {
+      for (const path of ['', 'a..b', '[]', 'a.[]', '#', 'a.#', 'items[].#.x', 'items[].#[]', '9lives', 'a b', 'a.__proto__']) {
          expect(parseDataPath(path)).toBeNull()
       }
       expect(isDataKey('__proto__')).toBe(false)
       expect(isDataKey('issue_date')).toBe(true)
+   })
+
+   it('reads the item itself of an array of plain values with a trailing []', () => {
+      expect(parseDataPath('tags[]')).toEqual([{ key: 'tags', array: true }])
+      expect(itemValueArray('tags[]')).toBe('tags')
+      expect(itemValueArray('client.tags[]')).toBe('client.tags')
+      expect(itemValueArray('tags')).toBeNull()
+      expect(arrayAncestors('tags[]')).toEqual(['tags'])
+      expect(isPathAtOrUnder('tags[]', 'tags')).toBe(true)
+      expect(replacePathPrefix('tags[]', 'tags', 'labels')).toBe('labels[]')
+      expect(fieldAt([{ key: 'tags', type: 'array', itemType: 'string' }], 'tags[]')).toBeNull()
    })
 
    it('matches and rewrites a prefix through an object or an array only at a key boundary', () => {

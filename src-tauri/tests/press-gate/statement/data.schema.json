@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Statement",
+  "type": "object",
+  "properties": {
+    "statement": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "date": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "number",
+        "date"
+      ]
+    },
+    "client": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "invoices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "dueDate": {
+            "description": "A calendar date, YYYY-MM-DD.",
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "description": "Money in major units (EUR), printed with 2 decimals and the currency sign.",
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "dueDate",
+          "amount",
+          "status"
+        ]
+      }
+    },
+    "balance": {
+      "description": "Money in major units (EUR), printed with 2 decimals and the currency sign.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "statement",
+    "client",
+    "invoices",
+    "balance"
+  ]
+}

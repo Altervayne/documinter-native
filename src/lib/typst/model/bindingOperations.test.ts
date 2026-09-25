@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { clearRowBinding, setColumnAlign, setRowBinding, setShowWhen } from './bindingOperations'
-import { buildPressFixture } from './fixtures'
+import { clearRowBinding, setColumnAlign, setRowBinding } from './bindingOperations'
+import { buildPressFixture, compare, shownWhenPresent, styleRule, visibility } from './fixtures'
 import { findNode } from './nodeIndex'
 import { outOfScopeChipCount } from './pressScope'
 import { appendTableColumn, appendTableRow, removeLastTableRow, removeTableColumn } from './tableShape'
@@ -16,61 +16,48 @@ function threeRows(): TypstDocument {
    return appendTableRow(buildPressFixture(), 'items-table').document
 }
 
-// ##############
-// # CONDITIONS #
-// ##############
-
-describe('setShowWhen', () => {
-   it('sets, changes and clears a condition on any node but a break or a page number', () => {
-      let document = setShowWhen(buildPressFixture(), 'bill-to', 'client.vatNumber').document
-      expect(findNode(document, 'bill-to')?.node).toMatchObject({ showWhen: 'client.vatNumber' })
-      document = setShowWhen(document, 'title', 'payment').document
-      expect(findNode(document, 'title')?.node).toMatchObject({ kind: 'title', id: 'title', showWhen: 'payment' })
-      const cleared = setShowWhen(document, 'paid', null)
-      expect(cleared.touched).toEqual(['paid'])
-      expect(findNode(cleared.document, 'paid')?.node).not.toHaveProperty('showWhen')
-   })
-
-   it('refuses an undeclared field, an item field and a no-op', () => {
-      const document = buildPressFixture()
-      expect(setShowWhen(document, 'bill-to', 'refund').document).toBe(document)
-      expect(setShowWhen(document, 'bill-to', 'items[].amount').document).toBe(document)
-      expect(setShowWhen(document, 'bill-to', 'items[].#').document).toBe(document)
-      expect(setShowWhen(document, 'paid', 'payment').document).toBe(document)
-      expect(setShowWhen(document, 'bill-to', null).document).toBe(document)
-   })
-})
-
 // ################
 // # ROW BINDINGS #
 // ################
 
 describe('setRowBinding', () => {
-   it('binds a range, kept sorted, a condition read from the repeated item or the root', () => {
-      let document = setRowBinding(threeRows(), 'items-table', { row: 2, showWhen: 'payment' }).document
-      document = setRowBinding(document, 'items-table', { row: 0, rowCount: 2, repeat: 'items', showWhen: 'items[].description' }).document
+   it('binds a range, kept sorted, its rules reading the repeated item or the root', () => {
+      const perItem = visibility('showWhen', compare('items[].description', 'present'))
+      let document = setRowBinding(threeRows(), 'items-table', { row: 2, rules: shownWhenPresent('payment') }).document
+      document = setRowBinding(document, 'items-table', { row: 0, rowCount: 2, repeat: 'items', rules: perItem }).document
       expect(table(document).rowBindings).toEqual([
-         { row: 0, rowCount: 2, repeat: 'items', showWhen: 'items[].description' },
-         { row: 2, showWhen: 'payment' },
+         { row: 0, rowCount: 2, repeat: 'items', rules: perItem },
+         { row: 2, rules: shownWhenPresent('payment') },
       ])
    })
 
-   it('refuses an overlap, a second repeat, a range past the last row and a path out of scope', () => {
+   it('refuses an overlap, a second repeat, a range past the last row and a rule that is not complete there', () => {
       const document = threeRows()
+      const total = shownWhenPresent('total')
       expect(setRowBinding(document, 'items-table', { row: 1, repeat: 'items' }).document).toBe(document)
-      expect(setRowBinding(document, 'items-table', { row: 0, rowCount: 1, showWhen: 'total' }).touched).toEqual(['items-table'])
-      expect(setRowBinding(document, 'items-table', { row: 2, rowCount: 2, showWhen: 'total' }).document).toBe(document)
-      expect(setRowBinding(document, 'items-table', { row: 1, showWhen: 'items[].amount' }).document).toBe(document)
+      expect(setRowBinding(document, 'items-table', { row: 0, rowCount: 1, rules: total }).touched).toEqual(['items-table'])
+      expect(setRowBinding(document, 'items-table', { row: 2, rowCount: 2, rules: total }).document).toBe(document)
+      expect(setRowBinding(document, 'items-table', { row: 1, rules: shownWhenPresent('items[].amount') }).document).toBe(document)
       expect(setRowBinding(document, 'items-table', { row: 1, repeat: 'client' }).document).toBe(document)
       expect(setRowBinding(document, 'items-table', { row: 1 }).document).toBe(document)
-      expect(setRowBinding(document, 'bill-to', { row: 0, showWhen: 'total' }).document).toBe(document)
+      expect(setRowBinding(document, 'bill-to', { row: 0, rules: total }).document).toBe(document)
       expect(setRowBinding(document, 'items-table', { row: 0, repeat: 'items' }).document).toBe(document)
+      // The row number does not exist yet while the items that print are picked.
+      expect(setRowBinding(document, 'items-table', { row: 0, repeat: 'items', rules: visibility('hideWhen', compare('items[].#', 'equals', 1)) }).document).toBe(document)
+      expect(setRowBinding(document, 'items-table', { row: 0, repeat: 'items', rules: { styles: [styleRule(compare('items[].#', 'equals', 1), { bold: true })] } }).touched).toEqual(['items-table'])
+   })
+
+   it('keeps the rules of a binding whose repeat changes, even when they stop fitting', () => {
+      const perItem = { styles: [styleRule(compare('items[].amount', 'greater', 100), { bold: true })] }
+      const bound = setRowBinding(threeRows(), 'items-table', { row: 0, repeat: 'items', rules: perItem }).document
+      const stopped = setRowBinding(bound, 'items-table', { row: 0, rules: perItem }).document
+      expect(table(stopped).rowBindings).toEqual([{ row: 0, rules: perItem }])
    })
 
    it('removes, in the same step, the item chips a row can no longer read', () => {
       const document = buildPressFixture()
-      expect(outOfScopeChipCount(table(document), [{ row: 0, showWhen: 'total' }])).toBe(3)
-      const result = setRowBinding(document, 'items-table', { row: 0, showWhen: 'total' })
+      expect(outOfScopeChipCount(table(document), [{ row: 0, rules: shownWhenPresent('total') }])).toBe(3)
+      const result = setRowBinding(document, 'items-table', { row: 0, rules: shownWhenPresent('total') })
       expect(table(result.document).richRows?.[0]).toEqual([[], [], []])
       expect(table(result.document).richRows?.[1][2]).toEqual([{ text: FIELD_CHIP_TEXT, field: 'total' }])
    })
@@ -110,9 +97,9 @@ describe('setColumnAlign', () => {
 
 describe('table shape', () => {
    it('shortens a binding that loses its last row and drops one that loses its only row', () => {
-      const ranged = setRowBinding(threeRows(), 'items-table', { row: 1, rowCount: 2, showWhen: 'total' }).document
+      const ranged = setRowBinding(threeRows(), 'items-table', { row: 1, rowCount: 2, rules: shownWhenPresent('total') }).document
       const shortened = removeLastTableRow(ranged, 'items-table').document
-      expect(table(shortened).rowBindings).toEqual([{ row: 0, repeat: 'items' }, { row: 1, showWhen: 'total' }])
+      expect(table(shortened).rowBindings).toEqual([{ row: 0, repeat: 'items' }, { row: 1, rules: shownWhenPresent('total') }])
       const dropped = removeLastTableRow(shortened, 'items-table').document
       expect(table(dropped).rowBindings).toEqual([{ row: 0, repeat: 'items' }])
       expect(removeLastTableRow(dropped, 'items-table').document).toBe(dropped)

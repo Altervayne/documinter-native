@@ -5,6 +5,7 @@ import { buildTypstFolder, typstFolderZip, type TypstFolder, type TypstFolderAss
 import { typstExportSlug } from './exportHeader'
 import { jsonSchema } from './model/pressData'
 import { PRESS_FILE } from './pressEmit'
+import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import { buildInvoiceDocument, invoiceEnvelope, INVOICE_LANGUAGES, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, type InvoiceLanguage } from './pressGate/invoiceDocument'
 import { MAIN_FILE } from './sourceWriter'
 import type { JsonObject } from './model/jsonText'
@@ -13,22 +14,6 @@ import type { JsonObject } from './model/jsonText'
 // a checked-in folder that the native suite compiles the way stock Typst does (typst_press_gate_tests.rs). Beside
 // each Folder sits the preview bundle of the same document, so the native suite can hold the app's compile against
 // the stock one. Run with UPDATE_PRESS_GATE=1 to write the folders again after a deliberate change.
-
-interface GoldenFileSystem {
-   readFileSync:  (path: URL) => Uint8Array
-   writeFileSync: (path: URL, data: Uint8Array) => void
-   mkdirSync:     (path: URL, options: { recursive: true }) => void
-   rmSync:        (path: URL, options: { recursive: true; force: true }) => void
-   readdirSync:   (path: URL, options: { recursive: true }) => string[]
-   statSync:      (path: URL) => { isFile: () => boolean }
-}
-
-// A variable module name keeps the Node module out of the app's type program, which has no Node types.
-const NODE_FILE_SYSTEM = 'node:fs'
-const fileSystem = await import(/* @vite-ignore */ NODE_FILE_SYSTEM) as GoldenFileSystem
-
-const GATE_FOLDER = new URL('../../../src-tauri/tests/press-gate/', import.meta.url)
-const UPDATE = Boolean((import.meta.env as Record<string, unknown>).UPDATE_PRESS_GATE)
 
 // The fonts folder is packed by the app from the native side; its files never enter the golden folder, only
 // their names reach the source's opening comment.
@@ -62,31 +47,6 @@ async function previewFiles(language: InvoiceLanguage, folder: TypstFolder): Pro
    ])
 }
 
-function readGolden(folder: URL): Map<string, Uint8Array> {
-   const found = new Map<string, Uint8Array>()
-   for (const name of fileSystem.readdirSync(folder, { recursive: true })) {
-      const path = name.replaceAll('\\', '/')
-      const url = new URL(path, folder)
-      if (fileSystem.statSync(url).isFile()) found.set(path, fileSystem.readFileSync(url))
-   }
-   return found
-}
-
-function writeGolden(folder: URL, files: Map<string, Uint8Array>): void {
-   fileSystem.rmSync(folder, { recursive: true, force: true })
-   for (const [path, bytes] of files) {
-      const url = new URL(path, folder)
-      fileSystem.mkdirSync(new URL('.', url), { recursive: true })
-      fileSystem.writeFileSync(url, bytes)
-   }
-}
-
-function expectGolden(folder: URL, files: Map<string, Uint8Array>): void {
-   if (UPDATE) writeGolden(folder, files)
-   const golden = readGolden(folder)
-   expect([...golden.keys()].sort()).toEqual([...files.keys()].sort())
-   for (const [path, bytes] of files) expect(decoder.decode(golden.get(path)), path).toBe(decoder.decode(bytes))
-}
 
 /** The source with its comment lines left out, where the words a developer reads may hold `<path>`. */
 function codeLines(source: string): string {

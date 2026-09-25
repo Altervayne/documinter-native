@@ -11,7 +11,8 @@
 import type { BlockNode, FlowNode, NodeId, PageMaster, PressLayer, TypstDocument } from './model/types'
 import type { QuarantinedNode, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 import type { FlowEmitContext, PageNumberWords } from './emitNode'
-import type { PressDataForm } from './pressEmit'
+import type { PressDataForm, PressEmitter, PressUses } from './pressEmit'
+import type { RuleSite } from './model/ruleSites'
 
 // -- Utils Imports --
 import { collectTableSources } from '../graphTableData'
@@ -20,9 +21,10 @@ import { ACCENT_BAR, DEFAULT_ACCENT, documentPreamble, pageGeometryArguments, re
 import { writeFlowNode, writeFlowSequence } from './emitNode'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { leafAsBlock } from './model/leafBlock'
-import { walkDocument } from './model/nodeIndex'
+import { walkDocument, walkNodes } from './model/nodeIndex'
 import { activeSampleJson } from './model/pressData'
-import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmitter, pressLocale, pressPreamble, pressUses } from './pressEmit'
+import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
+import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 export type { PageNumberWords } from './emitNode'
@@ -123,15 +125,15 @@ function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowE
 // ##############
 
 /** The data layer of the preamble, for a document with a Press, written before the page setup since a header or
- *  a footer may hold chips. The project layout puts the binding and the helpers in /press.typ, imported here,
- *  and the active sample in /data.json; the standalone layout writes them inline. */
-function writePressPreamble(writer: SourceWriter, document: TypstDocument, press: PressLayer, layout: TypstSourceLayout, data: PressDataForm): void {
+ *  a footer may hold chips and rules. The project layout puts the binding, the helpers and the named conditions
+ *  in /press.typ, imported here, and the active sample in /data.json; the standalone layout writes them inline. */
+function writePressPreamble(writer: SourceWriter, document: TypstDocument, press: PressLayer, uses: PressUses, layout: TypstSourceLayout, data: PressDataForm): void {
    const sampleJson = activeSampleJson(press)
    const helpers = pressPreamble({
       locale: pressLocale(document.styles),
       data:   layout === 'project' ? 'file' : data,
       sampleJson,
-      uses:   pressUses(document),
+      uses,
    })
    if (layout === 'standalone') {
       writer.syntax(helpers)
@@ -142,12 +144,24 @@ function writePressPreamble(writer: SourceWriter, document: TypstDocument, press
    writer.syntax(`${PRESS_IMPORT}\n`)
 }
 
+/** The rule sites of the document and of the last good versions written in place of quarantined nodes, whose
+ *  rules need their conditions defined too. */
+function emittedRuleSites(document: TypstDocument, quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefined): RuleSite[] {
+   const sites = documentRuleSites(document)
+   for (const quarantined of quarantine?.values() ?? []) {
+      if (quarantined.kind === 'lastGood') walkNodes([quarantined.node], { kind: 'flow' }, [], 'flow', ({ node }) => { sites.push(...nodeRuleSites(node)) })
+   }
+   return sites
+}
+
 /** The document as Typst source plus its side files and source map. */
 export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {}): WrittenSource {
    const colors = resolveColors(envelope.docTheme)
    const leaves: BlockNode[] = []
    walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
    const layout = options.layout ?? 'standalone'
+   const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine))
+   const press: PressEmitter | undefined = emission?.emitter
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
@@ -157,7 +171,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       assetPathFor:   options.assetPathFor,
       figurePathFor:  options.figurePathFor,
       quarantine:     options.quarantine,
-      press:          document.press === undefined ? undefined : pressEmitter(document.press),
+      press,
       assets:         document.assets,
       styles:         document.styles,
       masters:        document.masters,
@@ -175,7 +189,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
          accent: envelope.docAccent || DEFAULT_ACCENT,
       }).join('\n'))
       preamble.syntax('\n')
-      if (document.press !== undefined) writePressPreamble(preamble, document, document.press, layout, options.pressData ?? 'embedded')
+      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
          preamble.syntax(document.preamble)
          preamble.syntax('\n')

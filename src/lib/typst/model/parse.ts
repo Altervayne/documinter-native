@@ -7,23 +7,30 @@
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
  * through with their shape unchecked, as the Documint reader does.
  *
- * Version 2 adds the Press (data fields and samples), chips in rich text, a title stored as rich text,
- * conditions on nodes and a table's row bindings and column alignment; a version 1 payload carrying any of
- * them is malformed, and a version 2 payload without a Press is too. Version 2 also checks every run key,
- * which version 1 never did. A title is read into its in-memory rich text whichever form it is stored in.
+ * Version 2 adds the Press (data fields and samples), chips in rich text, a title stored as rich text, rules
+ * on nodes, row ranges, cells, chips and text ranges, and a table's row bindings and column alignment; a
+ * version 1 payload carrying any of them is malformed, and a version 2 payload without a Press is too. Version
+ * 2 also checks every run key, which version 1 never did. A rule is checked for its shape only (a join, terms,
+ * operators with the operand they take, valid effects); whether it fits the fields is flagged on read, never
+ * refused, so a file whose field was deleted still opens. A title is read into its in-memory rich text whichever
+ * form it is stored in.
  */
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { arrayAncestors, isDataKey, isDataPath } from './dataPath'
 import { readJsonObject } from './jsonText'
-import { DATA_FIELD_FORMATS, DATA_FIELD_TYPES, isContainerType, isFieldShapeValid } from './pressFields'
+import { DATA_LEAF_KEYS } from './leafBlock'
+import { isIsoDate } from './pressData'
+import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
+import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
 import { mapEveryNode } from './treeUpdate'
 import { TYPST_DOCUMENT_VERSION } from './types'
 import { validateTypstDocument } from './validate'
 
 // -- Type Imports --
-import type { DataField, DataFieldType, FlowNode, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
+import type { ComparisonOperator } from './ruleTypes'
+import type { ArrayItemType, DataField, DataFieldType, FlowNode, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -77,11 +84,18 @@ const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const RUN_FLAGS   = ['bold', 'italic', 'underline', 'strikethrough'] as const
 const RUN_STRINGS = ['color', 'highlight', 'link'] as const
-const RUN_KEYS    = ['text', ...RUN_FLAGS, ...RUN_STRINGS, 'field']
-const FIELD_TYPES:   ReadonlySet<string> = new Set(DATA_FIELD_TYPES)
-const FIELD_FORMATS: ReadonlySet<string> = new Set(DATA_FIELD_FORMATS)
-// Keys a version 1 payload never carries on a leaf.
-const DATA_LEAF_KEYS = ['showWhen', 'rowBindings', 'columnAlign'] as const
+// Keys a version 1 payload never carries on a run.
+const DATA_RUN_KEYS = ['field', 'rules', 'range'] as const
+const RUN_KEYS    = ['text', ...RUN_FLAGS, ...RUN_STRINGS, ...DATA_RUN_KEYS]
+const FIELD_TYPES:      ReadonlySet<string> = new Set(DATA_FIELD_TYPES)
+const ITEM_TYPES:       ReadonlySet<string> = new Set(ARRAY_ITEM_TYPES)
+const FIELD_FORMATS:    ReadonlySet<string> = new Set(DATA_FIELD_FORMATS)
+const JOINS:            ReadonlySet<string> = new Set(['all', 'any'])
+const VISIBILITY_MODES: ReadonlySet<string> = new Set(['showWhen', 'hideWhen'])
+const OPERATORS:        ReadonlySet<string> = new Set(COMPARISON_OPERATORS)
+const EFFECT_FLAGS  = ['bold', 'italic', 'underline', 'strikethrough'] as const
+const EFFECT_COLORS = ['color', 'background'] as const
+const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 
 // ##############
 // # PRIMITIVES #
@@ -185,12 +199,154 @@ function expectDataPath(value: unknown, path: string): string {
    return value
 }
 
+// #########
+// # RULES #
+// #########
+
+function checkLiteral(value: unknown, path: string, operator: ComparisonOperator): void {
+   const isNumber = typeof value === 'number' && Number.isFinite(value)
+   if (isDateOperator(operator)) {
+      if (typeof value !== 'string' || !isIsoDate(value)) fail(path, 'expected an ISO calendar date')
+   } else if (isOrderOperator(operator)) {
+      if (!isNumber) fail(path, 'expected a finite number')
+   } else if (operator === 'equals' || operator === 'notEquals') {
+      if (typeof value !== 'string' && !isNumber) fail(path, 'expected a string or a finite number')
+   } else if (typeof value !== 'string' && typeof value !== 'boolean' && !isNumber) {
+      fail(path, 'expected a string, a finite number or a boolean')
+   }
+}
+
+function checkComparison(value: unknown, path: string): void {
+   const comparison = expectObject(value, path)
+   expectKeys(comparison, path, ['path', 'operator', 'operand'])
+   expectDataPath(comparison.path, `${path}.path`)
+   const operator = expectOneOf(comparison.operator, `${path}.operator`, OPERATORS) as ComparisonOperator
+   const kind = operandKind(operator)
+   const operandPath = `${path}.operand`
+   if (kind === 'none') {
+      if ('operand' in comparison) fail(operandPath, 'this operator takes no operand')
+      return
+   }
+   const operand = expectObject(comparison.operand, operandPath)
+   if (kind === 'list') {
+      expectKeys(operand, operandPath, ['values'])
+      const values = expectArray(operand.values, `${operandPath}.values`)
+      if (values.length === 0) fail(`${operandPath}.values`, 'expected at least one value')
+      values.forEach((entry, index) => expectString(entry, `${operandPath}.values[${index}]`))
+      return
+   }
+   expectKeys(operand, operandPath, ['value', 'field'])
+   if (('field' in operand) === ('value' in operand)) fail(operandPath, 'expected a value or a field')
+   if ('field' in operand) expectDataPath(operand.field, `${operandPath}.field`)
+   else checkLiteral(operand.value, `${operandPath}.value`, operator)
+}
+
+function checkCondition(value: unknown, path: string): void {
+   const condition = expectObject(value, path)
+   expectKeys(condition, path, ['join', 'terms'])
+   expectOneOf(condition.join, `${path}.join`, JOINS)
+   const terms = expectArray(condition.terms, `${path}.terms`)
+   if (terms.length === 0) fail(`${path}.terms`, 'expected at least one term')
+   terms.forEach((entry, index) => {
+      const termPath = `${path}.terms[${index}]`
+      const term = expectObject(entry, termPath)
+      if (!('comparisons' in term)) {
+         checkComparison(term, termPath)
+         return
+      }
+      expectKeys(term, termPath, ['join', 'comparisons'])
+      expectOneOf(term.join, `${termPath}.join`, JOINS)
+      const comparisons = expectArray(term.comparisons, `${termPath}.comparisons`)
+      if (comparisons.length === 0) fail(`${termPath}.comparisons`, 'expected at least one comparison')
+      comparisons.forEach((comparison, comparisonIndex) => checkComparison(comparison, `${termPath}.comparisons[${comparisonIndex}]`))
+   })
+}
+
+function checkEffects(value: unknown, path: string): void {
+   const effects = expectObject(value, path)
+   expectKeys(effects, path, [...EFFECT_FLAGS, ...EFFECT_COLORS])
+   if (Object.keys(effects).length === 0) fail(path, 'expected at least one effect')
+   for (const flag of EFFECT_FLAGS) optional(effects, flag, path, expectTrue)
+   for (const color of EFFECT_COLORS) optional(effects, color, path, (colorValue, colorPath) => {
+      if (typeof colorValue !== 'string' || !COLOR_PATTERN.test(colorValue)) fail(colorPath, 'expected a #rrggbb color')
+   })
+}
+
+function checkRuleName(value: unknown, path: string): void {
+   if (expectString(value, path).trim() === '') fail(path, 'expected a non-empty name')
+}
+
+function checkTargetRules(value: unknown, path: string): void {
+   const rules = expectObject(value, path)
+   expectKeys(rules, path, ['visibility', 'styles'])
+   if (!('visibility' in rules) && !('styles' in rules)) fail(path, 'expected a visibility or style rules')
+   optional(rules, 'visibility', path, (visibilityValue, visibilityPath) => {
+      const visibility = expectObject(visibilityValue, visibilityPath)
+      expectKeys(visibility, visibilityPath, ['name', 'mode', 'condition'])
+      optional(visibility, 'name', visibilityPath, checkRuleName)
+      expectOneOf(visibility.mode, `${visibilityPath}.mode`, VISIBILITY_MODES)
+      checkCondition(visibility.condition, `${visibilityPath}.condition`)
+   })
+   optional(rules, 'styles', path, (stylesValue, stylesPath) => {
+      const styles = expectArray(stylesValue, stylesPath)
+      if (styles.length === 0) fail(stylesPath, 'expected at least one style rule')
+      styles.forEach((entry, index) => {
+         const rulePath = `${stylesPath}[${index}]`
+         const rule = expectObject(entry, rulePath)
+         expectKeys(rule, rulePath, ['name', 'condition', 'effects'])
+         optional(rule, 'name', rulePath, checkRuleName)
+         checkCondition(rule.condition, `${rulePath}.condition`)
+         checkEffects(rule.effects, `${rulePath}.effects`)
+      })
+   })
+}
+
+function expectIndex(value: unknown, path: string): number {
+   if (!Number.isInteger(value) || (value as number) < 0) fail(path, 'expected an index')
+   return value as number
+}
+
+function checkCellRules(value: unknown, path: string): void {
+   let previousRow = -1
+   let previousColumn = -1
+   expectArray(value, path).forEach((entry, index) => {
+      const cellPath = `${path}[${index}]`
+      const cell = expectObject(entry, cellPath)
+      expectKeys(cell, cellPath, ['row', 'column', 'rules'])
+      const row = expectIndex(cell.row, `${cellPath}.row`)
+      const column = expectIndex(cell.column, `${cellPath}.column`)
+      if (row < previousRow || (row === previousRow && column <= previousColumn)) fail(cellPath, 'cell rules are sorted by row then column, one entry per cell')
+      previousRow = row
+      previousColumn = column
+      checkTargetRules(cell.rules, `${cellPath}.rules`)
+   })
+}
+
+function checkRanges(value: unknown, path: string): void {
+   const ids = new Set<string>()
+   const ranges = expectArray(value, path)
+   if (ranges.length === 0) fail(path, 'expected at least one text range')
+   ranges.forEach((entry, index) => {
+      const rangePath = `${path}[${index}]`
+      const range = expectObject(entry, rangePath)
+      expectKeys(range, rangePath, ['id', 'rules'])
+      const id = expectId(range.id, `${rangePath}.id`)
+      if (ids.has(id)) fail(`${rangePath}.id`, 'an id taken by another text range')
+      ids.add(id)
+      checkTargetRules(range.rules, `${rangePath}.rules`)
+   })
+}
+
+// ###############
+// # RICH VALUES #
+// ###############
+
 function checkInlineContent(value: unknown, path: string, version: PayloadVersion): void {
    expectArray(value, path).forEach((entry, index) => {
       const runPath = `${path}[${index}]`
       const run = expectObject(entry, runPath)
       if (version === 2) expectKeys(run, runPath, RUN_KEYS)
-      else if ('field' in run) fail(`${runPath}.field`, 'a data field needs payload version 2')
+      else for (const key of DATA_RUN_KEYS) if (key in run) fail(`${runPath}.${key}`, 'needs payload version 2')
       expectString(run.text, `${runPath}.text`)
       for (const flag of RUN_FLAGS) optional(run, flag, runPath, (flagValue, flagPath) => {
          if (typeof flagValue !== 'boolean') fail(flagPath, 'expected a boolean')
@@ -198,6 +354,9 @@ function checkInlineContent(value: unknown, path: string, version: PayloadVersio
       for (const field of RUN_STRINGS) optional(run, field, runPath, expectString)
       optional(run, 'field', runPath, expectDataPath)
       if ('field' in run && run.text !== FIELD_CHIP_TEXT) fail(`${runPath}.text`, 'a data field is one object replacement character')
+      if ('rules' in run && !('field' in run)) fail(`${runPath}.rules`, 'only a data field carries rules')
+      optional(run, 'rules', runPath, checkTargetRules)
+      optional(run, 'range', runPath, expectId)
    })
 }
 
@@ -215,14 +374,14 @@ function checkRowBindings(value: unknown, path: string): void {
    expectArray(value, path).forEach((entry, index) => {
       const bindingPath = `${path}[${index}]`
       const binding = expectObject(entry, bindingPath)
-      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'showWhen'])
+      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules'])
       if (!Number.isInteger(binding.row) || (binding.row as number) < 0) fail(`${bindingPath}.row`, 'expected a row index')
       optional(binding, 'rowCount', bindingPath, expectPositiveInteger)
       optional(binding, 'repeat', bindingPath, (repeat, repeatPath) => {
          if (arrayAncestors(expectDataPath(repeat, repeatPath)).length > 0) fail(repeatPath, 'a repeat reads an array from the root of the data')
       })
-      optional(binding, 'showWhen', bindingPath, expectDataPath)
-      if (!('repeat' in binding) && !('showWhen' in binding)) fail(bindingPath, 'a row binding repeats or shows when present')
+      optional(binding, 'rules', bindingPath, checkTargetRules)
+      if (!('repeat' in binding) && !('rules' in binding)) fail(bindingPath, 'a row binding repeats or carries rules')
    })
 }
 
@@ -253,16 +412,19 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
          expectArray(row, `${rowsPath}[${rowIndex}]`).forEach((cell, column) => inline(cell, `${rowsPath}[${rowIndex}][${column}]`))
       })
    })
-   for (const key of ['rowBindings', 'columnAlign']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
+   for (const key of ['rowBindings', 'columnAlign', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
    optional(node, 'rowBindings', path, checkRowBindings)
    optional(node, 'columnAlign', path, (align, alignPath) => {
       expectArray(align, alignPath).forEach((entry, index) => expectOneOf(entry, `${alignPath}[${index}]`, ALIGNS))
    })
+   optional(node, 'cellRules', path, checkCellRules)
+   optional(node, 'ranges', path, checkRanges)
 }
 
-/** A node kind's allowed keys, the condition added in version 2. */
-function nodeKeys(keys: readonly string[], version: PayloadVersion): readonly string[] {
-   return version === 2 ? [...keys, 'showWhen'] : keys
+/** A node kind's allowed keys, its rules (and text ranges, for a kind holding rich text) added in version 2. */
+function nodeKeys(keys: readonly string[], version: PayloadVersion, ranged = false): readonly string[] {
+   if (version === 1) return keys
+   return ranged ? [...keys, 'rules', 'ranges'] : [...keys, 'rules']
 }
 
 function checkNode(value: unknown, path: string, context: NodeContext): void {
@@ -270,7 +432,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
    expectId(node.id, `${path}.id`)
    const { version } = context
    const nested: NodeContext = { region: context.region, topOfFlow: false, version }
-   optional(node, 'showWhen', path, expectDataPath)
+   optional(node, 'rules', path, checkTargetRules)
    switch (node.kind) {
       case 'block':
          checkLeaf(node, path, version)
@@ -323,7 +485,8 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectString(node.source, `${path}.source`)
          return
       case 'slot':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'placeholder', 'richText', 'lock', 'overflow'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'placeholder', 'richText', 'lock', 'overflow'], version, true))
+         optional(node, 'ranges', path, checkRanges)
          expectString(node.label, `${path}.label`)
          expectString(node.placeholder, `${path}.placeholder`)
          checkInlineContent(node.richText, `${path}.richText`, version)
@@ -336,7 +499,8 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectOneOf(node.style, `${path}.style`, NUMBER_STYLES)
          return
       case 'title':
-         expectKeys(node, path, nodeKeys(version === 2 ? ['kind', 'id', 'text', 'richText'] : ['kind', 'id', 'text'], version))
+         expectKeys(node, path, nodeKeys(version === 2 ? ['kind', 'id', 'text', 'richText'] : ['kind', 'id', 'text'], version, true))
+         optional(node, 'ranges', path, checkRanges)
          if ('richText' in node) {
             if ('text' in node) fail(`${path}.richText`, 'a title holds either text or rich text')
             checkInlineContent(node.richText, `${path}.richText`, version)
@@ -424,9 +588,11 @@ function checkAssets(value: unknown, path: string): void {
 
 function checkField(value: unknown, path: string): void {
    const field = expectObject(value, path)
-   expectKeys(field, path, ['key', 'type', 'label', 'format', 'required', 'digits', 'currency', 'note', 'fields'])
+   expectKeys(field, path, ['key', 'type', 'itemType', 'label', 'format', 'required', 'digits', 'currency', 'note', 'fields'])
    if (typeof field.key !== 'string' || !isDataKey(field.key)) fail(`${path}.key`, 'expected a data key')
-   const type = expectOneOf(field.type, `${path}.type`, FIELD_TYPES)
+   const type = expectOneOf(field.type, `${path}.type`, FIELD_TYPES) as DataFieldType
+   if (type === 'array') expectOneOf(field.itemType, `${path}.itemType`, ITEM_TYPES)
+   else if ('itemType' in field) fail(`${path}.itemType`, 'only an array declares an item type')
    optional(field, 'label', path, expectString)
    optional(field, 'format', path, (format, formatPath) => expectOneOf(format, formatPath, FIELD_FORMATS))
    optional(field, 'required', path, (required, requiredPath) => {
@@ -437,8 +603,8 @@ function checkField(value: unknown, path: string): void {
    })
    optional(field, 'currency', path, expectString)
    optional(field, 'note', path, expectString)
-   if (isContainerType(type as DataFieldType)) checkFields(field.fields, `${path}.fields`)
-   else if ('fields' in field) fail(`${path}.fields`, 'only an object or an array holds fields')
+   if (holdsFields({ type, itemType: field.itemType as ArrayItemType | undefined })) checkFields(field.fields, `${path}.fields`)
+   else if ('fields' in field) fail(`${path}.fields`, 'only an object or an array of objects holds fields')
    if (!isFieldShapeValid(field as unknown as DataField)) fail(path, 'a format, decimals or currency the type does not take')
 }
 

@@ -3,14 +3,16 @@
  * and the insertion of a data chip at one position. Offsets are UTF-16 code units into the field's
  * flattened text, the unit the model and the source map's model side use, so a click resolved against an
  * older compile can be rebased through the edits recorded since. Inserted text takes the marks of the
- * character before it (the first run's at offset 0), never its bound field: a chip is one unit of text that
- * a splice keeps or deletes whole and that typing next to it never extends.
+ * character before it (the first run's at offset 0), its text range included, never its bound field or the
+ * chip's rules: a chip is one unit of text that a splice keeps or deletes whole and that typing next to it
+ * never extends. A text range whose last run an edit deletes leaves the node's range table with it.
  */
 
 // -- Utils Imports --
 import { fieldChipRun, marksForTypedText, mergeRuns } from '../../inline'
 import { findNode } from './nodeIndex'
 import { isChipPath, isPathInScope, repeatedArrayOf } from './pressScope'
+import { pruneTextRanges } from './textRanges'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
@@ -217,8 +219,9 @@ function editNodeField(node: FlowNode, field: TextFieldRef, editContent: Content
 function applyNodeEdit(document: TypstDocument, nodeId: NodeId, edit: (node: FlowNode) => FlowNode | null): OperationResult {
    const location = findNode(document, nodeId)
    if (location === null) return { document, touched: [] }
-   const next = edit(location.node)
-   if (next === null || next === location.node) return { document, touched: [] }
+   const edited = edit(location.node)
+   if (edited === null || edited === location.node) return { document, touched: [] }
+   const next = pruneTextRanges(edited)
    return { document: updateNodeById(document, nodeId, () => next), touched: [nodeId] }
 }
 

@@ -1,18 +1,21 @@
 /*
- * Pure operations binding the tree to the data: a node's "shown when present" condition, a table's row
- * bindings (a row range that repeats over an array and / or shows when a value is present) and a table's
- * column alignment. A row binding change also removes the item chips its rows can no longer read, in the
- * same step, so a table never keeps a chip that has no item to print from.
+ * Pure operations binding a table to the data: its row bindings (a row range that repeats over an array and
+ * carries rules) and its column alignment. A row binding change also removes the item chips its rows can no
+ * longer read, in the same step, so a table never keeps a chip that has no item to print from. Rules are kept:
+ * a comparison reading items the rows no longer repeat over is flagged incomplete on read and reads as missing
+ * data.
  */
 
 // -- Utils Imports --
-import { arrayAncestors, fieldAt, isRowNumberPath } from './dataPath'
+import { arrayAncestors, fieldAt } from './dataPath'
 import { findNode } from './nodeIndex'
 import { pressOf, unchanged } from './pressLayer'
-import { isPathInScope, pruneOutOfScopeChips } from './pressScope'
+import { pruneOutOfScopeChips } from './pressScope'
+import { isRuleComplete } from './ruleChecks'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
+import type { TargetRules } from './ruleTypes'
 import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, OperationResult, TableRowBinding, TypstDocument } from './types'
 
 // ###########
@@ -35,9 +38,6 @@ export function tableColumnCount(table: BlockNode): number {
    return Math.max(table.richHeaders?.length ?? 0, ...(table.richRows ?? []).map(row => row.length))
 }
 
-function isDeclared(document: TypstDocument, path: DataPath): boolean {
-   return !isRowNumberPath(path) && fieldAt(pressOf(document).fields, path) !== null
-}
 
 function rangeEnd(binding: TableRowBinding): number {
    return binding.row + (binding.rowCount ?? 1)
@@ -54,54 +54,46 @@ export function withRowBindings(table: BlockNode, bindings: readonly TableRowBin
    return pruneOutOfScopeChips(next)
 }
 
-// ##############
-// # CONDITIONS #
-// ##############
-
-/** Shows a node only when the value at `path` is present, or always (null). The path must name a declared
- *  field read from the root of the data. A page break and a page number never take one. Undo: coalesces
- *  per node, as a property. */
-export function setShowWhen(document: TypstDocument, nodeId: NodeId, path: DataPath | null): OperationResult {
-   const node = findNode(document, nodeId)?.node
-   if (node === undefined || node.kind === 'break' || node.kind === 'pageNumber') return unchanged(document)
-   if (path === null) {
-      if (node.showWhen === undefined) return unchanged(document)
-      const { showWhen: _cleared, ...rest } = node
-      return replaceNode(document, node, rest as FlowNode)
-   }
-   if (node.showWhen === path || !isDeclared(document, path) || arrayAncestors(path).length > 0) return unchanged(document)
-   return replaceNode(document, node, { ...node, showWhen: path })
-}
 
 // ################
 // # ROW BINDINGS #
 // ################
 
-/** Binds a range of body rows. A binding starting at the same row is replaced; any other overlap is
- *  refused, as is a second repeat in one table (one repeating range per table). `repeat` names a declared
- *  array read from the root; `showWhen` a declared field in scope of the rows (an item field of the repeated
- *  array, or a root field). Undo: structural. */
+/** Whether rules may be written on a row range repeating over `array` (null: static): each complete there. */
+function areRowRulesComplete(document: TypstDocument, rules: TargetRules, array: DataPath | null): boolean {
+   const fields = pressOf(document).fields
+   if (rules.visibility === undefined && (rules.styles === undefined || rules.styles.length === 0)) return false
+   if (rules.visibility !== undefined && !isRuleComplete(fields, rules.visibility, { array, numbered: array === null })) return false
+   return (rules.styles ?? []).every(rule => isRuleComplete(fields, rule, { array, numbered: true }))
+}
+
+/** Binds a range of body rows: it repeats over an array and / or carries rules (a static range with a
+ *  visibility is a line printed only when the data says so). A binding starting at the same row is replaced;
+ *  any other overlap is refused, as is a second repeat in one table (one repeating range per table) and a
+ *  binding with neither a repeat nor rules. `repeat` names a declared array read from the root. New rules must
+ *  be complete where the range reads; the binding's own rules kept through a change of range or repeat are not
+ *  checked again (a rule reading items the rows no longer repeat over is flagged on read). Undo: structural. */
 export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: TableRowBinding): OperationResult {
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
-   const { row, rowCount, repeat, showWhen } = binding
+   const { row, rowCount, repeat, rules } = binding
    const rowTotal = table.richRows?.length ?? 0
    if (!Number.isInteger(row) || row < 0) return unchanged(document)
    if (rowCount !== undefined && (!Number.isInteger(rowCount) || rowCount < 1)) return unchanged(document)
-   if (repeat === undefined && showWhen === undefined) return unchanged(document)
+   if (repeat === undefined && rules === undefined) return unchanged(document)
    if (repeat !== undefined && (fieldAt(pressOf(document).fields, repeat)?.type !== 'array' || arrayAncestors(repeat).length > 0)) return unchanged(document)
-   if (showWhen !== undefined && (!isDeclared(document, showWhen) || !isPathInScope(showWhen, repeat ?? null))) return unchanged(document)
+   const current = table.rowBindings?.find(existing => existing.row === row)
+   if (rules !== undefined && rules !== current?.rules && !areRowRulesComplete(document, rules, repeat ?? null)) return unchanged(document)
 
    const normalized: TableRowBinding = { row }
    if (rowCount !== undefined && rowCount > 1) normalized.rowCount = rowCount
    if (repeat !== undefined) normalized.repeat = repeat
-   if (showWhen !== undefined) normalized.showWhen = showWhen
+   if (rules !== undefined) normalized.rules = rules
    if (rangeEnd(normalized) > rowTotal) return unchanged(document)
 
    const others = (table.rowBindings ?? []).filter(existing => existing.row !== row)
    if (others.some(existing => overlaps(existing, normalized))) return unchanged(document)
    if (repeat !== undefined && others.some(existing => existing.repeat !== undefined)) return unchanged(document)
-   const current = table.rowBindings?.find(existing => existing.row === row)
    if (current !== undefined && JSON.stringify(current) === JSON.stringify(normalized)) return unchanged(document)
    return replaceNode(document, table, withRowBindings(table, [...others, normalized]))
 }

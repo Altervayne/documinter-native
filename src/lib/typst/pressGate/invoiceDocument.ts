@@ -1,13 +1,16 @@
 /*
  * The invoice of the Press pass test, built by hand as a model (no UI): the same template in English and in
  * French, filled from the two sample files the developer hands over (short.json: one page, unpaid, two VAT
- * rates, markup characters in text; long.json: eighteen rows over two pages, paid). Its Folder export is the
- * checked-in folder the native suite compiles the way stock Typst does. Non-ASCII labels are written as escapes.
+ * rates, markup characters in text; long.json: eighteen rows over two pages, paid). Its rules are the invoice
+ * cases of the rules pass test: a due-date line for an unpaid invoice, a late total in red and bold, an OVERDUE
+ * stamp, a DRAFT watermark on the first page, a discount line, large lines in bold, zero VAT lines hidden and the
+ * EU reverse-charge mention. Its Folder export is the checked-in folder the native suite compiles the way stock
+ * Typst does. Non-ASCII labels are written as escapes.
  */
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { PNG_DATA_URL, PNG_KEY } from '../model/fixtures'
+import { allOf, compare, PNG_DATA_URL, PNG_KEY, shownWhenPresent, styleRule, visibility } from '../model/fixtures'
 import { typstPageWords } from '../pageWords'
 
 // -- Asset Imports --
@@ -26,7 +29,11 @@ export const INVOICE_LANGUAGES: readonly InvoiceLanguage[] = ['en', 'fr']
 export const LONG_SAMPLE_JSON = longSample
 export const SHORT_SAMPLE_JSON = shortSample
 
-const MINUS_SIGN = '\u2212'
+const MINUS_SIGN = '\u{2212}'
+
+/** The colors of the rules: a late or overdue red, and the watermark's pale grey. */
+export const RULE_RED = '#b3261e'
+const WATERMARK_GREY = '#d9d9d9'
 
 /** The template's own words in each language. */
 const LABELS: Record<InvoiceLanguage, Record<string, string>> = {
@@ -37,6 +44,8 @@ const LABELS: Record<InvoiceLanguage, Record<string, string>> = {
       vat: 'VAT', total: 'Total', paidOn: 'Paid on', balanceDue: 'Balance due', continued: 'continued', paid: 'PAID',
       terms: 'Payment within 30 days of the issue date, by bank transfer. Late payment carries a penalty of three times the legal interest rate.',
       thanks: 'Thank you for your trust.',
+      dueBy: 'Payment due by ', overdue: 'OVERDUE', draft: 'DRAFT', discount: 'Discount',
+      reverseCharge: 'VAT reverse charge, Article 196 of Directive 2006/112/EC.',
       seller: 'Atelier Moreau\n8 rue des Capucins\n69001 Lyon, France',
       legal: 'Atelier Moreau SARL, capital 10,000 EUR, SIRET 812 345 678 00021, VAT FR42 812345678',
       bank: 'IBAN FR76 3000 4000 0312 3456 7890 143, BIC BNPAFRPP',
@@ -49,6 +58,8 @@ const LABELS: Record<InvoiceLanguage, Record<string, string>> = {
       paidOn: 'Pay\u00e9 le', balanceDue: 'Reste \u00e0 payer', continued: 'suite', paid: 'PAY\u00c9',
       terms: 'Paiement \u00e0 30 jours de la date d\'\u00e9mission, par virement. Tout retard entra\u00eene une p\u00e9nalit\u00e9 de trois fois le taux d\'int\u00e9r\u00eat l\u00e9gal.',
       thanks: 'Merci de votre confiance.',
+      dueBy: '\u{c0} r\u{e9}gler avant le ', overdue: 'EN RETARD', draft: 'BROUILLON', discount: 'Remise',
+      reverseCharge: 'Autoliquidation, article 196 de la directive 2006/112/CE.',
       seller: 'Atelier Moreau\n8 rue des Capucins\n69001 Lyon, France',
       legal: 'Atelier Moreau SARL, capital 10\u00a0000 EUR, SIRET 812 345 678 00021, TVA FR42 812345678',
       bank: 'IBAN FR76 3000 4000 0312 3456 7890 143, BIC BNPAFRPP',
@@ -63,6 +74,7 @@ export const INVOICE_FIELDS: DataField[] = [
       { key: 'dueDate', type: 'date' },
       { key: 'purchaseOrder', type: 'string' },
       { key: 'project', type: 'string' },
+      { key: 'status', type: 'string', note: 'draft, open, overdue, disputed or paid.' },
    ] },
    { key: 'client', type: 'object', fields: [
       { key: 'name', type: 'string' },
@@ -71,8 +83,10 @@ export const INVOICE_FIELDS: DataField[] = [
       { key: 'city', type: 'string' },
       { key: 'country', type: 'string' },
       { key: 'vatNumber', type: 'string' },
+      { key: 'countryCode', type: 'string' },
+      { key: 'isEU', type: 'boolean' },
    ] },
-   { key: 'items', type: 'array', fields: [
+   { key: 'items', type: 'array', itemType: 'object', fields: [
       { key: 'description', type: 'string' },
       { key: 'detail', type: 'string' },
       { key: 'quantity', type: 'number' },
@@ -80,7 +94,8 @@ export const INVOICE_FIELDS: DataField[] = [
       { key: 'amount', type: 'number', format: 'amount' },
    ] },
    { key: 'subtotal', type: 'number', format: 'money' },
-   { key: 'taxes', type: 'array', fields: [
+   { key: 'discount', type: 'number', format: 'money' },
+   { key: 'taxes', type: 'array', itemType: 'object', fields: [
       { key: 'rate', type: 'number', format: 'percent' },
       { key: 'amount', type: 'number', format: 'money' },
    ] },
@@ -125,15 +140,20 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
       },
       { kind: 'title', id: 'title', richText: [{ text: `${label.title} ${label.number} ` }, chip('invoice.number')] },
       {
+         kind: 'placed', id: 'overdue-stamp', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
+         body: [paragraph('overdue-text', [{ text: label.overdue, bold: true, color: RULE_RED }])],
+         rules: visibility('showWhen', compare('invoice.status', 'equals', 'overdue'), 'overdue'),
+      },
+      {
          kind: 'grid', id: 'parties', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], columnGap: { unit: 'em', value: 2 },
          cells: [
             { id: 'parties-client', body: [
                paragraph('bill-to', [{ text: label.billTo, bold: true }]),
                paragraph('client-name', [chip('client.name')]),
-               paragraph('client-attention', [{ text: `${label.attention} ` }, chip('client.attention')], { showWhen: 'client.attention' }),
+               paragraph('client-attention', [{ text: `${label.attention} ` }, chip('client.attention')], { rules: shownWhenPresent('client.attention') }),
                paragraph('client-street', [chip('client.street')]),
                paragraph('client-city', [chip('client.city'), { text: ', ' }, chip('client.country')]),
-               paragraph('client-vat', [{ text: `${label.vat} ` }, chip('client.vatNumber')], { showWhen: 'client.vatNumber' }),
+               paragraph('client-vat', [{ text: `${label.vat} ` }, chip('client.vatNumber')], { rules: shownWhenPresent('client.vatNumber') }),
             ] },
             { id: 'parties-details', body: [{
                kind: 'block', id: 'details', type: 'table',
@@ -144,7 +164,7 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
                   [plain(label.purchaseOrder), [chip('invoice.purchaseOrder')]],
                   [plain(label.project), [chip('invoice.project')]],
                ],
-               rowBindings: [{ row: 3, showWhen: 'invoice.purchaseOrder' }],
+               rowBindings: [{ row: 3, rules: shownWhenPresent('invoice.purchaseOrder') }],
             }] },
          ],
       },
@@ -158,23 +178,42 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
             [chip('items[].unitPrice')],
             [chip('items[].amount')],
          ]],
-         rowBindings: [{ row: 0, repeat: 'items' }],
+         rowBindings: [{
+            row: 0, repeat: 'items',
+            rules: { styles: [styleRule(compare('items[].amount', 'greaterOrEqual', 1000), { bold: true }, 'large-amount')] },
+         }],
          columnAlign: ['right', 'left', 'right', 'right', 'right'],
       },
       {
          kind: 'block', id: 'totals', type: 'table', align: 'right',
          richRows: [
             [plain(label.subtotal), [chip('subtotal')]],
+            [plain(label.discount), [{ text: MINUS_SIGN }, chip('discount')]],
             [[{ text: `${label.vat} ` }, chip('taxes[].rate')], [chip('taxes[].amount')]],
             [[{ text: label.total, bold: true }], [chip('total', { bold: true })]],
             [[{ text: `${label.paidOn} ` }, chip('payment.date')], [{ text: MINUS_SIGN }, chip('payment.amount')]],
             [plain(label.balanceDue), [chip('payment.balanceDue')]],
          ],
-         rowBindings: [{ row: 1, repeat: 'taxes' }, { row: 3, rowCount: 2, showWhen: 'payment' }],
+         rowBindings: [
+            { row: 1, rules: visibility('showWhen', compare('discount', 'greater', 0), 'has-discount') },
+            { row: 2, repeat: 'taxes', rules: visibility('hideWhen', compare('taxes[].amount', 'equals', 0), 'zero-vat') },
+            { row: 3, rules: { styles: [styleRule(compare('invoice.status', 'oneOf', ['overdue', 'disputed']), { color: RULE_RED, bold: true }, 'late')] } },
+            { row: 4, rowCount: 2, rules: shownWhenPresent('payment') },
+         ],
          columnAlign: ['left', 'right'],
       },
+      paragraph('due-by', [{ text: label.dueBy }, chip('invoice.dueDate'), { text: '.' }], {
+         rules: visibility('showWhen', compare('payment', 'absent'), 'unpaid'),
+      }),
+      paragraph('reverse-charge', plain(label.reverseCharge), {
+         rules: visibility('showWhen', allOf(
+            compare('client.vatNumber', 'present'),
+            compare('client.countryCode', 'notEquals', 'FR'),
+            compare('client.isEU', 'isTrue'),
+         ), 'reverse-charge'),
+      }),
       {
-         kind: 'block', id: 'paid-stamp', type: 'callout', style: 'valid', showWhen: 'payment',
+         kind: 'block', id: 'paid-stamp', type: 'callout', style: 'valid', rules: shownWhenPresent('payment'),
          richText: [{ text: label.paid, bold: true }, { text: ' ' }, chip('payment.date')],
       },
       paragraph('terms', plain(label.terms)),
@@ -190,7 +229,15 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
             { kind: 'pageNumber', id: 'footer-page', style: 'pageOf' },
          ],
          items: [],
-         firstPage: { header: [] },
+         firstPage: {
+            header: [],
+            items: [{
+               kind: 'placed', id: 'draft-watermark', align: 'center', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
+               layer: 'background', rotation: -30,
+               body: [paragraph('draft-text', [{ text: label.draft, bold: true, color: WATERMARK_GREY }])],
+               rules: visibility('showWhen', compare('invoice.status', 'equals', 'draft'), 'draft'),
+            }],
+         },
       }],
       flow,
       assets:  { [PNG_KEY]: { src: PNG_DATA_URL, widthPx: 1, heightPx: 1 } },

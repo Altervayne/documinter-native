@@ -1,0 +1,1507 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parity",
+  "type": "object",
+  "properties": {
+    "s0": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "n0": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "d0": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "b0": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "as0": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "an0": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad0": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s1": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "n1": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "d1": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "b1": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "as1": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "an1": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad1": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s2": {
+      "type": "string"
+    },
+    "n2": {
+      "type": "number"
+    },
+    "d2": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b2": {
+      "type": "boolean"
+    },
+    "as2": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an2": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad2": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s3": {
+      "type": "string"
+    },
+    "n3": {
+      "type": "number"
+    },
+    "d3": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b3": {
+      "type": "boolean"
+    },
+    "as3": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad3": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s4": {
+      "type": "string"
+    },
+    "n4": {
+      "type": "number"
+    },
+    "d4": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b4": {
+      "type": "boolean"
+    },
+    "as4": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an4": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad4": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s5": {
+      "type": "string"
+    },
+    "n5": {
+      "type": "number"
+    },
+    "d5": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b5": {
+      "type": "boolean"
+    },
+    "as5": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an5": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad5": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s6": {
+      "type": "string"
+    },
+    "n6": {
+      "type": "number"
+    },
+    "d6": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b6": {
+      "type": "boolean"
+    },
+    "as6": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an6": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad6": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s7": {
+      "type": "string"
+    },
+    "n7": {
+      "type": "number"
+    },
+    "d7": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b7": {
+      "type": "boolean"
+    },
+    "as7": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an7": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad7": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s8": {
+      "type": "string"
+    },
+    "n8": {
+      "type": "number"
+    },
+    "d8": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b8": {
+      "type": "boolean"
+    },
+    "as8": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an8": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad8": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s9": {
+      "type": "string"
+    },
+    "n9": {
+      "type": "number"
+    },
+    "d9": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b9": {
+      "type": "boolean"
+    },
+    "as9": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an9": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad9": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s10": {
+      "type": "string"
+    },
+    "n10": {
+      "type": "number"
+    },
+    "d10": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b10": {
+      "type": "boolean"
+    },
+    "as10": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an10": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad10": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s11": {
+      "type": "string"
+    },
+    "n11": {
+      "type": "number"
+    },
+    "d11": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b11": {
+      "type": "boolean"
+    },
+    "as11": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an11": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad11": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s12": {
+      "type": "string"
+    },
+    "n12": {
+      "type": "number"
+    },
+    "d12": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b12": {
+      "type": "boolean"
+    },
+    "as12": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an12": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad12": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s13": {
+      "type": "string"
+    },
+    "n13": {
+      "type": "number"
+    },
+    "d13": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b13": {
+      "type": "boolean"
+    },
+    "as13": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an13": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad13": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s14": {
+      "type": "string"
+    },
+    "n14": {
+      "type": "number"
+    },
+    "d14": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b14": {
+      "type": "boolean"
+    },
+    "as14": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an14": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad14": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s15": {
+      "type": "string"
+    },
+    "n15": {
+      "type": "number"
+    },
+    "d15": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b15": {
+      "type": "boolean"
+    },
+    "as15": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an15": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad15": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s16": {
+      "type": "string"
+    },
+    "n16": {
+      "type": "number"
+    },
+    "d16": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b16": {
+      "type": "boolean"
+    },
+    "as16": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an16": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad16": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s17": {
+      "type": "string"
+    },
+    "n17": {
+      "type": "number"
+    },
+    "d17": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b17": {
+      "type": "boolean"
+    },
+    "as17": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an17": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad17": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s18": {
+      "type": "string"
+    },
+    "n18": {
+      "type": "number"
+    },
+    "d18": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b18": {
+      "type": "boolean"
+    },
+    "as18": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an18": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad18": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s19": {
+      "type": "string"
+    },
+    "n19": {
+      "type": "number"
+    },
+    "d19": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b19": {
+      "type": "boolean"
+    },
+    "as19": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an19": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad19": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s20": {
+      "type": "string"
+    },
+    "n20": {
+      "type": "number"
+    },
+    "d20": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b20": {
+      "type": "boolean"
+    },
+    "as20": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an20": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad20": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s21": {
+      "type": "string"
+    },
+    "n21": {
+      "type": "number"
+    },
+    "d21": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b21": {
+      "type": "boolean"
+    },
+    "as21": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an21": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad21": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s22": {
+      "type": "string"
+    },
+    "n22": {
+      "type": "number"
+    },
+    "d22": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b22": {
+      "type": "boolean"
+    },
+    "as22": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an22": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad22": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s23": {
+      "type": "string"
+    },
+    "n23": {
+      "type": "number"
+    },
+    "d23": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b23": {
+      "type": "boolean"
+    },
+    "as23": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an23": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad23": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s24": {
+      "type": "string"
+    },
+    "n24": {
+      "type": "number"
+    },
+    "d24": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b24": {
+      "type": "boolean"
+    },
+    "as24": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an24": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad24": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s25": {
+      "type": "string"
+    },
+    "n25": {
+      "type": "number"
+    },
+    "d25": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b25": {
+      "type": "boolean"
+    },
+    "as25": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an25": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad25": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s26": {
+      "type": "string"
+    },
+    "n26": {
+      "type": "number"
+    },
+    "d26": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b26": {
+      "type": "boolean"
+    },
+    "as26": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an26": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad26": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s27": {
+      "type": "string"
+    },
+    "n27": {
+      "type": "number"
+    },
+    "d27": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b27": {
+      "type": "boolean"
+    },
+    "as27": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an27": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad27": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s28": {
+      "type": "string"
+    },
+    "n28": {
+      "type": "number"
+    },
+    "d28": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b28": {
+      "type": "boolean"
+    },
+    "as28": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an28": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad28": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s29": {
+      "type": "string"
+    },
+    "n29": {
+      "type": "number"
+    },
+    "d29": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b29": {
+      "type": "boolean"
+    },
+    "as29": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an29": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad29": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s30": {
+      "type": "string"
+    },
+    "n30": {
+      "type": "number"
+    },
+    "d30": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b30": {
+      "type": "boolean"
+    },
+    "as30": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an30": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad30": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s31": {
+      "type": "string"
+    },
+    "n31": {
+      "type": "number"
+    },
+    "d31": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b31": {
+      "type": "boolean"
+    },
+    "as31": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an31": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad31": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s32": {
+      "type": "string"
+    },
+    "n32": {
+      "type": "number"
+    },
+    "d32": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b32": {
+      "type": "boolean"
+    },
+    "as32": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an32": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad32": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s33": {
+      "type": "string"
+    },
+    "n33": {
+      "type": "number"
+    },
+    "d33": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b33": {
+      "type": "boolean"
+    },
+    "as33": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an33": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad33": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "s34": {
+      "type": "string"
+    },
+    "n34": {
+      "type": "number"
+    },
+    "d34": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "string",
+      "format": "date"
+    },
+    "b34": {
+      "type": "boolean"
+    },
+    "as34": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "an34": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "ad34": {
+      "description": "A calendar date, YYYY-MM-DD.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "s2",
+    "n2",
+    "d2",
+    "b2",
+    "as2",
+    "an2",
+    "ad2",
+    "s3",
+    "n3",
+    "d3",
+    "b3",
+    "as3",
+    "an3",
+    "ad3",
+    "s4",
+    "n4",
+    "d4",
+    "b4",
+    "as4",
+    "an4",
+    "ad4",
+    "s5",
+    "n5",
+    "d5",
+    "b5",
+    "as5",
+    "an5",
+    "ad5",
+    "s6",
+    "n6",
+    "d6",
+    "b6",
+    "as6",
+    "an6",
+    "ad6",
+    "s7",
+    "n7",
+    "d7",
+    "b7",
+    "as7",
+    "an7",
+    "ad7",
+    "s8",
+    "n8",
+    "d8",
+    "b8",
+    "as8",
+    "an8",
+    "ad8",
+    "s9",
+    "n9",
+    "d9",
+    "b9",
+    "as9",
+    "an9",
+    "ad9",
+    "s10",
+    "n10",
+    "d10",
+    "b10",
+    "as10",
+    "an10",
+    "ad10",
+    "s11",
+    "n11",
+    "d11",
+    "b11",
+    "as11",
+    "an11",
+    "ad11",
+    "s12",
+    "n12",
+    "d12",
+    "b12",
+    "as12",
+    "an12",
+    "ad12",
+    "s13",
+    "n13",
+    "d13",
+    "b13",
+    "as13",
+    "an13",
+    "ad13",
+    "s14",
+    "n14",
+    "d14",
+    "b14",
+    "as14",
+    "an14",
+    "ad14",
+    "s15",
+    "n15",
+    "d15",
+    "b15",
+    "as15",
+    "an15",
+    "ad15",
+    "s16",
+    "n16",
+    "d16",
+    "b16",
+    "as16",
+    "an16",
+    "ad16",
+    "s17",
+    "n17",
+    "d17",
+    "b17",
+    "as17",
+    "an17",
+    "ad17",
+    "s18",
+    "n18",
+    "d18",
+    "b18",
+    "as18",
+    "an18",
+    "ad18",
+    "s19",
+    "n19",
+    "d19",
+    "b19",
+    "as19",
+    "an19",
+    "ad19",
+    "s20",
+    "n20",
+    "d20",
+    "b20",
+    "as20",
+    "an20",
+    "ad20",
+    "s21",
+    "n21",
+    "d21",
+    "b21",
+    "as21",
+    "an21",
+    "ad21",
+    "s22",
+    "n22",
+    "d22",
+    "b22",
+    "as22",
+    "an22",
+    "ad22",
+    "s23",
+    "n23",
+    "d23",
+    "b23",
+    "as23",
+    "an23",
+    "ad23",
+    "s24",
+    "n24",
+    "d24",
+    "b24",
+    "as24",
+    "an24",
+    "ad24",
+    "s25",
+    "n25",
+    "d25",
+    "b25",
+    "as25",
+    "an25",
+    "ad25",
+    "s26",
+    "n26",
+    "d26",
+    "b26",
+    "as26",
+    "an26",
+    "ad26",
+    "s27",
+    "n27",
+    "d27",
+    "b27",
+    "as27",
+    "an27",
+    "ad27",
+    "s28",
+    "n28",
+    "d28",
+    "b28",
+    "as28",
+    "an28",
+    "ad28",
+    "s29",
+    "n29",
+    "d29",
+    "b29",
+    "as29",
+    "an29",
+    "ad29",
+    "s30",
+    "n30",
+    "d30",
+    "b30",
+    "as30",
+    "an30",
+    "ad30",
+    "s31",
+    "n31",
+    "d31",
+    "b31",
+    "as31",
+    "an31",
+    "ad31",
+    "s32",
+    "n32",
+    "d32",
+    "b32",
+    "as32",
+    "an32",
+    "ad32",
+    "s33",
+    "n33",
+    "d33",
+    "b33",
+    "as33",
+    "an33",
+    "ad33",
+    "s34",
+    "n34",
+    "d34",
+    "b34",
+    "as34",
+    "an34",
+    "ad34",
+    "items",
+    "levels",
+    "tags"
+  ]
+}

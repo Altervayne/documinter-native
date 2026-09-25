@@ -1,8 +1,8 @@
 /*
- * Table shape edits that keep the table's data bindings in step: row bindings index body rows and column
- * alignment indexes columns, so adding or removing a row or a column goes through here, never through a
- * bare rewrite of the cells. A binding losing its last row is dropped; one losing a row of several is
- * shortened.
+ * Table shape edits that keep the table's data bindings in step: row bindings index body rows, column
+ * alignment indexes columns and cell rules index both, so adding or removing a row or a column goes through
+ * here, never through a bare rewrite of the cells. A binding losing its last row is dropped; one losing a row of
+ * several is shortened. The rules of a removed cell go with it; the cells right of a removed column keep theirs.
  */
 
 // -- Utils Imports --
@@ -12,10 +12,17 @@ import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
+import type { CellRules } from './ruleTypes'
 import type { BlockNode, NodeId, OperationResult, TableRowBinding, TypstDocument } from './types'
 
 function replaceTable(document: TypstDocument, next: BlockNode): OperationResult {
    return { document: updateNodeById(document, next.id, () => next), touched: [next.id] }
+}
+
+/** The table with its cell rules replaced (none: the key removed). */
+function withCellRules(table: BlockNode, cellRules: readonly CellRules[]): BlockNode {
+   const { cellRules: _previous, ...rest } = table
+   return cellRules.length === 0 ? rest : { ...rest, cellRules: [...cellRules] }
 }
 
 /** Appends an empty body row. Undo: structural. */
@@ -32,7 +39,8 @@ export function removeLastTableRow(document: TypstDocument, nodeId: NodeId): Ope
    const rows = table?.richRows ?? []
    if (table === null || rows.length <= 1) return unchanged(document)
    const last = rows.length - 1
-   const shrunk: BlockNode = { ...table, richRows: rows.slice(0, -1) }
+   let shrunk: BlockNode = { ...table, richRows: rows.slice(0, -1) }
+   if (table.cellRules !== undefined) shrunk = withCellRules(shrunk, table.cellRules.filter(entry => entry.row !== last))
    if (table.rowBindings === undefined) return replaceTable(document, shrunk)
    const bindings: TableRowBinding[] = []
    for (const binding of table.rowBindings) {
@@ -63,7 +71,12 @@ export function removeTableColumn(document: TypstDocument, nodeId: NodeId, colum
    const table = tableAt(document, nodeId)
    if (table === null || !Number.isInteger(column) || column < 0 || column >= tableColumnCount(table) || tableColumnCount(table) <= 1) return unchanged(document)
    const without = <Item>(list: readonly Item[]): Item[] => [...list.slice(0, column), ...list.slice(column + 1)]
-   const next: BlockNode = { ...table, richRows: (table.richRows ?? []).map(row => without(row)) }
+   let next: BlockNode = { ...table, richRows: (table.richRows ?? []).map(row => without(row)) }
    if (table.richHeaders !== undefined) next.richHeaders = without(table.richHeaders)
+   if (table.cellRules !== undefined) {
+      next = withCellRules(next, table.cellRules
+         .filter(entry => entry.column !== column)
+         .map(entry => (entry.column > column ? { ...entry, column: entry.column - 1 } : entry)))
+   }
    return replaceTable(document, table.columnAlign === undefined ? next : withColumnAlign(next, without(table.columnAlign)))
 }

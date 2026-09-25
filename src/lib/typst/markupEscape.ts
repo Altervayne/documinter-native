@@ -48,7 +48,7 @@ export interface MarkupState {
    /** Only ASCII digits, after optional spaces, since the marker position began: `12.` plus a space would be an
     *  enum marker. */
    digitsSinceMarker: boolean
-   /** Right after an embedded expression closed with `]` or `)`: `(`, `.` and `;` would continue it. */
+   /** Right after an embedded expression closed with `]`, `)` or `}`: `(`, `.` and `;` would continue it. */
    afterExpression:   boolean
 }
 
@@ -58,8 +58,9 @@ export function markerPositionState(): MarkupState {
 }
 
 /** The state after emitter-authored syntax: a line start or an opening bracket makes markers live, other
- *  visible syntax ends the marker position, and a closing bracket or parenthesis ends an embedded expression
- *  (a function call such as `#h(1em)` is continued by `(`, `.` or `;` as surely as a content block is). */
+ *  visible syntax ends the marker position, and a closing bracket, parenthesis or brace ends an embedded
+ *  expression (a function call such as `#h(1em)` or a code block `#{ ... }` is continued by `(`, `.` or `;` as
+ *  surely as a content block is). */
 export function stateAfterSyntax(state: MarkupState, syntax: string): MarkupState {
    if (syntax.length === 0) return state
    if (syntax.endsWith('\n') || syntax.endsWith('[')) return markerPositionState()
@@ -67,7 +68,7 @@ export function stateAfterSyntax(state: MarkupState, syntax: string): MarkupStat
    return {
       atMarkerPosition:  isBlank && state.atMarkerPosition,
       digitsSinceMarker: isBlank && state.digitsSinceMarker,
-      afterExpression:   syntax.endsWith(']') || syntax.endsWith(')'),
+      afterExpression:   syntax.endsWith(']') || syntax.endsWith(')') || syntax.endsWith('}'),
    }
 }
 

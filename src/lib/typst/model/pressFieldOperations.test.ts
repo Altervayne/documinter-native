@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { fieldAt } from './dataPath'
-import { buildPressFixture, buildTypstFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
+import { buildPressFixture, buildTypstFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
 import {
    addField, addInferredFields, fieldUsages, moveField, planInferredFields, removeField, renameField, renameFieldProblem,
    updateField,
 } from './pressFieldOperations'
+import { isRuleComplete } from './ruleChecks'
 import { serializeTypstDocument } from './serialize'
 import type { BlockNode, FlowNode, TypstDocument } from './types'
 
@@ -71,7 +72,16 @@ describe('updateField', () => {
       expect(updateField(document, 'client', { type: 'string' }).document).toBe(document)
       expect(updateField(document, 'total', { type: 'object' }).document).toBe(document)
       const unused = addField(document, null, 0, { key: 'notes', type: 'string' }).document
-      expect(fieldAt(updateField(unused, 'notes', { type: 'array' }).document.press!.fields, 'notes')).toEqual({ key: 'notes', type: 'array', fields: [] })
+      expect(fieldAt(updateField(unused, 'notes', { type: 'array' }).document.press!.fields, 'notes')).toEqual({ key: 'notes', type: 'array', itemType: 'object', fields: [] })
+      expect(updateField(document, 'items', { itemType: 'string' }).document).toBe(document)
+   })
+
+   it('changes the item type of an array of plain values freely, dropping a format it cannot print', () => {
+      const tagged = addField(buildPressFixture(), null, 0, { key: 'rates', type: 'array', itemType: 'number', format: 'percent', digits: 1 }).document
+      const texts = updateField(tagged, 'rates', { itemType: 'string' }).document
+      expect(fieldAt(texts.press!.fields, 'rates')).toEqual({ key: 'rates', type: 'array', itemType: 'string' })
+      const objects = updateField(tagged, 'rates', { itemType: 'object' }).document
+      expect(fieldAt(objects.press!.fields, 'rates')).toEqual({ key: 'rates', type: 'array', itemType: 'object', fields: [] })
    })
 
    it('returns the input for a no-op or an invalid value', () => {
@@ -118,7 +128,7 @@ describe('renameField', () => {
       expect(withFooterChip.touched).toEqual(['footer-text', 'title'])
       expect(node(withFooterChip.document, 'title')).toMatchObject({ richText: [{}, { field: 'bill.number' }] })
       const result = renameField(buildPressFixture(), 'payment', 'settlement')
-      expect(node(result.document, 'paid')).toMatchObject({ showWhen: 'settlement', richText: [{}, { field: 'settlement.date' }] })
+      expect(node(result.document, 'paid')).toMatchObject({ rules: shownWhenPresent('settlement'), richText: [{}, { field: 'settlement.date' }] })
    })
 
    it('names why a key cannot be taken, and refuses it', () => {
@@ -145,13 +155,16 @@ describe('removeField', () => {
       ])
    })
 
-   it('removes the field, its chips and its condition in one step and keeps the sample data', () => {
+   it('removes the field and its chips in one step, keeps its rule flagged incomplete, and keeps the sample data', () => {
       const document = buildPressFixture()
       const result = removeField(document, 'payment')
       expect(result.touched).toEqual(['paid'])
-      expect(node(result.document, 'paid')).toEqual({ kind: 'block', id: 'paid', type: 'callout', style: 'valid', richText: [{ text: 'Pay\u00e9 le ' }] })
+      expect(node(result.document, 'paid')).toEqual({ kind: 'block', id: 'paid', type: 'callout', style: 'valid', richText: [{ text: 'Pay\u00e9 le ' }], rules: shownWhenPresent('payment') })
       expect(fieldAt(result.document.press!.fields, 'payment')).toBeNull()
       expect(result.document.press!.samples).toBe(document.press!.samples)
+      const rule = shownWhenPresent('payment').visibility!
+      expect(isRuleComplete(document.press!.fields, rule, { array: null, numbered: true })).toBe(true)
+      expect(isRuleComplete(result.document.press!.fields, rule, { array: null, numbered: true })).toBe(false)
    })
 
    it('removes an array with its repeat and every chip reading its items', () => {

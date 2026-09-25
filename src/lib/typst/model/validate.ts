@@ -5,19 +5,26 @@
  * the emitter prints it as a missing image. Structural faults are the parser's to refuse.
  *
  * On the Press: a row binding past the table's last row, overlapping an earlier one, or repeating a second
- * time in one table is dropped; a column alignment longer than the table is trimmed; a duplicate sample id
- * is replaced and an active sample naming no sample is cleared. A path no field declares is kept and
- * reported: it prints nothing, or the value when the data has one.
+ * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
+ * table's body are dropped; a run naming a text range the node does not hold loses the reference, and a range
+ * no run names is dropped; a duplicate sample id is replaced and an active sample naming no sample is cleared.
+ * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
+ * comparison reading it is flagged incomplete and reads as missing data. A rule is never rewritten here:
+ * dropping one comparison would silently widen or narrow it.
  */
 
 // -- Utils Imports --
 import { fieldAt, isRowNumberPath } from './dataPath'
-import { rewriteNodes } from './inlineFields'
+import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { walkDocument } from './nodeIndex'
 import { pathUsages } from './pressCascade'
+import { valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
+import { referencedRanges } from './ruleSites'
 
 // -- Type Imports --
+import type { FieldUsageKind } from './pressCascade'
+import type { TextRangeId } from './ruleTypes'
 import type { AssetHash, BlockNode, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, SampleId, TableRowBinding, TypstDocument } from './types'
 
 export type ValidationNotice =
@@ -25,6 +32,8 @@ export type ValidationNotice =
    | { kind: 'breakMasterCleared'; nodeId: NodeId; master: NodeId }
    | { kind: 'missingAsset'; nodeId: NodeId; asset: AssetHash }
    | { kind: 'rowBindingDropped'; nodeId: NodeId; row: number }
+   | { kind: 'cellRulesDropped'; nodeId: NodeId; row: number; column: number }
+   | { kind: 'textRangeDropped'; nodeId: NodeId; range: TextRangeId }
    | { kind: 'columnAlignTrimmed'; nodeId: NodeId }
    | { kind: 'duplicateSampleIdReplaced'; id: SampleId; replacement: SampleId }
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
@@ -155,13 +164,58 @@ function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
       notices.push({ kind: 'columnAlignTrimmed', nodeId: table.id })
       next = { ...next, columnAlign: table.columnAlign.slice(0, columnTotal) }
    }
+   if (table.cellRules !== undefined) {
+      const rowTotal = table.richRows?.length ?? 0
+      const kept = table.cellRules.filter(entry => {
+         const inside = entry.row < rowTotal && entry.column < columnTotal
+         if (!inside) notices.push({ kind: 'cellRulesDropped', nodeId: table.id, row: entry.row, column: entry.column })
+         return inside
+      })
+      if (kept.length !== table.cellRules.length) {
+         const { cellRules: _outside, ...rest } = next
+         next = kept.length === 0 ? rest : { ...rest, cellRules: kept }
+      }
+   }
    return next
 }
 
-function isDeclaredUsage(press: PressLayer | undefined, kind: string, path: DataPath): boolean {
-   if (kind === 'chip') return isChipPath(press, path)
-   const field = press === undefined || isRowNumberPath(path) ? null : fieldAt(press.fields, path)
-   return kind === 'repeat' ? field?.type === 'array' : field !== null
+/** A node whose runs name only ranges it holds, and whose ranges some run names. */
+function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
+   const held = node.kind === 'block' || node.kind === 'slot' || node.kind === 'title' ? node.ranges ?? [] : []
+   const heldIds = new Set(held.map(range => range.id))
+   const dangling = new Set<TextRangeId>()
+   let next = mapInlineContents(node, content => {
+      if (!content.some(run => run.range !== undefined && !heldIds.has(run.range))) return content
+      return content.map(run => {
+         if (run.range === undefined || heldIds.has(run.range)) return run
+         dangling.add(run.range)
+         const { range: _dangling, ...rest } = run
+         return rest
+      })
+   })
+   for (const range of dangling) notices.push({ kind: 'textRangeDropped', nodeId: node.id, range })
+   if ((next.kind === 'block' || next.kind === 'slot' || next.kind === 'title') && next.ranges !== undefined) {
+      const named = new Set(referencedRanges(next))
+      const kept = next.ranges.filter(range => named.has(range.id))
+      if (kept.length !== next.ranges.length) {
+         for (const range of next.ranges) if (!named.has(range.id)) notices.push({ kind: 'textRangeDropped', nodeId: node.id, range: range.id })
+         const { ranges: _unnamed, ...rest } = next
+         next = kept.length === 0 ? rest : { ...rest, ranges: kept }
+      }
+   }
+   return next
+}
+
+function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageKind, path: DataPath): boolean {
+   switch (kind) {
+      case 'chip':
+         return isChipPath(press, path)
+      case 'repeat':
+         return press !== undefined && !isRowNumberPath(path) && fieldAt(press.fields, path)?.type === 'array'
+      case 'visibility':
+      case 'style':
+         return press !== undefined && valueTypeAt(press.fields, path) !== null
+   }
 }
 
 function repairPress(document: TypstDocument, newId: () => NodeId, notices: ValidationNotice[]): TypstDocument {
@@ -171,7 +225,7 @@ function repairPress(document: TypstDocument, newId: () => NodeId, notices: Vali
       if (press !== document.press) next = { ...next, press }
    }
    const tables = rewriteNodes(next, node => node.kind === 'block' && node.type === 'table' ? repairTable(node, notices) : node)
-   next = tables.document
+   next = rewriteNodes(tables.document, node => repairRanges(node, notices)).document
    for (const usage of pathUsages(next, () => true)) {
       if (!isDeclaredUsage(next.press, usage.kind, usage.path)) notices.push({ kind: 'unknownFieldPath', nodeId: usage.nodeId, path: usage.path })
    }

@@ -156,6 +156,20 @@ describe('insertFieldChip', () => {
       expect(insertFieldChip(document, 'bill-to', { kind: 'richText' }, 0, 'items[].quantity').document).toBe(document)
    })
 
+   it('reads the item itself of an array of plain values only in a row repeating over it', () => {
+      const fixture = buildPressFixture()
+      const table = findNode(fixture, 'items-table')!.node as BlockNode
+      const document = {
+         ...fixture,
+         press: { ...fixture.press!, fields: [...fixture.press!.fields, { key: 'rates', type: 'array' as const, itemType: 'number' as const }] },
+         flow: fixture.flow.map(node => (node.id === 'items-table' ? { ...table, rowBindings: [{ row: 0, repeat: 'rates' }] } : node)),
+      }
+      const repeatedCell = { kind: 'tableCell', row: 0, column: 1 } as const
+      expect(insertFieldChip(document, 'items-table', repeatedCell, 0, 'rates[]').touched).toEqual(['items-table'])
+      expect(insertFieldChip(document, 'bill-to', { kind: 'richText' }, 0, 'rates[]').document).toBe(document)
+      expect(insertFieldChip(document, 'items-table', repeatedCell, 0, 'items[]').document).toBe(document)
+   })
+
    it('refuses an undeclared path, a group, a list and a plain-text field', () => {
       const document = buildPressFixture()
       const body = { kind: 'richText' } as const

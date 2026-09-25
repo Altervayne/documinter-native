@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect } from 'vitest'
-import { parseInlineContent, domToInlineContent, computeCursorPosition } from './inline'
+import { parseInlineContent, domToInlineContent, computeCursorPosition, fieldChipRun, renderInlineContent } from './inline'
+import type { InlineContent } from '../types'
 
 // The DOM-walk half of the inline model: legacy-HTML parsing, the live-element commit path, and the
 // caret-to-offset reader. These need a real node tree + Selection, hence the per-file jsdom docblock.
@@ -116,5 +117,21 @@ describe('computeCursorPosition', () => {
 
       placeCaret(outside.firstChild!, 1)
       expect(computeCursorPosition(inside)).toBeNull()
+   })
+})
+
+describe('chips and text ranges through the DOM', () => {
+   it('reads back what it renders: a chip with its rules, and a range around marked text and a chip', () => {
+      const rules = { visibility: { mode: 'hideWhen' as const, condition: { join: 'all' as const, terms: [{ path: 'total', operator: 'absent' as const }] } } }
+      const content: InlineContent = [
+         { text: 'Total ' },
+         { ...fieldChipRun('total', { rules }), bold: true },
+         { text: ' on ', range: 'r' },
+         { ...fieldChipRun('invoice.number'), range: 'r' },
+         { text: 'done', italic: true, range: 'r' },
+      ]
+      const element = document.createElement('div')
+      element.innerHTML = renderInlineContent(content)
+      expect(domToInlineContent(element)).toEqual(content)
    })
 })

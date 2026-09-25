@@ -1,0 +1,47 @@
+{
+  "statement": {
+    "number": "S-2026-10"
+  },
+  "client": {
+    "name": "Domaine des Aubiers"
+  },
+  "invoices": [
+    {
+      "number": "2026-0118",
+      "dueDate": "2026-09-19",
+      "amount": 1240,
+      "status": "open"
+    },
+    {
+      "number": "2026-0131",
+      "dueDate": "2026-10-02",
+      "amount": 860,
+      "status": "disputed"
+    },
+    {
+      "number": "2026-0142",
+      "dueDate": "2026-10-14T23:59:00Z",
+      "amount": 19890,
+      "status": "open"
+    },
+    {
+      "number": "2026-0150",
+      "dueDate": "2026-10-15",
+      "amount": 410,
+      "status": "open"
+    },
+    {
+      "number": "2026-0157",
+      "dueDate": "2026-10-31",
+      "amount": 1449.1,
+      "status": "open"
+    },
+    {
+      "number": "2026-0161",
+      "dueDate": "15/11/2026",
+      "amount": 300,
+      "status": "open"
+    }
+  ],
+  "balance": 24149.1
+}

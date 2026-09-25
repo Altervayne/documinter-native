@@ -1,0 +1,22 @@
+{
+  "statement.json": {
+    "disputed": [
+      1,
+      6
+    ],
+    "overdue": [
+      3,
+      6
+    ]
+  },
+  "r7-no-date.json": {
+    "disputed": [
+      1,
+      6
+    ],
+    "overdue": [
+      0,
+      6
+    ]
+  }
+}

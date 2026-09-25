@@ -6,6 +6,7 @@
  */
 
 // -- Type Imports --
+import type { RuleTarget } from './ruleSites'
 import type { TextFieldRef } from './textEdits'
 import type { DataPath, NodeId, SampleId } from './types'
 
@@ -31,6 +32,21 @@ export function typstPropertyUndoKind(nodeId: NodeId, property: string): string 
 /** Editing one property of one data field (its label, format, decimals...). */
 export function typstPressFieldUndoKind(path: DataPath, property: string): string {
    return `typst-press-field:${path}:${property}`
+}
+
+function targetKey(target: RuleTarget): string {
+   switch (target.kind) {
+      case 'node':  return 'node'
+      case 'rows':  return `rows:${target.row}`
+      case 'cell':  return `cell:${target.row}:${target.column}`
+      case 'chip':  return `chip:${fieldKey(target.field)}:${target.offset}`
+      case 'range': return `range:${target.range}`
+   }
+}
+
+/** Editing one target's visibility ('visibility') or one of its style rules ('style:<index>'). */
+export function typstRuleUndoKind(target: RuleTarget, part: 'visibility' | `style:${number}`): string {
+   return `typst-rule:${target.nodeId}:${targetKey(target)}:${part}`
 }
 
 /** Editing the data of one sample. */

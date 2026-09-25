@@ -7,6 +7,7 @@
 
 import { esc } from './text'
 import type { CursorPosition, InlineContent, InlineRun } from '../types'
+import type { TargetRules } from './typst/model/ruleTypes'
 
 // #########
 // # MARKS #
@@ -18,8 +19,23 @@ export type RunMarks = Omit<InlineRun, 'text'>
 /** The whole text of a bound-field run: U+FFFC, the object replacement character. */
 export const FIELD_CHIP_TEXT = '\uFFFC'
 
-/** The one run-equality rule: same flags, same link, same colors, same bound field. Every merge and every
- *  comparison of runs goes through it, so a new mark is added here once. */
+/** The keys only a chip carries: text typed next to a chip takes the chip's marks without them. */
+const CHIP_ONLY_KEYS = ['field', 'rules'] as const
+
+/** Structural equality of two JSON values, key order ignored. */
+function sameJsonValue(first: unknown, second: unknown): boolean {
+   if (first === second) return true
+   if (typeof first !== 'object' || typeof second !== 'object' || first === null || second === null) return false
+   if (Array.isArray(first) !== Array.isArray(second)) return false
+   const firstRecord = first as Record<string, unknown>
+   const secondRecord = second as Record<string, unknown>
+   const keys = Object.keys(firstRecord).filter(key => firstRecord[key] !== undefined)
+   if (keys.length !== Object.keys(secondRecord).filter(key => secondRecord[key] !== undefined).length) return false
+   return keys.every(key => sameJsonValue(firstRecord[key], secondRecord[key]))
+}
+
+/** The one run-equality rule: same flags, same link, same colors, same bound field and its rules, same text
+ *  range. Every merge and every comparison of runs goes through it, so a new mark is added here once. */
 export function sameRunMarks(first: RunMarks, second: RunMarks): boolean {
    return !!first.bold          === !!second.bold
        && !!first.italic        === !!second.italic
@@ -29,6 +45,8 @@ export function sameRunMarks(first: RunMarks, second: RunMarks): boolean {
        && (first.color     ?? '') === (second.color     ?? '')
        && (first.highlight ?? '') === (second.highlight ?? '')
        && first.field === second.field
+       && first.range === second.range
+       && sameJsonValue(first.rules, second.rules)
 }
 
 /** Whether two neighbouring runs may become one run. A bound field never merges, not even with a chip of
@@ -37,11 +55,13 @@ export function canMergeRuns(first: RunMarks, second: RunMarks): boolean {
    return first.field === undefined && second.field === undefined && sameRunMarks(first, second)
 }
 
-/** The marks text typed next to a run takes: all of the run's except its bound field, so typing after a
- *  chip writes plain text in the chip's formatting instead of extending the chip. */
+/** The marks text typed next to a run takes: all of the run's except what only a chip carries (its bound field
+ *  and its rules), so typing after a chip writes plain text in the chip's formatting instead of extending the
+ *  chip. A text range is kept: typing inside a range extends it. */
 export function marksForTypedText(run: InlineRun | undefined): InlineRun {
    if (run === undefined) return { text: '' }
-   const { field: _field, ...marks } = run
+   const marks: InlineRun = { ...run }
+   for (const key of CHIP_ONLY_KEYS) delete marks[key]
    return marks
 }
 
@@ -105,15 +125,33 @@ function appendRun(runs: InlineRun[], text: string, flags: ParseFlags): void {
       last.text += text
       return
    }
-   const run: InlineRun = { text }
-   if (flags.bold)          run.bold          = true
-   if (flags.italic)        run.italic        = true
-   if (flags.underline)     run.underline     = true
-   if (flags.strikethrough) run.strikethrough = true
-   if (flags.link)          run.link          = flags.link
-   if (flags.color)         run.color         = flags.color
-   if (flags.highlight)     run.highlight     = flags.highlight
-   runs.push(run)
+   runs.push({ text, ...runMarksOf(flags) })
+}
+
+/** The marks of a run from the parse flags, the flags set only. */
+function runMarksOf(flags: ParseFlags): Omit<InlineRun, 'text'> {
+   const marks: Omit<InlineRun, 'text'> = {}
+   if (flags.bold)          marks.bold          = true
+   if (flags.italic)        marks.italic        = true
+   if (flags.underline)     marks.underline     = true
+   if (flags.strikethrough) marks.strikethrough = true
+   if (flags.link)          marks.link          = flags.link
+   if (flags.color)         marks.color         = flags.color
+   if (flags.highlight)     marks.highlight     = flags.highlight
+   if (flags.range)         marks.range         = flags.range
+   return marks
+}
+
+/** A chip element's rules, read back from the canonical JSON its data attribute holds; none when absent or
+ *  unreadable. */
+function chipRulesOf(element: HTMLElement): TargetRules | undefined {
+   const text = element.dataset.rules
+   if (text === undefined) return undefined
+   try {
+      return JSON.parse(text) as TargetRules
+   } catch {
+      return undefined
+   }
 }
 
 /** Strip trailing '\n'-only runs from a run list. Every write path calls it; also exported so the
@@ -222,6 +260,13 @@ function walkNodes(nodes: Iterable<ChildNode>, flags: ParseFlags, runs: InlineRu
          }
          case 'span': {
             const htmlElement = element as HTMLElement
+            // A chip is one unit: its field and rules ride data attributes, its text is the placeholder.
+            if (htmlElement.dataset.field !== undefined) {
+               const rules = chipRulesOf(htmlElement)
+               runs.push({ ...runMarksOf(flags), text: FIELD_CHIP_TEXT, field: htmlElement.dataset.field, ...(rules === undefined ? {} : { rules }) })
+               continue
+            }
+            if (htmlElement.dataset.range !== undefined) newFlags.range = htmlElement.dataset.range
             const style = htmlElement.style
             if (style.fontWeight === 'bold' || style.fontWeight === '700') newFlags.bold = true
             if (style.fontStyle === 'italic') newFlags.italic = true
@@ -436,12 +481,17 @@ export function parseInlineContent(html: string): InlineContent {
    return stripTrailingNewlines(runs)
 }
 
-/** InlineContent to a clean HTML string (for innerHTML or export). Wraps inside-out: link > color >
- *  highlight > strong > em > u > s; '\n' becomes <br>; text is HTML-escaped. */
+/** InlineContent to a clean HTML string (for innerHTML or export). Wraps inside-out: text range > link > color >
+ *  highlight > strong > em > u > s > chip; '\n' becomes <br>; text is HTML-escaped. A chip and a text range
+ *  carry their data in data attributes, so an edit read back from the DOM keeps them. */
 export function renderInlineContent(content: InlineContent): string {
    return content.map(run => {
       let inner = run.text.split('\n').map(part => esc(part)).join('<br>')
 
+      if (run.field !== undefined) {
+         const rules = run.rules === undefined ? '' : ` data-rules="${esc(JSON.stringify(run.rules))}"`
+         inner = `<span data-field="${esc(run.field)}"${rules}>${inner}</span>`
+      }
       if (run.strikethrough) inner = `<s>${inner}</s>`
       if (run.underline)     inner = `<u>${inner}</u>`
       if (run.italic)        inner = `<em>${inner}</em>`
@@ -449,6 +499,7 @@ export function renderInlineContent(content: InlineContent): string {
       if (run.highlight)     inner = `<span style="background-color:${esc(run.highlight)}">${inner}</span>`
       if (run.color)         inner = `<span style="color:${esc(run.color)}">${inner}</span>`
       if (run.link !== undefined) inner = `<a href="${esc(run.link)}">${inner}</a>`
+      if (run.range !== undefined) inner = `<span data-range="${esc(run.range)}">${inner}</span>`
 
       return inner
    }).join('')

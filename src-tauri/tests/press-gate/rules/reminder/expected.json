@@ -1,0 +1,128 @@
+{
+  "r8-level1.json": {
+    "escalated": [
+      0,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      0,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  },
+  "r8-level2-high.json": {
+    "escalated": [
+      1,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      1,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  },
+  "r8-level2-low.json": {
+    "escalated": [
+      1,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      0,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  },
+  "r8-level3-low.json": {
+    "escalated": [
+      1,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      1,
+      1
+    ],
+    "final-notice": [
+      1,
+      1
+    ]
+  },
+  "r8-level-missing.json": {
+    "escalated": [
+      0,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      0,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  },
+  "r8-level-string.json": {
+    "escalated": [
+      0,
+      1
+    ],
+    "no-invoice-number": [
+      1,
+      1
+    ],
+    "collection-warning": [
+      0,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  },
+  "r8-no-invoice-number.json": {
+    "escalated": [
+      1,
+      1
+    ],
+    "no-invoice-number": [
+      0,
+      1
+    ],
+    "collection-warning": [
+      1,
+      1
+    ],
+    "final-notice": [
+      0,
+      1
+    ]
+  }
+}

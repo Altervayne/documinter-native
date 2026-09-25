@@ -7,16 +7,26 @@
  * own side file in the project layout so a stray `$` or a `set page` inside it cannot reach the rest of the
  * document; a LaTeX equation stays a visible placeholder carrying its source. The quarantine stand-ins live
  * here too, since any node, leaf or not, can be held out of a compile.
+ *
+ * Rules: a node's visibility is an `#if` around the node; its text looks wrap each of its leaves, never the
+ * node, since an element's own style (a heading's color) would win over a wrapper outside it; its background is
+ * an outset block, the innermost layout wrapper. A row range's visibility filters its items before they are
+ * numbered, or wraps a static range's cells in an `if`; row and cell looks wrap each cell's leaf, inside the
+ * node's, and their backgrounds are the cell's fill, the cell's after the row's so the cell wins.
  */
 
 // -- Type Imports --
 import type { Block, InlineContent, ListItem, ListMarker } from '../../types'
 import type { GraphTableCatalog } from '../graphTableData'
-import type { SourceWriter } from './sourceWriter'
+import type { LeafField } from './sourceMap'
+import type { LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
-import type { ChipResolver } from './inlineTypst'
-import type { ColumnAlign, DataPath, FlowNode, NodeId, TableRowBinding } from './model/types'
+import type { ChipResolver, RunRuleResolver } from './inlineTypst'
+import type { LeafBindings } from './model/leafBlock'
+import type { CellRules, Condition, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
+import type { DataPath, FlowNode, NodeId, TableRowBinding } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
+import type { TestScope } from './ruleEmit'
 
 // -- Utils Imports --
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
@@ -32,7 +42,9 @@ import { imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb } from './documintStyle'
 import { rowNumberArray } from './model/dataPath'
 import { rowBindingAt } from './model/pressScope'
-import { repeatScope } from './pressEmit'
+import { conditionComparisons } from './model/ruleChecks'
+import { repeatScope, testScope } from './pressEmit'
+import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 
 // #############
 // # CONSTANTS #
@@ -153,15 +165,13 @@ export interface BlockEmitContext {
     *  embed it in the source. Absent embeds every figure. */
    figurePathFor?: (svg: string) => string | null
    quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>
-   /** Absent for a document without a Press: its chips print nothing, its conditions and repeats are left out. */
+   /** Absent for a document without a Press: its chips print nothing, its rules and repeats are left out. */
    press?:        PressEmitter
-}
-
-/** A leaf's data bindings, which the Block form of a leaf leaves behind. */
-export interface LeafBindings {
-   showWhen?:    DataPath
-   rowBindings?: readonly TableRowBinding[]
-   columnAlign?: readonly ColumnAlign[]
+   /** The `when` openings of the text looks the enclosing nodes' rules give every leaf inside them, outermost
+    *  first. */
+   looks?:        readonly string[]
+   /** The text ranges of the node being written. */
+   ranges?:       readonly TextRange[]
 }
 
 /** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
@@ -188,20 +198,90 @@ export function chipsAt(context: BlockEmitContext, scope: RepeatScope | null): C
    return press === undefined ? undefined : path => press.chip(path, scope)
 }
 
-/** Writes what `build` writes inside "shown when present" for `path`: a newline or a closing bracket always
- *  follows the node, never a space, so a later `else` can never attach to it. Without a condition, or without a
- *  data layer to test it, the node is written as it is. */
-export function writeConditioned(
+/** The `when` openings of the style rules that apply, in rule order, so the last one wins a look both set.
+ *  `withBackground` draws a background as a highlight behind text (a chip, a text range). */
+export function styleLookOpenings(press: PressEmitter | undefined, styles: readonly StyleRule[] | undefined, scope: TestScope, withBackground: boolean): string[] {
+   if (press === undefined || styles === undefined) return []
+   const openings: string[] = []
+   for (const rule of styles) {
+      const test = press.test(rule, scope)
+      const opening = test === null ? null : looksOpening(test, rule.effects, withBackground)
+      if (opening !== null) openings.push(opening)
+   }
+   return openings
+}
+
+/** The `fill` spreads of the style rules that apply and set a background, in rule order. */
+export function fillSpreads(press: PressEmitter | undefined, styles: readonly StyleRule[] | undefined, scope: TestScope): string[] {
+   if (press === undefined || styles === undefined) return []
+   const spreads: string[] = []
+   for (const rule of styles) {
+      const test = rule.effects.background === undefined ? null : press.test(rule, scope)
+      if (test !== null && rule.effects.background !== undefined) spreads.push(fillSpread(test, rule.effects.background))
+   }
+   return spreads
+}
+
+/** The expression a target prints under by its visibility, or null when it always prints. */
+export function visibilityTest(press: PressEmitter | undefined, rules: TargetRules | undefined, scope: TestScope): string | null {
+   const visibility = rules?.visibility
+   if (press === undefined || visibility === undefined) return null
+   const test = press.test(visibility, scope)
+   return test === null ? null : shownTest(test, visibility.mode)
+}
+
+/** The rule openings around one run of a leaf: its text range's and, on a chip, its own. */
+function runRulesAt(context: BlockEmitContext, scope: RepeatScope | null): RunRuleResolver | undefined {
+   const press = context.press
+   if (press === undefined) return undefined
+   const where = testScope(scope)
+   return run => {
+      const outer: string[] = []
+      const inner: string[] = []
+      const owners = [
+         run.range === undefined ? undefined : context.ranges?.find(range => range.id === run.range)?.rules,
+         run.field === undefined ? undefined : run.rules,
+      ]
+      for (const rules of owners) {
+         const visibility = rules?.visibility
+         const test = visibility === undefined ? null : press.test(visibility, where)
+         if (visibility !== undefined && test !== null) outer.push(hideOpening(test, visibility.mode))
+         inner.push(...styleLookOpenings(press, rules?.styles, where, true))
+      }
+      return { outer, inner }
+   }
+}
+
+/** Rich text as the runs of a leaf where `scope` is the repeat in force. */
+export function leafRunsAt(context: BlockEmitContext, scope: RepeatScope | null, content: InlineContent | undefined): LeafRun[] {
+   return inlineLeafRuns(content, chipsAt(context, scope), runRulesAt(context, scope))
+}
+
+/** One leaf inside the looks of its enclosing targets: `outer` openings, then the nodes' looks of the context,
+ *  then `inner` openings (a row's and a cell's). The leaf still starts where markers are live. */
+export function writeLeafText(
    writer:  SourceWriter,
    context: BlockEmitContext,
-   path:    DataPath | undefined,
-   build:   (writer: SourceWriter) => void,
+   nodeId:  NodeId,
+   field:   LeafField,
+   runs:    readonly LeafRun[],
+   outer:   readonly string[] = [],
+   inner:   readonly string[] = [],
 ): void {
-   if (path === undefined || context.press === undefined) {
+   const openings = [...outer, ...(context.looks ?? []), ...inner]
+   writer.syntax(openings.join(''))
+   writer.leaf(nodeId, field, runs)
+   writer.syntax(']'.repeat(openings.length))
+}
+
+/** Writes what `build` writes inside the `if` of a visibility test (null: as it is). A newline or a closing
+ *  bracket always follows the node, never a space, so a later `else` can never attach to it. */
+export function writeConditioned(writer: SourceWriter, test: string | null, build: (writer: SourceWriter) => void): void {
+   if (test === null) {
       build(writer)
       return
    }
-   writer.wrapped(`#if ${context.press.condition(path, null)} [`, ']', build)
+   writer.wrapped(`#if ${test} [`, ']', build)
 }
 
 /** The side-file path of a block's Typst equation. */
@@ -284,8 +364,8 @@ function errorPanelSource(panel: QuarantineErrorPanel, colors: DocumintColors): 
 }
 
 /** The layout wrappers of a block, outermost first: above/below spacing, then (not for a figure) alignment, then a
- *  width under 100%. Absent fields add no wrapper. */
-function layoutWrapper(block: Block): { open: string; close: string } {
+ *  width under 100%, then the background frame its rules draw. Absent fields add no wrapper. */
+function layoutWrapper(block: Block, fills: readonly string[]): { open: string; close: string } {
    const openings: string[] = []
    const spacing: string[] = []
    if (block.spaceAbove !== undefined) spacing.push(`above: ${block.spaceAbove}em`)
@@ -296,6 +376,7 @@ function layoutWrapper(block: Block): { open: string; close: string } {
       if (block.align !== undefined) openings.push(`#align(${block.align})[`)
       if (block.blockWidth !== undefined && block.blockWidth < 100) openings.push(`#block(width: ${block.blockWidth}%)[`)
    }
+   if (fills.length > 0) openings.push(frameOpening(fills, true))
    return { open: openings.join(''), close: ']'.repeat(openings.length) }
 }
 
@@ -309,7 +390,7 @@ function writeList(
    items:   ListItem[],
    marker:  ListMarker,
    path:    readonly number[],
-   chips:   ChipResolver | undefined,
+   context: BlockEmitContext,
 ): void {
    writer.syntax(isOrderedMarker(marker)
       ? `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, `
@@ -317,10 +398,10 @@ function writeList(
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(index === 0 ? '[' : ', [')
-      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText, chips))
+      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, null, item.richText))
       if (item.children.length > 0) {
          writer.syntax(' ')
-         writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath, chips)
+         writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath, context)
       }
       writer.syntax(']')
    })
@@ -328,15 +409,15 @@ function writeList(
 }
 
 /** A checklist level, marker-less: the checked or unchecked box is the marker. */
-function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[], path: readonly number[], chips: ChipResolver | undefined): void {
+function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[], path: readonly number[], context: BlockEmitContext): void {
    writer.syntax('#list(marker: [], ')
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(`${index === 0 ? '' : ', '}[${item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED} `)
-      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText, chips))
+      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, null, item.richText))
       if (item.children.length > 0) {
          writer.syntax(' ')
-         writeChecklist(writer, blockId, item.children, itemPath, chips)
+         writeChecklist(writer, blockId, item.children, itemPath, context)
       }
       writer.syntax(']')
    })
@@ -347,41 +428,96 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 // # TABLES #
 // ##########
 
-/** Whether a row range holds the row number of the array it repeats over, so the repeat numbers its items. */
-function rangeNumbersItems(rows: readonly InlineContent[][], binding: TableRowBinding, array: DataPath): boolean {
-   return rows
-      .slice(binding.row, binding.row + (binding.rowCount ?? 1))
-      .some(row => row.some(cell => cell.some(run => run.field !== undefined && rowNumberArray(run.field) === array)))
+function readsRowNumber(condition: Condition, array: DataPath): boolean {
+   return conditionComparisons(condition).some(comparison => rowNumberArray(comparison.path) === array
+      || (comparison.operand !== undefined && 'field' in comparison.operand && rowNumberArray(comparison.operand.field) === array))
 }
 
-/** The opening of a bound row range, spread into the table's cells: a loop over the array, an "if present"
- *  test, or both. The cells follow as one array, which the loop joins across items. */
-function boundRangeOpening(binding: TableRowBinding, scope: RepeatScope | null, numbered: boolean, press: PressEmitter): { open: string; close: string } {
-   let open = '..'
-   let close = ''
-   if (scope !== null) {
-      const names = numbered ? `(${scope.number}, ${scope.item})` : scope.item
-      open += `for ${names} in rows(${typstStringLiteral(scope.array)})${numbered ? '.enumerate(start: 1)' : ''} {`
-      close = '}'
+/** Whether a row range reads the row number of the array it repeats over, in a chip or in a rule on or inside
+ *  it, so the repeat numbers its items. */
+function rangeNumbersItems(rows: readonly InlineContent[][], binding: TableRowBinding, array: DataPath, bindings: LeafBindings): boolean {
+   const end = binding.row + (binding.rowCount ?? 1)
+   const conditions: Condition[] = (binding.rules?.styles ?? []).map(rule => rule.condition)
+   const rangeIds = new Set<string>()
+   for (const entry of bindings.cellRules ?? []) {
+      if (entry.row < binding.row || entry.row >= end) continue
+      if (entry.rules.visibility !== undefined) conditions.push(entry.rules.visibility.condition)
+      conditions.push(...(entry.rules.styles ?? []).map(rule => rule.condition))
    }
-   if (binding.showWhen !== undefined) {
-      open += `${scope === null ? '' : ' '}if ${press.condition(binding.showWhen, scope)} {`
-      close = scope === null ? '}' : '} }'
+   for (const row of rows.slice(binding.row, end)) {
+      for (const cell of row) {
+         for (const run of cell) {
+            if (run.field !== undefined && rowNumberArray(run.field) === array) return true
+            if (run.range !== undefined) rangeIds.add(run.range)
+            if (run.field !== undefined && run.rules !== undefined) {
+               if (run.rules.visibility !== undefined) conditions.push(run.rules.visibility.condition)
+               conditions.push(...(run.rules.styles ?? []).map(rule => rule.condition))
+            }
+         }
+      }
    }
-   return { open: `${open}(`, close: `\n  )${close}` }
+   for (const range of bindings.ranges ?? []) {
+      if (!rangeIds.has(range.id)) continue
+      if (range.rules.visibility !== undefined) conditions.push(range.rules.visibility.condition)
+      conditions.push(...(range.rules.styles ?? []).map(rule => rule.condition))
+   }
+   return conditions.some(condition => readsRowNumber(condition, array))
 }
 
-/** One body cell: its leaf inside `[...]`. A repeated cell never breaks across pages, so an item and its detail
- *  line always print on the same page. */
-function writeBodyCell(writer: SourceWriter, blockId: string, row: number, column: number, cell: InlineContent, chips: ChipResolver | undefined, repeated: boolean): void {
-   writer.syntax(repeated ? 'table.cell(breakable: false)[' : '[')
-   writer.leaf(blockId, { kind: 'cell', row, column, header: false }, inlineLeafRuns(cell, chips))
+/** The test picking the items of a repeat that print, as the argument of `filter`: a condition's own name when
+ *  it is shown by it, else a function of the item. */
+function itemFilter(test: string, mode: 'showWhen' | 'hideWhen', item: string): string {
+   if (mode === 'showWhen' && test.endsWith(`(${item})`) && !test.slice(0, -item.length - 2).includes('(')) return test.slice(0, -item.length - 2)
+   return `${item} => ${shownTest(test, mode)}`
+}
+
+/** The opening of a bound row range, spread into the table's cells: a loop over the array's printed items, or
+ *  an `if` around a static range. The cells follow as one array, which the loop joins across items. Null when
+ *  the range is written as plain rows (static, with no visibility that applies). */
+function boundRangeOpening(binding: TableRowBinding, scope: RepeatScope | null, numbered: boolean, press: PressEmitter): { open: string; close: string } | null {
+   const visibility = binding.rules?.visibility
+   const filtering = testScope(scope, true)
+   const test = visibility === undefined ? null : press.test(visibility, filtering)
+   if (scope === null) {
+      if (test === null || visibility === undefined) return null
+      return { open: `..if ${shownTest(test, visibility.mode)} {(`, close: '\n  )}' }
+   }
+   const names = numbered ? `(${scope.number}, ${scope.item})` : scope.item
+   const filter = test === null || visibility === undefined ? '' : `.filter(${itemFilter(test, visibility.mode, filtering.item)})`
+   return { open: `..for ${names} in rows(${typstStringLiteral(scope.array)})${filter}${numbered ? '.enumerate(start: 1)' : ''} {(`, close: '\n  )}' }
+}
+
+/** One body cell: its leaf inside `[...]`, or a `table.cell` carrying the fills of its row's and its own rules.
+ *  A repeated cell never breaks across pages, so an item and its detail line always print on the same page. */
+function writeBodyCell(
+   writer:    SourceWriter,
+   context:   BlockEmitContext,
+   blockId:   string,
+   position:  { row: number; column: number },
+   cell:      InlineContent,
+   scope:     RepeatScope | null,
+   rowRules:  TargetRules | undefined,
+   cellRules: CellRules | undefined,
+): void {
+   const press = context.press
+   const where = testScope(scope)
+   const settings = [
+      ...(scope === null ? [] : ['breakable: false']),
+      ...fillSpreads(press, rowRules?.styles, where),
+      ...fillSpreads(press, cellRules?.rules.styles, where),
+   ]
+   const visibility = cellRules?.rules.visibility
+   const hideTest = visibility === undefined ? null : press?.test(visibility, where) ?? null
+   const outer = hideTest === null || visibility === undefined ? [] : [hideOpening(hideTest, visibility.mode)]
+   const inner = [...styleLookOpenings(press, rowRules?.styles, where, false), ...styleLookOpenings(press, cellRules?.rules.styles, where, false)]
+   writer.syntax(settings.length > 0 ? `table.cell(${settings.join(', ')})[` : '[')
+   writeLeafText(writer, context, blockId, { kind: 'cell', row: position.row, column: position.column, header: false }, leafRunsAt(context, scope, cell), outer, inner)
    writer.syntax(']')
 }
 
 /** A table: its column alignment, its header (which repeats on every page), then its body rows. A row range
- *  bound to the data is spread into the cells, once per item of its array and / or only when its value is
- *  present; its cells are written once, as the template every printed item comes from. */
+ *  bound to the data is spread into the cells, once per printed item of its array and / or only when its
+ *  visibility shows it; its cells are written once, as the template every printed item comes from. */
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const headers = block.richHeaders ?? []
    const rows    = block.richRows ?? []
@@ -393,42 +529,45 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       const tracks = Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')
       writer.syntax(`,\n  align: (${tracks.join(', ')}${columnCount === 1 ? ',' : ''})`)
    }
-   const rootChips = chipsAt(context, null)
    if (headers.length > 0) {
       writer.syntax(',\n  table.header(')
       headers.forEach((header, column) => {
          writer.syntax(column === 0 ? '[' : ', [')
-         writer.leaf(block.id, { kind: 'cell', row: 0, column, header: true }, inlineLeafRuns(header, rootChips))
+         writeLeafText(writer, context, block.id, { kind: 'cell', row: 0, column, header: true }, leafRunsAt(context, null, header))
          writer.syntax(']')
       })
       writer.syntax(')')
    }
    const press = context.press
+   const cellRulesAt = (row: number, column: number): CellRules | undefined => press === undefined
+      ? undefined
+      : bindings.cellRules?.find(entry => entry.row === row && entry.column === column)
    let rowIndex = 0
    while (rowIndex < rows.length) {
       const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
-      if (press === undefined || binding === null || binding.row !== rowIndex) {
+      const scope = binding?.repeat === undefined ? null : repeatScope(binding.repeat)
+      const opening = press === undefined || binding === null || binding.row !== rowIndex
+         ? null
+         : boundRangeOpening(binding, scope, scope !== null && rangeNumbersItems(rows, binding, scope.array, bindings), press)
+      if (opening === null) {
          writer.syntax(',\n  ')
          for (let column = 0; column < columnCount; column += 1) {
             if (column > 0) writer.syntax(', ')
-            writeBodyCell(writer, block.id, rowIndex, column, rows[rowIndex][column] ?? [], rootChips, false)
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column))
          }
          rowIndex += 1
          continue
       }
-      const scope = binding.repeat === undefined ? null : repeatScope(binding.repeat)
-      const { open, close } = boundRangeOpening(binding, scope, scope !== null && rangeNumbersItems(rows, binding, scope.array), press)
-      const chips = chipsAt(context, scope)
-      const end = Math.min(rows.length, binding.row + (binding.rowCount ?? 1))
-      writer.syntax(`,\n  ${open}`)
+      const end = Math.min(rows.length, (binding?.row ?? rowIndex) + (binding?.rowCount ?? 1))
+      writer.syntax(`,\n  ${opening.open}`)
       for (; rowIndex < end; rowIndex += 1) {
          for (let column = 0; column < columnCount; column += 1) {
             writer.syntax('\n    ')
-            writeBodyCell(writer, block.id, rowIndex, column, rows[rowIndex][column] ?? [], chips, scope !== null)
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column))
             writer.syntax(',')
          }
       }
-      writer.syntax(close)
+      writer.syntax(opening.close)
    }
    writer.syntax(',\n)')
 }
@@ -439,17 +578,17 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
 
 /** A block's source before its layout wrapper. Writes nothing for a block with nothing to show. */
 function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
-   const chips = chipsAt(context, null)
+   const body = (): void => writeLeafText(writer, context, block.id, { kind: 'body' }, leafRunsAt(context, null, block.richText))
    switch (block.type) {
       case 'p':
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
+         body()
          return
 
       case 'h2':
       case 'h3':
       case 'h4':
          writer.syntax(block.type === 'h2' ? '= ' : block.type === 'h3' ? '== ' : '=== ')
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
+         body()
          writer.syntax(handleLabel(block))
          return
 
@@ -466,7 +605,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
             borderColor = typstRgb(context.colors.callout[style].border)
          }
          writer.syntax(`#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`)
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
+         body()
          writer.syntax(']')
          return
       }
@@ -474,19 +613,20 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
       case 'code': {
          const langTag  = CODE_LANG_TO_TYPST[block.lang ?? 'windev']
          const langPart = langTag === null ? 'none' : typstStringLiteral(langTag)
-         writer.syntax(`#raw(block: true, lang: ${langPart}, ${typstStringLiteral(block.code ?? '')})`)
+         const looks = context.looks ?? []
+         writer.syntax(`${looks.join('')}#raw(block: true, lang: ${langPart}, ${typstStringLiteral(block.code ?? '')})${']'.repeat(looks.length)}`)
          return
       }
 
       case 'list': {
          const items = block.items ?? []
-         if (items.length > 0) writeList(writer, block.id, items, markerOrDefault(block.listMarker), [], chips)
+         if (items.length > 0) writeList(writer, block.id, items, markerOrDefault(block.listMarker), [], context)
          return
       }
 
       case 'checklist': {
          const items = block.items ?? []
-         if (items.length > 0) writeChecklist(writer, block.id, items, [], chips)
+         if (items.length > 0) writeChecklist(writer, block.id, items, [], context)
          return
       }
 
@@ -603,6 +743,13 @@ export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string,
    }, { leading })
 }
 
+/** The context of the nodes inside a node, and of its own leaves: its text looks added to the inherited ones,
+ *  and its text ranges. */
+export function nodeContext<Context extends BlockEmitContext>(context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined): Context {
+   const looks = styleLookOpenings(context.press, rules?.styles, testScope(null), false)
+   return { ...context, looks: [...(context.looks ?? []), ...looks], ranges }
+}
+
 /** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
  *  `lastGood`, the Block form of the node's last good version, with that version's data bindings. `leading`
  *  is written before the node when it writes anything. Returns whether it did. */
@@ -620,10 +767,12 @@ export function writeBlockNode(
       return writeStandIn(writer, block.id, block.type, quarantined, context.colors, leading)
    }
    const emitted = quarantined?.kind === 'lastGood' && lastGood !== undefined ? lastGood : { block, bindings }
-   const { open, close } = layoutWrapper(emitted.block)
+   const rules = emitted.bindings.rules
+   const { open, close } = layoutWrapper(emitted.block, fillSpreads(context.press, rules?.styles, testScope(null)))
+   const inner = nodeContext(context, rules, emitted.bindings.ranges)
    return writer.node(block.id, emitted.block.type, node => {
-      writeConditioned(node, context, emitted.bindings.showWhen, conditioned => {
-         conditioned.wrapped(open, close, core => writeCore(core, emitted.block, context, emitted.bindings))
+      writeConditioned(node, visibilityTest(context.press, rules, testScope(null)), conditioned => {
+         conditioned.wrapped(open, close, core => writeCore(core, emitted.block, inner, emitted.bindings))
       })
    }, { leading })
 }

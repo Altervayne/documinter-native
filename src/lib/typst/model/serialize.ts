@@ -9,17 +9,23 @@
  * Typst shipped in that shape, so there is nothing to carry forward.
  *
  * Only assets some node references are written, sorted by key, so one document always saves to the same
- * bytes and a deleted image's bytes leave the file on the next save.
+ * bytes and a deleted image's bytes leave the file on the next save. Rules are written in their canonical key
+ * order, and a text range no run names any more is left out.
  */
 
 // -- Utils Imports --
+import { mapInlineContents } from './inlineFields'
 import { walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
+import { EMPTY_PRESS } from './pressLayer'
+import { canonicalCellRules, canonicalTargetRules, canonicalTextRange } from './ruleCanonical'
+import { referencedRanges } from './ruleSites'
 import { mapEveryNode } from './treeUpdate'
 
 // -- Type Imports --
+import type { InlineContent } from '../../../types'
 import type { TypstParseOptions, TypstParseResult } from './parse'
-import type { AssetHash, DataField, DataSample, FlowNode, PressLayer, TypstAsset, TypstDocument } from './types'
+import type { AssetHash, DataField, DataSample, FlowNode, PressLayer, TableRowBinding, TypstAsset, TypstDocument } from './types'
 
 /** How the content of a stored file with kind 'typst' reads. */
 export type StoredTypstContent =
@@ -38,6 +44,7 @@ export function referencedAssetKeys(document: TypstDocument): Set<AssetHash> {
 
 function serializeField(field: DataField): DataField {
    const written: DataField = { key: field.key, type: field.type }
+   if (field.itemType !== undefined) written.itemType = field.itemType
    if (field.label !== undefined)    written.label = field.label
    if (field.format !== undefined)   written.format = field.format
    if (field.required !== undefined) written.required = field.required
@@ -59,41 +66,86 @@ function serializePress(press: PressLayer): PressLayer {
 }
 
 /** A title as it is stored: its text as a plain `text` string when no run carries a mark or a chip (the
- *  version 1 form, byte for byte), else its runs. Without a Press no chip can print, so the title is always
+ *  version 1 form, byte for byte), else its runs. Without data no chip can print, so the title is always
  *  written as a string then, chips left out, and the payload stays version 1. */
-function storedTitle(node: FlowNode, hasPress: boolean): FlowNode {
+function storedTitle(node: FlowNode, hasData: boolean): FlowNode {
    if (node.kind !== 'title') return node
    const { richText, ...rest } = node
    const isPlain = richText.every(run => Object.keys(run).length === 1)
-   if (hasPress && !isPlain) return node
+   if (hasData && !isPlain) return node
    const text = richText.filter(run => run.field === undefined).map(run => run.text).join('')
    // The stored shape of a plain title is not the in-memory one; the payload is only ever turned into JSON.
    return { ...rest, text } as unknown as FlowNode
+}
+
+function storedRuns(content: InlineContent): InlineContent {
+   if (!content.some(run => run.rules !== undefined)) return content
+   return content.map(run => (run.rules === undefined ? run : { ...run, rules: canonicalTargetRules(run.rules) }))
+}
+
+function storedBinding(binding: TableRowBinding): TableRowBinding {
+   return binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
+}
+
+/** A node with its rules in canonical form and its unnamed text ranges left out. */
+function storedRules(node: FlowNode): FlowNode {
+   if (node.kind === 'break' || node.kind === 'pageNumber') return node
+   let next = mapInlineContents(node, storedRuns)
+   if (next.kind === 'break' || next.kind === 'pageNumber') return next
+   if (next.rules !== undefined) next = { ...next, rules: canonicalTargetRules(next.rules) }
+   if (next.kind === 'block') {
+      if (next.rowBindings !== undefined) next = { ...next, rowBindings: next.rowBindings.map(storedBinding) }
+      if (next.cellRules !== undefined) next = { ...next, cellRules: next.cellRules.map(canonicalCellRules) }
+   }
+   if ((next.kind === 'block' || next.kind === 'slot' || next.kind === 'title') && next.ranges !== undefined) {
+      const named = new Set(referencedRanges(next))
+      const ranges = next.ranges.filter(range => named.has(range.id)).map(canonicalTextRange)
+      const { ranges: _all, ...rest } = next
+      next = ranges.length === 0 ? rest : { ...rest, ranges }
+   }
+   return next
+}
+
+/** Whether any node carries rules or text ranges. */
+function hasRules(document: TypstDocument): boolean {
+   let found = false
+   walkDocument(document, ({ node }) => {
+      if (found || node.kind === 'break' || node.kind === 'pageNumber') return
+      if (node.rules !== undefined) found = true
+      else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
+      else if ((node.kind === 'slot' || node.kind === 'title') && node.ranges !== undefined) found = true
+      else mapInlineContents(node, content => {
+         if (content.some(run => run.rules !== undefined || run.range !== undefined)) found = true
+         return content
+      })
+   })
+   return found
 }
 
 /** The written payload: the document's content under its derived version. */
 export type StoredTypstPayload = TypstDocument & { version: 1 | 2 }
 
 /** The payload as it is written: fixed top-level key order, referenced assets only, sorted by key. The
- *  version is 2 when the document has a Press and 1 otherwise, so a document without one writes exactly
- *  what a version 1 build wrote. The result is plain data, ready for JSON.stringify. */
+ *  version is 2 when the document has a Press or rules and 1 otherwise, so a document without either writes
+ *  exactly what a version 1 build wrote. Rules left after their last field was deleted keep the file on version
+ *  2 with an empty Press, so they are never lost on save. The result is plain data, ready for JSON.stringify. */
 export function serializeTypstDocument(document: TypstDocument): StoredTypstPayload {
    const referenced = referencedAssetKeys(document)
    const assets: Record<AssetHash, TypstAsset> = {}
    for (const key of Object.keys(document.assets).sort()) {
       if (referenced.has(key)) assets[key] = document.assets[key]
    }
-   const hasPress = document.press !== undefined
-   const stored = mapEveryNode(document, node => storedTitle(node, hasPress))
+   const hasData = document.press !== undefined || hasRules(document)
+   const stored = mapEveryNode(document, node => storedTitle(storedRules(node), hasData))
    const payload: StoredTypstPayload = {
-      version: hasPress ? 2 : 1,
+      version: hasData ? 2 : 1,
       styles:  document.styles,
       masters: stored.masters,
       flow:    stored.flow,
       assets,
    }
    if (document.preamble !== undefined) payload.preamble = document.preamble
-   if (document.press !== undefined) payload.press = serializePress(document.press)
+   if (hasData) payload.press = serializePress(document.press ?? EMPTY_PRESS)
    return payload
 }
 

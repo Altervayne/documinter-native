@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Rows3 } from 'lucide-react'
 
 // -- Type Imports --
-import type { InlineContent } from '../types'
+import type { InlineContent, InlineRun } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
 import type { BlockNode, FlowNode, GridNode, TrackSize } from '../lib/typst/model/types'
@@ -49,10 +49,17 @@ function splitTracks(leftPercent: number): TrackSize[] {
    return [{ kind: 'percent', value: leftPercent }, { kind: 'percent', value: 100 - leftPercent }]
 }
 
-/** The title's text and chips without marks: the title has a look of its own, and a document without data
- *  stores its title as a plain string, so a mark typed with a shortcut would be lost on save. */
+/** The title's text, chips, chip rules and text ranges without marks: the title has a look of its own, and a
+ *  document without data stores its title as a plain string, so a mark typed with a shortcut would be lost on
+ *  save. */
 function titleText(content: InlineContent): InlineContent {
-   return mergeRuns(content.map(run => (run.field === undefined ? { text: run.text } : { text: run.text, field: run.field })))
+   return mergeRuns(content.map(run => {
+      const kept: InlineRun = { text: run.text }
+      if (run.field !== undefined) kept.field = run.field
+      if (run.rules !== undefined) kept.rules = run.rules
+      if (run.range !== undefined) kept.range = run.range
+      return kept
+   }))
 }
 
 // #############

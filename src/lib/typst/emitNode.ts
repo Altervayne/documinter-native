@@ -3,13 +3,15 @@
  * writer; the structured nodes (grid, columns, placed) wrap their bodies, which are flows of their own, so
  * nesting has no depth limit. Every node is a node of the source map, so a grid cell's paragraph is as
  * selectable as a top-level one. A raw node's source lives in its own side file in the project layout, so an
- * unclosed bracket cannot swallow the rest of the document.
+ * unclosed bracket cannot swallow the rest of the document. A structured node's text looks reach the leaves of
+ * the nodes inside it; its background is an outset block around it (inside a placed item, around its body, so
+ * the placement stays the page's).
  */
 
 // -- Type Imports --
 import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
-import type { BlockEmitContext, LeafBindings } from './emitBlock'
+import type { BlockEmitContext } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedNode,
    TrackSize, TypstAsset, TypstStyles,
@@ -17,10 +19,15 @@ import type {
 import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
-import { chipsAt, writeBlockNode, writeConditioned, writeMissingImage, writeOmitted, writeStandIn } from './emitBlock'
-import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
+import {
+   fillSpreads, leafRunsAt, nodeContext, visibilityTest, writeBlockNode, writeConditioned, writeLeafText,
+   writeMissingImage, writeOmitted, writeStandIn,
+} from './emitBlock'
+import { typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb } from './documintStyle'
-import { leafAsBlock } from './model/leafBlock'
+import { leafAsBlock, leafBindings } from './model/leafBlock'
+import { testScope } from './pressEmit'
+import { frameOpening } from './ruleEmit'
 
 // #############
 // # CONSTANTS #
@@ -106,10 +113,6 @@ function pageNumberExpression(style: PageNumberStyle, words: PageNumberWords): s
 // # NODES #
 // #########
 
-function leafBindings(leaf: BlockNode): LeafBindings {
-   return { showWhen: leaf.showWhen, rowBindings: leaf.rowBindings, columnAlign: leaf.columnAlign }
-}
-
 function writeLeaf(writer: SourceWriter, leaf: BlockNode, context: FlowEmitContext, leading: string | undefined): boolean {
    if (leaf.type === 'image' && leaf.asset !== undefined && !Object.hasOwn(context.assets, leaf.asset)) {
       return writeMissingImage(writer, leaf.id, context.missingImage, leading)
@@ -145,7 +148,7 @@ function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContex
    writer.syntax(',\n)')
 }
 
-function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext): void {
+function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[]): void {
    writer.syntax(`#place(${PLACE_ALIGNMENTS[placed.align]}, dx: ${typstLength(placed.dx)}, dy: ${typstLength(placed.dy)})[`)
    const frame: string[] = []
    if (placed.width !== undefined) frame.push(`width: ${typstLength(placed.width)}`)
@@ -154,7 +157,9 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    const rotated = placed.rotation !== undefined && placed.rotation !== 0
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: true)[`)
    if (frame.length > 0) writer.syntax(`#box(${frame.join(', ')})[`)
+   if (fills.length > 0) writer.syntax(frameOpening(fills, false))
    writeFlowSequence(writer, placed.body, context)
+   if (fills.length > 0) writer.syntax(']')
    if (frame.length > 0) writer.syntax(']')
    if (rotated) writer.syntax(']')
    writer.syntax(']')
@@ -171,26 +176,38 @@ function writeBreak(writer: SourceWriter, node: BreakNode, context: FlowEmitCont
    writer.syntax(node.break === 'page' ? '#pagebreak()' : '#colbreak()')
 }
 
+/** A raw node's source, inside the text looks its rules give it: it holds no leaf to wrap. */
 function writeRaw(writer: SourceWriter, nodeId: NodeId, source: string, context: FlowEmitContext): void {
    if (source.trim() === '') return
+   const looks = context.looks ?? []
+   writer.syntax(looks.join(''))
    if (context.layout === 'standalone') {
       writer.syntax(`#block(eval(${typstStringLiteral(source)}, mode: "markup"))`)
-      return
+   } else {
+      const path = rawFilePath(nodeId)
+      writer.sideFile(path, file => file.node(nodeId, 'raw', raw => raw.syntax(source)))
+      writer.syntax(`#block(include ${typstStringLiteral(path)})`)
    }
-   const path = rawFilePath(nodeId)
-   writer.sideFile(path, file => file.node(nodeId, 'raw', raw => raw.syntax(source)))
-   writer.syntax(`#block(include ${typstStringLiteral(path)})`)
+   writer.syntax(']'.repeat(looks.length))
 }
 
 /** The title in the look of its base, or nothing while it holds no text and no chip. */
-function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext): void {
+function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext, fills: readonly string[]): void {
    if (!richText.some(run => run.field !== undefined || run.text.trim() !== '')) return
-   const open = context.styles.base === 'documint'
-      ? `#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: ${typstRgb(context.colors.heading)}, tracking: -0.02em)[`
-      : '#block(below: 0.8em)[#text(size: 1.6em, weight: 700)['
-   writer.syntax(open)
-   writer.leaf(nodeId, { kind: 'body' }, inlineLeafRuns(richText, chipsAt(context, null)))
-   writer.syntax(']]')
+   const text = context.styles.base === 'documint'
+      ? `#text(size: 1.9em, weight: 700, fill: ${typstRgb(context.colors.heading)}, tracking: -0.02em)[`
+      : '#text(size: 1.6em, weight: 700)['
+   const frame = fills.length > 0 ? frameOpening(fills, true) : ''
+   writer.syntax(`${context.styles.base === 'documint' ? '#block(below: 0.6em)[' : '#block(below: 0.8em)['}${frame}${text}`)
+   writeLeafText(writer, context, nodeId, { kind: 'body' }, leafRunsAt(context, null, richText))
+   writer.syntax(fills.length > 0 ? ']]]' : ']]')
+}
+
+/** Writes what `build` writes inside the outset block of a node's background, or as it is without one. */
+function framed(writer: SourceWriter, fills: readonly string[], build: () => void): void {
+   if (fills.length > 0) writer.syntax(frameOpening(fills, true))
+   build()
+   if (fills.length > 0) writer.syntax(']')
 }
 
 // ##############
@@ -207,21 +224,28 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
       return writeStandIn(writer, node.id, node.kind, quarantined, context.colors, leading)
    }
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
-   const condition = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.showWhen
-   return writer.node(node.id, node.kind, target => writeConditioned(target, context, condition, conditioned => {
+   const rules = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
+   const ranges = emitted.kind === 'slot' || emitted.kind === 'title' ? emitted.ranges : undefined
+   const inner = nodeContext(context, rules, ranges)
+   const fills = fillSpreads(context.press, rules?.styles, testScope(null))
+   return writer.node(node.id, node.kind, target => writeConditioned(target, visibilityTest(context.press, rules, testScope(null)), conditioned => {
       switch (emitted.kind) {
-         case 'grid':       writeGrid(conditioned, emitted, context); return
+         case 'grid':       framed(conditioned, fills, () => writeGrid(conditioned, emitted, inner)); return
          case 'columns':
-            conditioned.syntax(`#columns(${emitted.count}${emitted.gutter === undefined ? '' : `, gutter: ${typstLength(emitted.gutter)}`})[`)
-            writeFlowSequence(conditioned, emitted.body, context)
-            conditioned.syntax(']')
+            framed(conditioned, fills, () => {
+               conditioned.syntax(`#columns(${emitted.count}${emitted.gutter === undefined ? '' : `, gutter: ${typstLength(emitted.gutter)}`})[`)
+               writeFlowSequence(conditioned, emitted.body, inner)
+               conditioned.syntax(']')
+            })
             return
-         case 'placed':     writePlaced(conditioned, emitted, context); return
+         case 'placed':     writePlaced(conditioned, emitted, inner, fills); return
          case 'break':      writeBreak(conditioned, emitted, context); return
-         case 'raw':        writeRaw(conditioned, emitted.id, emitted.source, context); return
-         case 'slot':       conditioned.leaf(emitted.id, { kind: 'body' }, inlineLeafRuns(emitted.richText, chipsAt(context, null))); return
+         case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner)); return
+         case 'slot':
+            framed(conditioned, fills, () => writeLeafText(conditioned, inner, emitted.id, { kind: 'body' }, leafRunsAt(inner, null, emitted.richText)))
+            return
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
-         case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, context); return
+         case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills); return
       }
    }), { leading })
 }

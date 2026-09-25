@@ -2,15 +2,16 @@
  * Pure operations on the Press fields. Each returns the next document and the nodes whose content changed,
  * or the input itself when nothing changes or the edit would break a rule (a taken key, a format the type
  * cannot print, an object turned into a value while something reads under it). A rename rewrites the path in
- * every chip, condition and row binding and the key in every sample, in one step; a delete removes the
- * field's chips and bindings in one step and leaves the sample data alone, since it is the developer's.
+ * every chip, rule and row binding and the key in every sample, in one step; a delete removes the field's
+ * chips and repeats in one step and leaves the sample data alone, since it is the developer's. A rule reading a
+ * deleted or retyped field keeps its comparison, flagged incomplete on read, which then reads as missing data.
  */
 
 // -- Utils Imports --
 import { childPath, fieldAt, isDataKey, isPathAtOrUnder, lastKey, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
 import { readJsonObject, renameJsonKeys } from './jsonText'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
-import { formatsForType, isContainerType, isFieldShapeValid, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
+import { formatsForField, holdsFields, isContainerType, isFieldShapeValid, printedType, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { inferFields, mergeFields } from './pressInference'
 import { pressOf, unchanged, withPress } from './pressLayer'
 
@@ -25,7 +26,7 @@ import type { DataField, DataPath, DataSample, OperationResult, SampleId, TypstD
 // #########
 
 /** The field properties a patch may set; a key given as undefined clears that property. */
-export type FieldPropertiesPatch = Partial<Pick<DataField, 'type' | 'label' | 'format' | 'required' | 'digits' | 'currency' | 'note'>>
+export type FieldPropertiesPatch = Partial<Pick<DataField, 'type' | 'itemType' | 'label' | 'format' | 'required' | 'digits' | 'currency' | 'note'>>
 
 export type RenameFieldProblem = 'missingField' | 'invalidKey' | 'takenKey' | 'sampleConflict'
 
@@ -73,28 +74,34 @@ export function addField(document: TypstDocument, parentPath: DataPath | null, i
    return { document: withPress(document, { ...press, fields }), touched: [] }
 }
 
-/** Sets field properties. A value type may change to another freely (a format it cannot print, and
- *  decimals or a currency that no longer apply, are dropped); a change to or from an object or an array is
- *  refused while the field has child fields or anything reads it. Undo: coalesces per field and property. */
+/** Sets field properties. A value type may change to another freely, and so may the item type of an array of
+ *  plain values (a format it cannot print, and decimals or a currency that no longer apply, are dropped; rules
+ *  comparing the old type are flagged incomplete); a change to or from an object, an array or an array of
+ *  objects is refused while the field has child fields or anything reads it. An array made from another type
+ *  holds objects unless the patch names its item type. Undo: coalesces per field and property. */
 export function updateField(document: TypstDocument, path: DataPath, patch: FieldPropertiesPatch): OperationResult {
    const press = pressOf(document)
    const current = fieldAt(press.fields, path)
    if (current === null) return unchanged(document)
    let next = current
-   if ('type' in patch && patch.type !== undefined && patch.type !== current.type) {
-      if (isContainerType(patch.type) || isContainerType(current.type)) {
-         if ((current.fields?.length ?? 0) > 0 || fieldUsages(document, path).length > 0) return unchanged(document)
-      }
-      next = { ...next, type: patch.type }
-      if (isContainerType(patch.type)) next.fields = []
+   const type = patch.type ?? current.type
+   const itemType = type !== 'array' ? undefined : patch.itemType ?? current.itemType ?? 'object'
+   if (type !== current.type || itemType !== current.itemType) {
+      const shape = { type, itemType }
+      const reshaped = isContainerType(type) !== isContainerType(current.type) || holdsFields(shape) !== holdsFields(current) || (type !== current.type && isContainerType(type))
+      if (reshaped && ((current.fields?.length ?? 0) > 0 || fieldUsages(document, path).length > 0)) return unchanged(document)
+      next = { ...next, type }
+      if (itemType === undefined) delete next.itemType
+      else next.itemType = itemType
+      if (holdsFields(shape)) next.fields = holdsFields(current) ? current.fields ?? [] : []
       else delete next.fields
    }
    for (const key of ['label', 'format', 'required', 'digits', 'currency', 'note'] as const) {
       if (key in patch) next = withProperty(next, key, patch[key])
    }
-   if (next.type !== current.type) {
-      if (next.format !== undefined && !formatsForType(next.type).includes(next.format)) delete next.format
-      if (next.type !== 'number') delete next.digits
+   if (printedType(next) !== printedType(current)) {
+      if (next.format !== undefined && !formatsForField(next).includes(next.format)) delete next.format
+      if (printedType(next) !== 'number') delete next.digits
    }
    if (next.format !== 'money') delete next.currency
    if (sameField(current, next) || !isFieldShapeValid(next)) return unchanged(document)
@@ -153,8 +160,9 @@ export function moveField(document: TypstDocument, path: DataPath, index: number
    return { document: withPress(document, { ...press, fields }), touched: [] }
 }
 
-/** Deletes a field with the fields under it, every chip reading it or under it, and every condition and
- *  row binding on it (fieldUsages counts them first). The samples keep their data. Undo: structural. */
+/** Deletes a field with the fields under it, every chip reading it or under it, and every repeat over it
+ *  (fieldUsages counts them first, rules included). Rules reading it stay, flagged incomplete. The samples
+ *  keep their data. Undo: structural. */
 export function removeField(document: TypstDocument, path: DataPath): OperationResult {
    const press = pressOf(document)
    const fields = updateFieldAt(press.fields, path, () => null)

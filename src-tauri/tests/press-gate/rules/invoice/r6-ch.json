@@ -1,0 +1,160 @@
+{
+  "invoice": {
+    "number": "2026-0142",
+    "issueDate": "2026-09-14",
+    "dueDate": "2026-10-14",
+    "purchaseOrder": "PO-DA-2291",
+    "project": "2026 harvest labels"
+  },
+  "client": {
+    "name": "Domaine des Aubiers",
+    "attention": "Claire Vasseur",
+    "street": "12 chemin des Aubiers",
+    "city": "69430 Beaujeu",
+    "country": "France",
+    "vatNumber": "CHE-123.456.789",
+    "countryCode": "CH",
+    "isEU": false
+  },
+  "items": [
+    {
+      "description": "Brand audit and label brief",
+      "detail": "Half-day workshop at the domaine, written brief",
+      "quantity": 1,
+      "unitPrice": 850,
+      "amount": 850
+    },
+    {
+      "description": "Label design, Beaujolais-Villages 2026",
+      "detail": "Front and back labels, two rounds of revisions",
+      "quantity": 1,
+      "unitPrice": 1400,
+      "amount": 1400
+    },
+    {
+      "description": "Label design, Morgon Côte du Py 2026",
+      "detail": "Front and back labels, two rounds of revisions",
+      "quantity": 1,
+      "unitPrice": 1400,
+      "amount": 1400
+    },
+    {
+      "description": "Label design, Fleurie Les Moriers 2026",
+      "detail": "Front and back labels, two rounds of revisions",
+      "quantity": 1,
+      "unitPrice": 1400,
+      "amount": 1400
+    },
+    {
+      "description": "Magnum label adaptations",
+      "detail": "Three cuvées, 150 cl format",
+      "quantity": 3,
+      "unitPrice": 280,
+      "amount": 840
+    },
+    {
+      "description": "Neck collars and capsule artwork",
+      "detail": "Three cuvées",
+      "quantity": 3,
+      "unitPrice": 190,
+      "amount": 570
+    },
+    {
+      "description": "Print proofs on label stock",
+      "detail": "Two papers, three samples each",
+      "quantity": 6,
+      "unitPrice": 45,
+      "amount": 270
+    },
+    {
+      "description": "Catalogue 2026, layout",
+      "detail": "24 pages, French and English",
+      "quantity": 24,
+      "unitPrice": 95,
+      "amount": 2280
+    },
+    {
+      "description": "Photo retouching for the catalogue",
+      "detail": "Bottle and vineyard images",
+      "quantity": 18,
+      "unitPrice": 35,
+      "amount": 630
+    },
+    {
+      "description": "Tasting notes, copy editing",
+      "detail": "French and English, 12 notes",
+      "quantity": 12,
+      "unitPrice": 40,
+      "amount": 480
+    },
+    {
+      "description": "Trade price list",
+      "detail": "Two pages, print and PDF",
+      "quantity": 1,
+      "unitPrice": 320,
+      "amount": 320
+    },
+    {
+      "description": "Cellar door signage",
+      "detail": "Two panels, 120 × 80 cm",
+      "quantity": 2,
+      "unitPrice": 210,
+      "amount": 420
+    },
+    {
+      "description": "Gift box artwork",
+      "detail": "Three-bottle box, die line supplied",
+      "quantity": 1,
+      "unitPrice": 540,
+      "amount": 540
+    },
+    {
+      "description": "Catalogue print run",
+      "detail": "500 copies, 24 pages, 170 g silk",
+      "quantity": 500,
+      "unitPrice": 4.6,
+      "amount": 2300
+    },
+    {
+      "description": "Label print run",
+      "detail": "18,000 labels, three cuvées, gold foil",
+      "quantity": 1,
+      "unitPrice": 1960,
+      "amount": 1960
+    },
+    {
+      "description": "Press check at the printer",
+      "detail": "Half day, Villeurbanne",
+      "quantity": 1,
+      "unitPrice": 380,
+      "amount": 380
+    },
+    {
+      "description": "Delivery to the domaine",
+      "detail": "One pallet, Beaujeu",
+      "quantity": 1,
+      "unitPrice": 145,
+      "amount": 145
+    },
+    {
+      "description": "Project management",
+      "detail": "Hours, September 2026",
+      "quantity": 6,
+      "unitPrice": 65,
+      "amount": 390
+    }
+  ],
+  "subtotal": 16575,
+  "taxes": [
+    {
+      "rate": 20,
+      "amount": 3315
+    }
+  ],
+  "total": 19890,
+  "payment": {
+    "date": "2026-10-09",
+    "amount": 19890,
+    "balanceDue": 0
+  }
+}

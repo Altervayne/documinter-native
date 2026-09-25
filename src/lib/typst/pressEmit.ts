@@ -1,22 +1,26 @@
 /*
- * The data layer as Typst: the preamble that loads the data and defines the lookup and formatting helpers, and
- * the expressions a chip, a condition and a repeat are written as. Plain Typst and the standard library only,
- * so a stock compiler runs the exported source with the developer's data. Every helper is total: a missing
- * key, a wrong type or a value that does not read gives none, which prints nothing, so bad data never stops a
- * compile; only data that is not JSON at all does. A bound value is a call returning text, never content, so
- * its glyphs carry the span of the call and resolve to the chip. Only the helpers the document uses are
- * written.
+ * The data layer as Typst: the preamble that loads the data and defines the lookup, formatting and rule helpers
+ * and the named conditions, and the expressions a chip and a repeat are written as. Plain Typst and the standard
+ * library only, so a stock compiler runs the exported source with the developer's data. Every helper is total:
+ * a missing key, a wrong type or a value that does not read gives none, which prints nothing and matches no
+ * test, so bad data never stops a compile; only data that is not JSON at all does. A bound value is a call
+ * returning text, never content, so its glyphs carry the span of the call and resolve to the chip. Only the
+ * helpers the document uses are written.
  */
 
 // -- Utils Imports --
-import { arrayAncestors, fieldAt, rowNumberArray } from './model/dataPath'
+import { arrayAncestors, itemValueArray, rowNumberArray } from './model/dataPath'
 import { pathUsages } from './model/pressCascade'
-import { effectiveFormat } from './model/pressFields'
+import { effectiveFormat, printingFieldAt } from './model/pressFields'
 import { isPathInScope } from './model/pressScope'
 import { typstStringLiteral } from './inlineTypst'
+import { conditionsSection, ruleEmitter } from './ruleEmit'
 
 // -- Type Imports --
+import type { RuleSite } from './model/ruleSites'
+import type { StyleRule, Visibility } from './model/ruleTypes'
 import type { DataFieldFormat, DataPath, PressLayer, TypstDocument, TypstStyles } from './model/types'
+import type { ConditionDefinition, RuleHelper, TestScope } from './ruleEmit'
 
 // #############
 // # CONSTANTS #
@@ -39,12 +43,27 @@ const DEFAULT_CURRENCY = 'EUR'
 const ITEM_NAME = 'row'
 const ITEM_NUMBER_NAME = 'row-number'
 
+// The name the test picking a repeat's printed items binds each item to.
+const FILTER_ITEM_NAME = 'item'
+
 // ==== Helper text ====
 // Written as raw strings: the backslash escapes (`\u{202F}`) are Typst's, so the exported source stays ASCII
 // and shows a reader which space goes where.
 
 const VALUE_AT = String.raw`// The value at a dotted path ("client.name") in the given object, or none as soon as a step is missing.
 #let value-at(path, from: data) = {
+  let value = from
+  for key in path.split(".") {
+    value = if type(value) == dictionary { value.at(key, default: none) } else { none }
+  }
+  value
+}`
+
+// The same helper when the document reads the items of an array of plain values themselves.
+const VALUE_AT_ITSELF = String.raw`// The value at a dotted path ("client.name") in the given object, or none as soon as a step is missing. A path
+// of none is the object itself: an item of an array of plain values.
+#let value-at(path, from: data) = {
+  if path == none { return from }
   let value = from
   for key in path.split(".") {
     value = if type(value) == dictionary { value.at(key, default: none) } else { none }
@@ -117,20 +136,81 @@ const PERCENT = String.raw`// A percentage: 20 prints as 20%.
   if number == none { none } else { number + number-marks.at(locale, default: number-marks.en).percent }
 }`
 
+const DATE_OF = String.raw`// A value as a calendar date, "2026-10-01" (a time part dropped), or none when it is not an ISO date that
+// exists. Dates compare as text.
+#let date-of(value) = {
+  if type(value) != str { return none }
+  let found = value.match(regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})"))
+  if found == none { return none }
+  let (year, month, day) = found.captures.map(int)
+  let leap = calc.rem(year, 4) == 0 and (calc.rem(year, 100) != 0 or calc.rem(year, 400) == 0)
+  let days = (31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+  if month < 1 or month > 12 or day < 1 or day > days.at(month - 1) { none } else { found.text }
+}`
+
 const DATES = String.raw`#let month-names = (
   en: ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
   fr: ("janvier", "f\u{E9}vrier", "mars", "avril", "mai", "juin", "juillet", "ao\u{FB}t", "septembre", "octobre", "novembre", "d\u{E9}cembre"),
 )
 
-// A calendar date ("2026-10-01", a time part ignored) written out: "1 October 2026", "1er octobre 2026".
+// A calendar date ("2026-10-01", a time part ignored) written out: "1 October 2026", "1er octobre 2026". A date
+// that does not exist ("2026-02-30") prints nothing.
 #let format-date(value) = {
-  if type(value) != str { return none }
-  let found = value.match(regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})"))
-  if found == none { return none }
-  let (year, month, day) = found.captures.map(int)
-  if month < 1 or month > 12 or day < 1 or day > 31 { return none }
+  let date = date-of(value)
+  if date == none { return none }
+  let (year, month, day) = date.split("-").map(int)
   let day-text = if locale == "fr" and day == 1 { "1er" } else { str(day) }
   day-text + " " + month-names.at(locale, default: month-names.en).at(month - 1) + " " + str(year)
+}`
+
+// ==== Rule helpers ====
+
+const TEXT_AT = String.raw`// The value at a path when it is text, else none.
+#let text-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) == str { value } else { none }
+}`
+
+const NUMBER_AT = String.raw`// The value at a path when it is a JSON number, else none: "12" is text, not a number.
+#let number-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) in (int, float) { value } else { none }
+}`
+
+const DATE_AT = String.raw`// The value at a path as a calendar date, or none.
+#let date-at(path, from: data) = date-of(value-at(path, from: from))`
+
+const SAME = String.raw`// Whether two values are equal, the first present: two missing values are not equal.
+#let same(a, b) = a != none and a == b`
+
+const COMPARABLE = String.raw`// Order tests: false when either side is missing, or the two are not both numbers or both dates.
+#let comparable(a, b) = (type(a) in (int, float) and type(b) in (int, float)) or (type(a) == str and type(b) == str)`
+
+const ORDER_TESTS: Readonly<Record<'above' | 'below' | 'at-least' | 'at-most', string>> = {
+   'above':    '#let above(a, b) = comparable(a, b) and a > b',
+   'below':    '#let below(a, b) = comparable(a, b) and a < b',
+   'at-least': '#let at-least(a, b) = comparable(a, b) and a >= b',
+   'at-most':  '#let at-most(a, b) = comparable(a, b) and a <= b',
+}
+
+const INCLUDES = String.raw`// Whether a value is an array holding the part, each item read first; false for anything else.
+#let includes(items, part, read: item => item) = type(items) == array and part != none and items.map(read).contains(part)`
+
+const WHEN = String.raw`// The body with these looks while the condition holds, else unchanged: fill (text color), background (a color
+// behind the text), bold, italic, underline, strike, hide (prints nothing). Nested, the inner one wins where
+// both set the same look.
+#let when(condition, fill: none, background: none, bold: false, italic: false, underline: false, strike: false, hide: false, body) = {
+  if not condition { return body }
+  if hide { return none }
+  let looks = (:)
+  if fill != none { looks.insert("fill", fill) }
+  if bold { looks.insert("weight", "bold") }
+  if italic { looks.insert("style", "italic") }
+  let result = { set strong(delta: 0) if bold; text(..looks, body) }
+  if underline { result = std.underline(result) }
+  if strike { result = std.strike(result) }
+  if background != none { result = std.highlight(fill: background, result) }
+  result
 }`
 
 const FIELD_OPEN = String.raw`// One bound value as text, or none, which prints nothing: a missing key, a wrong type or a value that does not
@@ -167,18 +247,21 @@ export interface RepeatScope {
    number: string
 }
 
-/** What a document's Press needs from the helpers. */
+/** What a document's Press needs from the helpers, and its named conditions. */
 export interface PressUses {
-   formats:    ReadonlySet<DataFieldFormat>
-   conditions: boolean
-   repeats:    boolean
+   formats:     ReadonlySet<DataFieldFormat>
+   repeats:     boolean
+   /** Whether a chip reads the item itself of an array of plain values. */
+   itemItself:  boolean
+   helpers:     ReadonlySet<RuleHelper>
+   conditions:  readonly ConditionDefinition[]
 }
 
 /** How the writer turns the Press into expressions: a chip into the call printing it (null when it prints
- *  nothing where it sits), a path into the test of a condition. */
+ *  nothing where it sits), a rule into its test (null for a style rule that is incomplete where it sits). */
 export interface PressEmitter {
-   chip:      (path: DataPath, scope: RepeatScope | null) => string | null
-   condition: (path: DataPath, scope: RepeatScope | null) => string
+   chip: (path: DataPath, scope: RepeatScope | null) => string | null
+   test: (rule: Visibility | StyleRule, scope: TestScope) => string | null
 }
 
 // ###########
@@ -197,10 +280,19 @@ export function repeatScope(array: DataPath): RepeatScope {
    return { array, item: ITEM_NAME, number: ITEM_NUMBER_NAME }
 }
 
-/** The path a lookup reads, relative to the item when it reads one, and the `from:` argument that goes with it. */
+/** The path a lookup reads, relative to the item when it reads one (none for the item itself), and the `from:`
+ *  argument that goes with it. */
 function lookupArguments(path: DataPath, scope: RepeatScope | null): string[] {
    if (scope === null || arrayAncestors(path).length === 0) return [typstStringLiteral(path)]
+   if (itemValueArray(path) !== null) return ['none', `from: ${scope.item}`]
    return [typstStringLiteral(path.slice(`${scope.array}[].`.length)), `from: ${scope.item}`]
+}
+
+/** Where a test is written inside a repeat bound as `scope`, or outside every repeat (null). `filtering` is
+ *  the test that picks the items that print, which binds the item as `item` and has no number yet. */
+export function testScope(scope: RepeatScope | null, filtering = false): TestScope {
+   if (scope === null) return { array: null, item: ITEM_NAME, number: ITEM_NUMBER_NAME }
+   return filtering ? { array: scope.array, item: FILTER_ITEM_NAME, number: null } : { array: scope.array, item: scope.item, number: scope.number }
 }
 
 /** The expression printing the chip at `path` where `scope` is the repeat in force: the lookup formatted by its
@@ -210,7 +302,7 @@ export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatS
    if (!isPathInScope(path, scope?.array ?? null)) return null
    const numbered = rowNumberArray(path)
    if (numbered !== null) return scope?.array === numbered ? `str(${scope.number})` : null
-   const field = fieldAt(press.fields, path)
+   const field = printingFieldAt(press.fields, path)
    const format = field === null ? null : effectiveFormat(field)
    const settings = lookupArguments(path, scope)
    if (format !== null && format !== 'text') settings.push(`format: ${typstStringLiteral(format)}`)
@@ -219,32 +311,28 @@ export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatS
    return `field(${settings.join(', ')})`
 }
 
-/** The test of "shown when present" for `path`. A path whose item no repeat provides reads as missing. */
-export function conditionExpression(path: DataPath, scope: RepeatScope | null): string {
-   return `present(${lookupArguments(path, scope).join(', ')})`
-}
-
-export function pressEmitter(press: PressLayer): PressEmitter {
-   return {
-      chip:      (path, scope) => chipExpression(press, path, scope),
-      condition: conditionExpression,
-   }
-}
-
-/** What the document's chips, conditions and repeats need from the helpers. */
-export function pressUses(document: TypstDocument): PressUses {
+/** The emitter of a document's Press and what it needs from the helpers, for the rules at `sites` (the
+ *  document's, and those of any stand-in written in place of a node). */
+export function pressEmission(document: TypstDocument, press: PressLayer, sites: readonly RuleSite[]): { emitter: PressEmitter; uses: PressUses } {
+   const rules = ruleEmitter(press.fields, sites)
    const formats = new Set<DataFieldFormat>()
-   let conditions = false
    let repeats = false
+   let itemItself = false
    for (const usage of pathUsages(document, () => true)) {
-      if (usage.kind === 'showWhen' || usage.kind === 'rowShowWhen') conditions = true
       if (usage.kind === 'repeat') repeats = true
-      if (usage.kind !== 'chip' || document.press === undefined) continue
-      const field = fieldAt(document.press.fields, usage.path)
+      if (usage.kind !== 'chip') continue
+      if (itemValueArray(usage.path) !== null) itemItself = true
+      const field = printingFieldAt(press.fields, usage.path)
       const format = field === null ? null : effectiveFormat(field)
       if (format !== null) formats.add(format)
    }
-   return { formats, conditions, repeats }
+   return {
+      emitter: {
+         chip: (path, scope) => chipExpression(press, path, scope),
+         test: rules.test,
+      },
+      uses: { formats, repeats, itemItself, helpers: rules.helpers, conditions: rules.definitions },
+   }
 }
 
 // ############
@@ -260,29 +348,49 @@ export interface PressPreambleOptions {
    uses:       PressUses
 }
 
-/** The data binding, the locale and the helpers the document uses, each line ending with a newline. */
+/** The rule helpers the document calls, in the order they are written. */
+function ruleHelperParts(helpers: ReadonlySet<RuleHelper>, datesWritten: boolean): string[] {
+   const orders = (['above', 'below', 'at-least', 'at-most'] as const).filter(helper => helpers.has(helper))
+   return [
+      ...(helpers.has('date-of') && !datesWritten ? [DATE_OF] : []),
+      ...(helpers.has('text-at') ? [TEXT_AT] : []),
+      ...(helpers.has('number-at') ? [NUMBER_AT] : []),
+      ...(helpers.has('date-at') ? [DATE_AT] : []),
+      ...(helpers.has('same') ? [SAME] : []),
+      ...(orders.length > 0 ? [[COMPARABLE, ...orders.map(helper => ORDER_TESTS[helper])].join('\n')] : []),
+      ...(helpers.has('includes') ? [INCLUDES] : []),
+      ...(helpers.has('when') ? [WHEN] : []),
+   ]
+}
+
+/** The data binding, the locale, the helpers the document uses and its named conditions, each line ending with
+ *  a newline. */
 export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleOptions): string {
    const fallback = data === 'file' ? 'data.json beside it' : 'the sample written here'
    const source = data === 'file' ? typstStringLiteral('data.json') : `bytes(${typstStringLiteral(sampleJson)})`
+   const writesDates = uses.formats.has('date')
+   const conditions = conditionsSection(uses.conditions)
    const parts = [
       `// Data: the JSON file named by \`--input data=<path>\` (relative to this file), else ${fallback}.\n`
          + `#let data = json(sys.inputs.at("data", default: ${source}))\n`
          + `// Numbers, amounts and dates are written the way this language writes them.\n`
          + `#let locale = ${typstStringLiteral(locale)}`,
-      VALUE_AT,
+      uses.itemItself || uses.helpers.has('item-itself') ? VALUE_AT_ITSELF : VALUE_AT,
       ...(uses.repeats ? [ROWS] : []),
-      ...(uses.conditions ? [PRESENT] : []),
+      ...(uses.helpers.has('present') ? [PRESENT] : []),
       NUMBERS,
       ...(uses.formats.has('money') ? [MONEY] : []),
       ...(uses.formats.has('percent') ? [PERCENT] : []),
-      ...(uses.formats.has('date') ? [DATES] : []),
+      ...(writesDates ? [DATE_OF, DATES] : []),
       [
          FIELD_OPEN,
          ...(uses.formats.has('money') ? [FIELD_MONEY] : []),
          ...(uses.formats.has('percent') ? [FIELD_PERCENT] : []),
-         ...(uses.formats.has('date') ? [FIELD_DATE] : []),
+         ...(writesDates ? [FIELD_DATE] : []),
          FIELD_CLOSE,
       ].join('\n'),
+      ...ruleHelperParts(uses.helpers, writesDates),
+      ...(conditions === '' ? [] : [conditions]),
    ]
    return `${parts.join('\n\n')}\n`
 }

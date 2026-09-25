@@ -27,6 +27,13 @@
         },
         "project": {
           "type": "string"
+        },
+        "status": {
+          "description": "draft, open, overdue, disputed or paid.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -60,6 +67,18 @@
         "vatNumber": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "countryCode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isEU": {
+          "type": [
+            "boolean",
             "null"
           ]
         }
@@ -106,6 +125,13 @@
     "subtotal": {
       "description": "Money in major units, printed with 2 decimals and the currency sign.",
       "type": "number"
+    },
+    "discount": {
+      "description": "Money in major units, printed with 2 decimals and the currency sign.",
+      "type": [
+        "number",
+        "null"
+      ]
     },
     "taxes": {
       "type": "array",

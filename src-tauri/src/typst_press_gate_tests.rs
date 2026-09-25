@@ -4,17 +4,14 @@
 // lines of text, spaces compared byte for byte. The app's own compile of the same document is held against it,
 // and hostile data shows the helpers never fail on a value, only on data that is not JSON at all.
 
-use std::path::{Path, PathBuf};
-
-use typst::foundations::Bytes;
-use typst::layout::{Frame, FrameItem, Point};
 use typst::syntax::DiagSpanKind;
-use typst::text::Font;
 use typst_layout::PagedDocument;
 
 use crate::typst_compile::{compile_bundle_for_tests, compile_files_to_preview, register_asset, DiagnosticSeverity, SourceFile};
 use crate::typst_disk_world::{stock_fonts_with, DiskWorld};
-use crate::typst_export_fonts::EXPORT_FONT_FILES;
+use crate::typst_gate_support::{
+  assert_prints, compiled, count_lines, find_line, folder_copy, gate_folder, page_lines, page_text, shipped_fonts, stock_compile,
+};
 
 // ####################
 // # EXPECTATIONS
@@ -106,109 +103,6 @@ const INVOICES: [&Invoice; 2] = [&ENGLISH, &FRENCH];
 // # HELPERS
 // ####################
 
-fn gate_folder(name: &str) -> PathBuf {
-  Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("press-gate").join(name)
-}
-
-/// The fonts the stock CLI embeds plus the fonts the Folder ships (what `--font-path fonts` adds).
-fn shipped_fonts() -> Vec<Font> {
-  let mut fonts = stock_fonts_with(None);
-  for (_, bytes) in EXPORT_FONT_FILES {
-    fonts.extend(Font::iter(Bytes::new(bytes.to_vec())));
-  }
-  fonts
-}
-
-/// A stock compile of the Folder at `root`: the document, or the error messages; and the warnings either way.
-fn stock_compile(root: &Path, source: &str, inputs: &[(&str, &str)]) -> (Result<PagedDocument, Vec<String>>, Vec<String>) {
-  let world = DiskWorld::new(root, source, inputs, shipped_fonts());
-  let warned = typst::compile::<PagedDocument>(&world);
-  let warnings = warned.warnings.iter().map(|warning| warning.message.to_string()).collect();
-  let output = warned.output.map_err(|errors| errors.iter().map(|error| error.message.to_string()).collect());
-  (output, warnings)
-}
-
-/// A stock compile that must succeed with no warning, its PDF written: the document.
-fn compiled(root: &Path, source: &str, inputs: &[(&str, &str)]) -> PagedDocument {
-  let (output, warnings) = stock_compile(root, source, inputs);
-  let document = output.unwrap_or_else(|errors| panic!("{source} {inputs:?} compiles: {errors:?}"));
-  assert!(warnings.is_empty(), "{source} {inputs:?} compiles with no warning: {warnings:?}");
-  typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default()).unwrap_or_else(|errors| panic!("the PDF is written: {errors:?}"));
-  document
-}
-
-struct TextRun {
-  y:    f64,
-  x:    f64,
-  end:  f64,
-  text: String,
-}
-
-/// Each page's text as visual lines, top to bottom: the text runs on one baseline joined left to right, touching
-/// runs as one string, runs apart (table cells) with " | " between them.
-fn page_lines(document: &PagedDocument) -> Vec<Vec<String>> {
-  fn walk(frame: &Frame, origin: Point, out: &mut Vec<TextRun>) {
-    for (position, item) in frame.items() {
-      let at = origin + *position;
-      match item {
-        FrameItem::Group(group) => walk(&group.frame, at, out),
-        FrameItem::Text(text) => out.push(TextRun {
-          y:    at.y.to_pt(),
-          x:    at.x.to_pt(),
-          end:  at.x.to_pt() + text.width().to_pt(),
-          text: text.text.to_string(),
-        }),
-        _ => {}
-      }
-    }
-  }
-  document
-    .pages()
-    .iter()
-    .map(|page| {
-      let mut runs = Vec::new();
-      walk(&page.frame, Point::zero(), &mut runs);
-      runs.sort_by(|first, second| first.y.total_cmp(&second.y));
-      let mut baselines: Vec<Vec<TextRun>> = Vec::new();
-      for run in runs {
-        match baselines.last_mut() {
-          Some(line) if (run.y - line[0].y).abs() <= 1.0 => line.push(run),
-          _ => baselines.push(vec![run]),
-        }
-      }
-      baselines
-        .into_iter()
-        .map(|mut line| {
-          line.sort_by(|first, second| first.x.total_cmp(&second.x));
-          let mut text = String::new();
-          let mut end = f64::NEG_INFINITY;
-          for run in line {
-            if !text.is_empty() && run.x - end >= 1.0 {
-              text.push_str(" | ");
-            }
-            text.push_str(&run.text);
-            end = run.end;
-          }
-          text
-        })
-        .collect()
-    })
-    .collect()
-}
-
-fn page_text(pages: &[Vec<String>]) -> String {
-  pages.iter().map(|lines| lines.join("\n")).collect::<Vec<_>>().join("\n\n")
-}
-
-/// Where a line sits: its page and its index on the page, the first match.
-fn find_line(pages: &[Vec<String>], wanted: impl Fn(&str) -> bool) -> Option<(usize, usize)> {
-  pages.iter().enumerate().find_map(|(page, lines)| lines.iter().position(|line| wanted(line)).map(|index| (page, index)))
-}
-
-fn count_lines(pages: &[Vec<String>], wanted: &str) -> usize {
-  pages.iter().flatten().filter(|line| line.as_str() == wanted).count()
-}
-
 /// A number the way the invoice prints an amount: two decimals, grouped by thousands. An oracle written apart
 /// from the Typst helpers it checks.
 fn amount(value: f64, invoice: &Invoice) -> String {
@@ -247,33 +141,6 @@ fn sample_rows(sample: &serde_json::Value, invoice: &Invoice) -> Vec<(String, St
 fn read_sample(invoice: &Invoice, name: &str) -> serde_json::Value {
   let text = std::fs::read_to_string(gate_folder(invoice.folder).join("samples").join(name)).expect("the sample is readable");
   serde_json::from_str(&text).expect("the sample is JSON")
-}
-
-/// A copy of the Folder in a fresh directory, to add data files inside its root.
-fn folder_copy(invoice: &Invoice, name: &str) -> PathBuf {
-  fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("the copy folder is created");
-    for entry in std::fs::read_dir(from).expect("the folder is readable") {
-      let path = entry.expect("a folder entry").path();
-      let target = to.join(path.file_name().expect("a file name"));
-      if path.is_dir() {
-        copy(&path, &target);
-      } else {
-        std::fs::copy(&path, &target).expect("a file is copied");
-      }
-    }
-  }
-  let root = std::env::temp_dir().join(format!("press-gate-{}-{name}-{}", invoice.folder, std::process::id()));
-  let _ = std::fs::remove_dir_all(&root);
-  copy(&gate_folder(invoice.folder), &root);
-  root
-}
-
-fn assert_prints(pages: &[Vec<String>], strings: &[&str], label: &str) {
-  let text = page_text(pages);
-  for wanted in strings {
-    assert!(text.contains(wanted), "{label} prints {wanted:?}:\n{text}");
-  }
 }
 
 // ####################
@@ -371,7 +238,7 @@ fn prints_every_value_byte_for_byte_and_nothing_for_what_the_short_invoice_lacks
 #[test]
 fn prints_nothing_for_a_missing_value_and_still_compiles() {
   for invoice in INVOICES {
-    let root = folder_copy(invoice, "undated");
+    let root = folder_copy(invoice.folder, "undated");
     let mut sample = read_sample(invoice, "long.json");
     sample["payment"].as_object_mut().expect("a payment").remove("date");
     std::fs::write(root.join("undated.json"), serde_json::to_string_pretty(&sample).expect("JSON")).expect("the data is written");
@@ -473,6 +340,7 @@ const HOSTILE_DATA: &[(&str, &str)] = &[
   ("dates", r#"{"invoice": {"number": 7, "issueDate": "24/09/2026", "dueDate": "2026-13-45"}, "payment": {"date": "2026-02-30T10:00:00Z", "amount": -0.004, "balanceDue": -1234.5}}"#),
   ("numbers", r#"{"items": [{"description": "n", "quantity": 1e308, "unitPrice": -1e20, "amount": 123456789012345678901234567890}, {"quantity": 0.1, "unitPrice": 0.30000000000000004, "amount": 1e-7}, {"quantity": "1999.50", "unitPrice": "-0", "amount": "99999999999999999999.5"}], "subtotal": 1.7976931348623157e308, "total": -0.0, "taxes": [{"rate": 5.55555555555555555, "amount": "1e5"}]}"#),
   ("markup", r##"{"invoice": {"number": "#pagebreak() $x$ <label> @ref"}, "client": {"name": "*bold* _em_ `raw` [a] ]] // no comment", "street": "\\ \" #let x = 1", "city": "= Heading\n- item\n+ enum", "country": ")]};"}, "items": [{"description": "#{panic(\"no\")}", "detail": "/* open", "quantity": 1, "unitPrice": 1, "amount": 1}]}"##),
+  ("rules", r#"{"invoice": {"status": ["overdue"], "dueDate": "2026-02-30"}, "discount": {"a": 1}, "client": {"isEU": "yes", "countryCode": 12, "vatNumber": []}, "items": [{"amount": "1000"}, {"amount": null}, 7], "taxes": [{"amount": "0"}, {"amount": false}], "payment": false}"#),
   ("array-root", "[1, 2, 3]"),
   ("string-root", "\"just text\""),
   ("null-root", "null"),
@@ -481,7 +349,7 @@ const HOSTILE_DATA: &[(&str, &str)] = &[
 
 #[test]
 fn never_fails_on_a_value_of_the_wrong_shape() {
-  let root = folder_copy(&ENGLISH, "hostile");
+  let root = folder_copy(ENGLISH.folder, "hostile");
   let long_text = "lorem ipsum ".repeat(1500);
   let huge = format!(r#"{{"client": {{"name": "{long_text}"}}, "invoice": {{"number": "{}"}}, "items": [{{"description": "{long_text}", "detail": "{}"}}]}}"#, "9".repeat(5000), "w".repeat(3000));
   let mut cases: Vec<(String, String)> = HOSTILE_DATA.iter().map(|(name, text)| (name.to_string(), text.to_string())).collect();
@@ -505,7 +373,7 @@ fn never_fails_on_a_value_of_the_wrong_shape() {
 
 #[test]
 fn fails_only_on_data_that_is_not_json_and_names_the_data_file() {
-  let root = folder_copy(&ENGLISH, "unreadable");
+  let root = folder_copy(ENGLISH.folder, "unreadable");
   let cases: [(&str, &[u8]); 3] = [
     ("broken", b"{\"invoice\": {\"number\": \"1\",}}"),
     ("bom", b"\xEF\xBB\xBF{}"),

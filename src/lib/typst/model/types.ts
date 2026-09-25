@@ -9,6 +9,9 @@
 // -- Type Imports --
 import type { Block, BlockType, InlineContent } from '../../../types'
 import type { PageMargins, PageNumberStyle } from '../../format'
+import type { CellRules, DataPath, TargetRules, TextRange } from './ruleTypes'
+
+export type { DataPath } from './ruleTypes'
 
 /** The highest payload version this build reads. The version written is derived from the content: 2 when the
  *  document has a Press, else 1. */
@@ -43,10 +46,6 @@ export interface TypstDocument {
 
 // ==== Press ====
 
-/** A path into the data: keys joined by '.', an array's item marked by '[]' after its key ('client.name',
- *  'items[].qty'). The key '#' after an array's '[]' is the 1-based row number of the item ('items[].#'). */
-export type DataPath = string
-
 export type SampleId = string
 
 export interface PressLayer {
@@ -62,6 +61,9 @@ export interface PressLayer {
  *  string holding an ISO date. */
 export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'object' | 'array'
 
+/** What every item of an array is: one plain type, or an object with item fields. */
+export type ArrayItemType = Exclude<DataFieldType, 'array'>
+
 /** How a value prints, in the document language. 'amount' is two decimals, grouped; 'money' is an amount
  *  with its currency sign. */
 export type DataFieldFormat = 'text' | 'number' | 'amount' | 'money' | 'percent' | 'date'
@@ -72,7 +74,10 @@ export interface DataField {
    type:      DataFieldType
    /** The chip's text. Absent = the key. Chrome only, never printed. */
    label?:    string
-   /** Absent = the type's own format (text for a string, number or date). */
+   /** Array only, and required there. */
+   itemType?: ArrayItemType
+   /** Absent = the type's own format (text for a string, number or date). An array of plain values prints its
+    *  items with the format of its item type. */
    format?:   DataFieldFormat
    /** Absent = derived from the samples: required when every sample holding its parent holds a value. */
    required?: boolean
@@ -82,7 +87,7 @@ export interface DataField {
    currency?: string
    /** For the developer: the field's description in the schema. */
    note?:     string
-   /** object: its keys. array: the keys of each item. Absent on every other type. */
+   /** object: its keys. An array of objects: the keys of each item. Absent on every other field. */
    fields?:   DataField[]
 }
 
@@ -101,18 +106,24 @@ export interface TableRowBinding {
    row:       number
    /** Rows bound together (an item printed as a line plus a detail line). Absent = 1. */
    rowCount?: number
-   /** An array path: the rows print once per item, their chips reading the item. */
+   /** An array path: the rows print once per item, their chips and rules reading the item. */
    repeat?:   DataPath
-   /** The rows print only when this value is present. */
-   showWhen?: DataPath
+   /** Visibility and looks of every row of the range; a repeated range tests them per item. */
+   rules?:    TargetRules
 }
 
 export type ColumnAlign = 'left' | 'center' | 'right'
 
-/** A node that prints only when the value at `showWhen` is present (not missing, null, false, "", [] or
- *  {}). Every node kind carries it except a break and a page number. */
-export interface Conditional {
-   showWhen?: DataPath
+/** A node whose visibility and looks follow the data. Every node kind carries it except a break and a page
+ *  number. */
+export interface Ruled {
+   rules?: TargetRules
+}
+
+/** A node whose rich text can hold ranges of text carrying rules. */
+export interface Ranged {
+   /** Never empty; every entry is named by a run of the node's text. */
+   ranges?: TextRange[]
 }
 
 /** One image's bytes of record, stored inside the document so a single file travels. A data URL (MIME
@@ -176,20 +187,22 @@ export type LeafType = Exclude<BlockType, 'container'> | 'h2'
 
 /** A leaf: the shared Block, verbatim, minus the container fields and minus `src`. An image leaf names its
  *  bytes through `asset`. `paragraphFragment` is paginator state and never lives on a model block. */
-export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & Conditional & {
+export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & Ruled & Ranged & {
    type:         LeafType
    asset?:       AssetHash
    /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
    rowBindings?: TableRowBinding[]
    /** Table only: one entry per column from the first; a missing entry is 'left'. */
    columnAlign?: ColumnAlign[]
+   /** Table only: body cells only, sorted by row then column, one entry per cell. */
+   cellRules?:   CellRules[]
 }
 
 export interface BlockNode extends LeafBlock {
    kind: 'block'
 }
 
-export interface GridNode extends Conditional {
+export interface GridNode extends Ruled {
    kind:       'grid'
    id:         NodeId
    columns:    TrackSize[]
@@ -209,7 +222,7 @@ export interface GridCell {
    align?:   'left' | 'center' | 'right'
 }
 
-export interface ColumnsNode extends Conditional {
+export interface ColumnsNode extends Ruled {
    kind:    'columns'
    id:      NodeId
    count:   number
@@ -222,7 +235,7 @@ export type PlaceAlign =
 
 /** A non-floating placed item. In the flow it is anchored to its position in the flow; in a master's items
  *  it is anchored to the page. The anchor is the position itself, so there is no anchor id to dangle. */
-export interface PlacedNode extends Conditional {
+export interface PlacedNode extends Ruled {
    kind:      'placed'
    id:        NodeId
    align:     PlaceAlign
@@ -249,14 +262,14 @@ export interface BreakNode {
    master?: NodeId
 }
 
-export interface RawNode extends Conditional {
+export interface RawNode extends Ruled {
    kind:   'raw'
    id:     NodeId
    source: string
 }
 
 /** A fillable text leaf, typeable wherever it lives, masters included. */
-export interface SlotNode extends Conditional {
+export interface SlotNode extends Ruled, Ranged {
    kind:        'slot'
    id:          NodeId
    label:       string
@@ -277,7 +290,7 @@ export interface PageNumberNode {
 /** The printed document title. It owns its text, so renaming the document never changes the page. Rich text
  *  so it can hold a chip (an invoice number); a title with no mark and no chip is stored as a plain `text`
  *  string, the version 1 form (serialize.ts). */
-export interface TitleNode extends Conditional {
+export interface TitleNode extends Ruled, Ranged {
    kind:     'title'
    id:       NodeId
    richText: InlineContent
