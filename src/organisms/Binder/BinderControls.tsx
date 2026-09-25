@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Search, X, ArrowUp, ArrowDown, SlidersHorizontal, Square, CheckSquare } from 'lucide-react'
+import { Search, X, ArrowUp, ArrowDown, SlidersHorizontal, Square, CheckSquare, PencilLine, FolderOpen, CalendarPlus, ArrowDownAZ, GripVertical } from 'lucide-react'
+import { SegmentedIconToggle, type SegmentedIconToggleOption } from '../../atoms/SegmentedIconToggle'
 import { DOCUMENT_DATE_FIELDS } from '../../lib/binderSearch'
 import type { DocumentSortBy, DocumentDateField, DateFilter } from '../../lib/binderSearch'
 import { useLang } from '../../contexts/LangContext'
+import { DateField } from '../../molecules/DateField'
 import { dateDraftToFilter } from './searchFilters'
 import type { DateFilterMode, DateFilterDraft, SearchScope } from './searchFilters'
 
@@ -51,39 +53,39 @@ function DateFilterRow({
 }) {
    const showFrom = draft.mode === 'after' || draft.mode === 'between'
    const showTo   = draft.mode === 'before' || draft.mode === 'between'
-   const inputClass = 'bg-el border border-border rounded-md px-2 py-1.5 text-sm text-text outline-none focus:border-accent cursor-pointer'
 
    return (
       <div className="flex items-center gap-2 flex-wrap">
          <span className="w-16 shrink-0 text-xs text-muted">{label}</span>
-         <select
+         <SegmentedIconToggle<DateFilterMode>
+            ariaLabel={label}
             value={draft.mode}
-            onChange={event => onChange({ ...draft, mode: event.target.value as DateFilterMode })}
-            className="bg-el border border-border rounded-md px-2 py-1.5 text-xs text-text outline-none focus:border-accent cursor-pointer"
-         >
-            <option value="after">{modeLabels.after}</option>
-            <option value="before">{modeLabels.before}</option>
-            <option value="between">{modeLabels.between}</option>
-         </select>
+            onChange={mode => onChange({ ...draft, mode })}
+            options={[
+               { value: 'after',   label: modeLabels.after },
+               { value: 'before',  label: modeLabels.before },
+               { value: 'between', label: modeLabels.between },
+            ]}
+         />
          {showFrom && (
-            <input
-               type="date"
-               value={draft.from}
-               max={showTo ? (draft.to || undefined) : undefined}
-               aria-label={fromLabel}
-               onChange={event => onChange({ ...draft, from: event.target.value })}
-               className={inputClass}
+            <DateField
+               value={draft.from === '' ? null : draft.from}
+               allowEmpty
+               liveCommit
+               ariaLabel={fromLabel}
+               onCommit={from => onChange({ ...draft, from: from ?? '' })}
+               className="w-32"
             />
          )}
          {draft.mode === 'between' && <span className="text-xs text-muted">-</span>}
          {showTo && (
-            <input
-               type="date"
-               value={draft.to}
-               min={showFrom ? (draft.from || undefined) : undefined}
-               aria-label={toLabel}
-               onChange={event => onChange({ ...draft, to: event.target.value })}
-               className={inputClass}
+            <DateField
+               value={draft.to === '' ? null : draft.to}
+               allowEmpty
+               liveCommit
+               ariaLabel={toLabel}
+               onCommit={to => onChange({ ...draft, to: to ?? '' })}
+               className="w-32"
             />
          )}
       </div>
@@ -111,12 +113,12 @@ export function BinderControls({
 
    const isManual = sortBy === 'manual'
 
-   const sortOptions: { value: DocumentSortBy; label: string }[] = [
-      { value: 'updatedAt',    label: t.binderSortUpdated },
-      { value: 'lastOpenedAt', label: t.binderSortOpened },
-      { value: 'createdAt',    label: t.binderSortCreated },
-      { value: 'title',        label: t.binderSortTitle },
-      { value: 'manual',       label: t.binderSortManual },
+   const sortOptions: SegmentedIconToggleOption<DocumentSortBy>[] = [
+      { value: 'updatedAt',    label: t.binderSortUpdated, icon: <PencilLine size={14} /> },
+      { value: 'lastOpenedAt', label: t.binderSortOpened,  icon: <FolderOpen size={14} /> },
+      { value: 'createdAt',    label: t.binderSortCreated, icon: <CalendarPlus size={14} /> },
+      { value: 'title',        label: t.binderSortTitle,   icon: <ArrowDownAZ size={14} /> },
+      { value: 'manual',       label: t.binderSortManual,  icon: <GripVertical size={14} /> },
    ]
 
    const dateFieldLabels: Record<DocumentDateField, string> = {
@@ -189,13 +191,12 @@ export function BinderControls({
                )}
             </button>
 
-            <select
+            <SegmentedIconToggle<DocumentSortBy>
+               ariaLabel={t.binderSortBy}
                value={sortBy}
-               onChange={event => onSortByChange(event.target.value as DocumentSortBy)}
-               className="bg-el border border-border rounded-md px-2 py-1.5 text-sm text-text outline-none focus:border-accent cursor-pointer"
-            >
-               {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
+               onChange={onSortByChange}
+               options={sortOptions}
+            />
 
             <button
                type="button"

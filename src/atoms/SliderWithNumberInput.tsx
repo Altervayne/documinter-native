@@ -5,8 +5,9 @@
  * 0..100 percent) while the raw value and slider never leave the stored domain.
  */
 
-import { useState } from 'react'
 import { clampToStep } from '../lib/sliderClamp'
+import { NumberField } from './NumberField'
+import { Slider } from './Slider'
 
 // ###########
 // # HELPERS #
@@ -41,46 +42,23 @@ export function SliderWithNumberInput({
    label, value, min, max, step, onChange,
    displayScale = 1, unit, displayPrecision = 0,
 }: SliderWithNumberInputProps) {
-   // While focused, the field's own text is the source of truth, so partial typing ("1" of "150")
-   // is not clobbered by the formatted value on every keystroke; null on blur reverts to committed.
-   const [editingText, setEditingText] = useState<string | null>(null)
-
    const displayValue = roundToPrecision(value * displayScale, displayPrecision)
-   const shownText = editingText ?? String(displayValue)
-
-   function commitDisplayText(text: string): void {
-      const parsed = Number(text)
-      if (text.trim() === '' || Number.isNaN(parsed)) return
-      onChange(clampToStep(parsed / displayScale, min, max, step))
-   }
 
    return (
       <label className="presentation-field">
          <span className="presentation-field-label">{label}</span>
          <div className="presentation-range-row">
-            <input
-               className="presentation-range"
-               type="range"
-               min={min}
-               max={max}
-               step={step}
-               value={value}
-               onChange={event => onChange(Number(event.target.value))}
-            />
+            <Slider className="presentation-range" value={value} min={min} max={max} step={step} onChange={onChange} ariaLabel={label} />
             <span className="presentation-number-wrap">
-               <input
-                  className="presentation-number"
-                  type="number"
+               <NumberField
+                  inputClassName="presentation-number"
+                  value={displayValue}
                   min={min * displayScale}
                   max={max * displayScale}
                   step={step * displayScale}
-                  value={shownText}
-                  aria-label={label}
-                  onChange={event => {
-                     setEditingText(event.target.value)
-                     commitDisplayText(event.target.value)
-                  }}
-                  onBlur={() => setEditingText(null)}
+                  liveCommit
+                  ariaLabel={label}
+                  onCommit={typed => { if (typed !== null) onChange(clampToStep(typed / displayScale, min, max, step)) }}
                />
                {unit && <span className="presentation-number-unit">{unit}</span>}
             </span>

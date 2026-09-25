@@ -76,7 +76,8 @@ const RESERVED_NAMES: ReadonlySet<string> = new Set([
    'while', 'break', 'continue', 'return', 'import', 'include', 'as',
    'data', 'locale', 'value-at', 'rows', 'present', 'field', 'text-at', 'number-at', 'date-of', 'date-at', 'same',
    'comparable', 'above', 'below', 'at-least', 'at-most', 'includes', 'when', 'to-decimal', 'format-number',
-   'format-money', 'format-percent', 'format-date', 'number-marks', 'currency-marks', 'month-names', 'row',
+   'format-money', 'format-percent', 'format-date', 'format-short-date', 'number-marks', 'currency-marks', 'month-names',
+   'short-month-names', 'row',
    'row-number', 'item', 'number', 'accent',
    'table', 'text', 'block', 'grid', 'rgb', 'strong', 'emph', 'underline', 'strike', 'highlight', 'image', 'align',
    'str', 'int', 'float', 'decimal', 'counter', 'page', 'place', 'box', 'rotate', 'columns', 'raw', 'link', 'line',
@@ -256,8 +257,9 @@ class ConditionCompiler {
 // # NAMES #
 // #########
 
-/** A developer's name as a Typst identifier: lowercase ASCII words joined by '-', starting with a letter. */
-function slugName(name: string): string {
+/** A developer's name as a Typst identifier: lowercase ASCII words joined by '-', starting with a letter, never a
+ *  keyword or a name the source defines. */
+export function conditionIdentifier(name: string): string {
    const slug = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
    const named = slug === '' ? GENERATED_PREFIX : /^[a-z]/.test(slug) ? slug : `${GENERATED_PREFIX}-${slug}`
    return RESERVED_NAMES.has(named) ? `${named}-rule` : named
@@ -307,7 +309,7 @@ export function ruleEmitter(fields: readonly DataField[], sites: readonly RuleSi
    const names = new Map<string, string>()
    for (const [key, { rule }] of distinct) {
       if (rule.name === undefined) continue
-      const name = slugName(rule.name)
+      const name = conditionIdentifier(rule.name)
       let candidate = name
       for (let suffix = 2; taken.has(candidate); suffix += 1) candidate = `${name}-${suffix}`
       taken.add(candidate)

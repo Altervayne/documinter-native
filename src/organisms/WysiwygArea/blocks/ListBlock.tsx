@@ -1,5 +1,6 @@
 // -- React Imports --
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 
 // -- Library Imports --
 import {
@@ -13,6 +14,7 @@ import { GripVertical, CirclePlus } from 'lucide-react'
 
 // -- Context / Atom Imports --
 import { ContentEditable } from '../../../atoms/ContentEditable'
+import { Checkbox } from '../../../atoms/Checkbox'
 import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
@@ -191,14 +193,12 @@ function ListItemRow({ item, depth, index, itemOps, marker, itemOffset = 0, chec
             )}
 
             {checklist ? (
-               <input
-                  type="checkbox"
+               <Checkbox
                   checked={!!item.checked}
-                  onChange={() => itemOps.toggle?.(item.id)}
-                  disabled={readOnly}
-                  className="shrink-0 mt-1 cursor-pointer disabled:cursor-default"
-                  style={{ accentColor: 'var(--doc-accent, var(--color-accent))' }}
-                  aria-label={t.checklistToggle}
+                  onChange={() => { if (!readOnly) itemOps.toggle?.(item.id) }}
+                  className={`shrink-0 mt-1 ${readOnly ? 'cursor-default' : ''}`}
+                  style={{ '--color-accent': 'var(--doc-accent, var(--color-accent))' } as CSSProperties}
+                  ariaLabel={t.checklistToggle}
                />
             ) : (
                <span className="shrink-0 select-none text-right text-muted/50 font-mono text-xs mt-px" style={{ minWidth: markerColumnMinWidth }}>

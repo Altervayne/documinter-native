@@ -1,7 +1,19 @@
+import type { DragEvent, ReactNode } from 'react'
 import { ContentEditable } from '../../../atoms/ContentEditable'
 import { useLang } from '../../../contexts/LangContext'
 import { graphDataFromTable } from '../../../lib/graphTableData'
 import type { Block, InlineContent } from '../../../types'
+
+/** What a surface hosting the table adds to one body row: a class, a gutter cell before the row's cells, the
+ *  data scope its texts read (`data-field-scope`), drop handling, and a class per cell. */
+export interface TableRowDecoration {
+   className?:  string
+   gutter?:     ReactNode
+   fieldScope?: string
+   onDragOver?: (event: DragEvent<HTMLTableRowElement>) => void
+   onDrop?:     (event: DragEvent<HTMLTableRowElement>) => void
+   cellClassName?: (columnIndex: number) => string | undefined
+}
 
 interface TableBlockProps {
    block:       Block
@@ -12,9 +24,11 @@ interface TableBlockProps {
    /** Inserts an already-built block right after this one (the one-shot "Create chart" extract). */
    onInsertBlockAfter: (newBlock: Block) => void
    readOnly?:   boolean
+   /** Adds a gutter column and per-row decorations (the Typst table window's repeat controls). */
+   rowDecoration?: (rowIndex: number) => TableRowDecoration
 }
 
-export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onInsertBlockAfter, readOnly }: TableBlockProps) {
+export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onInsertBlockAfter, readOnly, rowDecoration }: TableBlockProps) {
    const { t } = useLang()
    const richHeaders = block.richHeaders ?? []
    const richRows    = block.richRows    ?? []
@@ -36,10 +50,11 @@ export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onIn
 
    return (
       <>
-         <div className="table-wrap">
+         <div className={rowDecoration === undefined ? 'table-wrap' : 'table-wrap has-row-gutter'}>
             <table>
                <thead>
                   <tr>
+                     {rowDecoration !== undefined && <th className="table-row-gutter" aria-hidden="true" />}
                      {richHeaders.map((headerContent, columnIndex) => (
                         <ContentEditable
                            key={columnIndex}
@@ -57,24 +72,35 @@ export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onIn
                   </tr>
                </thead>
                <tbody>
-                  {richRows.map((row, rowIndex) => (
-                     <tr key={rowIndex}>
-                        {row.map((cellContent, columnIndex) => (
-                           <ContentEditable
-                              key={columnIndex}
-                              tag="td"
-                              content={cellContent}
-                              onCommit={(richText: InlineContent) => {
-                                 const newRichRows = richRows.map(existingRow => [...existingRow])
-                                 newRichRows[rowIndex][columnIndex] = richText
-                                 patch({ richRows: newRichRows })
-                              }}
-                              placeholder={t.clickToEdit}
-                              readOnly={readOnly}
-                           />
-                        ))}
-                     </tr>
-                  ))}
+                  {richRows.map((row, rowIndex) => {
+                     const decoration = rowDecoration?.(rowIndex)
+                     return (
+                        <tr
+                           key={rowIndex}
+                           className={decoration?.className}
+                           data-field-scope={decoration?.fieldScope}
+                           onDragOver={decoration?.onDragOver}
+                           onDrop={decoration?.onDrop}
+                        >
+                           {decoration !== undefined && <td className="table-row-gutter">{decoration.gutter}</td>}
+                           {row.map((cellContent, columnIndex) => (
+                              <ContentEditable
+                                 key={columnIndex}
+                                 tag="td"
+                                 className={decoration?.cellClassName?.(columnIndex)}
+                                 content={cellContent}
+                                 onCommit={(richText: InlineContent) => {
+                                    const newRichRows = richRows.map(existingRow => [...existingRow])
+                                    newRichRows[rowIndex][columnIndex] = richText
+                                    patch({ richRows: newRichRows })
+                                 }}
+                                 placeholder={t.clickToEdit}
+                                 readOnly={readOnly}
+                              />
+                           ))}
+                        </tr>
+                     )
+                  })}
                </tbody>
             </table>
          </div>

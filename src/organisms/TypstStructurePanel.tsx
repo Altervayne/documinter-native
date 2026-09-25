@@ -6,17 +6,23 @@ import { ChevronDown, ChevronRight, LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
 import type { StructureRow, StructureTag } from '../lib/typst/structureTree'
+import type { RuleEntry } from '../lib/typst/rules/ruleTargets'
 import type { NodeId } from '../lib/typst/model/types'
 import type { T } from '../lib/i18n'
 
 // -- Lib / Context Imports --
 import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
+import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
+import { findNode } from '../lib/typst/model/nodeIndex'
+import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
+import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
+import { RuleIndicator } from '../molecules/RuleIndicator'
 
 // #############
 // # CONSTANTS #
@@ -42,6 +48,7 @@ function tagLabel(tag: StructureTag, t: T): string {
       case 'placed': return t.typstStructureTagPlaced
       case 'slot':   return t.typstStructureTagSlot
       case 'grid':   return t.typstStructureTagGrid
+      case 'repeats': return t.typstStructureTagRepeat
    }
 }
 
@@ -58,6 +65,14 @@ export function TypstStructurePanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const tree = buildStructureTree(editing.document)
+   const hidden = nodesHiddenInActiveSample(editing.document)
+   const chips = useFieldChips()
+   // Every node carrying a rule, on it or inside it, shows the indicator chip after its label.
+   const rulesOf = (nodeId: NodeId): readonly RuleEntry[] => {
+      if (chips?.hasFields !== true) return []
+      const node = findNode(editing.document, nodeId)?.node
+      return node === undefined ? [] : nodeRuleEntries(node)
+   }
    const [collapsedTemplates, setCollapsedTemplates] = useState<ReadonlySet<NodeId>>(new Set())
    const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -109,6 +124,8 @@ export function TypstStructurePanel() {
                            <StructureRowButton
                               key={row.nodeId}
                               row={row}
+                              isHidden={hidden.has(row.nodeId)}
+                              rules={rulesOf(row.nodeId)}
                               isSelected={editing.selectedId === row.nodeId}
                               onSelect={() => editing.reveal(row.nodeId)}
                            />
@@ -124,6 +141,8 @@ export function TypstStructurePanel() {
             <StructureRowButton
                key={row.nodeId}
                row={row}
+               isHidden={hidden.has(row.nodeId)}
+               rules={rulesOf(row.nodeId)}
                isSelected={editing.selectedId === row.nodeId}
                onSelect={() => editing.reveal(row.nodeId)}
                onOpen={anchor => openEditor(row, anchor)}
@@ -143,12 +162,16 @@ function GroupLabel({ text }: { text: string }) {
 
 interface StructureRowButtonProps {
    row:        StructureRow
+   /** The active sample does not print it: dimmed and tagged. */
+   isHidden:   boolean
+   /** The rules on the node and inside it, shown as its indicator chip. */
+   rules:      readonly RuleEntry[]
    isSelected: boolean
    onSelect:   () => void
    onOpen?:    (anchor: HTMLElement) => void
 }
 
-function StructureRowButton({ row, isSelected, onSelect, onOpen }: StructureRowButtonProps) {
+function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen }: StructureRowButtonProps) {
    const { t } = useLang()
    const label = row.preview === '' ? blockKindLabel(row.kind, t) : row.preview
    return (
@@ -163,10 +186,13 @@ function StructureRowButton({ row, isSelected, onSelect, onOpen }: StructureRowB
          }`}
          style={{ paddingLeft: 4 + row.depth * INDENT_PX }}
       >
-         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${isSelected ? 'text-accent' : 'text-muted/40'}`} />
-         <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''}`}>{label}</span>
-         {row.tag !== null && (
-            <span className="mr-1 shrink-0 rounded bg-accent/12 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-accent">
+         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${isSelected ? 'text-accent' : 'text-muted/40'} ${isHidden ? 'opacity-50' : ''}`} />
+         <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''} ${isHidden ? 'opacity-50' : ''}`}>{label}</span>
+         <RuleIndicator entries={rules} />
+         {isHidden ? (
+            <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
+         ) : row.tag !== null && (
+            <span className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${row.tag === 'repeats' ? 'bg-data/14 text-data' : 'bg-accent/12 text-accent'}`}>
                {tagLabel(row.tag, t)}
             </span>
          )}

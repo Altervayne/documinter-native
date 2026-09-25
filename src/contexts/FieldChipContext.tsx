@@ -1,0 +1,149 @@
+/*
+ * What an editable text needs to hold data chips, provided under a Typst document: how a chip shows (its path
+ * split for display, relative inside a repeated row, and its tooltip with the active sample's value), which
+ * paths can be a chip where the text sits, the values the field picker shows, and creating a field from the
+ * picker. A text with no provider above it (a Documint document) keeps its plain behavior, and "{" types a
+ * brace. Where a text sits is read from the DOM: a table row repeating over an array carries it as
+ * `data-field-scope`.
+ */
+
+/* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
+
+// -- React Imports --
+import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
+
+// -- Lib Imports --
+import { arrayAncestors, fieldAt, itemValueArray, lastKey, rowNumberArray } from '../lib/typst/model/dataPath'
+import { addSeededField, newFieldPath } from '../lib/typst/model/pressFieldSeeding'
+import { holdsFields } from '../lib/typst/model/pressFields'
+import { isChipPath, isPathInScope } from '../lib/typst/model/pressScope'
+import { pressLocaleOf } from '../lib/typst/model/pressFormat'
+import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { displayValueAt, itemCountAt, activeSampleOf } from '../lib/typst/press/sampleValues'
+import { todayIso } from '../lib/today'
+import { ruleSentence } from '../lib/typst/rules/ruleText'
+
+// -- Context Imports --
+import { useLang } from './LangContext'
+import { useTypstEditing } from './TypstEditingContext'
+
+// -- Type Imports --
+import type { ChipView } from '../lib/inline'
+import type { TargetRules } from '../lib/typst/model/ruleTypes'
+import type { DataField, DataPath } from '../lib/typst/model/types'
+
+// #########
+// # TYPES #
+// #########
+
+export interface FieldChipSupport {
+   /** At least one field exists: "{" opens the picker, pasted "{path}" can become a chip. */
+   hasFields:  boolean
+   fields:     readonly DataField[]
+   /** How a chip shows; its tooltip also reads out the rules it carries. */
+   chipView:   (path: DataPath, rules?: TargetRules) => ChipView
+   /** Whether a chip naming `path` may sit where `scope` repeats (null outside every repeat). */
+   canChip:    (path: DataPath, scope: DataPath | null) => boolean
+   /** How the value at a path prints in the active sample (the first item's for an item field). */
+   valueOf:    (path: DataPath) => string
+   /** How many items an array holds in the active sample. */
+   itemCount:  (arrayPath: DataPath) => number
+   /** Declares a string field named `key` (in the repeated item where the text repeats, else at the root)
+    *  with `firstValue` in the active sample, in one undo step, and returns its path. */
+   createField: (key: string, scope: DataPath | null, firstValue: string | null) => DataPath
+}
+
+/** The drag data type a Data panel row carries: a field that prints as a chip. */
+export const FIELD_CHIP_DRAG_TYPE = 'application/x-documinter-field'
+
+/** The drag data type of a Data panel row that cannot be a chip (an object, an array). */
+export const FIELD_CONTAINER_DRAG_TYPE = 'application/x-documinter-field-container'
+
+/** The drag data type of an array row, which a table row accepts to repeat over it. */
+export const FIELD_ARRAY_DRAG_TYPE = 'application/x-documinter-array'
+
+const FieldChipContext = createContext<FieldChipSupport | null>(null)
+
+export function useFieldChips(): FieldChipSupport | null {
+   return useContext(FieldChipContext)
+}
+
+/** The array a text element repeats over, read from its table row, or null. */
+export function fieldScopeOf(element: Element | null): DataPath | null {
+   return element?.closest('[data-field-scope]')?.getAttribute('data-field-scope') ?? null
+}
+
+// ############
+// # PROVIDER #
+// ############
+
+/** Supplies chip support for the active Typst document. */
+export function FieldChipProvider({ children }: { children: ReactNode }) {
+   const { t, lang } = useLang()
+   const editing = useTypstEditing()
+   const { document } = editing
+   const press = document.press
+   const fields = press?.fields ?? []
+   const locale = pressLocaleOf(document.styles)
+
+   function valueOf(path: DataPath): string {
+      return press === undefined ? '' : displayValueAt(press, locale, path)
+   }
+
+   function chipView(path: DataPath, rules?: TargetRules): ChipView {
+      const counted = rowNumberArray(path)
+      const itself = itemValueArray(path)
+      let prefix = ''
+      let name = path
+      if (counted !== null) {
+         name = t.typstFieldRowNumber
+      } else if (itself !== null) {
+         name = lastKey(itself)
+      } else {
+         // Inside a repeated row a path reads the item, so it shows relative to it.
+         const arrays = arrayAncestors(path)
+         const relative = arrays.length === 0 ? path : path.slice(`${arrays[arrays.length - 1]}[].`.length)
+         const dot = relative.lastIndexOf('.')
+         prefix = dot === -1 ? '' : relative.slice(0, dot + 1)
+         name = dot === -1 ? relative : relative.slice(dot + 1)
+      }
+      const shownPath = prefix + name
+      const title = t.typstFieldChipTitle.replace('{path}', () => shownPath).replace('{value}', () => valueOf(path))
+      const ruleLines = rules === undefined ? [] : [rules.visibility, ...(rules.styles ?? [])]
+         .filter(rule => rule !== undefined)
+         .map(rule => ruleSentence(fields, rule, true, t))
+      return { prefix, name, title: [title, ...ruleLines].join('\n') }
+   }
+
+   function createField(key: string, scope: DataPath | null, firstValue: string | null): DataPath {
+      const scopeField = scope === null ? null : fieldAt(fields, scope)
+      const parentPath = scopeField !== null && holdsFields(scopeField) ? scope : null
+      const siblings = parentPath === null ? fields : scopeField?.fields ?? []
+      const path = newFieldPath(document, parentPath, key)
+      // A field of that name already sits there: the chip names it.
+      if (siblings.some(sibling => sibling.key === key)) return path
+      const sampleId = crypto.randomUUID()
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, current => addSeededField(current, parentPath, siblings.length, { key, type: 'string' }, {
+         today:           todayIso(),
+         activeValueText: firstValue === null || firstValue === '' ? undefined : JSON.stringify(firstValue),
+         firstSample:     { id: sampleId, name: t.typstDataDefaultSample },
+         language:        lang,
+      }), { coalesce: false })
+      return path
+   }
+
+   const support: FieldChipSupport = {
+      hasFields: fields.length > 0,
+      fields,
+      chipView,
+      canChip:   (path, scope) => isChipPath(press, path) && isPathInScope(path, scope),
+      valueOf,
+      itemCount: arrayPath => {
+         const sample = activeSampleOf(press)
+         return sample === null ? 0 : itemCountAt(sample.json, arrayPath)
+      },
+      createField,
+   }
+   return <FieldChipContext.Provider value={support}>{children}</FieldChipContext.Provider>
+}

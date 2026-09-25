@@ -12,7 +12,7 @@ function makeIdFactory() {
 
 const DEFAULT_SIDES: Record<PanelId, DockSide> = {
    structure: 'left', pages: 'right', anchors: 'left', pagesetup: 'right', presentation: 'right', documentnav: 'right', templates: 'right',
-   blocks: 'left', block: 'right', outline: 'left',
+   blocks: 'left', block: 'right', outline: 'left', data: 'left', conditionals: 'left',
 }
 
 // The panels that auto-dock the first time they apply. Structure / Pages / Anchors are default-open; the

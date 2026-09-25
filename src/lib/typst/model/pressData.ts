@@ -131,7 +131,9 @@ function formatDescription(field: DataField): string | null {
       case 'amount':  return `An amount, printed with ${decimals ?? '2 decimals'}.`
       case 'money':   return `Money in major units${field.currency ? ` (${field.currency})` : ''}, printed with ${decimals ?? '2 decimals'} and the currency sign.`
       case 'percent': return 'A percentage: 20 prints as 20%.'
-      case 'date':    return 'A calendar date, YYYY-MM-DD.'
+      case 'date':
+      case 'shortDate':
+      case 'isoDate': return 'A calendar date, YYYY-MM-DD.'
       case 'number':  return decimals === null ? null : `A number, printed with ${decimals}.`
       default:        return null
    }

@@ -68,7 +68,7 @@ fn has_unknown_font_warning(warnings: &[String]) -> bool {
 fn lists_each_bundled_font_beside_its_licence() {
   let names = typst_export_font_names();
   assert_eq!(names.len(), EXPORT_FONT_FILES.len());
-  for font in ["Inter[opsz,wght].ttf", "JetBrainsMono[wght].ttf"] {
+  for font in ["Inter[opsz,wght].ttf", "Inter-Italic[opsz,wght].ttf", "JetBrainsMono[wght].ttf"] {
     assert!(names.iter().any(|name| name == font), "{font} travels with the Folder");
   }
   assert!(names.iter().all(|name| !name.starts_with("NewCMMath")), "stock Typst embeds the math face, so it does not travel");

@@ -30,6 +30,8 @@ import { imageBlockToMarkupSpec } from '../../../lib/imageMarkupBlock'
 import { downscaleImageToDataUrl } from '../../../lib/imageDownscale'
 import { PlainEditable } from '../../../atoms/PlainEditable'
 import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
+import { Checkbox } from '../../../atoms/Checkbox'
+import { Slider } from '../../../atoms/Slider'
 import { BlockEditorWindow } from '../../../molecules/BlockEditorWindow'
 import { ColorSwatchField } from '../../../molecules/ColorSwatchField'
 import { usePopAWindow } from 'react-pop-a-window'
@@ -744,14 +746,14 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
                   <label className="image-markup-field">
                      <span className="image-markup-field-label">{t.imageMarkupStrokeWidth}</span>
                      <div className="image-markup-range-row">
-                        <input
-                           type="range"
+                        <Slider
                            className="image-markup-range"
                            min={1}
                            max={24}
                            step={1}
                            value={strokeWidthValue}
-                           onChange={event => applyStyle({ strokeWidth: Number(event.target.value) })}
+                           ariaLabel={t.imageMarkupStrokeWidth}
+                           onChange={next => applyStyle({ strokeWidth: next })}
                         />
                         <span className="image-markup-range-value">{strokeWidthValue}</span>
                      </div>
@@ -823,14 +825,14 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
                   <label className="image-markup-field">
                      <span className="image-markup-field-label">{t.imageMarkupFontSize}</span>
                      <div className="image-markup-range-row">
-                        <input
-                           type="range"
+                        <Slider
                            className="image-markup-range"
                            min={10}
                            max={80}
                            step={1}
                            value={fontSizeValue}
-                           onChange={event => applyStyle({ fontSize: Number(event.target.value) })}
+                           ariaLabel={t.imageMarkupFontSize}
+                           onChange={next => applyStyle({ fontSize: next })}
                         />
                         <span className="image-markup-range-value">{fontSizeValue}</span>
                      </div>
@@ -840,16 +842,14 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
 
             {fillApplies && (
                <>
-                  <label className="image-markup-toggle">
-                     <input
-                        type="checkbox"
-                        checked={fillActive}
-                        onChange={event => applyStyle(event.target.checked
-                           ? { fill: fillColorValue }
-                           : { fill: undefined, fillOpacity: undefined })}
-                     />
-                     <span>{t.imageMarkupFill}</span>
-                  </label>
+                  <Checkbox
+                     className="image-markup-toggle"
+                     checked={fillActive}
+                     onChange={checked => applyStyle(checked
+                        ? { fill: fillColorValue }
+                        : { fill: undefined, fillOpacity: undefined })}
+                     label={t.imageMarkupFill}
+                  />
                   {fillActive && (
                      <label className="image-markup-field">
                         <span className="image-markup-field-label">{t.imageMarkupFillColor}</span>

@@ -18,6 +18,7 @@ import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
+import { Checkbox } from '../../atoms/Checkbox'
 import { DocumintPageThumbnail } from './DocumintPageThumbnail'
 import { TypstPageThumbnail } from './TypstPageThumbnail'
 
@@ -151,19 +152,14 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
             </div>
 
             <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
-               <label
-                  className={`mr-auto inline-flex items-center gap-2 text-[12.5px] text-text select-none ${isSourceSaved ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+               <Checkbox
+                  className="mr-auto gap-2 text-[12.5px] text-text"
                   title={isSourceSaved ? undefined : t.promoteOpenLocked}
-               >
-                  <input
-                     type="checkbox"
-                     className={`h-[15px] w-[15px] accent-accent ${isSourceSaved ? '' : 'opacity-55 cursor-not-allowed'}`}
-                     checked={willOpen}
-                     disabled={!isSourceSaved}
-                     onChange={event => setOpenNewDocument(event.target.checked)}
-                  />
-                  {t.promoteOpenNew}
-               </label>
+                  checked={willOpen}
+                  disabled={!isSourceSaved}
+                  onChange={setOpenNewDocument}
+                  label={t.promoteOpenNew}
+               />
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>
                <Button size="sm" variant="primary" onClick={promote} autoFocus>
                   <FileType size={13} />{t.promoteConfirm}

@@ -27,6 +27,8 @@ interface ViewMenuProps {
    onTogglePanel: (id: PaneId) => void
    /** The dockable side panels for the current document, listed under the workspace panes. */
    dockPanels:    DockPanelToggle[]
+   /** View options of the current document (a Typst document's data highlight), listed last. */
+   viewOptions?:  DockPanelToggle[]
    t:             T
 }
 
@@ -56,7 +58,7 @@ const EDGE_MARGIN     = 8
 // # COMPONENT #
 // #############
 
-export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, t }: ViewMenuProps) {
+export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, viewOptions = [], t }: ViewMenuProps) {
    const offered = panesForKind(kind)
    const paneOptions = PANEL_OPTIONS.filter(option => offered.includes(option.id))
    const [open, setOpen]  = useState(false)
@@ -136,6 +138,23 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, t }: Vie
                      <span className="flex-1 min-w-0">{panel.label}</span>
                      <span className="w-[13px] shrink-0 flex items-center justify-center">
                         {panel.visible && <Check size={13} />}
+                     </span>
+                  </button>
+               ))}
+
+               {viewOptions.length > 0 && <div className="h-px bg-border my-1 mx-2" />}
+               {viewOptions.map(option => (
+                  <button
+                     key={option.id}
+                     onClick={option.onToggle}
+                     className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
+                        transition-colors cursor-pointer hover:bg-border/50
+                        ${option.visible ? 'text-accent' : 'text-text'}`}
+                  >
+                     <span className="shrink-0 flex items-center">{option.icon}</span>
+                     <span className="flex-1 min-w-0">{option.label}</span>
+                     <span className="w-[13px] shrink-0 flex items-center justify-center">
+                        {option.visible && <Check size={13} />}
                      </span>
                   </button>
                ))}

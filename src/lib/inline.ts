@@ -481,16 +481,30 @@ export function parseInlineContent(html: string): InlineContent {
    return stripTrailingNewlines(runs)
 }
 
+/** How a chip shows in an editable text: its path split into a muted prefix and the name, and its tooltip. */
+export interface ChipView {
+   prefix: string
+   name:   string
+   title:  string
+}
+
 /** InlineContent to a clean HTML string (for innerHTML or export). Wraps inside-out: text range > link > color >
  *  highlight > strong > em > u > s > chip; '\n' becomes <br>; text is HTML-escaped. A chip and a text range
- *  carry their data in data attributes, so an edit read back from the DOM keeps them. */
-export function renderInlineContent(content: InlineContent): string {
+ *  carry their data in data attributes, so an edit read back from the DOM keeps them. With `chipView`, a chip
+ *  renders as an atomic pill naming its field (the caret never enters it); its text is never read back. */
+export function renderInlineContent(content: InlineContent, chipView?: (path: string, rules?: TargetRules) => ChipView): string {
    return content.map(run => {
       let inner = run.text.split('\n').map(part => esc(part)).join('<br>')
 
       if (run.field !== undefined) {
          const rules = run.rules === undefined ? '' : ` data-rules="${esc(JSON.stringify(run.rules))}"`
-         inner = `<span data-field="${esc(run.field)}"${rules}>${inner}</span>`
+         if (chipView === undefined) {
+            inner = `<span data-field="${esc(run.field)}"${rules}>${inner}</span>`
+         } else {
+            const view = chipView(run.field, run.rules)
+            const prefix = view.prefix === '' ? '' : `<span class="field-chip-prefix">${esc(view.prefix)}</span>`
+            inner = `<span data-field="${esc(run.field)}"${rules} contenteditable="false" class="field-chip" title="${esc(view.title)}">${prefix}${esc(view.name)}</span>`
+         }
       }
       if (run.strikethrough) inner = `<s>${inner}</s>`
       if (run.underline)     inner = `<u>${inner}</u>`
@@ -584,6 +598,15 @@ export function computeCursorPosition(element: HTMLElement): CursorPosition | nu
       if (node.nodeType === Node.ELEMENT_NODE) {
          const tag = (node as Element).tagName.toLowerCase()
          if (tag === 'br') {
+            charOffset += 1
+            return false
+         }
+         // A chip is one unit whatever it shows; a caret inside one stands before it.
+         if ((node as HTMLElement).dataset?.field !== undefined) {
+            if (node.contains(anchorNode)) {
+               found = true
+               return true
+            }
             charOffset += 1
             return false
          }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../atoms/Button'
+import { Checkbox } from '../atoms/Checkbox'
 import { useLang } from '../contexts/LangContext'
 
 interface BinderFolderDeleteDialogProps {
@@ -38,16 +40,13 @@ export function BinderFolderDeleteDialog({ onConfirm, onCancel }: BinderFolderDe
                <div className="text-sm text-muted leading-relaxed mb-3">
                   {recursive ? t.binderDeleteFolderRecursiveWarning : t.binderDeleteFolderWarning}
                </div>
-               <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                  <input
-                     type="checkbox"
-                     checked={recursive}
-                     onChange={event => setRecursive(event.target.checked)}
-                     className="mt-0.5 cursor-pointer"
-                     style={{ accentColor: 'var(--color-red)' }}
-                  />
-                  <span className="text-sm text-text leading-snug">{t.binderDeleteFolderRecursive}</span>
-               </label>
+               <Checkbox
+                  checked={recursive}
+                  onChange={setRecursive}
+                  className="items-start gap-2.5 text-left"
+                  style={{ '--color-accent': 'var(--color-red)' } as CSSProperties}
+                  label={<span className="text-sm text-text leading-snug">{t.binderDeleteFolderRecursive}</span>}
+               />
             </div>
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost"  onClick={onCancel}>{t.binderUnsavedCancel}</Button>

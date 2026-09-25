@@ -7,13 +7,14 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities'
 
 // -- Icon Imports --
-import { X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Database } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta, OpenDocument } from '../types'
 
 // -- Lib Imports --
 import { isEmptyDocument } from '../lib/document'
+import { valueFieldCount } from '../lib/typst/press/dataPanelRows'
 
 // -- Molecule Imports --
 import { TabContextMenu } from '../molecules/TabContextMenu'
@@ -62,14 +63,20 @@ function TabChipContent({
    // header's "Never saved" danger colour. A pristine blank scratch tab shows no dot, like a clean tab.
    const neverSaved = openDocument.documentId === null && !isEmptyDocument(openDocument)
    const title      = openDocument.meta.title || placeholder
+   // A Typst document filled from data says so on its tab: the pill gains the data glyph.
+   const dataFieldCount = openDocument.kind === 'typst' ? valueFieldCount(openDocument.typst.press?.fields ?? []) : 0
 
    return (
       <>
          {/* A Typst identity pill; Documint tabs stay unbadged to keep the strip quiet (Typst is the
              distinguishing case). Reuses the new-document dialog's kind label. */}
          {openDocument.kind === 'typst' && (
-            <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">
+            <span
+               title={dataFieldCount > 0 ? t.typstPillDataTitle.replace('{count}', String(dataFieldCount)) : undefined}
+               className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent"
+            >
                {t.newDocKindTypst}
+               {dataFieldCount > 0 && <Database size={10} className="shrink-0" />}
             </span>
          )}
 

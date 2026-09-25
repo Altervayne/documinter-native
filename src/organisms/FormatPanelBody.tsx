@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 
 // -- Library Imports --
-import { Infinity as InfinityIcon, RectangleVertical, RectangleHorizontal, Ban, AlignLeft, AlignCenter, AlignRight, Upload, Trash2, SquareEqual, Move, Frame } from 'lucide-react'
+import { Infinity as InfinityIcon, RectangleVertical, RectangleHorizontal, Ban, AlignLeft, AlignCenter, AlignRight, Upload, Trash2, SquareEqual, Move, Frame, FoldHorizontal, MoveHorizontal, UnfoldHorizontal, Ruler } from 'lucide-react'
 
 // -- Component / Hook Imports --
 import { SliderWithNumberInput } from '../atoms/SliderWithNumberInput'
@@ -264,12 +264,12 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
       )
    }
 
-   const widthLabels: Record<WidthChoice, string> = {
-      narrow: t.formatWidthNarrow,
-      normal: t.formatWidthNormal,
-      wide:   t.formatWidthWide,
-      custom: t.formatWidthCustom,
-   }
+   const widthOptions: SegmentedIconToggleOption<WidthChoice>[] = [
+      { value: 'narrow', label: t.formatWidthNarrow, icon: <FoldHorizontal size={15} /> },
+      { value: 'normal', label: t.formatWidthNormal, icon: <MoveHorizontal size={15} /> },
+      { value: 'wide',   label: t.formatWidthWide,   icon: <UnfoldHorizontal size={15} /> },
+      { value: 'custom', label: t.formatWidthCustom, icon: <Ruler size={15} /> },
+   ]
    const currentChoice: WidthChoice = isCustom ? 'custom' : width
 
    return (
@@ -295,18 +295,12 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                   <span className="presentation-section-label">{t.formatWidthLabel}</span>
                   <p className="presentation-hint">{t.formatWidthHint}</p>
 
-                  <label className="presentation-field">
-                     <span className="presentation-field-label">{t.formatWidthLabel}</span>
-                     <select
-                        className="presentation-select"
-                        value={currentChoice}
-                        onChange={event => handleChoiceChange(event.target.value as WidthChoice)}
-                     >
-                        {(['narrow', 'normal', 'wide', 'custom'] as const).map(choice => (
-                           <option key={choice} value={choice}>{widthLabels[choice]}</option>
-                        ))}
-                     </select>
-                  </label>
+                  <SegmentedIconToggle<WidthChoice>
+                     ariaLabel={t.formatWidthLabel}
+                     value={currentChoice}
+                     onChange={handleChoiceChange}
+                     options={widthOptions}
+                  />
 
                   {isCustom && (
                      <SliderWithNumberInput

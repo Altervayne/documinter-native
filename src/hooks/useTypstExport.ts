@@ -22,6 +22,7 @@ import { readTypstExportFiles, writeTypstExportFiles, type TypstExportFiles } fr
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { typstPageWords } from '../lib/typst/pageWords'
+import { activeSampleOf } from '../lib/typst/press/sampleValues'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -53,6 +54,9 @@ interface PendingExport extends TypstExportQuestion {
 export interface TypstExportState {
    files:            TypstExportFiles
    chooseFiles:      (files: TypstExportFiles) => void
+   /** The sample a document filled from data exports with (data.json, the PDF), or null for a document
+    *  without data. */
+   dataSampleName:   string | null
    /** The Folder form of the document with nothing left out, for the dialog's summary; null until built. */
    folderPreview:    TypstFolder | null
    slug:             string
@@ -111,7 +115,8 @@ function documintSourceOf(body: MintBody & { kind: 'documint' }): DocumintSource
 export function useTypstExport({ body, isTypSelected, onExported, onGoToError }: UseTypstExportOptions): TypstExportState {
    const { t, lang } = useLang()
    const { showToast } = useToast()
-   const [files, setFiles]                     = useState<TypstExportFiles>(readTypstExportFiles)
+   const dataSampleName = body.kind === 'typst' && (body.typst.press?.fields.length ?? 0) > 0 ? activeSampleOf(body.typst.press)?.name ?? '' : null
+   const [files, setFiles]                     = useState<TypstExportFiles>(() => readTypstExportFiles(dataSampleName === null ? 'single' : 'folder'))
    const [promoted, setPromoted]               = useState<TypstDocument | null>(null)
    const [folderPreview, setFolderPreview]     = useState<TypstFolder | null>(null)
    const [isBusy, setBusy]                     = useState(false)
@@ -204,6 +209,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
 
    return {
       files,
+      dataSampleName,
       chooseFiles,
       folderPreview,
       slug:             typstExportSlug(meta.title),

@@ -65,8 +65,9 @@ export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'object' 
 export type ArrayItemType = Exclude<DataFieldType, 'array'>
 
 /** How a value prints, in the document language. 'amount' is two decimals, grouped; 'money' is an amount
- *  with its currency sign. */
-export type DataFieldFormat = 'text' | 'number' | 'amount' | 'money' | 'percent' | 'date'
+ *  with its currency sign. A date prints written out ('date', "14 October 2026"), with its month shortened
+ *  ('shortDate', "14 Oct 2026") or as its ISO text ('isoDate', "2026-10-14"). */
+export type DataFieldFormat = 'text' | 'number' | 'amount' | 'money' | 'percent' | 'date' | 'shortDate' | 'isoDate'
 
 export interface DataField {
    /** The JSON key, unique among its siblings (dataPath.ts isDataKey). */

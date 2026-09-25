@@ -1343,21 +1343,21 @@
 .presentation-number-wrap {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.3rem;
 }
-.presentation-number {
+/* Scoped under the NumberField so it wins over the field's own sizing. */
+.number-field .presentation-number {
   width: 3.6rem; height: 1.8rem; padding: 0 0.4rem; box-sizing: border-box;
   background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px;
   color: var(--color-text); font-family: inherit; font-size: 0.78rem;
   font-variant-numeric: tabular-nums; text-align: right;
   outline: none; transition: border-color 0.12s, box-shadow 0.12s;
 }
-.presentation-number:focus {
+.number-field .presentation-number:focus {
   border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
-/* Hide the native spinner buttons, the slider is the drag affordance, the field is for typing. */
-.presentation-number::-webkit-outer-spin-button,
-.presentation-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.presentation-number { appearance: textfield; }
+.number-field.is-invalid .presentation-number {
+  border-color: color-mix(in srgb, var(--color-yellow) 75%, transparent);
+}
 .presentation-number-unit {
   font-size: 0.76rem; color: var(--color-muted); min-width: 1rem;
 }
@@ -2397,3 +2397,35 @@
 .doc-dark .image-dropzone-hint            { color: #7d8490; }
 .doc-dark .image-field                    { color: #7d8490 !important; }
 .doc-dark .image-alt                      { border-bottom-color: #30363d; }
+
+/* A data chip on the document page (a block editor window): the deeper violet reads on the paper. */
+.doc-render .field-chip { --color-data: #7c3aed; color: #1a1a2e; }
+.doc-render .field-chip .field-chip-prefix { color: #6b7280; }
+.doc-dark .doc-render .field-chip, .doc-dark.doc-render .field-chip { --color-data: #c4a1ff; color: #e6edf3; }
+.doc-dark .doc-render .field-chip .field-chip-prefix, .doc-dark.doc-render .field-chip .field-chip-prefix { color: #8b949e; }
+
+/* The Typst table window's row gutter: the repeat button on hover, the bracket and label of a repeating row. The
+   window stays on the light paper in both app themes, so the deeper violet is used. */
+.doc-render .table-wrap.has-row-gutter { overflow: visible; }
+.doc-render th.table-row-gutter, .doc-render td.table-row-gutter {
+  position: relative; width: 34px; min-width: 34px; padding: 0; border-bottom: none; background: transparent;
+}
+.table-row-gutter-inner { position: absolute; inset: 0; }
+.table-row-gutter-button {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+  border-radius: 4px; border: 1px solid #d1d5db; background: #ffffff; color: #6b7280; cursor: pointer;
+  opacity: 0; transition: opacity 0.12s;
+}
+.doc-render tr:hover .table-row-gutter-button, .table-row-gutter-button.is-open { opacity: 1; }
+.table-row-gutter-button:hover, .table-row-gutter-button.is-open { border-color: #7c3aed; color: #7c3aed; background: #f5f0ff; }
+.table-row-bracket {
+  position: absolute; left: 4px; top: 3px; bottom: 3px; width: 7px;
+  border: 2px solid #7c3aed; border-right: 0; border-radius: 3px 0 0 3px;
+}
+.table-row-bracket-label {
+  position: absolute; left: 4px; top: 0; z-index: 2; transform: translateY(-100%);
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 4px 4px 0 0;
+  background: #7c3aed; color: #ffffff; font: 600 10.5px/17px 'JetBrains Mono', monospace; white-space: nowrap;
+}
+.doc-render tr.is-repeat-row td:not(.table-row-gutter) { background: color-mix(in srgb, #7c3aed 6%, transparent); }

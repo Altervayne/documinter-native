@@ -36,6 +36,11 @@ export interface TypstEditing {
     *  it touched. An operation that changes nothing records nothing. The operation may run more than once
     *  (it composes on the freshest state), so it must be deterministic. */
    commit:        (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => readonly NodeId[]
+   /** Runs a pure operation outside the undo history: a view choice saved with the document (which sample the
+    *  page shows). */
+   applyView:     (operation: (document: TypstDocument) => OperationResult) => void
+   /** The dotted underline under the values that come from the data (View > Highlight data fields). */
+   highlightDataFields: boolean
    selectedId:    NodeId | null
    select:        (nodeId: NodeId | null) => void
    /** Selects a node and asks the page to bring it into view, from a panel beside the page. */

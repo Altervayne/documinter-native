@@ -12,7 +12,8 @@
 
 // -- Icon Imports --
 import {
-   PanelsTopLeft, BookOpen, Anchor, Ruler, Image as ImageIcon, PanelLeft, LayoutTemplate, Blocks, MousePointerClick, TableOfContents,
+   PanelsTopLeft, BookOpen, Anchor, Ruler, Image as ImageIcon, PanelLeft, LayoutTemplate, Blocks, MousePointerClick, TableOfContents, Database,
+   Split,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -167,6 +168,28 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       defaultOpen:    true,
       defaultTabHost: 'structure',
    },
+   data: {
+      id:             'data',
+      icon:           <Database size={16} />,
+      title:          translations => translations.typstDataPanel,
+      // Fields are put into the page like blocks, so they sit with the catalog on the insert side.
+      isApplicable:   context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:    'left',
+      canFloat:       true,
+      defaultOpen:    true,
+      defaultTabHost: 'blocks',
+   },
+   conditionals: {
+      id:             'conditionals',
+      icon:           <Split size={16} />,
+      title:          translations => translations.typstConditionalsPanel,
+      // Every rule of the document, to find one's way around its logic, beside the other whole-document views.
+      isApplicable:   context => context.documentKind === 'typst' && !context.readOnly,
+      defaultSide:    'left',
+      canFloat:       true,
+      defaultOpen:    true,
+      defaultTabHost: 'structure',
+   },
 }
 
 /** All registered panel ids, in a stable order (used to iterate the catalog). */
@@ -189,6 +212,8 @@ export const DEFAULT_PANEL_SIDES: Record<PanelId, DockSide> = {
    blocks:       PANEL_REGISTRY.blocks.defaultSide,
    block:        PANEL_REGISTRY.block.defaultSide,
    outline:      PANEL_REGISTRY.outline.defaultSide,
+   data:         PANEL_REGISTRY.data.defaultSide,
+   conditionals: PANEL_REGISTRY.conditionals.defaultSide,
 }
 
 /** The panels that auto-dock the first time they apply, derived from each descriptor's `defaultOpen`.

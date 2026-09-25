@@ -17,7 +17,7 @@ import type { NodeId, TypstDocument } from './model/types'
 // #########
 
 /** The small tag a row carries for a node that is not plain flow content. */
-export type StructureTag = 'placed' | 'slot' | 'grid'
+export type StructureTag = 'placed' | 'slot' | 'grid' | 'repeats'
 
 export interface StructureRow {
    nodeId:  NodeId
@@ -56,7 +56,8 @@ const TEXT_KINDS: ReadonlySet<TypstBlockKind> = new Set(['paragraph', 'heading',
 // # HELPERS #
 // ###########
 
-function tagOf(kind: TypstBlockKind): StructureTag | null {
+function tagOf(kind: TypstBlockKind, node: NodeLocation['node']): StructureTag | null {
+   if (node.kind === 'block' && node.rowBindings?.some(binding => binding.repeat !== undefined)) return 'repeats'
    if (kind === 'placed') return 'placed'
    if (kind === 'slot') return 'slot'
    if (kind === 'grid-row') return 'grid'
@@ -73,7 +74,7 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       depth:   nesting,
       preview,
       isEmpty: TEXT_KINDS.has(kind) && preview === '',
-      tag:     tagOf(kind),
+      tag:     tagOf(kind, location.node),
       hasEditorWindow: location.node.kind === 'block' || location.node.kind === 'raw',
    }
 }

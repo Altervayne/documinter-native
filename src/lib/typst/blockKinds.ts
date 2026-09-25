@@ -5,6 +5,7 @@
  */
 
 // -- Type Imports --
+import type { InlineContent } from '../../types'
 import type { FlowNode } from './model/types'
 import type { T } from '../i18n'
 
@@ -108,12 +109,17 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
 
 /** The plain text a node shows, or '' when it holds none: a leaf's text (a list's first item), a title's text,
  *  a slot's text, a raw node's first line. */
+/** Runs as preview text: a chip shows as "{path}". */
+function previewOfRuns(runs: InlineContent): string {
+   return runs.map(run => run.field !== undefined ? `{${run.field}}` : run.text).join('')
+}
+
 export function nodeTextPreview(node: FlowNode, maxLength: number): string {
    let text = ''
    switch (node.kind) {
-      case 'block': text = (node.richText ?? node.items?.[0]?.richText ?? []).map(run => run.text).join(''); break
+      case 'block': text = previewOfRuns(node.richText ?? node.items?.[0]?.richText ?? []); break
       case 'title':
-      case 'slot':  text = node.richText.map(run => run.text).join(''); break
+      case 'slot':  text = previewOfRuns(node.richText); break
       case 'raw':   text = node.source.split('\n')[0]; break
       default:      text = ''
    }

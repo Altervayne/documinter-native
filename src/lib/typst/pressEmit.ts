@@ -163,6 +163,21 @@ const DATES = String.raw`#let month-names = (
   day-text + " " + month-names.at(locale, default: month-names.en).at(month - 1) + " " + str(year)
 }`
 
+const SHORT_DATES = String.raw`#let short-month-names = (
+  en: ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+  fr: ("janv.", "f\u{E9}vr.", "mars", "avr.", "mai", "juin", "juil.", "ao\u{FB}t", "sept.", "oct.", "nov.", "d\u{E9}c."),
+)
+
+// A calendar date with its month shortened: "1 Oct 2026", "1er oct. 2026". A date that does not exist prints
+// nothing.
+#let format-short-date(value) = {
+  let date = date-of(value)
+  if date == none { return none }
+  let (year, month, day) = date.split("-").map(int)
+  let day-text = if locale == "fr" and day == 1 { "1er" } else { str(day) }
+  day-text + " " + short-month-names.at(locale, default: short-month-names.en).at(month - 1) + " " + str(year)
+}`
+
 // ==== Rule helpers ====
 
 const TEXT_AT = String.raw`// The value at a path when it is text, else none.
@@ -224,6 +239,8 @@ const FIELD_OPEN = String.raw`// One bound value as text, or none, which prints 
 const FIELD_MONEY = String.raw`  else if format == "money" { format-money(value, digits: digits, currency: currency) }`
 const FIELD_PERCENT = String.raw`  else if format == "percent" { format-percent(value, digits: digits) }`
 const FIELD_DATE = String.raw`  else if format == "date" { format-date(value) }`
+const FIELD_SHORT_DATE = String.raw`  else if format == "shortDate" { format-short-date(value) }`
+const FIELD_ISO_DATE = String.raw`  else if format == "isoDate" { date-of(value) }`
 
 const FIELD_CLOSE = String.raw`  else if type(value) == str { value }
   else if type(value) in (int, float) { format-number(value, digits: digits) }
@@ -368,7 +385,10 @@ function ruleHelperParts(helpers: ReadonlySet<RuleHelper>, datesWritten: boolean
 export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleOptions): string {
    const fallback = data === 'file' ? 'data.json beside it' : 'the sample written here'
    const source = data === 'file' ? typstStringLiteral('data.json') : `bytes(${typstStringLiteral(sampleJson)})`
-   const writesDates = uses.formats.has('date')
+   const writesLongDates = uses.formats.has('date')
+   const writesShortDates = uses.formats.has('shortDate')
+   const writesIsoDates = uses.formats.has('isoDate')
+   const writesDates = writesLongDates || writesShortDates || writesIsoDates
    const conditions = conditionsSection(uses.conditions)
    const parts = [
       `// Data: the JSON file named by \`--input data=<path>\` (relative to this file), else ${fallback}.\n`
@@ -381,12 +401,16 @@ export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleO
       NUMBERS,
       ...(uses.formats.has('money') ? [MONEY] : []),
       ...(uses.formats.has('percent') ? [PERCENT] : []),
-      ...(writesDates ? [DATE_OF, DATES] : []),
+      ...(writesDates ? [DATE_OF] : []),
+      ...(writesLongDates ? [DATES] : []),
+      ...(writesShortDates ? [SHORT_DATES] : []),
       [
          FIELD_OPEN,
          ...(uses.formats.has('money') ? [FIELD_MONEY] : []),
          ...(uses.formats.has('percent') ? [FIELD_PERCENT] : []),
-         ...(writesDates ? [FIELD_DATE] : []),
+         ...(writesLongDates ? [FIELD_DATE] : []),
+         ...(writesShortDates ? [FIELD_SHORT_DATE] : []),
+         ...(writesIsoDates ? [FIELD_ISO_DATE] : []),
          FIELD_CLOSE,
       ].join('\n'),
       ...ruleHelperParts(uses.helpers, writesDates),

@@ -186,6 +186,8 @@ html[data-theme="light"] .doc-overflow-nav { --doc-overflow-accent: #d97706; }
   --color-green:   #86efac;
   --color-yellow:  #fcd34d;
   --color-red:     #f87171;
+  /* Data fields: chips, the repeat bracket, the sample switcher. Kept apart from the accent (selection). */
+  --color-data:    #c4a1ff;
 
   /* =========== */
   /*  Typography */
@@ -211,6 +213,7 @@ html[data-theme="light"] {
   --color-green:   #166534;
   --color-yellow:  #92400e;
   --color-red:     #b91c1c;
+  --color-data:    #7c3aed;
 }
 
 @layer base {
@@ -321,3 +324,34 @@ html[data-theme="light"] {
 .tok-backdrop .tok-bold { color: var(--tok-bold); font-weight: 600; }
 .tok-backdrop .tok-em   { color: var(--tok-em);   font-style: italic; }
 .tok-backdrop .tok-del  { color: var(--tok-del);  text-decoration: line-through; }
+
+/* ==== Data chips ==== */
+
+/* Chrome drawn over a compiled page (the underline under data, the repeat bracket): the page is paper in both
+   app themes, so it takes the violet that reads on white. */
+:root { --paper-data: #7c3aed; }
+
+/* A bound field inside an editable text: an atomic pill naming its path, the object prefix muted. */
+.field-chip {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--color-data) 45%, transparent);
+  background: color-mix(in srgb, var(--color-data) 14%, transparent);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  line-height: 1.35;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: default;
+  user-select: all;
+}
+.field-chip-prefix { color: var(--color-muted); }
+.field-chip.is-selected { box-shadow: 0 0 0 1.5px var(--color-data); }
+/* The text a chip about to be picked replaces. */
+::highlight(field-chip-pending) {
+  background-color: color-mix(in srgb, var(--color-data) 22%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--color-data) 70%, transparent);
+}

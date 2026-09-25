@@ -6,7 +6,9 @@
 // the table names as a node's anchor (a quarantine stub, which draws nothing) gives that node its box too. The
 // box is what the node draws; the width a block is laid out in is not recoverable here, since Typst merges a
 // small soft frame (a page body, a grid cell) into its parent. Boxes are walked only for pages whose visual hash
-// the previous walk did not see.
+// the previous walk did not see. An atom row (the call printing one bound value) is not a node: every run of
+// glyphs it prints gets a box of its own under the atom's id, so a value repeated per item or wrapped over two
+// lines is boxed where each piece sits.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -34,6 +36,9 @@ pub struct NodeEntry {
   pub end: usize,
   #[serde(default)]
   pub anchor: Option<String>,
+  /// The row is the call printing one bound value rather than a node: its glyph runs are boxed one by one.
+  #[serde(default)]
+  pub atom: bool,
 }
 
 /// The node table, indexed for lookups: rows per file sorted by start, each row's enclosing row, and per node
@@ -46,6 +51,8 @@ pub struct NodeTable {
   parent: Vec<Option<usize>>,
   lineage: Vec<Vec<usize>>,
   anchors: HashMap<Label, usize>,
+  /// Atom rows per file, sorted by start: (start, end, id).
+  atoms: HashMap<FileId, Vec<(usize, usize, String)>>,
   fingerprint: u64,
 }
 
@@ -55,7 +62,21 @@ pub fn file_id_of(path: &str) -> Option<FileId> {
 }
 
 impl NodeTable {
-  pub fn new(entries: Vec<NodeEntry>) -> Self {
+  pub fn new(all_entries: Vec<NodeEntry>) -> Self {
+    let (atom_entries, entries): (Vec<NodeEntry>, Vec<NodeEntry>) = all_entries.into_iter().partition(|entry| entry.atom);
+    let mut atoms: HashMap<FileId, Vec<(usize, usize, String)>> = HashMap::new();
+    for atom in &atom_entries {
+      if atom.end <= atom.start {
+        continue;
+      }
+      if let Some(id) = file_id_of(&atom.file) {
+        atoms.entry(id).or_default().push((atom.start, atom.end, atom.id.clone()));
+      }
+    }
+    for rows in atoms.values_mut() {
+      rows.sort_by_key(|row| row.0);
+    }
+
     let mut node_ids: Vec<String> = Vec::new();
     let mut node_index: HashMap<String, usize> = HashMap::new();
     let node_of_entry: Vec<usize> = entries
@@ -125,9 +146,20 @@ impl NodeTable {
     for (row, entry) in entries.iter().enumerate() {
       (&entry.id, &entry.file, &entry.anchor, parent[row]).hash(&mut hasher);
     }
+    for atom in &atom_entries {
+      (&atom.id, &atom.file, atom.start, atom.end).hash(&mut hasher);
+    }
     let fingerprint = hasher.finish();
 
-    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, fingerprint }
+    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, atoms, fingerprint }
+  }
+
+  /// The id of the atom holding a byte of a file.
+  fn atom_at(&self, file: FileId, byte: usize) -> Option<&str> {
+    let rows = self.atoms.get(&file)?;
+    let after = rows.partition_point(|row| row.0 <= byte);
+    let (start, end, id) = rows.get(after.checked_sub(1)?)?;
+    (*start <= byte && byte < *end).then_some(id.as_str())
   }
 
   /// The innermost node holding a byte of a file, as an index into the node ids.
@@ -151,7 +183,7 @@ impl NodeTable {
   }
 
   pub fn is_empty(&self) -> bool {
-    self.entries.is_empty()
+    self.entries.is_empty() && self.atoms.is_empty()
   }
 }
 
@@ -202,7 +234,7 @@ pub fn node_regions(
     cache.pages.clear();
     cache.fingerprint = table.fingerprint;
   }
-  let mut walk = Walk { sources, table, spans: HashMap::new() };
+  let mut walk = Walk { sources, table, spans: HashMap::new(), atom_spans: HashMap::new(), atom_boxes: Vec::new() };
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
   let mut walked = 0;
@@ -267,28 +299,56 @@ struct Walk<'a> {
   table: &'a NodeTable,
   /// Each span's innermost node, resolved once per walk.
   spans: HashMap<Span, Option<usize>>,
+  /// Each span's atom, resolved once per walk.
+  atom_spans: HashMap<Span, Option<String>>,
+  /// The atom boxes of the page being walked, one per glyph run.
+  atom_boxes: Vec<(String, Bounds)>,
 }
 
 impl Walk<'_> {
   fn page(&mut self, frame: &Frame) -> Vec<ClickRegion> {
     let mut boxes: HashMap<usize, Bounds> = HashMap::new();
+    self.atom_boxes.clear();
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
     nodes.sort_unstable();
-    nodes
-      .into_iter()
-      .map(|node| {
-        let bounds = boxes[&node];
-        ClickRegion {
-          id: self.table.node_ids[node].clone(),
-          page: 0,
-          x: bounds.min_x,
-          y: bounds.min_y,
-          width: bounds.max_x - bounds.min_x,
-          height: bounds.max_y - bounds.min_y,
-        }
-      })
-      .collect()
+    let region = |id: String, bounds: Bounds| ClickRegion {
+      id,
+      page: 0,
+      x: bounds.min_x,
+      y: bounds.min_y,
+      width: bounds.max_x - bounds.min_x,
+      height: bounds.max_y - bounds.min_y,
+    };
+    let mut regions: Vec<ClickRegion> = nodes.into_iter().map(|node| region(self.table.node_ids[node].clone(), boxes[&node])).collect();
+    regions.extend(self.atom_boxes.drain(..).map(|(id, bounds)| region(id, bounds)));
+    regions
+  }
+
+  /// The atom holding the source a span points at.
+  fn atom_of(&mut self, span: Span) -> Option<String> {
+    if let Some(known) = self.atom_spans.get(&span) {
+      return known.clone();
+    }
+    let resolved = span.id().and_then(|file| {
+      let offset = self.sources.get(&file)?.find(span)?.offset();
+      self.table.atom_at(file, offset).map(str::to_string)
+    });
+    self.atom_spans.insert(span, resolved.clone());
+    resolved
+  }
+
+  /// Ends a run of glyphs sharing a span: grows its node's box, and gives its atom a box of its own.
+  fn close_run(&mut self, boxes: &mut HashMap<usize, Bounds>, touched: &mut HashSet<usize>, span: Span, node: Option<usize>, bounds: Bounds) {
+    if let Some(node) = node {
+      self.grow(boxes, node, bounds);
+      touched.insert(node);
+    }
+    if !self.table.atoms.is_empty() {
+      if let Some(atom) = self.atom_of(span) {
+        self.atom_boxes.push((atom, bounds));
+      }
+    }
   }
 
   /// The innermost node of the source a span points at. The node offset is enough: a span always lies inside
@@ -361,17 +421,15 @@ impl Walk<'_> {
             let span = glyph.span.0;
             let continues_run = matches!(run, Some((run_span, _, _)) if run_span == span);
             if !continues_run {
-              if let Some((_, Some(node), start)) = run {
-                self.grow(boxes, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
-                touched.insert(node);
+              if let Some((run_span, node, start)) = run {
+                self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
               }
               run = Some((span, self.node_of(span), x));
             }
             x += glyph.x_advance.at(text.size);
           }
-          if let Some((_, Some(node), start)) = run {
-            self.grow(boxes, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
-            touched.insert(node);
+          if let Some((run_span, node, start)) = run {
+            self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
           }
         }
         FrameItem::Shape(shape, span) => {

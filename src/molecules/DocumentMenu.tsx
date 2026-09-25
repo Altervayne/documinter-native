@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, FileText } from 'lucide-react'
 import { AccentSwatchGrid } from './AccentSwatchGrid'
-import type { ContextMenuItem } from './ContextMenu'
+import { MenuSegmentedRow, type ContextMenuItem } from './ContextMenu'
 import { buildDocumentMenuEntries } from '../lib/documentMenuEntries'
 import type { Mode } from '../types'
 import type { T } from '../lib/i18n'
@@ -36,6 +36,9 @@ interface DocumentMenuProps {
    onPromoteToTypst?:  () => void
    canPromoteToTypst?: boolean
    onTogglePreview?: () => void
+   /** The document language of a Typst document, and its setter. */
+   documentLanguage?:         string | null
+   onDocumentLanguageChange?: (language: string) => void
 }
 
 // #############
@@ -52,7 +55,7 @@ export function DocumentMenu({
    t, docTheme, docAccent, previewMode, readOnly,
    onAddSection, onDocThemeChange, onDocAccentChange,
    onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs,
-   onPromoteToTypst, canPromoteToTypst, onTogglePreview,
+   onPromoteToTypst, canPromoteToTypst, onTogglePreview, documentLanguage, onDocumentLanguageChange,
 }: DocumentMenuProps) {
    const [open, setOpen]                                 = useState(false)
    const [customAccentSelected, setCustomAccentSelected] = useState(false)
@@ -104,6 +107,8 @@ export function DocumentMenu({
       onPromoteToTypst,
       canPromoteToTypst,
       onTogglePreview,
+      documentLanguage,
+      onDocumentLanguageChange,
    })
 
    // Custom's selected state is NOT reset here: it is a persistent choice, cleared only by picking a
@@ -139,6 +144,9 @@ export function DocumentMenu({
                      }
                      if (entry.type === 'accent-grid') {
                         return <AccentSwatchGrid key={`accent-grid-${entryIndex}`} presets={entry.presets} custom={entry.custom} />
+                     }
+                     if (entry.type === 'segmented') {
+                        return <MenuSegmentedRow key={`segmented-${entryIndex}`} entry={entry} />
                      }
                      return (
                         <div

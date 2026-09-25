@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
-import { BarChart3, Pencil, X } from 'lucide-react'
+import { BarChart3, Pencil, SeparatorHorizontal, SeparatorVertical, X } from 'lucide-react'
+import { Checkbox } from '../../../atoms/Checkbox'
+import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
+import { NumberField } from '../../../atoms/NumberField'
+import { Slider } from '../../../atoms/Slider'
 import {
    renderGraphToSvg,
    LIGHT_GRAPH_THEME,
@@ -29,6 +33,7 @@ import { ScatterEditor } from '../../../molecules/ScatterEditor'
 import { HistogramEditor } from '../../../molecules/HistogramEditor'
 import { GraphTypePicker } from '../../../molecules/GraphTypePicker'
 import { GraphLinkPanel } from '../../../molecules/GraphLinkPanel'
+import { SelectMenu, type SelectMenuOption } from '../../../molecules/SelectMenu'
 import { BlockEditorWindow } from '../../../molecules/BlockEditorWindow'
 import { useDocTheme } from '../../../contexts/DocThemeContext'
 import { useDocumentTables, useLinkableTables } from '../../../contexts/DocumentTablesContext'
@@ -73,7 +78,7 @@ const DEFAULT_DONUT_HOLE = 0.55
  *  ONE snapshot patch this long after the last edit. */
 const SNAPSHOT_WRITEBACK_DELAY_MS = 400
 
-/** The series list the overlay target-series `<select>` reads, for the current chart type. `scatter`
+/** The series list the overlay target-series menu reads, for the current chart type. `scatter`
  *  has no `data.series` (its points live in `scatterPlot.series`), so it needs this name+index
  *  projection; every other cartesian type targets `data.series`. */
 function overlayTargetSeriesList(spec: GraphSpec): { name: string; index: number }[] {
@@ -123,6 +128,7 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
 
    // External changes (undo, tab switch, load) sync in only when not actively editing.
    useEffect(() => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (!editing.current) setWorking(block.graph ?? FALLBACK_SPEC)
    }, [block.graph])
 
@@ -336,37 +342,33 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
             <div className="graph-toggle-row">
                {/* A histogram is always ONE dataset, so a legend has nothing to distinguish; hide it. */}
                {!isHistogram && (
-                  <label className="graph-toggle">
-                     <input
-                        type="checkbox"
-                        checked={options.legend ?? true}
-                        onChange={event => commit(setOption(working, 'legend', event.target.checked))}
-                     />
-                     <span>{t.graphOptionLegend}</span>
-                  </label>
-               )}
-               <label className="graph-toggle">
-                  <input
-                     type="checkbox"
-                     checked={options.showValues ?? false}
-                     onChange={event => commit(setOption(working, 'showValues', event.target.checked || undefined))}
+                  <Checkbox
+                     className="graph-toggle"
+                     checked={options.legend ?? true}
+                     onChange={checked => commit(setOption(working, 'legend', checked))}
+                     label={t.graphOptionLegend}
                   />
-                  <span>{t.graphOptionValues}</span>
-               </label>
+               )}
+               <Checkbox
+                  className="graph-toggle"
+                  checked={options.showValues ?? false}
+                  onChange={checked => commit(setOption(working, 'showValues', checked || undefined))}
+                  label={t.graphOptionValues}
+               />
             </div>
 
             {working.type === 'donut' && (
                <label className="graph-field graph-field-hole">
                   <span className="graph-field-label">{t.graphOptionHole}</span>
                   <div className="graph-range-row">
-                     <input
+                     <Slider
                         className="graph-range-input"
-                        type="range"
                         min={0}
                         max={0.9}
                         step={0.05}
                         value={options.donutHole ?? DEFAULT_DONUT_HOLE}
-                        onChange={event => commit(setOption(working, 'donutHole', Number(event.target.value)))}
+                        ariaLabel={t.graphOptionHole}
+                        onChange={next => commit(setOption(working, 'donutHole', next))}
                      />
                      <span className="graph-range-value">{Math.round((options.donutHole ?? DEFAULT_DONUT_HOLE) * 100)}%</span>
                   </div>
@@ -377,14 +379,14 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                <label className="graph-field">
                   <span className="graph-field-label">{t.graphOptionBarWidth}</span>
                   <div className="graph-range-row">
-                     <input
+                     <Slider
                         className="graph-range-input"
-                        type="range"
                         min={0.3}
                         max={1}
                         step={0.05}
                         value={options.barWidth ?? GRAPH_DEFAULT_BAR_WIDTH}
-                        onChange={event => commit(setOption(working, 'barWidth', Number(event.target.value)))}
+                        ariaLabel={t.graphOptionBarWidth}
+                        onChange={next => commit(setOption(working, 'barWidth', next))}
                      />
                      <span className="graph-range-value">{Math.round((options.barWidth ?? GRAPH_DEFAULT_BAR_WIDTH) * 100)}%</span>
                   </div>
@@ -393,14 +395,12 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
 
             {isBarFamily && (
                <div className="graph-toggle-row">
-                  <label className="graph-toggle">
-                     <input
-                        type="checkbox"
-                        checked={options.barPeakLine ?? false}
-                        onChange={event => commit(setOption(working, 'barPeakLine', event.target.checked || undefined))}
-                     />
-                     <span>{t.graphOptionPeakLine}</span>
-                  </label>
+                  <Checkbox
+                     className="graph-toggle"
+                     checked={options.barPeakLine ?? false}
+                     onChange={checked => commit(setOption(working, 'barPeakLine', checked || undefined))}
+                     label={t.graphOptionPeakLine}
+                  />
                </div>
             )}
 
@@ -408,14 +408,14 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                <label className="graph-field">
                   <span className="graph-field-label">{t.graphOptionLineWidth}</span>
                   <div className="graph-range-row">
-                     <input
+                     <Slider
                         className="graph-range-input"
-                        type="range"
                         min={1}
                         max={5}
                         step={0.5}
                         value={options.lineWidth ?? GRAPH_DEFAULT_LINE_WIDTH}
-                        onChange={event => commit(setOption(working, 'lineWidth', Number(event.target.value)))}
+                        ariaLabel={t.graphOptionLineWidth}
+                        onChange={next => commit(setOption(working, 'lineWidth', next))}
                      />
                      <span className="graph-range-value">{options.lineWidth ?? GRAPH_DEFAULT_LINE_WIDTH}px</span>
                   </div>
@@ -424,14 +424,12 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
 
             {isLineArea && (
                <div className="graph-toggle-row">
-                  <label className="graph-toggle">
-                     <input
-                        type="checkbox"
-                        checked={options.showPoints ?? defaultShowPoints}
-                        onChange={event => commit(setOption(working, 'showPoints', event.target.checked))}
-                     />
-                     <span>{t.graphOptionPoints}</span>
-                  </label>
+                  <Checkbox
+                     className="graph-toggle"
+                     checked={options.showPoints ?? defaultShowPoints}
+                     onChange={checked => commit(setOption(working, 'showPoints', checked))}
+                     label={t.graphOptionPoints}
+                  />
                </div>
             )}
 
@@ -439,14 +437,14 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                <label className="graph-field">
                   <span className="graph-field-label">{t.graphOptionFillOpacity}</span>
                   <div className="graph-range-row">
-                     <input
+                     <Slider
                         className="graph-range-input"
-                        type="range"
                         min={0.05}
                         max={0.7}
                         step={0.05}
                         value={options.areaFillOpacity ?? GRAPH_DEFAULT_AREA_FILL_OPACITY}
-                        onChange={event => commit(setOption(working, 'areaFillOpacity', Number(event.target.value)))}
+                        ariaLabel={t.graphOptionFillOpacity}
+                        onChange={next => commit(setOption(working, 'areaFillOpacity', next))}
                      />
                      <span className="graph-range-value">{Math.round((options.areaFillOpacity ?? GRAPH_DEFAULT_AREA_FILL_OPACITY) * 100)}%</span>
                   </div>
@@ -460,49 +458,53 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
    // The offered overlay KINDS differ by type: bar family / line / area get the full set; scatter gets
    // mean / trend / reference (targeting `scatterPlot.series`); function gets reference lines only (a
    // sampled f(x) curve has no discrete series to fit).
+   const overlayKindOptions: SelectMenuOption<OverlayKind>[] = [
+      // The series-computed kinds all need a discrete data series, which a function chart lacks.
+      ...(isFunction ? [] : [
+         { value: 'mean',          label: t.graphOverlayMean },
+         { value: 'median',        label: t.graphOverlayMedian },
+         { value: 'trend',         label: t.graphOverlayTrend },
+         { value: 'stddev',        label: t.graphOverlayStddev },
+         { value: 'range',         label: t.graphOverlayRange },
+         { value: 'movingAverage', label: t.graphOverlayMovingAverage },
+      ] satisfies SelectMenuOption<OverlayKind>[]),
+      { value: 'reference', label: t.graphOverlayReference },
+      // Equation curve is over the CATEGORICAL index axis; scatter has none and a function chart would
+      // just duplicate its plot, so it isn't offered for either.
+      ...(isScatter || isFunction ? [] : [{ value: 'equation', label: t.graphOverlayEquation }] satisfies SelectMenuOption<OverlayKind>[]),
+   ]
+   const overlayTargetSeriesOptions: SelectMenuOption<string>[] = [
+      ...overlayTargetSeriesList(working).map(series => ({
+         value: String(series.index),
+         label: series.name || `${t.graphSeriesDefault} ${series.index + 1}`,
+      })),
+      { value: 'all', label: t.graphOverlayAllSeries },
+   ]
    const analysisSection = !isRadial && !isHistogram && (
       <div className="graph-options graph-analysis">
          <span className="graph-section-label">{t.graphAnalysisSection}</span>
 
          {(options.overlays ?? []).map((overlay, overlayIndex) => (
             <div className="graph-overlay-row" key={overlayIndex}>
-               <select
+               <SelectMenu<OverlayKind>
                   className="graph-overlay-select"
-                  aria-label={t.graphAnalysisSection}
+                  ariaLabel={t.graphAnalysisSection}
                   value={overlay.kind}
-                  onChange={event => setOverlayKind(overlayIndex, event.target.value as OverlayKind)}
-               >
-                  {/* The series-computed kinds all need a discrete data series, which a function chart
-                      lacks, so they hide there (reference-only). */}
-                  {!isFunction && <option value="mean">{t.graphOverlayMean}</option>}
-                  {!isFunction && <option value="median">{t.graphOverlayMedian}</option>}
-                  {!isFunction && <option value="trend">{t.graphOverlayTrend}</option>}
-                  {!isFunction && <option value="stddev">{t.graphOverlayStddev}</option>}
-                  {!isFunction && <option value="range">{t.graphOverlayRange}</option>}
-                  {!isFunction && <option value="movingAverage">{t.graphOverlayMovingAverage}</option>}
-                  <option value="reference">{t.graphOverlayReference}</option>
-                  {/* Equation curve is over the CATEGORICAL index axis; scatter has none and a function
-                      chart would just duplicate its plot, so it isn't offered for either. */}
-                  {!isScatter && !isFunction && <option value="equation">{t.graphOverlayEquation}</option>}
-               </select>
+                  options={overlayKindOptions}
+                  onChange={kind => setOverlayKind(overlayIndex, kind)}
+               />
 
-               {/* Computed kinds: a target-series select including "All series". */}
+               {/* Computed kinds: a target-series menu including "All series". */}
                {overlay.kind !== 'reference' && overlay.kind !== 'equation' && (
-                  <select
+                  <SelectMenu
                      className="graph-overlay-select"
-                     aria-label={t.graphSeriesName}
+                     ariaLabel={t.graphSeriesName}
                      value={overlay.series === 'all' ? 'all' : String(overlay.series ?? 0)}
-                     onChange={event => commit(updateOverlay(working, overlayIndex, {
-                        series: event.target.value === 'all' ? 'all' : Number(event.target.value),
+                     options={overlayTargetSeriesOptions}
+                     onChange={series => commit(updateOverlay(working, overlayIndex, {
+                        series: series === 'all' ? 'all' : Number(series),
                      }))}
-                  >
-                     {overlayTargetSeriesList(working).map(series => (
-                        <option key={series.index} value={series.index}>
-                           {series.name || `${t.graphSeriesDefault} ${series.index + 1}`}
-                        </option>
-                     ))}
-                     <option value="all">{t.graphOverlayAllSeries}</option>
-                  </select>
+                  />
                )}
 
                {/* Std-dev band: the sigma multiplier (band spans mean +/- sigma * stddev). */}
@@ -510,14 +512,14 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                   <label className="graph-field">
                      <span className="graph-field-label">{t.graphOverlaySigma}</span>
                      <div className="graph-range-row">
-                        <input
+                        <Slider
                            className="graph-range-input"
-                           type="range"
                            min={1}
                            max={3}
                            step={0.5}
                            value={overlay.sigma ?? GRAPH_DEFAULT_OVERLAY_SIGMA}
-                           onChange={event => commit(updateOverlay(working, overlayIndex, { sigma: Number(event.target.value) }))}
+                           ariaLabel={t.graphOverlaySigma}
+                           onChange={next => commit(updateOverlay(working, overlayIndex, { sigma: next }))}
                         />
                         <span className="graph-range-value">{overlay.sigma ?? GRAPH_DEFAULT_OVERLAY_SIGMA}</span>
                      </div>
@@ -528,14 +530,14 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                   <label className="graph-field">
                      <span className="graph-field-label">{t.graphOverlayWindow}</span>
                      <div className="graph-range-row">
-                        <input
+                        <Slider
                            className="graph-range-input"
-                           type="range"
                            min={2}
                            max={15}
                            step={1}
                            value={overlay.window ?? GRAPH_DEFAULT_MOVING_AVERAGE_WINDOW}
-                           onChange={event => commit(updateOverlay(working, overlayIndex, { window: Number(event.target.value) }))}
+                           ariaLabel={t.graphOverlayWindow}
+                           onChange={next => commit(updateOverlay(working, overlayIndex, { window: next }))}
                         />
                         <span className="graph-range-value">{overlay.window ?? GRAPH_DEFAULT_MOVING_AVERAGE_WINDOW}</span>
                      </div>
@@ -544,12 +546,10 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
 
                {overlay.kind === 'trend' && (
                   <>
-                     <select
-                        className="graph-overlay-select"
-                        aria-label={t.graphOverlayFit}
+                     <SegmentedIconToggle<NonNullable<Overlay['fit']>>
+                        ariaLabel={t.graphOverlayFit}
                         value={overlay.fit ?? 'linear'}
-                        onChange={event => {
-                           const fit = event.target.value as NonNullable<Overlay['fit']>
+                        onChange={fit => {
                            // Linear drops fit + degree (serializes lean); polynomial seeds a degree; the rest carry none.
                            const patch: Partial<Overlay> = fit === 'linear'
                               ? { fit: undefined, degree: undefined }
@@ -558,42 +558,41 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                               : { fit, degree: undefined }
                            commit(updateOverlay(working, overlayIndex, patch))
                         }}
-                     >
-                        <option value="linear">{t.graphOverlayFitLinear}</option>
-                        <option value="polynomial">{t.graphOverlayFitPolynomial}</option>
-                        <option value="exponential">{t.graphOverlayFitExponential}</option>
-                        <option value="logarithmic">{t.graphOverlayFitLogarithmic}</option>
-                        <option value="power">{t.graphOverlayFitPower}</option>
-                     </select>
+                        options={[
+                           { value: 'linear',      label: t.graphOverlayFitLinear },
+                           { value: 'polynomial',  label: t.graphOverlayFitPolynomial },
+                           { value: 'exponential', label: t.graphOverlayFitExponential },
+                           { value: 'logarithmic', label: t.graphOverlayFitLogarithmic },
+                           { value: 'power',       label: t.graphOverlayFitPower },
+                        ]}
+                     />
 
                      {overlay.fit === 'polynomial' && (
                         <label className="graph-field">
                            <span className="graph-field-label">{t.graphOverlayDegree}</span>
                            <div className="graph-range-row">
-                              <input
+                              <Slider
                                  className="graph-range-input"
-                                 type="range"
                                  min={2}
                                  max={5}
                                  step={1}
                                  value={overlay.degree ?? GRAPH_DEFAULT_TREND_DEGREE}
-                                 onChange={event => commit(updateOverlay(working, overlayIndex, { degree: Number(event.target.value) }))}
+                                 ariaLabel={t.graphOverlayDegree}
+                                 onChange={next => commit(updateOverlay(working, overlayIndex, { degree: next }))}
                               />
                               <span className="graph-range-value">{overlay.degree ?? GRAPH_DEFAULT_TREND_DEGREE}</span>
                            </div>
                         </label>
                      )}
 
-                     <label className="graph-toggle">
-                        <input
-                           type="checkbox"
-                           checked={overlay.showEquation ?? false}
-                           onChange={event => commit(updateOverlay(working, overlayIndex, {
-                              showEquation: event.target.checked || undefined,
+                     <Checkbox
+                        className="graph-toggle"
+                        checked={overlay.showEquation ?? false}
+                        onChange={checked => commit(updateOverlay(working, overlayIndex, {
+                              showEquation: checked || undefined,
                            }))}
-                        />
-                        <span>{t.graphOverlayShowEquation}</span>
-                     </label>
+                        label={t.graphOverlayShowEquation}
+                     />
                   </>
                )}
 
@@ -622,28 +621,29 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                      {/* Orientation (function/scatter only): horizontal y = value or vertical x = value.
                          Categorical charts have no vertical analog, so it's hidden there. */}
                      {(isFunction || isScatter) && (
-                        <select
-                           className="graph-overlay-select"
-                           aria-label={t.graphOverlayOrientation}
+                        <SegmentedIconToggle<'horizontal' | 'vertical'>
+                           ariaLabel={t.graphOverlayOrientation}
                            value={overlay.orientation === 'vertical' ? 'vertical' : 'horizontal'}
-                           onChange={event => commit(updateOverlay(working, overlayIndex, {
-                              orientation: event.target.value === 'vertical' ? 'vertical' : undefined,
+                           onChange={orientation => commit(updateOverlay(working, overlayIndex, {
+                              orientation: orientation === 'vertical' ? 'vertical' : undefined,
                            }))}
-                        >
-                           <option value="horizontal">{t.graphOverlayOrientationHorizontal}</option>
-                           <option value="vertical">{t.graphOverlayOrientationVertical}</option>
-                        </select>
+                           options={[
+                              { value: 'horizontal', label: t.graphOverlayOrientationHorizontal, icon: <SeparatorHorizontal size={14} /> },
+                              { value: 'vertical',   label: t.graphOverlayOrientationVertical,   icon: <SeparatorVertical size={14} /> },
+                           ]}
+                        />
                      )}
-                     <input
-                        className="graph-text-input graph-overlay-value"
-                        type="number"
-                        aria-label={t.graphOverlayValue}
+                     <NumberField
+                        className="graph-overlay-value"
+                        unstyled
+                        inputClassName="graph-text-input"
+                        ariaLabel={t.graphOverlayValue}
                         placeholder={t.graphOverlayValue}
-                        value={overlay.value ?? ''}
+                        value={overlay.value ?? null}
+                        allowEmpty
+                        liveCommit
                         onFocus={editStart}
-                        onChange={event => draft(updateOverlay(working, overlayIndex, {
-                           value: event.target.value === '' ? undefined : Number(event.target.value),
-                        }))}
+                        onCommit={next => draft(updateOverlay(working, overlayIndex, { value: next ?? undefined }))}
                         onBlur={commitField}
                      />
                      <input
@@ -690,14 +690,12 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
          {supportsLogScale(working.type) && (
             <div className="graph-editor-group graph-axis-controls">
                <div className="graph-toggle-row">
-                  <label className="graph-toggle">
-                     <input
-                        type="checkbox"
-                        checked={options.yScale === 'log'}
-                        onChange={event => commit(setOption(working, 'yScale', event.target.checked ? 'log' : undefined))}
-                     />
-                     <span>{t.graphOptionLogScale}</span>
-                  </label>
+                  <Checkbox
+                     className="graph-toggle"
+                     checked={options.yScale === 'log'}
+                     onChange={checked => commit(setOption(working, 'yScale', checked ? 'log' : undefined))}
+                     label={t.graphOptionLogScale}
+                  />
                </div>
                {options.yScale === 'log' && logScaleWouldFallBackToLinear(working) && (
                   <div className="graph-log-scale-notice" role="status">{t.graphLogScaleFallbackNotice}</div>
@@ -707,26 +705,27 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                    chosen (x, y) instead of the plot edges. Enabling seeds (0, 0). Ignored under log scale. */}
                {(isFunction || isScatter) && (
                   <div className="graph-field graph-axis-origin">
-                     <label className="graph-toggle">
-                        <input
-                           type="checkbox"
-                           checked={options.axisOrigin !== undefined}
-                           onChange={event => commit(setOption(working, 'axisOrigin',
-                              event.target.checked ? { x: 0, y: 0 } : undefined))}
-                        />
-                        <span>{t.graphOptionAxisOrigin}</span>
-                     </label>
+                     <Checkbox
+                        className="graph-toggle"
+                        checked={options.axisOrigin !== undefined}
+                        onChange={checked => commit(setOption(working, 'axisOrigin',
+                              checked ? { x: 0, y: 0 } : undefined))}
+                        label={t.graphOptionAxisOrigin}
+                     />
                      {options.axisOrigin !== undefined && (
                         <div className="graph-axis-origin-inputs">
                            <label className="graph-field">
                               <span className="graph-field-label">{t.graphAxisOriginX}</span>
-                              <input
-                                 className="graph-text-input"
-                                 type="number"
+                              <NumberField
+                                 className="w-full"
+                                 unstyled
+                                 inputClassName="graph-text-input"
+                                 ariaLabel={t.graphAxisOriginX}
                                  value={options.axisOrigin.x}
+                                 liveCommit
                                  onFocus={editStart}
-                                 onChange={event => draft(setOption(working, 'axisOrigin', {
-                                    x: Number(event.target.value),
+                                 onCommit={next => draft(setOption(working, 'axisOrigin', {
+                                    x: next ?? 0,
                                     y: options.axisOrigin?.y ?? 0,
                                  }))}
                                  onBlur={commitField}
@@ -734,14 +733,17 @@ export function GraphBlock({ block, patch, onInsertBlockAfter, readOnly }: Graph
                            </label>
                            <label className="graph-field">
                               <span className="graph-field-label">{t.graphAxisOriginY}</span>
-                              <input
-                                 className="graph-text-input"
-                                 type="number"
+                              <NumberField
+                                 className="w-full"
+                                 unstyled
+                                 inputClassName="graph-text-input"
+                                 ariaLabel={t.graphAxisOriginY}
                                  value={options.axisOrigin.y}
+                                 liveCommit
                                  onFocus={editStart}
-                                 onChange={event => draft(setOption(working, 'axisOrigin', {
+                                 onCommit={next => draft(setOption(working, 'axisOrigin', {
                                     x: options.axisOrigin?.x ?? 0,
-                                    y: Number(event.target.value),
+                                    y: next ?? 0,
                                  }))}
                                  onBlur={commitField}
                               />

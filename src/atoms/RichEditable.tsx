@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ElementType } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ElementType, type RefObject } from 'react'
 import {
    computeCursorPosition,
    domToInlineContent,
@@ -6,6 +6,9 @@ import {
    isEmptyContent,
    renderInlineContent,
 } from '../lib/inline'
+import { useFieldChips } from '../contexts/FieldChipContext'
+import { useFieldChipEditing } from '../hooks/useFieldChipEditing'
+import { FieldPickerMenu } from '../molecules/FieldPickerMenu'
 import type { CursorPosition, InlineContent } from '../types'
 
 interface RichEditableProps {
@@ -33,12 +36,15 @@ interface RichEditableProps {
    placeholder?:    string
    /** When true, renders a plain static element, no editing, no event handlers. */
    readOnly?:       boolean
+   /** Receives the function opening the field picker at the caret (the Field button above a Content field). */
+   fieldPickerRef?: RefObject<(() => void) | null>
 }
 
 /**
  * Rich inline-content editor over a contentEditable element. Accepts InlineContent, emits it on blur
  * only if changed. FormatToolbar targets this element via the data-rich="true" attribute, and
- * onCursorChange emits a typed CursorPosition derived from the Selection API.
+ * onCursorChange emits a typed CursorPosition derived from the Selection API. Under a Typst document it
+ * also holds data chips: shown as pills, typed with "{", pasted as "{path}", dropped from the Data panel.
  */
 export function RichEditable({
    tag: Tag = 'p',
@@ -56,26 +62,34 @@ export function RichEditable({
    singleLine,
    placeholder,
    readOnly,
+   fieldPickerRef,
 }: RichEditableProps) {
    const ref             = useRef<HTMLElement>(null)
    const editing         = useRef(false)
    const snapshotOnFocus = useRef<InlineContent>([])
+   const chips           = useFieldChips()
+   const chipEditing     = useFieldChipEditing(ref, chips)
+   const rendered        = renderInlineContent(content, chips?.chipView)
 
    // Repopulate on a readOnly toggle: React removes managed children when readOnly goes true -> false,
    // leaving the element blank.
    useLayoutEffect(() => {
       if (!ref.current) return
-      ref.current.innerHTML = renderInlineContent(content)
+      ref.current.innerHTML = rendered
    }, [readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
 
-   // Sync from the prop only when not actively editing, to avoid clobbering mid-edit.
+   // Sync from the prop only when not actively editing, to avoid clobbering mid-edit. A chip's tooltip follows
+   // the active sample, so its rendering is part of what is compared.
    useEffect(() => {
       if (!ref.current || editing.current) return
-      const rendered = renderInlineContent(content)
       if (ref.current.innerHTML !== rendered) {
          ref.current.innerHTML = rendered
       }
-   }, [content])
+   }, [rendered])
+
+   useEffect(() => {
+      if (fieldPickerRef !== undefined) fieldPickerRef.current = chipEditing.openAtCaret
+   })
 
    useEffect(() => {
       if (!onCursorChange || !ref.current) return
@@ -97,12 +111,13 @@ export function RichEditable({
             className={className}
             style={style}
             onMouseDown={onMouseDown}
-            dangerouslySetInnerHTML={{ __html: renderInlineContent(content) }}
+            dangerouslySetInnerHTML={{ __html: rendered }}
          />
       )
    }
 
    return (
+      <>
       <Tag
          ref={ref}
          className={className}
@@ -119,6 +134,8 @@ export function RichEditable({
             onFocus?.()
          }}
          onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
+            // An open field picker takes its keys before anything else.
+            if (chipEditing.handleKeyDown(event)) return
             // The external handler runs first and can preventDefault to claim the key (e.g. list items).
             onKeyDown?.(event)
             if (event.defaultPrevented) return
@@ -138,13 +155,26 @@ export function RichEditable({
                }
             }
          }}
+         onInput={chipEditing.handleInput}
+         onKeyUp={chipEditing.handleInput}
+         onMouseUp={chipEditing.handleInput}
          onPaste={(event: React.ClipboardEvent<HTMLElement>) => {
+            if (chipEditing.handlePaste(event)) return
             // Plain text only, so no foreign HTML or styles get injected.
             event.preventDefault()
             const text = event.clipboardData.getData('text/plain')
             document.execCommand('insertText', false, text)
          }}
+         onCopy={(event: React.ClipboardEvent<HTMLElement>) => chipEditing.handleCopy(event, false)}
+         onCut={(event: React.ClipboardEvent<HTMLElement>) => chipEditing.handleCopy(event, true)}
+         onDragOver={chipEditing.handleDragOver}
+         onDrop={(event: React.DragEvent<HTMLElement>) => {
+            const dropped = chipEditing.handleDrop(event)
+            // A drop into a text that is not being edited commits at once; one being edited commits on blur.
+            if (dropped !== null && !editing.current && !inlineContentEquals(dropped, content)) onCommit(dropped)
+         }}
          onBlur={(event: React.FocusEvent<HTMLElement>) => {
+            chipEditing.handleBlur()
             editing.current = false
             const currentContent = domToInlineContent(event.currentTarget)
             if (!inlineContentEquals(currentContent, snapshotOnFocus.current)) onCommit(currentContent)
@@ -152,5 +182,18 @@ export function RichEditable({
             onBlur?.()
          }}
       />
+      {chipEditing.picker !== null && chips !== null && (
+         <FieldPickerMenu
+            model={chipEditing.picker.model}
+            query={chipEditing.picker.query}
+            activeIndex={chipEditing.picker.activeIndex}
+            anchorRect={chipEditing.picker.anchorRect}
+            valueOf={chips.valueOf}
+            itemCount={chips.itemCount}
+            onChoose={chipEditing.picker.onChoose}
+            onChooseNew={chipEditing.picker.onChooseNew}
+         />
+      )}
+      </>
    )
 }

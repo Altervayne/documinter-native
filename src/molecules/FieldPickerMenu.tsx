@@ -1,0 +1,138 @@
+/*
+ * The field picker a chip is chosen from, opened at the caret: "This row" first inside a repeated row, then
+ * the fields by path with the active sample's value muted on the right, an array listed with its item count but
+ * not choosable, and "New field" last while the typed text names no field. The context menu look, portaled
+ * and kept on screen. A press on a row never takes the focus from the text being edited.
+ */
+
+// -- React Imports --
+import type { ReactNode } from 'react'
+
+// -- Library Imports --
+import { createPortal } from 'react-dom'
+
+// -- Icon Imports --
+import { Hash, Plus } from 'lucide-react'
+
+// -- Lib / Context / Hook Imports --
+import { useLang } from '../contexts/LangContext'
+import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
+import { choosableEntries } from '../lib/typst/press/fieldPicker'
+
+// -- Component Imports --
+import { DataTypeIcon } from '../atoms/DataTypeIcon'
+
+// -- Type Imports --
+import type { FieldPickerEntry, FieldPickerModel } from '../lib/typst/press/fieldPicker'
+
+interface FieldPickerMenuProps {
+   model:       FieldPickerModel
+   query:       string
+   /** Index among the choosable rows, the "New field" row counted last. */
+   activeIndex: number
+   anchorRect:  DOMRect
+   valueOf:     (path: string) => string
+   itemCount:   (arrayPath: string) => number
+   onChoose:    (entry: FieldPickerEntry) => void
+   onChooseNew: (key: string) => void
+}
+
+/** The path with its object prefix muted and the typed text marked. */
+function PathLabel({ label, query }: { label: string; query: string }) {
+   const dot = label.lastIndexOf('.')
+   const at = query === '' ? -1 : label.toLowerCase().indexOf(query.toLowerCase())
+   const parts: ReactNode[] = []
+   const pieces = at === -1
+      ? [{ text: label, marked: false }]
+      : [{ text: label.slice(0, at), marked: false }, { text: label.slice(at, at + query.length), marked: true }, { text: label.slice(at + query.length), marked: false }]
+   let offset = 0
+   pieces.forEach((piece, pieceIndex) => {
+      // The part before the last dot is the object prefix, muted wherever the mark falls.
+      const prefixLength = Math.max(0, Math.min(piece.text.length, dot + 1 - offset))
+      const prefix = piece.text.slice(0, prefixLength)
+      const rest = piece.text.slice(prefixLength)
+      if (prefix !== '') parts.push(<span key={`${pieceIndex}p`} className={piece.marked ? 'font-bold text-data' : 'text-muted'}>{prefix}</span>)
+      if (rest !== '') parts.push(<span key={`${pieceIndex}r`} className={piece.marked ? 'font-bold text-data' : undefined}>{rest}</span>)
+      offset += piece.text.length
+   })
+   return <>{parts}</>
+}
+
+export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf, itemCount, onChoose, onChooseNew }: FieldPickerMenuProps) {
+   const { t } = useLang()
+   const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
+   const choosable = choosableEntries(model)
+   let lastSection: string | null = null
+
+   const rows: ReactNode[] = []
+   for (const entry of model.entries) {
+      if (entry.section !== lastSection) {
+         lastSection = entry.section
+         rows.push(
+            <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted/60">
+               {entry.section === 'row' ? t.typstFieldPickerThisRow : t.typstFieldPickerFields}
+            </div>,
+         )
+      }
+      const choosableIndex = choosable.indexOf(entry)
+      const isActive = choosableIndex !== -1 && choosableIndex === activeIndex
+      const value = entry.kind === 'rowNumber' ? '1, 2, 3'
+         : entry.kind === 'array' ? (itemCount(entry.path) === 1 ? t.typstDataItemCountOne : t.typstDataItemCount.replace('{count}', String(itemCount(entry.path))))
+         : valueOf(entry.path)
+      rows.push(
+         <button
+            key={entry.path}
+            type="button"
+            disabled={entry.disabled}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => onChoose(entry)}
+            className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-xs leading-4 transition-colors ${
+               isActive ? 'bg-data/14 text-text' : 'text-text/80'
+            } ${entry.disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-data/14 hover:text-text'}`}
+         >
+            {entry.kind === 'rowNumber'
+               ? <Hash size={13} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />
+               : <DataTypeIcon type={entry.type} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />}
+            <span className="shrink-0 font-mono text-[11.5px]">
+               {entry.kind === 'rowNumber' ? t.typstFieldRowNumber : <PathLabel label={entry.label} query={query} />}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-right text-muted">{value}</span>
+         </button>,
+      )
+      if (entry.kind === 'array') {
+         rows.push(<div key={`${entry.path}-hint`} className="px-3 pb-1 pl-[33px] text-[11px] leading-[14px] text-muted/80">{t.typstFieldPickerArrayHint}</div>)
+      }
+   }
+
+   return createPortal(
+      <div
+         ref={ref}
+         role="listbox"
+         className="fixed z-[9999] max-h-[330px] w-[272px] overflow-y-auto rounded-[10px] border border-border bg-raised py-1 shadow-xl"
+         style={{ top, left, animation: 'menu-in 120ms ease-out both', transformOrigin: '0 0' }}
+         onMouseDown={event => event.preventDefault()}
+      >
+         {rows}
+         {choosable.length === 0 && query !== '' && (
+            <div className="px-3 py-1.5 text-xs text-muted">{t.typstFieldPickerNoMatch.replace('{query}', () => query)}</div>
+         )}
+         {model.newKey !== null && (
+            <>
+               <div className="mx-2 my-1 h-px bg-border" />
+               <button
+                  type="button"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => { if (model.newKey !== null) onChooseNew(model.newKey) }}
+                  className={`flex w-full cursor-pointer items-center gap-2 px-3 py-[5px] text-left text-xs leading-4 transition-colors hover:bg-data/14 ${
+                     activeIndex === choosable.length ? 'bg-data/14' : ''
+                  }`}
+               >
+                  <Plus size={13} className="shrink-0 text-data" />
+                  <span className="font-mono text-[11.5px] text-data">{t.typstFieldPickerNew.replace('{name}', () => model.newKey ?? '')}</span>
+               </button>
+            </>
+         )}
+      </div>,
+      document.body,
+   )
+}

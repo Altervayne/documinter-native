@@ -2,10 +2,13 @@
 import { useRef, useState } from 'react'
 
 // -- Library Imports --
-import { Trash2, Upload } from 'lucide-react'
+import { Trash2, Upload, PanelTop, Columns2, AlignLeft, AlignCenter, AlignRight, ArrowLeftToLine, ArrowRightToLine } from 'lucide-react'
 
 // -- Component / Hook Imports --
 import { SliderWithNumberInput } from '../atoms/SliderWithNumberInput'
+import { Checkbox } from '../atoms/Checkbox'
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { SelectMenu } from '../molecules/SelectMenu'
 import { useLang } from '../contexts/LangContext'
 
 // -- Lib Imports --
@@ -211,14 +214,12 @@ function WatermarkSection({ watermark, onChange }: WatermarkSectionProps) {
                   onChange={next => onChange({ ...watermark, offsetY: next })}
                />
 
-               <label className="presentation-toggle">
-                  <input
-                     type="checkbox"
-                     checked={watermark.tile}
-                     onChange={event => onChange({ ...watermark, tile: event.target.checked })}
-                  />
-                  <span>{t.presentationWatermarkTile}</span>
-               </label>
+               <Checkbox
+                  className="presentation-toggle"
+                  checked={watermark.tile}
+                  onChange={tile => onChange({ ...watermark, tile })}
+                  label={t.presentationWatermarkTile}
+               />
 
                {watermark.tile ? (
                   <>
@@ -269,20 +270,17 @@ function WatermarkSection({ watermark, onChange }: WatermarkSectionProps) {
                         </>
                      )}
 
-                     <label className="presentation-toggle">
-                        <input
-                           type="checkbox"
-                           checked={!spacingLinked}
-                           onChange={event => {
-                              const unlinked = event.target.checked
-                              setSpacingLinked(!unlinked)
-                              // Re-linking collapses to a single value (spacingX wins) so the linked
-                              // slider has one position to resume from.
-                              if (!unlinked) onChange(applyLinkedWatermarkSpacing(watermark, watermark.spacingX))
-                           }}
-                        />
-                        <span>{t.presentationWatermarkSpacingAdjustSeparately}</span>
-                     </label>
+                     <Checkbox
+                        className="presentation-toggle"
+                        checked={!spacingLinked}
+                        onChange={unlinked => {
+                           setSpacingLinked(!unlinked)
+                           // Re-linking collapses to a single value (spacingX wins) so the linked
+                           // slider has one position to resume from.
+                           if (!unlinked) onChange(applyLinkedWatermarkSpacing(watermark, watermark.spacingX))
+                        }}
+                        label={t.presentationWatermarkSpacingAdjustSeparately}
+                     />
                   </>
                ) : (
                   <>
@@ -298,18 +296,16 @@ function WatermarkSection({ watermark, onChange }: WatermarkSectionProps) {
                         onChange={next => onChange({ ...watermark, size: next })}
                      />
 
-                     <label className="presentation-field">
+                     <div className="presentation-field">
                         <span className="presentation-field-label">{t.presentationWatermarkPosition}</span>
-                        <select
+                        <SelectMenu<WatermarkPosition>
                            className="presentation-select"
+                           ariaLabel={t.presentationWatermarkPosition}
                            value={watermark.position}
-                           onChange={event => onChange({ ...watermark, position: event.target.value as WatermarkPosition })}
-                        >
-                           {POSITION_OPTIONS.map(position => (
-                              <option key={position} value={position}>{positionLabels[position]}</option>
-                           ))}
-                        </select>
-                     </label>
+                           options={POSITION_OPTIONS.map(position => ({ value: position, label: positionLabels[position] }))}
+                           onChange={position => onChange({ ...watermark, position })}
+                        />
+                     </div>
                   </>
                )}
             </>
@@ -327,9 +323,6 @@ interface HeaderSectionProps {
    onChange: (next: Header | undefined) => void
 }
 
-const HEADER_PLACEMENT_OPTIONS: HeaderPlacement[] = ['above', 'beside']
-const HEADER_ALIGN_OPTIONS: HeaderAlign[] = ['left', 'center', 'right']
-
 function HeaderSection({ header, onChange }: HeaderSectionProps) {
    const { t } = useLang()
    const inputRef = useRef<HTMLInputElement>(null)
@@ -342,15 +335,7 @@ function HeaderSection({ header, onChange }: HeaderSectionProps) {
       onChange(header ? { ...header, src } : makeHeader(src))
    }
 
-   const placementLabels: Record<HeaderPlacement, string> = {
-      above:  t.presentationHeaderPlacementAbove,
-      beside: t.presentationHeaderPlacementBeside,
-   }
-   const alignLabels: Record<HeaderAlign, string> = {
-      left:   t.presentationHeaderAlignLeft,
-      center: t.presentationHeaderAlignCenter,
-      right:  t.presentationHeaderAlignRight,
-   }
+   const isAlignIgnored = header?.placement === 'beside' && header.logoSide === 'right'
 
    return (
       <section className="presentation-section">
@@ -390,49 +375,50 @@ function HeaderSection({ header, onChange }: HeaderSectionProps) {
                </div>
 
                {/* Placement: on its own line above the title, or inline beside it. */}
-               <label className="presentation-field">
+               <div className="presentation-field">
                   <span className="presentation-field-label">{t.presentationHeaderPlacement}</span>
-                  <select
-                     className="presentation-select"
+                  <SegmentedIconToggle<HeaderPlacement>
+                     ariaLabel={t.presentationHeaderPlacement}
                      value={header.placement}
-                     onChange={event => onChange({ ...header, placement: event.target.value as HeaderPlacement })}
-                  >
-                     {HEADER_PLACEMENT_OPTIONS.map(placement => (
-                        <option key={placement} value={placement}>{placementLabels[placement]}</option>
-                     ))}
-                  </select>
-               </label>
+                     onChange={placement => onChange({ ...header, placement })}
+                     options={[
+                        { value: 'above',  label: t.presentationHeaderPlacementAbove,  icon: <PanelTop size={14} /> },
+                        { value: 'beside', label: t.presentationHeaderPlacementBeside, icon: <Columns2 size={14} /> },
+                     ]}
+                  />
+               </div>
 
                {/* Alignment: horizontal placement of the logo (or, for "beside" + logoSide 'left', the
                    logo+title group; ignored for "beside" + logoSide 'right', which pins them to opposite ends). */}
-               <label className="presentation-field">
+               <div className="presentation-field">
                   <span className="presentation-field-label">{t.presentationHeaderAlign}</span>
-                  <select
-                     className="presentation-select"
+                  <SegmentedIconToggle<HeaderAlign>
+                     ariaLabel={t.presentationHeaderAlign}
                      value={header.align}
-                     disabled={header.placement === 'beside' && header.logoSide === 'right'}
-                     onChange={event => onChange({ ...header, align: event.target.value as HeaderAlign })}
-                  >
-                     {HEADER_ALIGN_OPTIONS.map(align => (
-                        <option key={align} value={align}>{alignLabels[align]}</option>
-                     ))}
-                  </select>
-               </label>
+                     onChange={align => onChange({ ...header, align })}
+                     options={[
+                        { value: 'left',   label: t.presentationHeaderAlignLeft,   icon: <AlignLeft size={14} />,   disabled: isAlignIgnored },
+                        { value: 'center', label: t.presentationHeaderAlignCenter, icon: <AlignCenter size={14} />, disabled: isAlignIgnored },
+                        { value: 'right',  label: t.presentationHeaderAlignRight,  icon: <AlignRight size={14} />,  disabled: isAlignIgnored },
+                     ]}
+                  />
+               </div>
 
                {/* Logo side ("beside" only): which end of the row the logo pins to. Left (default) keeps
                    logo+title grouped per `align`; right pins the logo opposite the title. */}
                {header.placement === 'beside' && (
-                  <label className="presentation-field">
+                  <div className="presentation-field">
                      <span className="presentation-field-label">{t.presentationHeaderLogoSide}</span>
-                     <select
-                        className="presentation-select"
+                     <SegmentedIconToggle<HeaderLogoSide>
+                        ariaLabel={t.presentationHeaderLogoSide}
                         value={header.logoSide}
-                        onChange={event => onChange({ ...header, logoSide: event.target.value as HeaderLogoSide })}
-                     >
-                        <option value="left">{t.presentationHeaderLogoSideLeft}</option>
-                        <option value="right">{t.presentationHeaderLogoSideRight}</option>
-                     </select>
-                  </label>
+                        onChange={logoSide => onChange({ ...header, logoSide })}
+                        options={[
+                           { value: 'left',  label: t.presentationHeaderLogoSideLeft,  icon: <ArrowLeftToLine size={14} /> },
+                           { value: 'right', label: t.presentationHeaderLogoSideRight, icon: <ArrowRightToLine size={14} /> },
+                        ]}
+                     />
+                  </div>
                )}
 
                {/* Max height: a px cap on the rendered logo. */}

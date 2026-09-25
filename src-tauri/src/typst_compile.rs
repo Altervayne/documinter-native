@@ -29,7 +29,7 @@ use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, N
 // ####################
 // # EMBEDDED FONTS
 // ####################
-// The document typography the app renders with: Inter for body and headings, JetBrains Mono for code,
+// The document typography the app renders with: Inter (upright and italic) for body and headings, JetBrains Mono for code,
 // metadata, level-3 headings and table headers (see the document CSS in src/lib/export.ts). Both are
 // variable fonts; Typst 0.15 instances every weight the emitter asks for from the single file. Bundled at
 // build time so the compiler is self-contained and the preview matches the exported document. The paths
@@ -40,6 +40,8 @@ use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, N
 // Each font's licence text sits beside it in the fonts folder.
 
 pub(crate) const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
+// Typst never fakes a slant, so emphasis only reads as italic with the real italic face beside the upright one.
+pub(crate) const INTER_ITALIC_FONT: &[u8] = include_bytes!("../fonts/Inter-Italic[opsz,wght].ttf");
 pub(crate) const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
 pub(crate) const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
 
@@ -106,6 +108,7 @@ impl CompileWorld {
   fn new() -> Self {
     // Parsing the bundled fonts is a real per-compile cost that only needs doing once.
     let fonts: Vec<Font> = Font::iter(Bytes::new(INTER_FONT.to_vec()))
+      .chain(Font::iter(Bytes::new(INTER_ITALIC_FONT.to_vec())))
       .chain(Font::iter(Bytes::new(MONO_FONT.to_vec())))
       .chain(Font::iter(Bytes::new(MATH_FONT.to_vec())))
       .collect();

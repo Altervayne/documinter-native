@@ -12,6 +12,9 @@ import type { DataPath, NodeId, SampleId } from './types'
 
 export const TYPST_STRUCTURE_UNDO_KIND = 'typst-structure'
 
+/** Setting the document language. */
+export const TYPST_DOCUMENT_LANGUAGE_UNDO_KIND = 'typst-document-language'
+
 function fieldKey(field: TextFieldRef): string {
    switch (field.kind) {
       case 'listItem':    return `listItem:${field.itemId}`

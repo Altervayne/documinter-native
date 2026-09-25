@@ -1,0 +1,117 @@
+/*
+ * The rows of the field picker a chip is chosen from, for what was typed after "{" and where the text sits.
+ * Inside a row that repeats over an array, "This row" comes first: the item's fields by their own key, the item
+ * itself for an array of plain values, and the row number. Then every field that prints a value, by its full
+ * path; an array is listed but cannot be chosen (it repeats in a table row, it never prints as one chip). A
+ * typed text that names no field exactly also offers to create a field of that name.
+ */
+
+// -- Utils Imports --
+import { ROW_NUMBER_KEY, childPath, fieldAt, lastKey, walkFields } from '../model/dataPath'
+import { holdsFields, plainItemType } from '../model/pressFields'
+
+// -- Type Imports --
+import type { DataField, DataFieldType, DataPath } from '../model/types'
+
+// #########
+// # TYPES #
+// #########
+
+export type FieldPickerSection = 'row' | 'fields'
+
+export interface FieldPickerEntry {
+   kind:     'field' | 'rowNumber' | 'itemValue' | 'array'
+   path:     DataPath
+   /** What the row shows: the key inside "This row", the full path elsewhere. */
+   label:    string
+   section:  FieldPickerSection
+   /** The type whose icon the row shows. */
+   type:     DataFieldType
+   disabled: boolean
+}
+
+export interface FieldPickerModel {
+   entries:  FieldPickerEntry[]
+   /** The key a "New field" row would create, or null when none is offered. */
+   newKey:   string | null
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** How well a label matches the typed text: 2 for a substring, 1 for letters in order (or no text), 0 for none. */
+export function matchRank(label: string, query: string): number {
+   const needle = query.toLowerCase()
+   if (needle === '') return 1
+   const haystack = label.toLowerCase()
+   if (haystack.includes(needle)) return 2
+   let position = 0
+   for (const character of haystack) {
+      if (character === needle[position]) position += 1
+      if (position === needle.length) return 1
+   }
+   return 0
+}
+
+/** A typed name as a data key: spaces become _, anything else a key cannot hold is dropped. */
+export function keyFromTypedName(name: string): string {
+   return name.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_-]/g, '').replace(/^[0-9-]+/, '')
+}
+
+function rowEntries(fields: readonly DataField[], array: DataPath, query: string): FieldPickerEntry[] {
+   const field = fieldAt(fields, array)
+   if (field === null || field.type !== 'array') return []
+   const entries: FieldPickerEntry[] = []
+   const itemType = plainItemType(field)
+   if (itemType !== null) {
+      if (matchRank(field.key, query) > 0) {
+         entries.push({ kind: 'itemValue', path: `${array}[]`, label: field.key, section: 'row', type: itemType, disabled: false })
+      }
+   } else if (holdsFields(field)) {
+      walkFields(field.fields ?? [], (child, path) => {
+         if (child.type === 'object' || child.type === 'array' || path.includes('[]')) return
+         const label = path
+         if (matchRank(label, query) > 0) entries.push({ kind: 'field', path: `${array}[].${path}`, label, section: 'row', type: child.type, disabled: false })
+      })
+   }
+   entries.push({ kind: 'rowNumber', path: childPath(array, true, ROW_NUMBER_KEY), label: '', section: 'row', type: 'number', disabled: false })
+   return entries
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The picker's rows for `query`, where the text repeats over `repeated` (null outside every repeat).
+ *  `rowNumberMatches` tells whether the localized "Row number" label matches the typed text. */
+export function fieldPickerModel(fields: readonly DataField[], query: string, repeated: DataPath | null, rowNumberMatches: boolean): FieldPickerModel {
+   const rows = repeated === null ? [] : rowEntries(fields, repeated, query).filter(entry => entry.kind !== 'rowNumber' || rowNumberMatches)
+   const ranked: { entry: FieldPickerEntry; rank: number }[] = []
+   walkFields(fields, (field, path) => {
+      // A path through an array reads an item: only a row repeating over that array can hold it.
+      if (path.includes('[]') || field.type === 'object') return
+      const rank = matchRank(path, query)
+      if (rank === 0) return
+      const isArray = field.type === 'array'
+      ranked.push({ entry: { kind: isArray ? 'array' : 'field', path, label: path, section: 'fields', type: field.type, disabled: isArray }, rank })
+   })
+   const listed = ranked.map((candidate, order) => ({ ...candidate, order }))
+      .sort((first, second) => second.rank - first.rank || first.order - second.order)
+      .map(candidate => candidate.entry)
+   const entries = [...rows, ...listed]
+   const typedKey = keyFromTypedName(query)
+   const exact = findExactEntry(entries, query) !== null
+   return { entries, newKey: query.trim() !== '' && typedKey !== '' && !exact ? typedKey : null }
+}
+
+/** The choosable entry the typed text names exactly (its full path or its last key), or null. */
+export function findExactEntry(entries: readonly FieldPickerEntry[], query: string): FieldPickerEntry | null {
+   if (query === '') return null
+   return entries.find(entry => !entry.disabled && entry.kind !== 'rowNumber' && (entry.path === query || entry.label === query || lastKey(entry.path) === query)) ?? null
+}
+
+/** The entries a person can choose, in order: the arrow keys walk these, then the "New field" row. */
+export function choosableEntries(model: FieldPickerModel): FieldPickerEntry[] {
+   return model.entries.filter(entry => !entry.disabled)
+}

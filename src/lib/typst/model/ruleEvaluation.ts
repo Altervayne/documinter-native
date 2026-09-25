@@ -231,7 +231,7 @@ export function printedItems(fields: readonly DataField[], binding: TableRowBind
 }
 
 /** The contexts a site's rules are tested in: the root, or each printed item of the repeat in scope. */
-function instancesOf(document: TypstDocument, fields: readonly DataField[], site: RuleSite, scope: RuleScope, root: JsonValue): EvaluationContext[] {
+export function siteInstances(document: TypstDocument, fields: readonly DataField[], site: RuleSite, scope: RuleScope, root: JsonValue): EvaluationContext[] {
    if (scope.array === null) return [{ root }]
    if (!scope.numbered) return itemsAt(root, scope.array).map(item => ({ root, array: scope.array ?? undefined, item }))
    const node = findNode(document, site.target.nodeId)?.node
@@ -245,7 +245,8 @@ function instancesOf(document: TypstDocument, fields: readonly DataField[], site
    return binding === undefined || binding === null ? [] : printedItems(fields, binding, root)
 }
 
-function outcome(fields: readonly DataField[], rule: Visibility | StyleRule, scope: RuleScope, instances: readonly EvaluationContext[]): RuleOutcome {
+/** How often a rule holds over the given instances, where `scope` is in force. */
+export function ruleOutcome(fields: readonly DataField[], rule: Visibility | StyleRule, scope: RuleScope, instances: readonly EvaluationContext[]): RuleOutcome {
    const incomplete = !isRuleComplete(fields, rule, scope)
    if ('mode' in rule) {
       const shown = isConditionWellFormed(rule.condition) ? instances.filter(context => isShown(fields, rule, context)).length : instances.length
@@ -265,8 +266,8 @@ export function targetOutcomes(document: TypstDocument, sampleJson: string): Sit
       const visibility = site.rules.visibility
       return {
          site,
-         visibility: visibility === undefined ? null : outcome(fields, visibility, site.visibilityScope, instancesOf(document, fields, site, site.visibilityScope, root)),
-         styles:     (site.rules.styles ?? []).map(rule => outcome(fields, rule, site.scope, instancesOf(document, fields, site, site.scope, root))),
+         visibility: visibility === undefined ? null : ruleOutcome(fields, visibility, site.visibilityScope, siteInstances(document, fields, site, site.visibilityScope, root)),
+         styles:     (site.rules.styles ?? []).map(rule => ruleOutcome(fields, rule, site.scope, siteInstances(document, fields, site, site.scope, root))),
       }
    })
 }

@@ -7,12 +7,11 @@
  * GraphBlock can do that), while mapping/unlink route through the pure `graphEdit` helpers.
  */
 
-// -- React Imports --
-import { useState } from 'react'
-import type React from 'react'
-
 // -- Library Imports --
-import { Link2 } from 'lucide-react'
+import { Columns3, Link2, Rows3 } from 'lucide-react'
+import { NumberField } from '../atoms/NumberField'
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { SelectMenu, type SelectMenuOption } from './SelectMenu'
 
 // -- Lib Imports --
 import type { GraphData, GraphSource, GraphSpec } from '../lib/graph'
@@ -63,16 +62,15 @@ export function GraphLinkPanel({
 }: GraphLinkPanelProps) {
    const source = spec.source
 
-   // The picker fires on change, then remounts back to the blank placeholder (via pickerKey) so the
-   // same dropdown can be reused for a second pick without carrying the previous choice forward.
-   const [pickerKey, setPickerKey] = useState(0)
+   // Both table pickers are action pickers: they keep no value, so the same menu serves a second pick.
+   const tableOptions: SelectMenuOption<string>[] = linkableTables.map((entry, index) => ({
+      value: entry.blockId,
+      label: `${tableLabel(entry, index, t)} · ${entry.columnCount}×${entry.rowCount}`,
+   }))
 
-   function handlePick(event: React.ChangeEvent<HTMLSelectElement>): void {
-      const blockId = event.target.value
+   function handlePick(blockId: string): void {
       const entry = linkableTables.find(candidate => candidate.blockId === blockId)
-      if (!entry) return
-      onLinkTable(entry)
-      setPickerKey(key => key + 1) // remounts the select, clearing its displayed value
+      if (entry) onLinkTable(entry)
    }
 
    // ================
@@ -83,20 +81,14 @@ export function GraphLinkPanel({
       return (
          <div className="graph-editor-group graph-link-panel">
             <span className="graph-section-label">{t.graphLinkSection}</span>
-            <select
-               key={pickerKey}
+            <SelectMenu
                className="graph-overlay-select graph-link-select"
-               aria-label={t.graphLinkPickTable}
-               defaultValue=""
+               ariaLabel={t.graphLinkPickTable}
+               placeholder={t.graphLinkPickTable}
+               value={null}
+               options={tableOptions}
                onChange={handlePick}
-            >
-               <option value="" disabled>{t.graphLinkPickTable}</option>
-               {linkableTables.map((entry, index) => (
-                  <option key={entry.blockId} value={entry.blockId}>
-                     {tableLabel(entry, index, t)} · {entry.columnCount}×{entry.rowCount}
-                  </option>
-               ))}
-            </select>
+            />
          </div>
       )
    }
@@ -150,60 +142,58 @@ export function GraphLinkPanel({
 
          {/* Mapping panel: which column supplies labels/series-names, and the orientation. */}
          <div className="graph-link-mapping-row">
-            <label className="graph-field">
+            <div className="graph-field">
                <span className="graph-field-label">{t.graphMappingLabelColumn}</span>
                {linkedEntry ? (
-                  <select
+                  <SelectMenu
                      className="graph-overlay-select"
-                     value={source.labelColumn ?? 0}
-                     onChange={event => onUpdateMapping({ labelColumn: Number(event.target.value) })}
-                  >
-                     {Array.from({ length: columnCount }, (_unused, columnIndex) => (
-                        <option key={columnIndex} value={columnIndex}>
-                           {linkedEntry.headerPreview[columnIndex]?.trim() || `${t.graphMappingColumn} ${columnIndex + 1}`}
-                        </option>
-                     ))}
-                  </select>
+                     ariaLabel={t.graphMappingLabelColumn}
+                     value={String(source.labelColumn ?? 0)}
+                     options={Array.from({ length: columnCount }, (_unused, columnIndex) => ({
+                        value: String(columnIndex),
+                        label: linkedEntry.headerPreview[columnIndex]?.trim() || `${t.graphMappingColumn} ${columnIndex + 1}`,
+                     }))}
+                     onChange={next => onUpdateMapping({ labelColumn: Number(next) })}
+                  />
                ) : (
                   // The source table isn't in the catalog, so there is no column list: bare number input.
-                  <input
-                     className="graph-text-input"
-                     type="number"
+                  <NumberField
+                     className="w-full"
+                     unstyled
+                     inputClassName="graph-text-input"
                      min={0}
+                     integer
+                     liveCommit
+                     ariaLabel={t.graphMappingLabelColumn}
                      value={source.labelColumn ?? 0}
-                     onChange={event => onUpdateMapping({ labelColumn: Number(event.target.value) })}
+                     onCommit={next => onUpdateMapping({ labelColumn: next ?? 0 })}
                   />
                )}
-            </label>
-            <label className="graph-field">
+            </div>
+            <div className="graph-field">
                <span className="graph-field-label">{t.graphMappingOrient}</span>
-               <select
-                  className="graph-overlay-select"
+               <SegmentedIconToggle<'columns' | 'rows'>
+                  ariaLabel={t.graphMappingOrient}
                   value={source.orient ?? 'columns'}
-                  onChange={event => onUpdateMapping({ orient: event.target.value as 'columns' | 'rows' })}
-               >
-                  <option value="columns">{t.graphMappingOrientColumns}</option>
-                  <option value="rows">{t.graphMappingOrientRows}</option>
-               </select>
-            </label>
+                  onChange={orient => onUpdateMapping({ orient })}
+                  options={[
+                     { value: 'columns', label: t.graphMappingOrientColumns, icon: <Columns3 size={14} /> },
+                     { value: 'rows',    label: t.graphMappingOrientRows,    icon: <Rows3 size={14} /> },
+                  ]}
+               />
+            </div>
          </div>
 
          {/* Change source table (re-pick, also the dangling state's recovery path) + unlink. */}
          <div className="graph-link-actions">
-            <select
-               key={pickerKey}
+            <SelectMenu
                className="graph-overlay-select graph-link-select"
-               aria-label={t.graphLinkChangeTable}
-               defaultValue=""
+               ariaLabel={t.graphLinkChangeTable}
+               placeholder={t.graphLinkChangeTable}
+               value={null}
+               options={tableOptions}
                onChange={handlePick}
-            >
-               <option value="" disabled>{t.graphLinkChangeTable}</option>
-               {linkableTables.map((entry, index) => (
-                  <option key={entry.blockId} value={entry.blockId}>
-                     {tableLabel(entry, index, t)} · {entry.columnCount}×{entry.rowCount}
-                  </option>
-               ))}
-            </select>
+            />
             <button type="button" className="graph-grid-btn graph-link-unlink" onClick={onUnlink}>
                {t.graphUnlink}
             </button>

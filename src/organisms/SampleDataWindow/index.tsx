@@ -1,0 +1,231 @@
+/*
+ * The Sample data window: one sample, edited as a form field by field or as its JSON text, validated against
+ * the fields. Every problem is a line linking to its input; keys no field declares can become fields in one
+ * step. Text that is not valid JSON never reaches the page: the JSON view applies on blur only what reads as a
+ * JSON object. Import reads a file into a new sample, Export writes this one.
+ */
+
+// -- React Imports --
+import { useEffect, useState } from 'react'
+
+// -- Library Imports --
+import { PopAWindow, usePopAWindowBounds } from 'react-pop-a-window'
+
+// -- Icon Imports --
+import { Braces, CircleCheck, ChevronDown, ChevronUp, Database, Download, Info, LayoutTemplate, Plus, TriangleAlert, Upload } from 'lucide-react'
+
+// -- Context Imports --
+import { useLang } from '../../contexts/LangContext'
+import { useSampleWindow } from '../../contexts/SampleWindowContext'
+import { useToast } from '../../contexts/ToastContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+
+// -- Lib Imports --
+import { slugify } from '../../lib/text'
+import { readJsonText } from '../../lib/typst/model/jsonText'
+import { unknownSampleKeys, validateSample } from '../../lib/typst/model/pressData'
+import { pressLocaleOf } from '../../lib/typst/model/pressFormat'
+import { isValueProblem, problemMessage } from '../../lib/typst/press/sampleProblems'
+import { sampleInputId, stepsKey, stepsOfValuePath } from '../../lib/typst/press/sampleValues'
+
+// -- Hook Imports --
+import { usePressActions } from '../../hooks/usePressActions'
+
+// -- Component Imports --
+import { Button } from '../../atoms/Button'
+import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { SampleForm } from './SampleForm'
+
+// -- Type Imports --
+import type { SampleWindowRequest } from '../../contexts/SampleWindowContext'
+import type { WindowSize } from 'react-pop-a-window'
+
+// #############
+// # CONSTANTS #
+// #############
+
+const SIZE: WindowSize = { width: 560, height: 600 }
+const TOP = 92
+// Room kept for the right dock, so the window opens beside the page rather than over the Block panel.
+const RIGHT_DOCK_ROOM = 320
+const MARGIN = 12
+
+// #############
+// # COMPONENT #
+// #############
+
+export function SampleDataWindow() {
+   const control = useSampleWindow()
+   if (control.request === null) return null
+   return <OpenSampleWindow key={control.request.serial} request={control.request} onClose={control.close} />
+}
+
+function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; onClose: () => void }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const actions = usePressActions()
+   const sampleWindow = useSampleWindow()
+   const { showToast } = useToast()
+   const bounds = usePopAWindowBounds()
+   const [initialPosition] = useState(() => ({
+      top:  TOP,
+      left: Math.max(MARGIN, bounds.width - SIZE.width - RIGHT_DOCK_ROOM),
+   }))
+   const [mode, setMode] = useState<'form' | 'json'>('form')
+   const [problemsOpen, setProblemsOpen] = useState(request.problemsOpen ?? false)
+   const [jsonDraft, setJsonDraft] = useState<string | null>(null)
+   const [isReading, setIsReading] = useState(false)
+
+   const press = editing.document.press
+   const sample = press?.samples.find(candidate => candidate.id === request.sampleId)
+   const isGone = press === undefined || sample === undefined
+   useEffect(() => { if (isGone) onClose() }, [isGone, onClose])
+   if (press === undefined || sample === undefined) return null
+
+   const locale = pressLocaleOf(editing.document.styles)
+   const draftRead = jsonDraft === null ? null : readJsonText(jsonDraft)
+   const problems = validateSample(press, sample.json)
+   const valueProblems = problems.filter(isValueProblem)
+   const problemKeys = new Set(valueProblems.map(problem => stepsKey(stepsOfValuePath(problem.path) ?? [])))
+   const unknown = unknownSampleKeys(press, sample.json)
+
+   function focusProblem(path: string): void {
+      const steps = stepsOfValuePath(path)
+      if (steps === null) return
+      setMode('form')
+      // The form mounts in this commit when the JSON view was showing, so the input exists a frame later.
+      requestAnimationFrame(() => {
+         const input = document.getElementById(sampleInputId(request.sampleId, steps))
+         if (input === null) return
+         input.scrollIntoView({ block: 'center' })
+         input.focus()
+         if (input instanceof HTMLInputElement) input.select()
+      })
+   }
+
+   async function importFile(): Promise<void> {
+      setIsReading(true)
+      try {
+         const result = await actions.importSampleFile(press?.fields.length === 0)
+         if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
+         else if (result !== null) sampleWindow.open(result, { problemsOpen: true })
+      } finally {
+         setIsReading(false)
+      }
+   }
+
+   return (
+      <PopAWindow
+         title={t.typstDataSampleWindow.replace('{name}', () => sample.name)}
+         icon={<Database size={15} />}
+         initialPosition={initialPosition}
+         initialSize={SIZE}
+         bodyClassName="panel-window-body"
+         closeLabel={t.blockWindowClose}
+         resizeLabel={t.blockWindowResize}
+         stopContextMenuPropagation={true}
+         onClose={onClose}
+      >
+         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+            <SegmentedIconToggle<'form' | 'json'>
+               options={[
+                  { value: 'form', label: t.typstDataForm, icon: <LayoutTemplate size={13} /> },
+                  { value: 'json', label: t.typstDataJson, icon: <Braces size={13} /> },
+               ]}
+               value={mode}
+               onChange={next => { setMode(next); setJsonDraft(null) }}
+               ariaLabel={t.typstDataForm}
+            />
+            <span className="font-mono text-[11px] text-muted">{`${slugify(sample.name) || 'sample'}.json`}</span>
+         </div>
+
+         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3.5 pt-1">
+            {unknown.length > 0 && (
+               <div className="mb-0.5 mt-2.5 flex flex-col gap-1.5 rounded-md border border-data/40 bg-data/9 px-2.5 py-2 text-xs leading-[17px] text-text">
+                  <div className="flex items-start gap-2">
+                     <Info size={13} className="mt-px shrink-0 text-data" />
+                     <span>
+                        {(unknown.length === 1 ? t.typstDataUnknownKeyOne : t.typstDataUnknownKeys.replace('{count}', String(unknown.length)))
+                           .split('{keys}')[0]}
+                        {unknown.map((key, index) => (
+                           <span key={key}>{index > 0 && ', '}<code className="font-mono text-[11.5px]">{key}</code></span>
+                        ))}
+                     </span>
+                  </div>
+                  <Button variant="default" size="sm" className="ml-[21px] self-start" onClick={() => actions.addSampleKeysAsFields(sample.id)}>
+                     <Plus size={13} />{press.fields.length === 0 ? t.typstDataCreateFromFile : t.typstDataAddAsFields}
+                  </Button>
+               </div>
+            )}
+            {mode === 'form' ? (
+               <SampleForm
+                  press={press}
+                  sample={sample}
+                  locale={locale}
+                  problemKeys={problemKeys}
+                  onWrite={(steps, valueText) => actions.setSampleValue(sample.id, steps, valueText)}
+               />
+            ) : (
+               <textarea
+                  value={jsonDraft ?? sample.json}
+                  spellCheck={false}
+                  aria-label={t.typstDataJson}
+                  onChange={event => setJsonDraft(event.target.value)}
+                  onBlur={() => {
+                     if (jsonDraft !== null && draftRead?.ok === true && draftRead.value !== null && typeof draftRead.value === 'object' && !Array.isArray(draftRead.value)) {
+                        actions.replaceSampleJson(sample.id, jsonDraft)
+                        setJsonDraft(null)
+                     }
+                  }}
+                  className="mt-2.5 block min-h-[420px] w-full resize-none whitespace-pre rounded-md border border-border bg-el px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text outline-none focus:border-accent/60"
+                  style={{ tabSize: 2 }}
+               />
+            )}
+         </div>
+
+         <div className="flex shrink-0 items-start gap-2 border-t border-border bg-raised px-3.5 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px] text-xs leading-4">
+               {draftRead !== null && !draftRead.ok ? (
+                  <span className="inline-flex items-center gap-1.5 self-start text-red">
+                     <TriangleAlert size={13} />{t.typstDataJsonInvalid.replace('{line}', String(draftRead.line))}
+                  </span>
+               ) : draftRead !== null && (draftRead.value === null || typeof draftRead.value !== 'object' || Array.isArray(draftRead.value)) ? (
+                  <span className="inline-flex items-center gap-1.5 self-start text-red"><TriangleAlert size={13} />{t.typstDataJsonNotObject}</span>
+               ) : valueProblems.length === 0 ? (
+                  <span className="inline-flex items-center gap-1.5 self-start text-green"><CircleCheck size={13} />{t.typstDataValid}</span>
+               ) : (
+                  <>
+                     <button
+                        type="button"
+                        onClick={() => setProblemsOpen(open => !open)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 self-start font-semibold text-yellow"
+                     >
+                        <TriangleAlert size={13} />
+                        {valueProblems.length === 1 ? t.typstDataProblemsOne : t.typstDataProblemsMany.replace('{count}', String(valueProblems.length))}
+                        {problemsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                     </button>
+                     {problemsOpen && valueProblems.map(problem => (
+                        <button
+                           key={`${problem.kind}:${problem.path}`}
+                           type="button"
+                           onClick={() => focusProblem(problem.path)}
+                           className="ml-[19px] cursor-pointer self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
+                        >
+                           {problemMessage(problem, t)}
+                        </button>
+                     ))}
+                  </>
+               )}
+            </div>
+            <div className="flex shrink-0 gap-1.5">
+               <Button variant="ghost" size="sm" disabled={isReading} onClick={() => void importFile()}>
+                  <Upload size={13} />{isReading ? t.typstDataReading : t.typstDataImport}
+               </Button>
+               <Button variant="ghost" size="sm" onClick={() => void actions.exportSampleFile(sample.id)}>
+                  <Download size={13} />{t.typstDataExport}
+               </Button>
+            </div>
+         </div>
+      </PopAWindow>
+   )
+}

@@ -21,13 +21,13 @@ export const DATA_FIELD_TYPES: readonly DataFieldType[] = ['string', 'number', '
 
 export const ARRAY_ITEM_TYPES: readonly ArrayItemType[] = ['string', 'number', 'date', 'boolean', 'object']
 
-export const DATA_FIELD_FORMATS: readonly DataFieldFormat[] = ['text', 'number', 'amount', 'money', 'percent', 'date']
+export const DATA_FIELD_FORMATS: readonly DataFieldFormat[] = ['text', 'number', 'amount', 'money', 'percent', 'date', 'shortDate', 'isoDate']
 
 /** The formats a type may print with; the first is its own, used when the field names none. */
 const FORMATS_BY_TYPE: Record<DataFieldType, readonly DataFieldFormat[]> = {
    string:  ['text'],
    number:  ['number', 'amount', 'money', 'percent'],
-   date:    ['date'],
+   date:    ['date', 'shortDate', 'isoDate'],
    boolean: [],
    object:  [],
    array:   [],

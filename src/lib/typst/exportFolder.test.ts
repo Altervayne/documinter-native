@@ -268,3 +268,22 @@ describe('hasLatexEquation', () => {
       expect(hasLatexEquation(reportDocument([leaf('latex', 'math', { latex: '\\frac{a}{b}' })]))).toBe(true)
    })
 })
+
+describe('typstFolderContents with data', () => {
+   it('names data.json and the schema, and counts the other entries', () => {
+      const bytes = new Uint8Array([1])
+      const folder = {
+         source: '',
+         dataFiles: [
+            { path: 'data.json', bytes }, { path: 'data.schema.json', bytes }, { path: 'samples/long.json', bytes },
+            { path: 'samples/short.json', bytes }, { path: 'README.md', bytes },
+         ],
+         assets: [{ path: 'assets/a.png', bytes }],
+         fonts: [{ path: 'fonts/Inter.ttf', bytes }],
+      }
+      expect(typstFolderContents('invoice', folder)).toEqual({
+         lines: ['invoice.zip', '  invoice.typ', '  data.json', '  data.schema.json'],
+         moreCount: 4,
+      })
+   })
+})

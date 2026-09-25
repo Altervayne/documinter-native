@@ -19,12 +19,22 @@ import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { useTypstNodeOperations, type NodeOperations } from '../hooks/useTypstNodeOperations'
+import { usePressActions } from '../hooks/usePressActions'
+import { useSampleWindow } from '../contexts/SampleWindowContext'
+import { useToast } from '../contexts/ToastContext'
+import { itemCountLabel } from '../lib/typst/press/dataLabels'
+import { countedArrayOf, itemCountAt } from '../lib/typst/press/sampleValues'
+import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/press/pageDataMarks'
+import { useFieldChips } from '../contexts/FieldChipContext'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import { TypstFloatingToolbar, type ToolbarEditAction } from '../molecules/TypstFloatingToolbar'
+import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
+import { TypstDataMarks } from '../molecules/TypstDataMarks'
+import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 
 // #########
 // # TYPES #
@@ -79,6 +89,27 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       { kind: 'typst', document: typst, title: meta.title, docTheme, docAccent },
    )
    const operations = useTypstNodeOperations(selectedId)
+   const pressActions = usePressActions()
+   const sampleWindow = useSampleWindow()
+   const { showToast } = useToast()
+   const press = typst.press
+   const countedArray = countedArrayOf(press?.fields ?? [])
+   const chips = useFieldChips()
+   const atomBoxes = lastGoodResult?.atomBoxes ?? []
+
+   /** A data underline's tooltip: the field, and its value where one value prints (not for an item field). */
+   function markTitle(mark: DataMark): string {
+      const value = mark.path.includes('[]') ? '' : chips?.valueOf(mark.path) ?? ''
+      const shown = chips?.chipView(mark.path)
+      const path = shown === undefined ? mark.path : shown.prefix + shown.name
+      return t.typstFieldChipTitle.replace('{path}', () => path).replace('{value}', () => value).replace(/ - $/, '')
+   }
+
+   async function importSample(): Promise<void> {
+      const result = await pressActions.importSampleFile(false)
+      if (result === 'refused') showToast(t.typstDataImportFailed, { type: 'error' })
+      else if (result !== null) sampleWindow.open(result, { problemsOpen: true })
+   }
 
    // The scrolling canvas column (for the reorder drop line's horizontal extent) and the active reorder.
    const scrollRef = useRef<HTMLDivElement>(null)
@@ -233,9 +264,24 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                   <RefreshCw size={13} />
                   {t.typstPreviewCompile}
                </button>
-               {!isDesktopOnly && (
-                  <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} />
-               )}
+               <div className="flex min-w-0 items-center gap-2">
+                  {press !== undefined && press.fields.length > 0 && (
+                     <SampleSetSwitcher
+                        samples={press.samples.map(sample => ({
+                           id:        sample.id,
+                           name:      sample.name,
+                           countText: countedArray === null ? '' : itemCountLabel(itemCountAt(sample.json, countedArray), t),
+                        }))}
+                        activeId={press.activeSample ?? null}
+                        onShow={pressActions.showSample}
+                        onEdit={() => { if (press.activeSample !== undefined) sampleWindow.open(press.activeSample) }}
+                        onNewFromJson={() => void importSample()}
+                     />
+                  )}
+                  {!isDesktopOnly && (
+                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} />
+                  )}
+               </div>
             </div>
 
             <div
@@ -273,6 +319,33 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                            onResizeWidth={handleResizeWidth}
                            quarantine={quarantine}
                            onGoToError={handleGoToError}
+                           overlay={(scale, hoveredId) => {
+                              const bracket = repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
+                              return (
+                                 <>
+                                    <TypstRuleChrome
+                                       page={pageIndex}
+                                       scale={scale}
+                                       clickMap={lastGoodResult.clickMap}
+                                       atomBoxes={atomBoxes}
+                                       rangeBoxes={lastGoodResult.rangeBoxes ?? []}
+                                       selectedId={selectedId}
+                                       hoveredId={hoveredId}
+                                    />
+                                    <TypstDataMarks
+                                       // View > Highlight data fields hides the underline for a clean proof; the repeat bracket
+                                       // is selection chrome and stays.
+                                       marks={editing.highlightDataFields ? pageDataMarks(typst, atomBoxes, pageIndex) : []}
+                                       titleOf={markTitle}
+                                       bracket={bracket}
+                                       bracketLabel={bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`}
+                                       scale={scale}
+                                       selectedId={selectedId}
+                                       onSelect={editing.select}
+                                    />
+                                 </>
+                              )
+                           }}
                         />
                      ))}
                   </div>

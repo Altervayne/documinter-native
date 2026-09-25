@@ -305,12 +305,16 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                   slug={typstExport.slug}
                   hasLatex={typstExport.hasLatex}
                   disabled={typstExport.isBusy}
+                  dataSampleName={typstExport.dataSampleName}
                />
             )}
 
             {/* Typst PDF: compiled by the native engine from the doc as-is, no styling options. */}
             {isTypst && format === 'pdf' && (
-               <p className="text-xs text-muted leading-relaxed">{t.exportTypstPdfDescription}</p>
+               <p className="text-xs text-muted leading-relaxed">
+                  {t.exportTypstPdfDescription}
+                  {typstExport.dataSampleName !== null && ` ${t.exportTypstPdfSample.replace('{name}', () => typstExport.dataSampleName ?? '')}`}
+               </p>
             )}
 
             <div className="flex gap-2 pt-1">

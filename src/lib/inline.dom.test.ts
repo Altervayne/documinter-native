@@ -135,3 +135,30 @@ describe('chips and text ranges through the DOM', () => {
       expect(domToInlineContent(element)).toEqual(content)
    })
 })
+
+describe('chips shown as pills', () => {
+   const view = (path: string) => ({ prefix: 'client.', name: path.slice('client.'.length), title: `Data field: ${path}` })
+
+   it('renders an atomic pill that reads back as the chip', () => {
+      const content: InlineContent = [{ text: 'To ' }, fieldChipRun('client.name'), { text: '!' }]
+      const element = document.createElement('div')
+      element.innerHTML = renderInlineContent(content, view)
+      const pill = element.querySelector('[data-field]') as HTMLElement
+      expect(pill.getAttribute('contenteditable')).toBe('false')
+      expect(pill.textContent).toBe('client.name')
+      expect(domToInlineContent(element)).toEqual(content)
+   })
+
+   it('counts a pill as one character for the caret', () => {
+      const element = document.createElement('div')
+      element.innerHTML = renderInlineContent([{ text: 'ab' }, fieldChipRun('client.name'), { text: 'cd' }], view)
+      document.body.appendChild(element)
+      const range = document.createRange()
+      range.setStart(element.lastChild!, 1)
+      range.collapse(true)
+      window.getSelection()!.removeAllRanges()
+      window.getSelection()!.addRange(range)
+      expect(computeCursorPosition(element)).toEqual({ runIndex: 2, offset: 1 })
+      element.remove()
+   })
+})

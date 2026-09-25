@@ -42,6 +42,9 @@ interface TypstCanvasPageProps {
    /** The shown compile's quarantined nodes by node id, framed over their regions. */
    quarantine:       ReadonlyMap<string, QuarantineSummary>
    onGoToError:      (nodeId: string) => void
+   /** Chrome drawn over the page at its pt->px scale (the data underline, the rule indicators), told which
+    *  region the pointer is over. */
+   overlay?:         (scale: number, hoveredId: string | null) => ReactNode
 }
 
 /** An in-progress width resize: which side is dragged, the pointer's start x, the leaf's width percentage at
@@ -67,10 +70,11 @@ const MAX_WIDTH_PERCENT = 100
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError }: TypstCanvasPageProps) {
+export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [resize, setResize] = useState<ResizeDrag | null>(null)
+   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
    useEffect(() => {
       const element = wrapperRef.current
@@ -145,6 +149,8 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
                   data-region-id={region.id}
                   onClick={event => { event.stopPropagation(); onSelect(region.id) }}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
+                  onMouseEnter={() => setHoveredId(region.id)}
+                  onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings, not borders, so selection never shifts the region box.
                   className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
                      isSelected
@@ -155,6 +161,7 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
                />
             )
          })}
+         {scale > 0 && overlay?.(scale, hoveredId)}
          {scale > 0 && regions.map(region => {
             const nodeId = region.id
             const summary = quarantine.get(nodeId)

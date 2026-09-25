@@ -22,6 +22,7 @@ import { isTauri } from '../platform'
 import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from './emitDocument'
 import { bundleFiles } from './sourceWriter'
 import { locateInSourceMap, nodeTable, type SourceMap } from './sourceMap'
+import { atomTable, rangeAtomTable, splitAtomBoxes, type AtomBox, type RangeBox } from './atomBoxes'
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
@@ -115,6 +116,10 @@ interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic>
 export interface TypstPreviewResult extends TypstCompileResultFields<TypstDiagnostic> {
    pages:        TypstPageDescriptor[]
    quarantined?: QuarantinedBlockReport[]
+   /** Where each bound value printed, apart from the node boxes of `clickMap`. */
+   atomBoxes?:   AtomBox[]
+   /** Where each range of text carrying rules printed. */
+   rangeBoxes?:  RangeBox[]
 }
 
 /** A failed preview result built on this side, carrying only its error lines. */
@@ -124,8 +129,12 @@ export function failedPreviewResult(errors: string[]): TypstPreviewResult {
 
 /** A native result with each diagnostic placed in its node through the bundle's source map. */
 export function placeDiagnostics(result: NativePreviewResult, sourceMap: SourceMap): TypstPreviewResult {
+   const { clickMap, atomBoxes, rangeBoxes } = splitAtomBoxes(result.clickMap)
    return {
       ...result,
+      clickMap,
+      atomBoxes,
+      rangeBoxes,
       diagnostics: result.diagnostics?.map(diagnostic => ({
          ...diagnostic,
          ...locateInSourceMap(sourceMap, diagnostic.file, diagnostic.start, diagnostic.line),
@@ -161,14 +170,14 @@ export async function compileTypstPreview(
    const assetPathFor = await nativeAssetTable.prepare(dataUrls)
    let hasReregistered = false
    const compile = async (bundle: WrittenSource): Promise<TypstPreviewResult> => {
-      const result = await compileBundleCoalesced(bundle, onInvokeStart)
+      const result = await compileBundleCoalesced(bundle, document, onInvokeStart)
       if (hasReregistered || !result.errors.some(isMissingAssetMessage)) return result
       // The compiler lost images it was sent earlier (it restarted). Send them again and retry once, before the
       // quarantine loop would hold the image blocks out as broken.
       hasReregistered = true
       await reregisterNativeAssets(dataUrls)
       forgetCoalescedCompile(bundle)
-      return compileBundleCoalesced(bundle, onInvokeStart)
+      return compileBundleCoalesced(bundle, document, onInvokeStart)
    }
    const result = await compileWithQuarantine(
       quarantine => emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor, quarantine)),
@@ -192,8 +201,9 @@ function forgetCoalescedCompile(bundle: WrittenSource): void {
    lastCompilePromise = null
 }
 
-/** One native compile of an emitted bundle, shared with any identical call still in flight. */
-function compileBundleCoalesced(bundle: WrittenSource, onInvokeStart?: (startedAtMs: number) => void): Promise<TypstPreviewResult> {
+/** One native compile of an emitted bundle, shared with any identical call still in flight. The document names
+ *  the ranges of text whose pieces are boxed. */
+function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, onInvokeStart?: (startedAtMs: number) => void): Promise<TypstPreviewResult> {
    const key = coalescingKey(bundle)
    if (key === lastCompileKey && lastCompilePromise !== null) {
       onInvokeStart?.(lastInvokeStartedAtMs)
@@ -206,7 +216,7 @@ function compileBundleCoalesced(bundle: WrittenSource, onInvokeStart?: (startedA
       try {
          const result = await invoke<NativePreviewResult>('compile_typst_preview', {
             files: bundleFiles(bundle),
-            nodes: nodeTable(bundle.sourceMap),
+            nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
          })
          return placeDiagnostics(result, bundle.sourceMap)
       } catch (error) {

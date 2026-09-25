@@ -17,7 +17,12 @@ fn file(path: &str, text: &str) -> SourceFile {
 }
 
 fn entry(id: &str, path: &str, start: usize, end: usize) -> NodeEntry {
-  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None }
+  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None, atom: false }
+}
+
+/// The atom row covering the first occurrence of `fragment` in the main source.
+fn atom_over(source: &str, fragment: &str, id: &str) -> NodeEntry {
+  NodeEntry { atom: true, ..node_over(source, fragment, id) }
 }
 
 /// The node row covering the first occurrence of `fragment` in the main source.
@@ -567,6 +572,33 @@ fn walks_only_pages_it_has_not_seen() {
 
 // The frontend's quarantine stub: an empty block of the failing block's last height, anchored by a label, so
 // the page keeps its layout and the node still gets a box at that height.
+// A bound value is printed by a call; its atom row boxes every piece of what the call prints on its own (each
+// item of a repeat, each line of a wrapped value), and leaves the node boxes and the node a click resolves to as
+// they were.
+#[test]
+fn boxes_each_value_an_atom_prints() {
+  let source = "#set page(width: 300pt, height: 400pt)
+#let value(text) = text
+#block[Total #value(\"12,00\") due.
+
+#for item in (\"alpha\", \"beta\") [#value(item) ]]";
+  let block = &source[source.find("#block[").expect("the block is in the source")..];
+  let nodes = vec![
+    node_over(source, block, "paragraph"),
+    atom_over(source, "#value(\"12,00\")", "chip-total"),
+    atom_over(source, "#value(item)", "chip-item"),
+  ];
+  let with_atoms = preview(source, nodes);
+  let without_atoms = preview(source, vec![node_over(source, block, "paragraph")]);
+  assert!(with_atoms.ok, "compiles: {:?}", with_atoms.errors);
+  let boxes = |id: &str| with_atoms.click_map.iter().filter(|region| region.id == id).count();
+  assert_eq!(boxes("chip-total"), 1, "one printed value, one box: {:?}", with_atoms.click_map);
+  assert_eq!(boxes("chip-item"), 2, "a value printed per item has a box per item: {:?}", with_atoms.click_map);
+  assert_eq!(region(&with_atoms, "paragraph"), region(&without_atoms, "paragraph"), "the node box stays the same");
+  let total = region(&with_atoms, "chip-total");
+  assert!(total.width > 5.0 && total.width < 60.0, "the box spans the value's glyphs: {total:?}");
+}
+
 #[test]
 fn boxes_a_quarantine_stub_by_its_anchor() {
   let source = "#set page(width: 300pt, height: 400pt)\nFirst.\n\n#block(width: 100%, height: 42pt)[] <blk-bbb>";
@@ -919,4 +951,28 @@ fn times_the_node_boxes_of_a_long_document() {
     document.pages().len(),
     regions.len(),
   );
+}
+
+#[test]
+fn sets_emphasis_in_the_bundled_italic_face() {
+  let document = compile_document_for_tests("#set text(font: \"Inter\")\nUpright and #emph[slanted] words.")
+    .expect("the source compiles");
+  let mut styles = Vec::new();
+  fn walk(frame: &typst::layout::Frame, styles: &mut Vec<(String, typst::text::FontStyle)>) {
+    for (_, item) in frame.items() {
+      match item {
+        typst::layout::FrameItem::Group(group) => walk(&group.frame, styles),
+        typst::layout::FrameItem::Text(text) => {
+          let info = text.font.info();
+          styles.push((text.text.to_string(), info.variant.style));
+        }
+        _ => {}
+      }
+    }
+  }
+  walk(&document.pages()[0].frame, &mut styles);
+  let slanted = styles.iter().find(|(text, _)| text.contains("slanted")).expect("the emphasised run is laid out");
+  assert_eq!(slanted.1, typst::text::FontStyle::Italic, "emphasis uses the real italic face: {styles:?}");
+  let upright = styles.iter().find(|(text, _)| text.contains("Upright")).expect("the upright run is laid out");
+  assert_eq!(upright.1, typst::text::FontStyle::Normal, "plain text stays upright: {styles:?}");
 }

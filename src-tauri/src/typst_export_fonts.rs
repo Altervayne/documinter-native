@@ -6,7 +6,7 @@
 
 use tauri::ipc::Response;
 
-use crate::typst_compile::{INTER_FONT, MONO_FONT};
+use crate::typst_compile::{INTER_FONT, INTER_ITALIC_FONT, MONO_FONT};
 
 const INTER_LICENCE: &[u8] = include_bytes!("../fonts/Inter-OFL.txt");
 const MONO_LICENCE: &[u8] = include_bytes!("../fonts/JetBrainsMono-OFL.txt");
@@ -15,6 +15,7 @@ const MONO_LICENCE: &[u8] = include_bytes!("../fonts/JetBrainsMono-OFL.txt");
 /// math face is left out: stock Typst embeds the very same New Computer Modern Math.
 pub const EXPORT_FONT_FILES: &[(&str, &[u8])] = &[
   ("Inter[opsz,wght].ttf", INTER_FONT),
+  ("Inter-Italic[opsz,wght].ttf", INTER_ITALIC_FONT),
   ("Inter-OFL.txt", INTER_LICENCE),
   ("JetBrainsMono[wght].ttf", MONO_FONT),
   ("JetBrainsMono-OFL.txt", MONO_LICENCE),

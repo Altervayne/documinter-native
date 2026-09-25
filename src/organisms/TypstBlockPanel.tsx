@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Rows3 } from 'lucide-react'
+import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../types'
@@ -15,14 +15,25 @@ import type { T } from '../lib/i18n'
 import { mergeRuns } from '../lib/inline'
 import { blockKindLabel, kindOfNode, nodeTextPreview } from '../lib/typst/blockKinds'
 import { nodeHome } from '../lib/typst/nodeHome'
+import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
+import { useTableRepeat } from '../hooks/useTableRepeat'
+import { displayedRowNumber } from '../lib/typst/press/dataLabels'
+import { useFieldChips } from '../contexts/FieldChipContext'
 
 // -- Component Imports --
+import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
-import { RichEditable } from '../atoms/RichEditable'
+import { NumberField } from '../atoms/NumberField'
+import { Slider } from '../atoms/Slider'
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
+import { RuleIndicator } from '../molecules/RuleIndicator'
+import { TypstColumnAlignField } from './TypstColumnAlignField'
+import { TypstContentField } from './TypstContentField'
+import { HiddenInSampleLine } from './TypstRules/HiddenInSampleLine'
+import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
 // #############
 // # CONSTANTS #
@@ -32,6 +43,8 @@ import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout'])
 
 const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+
+const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60'
 
 // ###########
 // # HELPERS #
@@ -80,11 +93,14 @@ function nodeTitle(node: FlowNode, t: T): string {
 /** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
  *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
  *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split.
- *  Everything else a leaf holds is edited in its editor window. */
+ *  On a document filled from data, every node also shows its visibility, its style rules and the rules inside
+ *  it, the header carries its indicator chip, and a line says when the active sample hides it. Everything else a
+ *  leaf holds is edited in its editor window. */
 export function TypstBlockPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const operations = useTypstNodeOperations(editing.selectedId)
+   const chips = useFieldChips()
 
    if (operations === null) {
       return (
@@ -106,38 +122,41 @@ export function TypstBlockPanel() {
                <TypstBlockIcon kind={kind} size={12} className="shrink-0 text-accent" />
                <span className="truncate">{blockKindLabel(kind, t)}</span>
             </div>
-            <div className="mt-0.5 truncate text-sm font-semibold text-text">{nodeTitle(node, t)}</div>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+               <span className="min-w-0 truncate text-sm font-semibold text-text">{nodeTitle(node, t)}</span>
+               {chips?.hasFields === true && <RuleIndicator entries={nodeRuleEntries(node)} />}
+            </div>
          </div>
+         {chips?.hasFields === true && <HiddenInSampleLine nodeId={node.id} />}
 
          <div className="flex flex-col gap-4 px-3 py-3">
             {home !== null && <LivesOnField home={home} />}
             {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
             {node.kind === 'title' && (
-               <InspectorField label={t.typstCanvasContent}>
-                  <RichEditable
-                     key={node.id}
-                     content={node.richText}
-                     onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
-                     placeholder={t.typstCanvasContentPlaceholder}
-                     singleLine
-                     spellCheck
-                     className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
-                  />
-               </InspectorField>
+               <TypstContentField
+                  key={node.id}
+                  nodeId={node.id}
+                  field={{ kind: 'title' }}
+                  content={node.richText}
+                  onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
+                  placeholder={t.typstCanvasContentPlaceholder}
+                  singleLine
+                  className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+               />
             )}
             {node.kind === 'slot' && (
-               <InspectorField label={t.typstCanvasContent}>
-                  <RichEditable
-                     key={node.id}
-                     content={node.richText}
-                     onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
-                     placeholder={node.placeholder}
-                     spellCheck
-                     className="min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60"
-                  />
-               </InspectorField>
+               <TypstContentField
+                  key={node.id}
+                  nodeId={node.id}
+                  field={{ kind: 'slot' }}
+                  content={node.richText}
+                  onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
+                  placeholder={node.placeholder}
+                  className={CONTENT_CLASS}
+               />
             )}
             {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
+            {node.kind !== 'block' && <NodeRulesFields node={node} />}
          </div>
       </div>
    )
@@ -181,29 +200,27 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
    return (
       <>
          {TEXT_LEAF_TYPES.has(leaf.type) && (
-            <InspectorField label={t.typstCanvasContent}>
-               {/* An app field, not the page: the text commits on blur and the page recompiles. */}
-               <RichEditable
-                  content={leaf.richText ?? []}
-                  onCommit={richText => operations.patchText({ richText })}
-                  placeholder={t.typstCanvasContentPlaceholder}
-                  spellCheck
-                  className="min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60"
-               />
-            </InspectorField>
+            <TypstContentField
+               nodeId={leaf.id}
+               field={{ kind: 'richText' }}
+               content={leaf.richText ?? []}
+               onCommit={richText => operations.patchText({ richText })}
+               placeholder={t.typstCanvasContentPlaceholder}
+               className={CONTENT_CLASS}
+            />
          )}
+         {leaf.type === 'table' && <RepeatsField table={leaf} />}
+         {leaf.type === 'table' && <TypstColumnAlignField table={leaf} />}
+         <NodeRulesFields node={leaf} />
          <InspectorField label={`${t.typstCanvasWidth} (${width}%)`}>
-            <input
-               type="range"
+            <Slider
+               value={width}
                min={10}
                max={100}
                step={5}
-               value={width}
-               onChange={event => {
-                  const next = Number.parseInt(event.target.value, 10)
-                  operations.patchLeaf({ blockWidth: next >= 100 ? undefined : next }, 'blockWidth')
-               }}
-               className="w-full accent-accent"
+               ariaLabel={t.typstCanvasWidth}
+               onChange={next => operations.patchLeaf({ blockWidth: next >= 100 ? undefined : next }, 'blockWidth')}
+               className="w-full"
             />
          </InspectorField>
          <InspectorField label={t.typstCanvasImageAlign}>
@@ -219,46 +236,47 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
             />
          </InspectorField>
          <InspectorField label={t.typstCanvasSpaceAbove}>
-            <input
-               type="number"
+            <NumberField
+               value={leaf.spaceAbove ?? null}
                min={0}
                step={0.25}
-               value={leaf.spaceAbove ?? ''}
+               allowEmpty
+               liveCommit
                placeholder={t.typstCanvasImageHeightAuto}
-               onChange={event => {
-                  const parsed = Number.parseFloat(event.target.value)
-                  operations.patchLeaf({ spaceAbove: Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined }, 'spaceAbove')
-               }}
-               className={INPUT_CLASS}
+               ariaLabel={t.typstCanvasSpaceAbove}
+               invalidHint={t.fieldNotANumber}
+               onCommit={next => operations.patchLeaf({ spaceAbove: next ?? undefined }, 'spaceAbove')}
+               className="w-full"
             />
          </InspectorField>
          <InspectorField label={t.typstCanvasSpaceBelow}>
-            <input
-               type="number"
+            <NumberField
+               value={leaf.spaceBelow ?? null}
                min={0}
                step={0.25}
-               value={leaf.spaceBelow ?? ''}
+               allowEmpty
+               liveCommit
                placeholder={t.typstCanvasImageHeightAuto}
-               onChange={event => {
-                  const parsed = Number.parseFloat(event.target.value)
-                  operations.patchLeaf({ spaceBelow: Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined }, 'spaceBelow')
-               }}
-               className={INPUT_CLASS}
+               ariaLabel={t.typstCanvasSpaceBelow}
+               invalidHint={t.fieldNotANumber}
+               onCommit={next => operations.patchLeaf({ spaceBelow: next ?? undefined }, 'spaceBelow')}
+               className="w-full"
             />
          </InspectorField>
          {leaf.type === 'image' && (
             <>
                <InspectorField label={t.typstCanvasImageHeight}>
-                  <input
-                     type="number"
+                  <NumberField
+                     value={leaf.imageHeight ?? null}
                      min={0}
-                     value={leaf.imageHeight ?? ''}
+                     integer
+                     allowEmpty
+                     liveCommit
                      placeholder={t.typstCanvasImageHeightAuto}
-                     onChange={event => {
-                        const parsed = Number.parseInt(event.target.value, 10)
-                        operations.patchLeaf({ imageHeight: Number.isFinite(parsed) && parsed > 0 ? parsed : undefined }, 'imageHeight')
-                     }}
-                     className={INPUT_CLASS}
+                     ariaLabel={t.typstCanvasImageHeight}
+                     invalidHint={t.fieldNotANumber}
+                     onCommit={next => operations.patchLeaf({ imageHeight: next !== null && next > 0 ? next : undefined }, 'imageHeight')}
+                     className="w-full"
                   />
                </InspectorField>
                <InspectorField label={t.typstCanvasImageCaption}>
@@ -301,16 +319,47 @@ function GridInspector({ grid, operations }: { grid: GridNode; operations: NodeO
    if (split === null) return null
    return (
       <InspectorField label={`${t.typstCanvasContainerRatio} (${split}%)`}>
-         <input
-            type="range"
+         <Slider
+            value={split}
             min={10}
             max={90}
             step={5}
-            value={split}
-            onChange={event => operations.patchNode('grid', { columns: splitTracks(Number.parseInt(event.target.value, 10)) }, 'columns')}
-            className="w-full accent-accent"
+            ariaLabel={t.typstCanvasContainerRatio}
+            onChange={next => operations.patchNode('grid', { columns: splitTracks(next) }, 'columns')}
+            className="w-full"
          />
       </InspectorField>
+   )
+}
+
+// ###########
+// # REPEATS #
+// ###########
+
+/** A table whose row repeats: which row, over which array and how many items the sample holds, and the way
+ *  back to a static row. */
+function RepeatsField({ table }: { table: BlockNode }) {
+   const { t } = useLang()
+   const chips = useFieldChips()
+   const repeat = useTableRepeat(table.id)
+   const binding = repeat.repeating
+   if (binding === null || binding.repeat === undefined) return null
+   const array = binding.repeat
+   const summary = t.typstRepeatSummary
+      .replace('{row}', String(displayedRowNumber(table, binding.row)))
+      .replace('{count}', String(chips?.itemCount(array) ?? 0))
+   const [before, after = ''] = summary.split('{array}')
+   return (
+      <div className="flex flex-col gap-1">
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstRepeatField}</span>
+         <div className="flex items-start gap-2 text-xs leading-[17px] text-text">
+            <Repeat size={13} className="mt-px shrink-0 text-data" />
+            <span>{before}<b className="font-mono font-medium text-data">{array}</b>{after}</span>
+         </div>
+         <div>
+            <Button variant="ghost" size="sm" onClick={repeat.stopRepeating}><X size={13} />{t.typstRepeatStop}</Button>
+         </div>
+      </div>
    )
 }
 

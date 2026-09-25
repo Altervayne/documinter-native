@@ -22,6 +22,9 @@ mod typst_press_gate_tests;
 // The conditional rules on the invoice, a statement and a reminder, and the parity probe of the rule evaluator.
 #[cfg(test)]
 mod typst_rules_gate_tests;
+// The date formats, long, short and ISO, in each language of the helpers.
+#[cfg(test)]
+mod typst_dates_gate_tests;
 
 // ####################
 // # BINDER FOLDER GRANT

@@ -84,6 +84,8 @@ export interface NodeTableEntry {
    start:   number
    end:     number
    anchor?: string
+   /** The call printing one bound value, boxed piece by piece rather than as a node (atomBoxes.ts). */
+   atom?:   boolean
 }
 
 // ##############

@@ -22,6 +22,8 @@ import { assetRecordFor, computeAssetKey } from '../lib/typst/model/assetKeys'
 import { leafAsBlock, leafPatchFromBlockPatch } from '../lib/typst/model/leafBlock'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { typstNodeLabel } from '../lib/typst/nodeLabel'
+import { appendTableColumn, appendTableRow, removeLastTableRow } from '../lib/typst/model/tableShape'
+import { useTableRowDecoration } from '../hooks/useTableRowDecoration'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -43,6 +45,7 @@ import { ChecklistBlock } from './WysiwygArea/blocks/ChecklistBlock'
 import { TableBlock } from './WysiwygArea/blocks/TableBlock'
 import { ImageBlock } from './WysiwygArea/blocks/ImageBlock'
 import { HrBlock } from './WysiwygArea/blocks/HrBlock'
+import { TypstTableCellRules } from './TypstTableCellRules'
 import './WysiwygArea/doc.css'
 
 // #############
@@ -201,6 +204,7 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const nodeId = leaf.id
+   const rowDecoration = useTableRowDecoration(nodeId)
 
    function commitLeaf(property: string, patch: LeafPatch | ((current: BlockNode) => LeafPatch), coalesce = true): void {
       editing.commit(
@@ -247,22 +251,18 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
       updateItems(items => [...items, item])
    }
 
+   // Row and column edits go through the table shape operations, so row bindings, column alignment and cell
+   // rules follow the rows and columns they index.
    function addTableRow(): void {
-      commitLeaf('table', current => {
-         const columnCount = (current.richHeaders ?? []).length
-         return { richRows: [...(current.richRows ?? []), Array.from({ length: columnCount }, (): InlineContent => [])] }
-      }, false)
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => appendTableRow(document, nodeId), { coalesce: false })
    }
 
    function removeTableRow(): void {
-      commitLeaf('table', current => (current.richRows ?? []).length <= 1 ? {} : { richRows: (current.richRows ?? []).slice(0, -1) }, false)
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => removeLastTableRow(document, nodeId), { coalesce: false })
    }
 
    function addTableColumn(): void {
-      commitLeaf('table', current => ({
-         richHeaders: [...(current.richHeaders ?? []), [{ text: t.newColumn }]],
-         richRows:    (current.richRows ?? []).map(row => [...row, []]),
-      }), false)
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => appendTableColumn(document, nodeId, [{ text: t.newColumn }]), { coalesce: false })
    }
 
    // A block built by the editor (a chart made from a table) lands right after this leaf, in the same list.
@@ -288,7 +288,12 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
       case 'diagram': return <DiagramBlock block={block} patch={patch} initialAnchorRect={anchorRect} />
       case 'list':    return <ListBlock block={block} itemOps={itemOps} onAddItem={addListItem} patch={patch} />
       case 'checklist': return <ChecklistBlock block={block} itemOps={itemOps} onAddItem={addListItem} />
-      case 'table':   return <TableBlock block={block} patch={patch} onAddRow={addTableRow} onAddCol={addTableColumn} onRemoveRow={removeTableRow} onInsertBlockAfter={insertBlockAfter} />
+      case 'table':
+         return (
+            <TypstTableCellRules tableId={nodeId}>
+               <TableBlock block={block} patch={patch} onAddRow={addTableRow} onAddCol={addTableColumn} onRemoveRow={removeTableRow} onInsertBlockAfter={insertBlockAfter} rowDecoration={rowDecoration} />
+            </TypstTableCellRules>
+         )
       case 'image':   return <ImageBlock block={block} patch={patch} initialAnchorRect={anchorRect} />
       case 'hr':      return <HrBlock block={block} patch={patch} />
       case 'container': return null

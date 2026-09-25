@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { NumberField } from './NumberField'
+import { Checkbox } from './Checkbox'
+import { Slider } from './Slider'
+import { DateField } from '../molecules/DateField'
+import { TokenField } from '../molecules/TokenField'
+
+// The app's own value controls driven through real DOM events: typing, keys, blur. None renders a native
+// number, date, range or checkbox input.
+
+declare global {
+   var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+   container = document.createElement('div')
+   document.body.appendChild(container)
+   root = createRoot(container)
+})
+
+afterEach(() => {
+   act(() => root.unmount())
+   container.remove()
+})
+
+function render(element: ReturnType<typeof createElement>): void {
+   act(() => root.render(element))
+}
+
+function input(): HTMLInputElement {
+   const element = container.querySelector('input')
+   if (element === null) throw new Error('no input')
+   return element
+}
+
+function type(element: HTMLInputElement, text: string): void {
+   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+   act(() => {
+      element.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+      setter?.call(element, text)
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+   })
+}
+
+function key(element: Element, name: string, shiftKey = false): void {
+   act(() => { element.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true })) })
+}
+
+function blur(element: HTMLInputElement): void {
+   act(() => { element.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+}
+
+describe('NumberField', () => {
+   it('is a text input, never a native number input', () => {
+      render(createElement(NumberField, { value: 3, onCommit: () => {}, ariaLabel: 'Quantity' }))
+      expect(input().type).toBe('text')
+      expect(container.querySelector('input[type="number"]')).toBeNull()
+   })
+
+   it('commits a typed number on Enter, read with a comma and grouping', () => {
+      const onCommit = vi.fn()
+      render(createElement(NumberField, { value: 3, onCommit, ariaLabel: 'Quantity' }))
+      type(input(), '1 400,5')
+      key(input(), 'Enter')
+      expect(onCommit).toHaveBeenCalledWith(1400.5)
+   })
+
+   it('flags text that is not a number and never commits it', () => {
+      const onCommit = vi.fn()
+      render(createElement(NumberField, { value: 3, onCommit, ariaLabel: 'Quantity', invalidHint: 'Not a number' }))
+      type(input(), 'two')
+      blur(input())
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(container.querySelector('.number-field')?.classList.contains('is-invalid')).toBe(true)
+      expect(container.textContent).toContain('Not a number')
+   })
+
+   it('steps with the arrow keys, ten times with Shift, inside its bounds', () => {
+      const onCommit = vi.fn()
+      render(createElement(NumberField, { value: 5, onCommit, ariaLabel: 'Quantity', min: 0, max: 12 }))
+      key(input(), 'ArrowUp')
+      expect(onCommit).toHaveBeenLastCalledWith(6)
+      key(input(), 'ArrowUp', true)
+      expect(onCommit).toHaveBeenLastCalledWith(12)
+   })
+
+   it('shows the formatted echo after the field', () => {
+      render(createElement(NumberField, { value: 1400, onCommit: () => {}, ariaLabel: 'Total', echo: '= 1,400.00' }))
+      expect(container.querySelector('.field-echo')?.textContent).toBe('= 1,400.00')
+   })
+})
+
+describe('DateField', () => {
+   it('commits an ISO date and refuses a date that does not exist', () => {
+      const onCommit = vi.fn()
+      render(createElement(DateField, { value: '2026-10-14', onCommit, ariaLabel: 'Due', invalidHint: 'Not a date' }))
+      type(input(), '2026-02-30')
+      key(input(), 'Enter')
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(container.textContent).toContain('Not a date')
+      type(input(), '2026-11-02')
+      key(input(), 'Enter')
+      expect(onCommit).toHaveBeenCalledWith('2026-11-02')
+   })
+})
+
+describe('TokenField', () => {
+   it('adds on Enter, splits on commas and refuses duplicates', () => {
+      const onChange = vi.fn()
+      render(createElement(TokenField, { tokens: ['BE'], onChange, ariaLabel: 'Values', removeLabel: 'Remove' }))
+      type(input(), 'DE, BE')
+      key(input(), 'Enter')
+      expect(onChange).toHaveBeenCalledWith(['BE', 'DE'])
+   })
+
+   it('takes the last token back on Backspace in the empty input', () => {
+      const onChange = vi.fn()
+      render(createElement(TokenField, { tokens: ['BE', 'DE'], onChange, ariaLabel: 'Values', removeLabel: 'Remove' }))
+      key(input(), 'Backspace')
+      expect(onChange).toHaveBeenCalledWith(['BE'])
+   })
+})
+
+describe('Checkbox and Slider', () => {
+   it('toggles a drawn checkbox with the checkbox role', () => {
+      const onChange = vi.fn()
+      render(createElement(Checkbox, { checked: false, onChange, label: 'Legend' }))
+      const box = container.querySelector('[role="checkbox"]') as HTMLElement
+      expect(container.querySelector('input')).toBeNull()
+      act(() => box.click())
+      expect(onChange).toHaveBeenCalledWith(true)
+   })
+
+   it('steps a drawn slider with the keys, inside its range', () => {
+      const onChange = vi.fn()
+      render(createElement(Slider, { value: 95, min: 10, max: 100, step: 5, onChange, ariaLabel: 'Width' }))
+      const slider = container.querySelector('[role="slider"]') as HTMLElement
+      expect(container.querySelector('input')).toBeNull()
+      key(slider, 'ArrowRight')
+      expect(onChange).toHaveBeenLastCalledWith(100)
+      key(slider, 'Home')
+      expect(onChange).toHaveBeenLastCalledWith(10)
+   })
+})

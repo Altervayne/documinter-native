@@ -66,6 +66,9 @@ export interface DocumentMenuOptions {
    canPromoteToTypst?: boolean
    /** Toggle the editor/preview mode. */
    onTogglePreview?: () => void
+   /** A Typst document's language (its numbers, dates and page words follow it), and its setter. */
+   documentLanguage?:         string | null
+   onDocumentLanguageChange?: (language: string) => void
 }
 
 // ##########################################################
@@ -89,7 +92,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
       onAddSection, onDocThemeChange, onDocAccentChange,
       customAccentSelected, onSelectCustomAccent, onDeselectCustomAccent,
       onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs,
-      onPromoteToTypst, canPromoteToTypst, onTogglePreview,
+      onPromoteToTypst, canPromoteToTypst, onTogglePreview, documentLanguage, onDocumentLanguageChange,
    } = options
 
    // The promote entry rides in the file group, so a Typst document (or a surface that never wires it)
@@ -157,6 +160,18 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
    const hasFileGroup    = !!onManualSave || !!onSaveAs || canPromote || !!onOpenExport
    const hasPreviewGroup = !!onTogglePreview
    const hasActions = hasWindowsGroup || hasFileGroup || hasPreviewGroup
+
+   if (onDocumentLanguageChange) {
+      if (entries.length > 0) entries.push({ type: 'separator' })
+      const primary = (documentLanguage ?? '').toLowerCase().split('-')[0]
+      entries.push({
+         type:     'segmented',
+         label:    t.documentLanguage,
+         value:    primary,
+         options:  [{ value: 'en', label: t.languageEnglish }, { value: 'fr', label: t.languageFrench }],
+         onChange: onDocumentLanguageChange,
+      })
+   }
 
    if (hasActions && entries.length > 0) entries.push({ type: 'separator' })
 

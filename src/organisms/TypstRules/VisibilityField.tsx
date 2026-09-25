@@ -1,0 +1,85 @@
+/*
+ * The Block panel's Visibility field: Always, Show when or Hide when, then the condition's card. Choosing Show
+ * when or Hide when on a target with no condition opens the field picker under the toggle, and picking a field
+ * sets "has a value": two clicks, no window. Escape on the picker leaves it at Always. Always removes the
+ * condition, and choosing Show when or Hide when again puts it back while the selection stays on this node.
+ */
+
+// -- React Imports --
+import { useRef, useState } from 'react'
+
+// -- Icon Imports --
+import { Eye, EyeOff } from 'lucide-react'
+
+// -- Context / Hook Imports --
+import { useLang } from '../../contexts/LangContext'
+import { useRuleBuilder } from '../../contexts/ruleBuilder'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useRuleActions } from '../../hooks/useRuleActions'
+
+// -- Lib Imports --
+import { subjectSite } from '../../lib/typst/rules/ruleSubject'
+
+// -- Component Imports --
+import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { RuleCardList } from './RuleCardList'
+
+// -- Type Imports --
+import type { RuleTarget } from '../../lib/typst/model/ruleSites'
+import type { Visibility, VisibilityMode } from '../../lib/typst/model/ruleTypes'
+
+type VisibilityChoice = 'always' | VisibilityMode
+
+export function VisibilityField({ target }: { target: RuleTarget }) {
+   const { t } = useLang()
+   const { document } = useTypstEditing()
+   const builder = useRuleBuilder()
+   const actions = useRuleActions()
+   const toggleRef = useRef<HTMLDivElement>(null)
+   const [removed, setRemoved] = useState<Visibility | null>(null)
+   const subject = { kind: 'target', target } as const
+   const site = subjectSite(document, subject)
+   if (site === null) return null
+   const visibility = site.rules.visibility ?? null
+   const picker = builder.visibilityPicker
+   const pending = picker !== null && picker.subject.kind === 'target' && JSON.stringify(picker.subject.target) === JSON.stringify(target) ? picker.mode : null
+   const value: VisibilityChoice = visibility?.mode ?? pending ?? 'always'
+
+   function choose(choice: VisibilityChoice): void {
+      if (choice === 'always') {
+         const cleared = actions.clearVisibility(target)
+         if (cleared !== null) setRemoved(cleared)
+         return
+      }
+      if (visibility === null && removed !== null) {
+         actions.restoreVisibility(target, { ...removed, mode: choice })
+         setRemoved(null)
+         return
+      }
+      const rect = toggleRef.current?.getBoundingClientRect() ?? new DOMRect()
+      actions.startVisibility(subject, choice, rect)
+   }
+
+   return (
+      <div className="flex flex-col gap-1">
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstVisibility}</span>
+         <div ref={toggleRef}>
+            <SegmentedIconToggle<VisibilityChoice>
+               options={[
+                  { value: 'always', label: t.typstShowAlways },
+                  { value: 'showWhen', label: t.typstShowWhen, icon: <Eye size={13} /> },
+                  { value: 'hideWhen', label: t.typstHideWhen, icon: <EyeOff size={13} /> },
+               ]}
+               value={value}
+               onChange={choose}
+               ariaLabel={t.typstVisibility}
+            />
+         </div>
+         {visibility !== null && (
+            <div className="mt-1">
+               <RuleCardList entries={[{ site, part: { kind: 'visibility' }, rule: visibility }]} />
+            </div>
+         )}
+      </div>
+   )
+}

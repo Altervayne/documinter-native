@@ -1,0 +1,89 @@
+/* The app's own value controls (NumberField, DateField, TokenField, Slider, Checkbox): drawn from the theme
+   tokens, never the browser's widgets, so they read the same in both themes and on every platform. In the
+   components layer, so a utility class a caller passes (a width, an alignment) wins over the defaults here. */
+
+@layer components {
+  /* ==== Number and date fields ==== */
+
+  .number-field, .date-field { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; }
+  .number-field-input, .date-field-input {
+    width: 100%; min-width: 0; height: 1.75rem; padding: 0 0.5rem; box-sizing: border-box;
+    border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-el);
+    color: var(--color-text); font-family: var(--font-mono); font-size: 0.72rem;
+    outline: none; transition: border-color 0.12s, box-shadow 0.12s, background-color 0.12s;
+  }
+  .number-field-input, .number-field-bare { text-align: right; font-variant-numeric: tabular-nums; }
+  .number-field.is-invalid .number-field-bare { color: var(--color-yellow); }
+  .number-field-input:focus, .date-field-input:focus {
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+  .number-field-input::placeholder, .date-field-input::placeholder { color: color-mix(in srgb, var(--color-muted) 70%, transparent); font-family: var(--font-sans); }
+  .number-field.is-invalid .number-field-input, .date-field.is-invalid .date-field-input {
+    border-color: color-mix(in srgb, var(--color-yellow) 75%, transparent);
+    background: color-mix(in srgb, var(--color-yellow) 8%, var(--color-el));
+  }
+  .number-field-input:disabled, .date-field-input:disabled { opacity: 0.5; cursor: not-allowed; }
+  .number-field-unit { flex: none; font-size: 0.72rem; color: var(--color-muted); }
+  .field-echo {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.72rem; color: var(--color-muted);
+  }
+  .field-echo.is-invalid { color: var(--color-yellow); }
+
+  /* ==== Token field ==== */
+
+  .token-field {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; min-height: 1.75rem;
+    padding: 2px 4px; box-sizing: border-box; border: 1px solid var(--color-border); border-radius: 6px;
+    background: var(--color-el); cursor: text; transition: border-color 0.12s;
+  }
+  .token-field:focus-within { border-color: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+  .token-field-token {
+    display: inline-flex; align-items: center; gap: 3px; padding: 1px 3px 1px 6px; border-radius: 4px;
+    border: 1px solid var(--color-border); background: var(--color-raised);
+    font: 11px/16px var(--font-mono); color: var(--color-text); white-space: nowrap;
+  }
+  .token-field-token.is-refused { animation: token-field-shake 320ms ease-in-out; border-color: var(--color-yellow); }
+  .token-field-remove { display: flex; padding: 1px; border-radius: 3px; color: var(--color-muted); cursor: pointer; }
+  .token-field-remove:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 10%, transparent); }
+  .token-field-input {
+    flex: 1 1 24px; min-width: 24px; padding: 2px; border: 0; outline: none; background: transparent;
+    color: var(--color-text); font: 11.5px/18px var(--font-mono);
+  }
+  .token-field-input::placeholder { color: color-mix(in srgb, var(--color-muted) 70%, transparent); font-family: var(--font-sans); }
+  @keyframes token-field-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+  /* ==== Slider ==== */
+
+  .app-slider {
+    position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; height: 1.1rem;
+    touch-action: none; cursor: pointer; outline: none;
+  }
+  .app-slider-track {
+    position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px;
+    background: color-mix(in srgb, var(--color-muted) 30%, transparent);
+  }
+  .app-slider-fill { position: absolute; left: 0; height: 4px; border-radius: 2px; background: var(--color-accent); }
+  .app-slider-thumb {
+    position: absolute; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+    background: var(--color-raised); border: 2px solid var(--color-accent); box-sizing: border-box;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.1s;
+  }
+  .app-slider:hover .app-slider-thumb, .app-slider.is-dragging .app-slider-thumb { transform: scale(1.12); }
+  .app-slider:focus-visible .app-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent); }
+  .app-slider.is-disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ==== Checkbox ==== */
+
+  .app-checkbox { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; user-select: none; }
+  .app-checkbox.is-disabled { opacity: 0.45; cursor: not-allowed; }
+  .app-checkbox-box {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 0.95rem; height: 0.95rem; border-radius: 4px; box-sizing: border-box;
+    border: 1.5px solid color-mix(in srgb, var(--color-muted) 70%, transparent); background: var(--color-el);
+    color: var(--color-on-accent); transition: background-color 0.12s, border-color 0.12s;
+  }
+  .app-checkbox.is-checked .app-checkbox-box { background: var(--color-accent); border-color: var(--color-accent); }
+  .app-checkbox:focus-visible { outline: none; }
+  .app-checkbox:focus-visible .app-checkbox-box { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 35%, transparent); }
+}

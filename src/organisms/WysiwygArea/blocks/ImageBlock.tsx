@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { AlignLeft, AlignCenter, AlignRight, GripHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { PlainEditable } from '../../../atoms/PlainEditable'
+import { NumberField } from '../../../atoms/NumberField'
 import { compressImage } from '../../../lib/image'
 import { decodeImageSize } from '../../../lib/imageDownscale'
 import { usePopAWindow } from 'react-pop-a-window'
@@ -68,11 +69,10 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
       document.addEventListener('mouseup', onMouseUp)
    }
 
-   function handleHeightInputBlur(event: React.FocusEvent<HTMLInputElement>) {
-      const raw = event.target.value.trim()
-      if (!raw) { patch({ imageHeight: undefined }); return }
-      const value = parseInt(raw, 10)
-      if (!isNaN(value) && value >= 80 && value <= 800) patch({ imageHeight: value })
+   // A height outside 80-800 px is ignored, and the field shows the stored height again.
+   function handleHeightCommit(value: number | null) {
+      if (value === null) { patch({ imageHeight: undefined }); return }
+      if (value >= 80 && value <= 800) patch({ imageHeight: value })
    }
 
    if (block.src) {
@@ -185,16 +185,15 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
                   ))}
                </div>
                <div className="flex items-center gap-1">
-                  <input
-                     key={block.imageHeight}
-                     type="number"
-                     min={80}
-                     max={800}
-                     defaultValue={block.imageHeight ?? ''}
+                  <NumberField
+                     value={block.imageHeight ?? null}
+                     integer
+                     allowEmpty
+                     unstyled
                      placeholder="—"
-                     onBlur={handleHeightInputBlur}
-                     onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                     className="w-12 text-xs font-mono doc-img-ctrl bg-transparent border-b border-current/30 text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                     ariaLabel={t.typstCanvasImageHeight}
+                     onCommit={handleHeightCommit}
+                     inputClassName="w-12 text-xs font-mono doc-img-ctrl bg-transparent border-b border-current/30 text-center outline-none"
                   />
                   <span className="text-xs doc-img-ctrl">px</span>
                   {block.imageHeight !== undefined && (

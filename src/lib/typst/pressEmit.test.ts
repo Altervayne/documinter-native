@@ -97,6 +97,24 @@ describe('the preamble of a document with a Press', () => {
       }
       const full = sideFile(document, PRESS_FILE) ?? ''
       for (const used of ['#let rows(', '#let present(', '#let format-money(', '#let format-date(', 'format == "date"']) expect(full).toContain(used)
+      for (const unused of ['#let short-month-names', '#let format-short-date(', 'format == "shortDate"', 'format == "isoDate"']) expect(full).not.toContain(unused)
+   })
+
+   it('writes a short or ISO date field with its own format, the long date helpers only when a long date prints', () => {
+      const document = buildPressFixture()
+      const fields = document.press!.fields.map(field => (field.key === 'payment'
+         ? { ...field, fields: field.fields?.map(child => (child.key === 'date' ? { ...child, format: 'shortDate' as const } : child)) }
+         : field.key === 'invoice'
+            ? { ...field, fields: field.fields?.map(child => (child.key === 'issueDate' ? { ...child, format: 'isoDate' as const } : child)) }
+            : field))
+      const dated = withFlow({ ...document, press: { ...document.press!, fields } }, paragraph('p', [chip('payment.date'), chip('invoice.issueDate')]))
+      const press = sideFile(dated, PRESS_FILE) ?? ''
+      for (const used of ['#let date-of(', '#let short-month-names', '#let format-short-date(', 'format == "shortDate" { format-short-date(value) }', 'format == "isoDate" { date-of(value) }']) {
+         expect(press).toContain(used)
+      }
+      expect(press).not.toContain('#let format-date(')
+      expect(press.match(/#let date-of\(/g)).toHaveLength(1)
+      expect(projectBundle(dated).main).toContain('field("payment.date", format: "shortDate")')
    })
 })
 

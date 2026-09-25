@@ -5,6 +5,7 @@
  */
 
 // -- Type Imports --
+import { keepActiveSample } from './typst/model/pressSampleOperations'
 import type { DocState, OpenDocument } from '../types'
 import type { NodeId, OperationResult, TypstDocument } from './typst/model/types'
 import type { DocPresentation, LoadedDocument } from './documentRecord'
@@ -29,6 +30,15 @@ export function withSnapshot(document: OpenDocument, snapshot: DocSnapshot): Ope
       syncedUpdatedAt:       document.syncedUpdatedAt,
    }
    return { ...identity, ...snapshot }
+}
+
+/** The tab an undo or redo restores: the snapshot's content, the sample the tab shows kept as it is (which
+ *  sample is active is a view choice, never an undo step). */
+export function withRestoredSnapshot(document: OpenDocument, snapshot: DocSnapshot): OpenDocument {
+   if (document.kind === 'typst' && snapshot.kind === 'typst') {
+      return withSnapshot(document, { ...snapshot, typst: keepActiveSample(snapshot.typst, document.typst) })
+   }
+   return withSnapshot(document, snapshot)
 }
 
 /** A node operation applied to a Typst tab: the tab holding the new document and the ids the operation

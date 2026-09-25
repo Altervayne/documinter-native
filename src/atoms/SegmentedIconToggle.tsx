@@ -24,6 +24,8 @@ interface SegmentedIconToggleProps<Value extends string> {
    value:     Value
    onChange:  (value: Value) => void
    ariaLabel: string
+   /** Shows the icons alone, each label kept for the tooltip and screen readers (an alignment choice). */
+   iconOnly?: boolean
 }
 
 // #############
@@ -37,7 +39,7 @@ interface SegmentedIconToggleProps<Value extends string> {
  * tab stop (roving tabindex) and arrow keys move selection and focus together, wrapping at the ends.
  */
 export function SegmentedIconToggle<Value extends string>({
-   options, value, onChange, ariaLabel,
+   options, value, onChange, ariaLabel, iconOnly,
 }: SegmentedIconToggleProps<Value>) {
    const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -87,7 +89,7 @@ export function SegmentedIconToggle<Value extends string>({
                   title={option.label}
                >
                   {option.icon && <span className="segmented-icon-toggle-icon" aria-hidden="true">{option.icon}</span>}
-                  <span className="segmented-icon-toggle-label">{option.label}</span>
+                  <span className={clsx('segmented-icon-toggle-label', iconOnly === true && option.icon !== undefined && 'sr-only')}>{option.label}</span>
                </button>
             )
          })}

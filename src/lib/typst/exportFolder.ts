@@ -192,9 +192,18 @@ export function typstFolderAssetSummary(folder: TypstFolder): { count: number; b
 }
 
 /** The contents box: the archive, the .typ, the fonts folder, and the assets folder with its first file,
- *  indented as a tree. No fonts or assets line for a folder that holds none. */
+ *  indented as a tree. No fonts or assets line for a folder that holds none. A folder with data files names
+ *  data.json and the schema after the .typ and counts its other entries (samples/, assets/, fonts/,
+ *  README.md) in `moreCount`, so the box keeps its four lines. */
 export function typstFolderContents(slug: string, folder: TypstFolder): TypstFolderContents {
    const lines = [`${slug}.zip`, `  ${slug}.typ`]
+   if (folder.dataFiles.length > 0) {
+      const topLevel = new Set<string>()
+      for (const file of [...folder.dataFiles, ...folder.assets, ...folder.fonts]) topLevel.add(file.path.includes('/') ? `${file.path.split('/')[0]}/` : file.path)
+      const named = [DATA_FILE_NAME, SCHEMA_FILE_NAME].filter(name => topLevel.has(name))
+      for (const name of named) lines.push(`  ${name}`)
+      return { lines, moreCount: topLevel.size - named.length }
+   }
    if (folder.fonts.length > 0) lines.push(`  ${FONT_FOLDER}/`)
    if (folder.assets.length === 0) return { lines, moreCount: 0 }
    lines.push(`  ${ASSET_FOLDER}/`)

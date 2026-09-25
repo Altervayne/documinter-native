@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { getAnchoredBlocks } from '../hooks/useLinkMode'
+import { SelectMenu } from '../molecules/SelectMenu'
 
 // -- Lib Imports --
 import type { Block, Section } from '../types'
@@ -264,27 +265,21 @@ function NavSection({ nav, sections, onChange }: NavSectionProps) {
                onChange={event => updateEntryAt(index, { ...entry, label: event.target.value })}
             />
             {entry.target.type === 'section' ? (
-               <select
+               <SelectMenu
                   className="presentation-select presentation-nav-target"
+                  ariaLabel={t.presentationNavTargetSection}
                   value={entry.target.sectionId}
-                  aria-label={t.presentationNavTargetSection}
-                  onChange={event => updateEntryAt(index, { ...entry, target: { type: 'section', sectionId: event.target.value } })}
-               >
-                  {sections.map(section => (
-                     <option key={section.id} value={section.id}>{section.title || t.presentationNavUntitledSection}</option>
-                  ))}
-               </select>
+                  options={sections.map(section => ({ value: section.id, label: section.title || t.presentationNavUntitledSection }))}
+                  onChange={sectionId => updateEntryAt(index, { ...entry, target: { type: 'section', sectionId } })}
+               />
             ) : entry.target.type === 'anchor' ? (
-               <select
+               <SelectMenu
                   className="presentation-select presentation-nav-target"
+                  ariaLabel={t.presentationNavTargetAnchor}
                   value={entry.target.handle}
-                  aria-label={t.presentationNavTargetAnchor}
-                  onChange={event => updateEntryAt(index, { ...entry, target: { type: 'anchor', handle: event.target.value } })}
-               >
-                  {anchoredBlocks.map(({ block }) => (
-                     <option key={block.id} value={block.handle ?? ''}>{anchorOptionLabel(block)}</option>
-                  ))}
-               </select>
+                  options={anchoredBlocks.map(({ block }) => ({ value: block.handle ?? '', label: anchorOptionLabel(block) }))}
+                  onChange={handle => updateEntryAt(index, { ...entry, target: { type: 'anchor', handle } })}
+               />
             ) : (
                <input
                   className="presentation-input presentation-nav-target"

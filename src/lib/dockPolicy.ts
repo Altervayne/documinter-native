@@ -83,8 +83,8 @@ function mergeAsBackgroundTab(layout: DockLayout, panelId: PanelId, groupId: str
 /**
  * Docks a panel back at `side`, rejoining the group it was tabbed into when it still exists, else a
  * fresh standalone group at its remembered position (the top of the column for a first-time panel that
- * docks on top, the bottom otherwise). A first-time panel with a docked `tabHost` joins the host's group
- * as a background tab instead. Capturing `groupId` on the way out is always safe: a panel alone in
+ * docks on top, the bottom otherwise). A panel with a docked `tabHost` joins the host's group as a
+ * background tab instead, when it is placed for the first time or its remembered group is gone. Capturing `groupId` on the way out is always safe: a panel alone in
  * its group takes the group with it, so `groupExists` is false here and this falls back to the new-group
  * path. The remembered `collapsed` state is restored only on that new-group path; a group we merge into
  * already owns its collapsed state, so toggling it here would fight the user's current setting.
@@ -104,7 +104,8 @@ function dockRemembered(
          ? mergeAsBackgroundTab(layout, panelId, memory.groupId, tabIndex)
          : mergePanelIntoGroup(layout, panelId, memory.groupId, tabIndex)
    }
-   const host = memory === undefined && tabHost !== undefined ? locatePanel(layout, tabHost) : null
+   // A panel whose remembered group is gone (its host left with it and came back first) rejoins its host too.
+   const host = tabHost !== undefined ? locatePanel(layout, tabHost) : null
    if (host !== null) return mergeAsBackgroundTab(layout, panelId, host.groupId, Infinity)
    const newId = nextGroupId()
    const groupIndex = memory === undefined ? (atTop ? 0 : undefined) : memory.groupIndex

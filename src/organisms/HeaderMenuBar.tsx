@@ -32,7 +32,7 @@ import { importMarkdownFile } from '../lib/markdown'
 import { openTextFile } from '../lib/platform/fileTransfer'
 
 // -- Icon Imports --
-import { Eye, Library, PanelLeftClose, CircleDot, Loader2, CircleCheck, TriangleAlert, Undo2, Redo2 } from 'lucide-react'
+import { Eye, Library, PanelLeftClose, CircleDot, Loader2, CircleCheck, TriangleAlert, Undo2, Redo2, Database } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -187,6 +187,12 @@ interface HeaderMenuBarProps {
    onOpenFormat?: () => void
    /** Closes the Export dialog and shows a Typst document's failing block. */
    onGoToTypstError?: (nodeId: string) => void
+   /** A Typst document's language, and its setter (the Document menu's language row). */
+   documentLanguage?:         string | null
+   onDocumentLanguageChange?: (language: string) => void
+   /** View > Highlight data fields, on a Typst document. */
+   highlightDataFields?:         boolean
+   onToggleHighlightDataFields?: () => void
 }
 
 // ####################
@@ -260,7 +266,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat, onGoToTypstError,
+   onOpenFormat, onGoToTypstError, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -386,7 +392,22 @@ export function HeaderMenuBar({
                onOpenTin={onOpenTin}
                t={t}
             />
-            {isDocumentMode && <ViewMenu kind={kind} paneLayout={paneLayout} onTogglePanel={onTogglePanel} dockPanels={dockPanels} t={t} />}
+            {isDocumentMode && (
+               <ViewMenu
+                  kind={kind}
+                  paneLayout={paneLayout}
+                  onTogglePanel={onTogglePanel}
+                  dockPanels={dockPanels}
+                  viewOptions={isTypst && onToggleHighlightDataFields !== undefined ? [{
+                     id:       'highlight-data-fields',
+                     label:    t.viewHighlightDataFields,
+                     icon:     <Database size={14} />,
+                     visible:  highlightDataFields ?? true,
+                     onToggle: onToggleHighlightDataFields,
+                  }] : []}
+                  t={t}
+               />
+            )}
             {/* Preferences = app-wide settings (chrome theme + language). */}
             <PreferencesMenu
                theme={theme}
@@ -417,6 +438,8 @@ export function HeaderMenuBar({
                   onPromoteToTypst={onPromoteToTypst}
                   canPromoteToTypst={canPromoteToTypst}
                   onTogglePreview={isTypst ? undefined : () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')}
+                  documentLanguage={documentLanguage}
+                  onDocumentLanguageChange={isTypst ? onDocumentLanguageChange : undefined}
                />
             )}
             <AboutMenu theme={theme} t={t} />

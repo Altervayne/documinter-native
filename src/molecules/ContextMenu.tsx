@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom'
 // -- Hook Imports --
 import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
-// -- Molecule Imports --
+// -- Component Imports --
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from './AccentSwatchGrid'
 
 // #########
@@ -23,13 +24,23 @@ export interface ContextMenuItem {
    disabled?: boolean
 }
 
-/** One menu row: an item, a separator, a section header, or the accent swatch grid. Items are the
- *  entries with no `type` discriminant. */
+/** A labelled row holding a small segmented choice (the document language), which the menu keeps open. */
+export interface ContextMenuSegmentedEntry {
+   type:     'segmented'
+   label:    string
+   value:    string
+   options:  { value: string; label: string }[]
+   onChange: (value: string) => void
+}
+
+/** One menu row: an item, a separator, a section header, the accent swatch grid, or a segmented choice. Items
+ *  are the entries with no `type` discriminant. */
 export type ContextMenuEntry =
    | ContextMenuItem
    | { type: 'separator' }
    | { type: 'header'; label: string }
    | { type: 'accent-grid'; presets: AccentSwatchOption[]; custom?: AccentCustomSwatchOption }
+   | ContextMenuSegmentedEntry
 
 export interface ContextMenuProps {
    /** Click point in viewport coordinates (clientX / clientY). */
@@ -155,6 +166,9 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                if (entry.type === 'accent-grid') {
                   return <AccentSwatchGrid key={`accent-grid-${entryIndex}`} presets={entry.presets} custom={entry.custom} />
                }
+               if (entry.type === 'segmented') {
+                  return <MenuSegmentedRow key={`segmented-${entryIndex}`} entry={entry} />
+               }
                return (
                   <div
                      key={`header-${entryIndex}`}
@@ -190,5 +204,15 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
          })}
       </div>,
       document.body,
+   )
+}
+
+/** A labelled segmented choice inside a menu (the document language); choosing keeps the menu open. */
+export function MenuSegmentedRow({ entry }: { entry: ContextMenuSegmentedEntry }) {
+   return (
+      <div className="flex flex-col gap-1.5 px-3 pb-2.5 pt-2">
+         <span className="text-xs text-muted">{entry.label}</span>
+         <SegmentedIconToggle options={entry.options} value={entry.value} onChange={entry.onChange} ariaLabel={entry.label} />
+      </div>
    )
 }

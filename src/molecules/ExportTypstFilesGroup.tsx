@@ -1,5 +1,5 @@
 // -- Icon Imports --
-import { FileCode, FolderArchive } from 'lucide-react'
+import { Database, FileCode, FolderArchive } from 'lucide-react'
 
 // -- Type Imports --
 import type { ReactNode } from 'react'
@@ -23,6 +23,8 @@ interface ExportTypstFilesGroupProps {
    slug:          string
    hasLatex:      boolean
    disabled:      boolean
+   /** The sample data.json holds, for a document filled from data; null otherwise. */
+   dataSampleName: string | null
 }
 
 // #############
@@ -32,7 +34,7 @@ interface ExportTypstFilesGroupProps {
 /** The .typ export's Files group: Single .typ or Folder (.zip), drawn like the dialog's Theme row, then the
  *  chosen form's description, the Folder contents, the image summary and, for a document with LaTeX math, the
  *  placeholder note. */
-export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slug, hasLatex, disabled }: ExportTypstFilesGroupProps) {
+export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slug, hasLatex, disabled, dataSampleName }: ExportTypstFilesGroupProps) {
    const { t } = useLang()
    const isFolder = files === 'folder'
 
@@ -75,7 +77,13 @@ export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slu
             </div>
          </div>
 
-         <p className="text-xs text-muted leading-relaxed">{isFolder ? t.exportTypstFolderDescription : t.exportTypstSingleDescription}</p>
+         <p className="text-xs text-muted leading-relaxed">
+            {dataSampleName === null
+               ? (isFolder ? t.exportTypstFolderDescription : t.exportTypstSingleDescription)
+               : withCommands(isFolder
+                  ? t.exportTypstFolderDataDescription.replace('{file}', () => `${slug}.typ`)
+                  : t.exportTypstSingleDataDescription.replace('{name}', () => dataSampleName))}
+         </p>
 
          {isFolder && (
             <div className="rounded-md border border-border bg-el/50 px-2.5 py-2 font-mono text-[0.7rem] leading-relaxed text-muted whitespace-pre overflow-hidden">
@@ -83,13 +91,36 @@ export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slu
                   <span key={lineIndex} className="block overflow-hidden text-ellipsis">{line}</span>
                ))}
                {contents.moreCount > 0 && (
-                  <span className="block overflow-hidden text-ellipsis">{`    ${t.exportTypstMoreAssets.replace('{count}', String(contents.moreCount))}`}</span>
+                  <span className="block overflow-hidden text-ellipsis">{`${dataSampleName === null ? '    ' : '  '}${t.exportTypstMoreAssets.replace('{count}', String(contents.moreCount))}`}</span>
                )}
             </div>
          )}
 
+         {isFolder && dataSampleName !== null && (
+            <p className="flex items-center gap-1.5 text-xs leading-normal text-muted">
+               <Database size={13} className="shrink-0 text-data" />
+               <span>{t.exportTypstDataDefault.replace('{name}', () => dataSampleName)}</span>
+            </p>
+         )}
+
          {summaryLine !== null && <p className="text-xs text-muted leading-relaxed">{summaryLine}</p>}
          {hasLatex && <p className="text-xs text-muted leading-relaxed">{t.exportTypstLatexNote}</p>}
+      </>
+   )
+}
+
+/** A description with its command line set in code: the text from "typst compile" or "--input" on, up to the
+ *  closing period. */
+function withCommands(text: string): ReactNode {
+   const match = /(typst compile .*|--input data=\S+)/.exec(text)
+   if (match === null) return text
+   const command = match[1].replace(/\.$/, '')
+   const start = match.index
+   return (
+      <>
+         {text.slice(0, start)}
+         <code className="font-mono text-[11px] text-text [overflow-wrap:anywhere]">{command}</code>
+         {text.slice(start + command.length)}
       </>
    )
 }

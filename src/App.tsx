@@ -11,7 +11,7 @@ import { readAutosave, clearLegacyAutosave } from './lib/autosaveStorage'
 import { NameTakenError } from './lib/filesystem/filesystemBackend'
 import { readMint } from './lib/filesystem/mintFile'
 import { refusalMessage } from './lib/refusalMessage'
-import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withSnapshot } from './lib/openDocument'
+import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSnapshot } from './lib/openDocument'
 import { classifyDiskChange } from './lib/native/diskConflict'
 import { binderRelativePath, readLaunchFileText, readLaunchFileBytes } from './lib/native/launchFile'
 import type { DocPresentation } from './lib/documentRecord'
@@ -31,6 +31,9 @@ import { findNode } from './lib/typst/model/nodeIndex'
 import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
 import { promoteAsCopy } from './lib/typst/model/promotionModes'
 import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
+import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/documentLanguage'
+import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
+import { TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
 import type { NodeId, OperationResult, TypstDocument } from './lib/typst/model/types'
 
 // -- Hook Imports --
@@ -66,6 +69,9 @@ import { TypstStructurePanel } from './organisms/TypstStructurePanel'
 import { TypstBlockPanel } from './organisms/TypstBlockPanel'
 import { TypstBlocksPanel } from './organisms/TypstBlocksPanel'
 import { TypstOutlinePanel } from './organisms/TypstOutlinePanel'
+import { TypstDataPanel } from './organisms/TypstDataPanel'
+import { TypstPressHost } from './organisms/TypstPressHost'
+import { TypstConditionalsPanel } from './organisms/TypstRules/TypstConditionalsPanel'
 import { TypstSourcePane } from './organisms/TypstSourcePane'
 import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
@@ -263,7 +269,7 @@ export default function App() {
    // re-derive on their own; it deliberately does NOT record history (undo/redo drive the stacks).
    const applySnapshotToTab = useCallback((tabKey: string, step: HistoryStep) => {
       setOpenDocuments(documents => documents.map(document =>
-         document.tabKey === tabKey ? withSnapshot(document, step.snapshot) : document))
+         document.tabKey === tabKey ? withRestoredSnapshot(document, step.snapshot) : document))
    }, [])
 
    // The selected Typst node and its open editor window, per active tab.
@@ -339,6 +345,15 @@ export default function App() {
       commitActiveEdit(undoKind, document => applyTypstOperation(document, operation)?.tab ?? document, { coalesce: options?.coalesce, touched: probe.touched })
       return probe.touched
    }, [commitActiveEdit])
+   // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.
+   const applyTypstView = useCallback((operation: (document: TypstDocument) => OperationResult) => {
+      setOpenDocuments(documents => documents.map(document =>
+         document.tabKey === activeTabKeyRef.current ? applyTypstOperation(document, operation)?.tab ?? document : document))
+   }, [])
+   // The language a Typst document's text and data are set in: one undo step per change.
+   const setActiveDocumentLanguage = useCallback((language: string) => {
+      commitTypstEdit(TYPST_DOCUMENT_LANGUAGE_UNDO_KIND, document => setDocumentLanguage(document, language))
+   }, [commitTypstEdit])
    const setActiveDocTheme = useCallback((nextTheme: 'light' | 'dark') => {
       // Clicking the already-active theme is a no-op, so it must not spawn a dead undo entry.
       if (openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)?.docTheme === nextTheme) return
@@ -393,6 +408,15 @@ export default function App() {
       localStorage.setItem('documinter-theme', theme)
    }, [theme])
    const toggleTheme = useCallback(() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark'), [])
+
+   // View > Highlight data fields: the dotted underline under values that come from the data, per install.
+   const [highlightDataFields, setHighlightDataFields] = useState(readHighlightDataFields)
+   const toggleHighlightDataFields = useCallback(() => {
+      setHighlightDataFields(current => {
+         writeHighlightDataFields(!current)
+         return !current
+      })
+   }, [])
 
    const [lang, setLang] = useState<Lang>(
       () => (localStorage.getItem('documinter-lang') as Lang) ?? 'en'
@@ -1614,12 +1638,14 @@ export default function App() {
       blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
       block:   kind === 'typst' ? <TypstBlockPanel /> : null,
       outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
+      data:    kind === 'typst' ? <TypstDataPanel /> : null,
+      conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,
    }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor
    // window state. Null on a Documint tab, where nothing reads it.
    const typstEditing: TypstEditing | null = activeDocument.kind === 'typst'
-      ? { document: activeDocument.typst, commit: commitTypstEdit, ...typstEditingState }
+      ? { document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState }
       : null
 
    // The applicable dockable panels as View-menu toggles: on = visible (docked or floating), off =
@@ -1675,6 +1701,10 @@ export default function App() {
             onOpenNav={handleOpenNav}
             onOpenFormat={handleOpenFormat}
             onGoToTypstError={handleGoToTypstError}
+            documentLanguage={activeDocument.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null}
+            onDocumentLanguageChange={setActiveDocumentLanguage}
+            highlightDataFields={highlightDataFields}
+            onToggleHighlightDataFields={toggleHighlightDataFields}
          />
 
          {binderOpen ? (
@@ -1918,8 +1948,10 @@ function TypstWorkspace({ editing, docTheme, docAccent, children }: TypstWorkspa
    if (editing === null) return <>{children}</>
    return (
       <TypstEditingProvider value={editing}>
-         {children}
-         <TypstLeafEditor docTheme={docTheme} docAccent={docAccent} />
+         <TypstPressHost>
+            {children}
+            <TypstLeafEditor docTheme={docTheme} docAccent={docAccent} />
+         </TypstPressHost>
       </TypstEditingProvider>
    )
 }

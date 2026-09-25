@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { X, Minus, Plus } from 'lucide-react'
 import { Button } from '../atoms/Button'
+import { Checkbox } from '../atoms/Checkbox'
 import {
    MATRIX_BRACKETS,
    buildMatrixLatex,
@@ -220,6 +221,7 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
       if (pendingCaret === null) return
       pendingCaret.element.focus()
       pendingCaret.element.setSelectionRange(pendingCaret.offset, pendingCaret.offset)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingCaret(null)
    }, [pendingCaret])
 
@@ -442,14 +444,12 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                         </div>
                      ))}
                   </div>
-                  <label className="math-builder-checkbox">
-                     <input
-                        type="checkbox"
-                        checked={systemBrace}
-                        onChange={event => setSystemBrace(event.target.checked)}
-                     />
-                     <span>{t.mathBuilderSystemBrace}</span>
-                  </label>
+                  <Checkbox
+                     className="math-builder-checkbox"
+                     checked={systemBrace}
+                     onChange={setSystemBrace}
+                     label={t.mathBuilderSystemBrace}
+                  />
                </>
             )}
 
