@@ -13,7 +13,7 @@ import {
    documintSource, flowDocument, imageLeaf, leaf, promotedDocument, testAssetKey, testMaster, TEST_ENVELOPE,
 } from './emitTestDocuments'
 import type { Block, DocMeta } from '../../types'
-import type { FlowNode, GridNode, PageMaster, TypstDocument, TypstStyles } from './model/types'
+import type { FlowNode, GridNode, PageMaster, TrackSize, TypstDocument, TypstStyles } from './model/types'
 
 // ###########
 // # HELPERS #
@@ -62,9 +62,8 @@ describe('preamble and page setup', () => {
       expect(custom).toContain('(top: 10mm, right: 15mm, bottom: 25mm, left: 30mm)')
    })
 
-   it('flips a landscape master and grows an auto page to its content', () => {
+   it('flips a landscape master and names the paper of every master', () => {
       expect(emit([], {}, {}, undefined, [testMaster({ landscape: true })])).toContain('flipped: true')
-      expect(emit([], {}, {}, undefined, [testMaster({ paper: 'auto' })])).toContain('#set page(width: auto, height: auto, margin: (')
       expect(emit([], {}, {}, undefined, [testMaster({ paper: 'us-letter' })])).toContain('#set page(paper: "us-letter"')
    })
 
@@ -194,9 +193,30 @@ describe('block emission', () => {
       expect(checklist).toBe(`#list(marker: [], [${String.fromCodePoint(0x2611)} done], [${String.fromCodePoint(0x2610)} todo])`)
    })
 
-   it('emits a table with a header row and body cells', () => {
+   it('emits a table with equal-share columns, a header row and body cells', () => {
       const out = blockSource({ id: '1', type: 'table', richHeaders: [[{ text: 'A' }], [{ text: 'B' }]], richRows: [[[{ text: 'a1' }], [{ text: 'b1' }]]] })
-      expect(out).toBe('#table(\n  columns: 2,\n  table.header([A], [B]),\n  [a1], [b1],\n)')
+      expect(out).toBe('#table(\n  columns: (1fr, 1fr),\n  table.header([A], [B]),\n  [a1], [b1],\n)')
+      const single = blockSource({ id: '3', type: 'table', richHeaders: [], richRows: [[[{ text: 'only' }]]] })
+      expect(single).toBe('#table(\n  columns: (1fr,),\n  [only],\n)')
+   })
+
+   it('writes a table\'s own column widths, and fits every fr column to its content inside a width-less placed item', () => {
+      const block: Block = { id: '1', type: 'table', richHeaders: [[{ text: 'A' }], [{ text: 'B' }], [{ text: 'C' }]], richRows: [] }
+      const columnWidths: TrackSize[] = [{ kind: 'auto' }, { kind: 'fr', value: 2 }, { kind: 'length', length: { unit: 'mm', value: 30 } }]
+      const sized = new SourceWriter()
+      writeBlockNode(sized, block, { colors: resolveColors('light'), layout: 'standalone' }, undefined, undefined, { columnWidths })
+      expect(sized.finish().main).toContain('columns: (auto, 2fr, 30mm),')
+      expect(blockSource(block, { fitsContent: true })).toContain('columns: (auto, auto, auto),')
+   })
+
+   it('fits a table to its content in a width-less placed item only', () => {
+      const table = leaf('tbl', 'table', { richHeaders: [[{ text: 'A' }], [{ text: 'B' }]], richRows: [], columnWidths: [{ kind: 'fr', value: 1 }, { kind: 'percent', value: 40 }] })
+      const at = { align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 } } as const
+      expect(emit([{ kind: 'placed', id: 'p', ...at, body: [table] }])).toContain('columns: (auto, 40%),')
+      expect(emit([{ kind: 'placed', id: 'p', ...at, width: { unit: 'mm', value: 80 }, body: [table] }])).toContain('columns: (1fr, 40%),')
+      expect(emit([{ kind: 'placed', id: 'p', ...at, body: [{ kind: 'placed', id: 'q', ...at, width: { unit: 'mm', value: 80 }, body: [table] }] }])).toContain('columns: (1fr, 40%),')
+      expect(emit([grid('g', [[table], [text('x', 'X')]])])).toContain('columns: (1fr, 40%),')
+      expect(emit([{ kind: 'columns', id: 'c', count: 2, body: [table] }])).toContain('columns: (1fr, 40%),')
       expect(blockSource({ id: '2', type: 'table', richHeaders: [], richRows: [] })).toBe('')
    })
 

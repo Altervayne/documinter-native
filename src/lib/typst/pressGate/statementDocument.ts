@@ -13,11 +13,14 @@ import { typstPageWords } from '../pageWords'
 // -- Type Imports --
 import type { InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
-import type { DataField, TypstDocument } from '../model/types'
+import type { DataField, TrackSize, TypstDocument } from '../model/types'
 
 /** The colors of the statement's rules: an overdue red and a disputed grey. */
 export const STATEMENT_RED = '#b3261e'
 export const STATEMENT_GREY = '#6b6b6b'
+
+/** A column as wide as its content. */
+const CONTENT: TrackSize = { kind: 'auto' }
 
 /** The statement's own sample. The last invoice's due date is not a date: it prints nothing and matches no
  *  rule. */
@@ -76,6 +79,7 @@ export function buildStatementDocument(): TypstDocument {
                rules: { styles: [styleRule(compare('invoices[].dueDate', 'before', { field: 'statement.date' }), { color: STATEMENT_RED, bold: true }, 'overdue')] },
             }],
             columnAlign: ['left', 'left', 'right'],
+            columnWidths: [CONTENT, CONTENT, CONTENT],
          },
          { kind: 'block', id: 'balance', type: 'p', richText: [{ text: 'Balance ' }, chip('balance')] },
       ],

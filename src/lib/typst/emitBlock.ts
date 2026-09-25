@@ -24,7 +24,7 @@ import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import type { CellRules, Condition, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
-import type { DataPath, FlowNode, NodeId, TableRowBinding } from './model/types'
+import type { DataPath, FlowNode, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 
@@ -39,7 +39,7 @@ import { resolveGraphSpec } from '../graphTableData'
 import { CODE_LANG_TO_TYPST } from './typstLang'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { imageDataUrlDimensions } from './imageDimensions'
-import { typstRgb } from './documintStyle'
+import { typstRgb, typstTrackList } from './documintStyle'
 import { rowNumberArray } from './model/dataPath'
 import { rowBindingAt } from './model/pressScope'
 import { conditionComparisons } from './model/ruleChecks'
@@ -59,6 +59,11 @@ const DEFAULT_IMAGE_WIDTH = 16
 const DEFAULT_IMAGE_HEIGHT = 10
 
 const EMPTY_TABLE_CATALOG: GraphTableCatalog = new Map()
+
+// A table column with no width of its own takes an equal share; inside a width-less placed item it fits its
+// content.
+const EQUAL_SHARE: TrackSize = { kind: 'fr', value: 1 }
+const FIT_CONTENT: TrackSize = { kind: 'auto' }
 
 // The graph / diagram / image-markup renderers bake a system font stack into their SVG text. Typst rasterizes an
 // embedded SVG through resvg against the bundled fonts only, so the stack is retargeted to Inter.
@@ -172,6 +177,9 @@ export interface BlockEmitContext {
    looks?:        readonly string[]
    /** The text ranges of the node being written. */
    ranges?:       readonly TextRange[]
+   /** Inside a placed item with no width: an fr track there shares out the whole region and runs off the page,
+    *  so a table's fr columns are written as auto and the table fits its content. */
+   fitsContent?:  boolean
 }
 
 /** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
@@ -515,7 +523,8 @@ function writeBodyCell(
    writer.syntax(']')
 }
 
-/** A table: its column alignment, its header (which repeats on every page), then its body rows. A row range
+/** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
+ *  it), its column alignment, its header (which repeats on every page), then its body rows. A row range
  *  bound to the data is spread into the cells, once per printed item of its array and / or only when its
  *  visibility shows it; its cells are written once, as the template every printed item comes from. */
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
@@ -523,7 +532,11 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
    const rows    = block.richRows ?? []
    const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
    if (columnCount === 0) return
-   writer.syntax(`#table(\n  columns: ${columnCount}`)
+   const tracks = Array.from({ length: columnCount }, (_, column): TrackSize => {
+      const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
+      return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
+   })
+   writer.syntax(`#table(\n  columns: ${typstTrackList(tracks)}`)
    const align = bindings.columnAlign ?? []
    if (align.some(entry => entry !== 'left')) {
       const tracks = Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')

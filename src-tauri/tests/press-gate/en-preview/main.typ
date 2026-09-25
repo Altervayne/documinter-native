@@ -33,7 +33,7 @@
 
 #if rule-2 [VAT #field("client.vatNumber")]],
   [#table(
-  columns: 2,
+  columns: (auto, auto),
   [Invoice no.], [#field("invoice.number")],
   [Issue date], [#field("invoice.issueDate", format: "date")],
   [Due date], [#field("invoice.dueDate", format: "date")],
@@ -46,7 +46,7 @@
 )
 
 #table(
-  columns: 5,
+  columns: (auto, 1fr, auto, auto, auto),
   align: (right, left, right, right, right),
   table.header([\#], [Description], [Qty], [Unit price], [Amount]),
   ..for (row-number, row) in rows("items").enumerate(start: 1) {(
@@ -59,7 +59,7 @@
 )
 
 #align(right)[#table(
-  columns: 2,
+  columns: (auto, auto),
   align: (left, right),
   [Subtotal], [#field("subtotal", format: "money", currency: "EUR")],
   ..if has-discount {(

@@ -41,8 +41,6 @@ export interface PromotionOptions {
    idFor:             IdFor
    /** The asset key of an image source; see prepareAssetKeys. */
    assetKeyFor:       (source: string) => AssetHash
-   /** How an infinite-canvas source is paged: A4 portrait sheets, or one page that grows to its content. */
-   infinitePage:      'a4-portrait' | 'auto'
    /** The name of the one master promotion creates, already localized. */
    defaultMasterName: string
 }
@@ -207,18 +205,19 @@ function bandGrid(band: PageBand, seed: string, context: PromotionContext, logo?
 }
 
 function defaultMaster(source: DocumintSource, context: PromotionContext, dropped: DroppedFeature[]): PageMaster {
-   const { idFor, infinitePage, defaultMasterName } = context.options
+   const { idFor, defaultMasterName } = context.options
    const format = source.format
    const isPaged = format !== undefined && format.kind !== 'infinite'
    const master: PageMaster = {
       id:      idFor(MASTER_SEED),
       name:    defaultMasterName,
-      paper:   isPaged || infinitePage === 'a4-portrait' ? 'a4' : 'auto',
+      paper:   'a4',
       margins: { ...(isPaged ? format.margins ?? DEFAULT_A4_MARGINS : DEFAULT_A4_MARGINS) },
       items:   [],
    }
    if (format?.kind === 'a4-landscape') master.landscape = true
-   if (!isPaged && infinitePage === 'a4-portrait') dropped.push({ kind: 'infinitePage' })
+   // A Typst document is always paged: an infinite canvas becomes A4 portrait sheets.
+   if (!isPaged) dropped.push({ kind: 'infinitePage' })
 
    // Bands print on paged documents only; an infinite document keeps no band on screen or in its export.
    const logo = source.presentation?.header ? logoLeaf(source.presentation.header, context) : undefined

@@ -5,7 +5,8 @@ import { buildPressFixture, compare, shownWhenPresent, styleRule, visibility } f
 import { findNode } from './nodeIndex'
 import { outOfScopeChipCount } from './pressScope'
 import { appendTableColumn, appendTableRow, removeLastTableRow, removeTableColumn } from './tableShape'
-import type { BlockNode, TypstDocument } from './types'
+import { updateNodeById } from './treeUpdate'
+import type { BlockNode, TrackSize, TypstDocument } from './types'
 
 function table(document: TypstDocument): BlockNode {
    return findNode(document, 'items-table')!.node as BlockNode
@@ -113,5 +114,16 @@ describe('table shape', () => {
       expect(table(document).richHeaders?.map(header => header[0].text)).toEqual(['#', 'Montant', 'TVA'])
       document = removeTableColumn(document, 'items-table', 1).document
       expect(table(document).columnAlign).toBeUndefined()
+   })
+
+   it('keeps the column widths in step: a new column gets an equal share, a removed one takes its width along', () => {
+      const plain = appendTableColumn(buildPressFixture(), 'items-table', [{ text: 'TVA' }]).document
+      expect(table(plain).columnWidths).toBeUndefined()
+      const widths: TrackSize[] = [{ kind: 'auto' }, { kind: 'fr', value: 2 }, { kind: 'percent', value: 20 }]
+      const sized = updateNodeById(buildPressFixture(), 'items-table', node => (node.kind === 'block' ? { ...node, columnWidths: widths } : node))
+      let document = appendTableColumn(sized, 'items-table', [{ text: 'TVA' }]).document
+      expect(table(document).columnWidths).toEqual([{ kind: 'auto' }, { kind: 'fr', value: 2 }, { kind: 'percent', value: 20 }, { kind: 'fr', value: 1 }])
+      document = removeTableColumn(document, 'items-table', 1).document
+      expect(table(document).columnWidths).toEqual([{ kind: 'auto' }, { kind: 'percent', value: 20 }, { kind: 'fr', value: 1 }])
    })
 })

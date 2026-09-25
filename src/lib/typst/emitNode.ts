@@ -14,7 +14,7 @@ import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedNode,
-   TrackSize, TypstAsset, TypstStyles,
+   TypstAsset, TypstStyles,
 } from './model/types'
 import type { PageNumberStyle } from '../format'
 
@@ -24,7 +24,7 @@ import {
    writeMissingImage, writeOmitted, writeStandIn,
 } from './emitBlock'
 import { typstStringLiteral } from './inlineTypst'
-import { typstLength, typstRgb } from './documintStyle'
+import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { leafAsBlock, leafBindings } from './model/leafBlock'
 import { testScope } from './pressEmit'
 import { frameOpening } from './ruleEmit'
@@ -82,19 +82,6 @@ export function rawFilePath(nodeId: NodeId): string {
    return `/raw/${safe}.typ`
 }
 
-function trackSource(track: TrackSize): string {
-   switch (track.kind) {
-      case 'auto':    return 'auto'
-      case 'fr':      return `${track.value}fr`
-      case 'percent': return `${track.value}%`
-      case 'length':  return typstLength(track.length)
-   }
-}
-
-function trackList(tracks: readonly TrackSize[]): string {
-   return `(${tracks.map(trackSource).join(', ')}${tracks.length === 1 ? ',' : ''})`
-}
-
 /** The Typst expression printing a page number in a style: a string built from the page counter. */
 function pageNumberExpression(style: PageNumberStyle, words: PageNumberWords): string {
    const current = 'str(counter(page).get().first())'
@@ -136,8 +123,8 @@ function writeCell(writer: SourceWriter, cell: GridCell, context: FlowEmitContex
 }
 
 function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContext): void {
-   const settings = [`columns: ${trackList(grid.columns)}`]
-   if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${trackList(grid.rows)}`)
+   const settings = [`columns: ${typstTrackList(grid.columns)}`]
+   if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
    if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
    writer.syntax(`#grid(\n  ${settings.join(',\n  ')}`)
@@ -158,7 +145,7 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: true)[`)
    if (frame.length > 0) writer.syntax(`#box(${frame.join(', ')})[`)
    if (fills.length > 0) writer.syntax(frameOpening(fills, false))
-   writeFlowSequence(writer, placed.body, context)
+   writeFlowSequence(writer, placed.body, { ...context, fitsContent: placed.width === undefined })
    if (fills.length > 0) writer.syntax(']')
    if (frame.length > 0) writer.syntax(']')
    if (rotated) writer.syntax(']')

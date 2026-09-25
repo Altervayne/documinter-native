@@ -16,7 +16,7 @@ const MASTER_NAME = 'Default page'
 
 async function optionsFor(source: DocumintSource, overrides: Partial<PromotionOptions> = {}): Promise<PromotionOptions> {
    const keys = await prepareAssetKeys(collectPromotionImageSources(source))
-   return { idFor: keepSourceIds(), assetKeyFor: assetKeyLookup(keys), infinitePage: 'a4-portrait', defaultMasterName: MASTER_NAME, ...overrides }
+   return { idFor: keepSourceIds(), assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME, ...overrides }
 }
 
 function allIds(document: TypstDocument): string[] {
@@ -177,7 +177,7 @@ describe('promoteToTypst: the default master', () => {
       expect(footer.cells[2].body).toEqual([])
    })
 
-   it('pages an infinite canvas as A4 portrait with no band, or as one growing page on request', async () => {
+   it('pages an infinite canvas as A4 portrait with no band', async () => {
       const source = infiniteSource()
       const paged = promoteToTypst(source, await optionsFor(source))
       const [master] = paged.document.masters
@@ -187,9 +187,6 @@ describe('promoteToTypst: the default master', () => {
       expect(paged.document.flow.some(node => node.kind === 'break')).toBe(false)
       expect(paged.report.dropped).toContainEqual({ kind: 'infinitePage' })
       expect(paged.report.dropped).not.toContainEqual({ kind: 'credit' })
-      const auto = promoteToTypst(source, await optionsFor(source, { infinitePage: 'auto' }))
-      expect(auto.document.masters[0].paper).toBe('auto')
-      expect(auto.report.dropped).not.toContainEqual({ kind: 'infinitePage' })
    })
 
    it('gives a bare document one master and an empty flow', async () => {

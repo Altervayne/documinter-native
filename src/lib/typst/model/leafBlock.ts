@@ -2,9 +2,11 @@
  * A leaf seen as the shared Block the block editors take, and a block editor's patch turned back into a
  * leaf patch. An image leaf names its bytes by asset key while the editors show and upload a data URL, so
  * the bytes are looked up on the way in, and an uploaded data URL comes back out for the caller to key
- * (hashing is asynchronous, so it cannot happen here). The data keys of a leaf (its rules, row bindings, column
- * alignment, cell rules and text ranges) are listed once here: they stay behind on the way in, a patch never
- * carries them back, and the writer and the parser read the same list.
+ * (hashing is asynchronous, so it cannot happen here). The data keys of a leaf (its rules, row bindings, cell
+ * rules and text ranges) are listed once here, with the table's column alignment and widths beside them in the
+ * model keys: all of them stay behind on the way in, a patch never carries them back, and the writer and the
+ * parser read the same lists. Column alignment and widths are layout, not data, so a payload without a Press
+ * may carry them.
  */
 
 // -- Type Imports --
@@ -13,29 +15,32 @@ import type { LeafPatch } from './operations'
 import type { AssetHash, BlockNode, LeafBlock, TypstAsset } from './types'
 
 /** The keys of a leaf that bind it to the data. No block editor knows them; each has operations of its own. */
-export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'columnAlign', 'cellRules', 'ranges'] as const satisfies readonly (keyof LeafBlock)[]
+export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges'] as const satisfies readonly (keyof LeafBlock)[]
 
-export type LeafDataKey = typeof DATA_LEAF_KEYS[number]
+/** The keys of a leaf no block editor knows: its data keys and the table's column alignment and widths. */
+export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths'] as const satisfies readonly (keyof LeafBlock)[]
 
-/** A leaf's data keys, which its Block form leaves behind. */
-export type LeafBindings = Pick<LeafBlock, LeafDataKey>
+export type LeafModelKey = typeof MODEL_LEAF_KEYS[number]
+
+/** A leaf's model keys, which its Block form leaves behind. */
+export type LeafBindings = Pick<LeafBlock, LeafModelKey>
 
 /** Block fields a leaf never carries: the container's, the paginator's, and the image bytes. */
 const NON_LEAF_KEYS = ['id', 'type', 'left', 'right', 'ratio', 'paragraphFragment', 'src'] as const
 
-/** The data keys of a leaf, each only when the leaf has it. */
+/** The model keys of a leaf, each only when the leaf has it. */
 export function leafBindings(leaf: LeafBlock): LeafBindings {
    const bindings: Record<string, unknown> = {}
-   for (const key of DATA_LEAF_KEYS) if (leaf[key] !== undefined) bindings[key] = leaf[key]
+   for (const key of MODEL_LEAF_KEYS) if (leaf[key] !== undefined) bindings[key] = leaf[key]
    return bindings as LeafBindings
 }
 
 /** The leaf as a Block, with an image's data URL resolved from the asset table ('' when it has none). The
- *  data keys stay behind. */
+ *  model keys stay behind. */
 export function leafAsBlock(leaf: BlockNode, assets: Readonly<Record<AssetHash, TypstAsset>>): Block {
    const { kind: _kind, asset, ...rest } = leaf
    const fields: Record<string, unknown> = { ...rest }
-   for (const key of DATA_LEAF_KEYS) delete fields[key]
+   for (const key of MODEL_LEAF_KEYS) delete fields[key]
    const block = fields as unknown as Block
    if (leaf.type === 'image') block.src = asset === undefined ? '' : assets[asset]?.src ?? ''
    return block
@@ -46,7 +51,7 @@ export function leafAsBlock(leaf: BlockNode, assets: Readonly<Record<AssetHash, 
 export function leafPatchFromBlockPatch(patch: Partial<Block>): { patch: LeafPatch; source: string | null } {
    const leafPatch: Record<string, unknown> = {}
    for (const [key, value] of Object.entries(patch)) {
-      if (!(NON_LEAF_KEYS as readonly string[]).includes(key) && !(DATA_LEAF_KEYS as readonly string[]).includes(key)) leafPatch[key] = value
+      if (!(NON_LEAF_KEYS as readonly string[]).includes(key) && !(MODEL_LEAF_KEYS as readonly string[]).includes(key)) leafPatch[key] = value
    }
    if (!('src' in patch)) return { patch: leafPatch as LeafPatch, source: null }
    const source = patch.src ?? ''

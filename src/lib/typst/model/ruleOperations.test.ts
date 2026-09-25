@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { setRowBinding } from './bindingOperations'
 import { buildPressFixture, compare, shownWhenPresent, styleRule, visibility } from './fixtures'
-import { leafAsBlock, leafPatchFromBlockPatch } from './leafBlock'
+import { leafAsBlock, leafBindings, leafPatchFromBlockPatch } from './leafBlock'
 import { findNode } from './nodeIndex'
 import { fieldUsages, removeField, renameField, updateField } from './pressFieldOperations'
 import { isRuleComplete } from './ruleChecks'
@@ -196,12 +196,13 @@ describe('field cascades on rules', () => {
 // ###############
 
 describe('rules through every copy path', () => {
-   it('keeps the data keys out of the Block the editors take, and out of the patches they send back', () => {
+   it('keeps the data keys and column widths out of the Block the editors take, and out of the patches they send back', () => {
       const document = insertStyleRule(ruledOnEveryTarget(), TOTAL_CELL, 1, red).document
-      const table = block(document, 'items-table')
+      const table: BlockNode = { ...block(document, 'items-table'), columnWidths: [{ kind: 'auto' }, { kind: 'fr', value: 1 }, { kind: 'auto' }] }
       const asBlock = leafAsBlock(table, document.assets) as unknown as Record<string, unknown>
-      for (const key of ['rules', 'rowBindings', 'columnAlign', 'cellRules', 'ranges']) expect(asBlock).not.toHaveProperty(key)
-      expect(leafPatchFromBlockPatch({ richText: [], ...{ rules: {}, cellRules: [] } } as never).patch).toEqual({ richText: [] })
+      for (const key of ['rules', 'rowBindings', 'columnAlign', 'columnWidths', 'cellRules', 'ranges']) expect(asBlock).not.toHaveProperty(key)
+      expect(leafBindings(table).columnWidths).toEqual(table.columnWidths)
+      expect(leafPatchFromBlockPatch({ richText: [], ...{ rules: {}, cellRules: [], columnWidths: [] } } as never).patch).toEqual({ richText: [] })
    })
 
    it('moves cell rules with their column and drops them with their row', () => {

@@ -41,7 +41,7 @@ describe('promotionLines', () => {
    it('reads the same report as the promotion that hashes its images', async () => {
       const source = buildRichDocumintSource()
       const keys = await prepareAssetKeys(collectPromotionImageSources(source))
-      const full = promoteToTypst(source, { idFor: keepSourceIds(), assetKeyFor: assetKeyLookup(keys), infinitePage: 'a4-portrait', defaultMasterName: 'Page' })
+      const full = promoteToTypst(source, { idFor: keepSourceIds(), assetKeyFor: assetKeyLookup(keys), defaultMasterName: 'Page' })
       expect(promotionReport(source)).toEqual(full.report)
    })
 })

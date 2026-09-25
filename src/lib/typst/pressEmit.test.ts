@@ -197,7 +197,7 @@ describe('conditions and repeats', () => {
       const main = projectBundle(buildPressFixture()).main
       expect(main).toContain([
          '#table(',
-         '  columns: 3,',
+         '  columns: (1fr, 1fr, 1fr),',
          '  align: (left, left, right),',
          '  table.header([\\#], [D\u00e9signation], [Montant]),',
          '  ..for (row-number, row) in rows("items").enumerate(start: 1) {(',
@@ -226,6 +226,6 @@ describe('conditions and repeats', () => {
 
    it('keep a table without bindings as it was, the header and rows unchanged', () => {
       const main = projectBundle(buildTypstFixture()).main
-      expect(main).toContain('#table(\n  columns: 2,\n  table.header([H1], [H2]),\n  [a], [b],\n)')
+      expect(main).toContain('#table(\n  columns: (1fr, 1fr),\n  table.header([H1], [H2]),\n  [a], [b],\n)')
    })
 })

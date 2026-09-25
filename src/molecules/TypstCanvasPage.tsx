@@ -6,14 +6,17 @@ import type { PointerEvent, ReactNode } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { QuarantineSummary } from '../lib/typst/blockDiagnostics'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
+import type { PageBreakMarker } from '../lib/typst/pageBreakMarkers'
 
 // -- Lib Imports --
 import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { containerWidthOf, resizedWidthPercent } from '../lib/typst/regionGeometry'
+import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 
 // -- Component Imports --
 import { TypstPageImage } from './TypstPageImage'
 import { TypstQuarantineFrame } from './TypstQuarantineFrame'
+import { TypstPageBreakMarker } from './TypstPageBreakMarker'
 
 // #########
 // # TYPES #
@@ -26,13 +29,15 @@ interface TypstCanvasPageProps {
    docTheme:   'light' | 'dark'
    pageLoads:  PageLoadScheduler
    regions:    ClickRegion[]
+   /** The page breaks this page ends, drawn as selectable markers. */
+   breakMarkers: readonly PageBreakMarker[]
    selectedId: string | null
    /** Select a region on click. */
    onSelect:   (regionId: string) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
    onEdit:     (regionId: string, anchorRect: DOMRect) => void
-   /** The floating toolbar for the currently selected node, positioned above its region when that region is
-    *  on this page. Null when nothing is selected. */
+   /** The floating toolbar for the currently selected node, positioned above its region or its break marker
+    *  when that is on this page. Null when nothing is selected. */
    toolbar:    ReactNode
    /** The selected leaf's current width percentage (`blockWidth ?? 100`), or null when the selection is not
     *  width-editable (nothing selected, or not a leaf). Enables the handles. */
@@ -70,7 +75,7 @@ const MAX_WIDTH_PERCENT = 100
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
+export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [resize, setResize] = useState<ResizeDrag | null>(null)
@@ -99,6 +104,9 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
    // or formatting tools until it compiles again; an error keeps only its "Go to error" button.
    const isSelectedQuarantined = selectedRegion !== null && quarantine.has(selectedRegion.id)
    const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null && !isSelectedQuarantined
+   // A selected page break has no region: its toolbar floats over its marker.
+   const selectedMarker = scale > 0 && selectedId !== null ? breakMarkers.find(marker => marker.nodeId === selectedId) ?? null : null
+   const toolbarBox = box ?? (selectedMarker === null ? null : breakMarkerBox(selectedMarker, scale))
 
    function startResize(side: 'east' | 'west', event: PointerEvent): void {
       if (selectedRegion === null || selectedWidthPct === null) return
@@ -161,6 +169,15 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
                />
             )
          })}
+         {scale > 0 && breakMarkers.map(marker => (
+            <TypstPageBreakMarker
+               key={`break-${marker.nodeId}`}
+               nodeId={marker.nodeId}
+               box={breakMarkerBox(marker, scale)}
+               isSelected={selectedId === marker.nodeId}
+               onSelect={onSelect}
+            />
+         ))}
          {scale > 0 && overlay?.(scale, hoveredId)}
          {scale > 0 && regions.map(region => {
             const nodeId = region.id
@@ -175,8 +192,8 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
                />
             )
          })}
-         {box !== null && toolbar !== null && !isSelectedQuarantined && (
-            <div className="absolute z-20 -translate-y-full" style={{ left: box.left, top: box.top - 6 }}>
+         {toolbarBox !== null && toolbar !== null && !isSelectedQuarantined && (
+            <div className="absolute z-20 -translate-y-full" style={{ left: toolbarBox.left, top: toolbarBox.top - 6 }}>
                {toolbar}
             </div>
          )}

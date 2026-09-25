@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstDeleteKey } from './useTypstDeleteKey'
+import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
+
+// The Delete key on a surface wired like the page canvas and the Structure panel, over a stand-in editing seam
+// that applies each commit to a local document.
+
+declare global {
+   var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+   container = document.createElement('div')
+   document.body.appendChild(container)
+   root = createRoot(container)
+})
+
+afterEach(() => {
+   act(() => root.unmount())
+   container.remove()
+})
+
+function text(id: string): FlowNode {
+   return { kind: 'block', id, type: 'p', richText: [{ text: id }] }
+}
+
+const DOCUMENT: TypstDocument = {
+   styles:  { base: 'plain' },
+   masters: [{ id: 'master', name: 'Page', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 }, items: [], header: [text('header')] }],
+   flow:    [{ kind: 'title', id: 'title', richText: [{ text: 'Report' }] }, text('a'), { kind: 'break', id: 'break', break: 'page' }],
+   assets:  {},
+}
+
+interface Outcome {
+   flow:       NodeId[]
+   undoKinds:  string[]
+   selections: (NodeId | null)[]
+}
+
+function Surface({ onSelect }: { onSelect: (nodeId: NodeId | null) => void }) {
+   const handleDeleteKey = useTypstDeleteKey(onSelect)
+   return createElement('div', { tabIndex: -1, onKeyDown: handleDeleteKey, 'data-surface': '' },
+      createElement('button', { type: 'button' }, 'row'),
+      createElement('input', { type: 'text' }))
+}
+
+/** Renders the surface with `selectedId` selected, presses `key` on `targetSelector` and reports what changed. */
+function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'Delete'): Outcome {
+   let current = DOCUMENT
+   const outcome: Outcome = { flow: [], undoKinds: [], selections: [] }
+   const editing: TypstEditing = {
+      document:            current,
+      commit:              (undoKind, operation) => {
+         const result = operation(current)
+         current = result.document
+         outcome.undoKinds.push(undoKind)
+         return result.touched
+      },
+      applyView:           () => {},
+      highlightDataFields: false,
+      selectedId,
+      select:              () => {},
+      reveal:              () => {},
+      revealRequest:       null,
+      goToErrorRequest:    null,
+      editor:              null,
+      openEditor:          () => {},
+      closeEditor:         () => {},
+   }
+   const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
+   act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))
+   const target = container.querySelector(targetSelector)
+   if (target === null) throw new Error(`no ${targetSelector}`)
+   act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+   outcome.flow = current.flow.map(node => node.id)
+   return outcome
+}
+
+describe('useTypstDeleteKey', () => {
+   it('removes the selected flow node as one structural step and selects the next one', () => {
+      expect(pressOn('title')).toEqual({ flow: ['a', 'break'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
+   })
+
+   it('removes a page break with Backspace and selects the previous node when it was the last', () => {
+      expect(pressOn('break', 'button', 'Backspace')).toEqual({ flow: ['title', 'a'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
+   })
+
+   it('focuses the surface so the next press lands on it again', () => {
+      pressOn('a')
+      expect(document.activeElement?.hasAttribute('data-surface')).toBe(true)
+   })
+
+   it('leaves page template content alone', () => {
+      expect(pressOn('header')).toEqual({ flow: ['title', 'a', 'break'], undoKinds: [], selections: [] })
+   })
+
+   it('does nothing with nothing selected or while typing in a field', () => {
+      expect(pressOn(null).undoKinds).toEqual([])
+      expect(pressOn('a', 'input', 'Backspace').undoKinds).toEqual([])
+   })
+})

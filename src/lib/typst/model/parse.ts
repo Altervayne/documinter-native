@@ -69,7 +69,7 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 // A leaf never carries these: an image names an asset, and a grid replaces the container.
 const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment'] as const
 
-const PAPER_SIZES:     ReadonlySet<string> = new Set(['a4', 'a5', 'us-letter', 'auto'])
+const PAPER_SIZES:     ReadonlySet<string> = new Set(['a4', 'a5', 'us-letter'])
 const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
 const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections'])
 const LENGTH_UNITS:    ReadonlySet<string> = new Set(['mm', 'pt', 'em'])
@@ -412,13 +412,24 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
          expectArray(row, `${rowsPath}[${rowIndex}]`).forEach((cell, column) => inline(cell, `${rowsPath}[${rowIndex}][${column}]`))
       })
    })
-   for (const key of ['rowBindings', 'columnAlign', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
+   for (const key of ['rowBindings', 'columnAlign', 'columnWidths', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
    optional(node, 'rowBindings', path, checkRowBindings)
    optional(node, 'columnAlign', path, (align, alignPath) => {
       expectArray(align, alignPath).forEach((entry, index) => expectOneOf(entry, `${alignPath}[${index}]`, ALIGNS))
    })
+   optional(node, 'columnWidths', path, (widths, widthsPath) => checkColumnWidths(widths, widthsPath, node))
    optional(node, 'cellRules', path, checkCellRules)
    optional(node, 'ranges', path, checkRanges)
+}
+
+/** One track per column of the table, which is as wide as its widest row, header included. The header and
+ *  the rows are already checked. */
+function checkColumnWidths(value: unknown, path: string, table: JsonObject): void {
+   const widths = expectArray(value, path)
+   widths.forEach((track, index) => checkTrackSize(track, `${path}[${index}]`))
+   const headers = (table.richHeaders ?? []) as unknown[]
+   const rows = (table.richRows ?? []) as unknown[][]
+   if (widths.length !== Math.max(headers.length, ...rows.map(row => row.length))) fail(path, 'expected one track per column')
 }
 
 /** A node kind's allowed keys, its rules (and text ranges, for a kind holding rich text) added in version 2. */

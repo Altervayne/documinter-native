@@ -29,7 +29,6 @@ export function promoteAsCopy(source: DocumintSource, options: PromotionModeOpti
    const result = promoteToTypst(source, {
       idFor:             freshIds(options.generateId),
       assetKeyFor:       options.assetKeyFor,
-      infinitePage:      'a4-portrait',
       defaultMasterName: options.defaultMasterName,
    })
    return { ...result, meta: { ...result.meta, title: promotedCopyTitle(result.meta.title) } }
@@ -41,7 +40,6 @@ export function promotionReport(source: DocumintSource): PromotionReport {
    return promoteToTypst(source, {
       idFor:             keepSourceIds(),
       assetKeyFor:       image => image,
-      infinitePage:      'a4-portrait',
       defaultMasterName: '',
    }).report
 }
@@ -54,7 +52,6 @@ export function promoteForPreview(
    return promoteToTypst(source, {
       idFor:             keepSourceIds(),
       assetKeyFor:       options.assetKeyFor,
-      infinitePage:      'a4-portrait',
       defaultMasterName: options.defaultMasterName,
    })
 }

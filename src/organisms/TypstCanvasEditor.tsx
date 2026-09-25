@@ -14,11 +14,13 @@ import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
 import { useTypstNodeOperations, type NodeOperations } from '../hooks/useTypstNodeOperations'
+import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { usePressActions } from '../hooks/usePressActions'
 import { useSampleWindow } from '../contexts/SampleWindowContext'
 import { useToast } from '../contexts/ToastContext'
@@ -115,6 +117,14 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const scrollRef = useRef<HTMLDivElement>(null)
    const [reorder, setReorder] = useState<ReorderDrag | null>(null)
 
+   // The canvas column holds focus while a node is selected on the page, so Delete reaches its key handler: a
+   // click on a region button does not focus it on every platform, and the button goes away with its node.
+   function selectOnPage(nodeId: NodeId): void {
+      scrollRef.current?.focus({ preventScroll: true })
+      editing.select(nodeId)
+   }
+   const handleDeleteKey = useTypstDeleteKey(editing.select)
+
    // Which page images load now and which wait for idle, measured against the scrolling column.
    const [pageLoads] = useState(createPageLoadScheduler)
    useEffect(() => {
@@ -132,7 +142,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       if (revealRequest === null || revealRequest.serial === handledRevealSerial.current) return
       if (revealRequest.nodeId !== selectedId) return
       const scroller = scrollRef.current
-      const region = scroller?.querySelector(`[data-region-id="${CSS.escape(revealRequest.nodeId)}"]`) ?? null
+      const id = CSS.escape(revealRequest.nodeId)
+      const region = scroller?.querySelector(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`) ?? null
       if (scroller === null || region === null) return
       handledRevealSerial.current = revealRequest.serial
       scrollToCenterWithin(scroller, region)
@@ -220,6 +231,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
    // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
    const quarantine   = quarantineById(lastGoodResult)
+   const breakMarkers = lastGoodResult === null ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
 
    const selectedNode = operations?.location.node ?? null
    const editAction: ToolbarEditAction | undefined = selectedNode !== null && (selectedNode.kind === 'block' || selectedNode.kind === 'raw')
@@ -288,8 +300,10 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                ref={scrollRef}
                // Found by the Blocks panel while a card is dragged over the page.
                data-typst-canvas=""
-               className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8"
+               tabIndex={-1}
+               className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8 outline-none"
                onClick={() => editing.select(null)}
+               onKeyDown={handleDeleteKey}
             >
                {isDesktopOnly ? (
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
@@ -311,8 +325,9 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                            docTheme={docTheme}
                            pageLoads={pageLoads}
                            regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
+                           breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                            selectedId={selectedId}
-                           onSelect={editing.select}
+                           onSelect={selectOnPage}
                            onEdit={openEditor}
                            toolbar={toolbar}
                            selectedWidthPct={selectedWidthPct}
@@ -341,7 +356,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                                        bracketLabel={bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`}
                                        scale={scale}
                                        selectedId={selectedId}
-                                       onSelect={editing.select}
+                                       onSelect={selectOnPage}
                                     />
                                  </>
                               )

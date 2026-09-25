@@ -20,7 +20,7 @@ import { typstPageWords } from '../pageWords'
 import type { InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
 import type { Condition, TextRange, VisibilityMode } from '../model/ruleTypes'
-import type { ArrayItemType, DataField, FlowNode, TypstDocument } from '../model/types'
+import type { ArrayItemType, DataField, FlowNode, TrackSize, TypstDocument } from '../model/types'
 
 /** One probe case: its marker and the condition that shows it. */
 export interface ParityCase {
@@ -33,6 +33,9 @@ export interface ParityCase {
 // #############
 // # CONSTANTS #
 // #############
+
+/** A column as wide as its content. */
+const CONTENT: TrackSize = { kind: 'auto' }
 
 /** The hostile values, as JSON text; null stands for a key the data does not hold. */
 const VALUES: readonly (string | null)[] = [
@@ -194,6 +197,7 @@ function repeatedTables(): FlowNode[] {
          kind: 'block', id: 'items', type: 'table',
          richHeaders: [[{ text: 'No.' }], [{ text: 'Item' }]],
          richRows: [[[chip('items[].#')], [chip('items[].id')]]],
+         columnWidths: [CONTENT, CONTENT],
          rowBindings: [{
             row: 0, repeat: 'items',
             rules: {
@@ -206,12 +210,14 @@ function repeatedTables(): FlowNode[] {
          kind: 'block', id: 'levels', type: 'table',
          richHeaders: [[{ text: 'Level no.' }], [{ text: 'Level' }]],
          richRows: [[[chip('levels[].#')], [chip('levels[]')]]],
+         columnWidths: [CONTENT, CONTENT],
          rowBindings: [{ row: 0, repeat: 'levels', rules: visibility('showWhen', compare('levels[]', 'greater', 2)) }],
       },
       {
          kind: 'block', id: 'tags', type: 'table',
          richHeaders: [[{ text: 'Tag no.' }], [{ text: 'Tag' }]],
          richRows: [[[chip('tags[].#')], [chip('tags[]')]]],
+         columnWidths: [CONTENT, CONTENT],
          rowBindings: [{ row: 0, repeat: 'tags', rules: visibility('hideWhen', compare('tags[]', 'notEquals', 'paid')) }],
       },
    ]

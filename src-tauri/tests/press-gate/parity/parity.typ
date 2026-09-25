@@ -2252,7 +2252,7 @@
 #if not rule-1683 [F12]
 
 #table(
-  columns: 2,
+  columns: (auto, auto),
   table.header([No.], [Item]),
   ..for (row-number, row) in rows("items").filter(rule-1692).enumerate(start: 1) {(
     table.cell(breakable: false)[#when(rule-1693(row, row-number), bold: true)[#str(row-number)]],
@@ -2261,7 +2261,7 @@
 )
 
 #table(
-  columns: 2,
+  columns: (auto, auto),
   table.header([Level no.], [Level]),
   ..for (row-number, row) in rows("levels").filter(rule-1694).enumerate(start: 1) {(
     table.cell(breakable: false)[#str(row-number)],
@@ -2270,7 +2270,7 @@
 )
 
 #table(
-  columns: 2,
+  columns: (auto, auto),
   table.header([Tag no.], [Tag]),
   ..for (row-number, row) in rows("tags").filter(item => not rule-1695(item)).enumerate(start: 1) {(
     table.cell(breakable: false)[#str(row-number)],

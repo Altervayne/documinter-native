@@ -17,8 +17,12 @@ describe('blankTypstDocument', () => {
    })
 
    it('shapes the master from the page format chosen at creation', () => {
-      const infinite = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('a') })
-      expect(infinite.masters[0]).toMatchObject({ paper: 'auto', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
+      const unformatted = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('a') })
+      expect(unformatted.masters[0]).toMatchObject({ paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
+      expect(unformatted.masters[0].landscape).toBeUndefined()
+      const infinite = blankTypstDocument({ format: { kind: 'infinite', margins: { top: 1, right: 2, bottom: 3, left: 4 } }, masterName: 'Page', newId: sequentialIds('d') })
+      expect(infinite.masters[0]).toMatchObject({ paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
+      expect(infinite.masters[0].landscape).toBeUndefined()
       const landscape = blankTypstDocument({ format: { kind: 'a4-landscape', margins: { top: 5, right: 6, bottom: 7, left: 8 } }, masterName: 'Page', newId: sequentialIds('b') })
       expect(landscape.masters[0]).toMatchObject({ paper: 'a4', landscape: true, margins: { top: 5, right: 6, bottom: 7, left: 8 } })
       expect(blankTypstDocument({ format: { kind: 'a4-portrait' }, masterName: 'Page', newId: sequentialIds('c') }).masters[0].landscape).toBeUndefined()

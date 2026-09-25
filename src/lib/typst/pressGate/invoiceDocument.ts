@@ -20,7 +20,7 @@ import shortSample from './short.json?raw'
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
-import type { BlockNode, DataField, FlowNode, TypstDocument } from '../model/types'
+import type { BlockNode, DataField, FlowNode, TrackSize, TypstDocument } from '../model/types'
 
 export type InvoiceLanguage = 'en' | 'fr'
 
@@ -34,6 +34,11 @@ const MINUS_SIGN = '\u{2212}'
 /** The colors of the rules: a late or overdue red, and the watermark's pale grey. */
 export const RULE_RED = '#b3261e'
 const WATERMARK_GREY = '#d9d9d9'
+
+/** The invoice's column widths: its tables fit their content, and the item description takes the rest of the
+ *  line. */
+const CONTENT: TrackSize = { kind: 'auto' }
+const REST: TrackSize = { kind: 'fr', value: 1 }
 
 /** The template's own words in each language. */
 const LABELS: Record<InvoiceLanguage, Record<string, string>> = {
@@ -165,6 +170,7 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
                   [plain(label.project), [chip('invoice.project')]],
                ],
                rowBindings: [{ row: 3, rules: shownWhenPresent('invoice.purchaseOrder') }],
+               columnWidths: [CONTENT, CONTENT],
             }] },
          ],
       },
@@ -183,6 +189,7 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
             rules: { styles: [styleRule(compare('items[].amount', 'greaterOrEqual', 1000), { bold: true }, 'large-amount')] },
          }],
          columnAlign: ['right', 'left', 'right', 'right', 'right'],
+         columnWidths: [CONTENT, REST, CONTENT, CONTENT, CONTENT],
       },
       {
          kind: 'block', id: 'totals', type: 'table', align: 'right',
@@ -201,6 +208,7 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
             { row: 4, rowCount: 2, rules: shownWhenPresent('payment') },
          ],
          columnAlign: ['left', 'right'],
+         columnWidths: [CONTENT, CONTENT],
       },
       paragraph('due-by', [{ text: label.dueBy }, chip('invoice.dueDate'), { text: '.' }], {
          rules: visibility('showWhen', compare('payment', 'absent'), 'unpaid'),

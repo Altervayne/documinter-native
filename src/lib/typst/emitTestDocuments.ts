@@ -79,7 +79,6 @@ export function promotedDocument(source: DocumintSource): TypstDocument {
    return promoteToTypst(source, {
       idFor:             keepSourceIds(),
       assetKeyFor:       testAssetKey,
-      infinitePage:      'a4-portrait',
       defaultMasterName: 'Page',
    }).document
 }

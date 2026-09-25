@@ -110,6 +110,7 @@ describe('parseTypstDocument', () => {
    it('refuses an empty master list and malformed master fields', () => {
       expect(malformedPath(edited([['masters'], []]))).toBe('typst.masters')
       expect(malformedPath(edited([['masters', 0, 'paper'], 'a3']))).toBe('typst.masters[0].paper')
+      expect(malformedPath(edited([['masters', 0, 'paper'], 'auto']))).toBe('typst.masters[0].paper')
       expect(malformedPath(edited([['masters', 0, 'margins', 'top'], '20']))).toBe('typst.masters[0].margins.top')
       expect(malformedPath(edited([['masters', 0, 'items', 1], { kind: 'block', id: 'x', type: 'p' }]))).toBe('typst.masters[0].items[1].kind')
       expect(malformedPath(edited([['masters', 1, 'items'], REMOVE]))).toBe('typst.masters[1].items')
@@ -121,6 +122,21 @@ describe('parseTypstDocument', () => {
       expect(malformedPath(edited([['flow', 2, 'type'], 'container']))).toBe('typst.flow[2].type')
       expect(malformedPath(edited([['flow', 2, 'richText'], [{ bold: true }]]))).toBe('typst.flow[2].richText[0].text')
       expect(malformedPath(edited([['flow', 3, 'cells', 0, 'body', 0, 'asset'], 'not-a-key']))).toBe('typst.flow[3].cells[0].body[0].asset')
+   })
+
+   it('reads a table\'s column widths without a Press, and refuses one track too many, a bad track or a non-table', () => {
+      const tableIndex = buildTypstFixture().flow.findIndex(node => node.id === 'table')
+      const widths = [{ kind: 'auto' }, { kind: 'length', length: { unit: 'mm', value: 30 } }]
+      const sized = edited([['flow', tableIndex, 'columnWidths'], widths])
+      expect(sized.version).toBe(1)
+      const parsed = parseTypstDocument(sized)
+      expect(parsed.status === 'ok' && parsed.document.flow[tableIndex]).toMatchObject({ columnWidths: widths })
+      if (parsed.status === 'ok') expect(throughJson(parsed.document)).toEqual(sized)
+      const path = `typst.flow[${tableIndex}].columnWidths`
+      expect(malformedPath(edited([['flow', tableIndex, 'columnWidths'], [...widths, { kind: 'auto' }]]))).toBe(path)
+      expect(malformedPath(edited([['flow', tableIndex, 'columnWidths'], [{ kind: 'auto' }]]))).toBe(path)
+      expect(malformedPath(edited([['flow', tableIndex, 'columnWidths'], [{ kind: 'auto' }, { kind: 'fr' }]]))).toBe(`${path}[1].value`)
+      expect(malformedPath(edited([['flow', 2, 'columnWidths'], []]))).toBe('typst.flow[2].columnWidths')
    })
 
    it('refuses misplaced breaks and page numbers', () => {

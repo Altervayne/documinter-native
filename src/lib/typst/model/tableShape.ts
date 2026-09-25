@@ -1,8 +1,9 @@
 /*
- * Table shape edits that keep the table's data bindings in step: row bindings index body rows, column
- * alignment indexes columns and cell rules index both, so adding or removing a row or a column goes through
- * here, never through a bare rewrite of the cells. A binding losing its last row is dropped; one losing a row of
- * several is shortened. The rules of a removed cell go with it; the cells right of a removed column keep theirs.
+ * Table shape edits that keep the table's data bindings and column settings in step: row bindings index body
+ * rows, column alignment and column widths index columns and cell rules index both, so adding or removing a row
+ * or a column goes through here, never through a bare rewrite of the cells. A binding losing its last row is
+ * dropped; one losing a row of several is shortened. The rules of a removed cell go with it; the cells right of a
+ * removed column keep theirs. A new column gets an equal share of the width.
  */
 
 // -- Utils Imports --
@@ -55,24 +56,28 @@ export function removeLastTableRow(document: TypstDocument, nodeId: NodeId): Ope
    return replaceTable(document, withRowBindings(shrunk, bindings))
 }
 
-/** Appends a column with the given header text; the new column is left-aligned. Undo: structural. */
+/** Appends a column with the given header text; the new column is left-aligned, 1fr wide when the table sets
+ *  its widths. Undo: structural. */
 export function appendTableColumn(document: TypstDocument, nodeId: NodeId, header: InlineContent): OperationResult {
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
-   return replaceTable(document, {
+   const next: BlockNode = {
       ...table,
       richHeaders: [...(table.richHeaders ?? []), header],
       richRows:    (table.richRows ?? []).map(row => [...row, []]),
-   })
+   }
+   if (table.columnWidths !== undefined) next.columnWidths = [...table.columnWidths, { kind: 'fr', value: 1 }]
+   return replaceTable(document, next)
 }
 
-/** Removes one column, its alignment with it; a table keeps at least one. Undo: structural. */
+/** Removes one column, its alignment and width with it; a table keeps at least one. Undo: structural. */
 export function removeTableColumn(document: TypstDocument, nodeId: NodeId, column: number): OperationResult {
    const table = tableAt(document, nodeId)
    if (table === null || !Number.isInteger(column) || column < 0 || column >= tableColumnCount(table) || tableColumnCount(table) <= 1) return unchanged(document)
    const without = <Item>(list: readonly Item[]): Item[] => [...list.slice(0, column), ...list.slice(column + 1)]
    let next: BlockNode = { ...table, richRows: (table.richRows ?? []).map(row => without(row)) }
    if (table.richHeaders !== undefined) next.richHeaders = without(table.richHeaders)
+   if (table.columnWidths !== undefined) next.columnWidths = without(table.columnWidths)
    if (table.cellRules !== undefined) {
       next = withCellRules(next, table.cellRules
          .filter(entry => entry.column !== column)

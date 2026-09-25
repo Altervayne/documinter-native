@@ -19,6 +19,7 @@ import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
@@ -59,8 +60,8 @@ function tagLabel(tag: StructureTag, t: T): string {
 /** The Structure panel of a Typst document: the page templates with their items, then the main flow in reading
  *  order, nested nodes stepped in under their grid, columns or placed parent. A click selects the node and
  *  brings it into view on the page (a node that prints nothing yet, an empty paragraph, is reachable here); a
- *  double-click on a flow row opens its editor window. Template rows select only: templates are not edited
- *  from here. */
+ *  double-click on a flow row opens its editor window; Delete removes a selected flow row's node. Template rows
+ *  select only: templates are not edited from here. */
 export function TypstStructurePanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -75,6 +76,17 @@ export function TypstStructurePanel() {
    }
    const [collapsedTemplates, setCollapsedTemplates] = useState<ReadonlySet<NodeId>>(new Set())
    const scrollRef = useRef<HTMLDivElement>(null)
+
+   // The panel holds focus once a row is clicked, so Delete reaches its key handler: a clicked row button does
+   // not take focus on every platform, and it goes away with its node.
+   function selectRow(nodeId: NodeId): void {
+      scrollRef.current?.focus({ preventScroll: true })
+      editing.reveal(nodeId)
+   }
+   const handleDeleteKey = useTypstDeleteKey(nodeId => {
+      if (nodeId === null) editing.select(null)
+      else editing.reveal(nodeId)
+   })
 
    // A node selected on the page or in another panel brings its row into view here too.
    const { selectedId } = editing
@@ -99,7 +111,7 @@ export function TypstStructurePanel() {
    }
 
    return (
-      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+      <div ref={scrollRef} tabIndex={-1} onKeyDown={handleDeleteKey} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 outline-none">
          {tree.templates.length > 0 && <GroupLabel text={t.typstStructurePageTemplates} />}
          {tree.templates.map(template => {
             const isCollapsed = collapsedTemplates.has(template.masterId)
@@ -127,7 +139,7 @@ export function TypstStructurePanel() {
                               isHidden={hidden.has(row.nodeId)}
                               rules={rulesOf(row.nodeId)}
                               isSelected={editing.selectedId === row.nodeId}
-                              onSelect={() => editing.reveal(row.nodeId)}
+                              onSelect={() => selectRow(row.nodeId)}
                            />
                         ))}
                      </div>
@@ -144,7 +156,7 @@ export function TypstStructurePanel() {
                isHidden={hidden.has(row.nodeId)}
                rules={rulesOf(row.nodeId)}
                isSelected={editing.selectedId === row.nodeId}
-               onSelect={() => editing.reveal(row.nodeId)}
+               onSelect={() => selectRow(row.nodeId)}
                onOpen={anchor => openEditor(row, anchor)}
             />
          ))}

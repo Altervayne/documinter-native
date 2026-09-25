@@ -160,7 +160,7 @@
 #field("client.name")
 
 #table(
-  columns: 3,
+  columns: (auto, auto, auto),
   align: (left, left, right),
   table.header([Invoice], [Due date], [Amount]),
   ..for row in rows("invoices") {(

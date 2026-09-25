@@ -21,7 +21,7 @@ import { useLang } from '../contexts/LangContext'
 // -- Component Imports --
 import { Button } from '../atoms/Button'
 import { ColorSwatchField } from './ColorSwatchField'
-import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { SegmentedIconToggle, type SegmentedIconToggleOption } from '../atoms/SegmentedIconToggle'
 
 // #########
 // # TYPES #
@@ -96,10 +96,15 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
    }
 
    // Switching to Typst forces the blank selection (templates do not apply); the accent / theme / format
-   // the user already set is kept, since a Typst document still wears page chrome.
+   // the user already set is kept, since a Typst document still wears page chrome. A Typst document is
+   // always paged, so an infinite choice snaps to A4 portrait.
    function selectKind(nextKind: DocumentKind) {
       setKind(nextKind)
-      if (nextKind === 'typst') setSelectedId(BLANK_ID)
+      if (nextKind !== 'typst') return
+      setSelectedId(BLANK_ID)
+      setChoice(current => current.format === undefined || current.format.kind === 'infinite'
+         ? { ...current, format: { kind: 'a4-portrait' } }
+         : current)
    }
 
    // Switching kind keeps the template's margins when the kind still matches, else a bare kind.
@@ -110,6 +115,14 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
       const next = templateFormat?.kind === kind ? templateFormat : { kind }
       setChoice(current => ({ ...current, format: next }))
    }
+
+   const allFormatOptions: SegmentedIconToggleOption<PageKind>[] = [
+      { value: 'infinite',     label: t.formatKindInfinite,    icon: <InfinityIcon size={13} /> },
+      { value: 'a4-portrait',  label: t.formatKindA4Portrait,  icon: <RectangleVertical size={13} /> },
+      { value: 'a4-landscape', label: t.formatKindA4Landscape, icon: <RectangleHorizontal size={13} /> },
+   ]
+   // A Typst document has no infinite canvas.
+   const formatOptions = isTypst ? allFormatOptions.filter(option => option.value !== 'infinite') : allFormatOptions
 
    const displayName = (template: DocumentTemplate) =>
       template.builtIn && template.id === 'builtin-default' ? t.templateBuiltinDefault : template.name
@@ -213,11 +226,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
                         ariaLabel={t.formatKindLabel}
                         value={formatKind}
                         onChange={setFormatKind}
-                        options={[
-                           { value: 'infinite',     label: t.formatKindInfinite,    icon: <InfinityIcon size={13} /> },
-                           { value: 'a4-portrait',  label: t.formatKindA4Portrait,  icon: <RectangleVertical size={13} /> },
-                           { value: 'a4-landscape', label: t.formatKindA4Landscape, icon: <RectangleHorizontal size={13} /> },
-                        ]}
+                        options={formatOptions}
                      />
                   </div>
                </div>

@@ -493,10 +493,6 @@ fn lays_a_top_level_block_between_the_page_margins() {
   assert_span(region(&a4, "a"), 15.0 * MM_TO_PT, A4_WIDTH_PT - 40.0 * MM_TO_PT);
   let landscape = fill_regions("#set page(paper: \"a4\", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))", fill, &[(fill, "a")]);
   assert_span(region(&landscape, "a"), 20.0 * MM_TO_PT, landscape.pages[0].width_pt - 40.0 * MM_TO_PT);
-  // An auto-width page is as wide as its widest content plus the margins, so its content box is that content.
-  let widest = "#block(width: 300pt, fill: luma(200))[Sets the width.]";
-  let infinite = fill_regions("#set page(width: auto, height: auto, margin: 2cm)", &format!("{widest}\n\n{fill}"), &[(widest, "widest")]);
-  assert_span(region(&infinite, "widest"), 20.0 * MM_TO_PT, infinite.pages[0].width_pt - 40.0 * MM_TO_PT);
 }
 
 #[test]

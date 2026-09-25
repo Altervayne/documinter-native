@@ -95,10 +95,17 @@ describe('parseTypstDocument, version rules', () => {
       expect(malformedPath(editedPayload(plain, [['flow', 2, 'rules'], shownWhenPresent('a')]))).toBe('typst.flow[2].rules')
       expect(malformedPath(editedPayload(plain, [['flow', 0, 'rules'], shownWhenPresent('a')]))).toBe('typst.flow[0].rules')
       expect(malformedPath(editedPayload(plain, [['flow', 7, 'rowBindings'], [{ row: 0, rules: shownWhenPresent('a') }]]))).toBe('typst.flow[7].rowBindings')
-      expect(malformedPath(editedPayload(plain, [['flow', 7, 'columnAlign'], ['right']]))).toBe('typst.flow[7].columnAlign')
       expect(malformedPath(editedPayload(plain, [['flow', 7, 'cellRules'], []]))).toBe('typst.flow[7].cellRules')
       expect(malformedPath(editedPayload(plain, [['flow', 2, 'ranges'], [{ id: 'r', rules: shownWhenPresent('a') }]]))).toBe('typst.flow[2].ranges')
       expect(malformedPath(editedPayload(plain, [['flow', 2, 'richText', 0, 'range'], 'r']))).toBe('typst.flow[2].richText[0].range')
+   })
+
+   it('keeps the column alignment of a table in a version 1 payload, since it is layout, not data', () => {
+      const aligned: TypstDocument = { ...plain, flow: plain.flow.map((node, index) => index === 7 && node.kind === 'block' ? { ...node, columnAlign: ['right'] } : node) }
+      const payload = throughJson(aligned)
+      expect(payload.version).toBe(1)
+      const reread = parseTypstDocument(payload)
+      expect(reread.status === 'ok' && reread.document.flow[7]).toMatchObject({ columnAlign: ['right'] })
    })
 
    it('reads a title as a string in version 1, as rich text holding a chip only in version 2', () => {

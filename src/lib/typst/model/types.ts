@@ -159,8 +159,8 @@ export interface TypstStyles {
 
 // ==== Page masters ====
 
-/** 'auto' = a page that grows to its content, the infinite canvas. */
-export type PaperSize = 'a4' | 'a5' | 'us-letter' | 'auto'
+/** A Typst document is always paged: there is no page that grows to its content. */
+export type PaperSize = 'a4' | 'a5' | 'us-letter'
 
 export interface PageMaster {
    id:         NodeId
@@ -189,14 +189,16 @@ export type LeafType = Exclude<BlockType, 'container'> | 'h2'
 /** A leaf: the shared Block, verbatim, minus the container fields and minus `src`. An image leaf names its
  *  bytes through `asset`. `paragraphFragment` is paginator state and never lives on a model block. */
 export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & Ruled & Ranged & {
-   type:         LeafType
-   asset?:       AssetHash
+   type:          LeafType
+   asset?:        AssetHash
    /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
-   rowBindings?: TableRowBinding[]
+   rowBindings?:  TableRowBinding[]
    /** Table only: one entry per column from the first; a missing entry is 'left'. */
-   columnAlign?: ColumnAlign[]
+   columnAlign?:  ColumnAlign[]
+   /** Table only: one track per column. Absent = every column 1fr, equal shares of the table's width. */
+   columnWidths?: TrackSize[]
    /** Table only: body cells only, sorted by row then column, one entry per cell. */
-   cellRules?:   CellRules[]
+   cellRules?:    CellRules[]
 }
 
 export interface BlockNode extends LeafBlock {

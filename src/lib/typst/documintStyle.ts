@@ -7,7 +7,7 @@
 
 // -- Type Imports --
 import type { CalloutStyle } from '../../types'
-import type { Length, PageMaster, TypstStyles } from './model/types'
+import type { Length, PageMaster, TrackSize, TypstStyles } from './model/types'
 
 // -- Utils Imports --
 import { typstStringLiteral } from './inlineTypst'
@@ -94,17 +94,30 @@ export function typstLength(length: Length): string {
    return `${length.value}${length.unit}`
 }
 
+function typstTrack(track: TrackSize): string {
+   switch (track.kind) {
+      case 'auto':    return 'auto'
+      case 'fr':      return `${track.value}fr`
+      case 'percent': return `${track.value}%`
+      case 'length':  return typstLength(track.length)
+   }
+}
+
+/** Grid or table tracks as a Typst array; a single track keeps its trailing comma. */
+export function typstTrackList(tracks: readonly TrackSize[]): string {
+   return `(${tracks.map(typstTrack).join(', ')}${tracks.length === 1 ? ',' : ''})`
+}
+
 /** The accent bar across the top edge of every page, the Documint document identity. */
 export const ACCENT_BAR = 'place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))'
 
 /** A master's page geometry as `#set page` arguments: A-series or letter paper with real mm margins (landscape
- *  flipped), or an auto-sized page for a master that grows to its content, plus the theme page fill. */
+ *  flipped), plus the theme page fill. */
 export function pageGeometryArguments(master: PageMaster, pageFill: string): string {
    const { top, right, bottom, left } = master.margins
    const margin = `margin: (top: ${top}mm, right: ${right}mm, bottom: ${bottom}mm, left: ${left}mm)`
-   const size = master.paper === 'auto' ? 'width: auto, height: auto' : `paper: ${typstStringLiteral(master.paper)}`
    const flipped = master.landscape ? ', flipped: true' : ''
-   return `${size}, ${margin}, fill: ${typstRgb(pageFill)}${flipped}`
+   return `paper: ${typstStringLiteral(master.paper)}, ${margin}, fill: ${typstRgb(pageFill)}${flipped}`
 }
 
 /** The level-1-only numbering: the numbering returns none below level 1. */
