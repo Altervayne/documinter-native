@@ -28,15 +28,20 @@ const LINE_BREAK = ' \\ '
 
 const REPLACEMENT_CHARACTER = '\uFFFD'
 
+const OBJECT_REPLACEMENT_CHARACTER = '\uFFFC'
+
 // #########
 // # TYPES #
 // #########
 
-/** One styled run of a leaf: the syntax opening its marks, its model text, and the syntax closing them. */
+/** One styled run of a leaf: the syntax opening its marks, its model text, and the syntax closing them. A bound
+ *  value carries `atom`: the expression printing it (written after a `#`), or null when it prints nothing
+ *  where it sits; its model text is then its one placeholder unit, never written. */
 export interface LeafRun {
    open:  string
    text:  string
    close: string
+   atom?: string | null
 }
 
 /** One file of a bundle: its virtual path and its text. */
@@ -163,10 +168,23 @@ export class SourceWriter {
       }
       let modelOffset = 0
       for (const run of runs) {
-         this.recordSyntax(run.open, modelOffset, record)
-         this.writeText(run.text, modelOffset, record)
-         modelOffset += run.text.length
-         this.recordSyntax(run.close, modelOffset, record)
+         const modelEnd = modelOffset + run.text.length
+         if (run.atom === null) {
+            record({ sourceStart: this.byteLength, sourceEnd: this.byteLength, modelStart: modelOffset, modelEnd, kind: 'atom' })
+         } else if (run.atom !== undefined) {
+            this.recordSyntax(run.open, modelOffset, record)
+            const sourceStart = this.byteLength
+            // Written as syntax so the escape state knows an expression just closed: a `(`, `.` or `;` typed
+            // right after the chip is escaped instead of continuing the call.
+            this.syntax(`#${run.atom}`)
+            record({ sourceStart, sourceEnd: this.byteLength, modelStart: modelOffset, modelEnd, kind: 'atom' })
+            this.recordSyntax(run.close, modelEnd, record)
+         } else {
+            this.recordSyntax(run.open, modelOffset, record)
+            this.writeText(run.text, modelOffset, record)
+            this.recordSyntax(run.close, modelEnd, record)
+         }
+         modelOffset = modelEnd
       }
       this.leaves.push({ nodeId, field, file: this.file, modelText: runs.map(run => run.text).join(''), segments })
    }
@@ -331,6 +349,10 @@ export class SourceWriter {
             output = LINE_BREAK
             kind = 'linebreak'
             this.state = { ...this.state, afterExpression: false }
+         } else if (character === OBJECT_REPLACEMENT_CHARACTER) {
+            // The placeholder a chip is stored as, left without its field (a pasted chip): it never prints.
+            output = ''
+            kind = 'escape'
          } else if (character.length === 1 && isSurrogate(character.charCodeAt(0))) {
             output = REPLACEMENT_CHARACTER
             kind = 'escape'

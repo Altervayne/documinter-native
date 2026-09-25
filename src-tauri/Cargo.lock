@@ -73,6 +73,7 @@ dependencies = [
  "tauri-plugin-sql",
  "tokio",
  "typst",
+ "typst-assets",
  "typst-layout",
  "typst-pdf",
  "typst-raster",

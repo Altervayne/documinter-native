@@ -10,7 +10,6 @@
 // -- Utils Imports --
 import { DEFAULT_A4_MARGINS } from '../../format'
 import { assetRecordFor } from './assetKeys'
-import { TYPST_DOCUMENT_VERSION } from './types'
 
 // -- Type Imports --
 import type { Block, DocMeta, InlineRun, MetaField, Section } from '../../../types'
@@ -149,7 +148,7 @@ function toFlowNode(block: Block, context: PromotionContext): FlowNode {
 /** The printed title as its own node, holding its own copy of the text. */
 function titleNode(meta: DocMeta, context: PromotionContext): TitleNode | null {
    if (meta.title.trim() === '') return null
-   return { kind: 'title', id: context.options.idFor('title'), text: meta.title }
+   return { kind: 'title', id: context.options.idFor('title'), richText: [{ text: meta.title }] }
 }
 
 /** A meta field as a paragraph: the bold `label:` then the value, in the field's resolved color. */
@@ -329,7 +328,6 @@ export function promoteToTypst(source: DocumintSource, options: PromotionOptions
    if (source.presentation?.nav) dropped.push({ kind: 'navigation' })
 
    const document: TypstDocument = {
-      version: TYPST_DOCUMENT_VERSION,
       styles:  { base: 'documint', headingNumbering: 'documint-sections' },
       masters: [master],
       flow,

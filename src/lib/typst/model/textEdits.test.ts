@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { buildTypstFixture } from './fixtures'
+import { FIELD_CHIP_TEXT, fieldChipRun } from '../../inline'
+import { buildPressFixture, buildTypstFixture } from './fixtures'
 import { findNode } from './nodeIndex'
-import { editText, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
+import { editText, insertChipInContent, insertFieldChip, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
 import type { InlineContent } from '../../../types'
 import type { BlockNode } from './types'
 
@@ -66,7 +67,7 @@ describe('editText', () => {
       document = editText(document, { nodeId: 'columns-list', field: { kind: 'listItem', itemId: 'list-a-1' }, splice: { offset: 2, deleteLength: 0, insert: '.' } }).document
       document = editText(document, { nodeId: 'table', field: { kind: 'tableHeader', column: 1 }, splice: { offset: 1, deleteLength: 1, insert: 'Z' } }).document
       document = editText(document, { nodeId: 'table', field: { kind: 'tableCell', row: 0, column: 0 }, splice: { offset: 1, deleteLength: 0, insert: 'a' } }).document
-      expect(findNode(document, 'title')?.node).toMatchObject({ text: expect.stringMatching(/^Bilan/) })
+      expect(findNode(document, 'title')?.node).toMatchObject({ richText: [{ text: expect.stringMatching(/^Bilan/) }] })
       expect(findNode(document, 'slot')?.node).toMatchObject({ richText: [{ text: 'ACME' }] })
       const table = findNode(document, 'table')?.node as BlockNode
       expect(table.caption).toBe('Tableau 1')
@@ -99,5 +100,75 @@ describe('rebaseOffset', () => {
       expect(rebaseOffset(5, splice)).toBe(4)
       expect(rebaseOffset(7, splice)).toBe(9)
       expect(rebaseOffset(10, splice)).toBe(12)
+   })
+})
+
+describe('chips in text', () => {
+   const name = fieldChipRun('client.name', { bold: true })
+   const withChip: InlineContent = [{ text: 'Nom ', bold: true }, name, { text: ' fin', bold: true }]
+
+   it('types after a chip in its marks without extending it', () => {
+      expect(spliceInlineContent(withChip, { offset: 5, deleteLength: 0, insert: 'X' })).toEqual([
+         { text: 'Nom ', bold: true }, name, { text: 'X fin', bold: true },
+      ])
+      expect(spliceInlineContent([name], { offset: 1, deleteLength: 0, insert: '!' })).toEqual([name, { text: '!', bold: true }])
+      expect(spliceInlineContent([name], { offset: 0, deleteLength: 0, insert: '>' })).toEqual([{ text: '>', bold: true }, name])
+   })
+
+   it('deletes a chip whole, as one unit, and merges the text around it', () => {
+      expect(spliceInlineContent(withChip, { offset: 4, deleteLength: 1, insert: '' })).toEqual([{ text: 'Nom  fin', bold: true }])
+      expect(spliceInlineContent(withChip, { offset: 3, deleteLength: 3, insert: '-' })).toEqual([{ text: 'Nom-fin', bold: true }])
+   })
+
+   it('keeps two adjacent chips of one path apart', () => {
+      const twice = insertChipInContent([name], 1, 'client.name')
+      expect(twice).toEqual([name, name])
+      expect(spliceInlineContent(twice!, { offset: 2, deleteLength: 0, insert: 'a' })).toEqual([name, name, { text: 'a', bold: true }])
+   })
+
+   it('inserts a chip with the marks of the character before it, at any UTF-16 position', () => {
+      expect(insertChipInContent([{ text: 'ab', italic: true }], 1, 'total')).toEqual([
+         { text: 'a', italic: true }, { text: FIELD_CHIP_TEXT, italic: true, field: 'total' }, { text: 'b', italic: true },
+      ])
+      expect(insertChipInContent([], 0, 'total')).toEqual([{ text: FIELD_CHIP_TEXT, field: 'total' }])
+      expect(insertChipInContent([{ text: 'ab' }], 3, 'total')).toBeNull()
+   })
+
+   it('shifts later positions by one per chip', () => {
+      expect(rebaseOffset(6, { offset: 4, deleteLength: 0, insert: FIELD_CHIP_TEXT })).toBe(7)
+   })
+})
+
+describe('insertFieldChip', () => {
+   it('inserts a declared field into a paragraph and touches it', () => {
+      const result = insertFieldChip(buildPressFixture(), 'bill-to', { kind: 'richText' }, 0, 'invoice.number')
+      expect(result.touched).toEqual(['bill-to'])
+      expect((findNode(result.document, 'bill-to')?.node as BlockNode).richText?.[0]).toEqual({ text: FIELD_CHIP_TEXT, field: 'invoice.number' })
+   })
+
+   it('reads an item or the row number only in a row repeating over that list', () => {
+      const document = buildPressFixture()
+      const repeatedCell = { kind: 'tableCell', row: 0, column: 1 } as const
+      expect(insertFieldChip(document, 'items-table', repeatedCell, 0, 'items[].quantity').touched).toEqual(['items-table'])
+      expect(insertFieldChip(document, 'items-table', repeatedCell, 0, 'items[].#').touched).toEqual(['items-table'])
+      expect(insertFieldChip(document, 'items-table', { kind: 'tableCell', row: 1, column: 1 }, 0, 'items[].quantity').document).toBe(document)
+      expect(insertFieldChip(document, 'items-table', { kind: 'tableHeader', column: 0 }, 0, 'items[].#').document).toBe(document)
+      expect(insertFieldChip(document, 'bill-to', { kind: 'richText' }, 0, 'items[].quantity').document).toBe(document)
+   })
+
+   it('refuses an undeclared path, a group, a list and a plain-text field', () => {
+      const document = buildPressFixture()
+      const body = { kind: 'richText' } as const
+      expect(insertFieldChip(document, 'bill-to', body, 0, 'client.phone').document).toBe(document)
+      expect(insertFieldChip(document, 'bill-to', body, 0, 'client').document).toBe(document)
+      expect(insertFieldChip(document, 'bill-to', body, 0, 'items').document).toBe(document)
+      expect(insertFieldChip(document, 'items-table', { kind: 'caption' }, 0, 'total').document).toBe(document)
+      expect(insertFieldChip(buildTypstFixture(), 'paragraph', body, 0, 'total').touched).toEqual([])
+   })
+
+   it('inserts a chip into the title, which is rich text', () => {
+      const result = insertFieldChip(buildPressFixture(), 'title', { kind: 'title' }, 0, 'total')
+      expect(result.touched).toEqual(['title'])
+      expect(findNode(result.document, 'title')?.node).toMatchObject({ richText: [{ field: 'total' }, { text: 'Facture ' }, { field: 'invoice.number' }] })
    })
 })

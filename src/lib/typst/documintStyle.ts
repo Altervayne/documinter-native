@@ -18,6 +18,12 @@ import { typstStringLiteral } from './inlineTypst'
 
 export const DEFAULT_ACCENT = '#2dcea8'
 
+/** The bundled text face, which every document is set in unless its styles name another. */
+export const BODY_FONT = 'Inter'
+
+/** The bundled face raw text and code are set in. */
+export const MONO_FONT = 'JetBrains Mono'
+
 /** The body text size: Typst's default, which the preamble keeps. An `em` in the emitted layout is this long. */
 export const BODY_TEXT_SIZE_PT = 11
 
@@ -126,7 +132,7 @@ function documintHeadingRules(colors: DocumintColors): string[] {
 function textRule(styles: TypstStyles, colors: DocumintColors): string {
    const text = styles.text
    const settings = [
-      `font: ${typstStringLiteral(text?.font ?? 'Inter')}`,
+      `font: ${typstStringLiteral(text?.font ?? BODY_FONT)}`,
       `fill: ${typstRgb(text?.color ?? colors.text)}`,
    ]
    if (text?.sizePt !== undefined) settings.push(`size: ${text.sizePt}pt`)
@@ -152,6 +158,6 @@ export function documentPreamble({ title, styles, colors, accent }: PreambleOpti
       ...numbering,
       ...(styles.base === 'documint' ? documintHeadingRules(colors) : []),
       '#show link: set text(fill: accent)',
-      '#show raw: set text(font: "JetBrains Mono")',
+      `#show raw: set text(font: ${typstStringLiteral(MONO_FONT)})`,
    ]
 }

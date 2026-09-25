@@ -8,19 +8,62 @@
 import { esc } from './text'
 import type { CursorPosition, InlineContent, InlineRun } from '../types'
 
-// ##################
-// # INTERNAL TYPES #
-// ##################
+// #########
+// # MARKS #
+// #########
 
-interface ParseFlags {
-   bold?:          boolean
-   italic?:        boolean
-   underline?:     boolean
-   strikethrough?: boolean
-   link?:          string
-   color?:         string
-   highlight?:     string
+/** Everything a run carries besides its text. */
+export type RunMarks = Omit<InlineRun, 'text'>
+
+/** The whole text of a bound-field run: U+FFFC, the object replacement character. */
+export const FIELD_CHIP_TEXT = '\uFFFC'
+
+/** The one run-equality rule: same flags, same link, same colors, same bound field. Every merge and every
+ *  comparison of runs goes through it, so a new mark is added here once. */
+export function sameRunMarks(first: RunMarks, second: RunMarks): boolean {
+   return !!first.bold          === !!second.bold
+       && !!first.italic        === !!second.italic
+       && !!first.underline     === !!second.underline
+       && !!first.strikethrough === !!second.strikethrough
+       && (first.link      ?? '') === (second.link      ?? '')
+       && (first.color     ?? '') === (second.color     ?? '')
+       && (first.highlight ?? '') === (second.highlight ?? '')
+       && first.field === second.field
 }
+
+/** Whether two neighbouring runs may become one run. A bound field never merges, not even with a chip of
+ *  the same path: each chip is one unit of text. */
+export function canMergeRuns(first: RunMarks, second: RunMarks): boolean {
+   return first.field === undefined && second.field === undefined && sameRunMarks(first, second)
+}
+
+/** The marks text typed next to a run takes: all of the run's except its bound field, so typing after a
+ *  chip writes plain text in the chip's formatting instead of extending the chip. */
+export function marksForTypedText(run: InlineRun | undefined): InlineRun {
+   if (run === undefined) return { text: '' }
+   const { field: _field, ...marks } = run
+   return marks
+}
+
+/** A chip bound to `path`, carrying `marks` (a field already on them is replaced). */
+export function fieldChipRun(path: string, marks: RunMarks = {}): InlineRun {
+   return { ...marks, text: FIELD_CHIP_TEXT, field: path }
+}
+
+/** The runs with empty ones dropped and mergeable neighbours joined. Joined runs are fresh objects; the
+ *  others are kept as they are. */
+export function mergeRuns(runs: readonly InlineRun[]): InlineRun[] {
+   const merged: InlineRun[] = []
+   for (const run of runs) {
+      if (run.text.length === 0) continue
+      const last = merged[merged.length - 1]
+      if (last !== undefined && canMergeRuns(last, run)) merged[merged.length - 1] = { ...last, text: last.text + run.text }
+      else merged.push(run)
+   }
+   return merged
+}
+
+type ParseFlags = Omit<RunMarks, 'field'>
 
 // #####################################################
 // # PRIVATE HELPERS, SHARED BY PARSING AND RENDERING #
@@ -54,21 +97,11 @@ function normalizeColorValue(cssColor: string): string {
    return trimmed.toLowerCase()
 }
 
-function flagsMatch(run: InlineRun, flags: ParseFlags): boolean {
-   return !!run.bold          === !!flags.bold
-       && !!run.italic        === !!flags.italic
-       && !!run.underline     === !!flags.underline
-       && !!run.strikethrough === !!flags.strikethrough
-       && (run.link      ?? '') === (flags.link      ?? '')
-       && (run.color     ?? '') === (flags.color     ?? '')
-       && (run.highlight ?? '') === (flags.highlight ?? '')
-}
-
 /** Append text to the run list, merging with the previous run when flags match. */
 function appendRun(runs: InlineRun[], text: string, flags: ParseFlags): void {
    if (!text) return
    const last = runs[runs.length - 1]
-   if (last && flagsMatch(last, flags)) {
+   if (last && canMergeRuns(last, flags)) {
       last.text += text
       return
    }
@@ -122,16 +155,6 @@ function explodeIntoCharacters(content: InlineContent): CharacterEntry[] {
    return characters
 }
 
-function runMarksEqual(runA: InlineRun, runB: InlineRun): boolean {
-   return !!runA.bold          === !!runB.bold
-       && !!runA.italic        === !!runB.italic
-       && !!runA.underline     === !!runB.underline
-       && !!runA.strikethrough === !!runB.strikethrough
-       && (runA.link      ?? '') === (runB.link      ?? '')
-       && (runA.color     ?? '') === (runB.color     ?? '')
-       && (runA.highlight ?? '') === (runB.highlight ?? '')
-}
-
 /** Collapse character entries back into runs, merging neighbours with identical marks. */
 function collapseCharactersIntoRuns(characters: CharacterEntry[]): InlineContent {
    if (characters.length === 0) return []
@@ -139,7 +162,7 @@ function collapseCharactersIntoRuns(characters: CharacterEntry[]): InlineContent
    let currentRun: InlineRun = { ...characters[0].run, text: characters[0].character }
    for (let index = 1; index < characters.length; index++) {
       const entry = characters[index]
-      if (runMarksEqual(entry.run, currentRun)) {
+      if (canMergeRuns(entry.run, currentRun)) {
          currentRun = { ...currentRun, text: currentRun.text + entry.character }
       } else {
          runs.push(currentRun)
@@ -477,16 +500,7 @@ export function isEmptyContent(content: InlineContent): boolean {
 export function inlineContentEquals(a: InlineContent, b: InlineContent): boolean {
    if (a.length !== b.length) return false
    for (let index = 0; index < a.length; index++) {
-      const runA = a[index]
-      const runB = b[index]
-      if (runA.text          !== runB.text)          return false
-      if (!!runA.bold          !== !!runB.bold)          return false
-      if (!!runA.italic        !== !!runB.italic)        return false
-      if (!!runA.underline     !== !!runB.underline)     return false
-      if (!!runA.strikethrough !== !!runB.strikethrough) return false
-      if ((runA.link      ?? '') !== (runB.link      ?? '')) return false
-      if ((runA.color     ?? '') !== (runB.color     ?? '')) return false
-      if ((runA.highlight ?? '') !== (runB.highlight ?? '')) return false
+      if (a[index].text !== b[index].text || !sameRunMarks(a[index], b[index])) return false
    }
    return true
 }

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { isEmptyTypstDocument, typstHeadingTitles, typstPreviewSections, typstSearchText } from './text'
 import { leafAsBlock, leafPatchFromBlockPatch } from './leafBlock'
-import { buildTypstFixture, PNG_DATA_URL, PNG_KEY } from './fixtures'
+import { buildPressFixture, buildTypstFixture, PNG_DATA_URL, PNG_KEY } from './fixtures'
 import type { BlockNode, TypstDocument } from './types'
 
 function withFlow(document: TypstDocument, flow: TypstDocument['flow']): TypstDocument {
@@ -38,11 +38,11 @@ describe('Typst document text', () => {
       const bare: TypstDocument = {
          ...fixture,
          masters: [{ ...fixture.masters[0], header: undefined, footer: undefined, items: [] }],
-         flow:    [{ kind: 'title', id: 't', text: ' ' }, { kind: 'block', id: 'p', type: 'p', richText: [] }],
+         flow:    [{ kind: 'title', id: 't', richText: [{ text: ' ' }] }, { kind: 'block', id: 'p', type: 'p', richText: [] }],
       }
       expect(isEmptyTypstDocument(bare)).toBe(true)
       expect(isEmptyTypstDocument(withFlow(bare, [{ kind: 'block', id: 'hr', type: 'hr' }]))).toBe(false)
-      expect(isEmptyTypstDocument(withFlow(bare, [{ kind: 'title', id: 't', text: 'Titre' }]))).toBe(false)
+      expect(isEmptyTypstDocument(withFlow(bare, [{ kind: 'title', id: 't', richText: [{ text: 'Titre' }] }]))).toBe(false)
       expect(isEmptyTypstDocument(fixture)).toBe(false)
    })
 })
@@ -62,5 +62,26 @@ describe('a leaf as the block editors see it', () => {
       expect(leafPatchFromBlockPatch({ src: '', alt: '' })).toEqual({ patch: { alt: '', asset: undefined }, source: null })
       expect(leafPatchFromBlockPatch({ src: PNG_DATA_URL, imageMarkup: { width: 1, height: 1, elements: [] } }))
          .toEqual({ patch: { imageMarkup: { width: 1, height: 1, elements: [] } }, source: PNG_DATA_URL })
+   })
+})
+
+describe('chips in the text the binder reads', () => {
+   it('reads a chip as its label in braces, its path when it has none, never as U+FFFC', () => {
+      const document = buildPressFixture()
+      const text = typstSearchText(document)
+      expect(text).toContain('Client : {client.name}, {client.city}')
+      expect(text).toContain('Facture {Invoice number}')
+      expect(text).toContain('{items[].#}')
+      expect(text).not.toContain('\ufffc')
+      expect(typstPreviewSections(document)[0].blocks[0]).toMatchObject({ richText: [{ text: 'Client : ' }, { text: '{client.name}', bold: true }, { text: ', ' }, { text: '{client.city}' }] })
+   })
+
+   it('counts a document with a data layer as worth keeping, and keeps bindings out of the block editors', () => {
+      const document = buildPressFixture()
+      expect(isEmptyTypstDocument({ ...document, flow: [], masters: [{ ...document.masters[0], footer: [] }] })).toBe(false)
+      const table = document.flow[2] as BlockNode
+      const block = leafAsBlock(table, {})
+      expect('rowBindings' in block || 'columnAlign' in block).toBe(false)
+      expect(block.richRows).toBe(table.richRows)
    })
 })

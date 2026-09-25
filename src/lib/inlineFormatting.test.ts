@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { applyColorToRange, mergeAdjacentRuns, runsHaveSameFlags } from './inlineFormatting'
-import type { InlineContent } from '../types'
+import { applyColorToRange, mergeAdjacentRuns } from './inlineFormatting'
+import { FIELD_CHIP_TEXT } from './inline'
+import type { InlineContent, InlineRun } from '../types'
 
 // The color/highlight application + run-normalization primitives used by selection handling.
 // The DOM helpers (countCharsToPosition, deriveActiveColorsAt, restoreSelectionRange) need jsdom
@@ -64,21 +65,23 @@ describe('mergeAdjacentRuns', () => {
    })
 })
 
-describe('runsHaveSameFlags', () => {
-   it('ignores text and matches on identical flags', () => {
-      expect(runsHaveSameFlags({ text: 'x', bold: true }, { text: 'y', bold: true })).toBe(true)
+describe('bound field chips', () => {
+   const chip = (path: string): InlineRun => ({ text: FIELD_CHIP_TEXT, field: path })
+
+   it('never merges two chips of the same path', () => {
+      expect(mergeAdjacentRuns([chip('total'), chip('total')])).toEqual([chip('total'), chip('total')])
    })
 
-   it('distinguishes a differing boolean flag', () => {
-      expect(runsHaveSameFlags({ text: 'x', bold: true }, { text: 'x' })).toBe(false)
+   it('never merges a chip into the plain text beside it', () => {
+      expect(mergeAdjacentRuns([{ text: 'Total ' }, chip('total'), { text: ' EUR' }]))
+         .toEqual([{ text: 'Total ' }, chip('total'), { text: ' EUR' }])
    })
 
-   it('distinguishes differing color values', () => {
-      expect(runsHaveSameFlags({ text: 'x', color: '#ff0000' }, { text: 'x', color: '#0000ff' }))
-         .toBe(false)
-   })
-
-   it('distinguishes a set highlight from an absent one', () => {
-      expect(runsHaveSameFlags({ text: 'x', highlight: '#ffff00' }, { text: 'x' })).toBe(false)
+   it('keeps each chip whole when a color covers them', () => {
+      expect(applyColorToRange([chip('a'), chip('a'), { text: 'x' }], 0, 3, 'color', '#ff0000')).toEqual([
+         { ...chip('a'), color: '#ff0000' },
+         { ...chip('a'), color: '#ff0000' },
+         { text: 'x', color: '#ff0000' },
+      ])
    })
 })

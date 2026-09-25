@@ -10,7 +10,9 @@
 import type { Block, BlockType, InlineContent } from '../../../types'
 import type { PageMargins, PageNumberStyle } from '../../format'
 
-export const TYPST_DOCUMENT_VERSION = 1
+/** The highest payload version this build reads. The version written is derived from the content: 2 when the
+ *  document has a Press, else 1. */
+export const TYPST_DOCUMENT_VERSION = 2
 
 export type NodeId = string
 
@@ -24,7 +26,6 @@ export type AssetHash = string
 // ############
 
 export interface TypstDocument {
-   version:   typeof TYPST_DOCUMENT_VERSION
    styles:    TypstStyles
    /** Never empty. masters[0] is the master the document starts on. */
    masters:   PageMaster[]
@@ -35,9 +36,83 @@ export interface TypstDocument {
    assets:    Record<AssetHash, TypstAsset>
    /** Raw Typst compiled before the flow. Absent = none. */
    preamble?: string
-   /** Reserved for the data-binding layer, which ships with payload version 2. A version 1 payload never
-    *  carries it, and a parser refuses one that does. */
-   press?:    never
+   /** The data layer. Present = a document filled from data, written as payload version 2. An empty layer
+    *  (no field, no sample) is never kept: the operations drop it. */
+   press?:    PressLayer
+}
+
+// ==== Press ====
+
+/** A path into the data: keys joined by '.', an array's item marked by '[]' after its key ('client.name',
+ *  'items[].qty'). The key '#' after an array's '[]' is the 1-based row number of the item ('items[].#'). */
+export type DataPath = string
+
+export type SampleId = string
+
+export interface PressLayer {
+   /** The fields the document knows, in order. Read from the samples, then owned by the typographer. */
+   fields:        DataField[]
+   /** Named sample data sets, in the switcher's order. */
+   samples:       DataSample[]
+   /** The sample the page, the PDF and the default data use. Absent = none: every field prints nothing. */
+   activeSample?: SampleId
+}
+
+/** What the data holds at a key, named in JSON's words for the developer who writes the data. A date is a
+ *  string holding an ISO date. */
+export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'object' | 'array'
+
+/** How a value prints, in the document language. 'amount' is two decimals, grouped; 'money' is an amount
+ *  with its currency sign. */
+export type DataFieldFormat = 'text' | 'number' | 'amount' | 'money' | 'percent' | 'date'
+
+export interface DataField {
+   /** The JSON key, unique among its siblings (dataPath.ts isDataKey). */
+   key:       string
+   type:      DataFieldType
+   /** The chip's text. Absent = the key. Chrome only, never printed. */
+   label?:    string
+   /** Absent = the type's own format (text for a string, number or date). */
+   format?:   DataFieldFormat
+   /** Absent = derived from the samples: required when every sample holding its parent holds a value. */
+   required?: boolean
+   /** Number formats: fixed decimals. Absent = the format's own. */
+   digits?:   number
+   /** 'money' only: an ISO 4217 code. */
+   currency?: string
+   /** For the developer: the field's description in the schema. */
+   note?:     string
+   /** object: its keys. array: the keys of each item. Absent on every other type. */
+   fields?:   DataField[]
+}
+
+export interface DataSample {
+   id:   SampleId
+   name: string
+   /** The developer's JSON text, verbatim: a JSON object at the root. */
+   json: string
+}
+
+// ==== Bindings ====
+
+/** A contiguous range of table body rows bound to the data. */
+export interface TableRowBinding {
+   /** First row, an index into `richRows`. */
+   row:       number
+   /** Rows bound together (an item printed as a line plus a detail line). Absent = 1. */
+   rowCount?: number
+   /** An array path: the rows print once per item, their chips reading the item. */
+   repeat?:   DataPath
+   /** The rows print only when this value is present. */
+   showWhen?: DataPath
+}
+
+export type ColumnAlign = 'left' | 'center' | 'right'
+
+/** A node that prints only when the value at `showWhen` is present (not missing, null, false, "", [] or
+ *  {}). Every node kind carries it except a break and a page number. */
+export interface Conditional {
+   showWhen?: DataPath
 }
 
 /** One image's bytes of record, stored inside the document so a single file travels. A data URL (MIME
@@ -101,16 +176,20 @@ export type LeafType = Exclude<BlockType, 'container'> | 'h2'
 
 /** A leaf: the shared Block, verbatim, minus the container fields and minus `src`. An image leaf names its
  *  bytes through `asset`. `paragraphFragment` is paginator state and never lives on a model block. */
-export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & {
-   type:   LeafType
-   asset?: AssetHash
+export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' | 'paragraphFragment'> & Conditional & {
+   type:         LeafType
+   asset?:       AssetHash
+   /** Table only: sorted by row, never overlapping, at most one with `repeat`. */
+   rowBindings?: TableRowBinding[]
+   /** Table only: one entry per column from the first; a missing entry is 'left'. */
+   columnAlign?: ColumnAlign[]
 }
 
 export interface BlockNode extends LeafBlock {
    kind: 'block'
 }
 
-export interface GridNode {
+export interface GridNode extends Conditional {
    kind:       'grid'
    id:         NodeId
    columns:    TrackSize[]
@@ -130,7 +209,7 @@ export interface GridCell {
    align?:   'left' | 'center' | 'right'
 }
 
-export interface ColumnsNode {
+export interface ColumnsNode extends Conditional {
    kind:    'columns'
    id:      NodeId
    count:   number
@@ -143,7 +222,7 @@ export type PlaceAlign =
 
 /** A non-floating placed item. In the flow it is anchored to its position in the flow; in a master's items
  *  it is anchored to the page. The anchor is the position itself, so there is no anchor id to dangle. */
-export interface PlacedNode {
+export interface PlacedNode extends Conditional {
    kind:      'placed'
    id:        NodeId
    align:     PlaceAlign
@@ -170,14 +249,14 @@ export interface BreakNode {
    master?: NodeId
 }
 
-export interface RawNode {
+export interface RawNode extends Conditional {
    kind:   'raw'
    id:     NodeId
    source: string
 }
 
 /** A fillable text leaf, typeable wherever it lives, masters included. */
-export interface SlotNode {
+export interface SlotNode extends Conditional {
    kind:        'slot'
    id:          NodeId
    label:       string
@@ -195,11 +274,13 @@ export interface PageNumberNode {
    style: PageNumberStyle
 }
 
-/** The printed document title. It owns its text, so renaming the document never changes the page. */
-export interface TitleNode {
-   kind: 'title'
-   id:   NodeId
-   text: string
+/** The printed document title. It owns its text, so renaming the document never changes the page. Rich text
+ *  so it can hold a chip (an invoice number); a title with no mark and no chip is stored as a plain `text`
+ *  string, the version 1 form (serialize.ts). */
+export interface TitleNode extends Conditional {
+   kind:     'title'
+   id:       NodeId
+   richText: InlineContent
 }
 
 export type FlowNode =

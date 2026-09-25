@@ -90,7 +90,7 @@ describe('readStoredTypstContent', () => {
 
 describe('parseTypstDocument', () => {
    it('reports a newer payload version instead of refusing it silently', () => {
-      expect(parseTypstDocument(edited([['version'], 2]))).toEqual({ status: 'newer', version: 2 })
+      expect(parseTypstDocument(edited([['version'], 3]))).toEqual({ status: 'newer', version: 3 })
    })
 
    it('refuses a missing or unsupported version and a non-object', () => {

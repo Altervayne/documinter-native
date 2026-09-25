@@ -4,28 +4,17 @@
  * restoreSelectionRange is the sole Selection writer. The pure inline-content model is in inline.ts.
  */
 
-import { domToInlineContent } from './inline'
+import { canMergeRuns, domToInlineContent } from './inline'
 import type { InlineContent, InlineRun } from '../types'
 
-/** True when two runs have identical formatting flags, ignoring text. */
-export function runsHaveSameFlags(runA: InlineRun, runB: InlineRun): boolean {
-   return !!runA.bold          === !!runB.bold
-       && !!runA.italic        === !!runB.italic
-       && !!runA.underline     === !!runB.underline
-       && !!runA.strikethrough === !!runB.strikethrough
-       && (runA.link      ?? '') === (runB.link      ?? '')
-       && (runA.color     ?? '') === (runB.color     ?? '')
-       && (runA.highlight ?? '') === (runB.highlight ?? '')
-}
-
-/** Merge adjacent runs with identical flags. */
+/** Merge adjacent runs the one run-equality rule lets merge (a bound field never does). */
 export function mergeAdjacentRuns(runs: InlineRun[]): InlineRun[] {
    if (runs.length === 0) return runs
    const merged: InlineRun[] = [{ ...runs[0] }]
    for (let index = 1; index < runs.length; index++) {
       const previous = merged[merged.length - 1]
       const current  = runs[index]
-      if (runsHaveSameFlags(previous, current)) {
+      if (canMergeRuns(previous, current)) {
          previous.text += current.text
       } else {
          merged.push({ ...current })
@@ -127,9 +116,7 @@ export function applyColorToRange(
    let currentRun: InlineRun = { ...modifiedChars[0].run, text: modifiedChars[0].char }
    for (let index = 1; index < modifiedChars.length; index++) {
       const entry = modifiedChars[index]
-      const testRun: InlineRun = { ...entry.run, text: '' }
-      const previousTest: InlineRun = { ...currentRun, text: '' }
-      if (runsHaveSameFlags(testRun, previousTest)) {
+      if (canMergeRuns(currentRun, entry.run)) {
          currentRun = { ...currentRun, text: currentRun.text + entry.char }
       } else {
          resultRuns.push(currentRun)

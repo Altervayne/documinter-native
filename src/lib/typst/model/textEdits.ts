@@ -1,17 +1,21 @@
 /*
- * Positional text edits: one splice (offset, deleted length, inserted text) in one text field of one node.
- * Offsets are UTF-16 code units into the field's flattened text, the unit the model and the source map's
- * model side use, so a click resolved against an older compile can be rebased through the edits recorded
- * since. Inserted text takes the marks of the character before it (the first run's at offset 0).
+ * Positional text edits: one splice (offset, deleted length, inserted text) in one text field of one node,
+ * and the insertion of a data chip at one position. Offsets are UTF-16 code units into the field's
+ * flattened text, the unit the model and the source map's model side use, so a click resolved against an
+ * older compile can be rebased through the edits recorded since. Inserted text takes the marks of the
+ * character before it (the first run's at offset 0), never its bound field: a chip is one unit of text that
+ * a splice keeps or deletes whole and that typing next to it never extends.
  */
 
 // -- Utils Imports --
+import { fieldChipRun, marksForTypedText, mergeRuns } from '../../inline'
 import { findNode } from './nodeIndex'
+import { isChipPath, isPathInScope, repeatedArrayOf } from './pressScope'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun, ListItem } from '../../../types'
-import type { FlowNode, NodeId, OperationResult, TypstDocument } from './types'
+import type { DataPath, FlowNode, NodeId, OperationResult, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -41,19 +45,16 @@ export interface TextEdit {
    splice: TextSplice
 }
 
+/** Returns null when the edit does not apply, the content itself when it changes nothing. */
+type ContentEdit = (content: InlineContent) => InlineContent | null
+
+/** Returns null when the edit does not apply, the text itself when it changes nothing. A null edit refuses
+ *  plain-text fields altogether. */
+type StringEdit = ((text: string) => string | null) | null
+
 // ##################
 // # INLINE CONTENT #
 // ##################
-
-function sameMarks(first: InlineRun, second: InlineRun): boolean {
-   return !!first.bold          === !!second.bold
-       && !!first.italic        === !!second.italic
-       && !!first.underline     === !!second.underline
-       && !!first.strikethrough === !!second.strikethrough
-       && (first.link      ?? '') === (second.link      ?? '')
-       && (first.color     ?? '') === (second.color     ?? '')
-       && (first.highlight ?? '') === (second.highlight ?? '')
-}
 
 function contentLength(content: InlineContent): number {
    return content.reduce((total, run) => total + run.text.length, 0)
@@ -84,17 +85,6 @@ function runBefore(content: InlineContent, offset: number): InlineRun | undefine
    return content[0]
 }
 
-function mergeAdjacent(runs: readonly InlineRun[]): InlineRun[] {
-   const merged: InlineRun[] = []
-   for (const run of runs) {
-      if (run.text.length === 0) continue
-      const last = merged[merged.length - 1]
-      if (last !== undefined && sameMarks(last, run)) merged[merged.length - 1] = { ...last, text: last.text + run.text }
-      else merged.push(run)
-   }
-   return merged
-}
-
 function isValidSplice(splice: TextSplice, length: number): boolean {
    return Number.isInteger(splice.offset) && Number.isInteger(splice.deleteLength)
       && splice.offset >= 0 && splice.deleteLength >= 0 && splice.offset + splice.deleteLength <= length
@@ -110,12 +100,22 @@ export function spliceInlineContent(content: InlineContent, splice: TextSplice):
    if (!isValidSplice(splice, contentLength(content))) return null
    if (isNoOp(splice)) return content
    const { offset, deleteLength, insert } = splice
-   const template = runBefore(content, offset)
-   const inserted: InlineRun[] = insert.length === 0 ? [] : [{ ...template, text: insert }]
-   return mergeAdjacent([
+   const inserted: InlineRun[] = insert.length === 0 ? [] : [{ ...marksForTypedText(runBefore(content, offset)), text: insert }]
+   return mergeRuns([
       ...sliceContent(content, 0, offset),
       ...inserted,
       ...sliceContent(content, offset + deleteLength, contentLength(content)),
+   ])
+}
+
+/** Inserts a chip bound to `path` at `offset`, carrying the marks of the character before it. Null when
+ *  the offset falls outside the content. */
+export function insertChipInContent(content: InlineContent, offset: number, path: DataPath): InlineContent | null {
+   if (!Number.isInteger(offset) || offset < 0 || offset > contentLength(content)) return null
+   return mergeRuns([
+      ...sliceContent(content, 0, offset),
+      fieldChipRun(path, marksForTypedText(runBefore(content, offset))),
+      ...sliceContent(content, offset, contentLength(content)),
    ])
 }
 
@@ -150,36 +150,37 @@ function updateListItem(items: readonly ListItem[], itemId: string, update: (ite
    return null
 }
 
-/** The node with the splice applied to one of its text fields, the node itself for a no-op, or null when the
- *  field does not exist on it or the range is out of bounds. */
-function spliceNodeField(node: FlowNode, field: TextFieldRef, splice: TextSplice): FlowNode | null {
+/** The node with one of its text fields edited, the node itself for a no-op, or null when the field does
+ *  not exist on it or the edit does not apply. */
+function editNodeField(node: FlowNode, field: TextFieldRef, editContent: ContentEdit, editString: StringEdit): FlowNode | null {
    if (field.kind === 'title') {
       if (node.kind !== 'title') return null
-      const text = spliceString(node.text, splice)
-      return text === null ? null : text === node.text ? node : { ...node, text }
+      const richText = editContent(node.richText)
+      return richText === null ? null : richText === node.richText ? node : { ...node, richText }
    }
    if (field.kind === 'slot') {
       if (node.kind !== 'slot') return null
-      const richText = spliceInlineContent(node.richText, splice)
+      const richText = editContent(node.richText)
       return richText === null ? null : richText === node.richText ? node : { ...node, richText }
    }
    if (node.kind !== 'block') return null
    switch (field.kind) {
       case 'richText': {
          const current = node.richText ?? []
-         const richText = spliceInlineContent(current, splice)
+         const richText = editContent(current)
          return richText === null ? null : richText === current ? node : { ...node, richText }
       }
       case 'caption': {
+         if (editString === null) return null
          const current = node.caption ?? ''
-         const caption = spliceString(current, splice)
+         const caption = editString(current)
          return caption === null ? null : caption === current ? node : { ...node, caption }
       }
       case 'listItem': {
          let noOp = false
          const items = updateListItem(node.items ?? [], field.itemId, item => {
             const current = item.richText ?? []
-            const richText = spliceInlineContent(current, splice)
+            const richText = editContent(current)
             if (richText === null) return null
             if (richText === current) noOp = true
             return { ...item, richText }
@@ -190,7 +191,7 @@ function spliceNodeField(node: FlowNode, field: TextFieldRef, splice: TextSplice
          const headers = node.richHeaders ?? []
          const current = headers[field.column]
          if (current === undefined) return null
-         const header = spliceInlineContent(current, splice)
+         const header = editContent(current)
          if (header === null) return null
          if (header === current) return node
          const richHeaders = headers.slice()
@@ -201,7 +202,7 @@ function spliceNodeField(node: FlowNode, field: TextFieldRef, splice: TextSplice
          const rows = node.richRows ?? []
          const current = rows[field.row]?.[field.column]
          if (current === undefined) return null
-         const cell = spliceInlineContent(current, splice)
+         const cell = editContent(current)
          if (cell === null) return null
          if (cell === current) return node
          const row = rows[field.row].slice()
@@ -213,18 +214,37 @@ function spliceNodeField(node: FlowNode, field: TextFieldRef, splice: TextSplice
    }
 }
 
-// #############
-// # OPERATION #
-// #############
+function applyNodeEdit(document: TypstDocument, nodeId: NodeId, edit: (node: FlowNode) => FlowNode | null): OperationResult {
+   const location = findNode(document, nodeId)
+   if (location === null) return { document, touched: [] }
+   const next = edit(location.node)
+   if (next === null || next === location.node) return { document, touched: [] }
+   return { document: updateNodeById(document, nodeId, () => next), touched: [nodeId] }
+}
+
+// ##############
+// # OPERATIONS #
+// ##############
 
 /** Applies one positional text edit. Refused (input returned, nothing touched) when the node or field does
  *  not exist or the range falls outside the text. */
 export function editText(document: TypstDocument, edit: TextEdit): OperationResult {
-   const location = findNode(document, edit.nodeId)
-   if (location === null) return { document, touched: [] }
-   const next = spliceNodeField(location.node, edit.field, edit.splice)
-   if (next === null || next === location.node) return { document, touched: [] }
-   return { document: updateNodeById(document, edit.nodeId, () => next), touched: [edit.nodeId] }
+   return applyNodeEdit(document, edit.nodeId, node => editNodeField(
+      node, edit.field,
+      content => spliceInlineContent(content, edit.splice),
+      text => spliceString(text, edit.splice),
+   ))
+}
+
+/** Inserts a chip bound to `path` into a rich text field at a UTF-16 position. Refused when the field is
+ *  plain text (a caption), when no declared field prints at `path`, or when the path reads an array item
+ *  where no row repeats over that array. */
+export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, offset: number, path: DataPath): OperationResult {
+   if (!isChipPath(document.press, path)) return { document, touched: [] }
+   return applyNodeEdit(document, nodeId, node => {
+      if (!isPathInScope(path, repeatedArrayOf(node, field))) return null
+      return editNodeField(node, field, content => insertChipInContent(content, offset, path), null)
+   })
 }
 
 /** Where a UTF-16 position in the same field lands after an edit: before the edit it stays, inside the

@@ -7,8 +7,9 @@
  */
 
 // -- Type Imports --
+import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
-import type { BlockEmitContext } from './emitBlock'
+import type { BlockEmitContext, LeafBindings } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedNode,
    TrackSize, TypstAsset, TypstStyles,
@@ -16,7 +17,7 @@ import type {
 import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
-import { writeBlockNode, writeMissingImage, writeOmitted, writeStandIn } from './emitBlock'
+import { chipsAt, writeBlockNode, writeConditioned, writeMissingImage, writeOmitted, writeStandIn } from './emitBlock'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb } from './documintStyle'
 import { leafAsBlock } from './model/leafBlock'
@@ -105,15 +106,19 @@ function pageNumberExpression(style: PageNumberStyle, words: PageNumberWords): s
 // # NODES #
 // #########
 
+function leafBindings(leaf: BlockNode): LeafBindings {
+   return { showWhen: leaf.showWhen, rowBindings: leaf.rowBindings, columnAlign: leaf.columnAlign }
+}
+
 function writeLeaf(writer: SourceWriter, leaf: BlockNode, context: FlowEmitContext, leading: string | undefined): boolean {
    if (leaf.type === 'image' && leaf.asset !== undefined && !Object.hasOwn(context.assets, leaf.asset)) {
       return writeMissingImage(writer, leaf.id, context.missingImage, leading)
    }
    const quarantined = context.quarantine?.get(leaf.id)
    const lastGood = quarantined?.kind === 'lastGood' && quarantined.node.kind === 'block'
-      ? leafAsBlock(quarantined.node, context.assets)
+      ? { block: leafAsBlock(quarantined.node, context.assets), bindings: leafBindings(quarantined.node) }
       : undefined
-   return writeBlockNode(writer, leafAsBlock(leaf, context.assets), context, leading, lastGood)
+   return writeBlockNode(writer, leafAsBlock(leaf, context.assets), context, leading, lastGood, leafBindings(leaf))
 }
 
 function writeCell(writer: SourceWriter, cell: GridCell, context: FlowEmitContext): void {
@@ -177,13 +182,14 @@ function writeRaw(writer: SourceWriter, nodeId: NodeId, source: string, context:
    writer.syntax(`#block(include ${typstStringLiteral(path)})`)
 }
 
-function writeTitle(writer: SourceWriter, nodeId: NodeId, text: string, context: FlowEmitContext): void {
-   if (text.trim() === '') return
+/** The title in the look of its base, or nothing while it holds no text and no chip. */
+function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext): void {
+   if (!richText.some(run => run.field !== undefined || run.text.trim() !== '')) return
    const open = context.styles.base === 'documint'
       ? `#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: ${typstRgb(context.colors.heading)}, tracking: -0.02em)[`
       : '#block(below: 0.8em)[#text(size: 1.6em, weight: 700)['
    writer.syntax(open)
-   writer.leaf(nodeId, { kind: 'body' }, [{ open: '', text, close: '' }])
+   writer.leaf(nodeId, { kind: 'body' }, inlineLeafRuns(richText, chipsAt(context, null)))
    writer.syntax(']]')
 }
 
@@ -201,22 +207,23 @@ export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: Flo
       return writeStandIn(writer, node.id, node.kind, quarantined, context.colors, leading)
    }
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
-   return writer.node(node.id, node.kind, target => {
+   const condition = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.showWhen
+   return writer.node(node.id, node.kind, target => writeConditioned(target, context, condition, conditioned => {
       switch (emitted.kind) {
-         case 'grid':       writeGrid(target, emitted, context); return
+         case 'grid':       writeGrid(conditioned, emitted, context); return
          case 'columns':
-            target.syntax(`#columns(${emitted.count}${emitted.gutter === undefined ? '' : `, gutter: ${typstLength(emitted.gutter)}`})[`)
-            writeFlowSequence(target, emitted.body, context)
-            target.syntax(']')
+            conditioned.syntax(`#columns(${emitted.count}${emitted.gutter === undefined ? '' : `, gutter: ${typstLength(emitted.gutter)}`})[`)
+            writeFlowSequence(conditioned, emitted.body, context)
+            conditioned.syntax(']')
             return
-         case 'placed':     writePlaced(target, emitted, context); return
-         case 'break':      writeBreak(target, emitted, context); return
-         case 'raw':        writeRaw(target, emitted.id, emitted.source, context); return
-         case 'slot':       target.leaf(emitted.id, { kind: 'body' }, inlineLeafRuns(emitted.richText)); return
-         case 'pageNumber': target.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
-         case 'title':      writeTitle(target, emitted.id, emitted.text, context); return
+         case 'placed':     writePlaced(conditioned, emitted, context); return
+         case 'break':      writeBreak(conditioned, emitted, context); return
+         case 'raw':        writeRaw(conditioned, emitted.id, emitted.source, context); return
+         case 'slot':       conditioned.leaf(emitted.id, { kind: 'body' }, inlineLeafRuns(emitted.richText, chipsAt(context, null))); return
+         case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
+         case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, context); return
       }
-   }, { leading })
+   }), { leading })
 }
 
 /** Nodes one after another, a blank line between each two that write anything. */

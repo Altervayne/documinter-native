@@ -9,7 +9,6 @@
 import { DEFAULT_A4_MARGINS } from '../format'
 import { walkDocument } from './model/nodeIndex'
 import { keepSourceIds, promoteToTypst, type DocumintSource } from './model/promote'
-import { TYPST_DOCUMENT_VERSION } from './model/types'
 
 // -- Type Imports --
 import type { DocMeta, Section } from '../../types'
@@ -57,7 +56,6 @@ export interface FlowDocumentOptions {
 /** A document holding `flow`, every image leaf's bytes in its asset table. */
 export function flowDocument(flow: FlowNode[], options: FlowDocumentOptions = {}): TypstDocument {
    const document: TypstDocument = {
-      version: TYPST_DOCUMENT_VERSION,
       styles:  options.styles ?? { base: 'documint', headingNumbering: 'documint-sections' },
       masters: options.masters ?? [testMaster()],
       flow,

@@ -6,6 +6,7 @@ import {
 } from './tinFile'
 import type { Section } from '../types'
 import { buildTypstFixture } from './typst/model/fixtures'
+import { serializeTypstDocument } from './typst/model/serialize'
 
 // A minimal-but-real manifest: one folder, one document with a section, one template.
 function makeTin(overrides: Partial<TinFile> = {}): TinFile {
@@ -93,7 +94,7 @@ describe('serializeTin / parseTin', () => {
       const tin    = makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST, documents: [{
          id: 'doc-typst', kind: 'typst', meta: { title: 'Typst', fields: [] }, folderId: '0', sortOrder: 0,
          createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
-         docTheme: 'light', docAccent: '#2dcea8', typst: buildTypstFixture(),
+         docTheme: 'light', docAccent: '#2dcea8', typst: serializeTypstDocument(buildTypstFixture()),
       }] })
       const parsed = parseTin(serializeTin(tin))
       expect(parsed!.documents[0].kind).toBe('typst')

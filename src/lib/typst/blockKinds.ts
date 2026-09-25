@@ -112,7 +112,7 @@ export function nodeTextPreview(node: FlowNode, maxLength: number): string {
    let text = ''
    switch (node.kind) {
       case 'block': text = (node.richText ?? node.items?.[0]?.richText ?? []).map(run => run.text).join(''); break
-      case 'title': text = node.text; break
+      case 'title':
       case 'slot':  text = node.richText.map(run => run.text).join(''); break
       case 'raw':   text = node.source.split('\n')[0]; break
       default:      text = ''

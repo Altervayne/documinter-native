@@ -4,10 +4,18 @@ use tauri_plugin_fs::FsExt;
 
 // In-process Typst compiler backing the live document preview.
 mod typst_compile;
+// The fonts and licence texts the Typst Folder export ships beside the source.
+mod typst_export_fonts;
 // The preview's page images, rasterized on request and served under their own URI scheme.
 mod typst_pages;
 // The node table sent with each compile and the node boxes walked from the laid-out pages.
 mod typst_regions;
+// A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.
+#[cfg(test)]
+mod typst_disk_world;
+// The invoice filled from data, exported as a Folder and compiled from each of its data files.
+#[cfg(test)]
+mod typst_press_gate_tests;
 
 // ####################
 // # BINDER FOLDER GRANT
@@ -408,7 +416,9 @@ pub fn run() {
       typst_compile::compile_typst_preview,
       typst_compile::compile_typst_to_pdf,
       typst_compile::register_typst_assets,
-      typst_compile::retain_typst_assets
+      typst_compile::retain_typst_assets,
+      typst_export_fonts::typst_export_font_names,
+      typst_export_fonts::typst_export_font_file
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

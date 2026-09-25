@@ -7,6 +7,7 @@ import { useLang } from '../contexts/LangContext'
 // -- Utils Imports --
 import { collectImageDataUrls, createTypstAssetTable, type AssetPathResolver } from '../lib/typst/assetTable'
 import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from '../lib/typst/emitDocument'
+import { typstPageWords } from '../lib/typst/pageWords'
 
 // -- Type Imports --
 import type { WrittenSource } from '../lib/typst/sourceWriter'
@@ -33,7 +34,7 @@ export function useTypstSourceBundle(
    typstDocument: TypstDocument,
    base:          Pick<TypstEnvelope, 'title' | 'docTheme' | 'docAccent'>,
 ): WrittenSource | null {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const [resolved, setResolved] = useState<ResolvedAssets | null>(null)
    const dataUrls = collectImageDataUrls(typstDocument)
    const key = imageAssetKey(typstDocument, dataUrls)
@@ -51,7 +52,7 @@ export function useTypstSourceBundle(
    if (resolved === null || resolved.key !== key) return null
    const envelope: TypstEnvelope = {
       ...base,
-      pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
+      pageWords:    typstPageWords(typstDocument.styles.text?.lang, lang),
       missingImage: t.typstMissingImage,
    }
    return emitTypstDocument(typstDocument, envelope, projectEmitOptions(resolved.resolve))

@@ -41,7 +41,7 @@ export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slu
       { value: 'folder', label: t.exportTypstFolder, tooltip: t.exportTypstFolderTooltip, icon: <FolderArchive size={13} /> },
    ]
 
-   const contents = typstFolderContents(slug, folderPreview ?? { source: '', assets: [] })
+   const contents = typstFolderContents(slug, folderPreview ?? { source: '', dataFiles: [], assets: [], fonts: [] })
    const summary = folderPreview === null ? null : typstFolderAssetSummary(folderPreview)
    const size = summary === null ? '' : formatByteSize(summary.bytes, { kilobytes: t.sizeKilobytes, megabytes: t.sizeMegabytes, decimalSeparator: t.decimalSeparator })
    let summaryLine: string | null = null

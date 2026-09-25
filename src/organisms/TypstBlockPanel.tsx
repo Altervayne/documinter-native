@@ -5,12 +5,14 @@ import type { ReactNode } from 'react'
 import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Rows3 } from 'lucide-react'
 
 // -- Type Imports --
+import type { InlineContent } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
 import type { BlockNode, FlowNode, GridNode, TrackSize } from '../lib/typst/model/types'
 import type { T } from '../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
+import { mergeRuns } from '../lib/inline'
 import { blockKindLabel, kindOfNode, nodeTextPreview } from '../lib/typst/blockKinds'
 import { nodeHome } from '../lib/typst/nodeHome'
 import { useLang } from '../contexts/LangContext'
@@ -45,6 +47,12 @@ function twoColumnSplit(grid: GridNode): number | null {
 
 function splitTracks(leftPercent: number): TrackSize[] {
    return [{ kind: 'percent', value: leftPercent }, { kind: 'percent', value: 100 - leftPercent }]
+}
+
+/** The title's text and chips without marks: the title has a look of its own, and a document without data
+ *  stores its title as a plain string, so a mark typed with a shortcut would be lost on save. */
+function titleText(content: InlineContent): InlineContent {
+   return mergeRuns(content.map(run => (run.field === undefined ? { text: run.text } : { text: run.text, field: run.field })))
 }
 
 // #############
@@ -99,14 +107,14 @@ export function TypstBlockPanel() {
             {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
             {node.kind === 'title' && (
                <InspectorField label={t.typstCanvasContent}>
-                  <input
-                     // Keyed on the text too, so an undo shows through; the field only commits on blur.
-                     key={`${node.id}:${node.text}`}
-                     type="text"
-                     defaultValue={node.text}
+                  <RichEditable
+                     key={node.id}
+                     content={node.richText}
+                     onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
+                     placeholder={t.typstCanvasContentPlaceholder}
+                     singleLine
                      spellCheck
-                     onBlur={event => operations.patchNode('title', { text: event.target.value }, 'text')}
-                     className={INPUT_CLASS}
+                     className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
                   />
                </InspectorField>
             )}

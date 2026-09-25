@@ -1,13 +1,17 @@
 /*
  * Test fixtures for the Typst model: a Documint document exercising every block type and document feature
  * promotion maps, and a small Typst document exercising every node kind and master region. Ids are fixed
- * strings so assertions can name them. Non-ASCII text is built from escapes.
+ * strings so assertions can name them. Non-ASCII text is built from escapes. The Press fixture is an
+ * invoice filled from two samples kept as JSON text.
  */
 
+// -- Utils Imports --
+import { FIELD_CHIP_TEXT } from '../../inline'
+
 // -- Type Imports --
-import type { Block, InlineContent, ListItem } from '../../../types'
+import type { Block, InlineContent, InlineRun, ListItem } from '../../../types'
 import type { DocumintSource } from './promote'
-import type { NodeId, TypstDocument } from './types'
+import type { DataField, NodeId, TypstDocument } from './types'
 
 // A valid 1x1 grayscale PNG and the first 32 hex digits of its SHA-256 (the compiler's asset name).
 export const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
@@ -158,7 +162,6 @@ export function buildRichDocumintSource(): DocumintSource {
  *  leaves, a grid, columns, a placed node, a break, raw source and a slot. */
 export function buildTypstFixture(): TypstDocument {
    return {
-      version: 1,
       styles: { base: 'plain' },
       masters: [
          {
@@ -183,7 +186,7 @@ export function buildTypstFixture(): TypstDocument {
          },
       ],
       flow: [
-         { kind: 'title', id: 'title', text: FRENCH_TITLE },
+         { kind: 'title', id: 'title', richText: plain(FRENCH_TITLE) },
          { kind: 'block', id: 'heading', type: 'h2', richText: plain('Section') },
          { kind: 'block', id: 'paragraph', type: 'p', richText: [{ text: 'Bonjour ' }, { text: 'monde', bold: true }] },
          {
@@ -212,5 +215,103 @@ export function buildTypstFixture(): TypstDocument {
          { kind: 'slot', id: 'slot', label: 'Client', placeholder: 'Nom du client', richText: [] },
       ],
       assets: { [PNG_KEY]: { src: PNG_DATA_URL, widthPx: 1, heightPx: 1 } },
+   }
+}
+
+// #########
+// # PRESS #
+// #########
+
+/** U+202F, the narrow no-break space French puts in grouped numbers and before a percent sign. */
+export const NARROW_NO_BREAK_SPACE = String.fromCodePoint(0x202F)
+/** U+00A0, the no-break space French puts before a currency sign. */
+export const NO_BREAK_SPACE = String.fromCodePoint(0x00A0)
+const E_ACUTE = String.fromCodePoint(0x00E9)
+const A_CIRCUMFLEX = String.fromCodePoint(0x00E2)
+
+/** "Macon" with its circumflex, and a note holding the two French spaces, as a developer's JSON would. */
+export const FRENCH_CITY = `71000 M${A_CIRCUMFLEX}con`
+export const FRENCH_NOTE = `Remise 1${NARROW_NO_BREAK_SPACE}400,00${NO_BREAK_SPACE}\u20ac, soit 5${NARROW_NO_BREAK_SPACE}%`
+
+/** A long invoice (paid): two-space JSON, a key order of its own, a number spelled with a trailing zero. */
+export const LONG_SAMPLE_JSON = `{
+  "invoice": { "number": "2026-0142", "issueDate": "2026-09-14", "purchaseOrder": "PO-DA-2291" },
+  "client": { "name": "Domaine des Aubiers", "city": "69430 Beaujeu", "vatNumber": "FR17 482116390" },
+  "items": [
+    { "description": "Label design", "quantity": 1, "unitPrice": 1400, "amount": 1400 },
+    { "description": "Print run", "quantity": 500, "unitPrice": 4.60, "amount": 2300 }
+  ],
+  "total": 3700,
+  "payment": { "date": "2026-10-09", "amount": 3700 }
+}`
+
+/** A short invoice (unpaid): the optional keys absent, French text, markup characters, compact JSON. */
+export const SHORT_SAMPLE_JSON = `{"invoice":{"number":"2026-0157","issueDate":"2026-10-01"},`
+   + `"client":{"name":"Librairie L'Atelier & Fils","city":"${FRENCH_CITY}","note":"${FRENCH_NOTE}"},`
+   + `"items":[{"description":"Affiche *mat* #P_12 [v2]","quantity":2.5,"unitPrice":65,"amount":162.5}],"total":162.5}`
+
+export const INVOICE_FIELDS: DataField[] = [
+   { key: 'invoice', type: 'object', fields: [
+      { key: 'number', type: 'string', label: 'Invoice number' },
+      { key: 'issueDate', type: 'date' },
+      { key: 'purchaseOrder', type: 'string' },
+   ] },
+   { key: 'client', type: 'object', fields: [
+      { key: 'name', type: 'string' },
+      { key: 'city', type: 'string' },
+      { key: 'vatNumber', type: 'string' },
+   ] },
+   { key: 'items', type: 'array', fields: [
+      { key: 'description', type: 'string' },
+      { key: 'quantity', type: 'number' },
+      { key: 'unitPrice', type: 'number', format: 'amount' },
+      { key: 'amount', type: 'number', format: 'money', currency: 'EUR', note: 'Quantity times unit price.' },
+   ] },
+   { key: 'total', type: 'number', format: 'money', currency: 'EUR' },
+   { key: 'payment', type: 'object', fields: [
+      { key: 'date', type: 'date' },
+      { key: 'amount', type: 'number', format: 'money', currency: 'EUR' },
+   ] },
+]
+
+function chip(path: string): InlineRun {
+   return { text: FIELD_CHIP_TEXT, field: path }
+}
+
+/** A small invoice filled from data: a chip in the title, the footer and the flow, a table whose first body row
+ *  repeats over the items (row number, description, amount) with the amount column right-aligned, a total
+ *  row, and a "Paid" callout shown when the payment is present. Two samples, the long one active. */
+export function buildPressFixture(): TypstDocument {
+   return {
+      styles: { base: 'plain', text: { lang: 'fr' } },
+      masters: [{
+         id: 'master', name: 'Main', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 },
+         footer: [{ kind: 'block', id: 'footer-text', type: 'p', richText: [{ text: 'Facture ' }, chip('invoice.number')] }],
+         items: [],
+      }],
+      flow: [
+         { kind: 'title', id: 'title', richText: [{ text: 'Facture ' }, chip('invoice.number')] },
+         { kind: 'block', id: 'bill-to', type: 'p', richText: [{ text: 'Client : ' }, { ...chip('client.name'), bold: true }, { text: ', ' }, chip('client.city')] },
+         {
+            kind: 'block', id: 'items-table', type: 'table',
+            richHeaders: [[{ text: '#' }], [{ text: 'D' + E_ACUTE + 'signation' }], [{ text: 'Montant' }]],
+            richRows: [
+               [[chip('items[].#')], [chip('items[].description')], [chip('items[].amount')]],
+               [[], [{ text: 'Total' }], [chip('total')]],
+            ],
+            rowBindings: [{ row: 0, repeat: 'items' }],
+            columnAlign: ['left', 'left', 'right'],
+         },
+         { kind: 'block', id: 'paid', type: 'callout', style: 'valid', richText: [{ text: 'Pay' + E_ACUTE + ' le ' }, chip('payment.date')], showWhen: 'payment' },
+      ],
+      assets: {},
+      press: {
+         fields: INVOICE_FIELDS,
+         samples: [
+            { id: 'long', name: 'Two pages', json: LONG_SAMPLE_JSON },
+            { id: 'short', name: 'One page', json: SHORT_SAMPLE_JSON },
+         ],
+         activeSample: 'long',
+      },
    }
 }

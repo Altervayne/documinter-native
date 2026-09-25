@@ -10,11 +10,13 @@
  */
 
 // -- Type Imports --
-import type { Block, ListItem, ListMarker } from '../../types'
+import type { Block, InlineContent, ListItem, ListMarker } from '../../types'
 import type { GraphTableCatalog } from '../graphTableData'
 import type { SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
-import type { FlowNode, NodeId } from './model/types'
+import type { ChipResolver } from './inlineTypst'
+import type { ColumnAlign, DataPath, FlowNode, NodeId, TableRowBinding } from './model/types'
+import type { PressEmitter, RepeatScope } from './pressEmit'
 
 // -- Utils Imports --
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
@@ -28,6 +30,9 @@ import { CODE_LANG_TO_TYPST } from './typstLang'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb } from './documintStyle'
+import { rowNumberArray } from './model/dataPath'
+import { rowBindingAt } from './model/pressScope'
+import { repeatScope } from './pressEmit'
 
 // #############
 // # CONSTANTS #
@@ -135,8 +140,8 @@ export interface QuarantineErrorPanel {
 }
 
 /** What a node needs beyond its own fields: the colors and theme it renders in, the table catalog a linked graph
- *  resolves against, the source layout, the raster carriage, the rendered figures' carriage, and the quarantined
- *  nodes' stand-ins. */
+ *  resolves against, the source layout, the raster carriage, the rendered figures' carriage, the quarantined
+ *  nodes' stand-ins, and how chips and conditions read the data. */
 export interface BlockEmitContext {
    colors:        DocumintColors
    docTheme?:     'light' | 'dark'
@@ -148,6 +153,15 @@ export interface BlockEmitContext {
     *  embed it in the source. Absent embeds every figure. */
    figurePathFor?: (svg: string) => string | null
    quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>
+   /** Absent for a document without a Press: its chips print nothing, its conditions and repeats are left out. */
+   press?:        PressEmitter
+}
+
+/** A leaf's data bindings, which the Block form of a leaf leaves behind. */
+export interface LeafBindings {
+   showWhen?:    DataPath
+   rowBindings?: readonly TableRowBinding[]
+   columnAlign?: readonly ColumnAlign[]
 }
 
 /** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
@@ -166,6 +180,28 @@ interface TypstImageOptions {
  *  apart from user `<handle>` anchors. */
 export function anchorLabel(blockId: string): string {
    return `blk-${blockId}`
+}
+
+/** How the chips of a leaf print where `scope` is the repeat in force; undefined without a data layer. */
+export function chipsAt(context: BlockEmitContext, scope: RepeatScope | null): ChipResolver | undefined {
+   const press = context.press
+   return press === undefined ? undefined : path => press.chip(path, scope)
+}
+
+/** Writes what `build` writes inside "shown when present" for `path`: a newline or a closing bracket always
+ *  follows the node, never a space, so a later `else` can never attach to it. Without a condition, or without a
+ *  data layer to test it, the node is written as it is. */
+export function writeConditioned(
+   writer:  SourceWriter,
+   context: BlockEmitContext,
+   path:    DataPath | undefined,
+   build:   (writer: SourceWriter) => void,
+): void {
+   if (path === undefined || context.press === undefined) {
+      build(writer)
+      return
+   }
+   writer.wrapped(`#if ${context.press.condition(path, null)} [`, ']', build)
 }
 
 /** The side-file path of a block's Typst equation. */
@@ -218,10 +254,10 @@ function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: n
    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><image href="${dataUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
 }
 
-/** A visible placeholder for a block Typst cannot render, carrying a line comment and a boxed note. `preserved`
- *  is extra Typst kept inside the box so no source is lost. */
-function deferredPlaceholder(kind: Block['type'], label: string, preserved: string): string {
-   return `// documinter: ${kind} block - not yet exported\n#block(stroke: 1pt + gray, inset: 6pt, radius: 3pt)[#text(fill: gray)[${label} - not yet exported]\n  ${preserved}]`
+/** A visible placeholder for a block Typst cannot render: a line comment saying what it stands for, then a boxed
+ *  note. `preserved` is extra Typst kept inside the box so no source is lost. */
+function deferredPlaceholder(comment: string, label: string, preserved: string): string {
+   return `// ${comment}\n#block(stroke: 1pt + gray, inset: 6pt, radius: 3pt)[#text(fill: gray)[${label} - not yet exported]\n  ${preserved}]`
 }
 
 /** A quarantined block's error panel, tinted like a danger callout and as tall as its text. Each line is its own
@@ -267,17 +303,24 @@ function layoutWrapper(block: Block): { open: string; close: string } {
 // # LISTS #
 // #########
 
-function writeList(writer: SourceWriter, blockId: string, items: ListItem[], marker: ListMarker, path: readonly number[]): void {
+function writeList(
+   writer:  SourceWriter,
+   blockId: string,
+   items:   ListItem[],
+   marker:  ListMarker,
+   path:    readonly number[],
+   chips:   ChipResolver | undefined,
+): void {
    writer.syntax(isOrderedMarker(marker)
       ? `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, `
       : `#list(marker: ${UNORDERED_MARKER_CONTENT[marker]}, `)
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(index === 0 ? '[' : ', [')
-      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText))
+      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText, chips))
       if (item.children.length > 0) {
          writer.syntax(' ')
-         writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath)
+         writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath, chips)
       }
       writer.syntax(']')
    })
@@ -285,19 +328,109 @@ function writeList(writer: SourceWriter, blockId: string, items: ListItem[], mar
 }
 
 /** A checklist level, marker-less: the checked or unchecked box is the marker. */
-function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[], path: readonly number[]): void {
+function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[], path: readonly number[], chips: ChipResolver | undefined): void {
    writer.syntax('#list(marker: [], ')
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(`${index === 0 ? '' : ', '}[${item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED} `)
-      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText))
+      writer.leaf(blockId, { kind: 'item', path: itemPath }, inlineLeafRuns(item.richText, chips))
       if (item.children.length > 0) {
          writer.syntax(' ')
-         writeChecklist(writer, blockId, item.children, itemPath)
+         writeChecklist(writer, blockId, item.children, itemPath, chips)
       }
       writer.syntax(']')
    })
    writer.syntax(')')
+}
+
+// ##########
+// # TABLES #
+// ##########
+
+/** Whether a row range holds the row number of the array it repeats over, so the repeat numbers its items. */
+function rangeNumbersItems(rows: readonly InlineContent[][], binding: TableRowBinding, array: DataPath): boolean {
+   return rows
+      .slice(binding.row, binding.row + (binding.rowCount ?? 1))
+      .some(row => row.some(cell => cell.some(run => run.field !== undefined && rowNumberArray(run.field) === array)))
+}
+
+/** The opening of a bound row range, spread into the table's cells: a loop over the array, an "if present"
+ *  test, or both. The cells follow as one array, which the loop joins across items. */
+function boundRangeOpening(binding: TableRowBinding, scope: RepeatScope | null, numbered: boolean, press: PressEmitter): { open: string; close: string } {
+   let open = '..'
+   let close = ''
+   if (scope !== null) {
+      const names = numbered ? `(${scope.number}, ${scope.item})` : scope.item
+      open += `for ${names} in rows(${typstStringLiteral(scope.array)})${numbered ? '.enumerate(start: 1)' : ''} {`
+      close = '}'
+   }
+   if (binding.showWhen !== undefined) {
+      open += `${scope === null ? '' : ' '}if ${press.condition(binding.showWhen, scope)} {`
+      close = scope === null ? '}' : '} }'
+   }
+   return { open: `${open}(`, close: `\n  )${close}` }
+}
+
+/** One body cell: its leaf inside `[...]`. A repeated cell never breaks across pages, so an item and its detail
+ *  line always print on the same page. */
+function writeBodyCell(writer: SourceWriter, blockId: string, row: number, column: number, cell: InlineContent, chips: ChipResolver | undefined, repeated: boolean): void {
+   writer.syntax(repeated ? 'table.cell(breakable: false)[' : '[')
+   writer.leaf(blockId, { kind: 'cell', row, column, header: false }, inlineLeafRuns(cell, chips))
+   writer.syntax(']')
+}
+
+/** A table: its column alignment, its header (which repeats on every page), then its body rows. A row range
+ *  bound to the data is spread into the cells, once per item of its array and / or only when its value is
+ *  present; its cells are written once, as the template every printed item comes from. */
+function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
+   const headers = block.richHeaders ?? []
+   const rows    = block.richRows ?? []
+   const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
+   if (columnCount === 0) return
+   writer.syntax(`#table(\n  columns: ${columnCount}`)
+   const align = bindings.columnAlign ?? []
+   if (align.some(entry => entry !== 'left')) {
+      const tracks = Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')
+      writer.syntax(`,\n  align: (${tracks.join(', ')}${columnCount === 1 ? ',' : ''})`)
+   }
+   const rootChips = chipsAt(context, null)
+   if (headers.length > 0) {
+      writer.syntax(',\n  table.header(')
+      headers.forEach((header, column) => {
+         writer.syntax(column === 0 ? '[' : ', [')
+         writer.leaf(block.id, { kind: 'cell', row: 0, column, header: true }, inlineLeafRuns(header, rootChips))
+         writer.syntax(']')
+      })
+      writer.syntax(')')
+   }
+   const press = context.press
+   let rowIndex = 0
+   while (rowIndex < rows.length) {
+      const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
+      if (press === undefined || binding === null || binding.row !== rowIndex) {
+         writer.syntax(',\n  ')
+         for (let column = 0; column < columnCount; column += 1) {
+            if (column > 0) writer.syntax(', ')
+            writeBodyCell(writer, block.id, rowIndex, column, rows[rowIndex][column] ?? [], rootChips, false)
+         }
+         rowIndex += 1
+         continue
+      }
+      const scope = binding.repeat === undefined ? null : repeatScope(binding.repeat)
+      const { open, close } = boundRangeOpening(binding, scope, scope !== null && rangeNumbersItems(rows, binding, scope.array), press)
+      const chips = chipsAt(context, scope)
+      const end = Math.min(rows.length, binding.row + (binding.rowCount ?? 1))
+      writer.syntax(`,\n  ${open}`)
+      for (; rowIndex < end; rowIndex += 1) {
+         for (let column = 0; column < columnCount; column += 1) {
+            writer.syntax('\n    ')
+            writeBodyCell(writer, block.id, rowIndex, column, rows[rowIndex][column] ?? [], chips, scope !== null)
+            writer.syntax(',')
+         }
+      }
+      writer.syntax(close)
+   }
+   writer.syntax(',\n)')
 }
 
 // ########
@@ -305,17 +438,18 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 // ########
 
 /** A block's source before its layout wrapper. Writes nothing for a block with nothing to show. */
-function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
+function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
+   const chips = chipsAt(context, null)
    switch (block.type) {
       case 'p':
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
          return
 
       case 'h2':
       case 'h3':
       case 'h4':
          writer.syntax(block.type === 'h2' ? '= ' : block.type === 'h3' ? '== ' : '=== ')
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
          writer.syntax(handleLabel(block))
          return
 
@@ -332,7 +466,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
             borderColor = typstRgb(context.colors.callout[style].border)
          }
          writer.syntax(`#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`)
-         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText))
+         writer.leaf(block.id, { kind: 'body' }, inlineLeafRuns(block.richText, chips))
          writer.syntax(']')
          return
       }
@@ -346,42 +480,19 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
 
       case 'list': {
          const items = block.items ?? []
-         if (items.length > 0) writeList(writer, block.id, items, markerOrDefault(block.listMarker), [])
+         if (items.length > 0) writeList(writer, block.id, items, markerOrDefault(block.listMarker), [], chips)
          return
       }
 
       case 'checklist': {
          const items = block.items ?? []
-         if (items.length > 0) writeChecklist(writer, block.id, items, [])
+         if (items.length > 0) writeChecklist(writer, block.id, items, [], chips)
          return
       }
 
-      case 'table': {
-         const headers = block.richHeaders ?? []
-         const rows    = block.richRows ?? []
-         const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
-         if (columnCount === 0) return
-         writer.syntax(`#table(\n  columns: ${columnCount}`)
-         if (headers.length > 0) {
-            writer.syntax(',\n  table.header(')
-            headers.forEach((header, column) => {
-               writer.syntax(column === 0 ? '[' : ', [')
-               writer.leaf(block.id, { kind: 'cell', row: 0, column, header: true }, inlineLeafRuns(header))
-               writer.syntax(']')
-            })
-            writer.syntax(')')
-         }
-         rows.forEach((row, rowIndex) => {
-            writer.syntax(',\n  ')
-            for (let column = 0; column < columnCount; column += 1) {
-               writer.syntax(column === 0 ? '[' : ', [')
-               writer.leaf(block.id, { kind: 'cell', row: rowIndex, column, header: false }, inlineLeafRuns(row[column] ?? []))
-               writer.syntax(']')
-            }
-         })
-         writer.syntax(',\n)')
+      case 'table':
+         writeTable(writer, block, context, bindings)
          return
-      }
 
       case 'hr':
          writer.syntax(`#line(length: 100%, stroke: 0.5pt + ${typstRgb(context.colors.border)})`)
@@ -420,7 +531,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
  *  LaTeX equation stays a placeholder that prompts a rewrite rather than a lossy conversion. */
 function writeMath(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
    if (block.mathLang !== 'typst') {
-      writer.syntax(deferredPlaceholder('math', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`))
+      writer.syntax(deferredPlaceholder('LaTeX math, not exported: its source follows as raw text', 'Math block', `#raw(${typstStringLiteral(block.latex ?? '')})`))
       return
    }
    const typstMath = block.typstMath ?? ''
@@ -493,24 +604,27 @@ export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string,
 }
 
 /** One block as a node, or its quarantine stand-in under its id. A last good stand-in is written from
- *  `lastGood`, the Block form of the node's last good version. `leading` is written before the node when it
- *  writes anything. Returns whether it did. */
+ *  `lastGood`, the Block form of the node's last good version, with that version's data bindings. `leading`
+ *  is written before the node when it writes anything. Returns whether it did. */
 export function writeBlockNode(
    writer:    SourceWriter,
    block:     Block,
    context:   BlockEmitContext,
    leading?:  string,
-   lastGood?: Block,
+   lastGood?: { block: Block; bindings: LeafBindings },
+   bindings:  LeafBindings = {},
 ): boolean {
    const quarantined = context.quarantine?.get(block.id)
    if (quarantined?.kind === 'omitted') return writeOmitted(writer, block.id, block.type, quarantined.heightPt, leading)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
       return writeStandIn(writer, block.id, block.type, quarantined, context.colors, leading)
    }
-   const emitted = quarantined?.kind === 'lastGood' && lastGood !== undefined ? lastGood : block
-   const { open, close } = layoutWrapper(emitted)
-   return writer.node(block.id, emitted.type, node => {
-      node.wrapped(open, close, core => writeCore(core, emitted, context))
+   const emitted = quarantined?.kind === 'lastGood' && lastGood !== undefined ? lastGood : { block, bindings }
+   const { open, close } = layoutWrapper(emitted.block)
+   return writer.node(block.id, emitted.block.type, node => {
+      writeConditioned(node, context, emitted.bindings.showWhen, conditioned => {
+         conditioned.wrapped(open, close, core => writeCore(core, emitted.block, context, emitted.bindings))
+      })
    }, { leading })
 }
 

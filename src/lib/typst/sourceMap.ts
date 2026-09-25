@@ -14,9 +14,12 @@ import { utf8LengthOfCodePoint } from './sourceWriter'
 // #########
 
 /** How one piece of a leaf's source relates to its model text. `text` bytes are the model characters verbatim;
- *  `escape` is the source of one model character (a backslash escape, or a replaced unpaired surrogate);
- *  `linebreak` is the ` \ ` of one model newline (two model units for CRLF); `syntax` belongs to no character. */
-export type SegmentKind = 'text' | 'escape' | 'linebreak' | 'syntax'
+ *  `escape` is the source of one model character (a backslash escape, a replaced unpaired surrogate, or nothing
+ *  for a stray object replacement character, which never prints); `linebreak` is the ` \ ` of one model newline
+ *  (two model units for CRLF); `atom` is the call printing one bound value, standing for its one model unit
+ *  (no bytes when it prints nothing where it sits), so any byte of it resolves to the chip as a whole; `syntax`
+ *  belongs to no character. */
+export type SegmentKind = 'text' | 'escape' | 'linebreak' | 'atom' | 'syntax'
 
 /** One contiguous piece of a leaf's source. `modelStart === modelEnd` for syntax. */
 export interface LeafSegment {

@@ -154,7 +154,7 @@ describe('Typst .mint', () => {
 // # FILES THIS BUILD DOES NOT OPEN #
 // ###################################
 
-describe('a Typst file that is not a v1 payload does not open', () => {
+describe('a Typst file this build cannot read does not open', () => {
    const envelope = { id: 'x', meta: TYPST_META, docTheme: 'light', docAccent: '#2dcea8', kind: 'typst', createdAt: '', updatedAt: '', schemaVersion: 4 }
 
    it('refuses a pre-release file (sections under kind typst), and the binder scan skips it', () => {
@@ -164,7 +164,7 @@ describe('a Typst file that is not a v1 payload does not open', () => {
    })
 
    it('refuses a payload from a newer build', () => {
-      const text = JSON.stringify({ ...envelope, typst: { ...buildTypstFixture(), version: 2 } })
+      const text = JSON.stringify({ ...envelope, typst: { ...buildTypstFixture(), version: 3 } })
       expect(readMint(text)).toEqual({ status: 'refused', reason: 'typst-newer' })
    })
 

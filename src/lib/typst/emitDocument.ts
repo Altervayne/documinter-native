@@ -1,23 +1,28 @@
 /*
  * The Typst document emitter: a TypstDocument to Typst source, its side files and its source map, all written
- * through one SourceWriter. A preamble (styles, then the first master's page setup with its header, footer and
- * placed items), then the main flow. Pure and deterministic. The preview and the PDF compile the project
+ * through one SourceWriter. A preamble (styles, the data layer of a document with a Press, then the first
+ * master's page setup with its header, footer and placed items), then the main flow. Pure and deterministic.
+ * The preview and the PDF compile the project
  * layout (equations and raw sources in side files, rasters named by asset path) and differ only by the
  * quarantine stand-ins the preview passes; the .typ export is the standalone layout of the same document.
  */
 
 // -- Type Imports --
-import type { BlockNode, FlowNode, NodeId, PageMaster, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, NodeId, PageMaster, PressLayer, TypstDocument } from './model/types'
 import type { QuarantinedNode, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 import type { FlowEmitContext, PageNumberWords } from './emitNode'
+import type { PressDataForm } from './pressEmit'
 
 // -- Utils Imports --
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { ACCENT_BAR, DEFAULT_ACCENT, documentPreamble, pageGeometryArguments, resolveColors } from './documintStyle'
 import { writeFlowNode, writeFlowSequence } from './emitNode'
+import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { leafAsBlock } from './model/leafBlock'
 import { walkDocument } from './model/nodeIndex'
+import { activeSampleJson } from './model/pressData'
+import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmitter, pressLocale, pressPreamble, pressUses } from './pressEmit'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 export type { PageNumberWords } from './emitNode'
@@ -50,6 +55,10 @@ export interface TypstEmitOptions {
    assetPathFor?: (dataUrl: string) => string | null
    /** The file a rendered figure's SVG is written to, or null to embed it. Absent embeds every figure. */
    figurePathFor?: (svg: string) => string | null
+   /** The standalone layout's default data for a document with a Press: 'embedded' (the default) writes the
+    *  active sample into the source, 'file' reads data.json beside it. The project layout always puts the
+    *  helpers in /press.typ and the active sample in /data.json. */
+   pressData?:    PressDataForm
 }
 
 const DEFAULT_PAGE_WORDS: PageNumberWords = { page: 'Page', of: 'of' }
@@ -113,20 +122,42 @@ function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowE
 // # PUBLIC API #
 // ##############
 
+/** The data layer of the preamble, for a document with a Press, written before the page setup since a header or
+ *  a footer may hold chips. The project layout puts the binding and the helpers in /press.typ, imported here,
+ *  and the active sample in /data.json; the standalone layout writes them inline. */
+function writePressPreamble(writer: SourceWriter, document: TypstDocument, press: PressLayer, layout: TypstSourceLayout, data: PressDataForm): void {
+   const sampleJson = activeSampleJson(press)
+   const helpers = pressPreamble({
+      locale: pressLocale(document.styles),
+      data:   layout === 'project' ? 'file' : data,
+      sampleJson,
+      uses:   pressUses(document),
+   })
+   if (layout === 'standalone') {
+      writer.syntax(helpers)
+      return
+   }
+   writer.sideFile(PRESS_FILE, file => file.owned('template', owned => owned.syntax(helpers)))
+   writer.sideFile(DATA_FILE, file => file.syntax(sampleJson))
+   writer.syntax(`${PRESS_IMPORT}\n`)
+}
+
 /** The document as Typst source plus its side files and source map. */
 export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {}): WrittenSource {
    const colors = resolveColors(envelope.docTheme)
    const leaves: BlockNode[] = []
    walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
+   const layout = options.layout ?? 'standalone'
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
       tables:         collectTableSources(leaves.map(leaf => leafAsBlock(leaf, document.assets))),
-      layout:         options.layout ?? 'standalone',
+      layout,
       assetMode:      options.assetMode,
       assetPathFor:   options.assetPathFor,
       figurePathFor:  options.figurePathFor,
       quarantine:     options.quarantine,
+      press:          document.press === undefined ? undefined : pressEmitter(document.press),
       assets:         document.assets,
       styles:         document.styles,
       masters:        document.masters,
@@ -144,6 +175,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
          accent: envelope.docAccent || DEFAULT_ACCENT,
       }).join('\n'))
       preamble.syntax('\n')
+      if (document.press !== undefined) writePressPreamble(preamble, document, document.press, layout, options.pressData ?? 'embedded')
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
          preamble.syntax(document.preamble)
          preamble.syntax('\n')
@@ -162,12 +194,14 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    return writer.finish()
 }
 
-/** The document as one self-contained Typst source, the Single .typ export. `quarantine` holds the nodes the
- *  export leaves out. */
+/** The document as one self-contained Typst source, the Single .typ export: the standalone layout under a
+ *  header naming the fonts it expects, which cannot travel with it. A document with a Press carries its active
+ *  sample as the default data, so it compiles alone. `quarantine` holds the nodes the export leaves out. */
 export function typstDocumentSource(
    document:    TypstDocument,
    envelope:    TypstEnvelope,
    quarantine?: ReadonlyMap<NodeId, QuarantinedNode>,
 ): string {
-   return emitTypstDocument(document, envelope, { layout: 'standalone', quarantine }).main
+   const header = typstExportHeader(document, typstExportSlug(envelope.title), null)
+   return header + emitTypstDocument(document, envelope, { layout: 'standalone', quarantine }).main
 }

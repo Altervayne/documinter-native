@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Type Imports --
-import type { T } from '../lib/i18n'
+import type { Lang, T } from '../lib/i18n'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import type { QuarantinedNode, TypstEnvelope } from '../lib/typst/emitDocument'
 import type { TypstFolder } from '../lib/typst/exportFolder'
@@ -14,11 +14,14 @@ import type { DocumintSource } from '../lib/typst/model/promote'
 import { isTauri } from '../lib/platform'
 import { exportTypstFile, exportTypstFolder } from '../lib/typst/exportTypst'
 import { exportTypstPdf } from '../lib/typst/compilePdf'
-import { buildTypstFolder, hasLatexEquation, typstExportSlug } from '../lib/typst/exportFolder'
+import { buildTypstFolder, hasLatexEquation } from '../lib/typst/exportFolder'
+import { loadExportFontFiles } from '../lib/typst/exportFonts'
+import { typstExportSlug } from '../lib/typst/exportHeader'
 import { checkTypstExport, omittedStandIns } from '../lib/typst/exportQuarantine'
 import { readTypstExportFiles, writeTypstExportFiles, type TypstExportFiles } from '../lib/typst/exportFilesChoice'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
+import { typstPageWords } from '../lib/typst/pageWords'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -78,13 +81,14 @@ interface UseTypstExportOptions {
 // ###########
 
 /** What the exports print beside the payload: the document's own title, theme and accent (never the HTML
- *  export's overrides), and the words of the language. */
-function envelopeOf(body: MintBody, t: T): TypstEnvelope {
+ *  export's overrides), the page-number words of the exported Typst document's language, and the interface's
+ *  missing-image wording. */
+function envelopeOf(body: MintBody, document: TypstDocument, t: T, lang: Lang): TypstEnvelope {
    return {
       title:        body.meta.title,
       docTheme:     body.docTheme,
       docAccent:    body.docAccent,
-      pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
+      pageWords:    typstPageWords(document.styles.text?.lang, lang),
       missingImage: t.typstMissingImage,
    }
 }
@@ -105,7 +109,7 @@ function documintSourceOf(body: MintBody & { kind: 'documint' }): DocumintSource
  * promotion produces and is never held.
  */
 export function useTypstExport({ body, isTypSelected, onExported, onGoToError }: UseTypstExportOptions): TypstExportState {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const { showToast } = useToast()
    const [files, setFiles]                     = useState<TypstExportFiles>(readTypstExportFiles)
    const [promoted, setPromoted]               = useState<TypstDocument | null>(null)
@@ -132,7 +136,10 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       if (!isTypSelected || typstDocument === null) return
       let isCurrent = true
       const envelope: TypstEnvelope = { title: meta.title, docTheme, docAccent, missingImage: t.typstMissingImage }
-      void buildTypstFolder(typstDocument, envelope).then(folder => { if (isCurrent) setFolderPreview(folder) })
+      void loadExportFontFiles()
+         .then(fonts => buildTypstFolder(typstDocument, envelope, { fonts }))
+         .then(folder => { if (isCurrent) setFolderPreview(folder) })
+         .catch((error: unknown) => console.error('[export] Typst folder preview failed:', error))
       return () => { isCurrent = false }
    }, [isTypSelected, typstDocument, meta.title, docTheme, docAccent, t])
 
@@ -164,7 +171,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
    }
 
    async function write(target: TypstExportTarget, document: TypstDocument, quarantine?: ReadonlyMap<NodeId, QuarantinedNode>): Promise<void> {
-      const envelope = envelopeOf(body, t)
+      const envelope = envelopeOf(body, document, t, lang)
       if (target === 'pdf') await exportTypstPdf(document, envelope, quarantine)
       else if (target === 'folder') await exportTypstFolder(document, envelope, quarantine)
       else await exportTypstFile(document, envelope, quarantine)
@@ -177,7 +184,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       try {
          const document = known ?? await resolveDocument()
          if (quarantine === undefined && body.kind === 'typst') {
-            const check = await checkTypstExport(document, envelopeOf(body, t), quarantinePanelWording(document, t))
+            const check = await checkTypstExport(document, envelopeOf(body, document, t, lang), quarantinePanelWording(document, t))
             if (check.kind === 'ask') {
                setPending({ target, document, issues: check.issues })
                return

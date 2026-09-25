@@ -13,6 +13,7 @@ import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { assetKeyLookup, prepareAssetKeys } from '../lib/typst/model/assetKeys'
 import { collectPromotionImageSources } from '../lib/typst/model/promote'
 import { promoteAsCopy } from '../lib/typst/model/promotionModes'
+import { typstPageWords } from '../lib/typst/pageWords'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -27,7 +28,7 @@ export interface PromotionPreview {
 /** Promotes `source` as a copy and compiles its first page, for the promotion dialog. A block the copy cannot
  *  compile is set as its error panel, as on the page. `source` is read once per identity. */
 export function usePromotionPreview(source: DocumintSource): PromotionPreview {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const [promotion, setPromotion] = useState<PromotionResult | null>(null)
    const [firstPage, setFirstPage] = useState<TypstPageDescriptor | null>(null)
 
@@ -49,7 +50,7 @@ export function usePromotionPreview(source: DocumintSource): PromotionPreview {
                title:        source.meta.title,
                docTheme:     source.docTheme,
                docAccent:    source.docAccent,
-               pageWords:    { page: t.pageNumberWordPage, of: t.pageNumberWordOf },
+               pageWords:    typstPageWords(promoted.document.styles.text?.lang, lang),
                missingImage: t.typstMissingImage,
             },
             undefined,
@@ -60,7 +61,7 @@ export function usePromotionPreview(source: DocumintSource): PromotionPreview {
       }
       prepare().catch(error => console.error('[promote] preview failed:', error))
       return () => { isCurrent = false }
-   }, [source, t])
+   }, [source, t, lang])
 
    return { promotion, firstPage }
 }

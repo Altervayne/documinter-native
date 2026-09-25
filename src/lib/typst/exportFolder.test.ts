@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+import folderFixture from './folderExport.fixture.typ?raw'
 import {
-   buildTypstFolder, hasLatexEquation, typstExportSlug, typstFolderAssetSummary, typstFolderContents, typstFolderZip,
+   buildTypstFolder, hasLatexEquation, typstFolderAssetSummary, typstFolderContents, typstFolderZip, type TypstFolderAsset,
 } from './exportFolder'
-import { emitTypstDocument, typstDocumentSource } from './emitDocument'
+import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
+import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { exportTypstFile, exportTypstFolder } from './exportTypst'
 import { contentHash } from './model/assetKeys'
-import { flowDocument, imageLeaf, leaf, TEST_ENVELOPE } from './emitTestDocuments'
+import { buildPressFixture, buildRichDocumintSource } from './model/fixtures'
+import { buildInvoiceDocument } from './pressGate/invoiceDocument'
+import { documintSource, flowDocument, imageLeaf, leaf, promotedDocument, testMaster, TEST_ENVELOPE } from './emitTestDocuments'
+import { bundleFiles } from './sourceWriter'
+import { buildFixtureDocument } from '../../test/fixtures'
 import { crc32 } from '../zipStore'
 import type { BlockNode, TypstDocument } from './model/types'
 
@@ -25,6 +31,12 @@ const PNG_BYTE_COUNT = 67
 
 const BARS = { type: 'bar' as const, data: { labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }] }, options: {} }
 
+// Stand-ins for the fonts folder's files: the folder only packs them.
+const FONT_FILES: TypstFolderAsset[] = [
+   { path: 'fonts/Inter[opsz,wght].ttf', bytes: new Uint8Array([1, 2, 3]) },
+   { path: 'fonts/Inter-OFL.txt', bytes: new TextEncoder().encode('licence') },
+]
+
 function reportDocument(extra: BlockNode[] = []): TypstDocument {
    return flowDocument([
       leaf('intro', 'p', { richText: [{ text: 'Résultats du trimestre' }] }),
@@ -33,6 +45,18 @@ function reportDocument(extra: BlockNode[] = []): TypstDocument {
       leaf('equation', 'math', { mathLang: 'typst', typstMath: 'x^2 + 1' }),
       ...extra,
    ])
+}
+
+/** A document using every face the fonts folder ships: body text, headings, code and an equation, with a page
+ *  number in its footer. */
+function fontsDocument(): TypstDocument {
+   return flowDocument([
+      leaf('title', 'h2', { richText: [{ text: 'Fonts' }] }),
+      leaf('body', 'p', { richText: [{ text: 'Body text in ' }, { text: 'bold', bold: true }, { text: ' and ' }, { text: 'italic', italic: true }, { text: '.' }] }),
+      leaf('label', 'h4', { richText: [{ text: 'Code' }] }),
+      leaf('code', 'code', { code: 'let total = 42' }),
+      leaf('equation', 'math', { mathLang: 'typst', typstMath: 'sum_(i=1)^n x_i = integral_0^1 f(t) dif t' }),
+   ], { masters: [testMaster({ footer: [{ kind: 'pageNumber', id: 'number', style: 'pageOf' }] })] })
 }
 
 /** The entry names of a stored archive, read from its central directory. */
@@ -93,16 +117,45 @@ describe('buildTypstFolder', () => {
    })
 
    it('leaves out the assets of a node the export omits', async () => {
-      const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE, new Map([['photo', { kind: 'omitted', heightPt: 40 }]]))
+      const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE, { quarantine: new Map([['photo', { kind: 'omitted', heightPt: 40 }]]) })
       expect(folder.assets.map(file => file.path).some(path => path.endsWith('.png'))).toBe(false)
       expect(folder.source).toContain('#block(width: 100%, height: 40pt)[]')
    })
 
-   it('matches the single file when the document has no assets', async () => {
+   it('matches the single file when the document has no assets and no fonts travel', async () => {
       const plain = flowDocument([leaf('p', 'p', { richText: [{ text: 'Only text' }] })])
       const folder = await buildTypstFolder(plain, TEST_ENVELOPE)
       expect(folder.assets).toEqual([])
+      expect(folder.fonts).toEqual([])
       expect(folder.source).toBe(typstDocumentSource(plain, TEST_ENVELOPE))
+   })
+
+   it('opens with the fonts it ships and the command that compiles with them', async () => {
+      const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE, { fonts: FONT_FILES })
+      expect(folder.fonts).toEqual(FONT_FILES)
+      expect(folder.source.startsWith(typstExportHeader(reportDocument(), 'doc', 'fonts'))).toBe(true)
+      expect(folder.source).toContain('// Fonts: Inter (text), JetBrains Mono (code), New Computer Modern Math (equations).\n')
+      expect(folder.source).toContain('typst compile --font-path fonts doc.typ\n')
+   })
+
+   it('is the checked-in Folder source the native suite compiles with only the shipped fonts', async () => {
+      const folder = await buildTypstFolder(fontsDocument(), { ...TEST_ENVELOPE, title: 'Fonts' }, { fonts: FONT_FILES })
+      expect(folder.assets).toEqual([])
+      expect(folder.source).toBe(folderFixture)
+   })
+})
+
+describe('the Single .typ', () => {
+   it('names the fonts it expects, since it cannot carry them', () => {
+      const source = typstDocumentSource(reportDocument(), TEST_ENVELOPE)
+      expect(source.startsWith('// Fonts: Inter (text), JetBrains Mono (code), New Computer Modern Math (equations).\n')).toBe(true)
+      expect(source).toContain('install them, or compile with typst compile --font-path <their folder> doc.typ\n')
+      expect(source).not.toContain('--font-path fonts')
+   })
+
+   it('names a font the styles set instead of the bundled one, on one line', () => {
+      const document = flowDocument([], { styles: { base: 'plain', text: { font: 'Libertinus\nSerif' } } })
+      expect(typstDocumentSource(document, TEST_ENVELOPE).split('\n')[0]).toBe('// Fonts: Libertinus Serif (text), JetBrains Mono (code), New Computer Modern Math (equations).')
    })
 })
 
@@ -122,7 +175,13 @@ describe('the Folder summary and contents box', () => {
    })
 
    it('has no assets line without assets', () => {
-      expect(typstFolderContents('notes', { source: '', assets: [] })).toEqual({ lines: ['notes.zip', '  notes.typ'], moreCount: 0 })
+      expect(typstFolderContents('notes', { source: '', dataFiles: [], assets: [], fonts: [] })).toEqual({ lines: ['notes.zip', '  notes.typ'], moreCount: 0 })
+   })
+
+   it('lists the fonts folder before the assets, and never counts the fonts as images', async () => {
+      const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE, { fonts: FONT_FILES })
+      expect(typstFolderContents('rapport', folder).lines).toEqual(['rapport.zip', '  rapport.typ', '  fonts/', '  assets/', `    ${PNG_HASH}.png`])
+      expect(typstFolderAssetSummary(folder).count).toBe(2)
    })
 })
 
@@ -135,6 +194,13 @@ describe('typstFolderZip', () => {
       const typBytes = new TextEncoder().encode(folder.source)
       expect(view.getUint32(14, true)).toBe(crc32(typBytes))
    })
+
+   it('packs the fonts folder after the assets', async () => {
+      const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE, { fonts: FONT_FILES })
+      expect(zipEntryNames(typstFolderZip('rapport', folder))).toEqual([
+         'rapport.typ', ...folder.assets.map(file => file.path), 'fonts/Inter[opsz,wght].ttf', 'fonts/Inter-OFL.txt',
+      ])
+   })
 })
 
 describe('the Typst exports', () => {
@@ -143,7 +209,7 @@ describe('the Typst exports', () => {
       await exportTypstFile(document, TEST_ENVELOPE)
       expect(saved.text).toHaveLength(1)
       expect(saved.text[0].suggestedName).toBe('doc.typ')
-      expect(saved.text[0].contents).toBe(emitTypstDocument(document, TEST_ENVELOPE, { layout: 'standalone' }).main)
+      expect(saved.text[0].contents).toBe(typstExportHeader(document, 'doc', null) + emitTypstDocument(document, TEST_ENVELOPE, { layout: 'standalone' }).main)
       expect(saved.text[0].contents).toContain(PNG_BASE64.slice(0, 40))
       expect(saved.text[0].contents).not.toContain('assets/')
    })
@@ -153,6 +219,46 @@ describe('the Typst exports', () => {
       expect(saved.binary).toHaveLength(1)
       expect(saved.binary[0].suggestedName).toBe(`${typstExportSlug('Rapport été')}.zip`)
       expect(zipEntryNames(saved.binary[0].bytes)[0]).toBe(`${typstExportSlug('Rapport été')}.typ`)
+   })
+
+   it('never name the app, in any export form of the shared fixtures, data files and README included', async () => {
+      const fixture = buildFixtureDocument()
+      const documents = [
+         promotedDocument(documintSource(fixture.meta, fixture.sections)),
+         promotedDocument(buildRichDocumintSource()),
+         reportDocument([leaf('latex', 'math', { latex: '\\frac{a}{b}' })]),
+         fontsDocument(),
+         buildPressFixture(),
+         buildInvoiceDocument('en'),
+         buildInvoiceDocument('fr'),
+      ]
+      for (const document of documents) {
+         const preview = bundleFiles(emitTypstDocument(document, TEST_ENVELOPE, projectEmitOptions(() => null)))
+         const folder = await buildTypstFolder(document, TEST_ENVELOPE, { fonts: FONT_FILES })
+         const forms = [
+            typstDocumentSource(document, TEST_ENVELOPE),
+            folder.source,
+            ...folder.dataFiles.map(file => new TextDecoder().decode(file.bytes)),
+            ...preview.map(file => file.text),
+         ]
+         for (const form of forms) expect(form).not.toMatch(/documinter/i)
+      }
+   })
+
+   it('adds the data files of a document filled from data to the archive, after the source', async () => {
+      const folder = await buildTypstFolder(buildPressFixture(), { ...TEST_ENVELOPE, title: 'Facture' }, { fonts: FONT_FILES })
+      expect(zipEntryNames(typstFolderZip('facture', folder))).toEqual([
+         'facture.typ', 'data.json', 'data.schema.json', 'samples/two-pages.json', 'samples/one-page.json', 'README.md',
+         'fonts/Inter[opsz,wght].ttf', 'fonts/Inter-OFL.txt',
+      ])
+   })
+
+   it('names two samples of one name apart', async () => {
+      const document = buildPressFixture()
+      const twins: TypstDocument = { ...document, press: { ...document.press!, samples: document.press!.samples.map(sample => ({ ...sample, name: 'Client' })) } }
+      const folder = await buildTypstFolder(twins, TEST_ENVELOPE)
+      expect(folder.dataFiles.map(file => file.path)).toEqual(['data.json', 'data.schema.json', 'samples/client.json', 'samples/client-2.json', 'README.md'])
+      expect(new TextDecoder().decode(folder.dataFiles[4].bytes)).toContain('    typst compile doc.typ\n')
    })
 })
 

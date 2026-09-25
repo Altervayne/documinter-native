@@ -37,10 +37,11 @@ use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, N
 //
 // Equations need a font with an OpenType MATH table, which neither text font has; Typst sets equations in New
 // Computer Modern Math by default, so that one face (from typst-assets, GUST Font License) is bundled too.
+// Each font's licence text sits beside it in the fonts folder.
 
-const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
-const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
-const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
+pub(crate) const INTER_FONT: &[u8] = include_bytes!("../fonts/Inter[opsz,wght].ttf");
+pub(crate) const MONO_FONT: &[u8] = include_bytes!("../fonts/JetBrainsMono[wght].ttf");
+pub(crate) const MATH_FONT: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
 
 /// How many compiles a memoized result survives before comemo evicts it, bounding memory while preserving the
 /// warm world's incremental reuse: a fresh edit reuses the previous compile's memoized work (font loading,
@@ -380,10 +381,7 @@ fn locate_diagnostics(
     .map(|diagnostic| {
       let place = diagnostic_place(sources, diagnostic.span);
       let line_column = place.as_ref().and_then(|(id, range)| sources.get(id)?.lines().byte_to_line_column(range.start));
-      // An empty range at a node's very end (an unclosed delimiter at the end of a side file) belongs to that node.
-      let node = place.as_ref().and_then(|(id, range)| {
-        table.node_at(*id, range.start).or_else(|| range.start.checked_sub(1).and_then(|before| table.node_at(*id, before)))
-      });
+      let node = place.as_ref().and_then(|(id, range)| node_at_range(table, *id, range)).or_else(|| calling_node(sources, table, diagnostic));
       let severity = match diagnostic.severity {
         Severity::Error => DiagnosticSeverity::Error,
         Severity::Warning => DiagnosticSeverity::Warning,
@@ -401,6 +399,27 @@ fn locate_diagnostics(
       }
     })
     .collect()
+}
+
+/// The innermost node of the table holding the start of a range. An empty range at a node's very end (an unclosed
+/// delimiter at the end of a side file) belongs to that node.
+fn node_at_range<'table>(table: &'table NodeTable, id: FileId, range: &Range<usize>) -> Option<&'table str> {
+  table.node_at(id, range.start).or_else(|| range.start.checked_sub(1).and_then(|before| table.node_at(id, before)))
+}
+
+/// For a diagnostic raised outside every node, typically inside a helper the preamble defines, the node holding the
+/// nearest call on its trace, so the error lands on the node that called the helper and only that node is held
+/// out. `None` when no call on the trace sits in a node: the error then belongs to the document.
+fn calling_node<'table>(
+  sources: &HashMap<FileId, Source>,
+  table: &'table NodeTable,
+  diagnostic: &SourceDiagnostic,
+) -> Option<&'table str> {
+  diagnostic.trace.iter().find_map(|point| {
+    let id = point.span.id()?;
+    let range = sources.get(&id)?.find(point.span)?.range();
+    node_at_range(table, id, &range)
+  })
 }
 
 /// The file and byte range a diagnostic points at, or `None` for a detached span or a file the bundle does not
@@ -450,6 +469,14 @@ pub fn compile_files_to_pdf(files: &[SourceFile]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 pub(crate) fn compile_document_for_tests(source: &str) -> Option<PagedDocument> {
   compile_files(&main_only(source)).ok()?.warned.output.ok()
+}
+
+/// Compiles a bundle through the shared warm world, the app's own compile, and hands back the document or the
+/// error messages, for tests that hold the app's pages against another compile.
+#[cfg(test)]
+pub(crate) fn compile_bundle_for_tests(files: &[SourceFile]) -> Result<PagedDocument, Vec<String>> {
+  let compiled = compile_files(files).map_err(|message| vec![message])?;
+  compiled.warned.output.map_err(|errors| diagnostic_messages(&errors))
 }
 
 // ####################

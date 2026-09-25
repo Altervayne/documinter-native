@@ -7,6 +7,12 @@ import {
    stripTrailingNewlines,
    isEmptyContent,
    splitInlineContent,
+   sameRunMarks,
+   canMergeRuns,
+   marksForTypedText,
+   fieldChipRun,
+   mergeRuns,
+   FIELD_CHIP_TEXT,
 } from './inline'
 import type { InlineContent } from '../types'
 
@@ -262,5 +268,44 @@ describe('splitInlineContent', () => {
       const [before, after] = splitInlineContent(content, 5)
       expect(before).toHaveLength(1)
       expect(after).toHaveLength(1)
+   })
+})
+
+describe('run marks and chips', () => {
+   const chip = fieldChipRun('client.name')
+
+   it('compares every mark with one rule, the bound field included', () => {
+      expect(sameRunMarks({ bold: true, link: 'a' }, { bold: true, link: 'a', italic: false })).toBe(true)
+      expect(sameRunMarks({ color: '#ff0000' }, { highlight: '#ff0000' })).toBe(false)
+      expect(sameRunMarks(chip, fieldChipRun('client.name'))).toBe(true)
+      expect(sameRunMarks(chip, fieldChipRun('client.city'))).toBe(false)
+      expect(sameRunMarks(chip, {})).toBe(false)
+   })
+
+   it('never merges a chip, not even with a chip of the same path', () => {
+      expect(canMergeRuns({ bold: true }, { bold: true })).toBe(true)
+      expect(canMergeRuns(chip, fieldChipRun('client.name'))).toBe(false)
+      expect(mergeRuns([chip, fieldChipRun('client.name')])).toHaveLength(2)
+      expect(mergeRuns([{ text: 'a' }, { text: '' }, { text: 'b' }])).toEqual([{ text: 'ab' }])
+   })
+
+   it('gives typed text the marks of a chip but never its field', () => {
+      expect(marksForTypedText({ ...chip, bold: true })).toEqual({ text: FIELD_CHIP_TEXT, bold: true })
+      expect(marksForTypedText(undefined)).toEqual({ text: '' })
+      expect(fieldChipRun('total', { italic: true, field: 'other' })).toEqual({ italic: true, text: FIELD_CHIP_TEXT, field: 'total' })
+   })
+
+   it('tells content apart by its chips', () => {
+      expect(inlineContentEquals([chip], [fieldChipRun('client.name')])).toBe(true)
+      expect(inlineContentEquals([chip], [fieldChipRun('client.city')])).toBe(false)
+      expect(inlineContentEquals([chip], [{ text: FIELD_CHIP_TEXT }])).toBe(false)
+   })
+
+   it('splits around a chip, one unit wide, and keeps two chips apart', () => {
+      const content: InlineContent = [{ text: 'Nom ' }, chip, fieldChipRun('client.name'), { text: ' fin' }]
+      const [before, after] = splitInlineContent(content, 5)
+      expect(before).toEqual([{ text: 'Nom ' }, chip])
+      expect(after).toEqual([fieldChipRun('client.name'), { text: ' fin' }])
+      expect(splitInlineContent(content, 0)[1]).toEqual(content)
    })
 })

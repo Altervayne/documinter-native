@@ -311,6 +311,67 @@ fn leaves_a_preamble_error_outside_every_node() {
   assert!(errors.iter().all(|error| error.node.is_none() && error.line == Some(1)), "a preamble error belongs to no node: {errors:?}");
 }
 
+/// The text of every glyph whose span resolves into `range` of the main source, and the bytes they resolve to.
+fn glyphs_in(document: &PagedDocument, sources: &HashMap<FileId, Source>, range: std::ops::Range<usize>) -> (String, Vec<usize>) {
+  let main = project_file_id(VirtualPath::new(MAIN_PATH).expect("the main path is valid"));
+  let inside: Vec<(String, usize)> = glyphs(document, sources)
+    .into_iter()
+    .filter_map(|(text, place)| place.filter(|(id, byte)| *id == main && range.contains(byte)).map(|(_, byte)| (text, byte)))
+    .collect();
+  (inside.iter().map(|(text, _)| text.as_str()).collect(), inside.into_iter().map(|(_, byte)| byte).collect())
+}
+
+#[test]
+fn resolves_a_bound_value_to_the_call_that_prints_it_every_repeat_to_its_template() {
+  let gate = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("press-gate");
+  let read = |path: &str| std::fs::read_to_string(gate.join(path)).expect("a gate file is readable");
+  let logo = read("en-preview/logo-path.txt");
+  register_asset(&logo, std::fs::read(gate.join("en").join(logo.trim_start_matches('/'))).expect("the logo is readable")).expect("the logo registers");
+  let main = read("en-preview/main.typ");
+  let files = [file(MAIN_PATH, &main), file("/press.typ", &read("en-preview/press.typ")), file("/data.json", &read("en/samples/long.json"))];
+  let (document, sources) = compiled(&files);
+
+  let call = "#field(\"client.name\")";
+  let start = main.find(call).expect("the chip is in the source");
+  let (text, bytes) = glyphs_in(&document, &sources, start..start + call.len());
+  assert_eq!(text, "Domaine des Aubiers", "the value's glyphs resolve into the call that prints it");
+  assert!(bytes.iter().all(|byte| *byte == start + 1), "every glyph lands on the call itself, after its #");
+
+  let repeated = "#field(\"description\", from: row)";
+  let start = main.find(repeated).expect("the template chip is in the source");
+  let (text, _) = glyphs_in(&document, &sources, start..start + repeated.len());
+  assert!(text.starts_with("Brand audit and label brief") && text.ends_with("Project management"), "all 18 items resolve to the one template chip: {text}");
+}
+
+#[test]
+fn places_an_error_inside_a_helper_on_the_node_that_called_it() {
+  let source = "#let second(list) = list.at(1)\n#set page(width: 300pt, height: 400pt)\nFirst.\n\nSecond #second((1,)).";
+  let result = preview(source, vec![node_over(source, "First.", "aaa"), node_over(source, "Second #second((1,)).", "bbb")]);
+  let errors = errors_of(&result);
+  assert!(!errors.is_empty(), "the out-of-bounds index fails the compile");
+  assert!(errors.iter().all(|error| error.node.as_deref() == Some("bbb") && error.line == Some(1)), "the error is where it arose, on the calling node: {errors:?}");
+}
+
+#[test]
+fn places_an_error_inside_an_imported_helper_on_the_calling_node() {
+  let main = "#import \"/helpers.typ\": *\n#set page(width: 300pt, height: 400pt)\nFirst.\n\nSecond #second((1,)).";
+  let files = [file(MAIN_PATH, main), file("/helpers.typ", "#let second(list) = list.at(1)\n")];
+  let result = compile_files_to_preview(&files, vec![node_over(main, "First.", "aaa"), node_over(main, "Second #second((1,)).", "bbb")]);
+  let errors = errors_of(&result);
+  assert!(!errors.is_empty(), "the out-of-bounds index fails the compile");
+  assert!(errors.iter().all(|error| error.node.as_deref() == Some("bbb") && error.file.as_deref() == Some("/helpers.typ")), "{errors:?}");
+}
+
+#[test]
+fn leaves_an_error_no_node_called_to_the_document() {
+  let main = "#import \"/helpers.typ\": *\n#set page(width: 300pt, height: 400pt)\nFirst.";
+  let files = [file(MAIN_PATH, main), file("/helpers.typ", "#let broken = (1,).at(1)\n")];
+  let result = compile_files_to_preview(&files, vec![node_over(main, "First.", "aaa")]);
+  let errors = errors_of(&result);
+  assert!(!errors.is_empty(), "the helper file fails on import");
+  assert!(errors.iter().all(|error| error.node.is_none()), "an error on import belongs to no node: {errors:?}");
+}
+
 #[test]
 fn a_valid_document_carries_no_error_diagnostics() {
   let source = "#set page(width: 300pt, height: 400pt)\nFirst.\n\nSecond.";
@@ -660,7 +721,9 @@ fn model_offset(case: &HostileCase, characters: &HashMap<usize, char>, byte: usi
 #[test]
 fn prints_every_hostile_string_as_its_model_text() {
   let fixture: HostileFixture = serde_json::from_str(HOSTILE_FIXTURE).expect("the fixture parses");
-  assert!(fixture.cases.len() >= 22, "the fixture holds the hostile corpus");
+  assert!(fixture.cases.len() >= 26, "the fixture holds the hostile corpus");
+  let after_call = fixture.cases.iter().filter(|case| case.name.starts_with("after call ")).count();
+  assert_eq!(after_call, 4, "text after a function call is covered");
   for case in &fixture.cases {
     let mut characters = HashMap::new();
     let mut unit = 0;

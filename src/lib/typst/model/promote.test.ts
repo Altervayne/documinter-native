@@ -68,12 +68,12 @@ describe('promoteToTypst: the flow', () => {
    it('makes the title its own node and titled sections level-1 heading leaves', async () => {
       const source = buildRichDocumintSource()
       const { document, meta } = promoteToTypst(source, await optionsFor(source))
-      expect(document.flow[1]).toEqual({ kind: 'title', id: 'title', text: FRENCH_TITLE })
+      expect(document.flow[1]).toEqual({ kind: 'title', id: 'title', richText: [{ text: FRENCH_TITLE }] })
       expect(leaf(document, 'section-presentation')).toEqual({ kind: 'block', id: 'section-presentation', type: 'h2', richText: [{ text: FRENCH_SECTION }] })
       expect(findNode(document, 'section-untitled')).toBeNull()
       expect(meta).toEqual({ title: FRENCH_TITLE, fields: [] })
       expect(document.styles).toEqual({ base: 'documint', headingNumbering: 'documint-sections' })
-      expect(document.version).toBe(1)
+      expect(document.press).toBeUndefined()
    })
 
    it('turns meta fields into colored paragraphs with a bold label', async () => {
@@ -268,7 +268,7 @@ describe('promoteAsCopy', () => {
       const result = promoteAsCopy(source, { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME, generateId: sequentialIds('copy') })
       expect(result.meta.title).toBe(promotedCopyTitle(FRENCH_TITLE))
       expect(result.meta.title.endsWith(' (Typst)')).toBe(true)
-      expect(result.document.flow.find(node => node.kind === 'title')).toMatchObject({ text: FRENCH_TITLE })
+      expect(result.document.flow.find(node => node.kind === 'title')).toMatchObject({ richText: [{ text: FRENCH_TITLE }] })
       const ids = allIds(result.document)
       expect(ids.every(id => id.startsWith('copy-'))).toBe(true)
       expect(new Set(ids).size).toBe(ids.length)

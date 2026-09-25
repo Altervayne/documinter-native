@@ -94,8 +94,9 @@ export interface OutlineEntry {
 export function buildOutline(document: TypstDocument): OutlineEntry[] {
    const entries: OutlineEntry[] = []
    walkNodes(document.flow, { kind: 'flow' }, [], 'flow', ({ node }) => {
-      if (node.kind === 'title' && node.text.trim() !== '') {
-         entries.push({ nodeId: node.id, level: 1, text: nodeTextPreview(node, PREVIEW_LENGTH) })
+      if (node.kind === 'title') {
+         const text = nodeTextPreview(node, PREVIEW_LENGTH)
+         if (text !== '') entries.push({ nodeId: node.id, level: 1, text })
       } else if (node.kind === 'block' && (node.type === 'h2' || node.type === 'h3' || node.type === 'h4')) {
          entries.push({ nodeId: node.id, level: node.type === 'h2' ? 1 : node.type === 'h3' ? 2 : 3, text: nodeTextPreview(node, PREVIEW_LENGTH) })
       }

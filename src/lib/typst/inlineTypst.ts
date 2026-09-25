@@ -1,8 +1,8 @@
 /*
  * InlineContent to Typst: each run's marks as the syntax that opens and closes them, around text the source
  * writer escapes. Every mark is a function call (`#strong[...]`, never `*...*`), so marks inside a word work and
- * nest the way inlineContentToMintdown nests its own. There is no reverse parser; a .typ export never re-opens
- * here.
+ * nest the way inlineContentToMintdown nests its own. A bound field is the call printing its value, inside the
+ * run's marks. There is no reverse parser; a .typ export never re-opens here.
  */
 
 // -- Type Imports --
@@ -43,10 +43,16 @@ function markOpenings(run: InlineRun): string[] {
 // # PUBLIC API #
 // ##############
 
-/** InlineContent as leaf runs for the source writer. An absent content is no runs. */
-export function inlineLeafRuns(content: InlineContent | undefined): LeafRun[] {
+/** The expression printing a bound field's value where a leaf sits, or null when it prints nothing there. */
+export type ChipResolver = (path: string) => string | null
+
+/** InlineContent as leaf runs for the source writer. An absent content is no runs. A bound field becomes the
+ *  expression `chips` gives it inside its marks; without a resolver (no data layer) it prints nothing. */
+export function inlineLeafRuns(content: InlineContent | undefined, chips?: ChipResolver): LeafRun[] {
    return (content ?? []).map(run => {
       const openings = markOpenings(run)
-      return { open: openings.join(''), text: run.text, close: ']'.repeat(openings.length) }
+      const leafRun: LeafRun = { open: openings.join(''), text: run.text, close: ']'.repeat(openings.length) }
+      if (run.field !== undefined) leafRun.atom = chips?.(run.field) ?? null
+      return leafRun
    })
 }

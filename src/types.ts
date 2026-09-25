@@ -40,6 +40,10 @@ export interface InlineRun {
    color?:         string     // not wired to any UI control
    highlight?:     string     // not wired to any UI control
    link?:          string     // href, combines freely with all other flags
+   /** Typst documents only: a data path (`client.name`, `items[].qty`), making the run a bound field (a
+    *  chip). Its text is exactly U+FFFC, so it is one indivisible unit to every offset, splice and split; it
+    *  prints the value from the data with this run's marks and never merges with a neighbour. */
+   field?:         string
 }
 
 export type InlineContent = InlineRun[]

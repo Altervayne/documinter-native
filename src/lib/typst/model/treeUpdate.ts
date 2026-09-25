@@ -129,6 +129,64 @@ export function updateNodeById(document: TypstDocument, id: NodeId, update: (nod
    })
 }
 
+/** Every node of the document, masters included, passed through `map` (parents before their children),
+ *  rebuilt by position rather than by id, so it also holds for a stored payload whose ids are not yet known
+ *  to be unique. Returns the input document when `map` changes nothing. */
+export function mapEveryNode(document: TypstDocument, map: (node: FlowNode) => FlowNode): TypstDocument {
+   function mapList<Node extends FlowNode>(list: readonly Node[]): Node[] {
+      let changed = false
+      const next = list.map(node => {
+         const mapped = mapChildren(map(node))
+         if (mapped !== node) changed = true
+         return mapped as Node
+      })
+      return changed ? next : (list as Node[])
+   }
+   function mapChildren(node: FlowNode): FlowNode {
+      switch (node.kind) {
+         case 'grid': {
+            let changed = false
+            const cells = node.cells.map(cell => {
+               const body = mapList(cell.body)
+               if (body === cell.body) return cell
+               changed = true
+               return { ...cell, body }
+            })
+            return changed ? { ...node, cells } : node
+         }
+         case 'columns':
+         case 'placed': {
+            const body = mapList(node.body)
+            return body === node.body ? node : { ...node, body }
+         }
+         default:
+            return node
+      }
+   }
+   let changed = false
+   const masters = document.masters.map(master => {
+      const next: PageMaster = { ...master, items: mapList(master.items) }
+      if (master.header !== undefined) next.header = mapList(master.header)
+      if (master.footer !== undefined) next.footer = mapList(master.footer)
+      if (master.firstPage !== undefined) {
+         const firstPage: NonNullable<PageMaster['firstPage']> = { ...master.firstPage }
+         if (master.firstPage.header !== undefined) firstPage.header = mapList(master.firstPage.header)
+         if (master.firstPage.footer !== undefined) firstPage.footer = mapList(master.firstPage.footer)
+         if (master.firstPage.items !== undefined) firstPage.items = mapList(master.firstPage.items)
+         next.firstPage = firstPage
+      }
+      const same = next.items === master.items && next.header === master.header && next.footer === master.footer
+         && next.firstPage?.header === master.firstPage?.header && next.firstPage?.footer === master.firstPage?.footer
+         && next.firstPage?.items === master.firstPage?.items
+      if (same) return master
+      changed = true
+      return next
+   })
+   const flow = mapList(document.flow)
+   if (!changed && flow === document.flow) return document
+   return { ...document, masters, flow }
+}
+
 // ###################
 // # PLACEMENT RULES #
 // ###################

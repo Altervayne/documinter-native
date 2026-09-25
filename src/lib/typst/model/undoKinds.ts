@@ -7,7 +7,7 @@
 
 // -- Type Imports --
 import type { TextFieldRef } from './textEdits'
-import type { NodeId } from './types'
+import type { DataPath, NodeId, SampleId } from './types'
 
 export const TYPST_STRUCTURE_UNDO_KIND = 'typst-structure'
 
@@ -26,4 +26,14 @@ export function typstTextUndoKind(nodeId: NodeId, field: TextFieldRef): string {
 
 export function typstPropertyUndoKind(nodeId: NodeId, property: string): string {
    return `typst-prop:${nodeId}:${property}`
+}
+
+/** Editing one property of one data field (its label, format, decimals...). */
+export function typstPressFieldUndoKind(path: DataPath, property: string): string {
+   return `typst-press-field:${path}:${property}`
+}
+
+/** Editing the data of one sample. */
+export function typstPressSampleUndoKind(sampleId: SampleId): string {
+   return `typst-press-sample:${sampleId}`
 }

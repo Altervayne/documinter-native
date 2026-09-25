@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource, type TypstEmitOptions, type TypstEnvelope } from './emitDocument'
 import { mathFilePath, writeBlockNode, type BlockEmitContext, type QuarantinedNode, type QuarantineErrorPanel } from './emitBlock'
 import { rawFilePath } from './emitNode'
+import { typstExportHeader } from './exportHeader'
 import { resolveColors } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
 import { SourceWriter } from './sourceWriter'
@@ -31,6 +32,10 @@ function blockSource(block: Block, context: Partial<BlockEmitContext> = {}): str
 
 function text(id: string, value: string): FlowNode {
    return leaf(id, 'p', { richText: [{ text: value }] })
+}
+
+function title(value: string): FlowNode {
+   return { kind: 'title', id: 't', richText: [{ text: value }] }
 }
 
 function grid(id: string, cells: FlowNode[][], extra: Partial<GridNode> = {}): GridNode {
@@ -105,10 +110,16 @@ describe('preamble and page setup', () => {
 
 describe('title and headings', () => {
    it('prints the title node in the look of its base, and nothing for an empty one', () => {
-      expect(emit([{ kind: 'title', id: 't', text: 'Title Here' }]))
+      expect(emit([title('Title Here')]))
          .toContain('#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb("#111827"), tracking: -0.02em)[Title Here]]')
-      expect(emit([{ kind: 'title', id: 't', text: 'Plain' }], {}, {}, PLAIN)).toContain('#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Plain]]')
-      expect(emit([{ kind: 'title', id: 't', text: '  ' }])).not.toContain('#block(below')
+      expect(emit([title('Plain')], {}, {}, PLAIN)).toContain('#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Plain]]')
+      expect(emit([title('  ')])).not.toContain('#block(below')
+      expect(emit([{ kind: 'title', id: 't', richText: [] }])).not.toContain('#block(below')
+   })
+
+   it('prints the marks of a rich title', () => {
+      expect(emit([{ kind: 'title', id: 't', richText: [{ text: 'Rapport ' }, { text: 'annuel', italic: true }] }], {}, {}, PLAIN))
+         .toContain('#text(size: 1.6em, weight: 700)[Rapport #emph[annuel]]]')
    })
 
    it('writes a level-1 heading leaf the numbering rule numbers, the number never baked in', () => {
@@ -118,7 +129,7 @@ describe('title and headings', () => {
    })
 
    it('escapes the title and heading text', () => {
-      const out = emit([{ kind: 'title', id: 't', text: '#1 *draft*' }, leaf('h', 'h2', { richText: [{ text: '1. Intro // notes' }] })])
+      const out = emit([title('#1 *draft*'), leaf('h', 'h2', { richText: [{ text: '1. Intro // notes' }] })])
       expect(out).toContain('[\\#1 \\*draft\\*]]')
       expect(out).toContain('= 1\\. Intro \\// notes')
    })
@@ -191,7 +202,7 @@ describe('block emission', () => {
 
    it('emits a placeholder for a LaTeX equation that preserves its source', () => {
       const out = blockSource({ id: '1', type: 'math', latex: '\\int_0^\\infty e^{-x^2}', typstMath: 'sqrt(pi)' })
-      expect(out).toContain('// documinter: math block - not yet exported')
+      expect(out).toContain('// LaTeX math, not exported: its source follows as raw text')
       expect(out).toContain('#raw("\\\\int_0^\\\\infty e^{-x^2}")')
       expect(out).not.toContain('sqrt(pi)')
    })
@@ -501,7 +512,10 @@ describe('preview and export sources', () => {
 
    it('inline equations and raw sources in the standalone export, which is otherwise the same document', () => {
       const project    = emitTypstDocument(document, envelope, { layout: 'project' }).main
-      const standalone = typstDocumentSource(document, envelope)
+      const exported   = typstDocumentSource(document, envelope)
+      const header     = typstExportHeader(document, 'fixture', null)
+      const standalone = exported.slice(header.length)
+      expect(exported.startsWith(header)).toBe(true)
       expect(standalone).not.toContain('include')
       expect(project
          .replace('#block(include "/math/eq.typ")', '#block[$ x^2 $]')

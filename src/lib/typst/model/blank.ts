@@ -6,7 +6,6 @@
 
 // -- Utils Imports --
 import { DEFAULT_A4_MARGINS } from '../../format'
-import { TYPST_DOCUMENT_VERSION } from './types'
 
 // -- Type Imports --
 import type { DocFormat } from '../../format'
@@ -31,11 +30,10 @@ export function blankTypstDocument({ format, masterName, newId }: BlankTypstOpti
    }
    if (format?.kind === 'a4-landscape') master.landscape = true
    return {
-      version: TYPST_DOCUMENT_VERSION,
       styles:  { base: 'plain' },
       masters: [master],
       flow:    [
-         { kind: 'title', id: newId(), text: '' },
+         { kind: 'title', id: newId(), richText: [] },
          { kind: 'block', id: newId(), type: 'p', richText: [] },
       ],
       assets:  {},

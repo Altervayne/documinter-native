@@ -1,0 +1,48 @@
+/*
+ * The comment every exported .typ opens with: the fonts the document is set in, how to compile it, and for a
+ * document filled from data, where its data comes from. Stock Typst
+ * ships neither bundled text face, so without them it sets the document in Libertinus Serif with an "unknown font
+ * family" warning. The Folder carries the fonts beside the source; a single .typ cannot, so its comment names
+ * them for the reader to install or point at.
+ */
+
+// -- Utils Imports --
+import { slugify } from '../text'
+import { BODY_FONT, MONO_FONT } from './documintStyle'
+import { isTypstNewline } from './markupEscape'
+
+// -- Type Imports --
+import type { TypstDocument } from './model/types'
+import type { PressDataForm } from './pressEmit'
+
+// Typst's own default math face, which the stock compiler embeds.
+const MATH_FONT = 'New Computer Modern Math'
+
+/** `text` on one line, so it cannot end the line comment it is written in. */
+function oneLine(text: string): string {
+   return Array.from(text, character => (isTypstNewline(character) ? ' ' : character)).join('')
+}
+
+/** The file stem of every export of a document titled `title`. */
+export function typstExportSlug(title: string): string {
+   return slugify(title) || 'document'
+}
+
+/** The opening comment of the exported `<fileStem>.typ`, blank line included. `fontFolder` is the folder shipped
+ *  beside it holding the fonts, or null for a source that travels without them. A document filled from data
+ *  also says where its data comes from: `data.json` and the contract files beside it ('file'), or the sample
+ *  written inside it ('embedded'); either way `--input data=` names another file. */
+export function typstExportHeader(document: TypstDocument, fileStem: string, fontFolder: string | null, data: PressDataForm = 'embedded'): string {
+   const fonts = `// Fonts: ${oneLine(document.styles.text?.font ?? BODY_FONT)} (text), ${MONO_FONT} (code), ${MATH_FONT} (equations).`
+   const compile = fontFolder === null
+      ? `// Not included: install them, or compile with typst compile --font-path <their folder> ${fileStem}.typ`
+      : `// In ${fontFolder}/ with their licences. Compile with typst compile --font-path ${fontFolder} ${fileStem}.typ`
+   if (document.press === undefined) return `${fonts}\n${compile}\n\n`
+   const dataLines = data === 'file'
+      ? [
+         `// Data: data.json beside this file, or another with typst compile --input data=<file.json> ${fileStem}.typ`,
+         '// The data is described in data.schema.json and README.md; samples/ holds example files.',
+      ]
+      : [`// Data: the sample written below, or a file with typst compile --input data=<file.json> ${fileStem}.typ`]
+   return `${fonts}\n${compile}\n${dataLines.join('\n')}\n\n`
+}

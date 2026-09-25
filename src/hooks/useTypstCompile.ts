@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Type Imports --
-import type { T } from '../lib/i18n'
+import type { Lang, T } from '../lib/i18n'
 import type { DocumintSource } from '../lib/typst/model/promote'
 import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { TypstEnvelope } from '../lib/typst/emitDocument'
@@ -13,6 +13,7 @@ import { createCompileScheduler } from '../lib/typst/compileScheduler'
 import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
+import { typstPageWords } from '../lib/typst/pageWords'
 import {
    afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
@@ -46,6 +47,8 @@ interface CompileRequest {
    source:      TypstCompileSource
    /** The active translations, which word a quarantined node's error panel and the page. */
    t:           T
+   /** The interface language, whose page-number words a document without its own language prints. */
+   lang:        Lang
    /** When the document last changed, or null for a compile that is not answering an edit. */
    editedAtMs:  number | null
 }
@@ -95,7 +98,7 @@ export interface TypstCompileState {
  * once, never the previous tab's, and a compile that settles after a switch lands on the document it compiled.
  */
 export function useTypstCompile(documentKey: string, source: TypstCompileSource): TypstCompileState {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const [settledResult, setSettledResult]             = useState<SettledResult | null>(null)
    const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, TypstPreviewResult>>(new Map())
    const [isCompiling, setCompiling]                   = useState(false)
@@ -173,13 +176,13 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             let invokeStartedAtMs: number | null = null
             const history   = historyByDocument.get(request.documentKey)
             const isEditing = request.editedAtMs !== null && nowMs() - request.editedAtMs < PENDING_WINDOW_MS
-            const { t } = request
+            const { t, lang } = request
             const document = request.source.kind === 'typst'
                ? request.source.document
                : await promoteDocumintForTypst(request.source.source, t.typstDefaultMasterName)
             const compiled = await compileTypstPreview(
                document,
-               envelopeOf(request.source, t),
+               envelopeOf(request.source, document, t, lang),
                startedAtMs => { invokeStartedAtMs ??= startedAtMs },
                {
                   lastGoodNodes: history?.lastGoodNodes ?? new Map(),
@@ -233,8 +236,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    }, [])
 
    useEffect(() => {
-      requestCompileRef.current?.({ documentKey, source, t, editedAtMs: nowMs() })
-   }, [documentKey, source, t])
+      requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: nowMs() })
+   }, [documentKey, source, t, lang])
 
    const result         = settledResult?.documentKey === documentKey ? settledResult.compiled : null
    const lastGoodResult = lastGoodByDocument.get(documentKey) ?? null
@@ -249,7 +252,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    }, [settledResult])
 
    function recompile(): void {
-      requestCompileRef.current?.({ documentKey, source, t, editedAtMs: null })
+      requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: null })
    }
 
    return { result, lastGoodResult, isCompiling, isCompileSlow, recompile }
@@ -259,9 +262,10 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 // # HELPERS #
 // ###########
 
-/** What the emitter reads beside the payload: the title, theme and accent, and the words the page prints. */
-function envelopeOf(source: TypstCompileSource, t: T): TypstEnvelope {
-   const words = { pageWords: { page: t.pageNumberWordPage, of: t.pageNumberWordOf }, missingImage: t.typstMissingImage }
+/** What the emitter reads beside the payload: the title, theme and accent, and the words the page prints (the
+ *  page number in the language of `document`, the Typst document the compile serves). */
+function envelopeOf(source: TypstCompileSource, document: TypstDocument, t: T, lang: Lang): TypstEnvelope {
+   const words = { pageWords: typstPageWords(document.styles.text?.lang, lang), missingImage: t.typstMissingImage }
    if (source.kind === 'typst') return { title: source.title, docTheme: source.docTheme, docAccent: source.docAccent, ...words }
    return { title: source.source.meta.title, docTheme: source.source.docTheme, docAccent: source.source.docAccent, ...words }
 }

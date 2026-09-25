@@ -1,0 +1,157 @@
+/*
+ * Data paths and the field tree they address. A path is the developer's key names joined by '.', each array
+ * key followed by '[]' where the path steps into its items: 'client.name', 'items[].qty'. The path is the
+ * contract with the data, so chips, conditions and row bindings all hold paths, and one rename rewrites
+ * every copy (pressOperations.ts). Keys are restricted so a path always splits back into its keys.
+ */
+
+// -- Type Imports --
+import type { DataField, DataPath } from './types'
+
+// #########
+// # TYPES #
+// #########
+
+export interface DataPathSegment {
+   key:   string
+   /** The path steps into the items of this array key ('[]' follows it). */
+   array: boolean
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+const DATA_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/
+const SEGMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_-]*|#)(\[\])?$/
+
+/** The key of the row-number pseudo-field of an array item: 'items[].#' prints 1, 2, 3... */
+export const ROW_NUMBER_KEY = '#'
+
+// ########
+// # KEYS #
+// ########
+
+/** Whether a string can be a data key. `__proto__` is refused so a key never collides with the object
+ *  prototype when data is rebuilt from keys. */
+export function isDataKey(key: string): boolean {
+   return DATA_KEY_PATTERN.test(key) && key !== '__proto__'
+}
+
+// #########
+// # PATHS #
+// #########
+
+/** The segments of a path, or null when it is not a valid path. '[]' never ends a path, and the row
+ *  number '#' only follows an array's '[]'. */
+export function parseDataPath(path: string): DataPathSegment[] | null {
+   if (path === '') return null
+   const segments: DataPathSegment[] = []
+   const parts = path.split('.')
+   for (let index = 0; index < parts.length; index += 1) {
+      const match = SEGMENT_PATTERN.exec(parts[index])
+      if (match === null) return null
+      const key = match[1]
+      const array = match[2] !== undefined
+      const isLast = index === parts.length - 1
+      if (array && isLast) return null
+      if (key === ROW_NUMBER_KEY && (!isLast || array || index === 0 || !segments[index - 1].array)) return null
+      if (key !== ROW_NUMBER_KEY && !isDataKey(key)) return null
+      segments.push({ key, array })
+   }
+   return segments
+}
+
+export function isDataPath(path: string): boolean {
+   return parseDataPath(path) !== null
+}
+
+export function formatDataPath(segments: readonly DataPathSegment[]): DataPath {
+   return segments.map(segment => segment.array ? `${segment.key}[]` : segment.key).join('.')
+}
+
+/** The path of a field's child: `parent` is the field's own path, `parentIsArray` whether it is an array. */
+export function childPath(parent: DataPath | null, parentIsArray: boolean, key: string): DataPath {
+   if (parent === null) return key
+   return parentIsArray ? `${parent}[].${key}` : `${parent}.${key}`
+}
+
+/** Whether `path` is `prefix` itself or a path below it (through an object or through an array's items). */
+export function isPathAtOrUnder(path: DataPath, prefix: DataPath): boolean {
+   return path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[].`)
+}
+
+/** `path` with its `prefix` part replaced by `replacement`, or `path` itself when it is not at or under
+ *  `prefix`. */
+export function replacePathPrefix(path: DataPath, prefix: DataPath, replacement: DataPath): DataPath {
+   return isPathAtOrUnder(path, prefix) ? replacement + path.slice(prefix.length) : path
+}
+
+/** The array paths a path steps into, outermost first: 'sections[].rows[].amount' gives 'sections' and
+ *  'sections[].rows'. A path with none reads from the root of the data. */
+export function arrayAncestors(path: DataPath): DataPath[] {
+   const segments = parseDataPath(path)
+   if (segments === null) return []
+   const arrays: DataPath[] = []
+   segments.forEach((segment, index) => {
+      if (segment.array) arrays.push(formatDataPath([...segments.slice(0, index), { key: segment.key, array: false }]))
+   })
+   return arrays
+}
+
+export function isRowNumberPath(path: DataPath): boolean {
+   return path.endsWith(`[].${ROW_NUMBER_KEY}`) && isDataPath(path)
+}
+
+/** The path of the array a row-number path counts, or null. */
+export function rowNumberArray(path: DataPath): DataPath | null {
+   return isRowNumberPath(path) ? path.slice(0, -`[].${ROW_NUMBER_KEY}`.length) : null
+}
+
+// ##############
+// # FIELD TREE #
+// ##############
+
+/** Called for every field, parents before their children. */
+export type FieldVisitor = (field: DataField, path: DataPath, parentPath: DataPath | null) => void
+
+export function walkFields(fields: readonly DataField[], visit: FieldVisitor, parentPath: DataPath | null = null, parentIsArray = false): void {
+   for (const field of fields) {
+      const path = childPath(parentPath, parentIsArray, field.key)
+      visit(field, path, parentPath)
+      if (field.fields) walkFields(field.fields, visit, path, field.type === 'array')
+   }
+}
+
+/** The field a path names, or null. An array is named by its bare path ('items'), its item fields through
+ *  '[]' ('items[].qty'); a row-number path names no field. */
+export function fieldAt(fields: readonly DataField[], path: DataPath): DataField | null {
+   const segments = parseDataPath(path)
+   if (segments === null) return null
+   let level: readonly DataField[] = fields
+   let found: DataField | null = null
+   for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index]
+      found = level.find(field => field.key === segment.key) ?? null
+      if (found === null) return null
+      const isLast = index === segments.length - 1
+      if (isLast) return found
+      if (segment.array ? found.type !== 'array' : found.type !== 'object') return null
+      level = found.fields ?? []
+   }
+   return found
+}
+
+/** The path of the field holding `path`, and whether it is an array; null for a top-level path. */
+export function parentOf(path: DataPath): { path: DataPath; isArray: boolean } | null {
+   const segments = parseDataPath(path)
+   if (segments === null || segments.length < 2) return null
+   const parent = segments[segments.length - 2]
+   return { path: formatDataPath([...segments.slice(0, -2), { key: parent.key, array: false }]), isArray: parent.array }
+}
+
+/** The last key of a path. */
+export function lastKey(path: DataPath): string {
+   const dot = path.lastIndexOf('.')
+   return dot === -1 ? path : path.slice(dot + 1)
+}

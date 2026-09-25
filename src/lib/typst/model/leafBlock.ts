@@ -13,9 +13,11 @@ import type { AssetHash, BlockNode, TypstAsset } from './types'
 /** Block fields a leaf never carries: the container's, the paginator's, and the image bytes. */
 const NON_LEAF_KEYS = ['id', 'type', 'left', 'right', 'ratio', 'paragraphFragment', 'src'] as const
 
-/** The leaf as a Block, with an image's data URL resolved from the asset table ('' when it has none). */
+/** The leaf as a Block, with an image's data URL resolved from the asset table ('' when it has none). The
+ *  data bindings stay behind: no block editor knows them, and they are edited through their own
+ *  operations. */
 export function leafAsBlock(leaf: BlockNode, assets: Readonly<Record<AssetHash, TypstAsset>>): Block {
-   const { kind: _kind, asset, ...fields } = leaf
+   const { kind: _kind, asset, showWhen: _showWhen, rowBindings: _rowBindings, columnAlign: _columnAlign, ...fields } = leaf
    const block: Block = { ...fields }
    if (leaf.type === 'image') block.src = asset === undefined ? '' : assets[asset]?.src ?? ''
    return block

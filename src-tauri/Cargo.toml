@@ -54,6 +54,9 @@ tokio = { version = "1", features = ["macros", "rt"] }
 # Page image tests decode the PNGs and time the raster on its own.
 png = "0.18"
 typst-render = "0.15"
+# The fonts the stock Typst CLI embeds, so the Folder export test compiles the way a user's `typst compile` does.
+# Already in the tree through typst; only its font files are added, and only to test builds.
+typst-assets = { version = "0.15", features = ["fonts"] }
 
 # Optimize dependencies even in dev builds (`tauri dev`), while the app crate itself stays unoptimized and
 # fast to rebuild. Typst layout/compile is ~15-50x slower unoptimized, which dominated live-preview latency

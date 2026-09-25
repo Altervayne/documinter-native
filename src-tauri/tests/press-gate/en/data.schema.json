@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Invoice",
+  "type": "object",
+  "properties": {
+    "invoice": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "issueDate": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        },
+        "dueDate": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        },
+        "purchaseOrder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "issueDate",
+        "dueDate",
+        "project"
+      ]
+    },
+    "client": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "attention": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "street": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "vatNumber": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "street",
+        "city",
+        "country"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "description": "An amount, printed with 2 decimals.",
+            "type": "number"
+          },
+          "amount": {
+            "description": "An amount, printed with 2 decimals.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "description",
+          "detail",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ]
+      }
+    },
+    "subtotal": {
+      "description": "Money in major units, printed with 2 decimals and the currency sign.",
+      "type": "number"
+    },
+    "taxes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rate": {
+            "description": "A percentage: 20 prints as 20%.",
+            "type": "number"
+          },
+          "amount": {
+            "description": "Money in major units, printed with 2 decimals and the currency sign.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "amount"
+        ]
+      }
+    },
+    "total": {
+      "description": "Money in major units, printed with 2 decimals and the currency sign.",
+      "type": "number"
+    },
+    "payment": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "date": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        },
+        "amount": {
+          "description": "Money in major units, printed with 2 decimals and the currency sign.",
+          "type": "number"
+        },
+        "balanceDue": {
+          "description": "Money in major units, printed with 2 decimals and the currency sign.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "amount",
+        "balanceDue"
+      ]
+    }
+  },
+  "required": [
+    "invoice",
+    "client",
+    "items",
+    "subtotal",
+    "taxes",
+    "total"
+  ]
+}
