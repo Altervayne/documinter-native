@@ -790,6 +790,9 @@ export const translations = {
       typstCanvasImageCaption:    'Caption',
       typstCanvasContainerRatio:  'Left column width',
       typstCanvasWidth:           'Width',
+      typstCanvasWidthHint:       'Drag the handle on the side the text grows to. 1% steps.',
+      // The readout under a width handle while it is dragged
+      typstWidthReadout:          '{percent}%, {mm} mm',
       typstCanvasSpaceAbove:      'Space above (em)',
       typstCanvasSpaceBelow:      'Space below (em)',
       typstCanvasEdit:            'Edit',
@@ -2201,6 +2204,9 @@ export const translations = {
       typstCanvasImageCaption:    'Légende',
       typstCanvasContainerRatio:  'Largeur colonne gauche',
       typstCanvasWidth:           'Largeur',
+      typstCanvasWidthHint:       'Faites glisser la poignée du côté où le texte s\'étend. Par pas de 1 %.',
+      // The readout under a width handle while it is dragged
+      typstWidthReadout:          '{percent} %, {mm} mm',
       typstCanvasSpaceAbove:      'Espace au-dessus (em)',
       typstCanvasSpaceBelow:      'Espace en dessous (em)',
       typstCanvasEdit:            'Modifier',

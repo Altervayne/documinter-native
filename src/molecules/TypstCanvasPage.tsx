@@ -1,22 +1,27 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { PointerEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { QuarantineSummary } from '../lib/typst/blockDiagnostics'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import type { PageBreakMarker } from '../lib/typst/pageBreakMarkers'
+import type { HeldMarkShape, PageLine } from '../lib/typst/heldMarks'
+import type { HorizontalSide } from '../lib/typst/model/placedAnchors'
+import type { PageRect } from '../lib/typst/pageContentArea'
+import type { MarkBox, PageMarkLook } from './TypstPageMark'
 
 // -- Lib Imports --
-import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
-import { containerWidthOf, resizedWidthPercent } from '../lib/typst/regionGeometry'
+import { paddedRegionBox } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 
 // -- Component Imports --
 import { TypstPageImage } from './TypstPageImage'
 import { TypstQuarantineFrame } from './TypstQuarantineFrame'
 import { TypstPageBreakMarker } from './TypstPageBreakMarker'
+import { TypstPageMark } from './TypstPageMark'
+import { TypstWidthHandles } from './TypstWidthHandles'
 
 // #########
 // # TYPES #
@@ -41,11 +46,15 @@ interface TypstCanvasPageProps {
    /** The floating toolbar for the currently selected node, positioned above its region or its break marker
     *  when that is on this page. Null when nothing is selected. */
    toolbar:    ReactNode
-   /** The selected leaf's current width percentage (`blockWidth ?? 100`), or null when the selection is not
-    *  width-editable (nothing selected, or not a leaf). Enables the handles. */
-   selectedWidthPct: number | null
-   /** Commit a new width percentage for the selected leaf (fires on drag release, not per frame). */
-   onResizeWidth:    (percent: number) => void
+   /** The selected leaf's width as the handles need it; null when the selection is not width-editable (nothing
+    *  selected, or not a leaf). Enables the handles. */
+   selectedWidth:    SelectedWidth | null
+   /** Commit a new width percentage for the selected leaf, on release, with the outline it ends on. */
+   onResizeWidth:    (percent: number, outline: PageRect) => void
+   /** The marks this page holds until the render carrying their edit lands. */
+   heldMarks:        readonly HeldMarkShape[]
+   /** Told the hash of each page image once it is on screen. */
+   onShown:          (hash: string) => void
    /** The shown compile's quarantined nodes by node id, framed over their regions. */
    quarantine:       ReadonlyMap<string, QuarantineSummary>
    onGoToError:      (nodeId: string) => void
@@ -54,18 +63,36 @@ interface TypstCanvasPageProps {
    overlay?:         (scale: number, hoveredId: string | null) => ReactNode
 }
 
-/** An in-progress width resize: which side is dragged, the pointer's start x, the leaf's width percentage at
- *  grab time, and the live preview percentage the box follows. */
-interface ResizeDrag {
-   side:       'east' | 'west'
-   startX:     number
-   startPct:   number
-   previewPct: number
+/** The selected leaf's stored width percentage (100 when it has none), the side it is aligned on, and whether its
+ *  height follows its width (an image). */
+export interface SelectedWidth {
+   percent:      number
+   side:         HorizontalSide
+   scalesHeight: boolean
 }
 
-// Percentage bounds a width resize clamps to, matching the inspector slider.
-const MIN_WIDTH_PERCENT = 10
-const MAX_WIDTH_PERCENT = 100
+// ###########
+// # HELPERS #
+// ###########
+
+function markBoxAt(rect: PageRect, scale: number): MarkBox {
+   return { left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }
+}
+
+function markLineAt(line: PageLine, scale: number): { left: number; top: number; width: number } {
+   return { left: line.x * scale, top: line.y * scale, width: line.width * scale }
+}
+
+/** A held mark's look at the page's pt->px scale; the reorder line is drawn over the canvas, not the page. */
+function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
+   switch (shape.kind) {
+      case 'line':       return { kind: 'line', ...markLineAt(shape.line, scale) }
+      case 'cell':       return { kind: 'cell', box: markBoxAt(shape.box, scale), line: markLineAt(shape.line, scale) }
+      case 'fill':       return { kind: 'fill', box: markBoxAt(shape.box, scale) }
+      case 'outline':    return { kind: 'outline', box: markBoxAt(shape.box, scale) }
+      case 'screenLine': return null
+   }
+}
 
 // #############
 // # COMPONENT #
@@ -76,11 +103,14 @@ const MAX_WIDTH_PERCENT = 100
  *  floating toolbar and the resize handles live in an unclipped outer wrapper, so they can float past the
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
- *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-export function TypstCanvasPage({ pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
+ *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
+ *  then held over the page until the render carrying it lands. */
+export function TypstCanvasPage({
+   pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidth, onResizeWidth,
+   heldMarks, onShown, quarantine, onGoToError, overlay,
+}: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
-   const [resize, setResize] = useState<ResizeDrag | null>(null)
    const [hoveredId, setHoveredId] = useState<string | null>(null)
 
    useEffect(() => {
@@ -100,54 +130,19 @@ export function TypstCanvasPage({ pageIndex, masterId, page, docTheme, pageLoads
 
    const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
 
-   // The padded selection box, shared by the ring overlay, the handles and the resize preview.
+   // The padded selection box, where the toolbar floats.
    const box = scale > 0 && selectedRegion !== null ? paddedRegionBox(selectedRegion, scale) : null
    // A quarantined node, pending or in error, stands in for content that does not compile: it takes no layout
    // or formatting tools until it compiles again; an error keeps only its "Go to error" button.
    const isSelectedQuarantined = selectedRegion !== null && quarantine.has(selectedRegion.id)
-   const canResize = box !== null && selectedRegion !== null && selectedWidthPct !== null && !isSelectedQuarantined
+   const canResize = box !== null && selectedRegion !== null && selectedWidth !== null && !isSelectedQuarantined
    // A selected page break has no region: its toolbar floats over its marker.
    const selectedMarker = scale > 0 && selectedId !== null ? breakMarkers.find(marker => marker.nodeId === selectedId) ?? null : null
    const toolbarBox = box ?? (selectedMarker === null ? null : breakMarkerBox(selectedMarker, scale))
 
-   function startResize(side: 'east' | 'west', event: PointerEvent): void {
-      if (selectedRegion === null || selectedWidthPct === null) return
-      event.stopPropagation()
-      event.preventDefault()
-      event.currentTarget.setPointerCapture(event.pointerId)
-      setResize({ side, startX: event.clientX, startPct: selectedWidthPct, previewPct: selectedWidthPct })
-   }
-
-   // The percentage is the dragged width over the width the leaf is laid out in (its cell, or the page between
-   // its margins), so a short paragraph at full width resizes from the full width.
-   function moveResize(event: PointerEvent): void {
-      const clientX = event.clientX
-      const region = selectedRegion
-      setResize(current => {
-         if (current === null || region === null || scale <= 0) return current
-         const signedDelta = current.side === 'east' ? clientX - current.startX : current.startX - clientX
-         const previewPct = resizedWidthPercent(region, current.startPct, signedDelta / scale, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT)
-         return { ...current, previewPct }
-      })
-   }
-
-   function endResize(event: PointerEvent): void {
-      if (resize !== null) {
-         event.currentTarget.releasePointerCapture?.(event.pointerId)
-         if (resize.previewPct !== resize.startPct) onResizeWidth(resize.previewPct)
-      }
-      setResize(null)
-   }
-
-   // The dashed preview box: the live percentage of the container, anchored on the side NOT being dragged.
-   const previewCoreWidth = resize !== null && box !== null && selectedRegion !== null
-      ? containerWidthOf(selectedRegion, resize.startPct) * scale * resize.previewPct / 100
-      : 0
-   const previewWidth = previewCoreWidth + REGION_PADDING_PX * 2
-
    return (
       <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
-         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} />
+         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} onShown={onShown} />
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
@@ -199,51 +194,22 @@ export function TypstCanvasPage({ pageIndex, masterId, page, docTheme, pageLoads
                {toolbar}
             </div>
          )}
-         {canResize && box !== null && (
-            <>
-               <ResizeHandle side="west" x={box.left}             y={box.top + box.height / 2} onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} />
-               <ResizeHandle side="east" x={box.left + box.width} y={box.top + box.height / 2} onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} />
-            </>
+         {canResize && selectedRegion !== null && selectedWidth !== null && (
+            <TypstWidthHandles
+               key={selectedRegion.id}
+               region={selectedRegion}
+               side={selectedWidth.side}
+               widthPercent={selectedWidth.percent}
+               scalesHeight={selectedWidth.scalesHeight}
+               scale={scale}
+               snapBoxes={regions.filter(region => region.id !== selectedRegion.id).map(region => ({ x: region.x, width: region.width }))}
+               onCommit={onResizeWidth}
+            />
          )}
-         {resize !== null && box !== null && (
-            <div
-               className="pointer-events-none absolute z-10 rounded-[2px] border-2 border-dashed border-accent bg-accent/5"
-               style={{
-                  left:   resize.side === 'east' ? box.left : box.left + box.width - previewWidth,
-                  top:    box.top,
-                  width:  previewWidth,
-                  height: box.height,
-               }}
-            >
-               <span className="absolute -top-6 right-0 rounded bg-accent px-1.5 py-0.5 text-[0.65rem] font-semibold text-on-accent">
-                  {resize.previewPct}%
-               </span>
-            </div>
-         )}
+         {scale > 0 && heldMarks.map((shape, index) => {
+            const look = markLookOf(shape, scale)
+            return look === null ? null : <TypstPageMark key={`held-${index}`} look={look} position="absolute" />
+         })}
       </div>
-   )
-}
-
-interface ResizeHandleProps {
-   side:          'east' | 'west'
-   x:             number
-   y:             number
-   onPointerDown: (side: 'east' | 'west', event: PointerEvent) => void
-   onPointerMove: (event: PointerEvent) => void
-   onPointerUp:   (event: PointerEvent) => void
-}
-
-/** A width-resize grab handle centred on the east or west edge of the selection box. Width is the only
- *  freely resizable axis in Typst's flow layout (height is intrinsic), so the selection carries just the
- *  two side handles. */
-function ResizeHandle({ side, x, y, onPointerDown, onPointerMove, onPointerUp }: ResizeHandleProps) {
-   return (
-      <div
-         onPointerDown={event => onPointerDown(side, event)}
-         onPointerMove={onPointerMove}
-         onPointerUp={onPointerUp}
-         className="absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent bg-canvas shadow-sm"
-         style={{ left: x, top: y }}
-      />
    )
 }

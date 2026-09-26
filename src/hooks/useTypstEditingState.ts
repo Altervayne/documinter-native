@@ -2,7 +2,7 @@
 import { useState } from 'react'
 
 // -- Type Imports --
-import type { TypstEditorRequest, TypstRevealRequest } from '../contexts/TypstEditingContext'
+import type { TypstEditorRequest, TypstPendingInsert, TypstRevealRequest } from '../contexts/TypstEditingContext'
 import type { NodeId } from '../lib/typst/model/types'
 
 export interface TypstEditingState {
@@ -15,16 +15,20 @@ export interface TypstEditingState {
    editor:           TypstEditorRequest | null
    openEditor:       (request: TypstEditorRequest) => void
    closeEditor:      () => void
+   pendingInsert:    TypstPendingInsert | null
+   holdInsert:       (pending: TypstPendingInsert) => void
+   endInsertHold:    (pending: TypstPendingInsert) => void
 }
 
-/** The selected node, the pending reveal or Go to error and the open editor window of the active tab, cleared
- *  when the tab changes: node ids belong to one document. */
+/** The selected node, the pending reveal or Go to error, the open editor window and the insert waiting for its
+ *  page, of the active tab, cleared when the tab changes: node ids belong to one document. */
 export function useTypstEditingState(tabKey: string): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
    const [revealRequest, setRevealRequest]       = useState<TypstRevealRequest | null>(null)
    const [goToErrorRequest, setGoToErrorRequest] = useState<TypstRevealRequest | null>(null)
    const [editor, setEditor]                     = useState<TypstEditorRequest | null>(null)
+   const [pendingInsert, setPendingInsert]       = useState<TypstPendingInsert | null>(null)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -33,6 +37,7 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
       setRevealRequest(null)
       setGoToErrorRequest(null)
       setEditor(null)
+      setPendingInsert(null)
    }
 
    const isOwner = owner === tabKey
@@ -55,5 +60,8 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
          setEditor(request)
       },
       closeEditor:   () => setEditor(null),
+      pendingInsert: isOwner ? pendingInsert : null,
+      holdInsert:    setPendingInsert,
+      endInsertHold: pending => setPendingInsert(current => (current === pending ? null : current)),
    }
 }

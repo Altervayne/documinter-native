@@ -69,11 +69,15 @@ interface CompileOutcome {
 interface SettledResult {
    documentKey: string
    compiled:    TypstPreviewResult
+   /** The Typst document the compile served; null for a Documint source that never got promoted. */
+   document:    TypstDocument | null
 }
 
 export interface TypstCompileState {
    /** The newest settled compile, ok or failed, or null before the first one settles. */
    result:         TypstPreviewResult | null
+   /** The Typst document `result` served, so a caller can tell whether it carries a given edit. */
+   resultDocument: TypstDocument | null
    /** The newest successful compile, kept through later failures so the pages never blank. */
    lastGoodResult: TypstPreviewResult | null
    /** True from the moment a compile starts until the queue drains. */
@@ -155,9 +159,9 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          }, delayMs)
       }
 
-      function apply(documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null): void {
+      function apply(documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null, document: TypstDocument | null): void {
          const appliedAtMs = nowMs()
-         setSettledResult({ documentKey, compiled })
+         setSettledResult({ documentKey, compiled, document })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, compiled))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
             unpaintedTraceRef.current = beginCompileTrace({
@@ -203,12 +207,12 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          onSettle: (outcome, request) => {
             clearSlowTimer()
             recordHistory(request, outcome)
-            apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs)
+            apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs, outcome.document)
             scheduleSettle(request, outcome.compiled)
          },
          onFailure: (error, request) => {
             clearSlowTimer()
-            apply(request.documentKey, failedPreviewResult([String(error)]), null)
+            apply(request.documentKey, failedPreviewResult([String(error)]), null, request.source.kind === 'typst' ? request.source.document : null)
          },
          onIdle: () => {
             setCompiling(false)
@@ -239,7 +243,9 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: nowMs() })
    }, [documentKey, source, t, lang])
 
-   const result         = settledResult?.documentKey === documentKey ? settledResult.compiled : null
+   const isSettledHere  = settledResult?.documentKey === documentKey
+   const result         = isSettledHere ? settledResult.compiled : null
+   const resultDocument = isSettledHere ? settledResult.document : null
    const lastGoodResult = lastGoodByDocument.get(documentKey) ?? null
 
    // The trace ends at the paint of the commit that shows the result, unless a page in view started loading a
@@ -255,7 +261,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: null })
    }
 
-   return { result, lastGoodResult, isCompiling, isCompileSlow, recompile }
+   return { result, resultDocument, lastGoodResult, isCompiling, isCompileSlow, recompile }
 }
 
 // ###########

@@ -77,6 +77,9 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       editor:              null,
       openEditor:          () => {},
       closeEditor:         () => {},
+      pendingInsert:       null,
+      holdInsert:          () => {},
+      endInsertHold:       () => {},
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))

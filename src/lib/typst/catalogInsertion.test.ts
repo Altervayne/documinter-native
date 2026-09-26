@@ -5,6 +5,7 @@ import { CATALOG_ENTRIES } from './blockKinds'
 import { insertCatalogNode, newCatalogNode, opensEditorOnInsert } from './catalogInsertion'
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
 import { findNode } from './model/nodeIndex'
+import { updateLeaf } from './model/operations'
 import { blankTypstDocument } from './model/blank'
 import { parseTypstDocument } from './model/parse'
 import { serializeTypstDocument } from './model/serialize'
@@ -90,5 +91,53 @@ describe('where a catalog card lands', () => {
          .toEqual(['new-1', 'blank-2'])
       expect(insertCatalogNode(document, node(), { kind: 'flowIndex', index: 99 }).document.flow.map(entry => entry.id))
          .toEqual(['blank-2', 'new-1'])
+   })
+})
+
+describe('a catalog card dropped into a grid cell or a placed item', () => {
+   const cellOf = (gridId: string, cellId: string) => ({ kind: 'cell' as const, gridId, cellId })
+
+   /** The fixture with a new grid row at the end: grid g-1, cells g-2 and g-4, each holding one empty paragraph. */
+   function withEmptyRow() {
+      const row = newCatalogNode('grid-row', t, sequentialIds('g'))
+      return insertCatalogNode(buildTypstFixture(), row, { kind: 'end' }).document
+   }
+
+   it('lands in the cell at the index given', () => {
+      const node = newCatalogNode('paragraph', t, sequentialIds('new'))
+      const result = insertCatalogNode(buildTypstFixture(), node, { kind: 'body', parent: cellOf('grid', 'cell-right'), index: 0, replaces: null })
+      expect(findNode(result.document, 'new-1')).toMatchObject({ parent: cellOf('grid', 'cell-right'), index: 0 })
+      expect(findNode(result.document, 'cell-text')?.index).toBe(1)
+   })
+
+   it('lands in a placed item body', () => {
+      const node = newCatalogNode('table', t, sequentialIds('new'))
+      const result = insertCatalogNode(buildTypstFixture(), node, { kind: 'body', parent: { kind: 'body', nodeId: 'placed' }, index: 1, replaces: null })
+      expect(findNode(result.document, 'new-1')).toMatchObject({ parent: { kind: 'body', nodeId: 'placed' }, index: 1 })
+   })
+
+   it('takes the place of the lone empty paragraph, as one change', () => {
+      const image = newCatalogNode('image', t, sequentialIds('image'))
+      const result = insertCatalogNode(withEmptyRow(), image, { kind: 'body', parent: cellOf('g-1', 'g-2'), index: 0, replaces: 'g-3' })
+      expect(result.touched).toEqual(['image-1', 'g-3'])
+      expect(findNode(result.document, 'g-3')).toBeNull()
+      const grid = result.document.flow.at(-1)
+      expect(grid?.kind === 'grid' ? grid.cells[0].body.map(entry => entry.id) : null).toEqual(['image-1'])
+   })
+
+   it('inserts beside the paragraph when it holds text by now', () => {
+      const typed = updateLeaf(withEmptyRow(), 'g-3', { richText: [{ text: 'Bonjour' }] }).document
+      const image = newCatalogNode('image', t, sequentialIds('image'))
+      const result = insertCatalogNode(typed, image, { kind: 'body', parent: cellOf('g-1', 'g-2'), index: 0, replaces: 'g-3' })
+      const grid = result.document.flow.at(-1)
+      expect(grid?.kind === 'grid' ? grid.cells[0].body.map(entry => entry.id) : null).toEqual(['image-1', 'g-3'])
+   })
+
+   it('refuses a page break in a cell', () => {
+      const pageBreak = newCatalogNode('page-break', t, sequentialIds('break'))
+      const document = withEmptyRow()
+      const result = insertCatalogNode(document, pageBreak, { kind: 'body', parent: cellOf('g-1', 'g-2'), index: 0, replaces: 'g-3' })
+      expect(result.touched).toEqual([])
+      expect(result.document).toBe(document)
    })
 })

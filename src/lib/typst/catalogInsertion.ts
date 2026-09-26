@@ -1,29 +1,34 @@
 /*
  * What inserting a catalog card does to a Typst document: the new node a card stands for (text blocks, and the
  * paragraphs a new grid, columns or placed item holds, start empty; the others take the Documint block picker's
- * defaults), and where it lands. A node is built once, outside the
- * commit, so an operation that runs again against the freshest state inserts the very same ids.
+ * defaults), and where it lands: in the flow, or in a grid cell or a placed item's body, where it takes the place of
+ * a lone empty paragraph. A node is built once, outside the commit, so an operation that runs again against the
+ * freshest state inserts the very same ids.
  */
 
 // -- Utils Imports --
 import { mkBlock } from '../document'
 import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
-import { insertNodes } from './model/operations'
+import { insertNodes, removeNodes } from './model/operations'
+import { resolveParent } from './model/treeUpdate'
 
 // -- Type Imports --
 import type { CatalogBlockKind } from './blockKinds'
-import type { BlockNode, FlowNode, Length, LeafType, NodeId, OperationResult, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, Length, LeafType, NodeId, OperationResult, ParentRef, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // #########
 // # TYPES #
 // #########
 
-/** Where a new node goes: right after a node, at an index of the main flow, or at the end of the flow. */
+/** Where a new node goes: right after a node, at an index of the main flow, at an index of a grid cell or a
+ *  placed item's body (`replaces` names the lone empty paragraph it takes the place of), or at the end of the
+ *  flow. */
 export type InsertionPlace =
    | { kind: 'after'; nodeId: NodeId }
    | { kind: 'flowIndex'; index: number }
+   | { kind: 'body'; parent: ParentRef; index: number; replaces: NodeId | null }
    | { kind: 'end' }
 
 // #############
@@ -108,6 +113,27 @@ function insertAtEnd(document: TypstDocument, node: FlowNode): OperationResult {
    return insertNodes(document, { kind: 'flow' }, document.flow.length, [node])
 }
 
+function isSameParent(first: ParentRef, second: ParentRef): boolean {
+   if (first.kind === 'cell' && second.kind === 'cell') return first.gridId === second.gridId && first.cellId === second.cellId
+   if (first.kind === 'body' && second.kind === 'body') return first.nodeId === second.nodeId
+   return false
+}
+
+/** Puts a node in place of the lone empty node of `parent`, as one change. Inserts at `index` instead when that
+ *  node is gone, holds something by now, or no longer stands alone in the list. */
+function replaceEmpty(document: TypstDocument, node: FlowNode, parent: ParentRef, index: number, replacedId: NodeId): OperationResult {
+   const replaced = findNode(document, replacedId)
+   const isLoneEmpty = replaced !== null && isSameParent(replaced.parent, parent) && isEmptyNode(replaced.node)
+      && resolveParent(document, parent)?.list.length === 1
+   if (replaced === null || !isLoneEmpty) {
+      return insertNodes(document, parent, index, [node])
+   }
+   const removal = removeNodes(document, [replacedId])
+   const insertion = insertNodes(removal.document, parent, replaced.index, [node])
+   if (insertion.touched.length === 0) return { document, touched: [] }
+   return { document: insertion.document, touched: [...insertion.touched, ...removal.touched] }
+}
+
 /**
  * Inserts a node. After a node, it joins that node's list; when that list refuses it (a page break inside a
  * container) it goes after the node's top-level ancestor instead. A node on a page template sends the new
@@ -119,6 +145,10 @@ export function insertCatalogNode(document: TypstDocument, node: FlowNode, place
          return insertAtEnd(document, node)
       case 'flowIndex':
          return insertNodes(document, { kind: 'flow' }, Math.max(0, Math.min(place.index, document.flow.length)), [node])
+      case 'body':
+         return place.replaces === null
+            ? insertNodes(document, place.parent, place.index, [node])
+            : replaceEmpty(document, node, place.parent, place.index, place.replaces)
       case 'after': {
          const location = findNode(document, place.nodeId)
          if (location === null || location.region !== 'flow') return insertAtEnd(document, node)

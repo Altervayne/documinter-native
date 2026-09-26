@@ -7,7 +7,7 @@
  */
 
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Type Imports --
@@ -31,6 +31,8 @@ interface TypstPageImageProps {
    docTheme:        'light' | 'dark'
    /** The pane's scheduler, which decides when this page may load. */
    pageLoads:       PageLoadScheduler
+   /** Told the hash of each image once it is decoded and on screen, so chrome held until the page lands can go. */
+   onShown?:        (hash: string) => void
    /** Drawn over the page, clipped to it. */
    children?:       ReactNode
 }
@@ -49,13 +51,14 @@ interface ImageLoads {
 // # COMPONENT #
 // #############
 
-export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, children }: TypstPageImageProps) {
+export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
    const boxRef   = useRef<HTMLDivElement>(null)
    const slotRef  = useRef<HTMLDivElement>(null)
    const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
    const devicePixelRatio = useDevicePixelRatio()
    const [isNear, setNear]         = useState(false)
    const [shownHash, setShownHash] = useState<string | null>(null)
+   const reportShown = useEffectEvent((hash: string) => onShown?.(hash))
 
    useEffect(() => {
       const element = boxRef.current
@@ -103,6 +106,7 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, chi
          image.className = 'absolute inset-0 h-full w-full select-none'
          slot.replaceChildren(image)
          setShownHash(hash)
+         reportShown(hash)
          if (isInView && url === loads.newestUrl) notePageImageShown()
       }
 

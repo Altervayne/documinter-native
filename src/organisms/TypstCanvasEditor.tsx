@@ -8,6 +8,9 @@ import { RefreshCw, ScanEye } from 'lucide-react'
 // -- Type Imports --
 import type { DocMeta } from '../types'
 import type { NodeId, ParentRef } from '../lib/typst/model/types'
+import type { PageRect } from '../lib/typst/pageContentArea'
+import type { ServedCompile } from '../lib/typst/heldMarks'
+import type { SelectedWidth } from '../molecules/TypstCanvasPage'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -29,6 +32,10 @@ import { countedArrayOf, itemCountAt } from '../lib/typst/press/sampleValues'
 import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/press/pageDataMarks'
 import { emptyNodeMarks } from '../lib/typst/emptyNodeMarks'
 import { useFieldChips } from '../contexts/FieldChipContext'
+import { useTypstHeldMarks } from '../hooks/useTypstHeldMarks'
+import { FIGURE_TYPES } from '../lib/typst/emitBlock'
+import { sideOfNode } from '../lib/typst/model/placedAnchors'
+import { storedWidthPercent } from '../lib/typst/widthResize'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -88,7 +95,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document: typst, selectedId } = editing
-   const { result, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(
+   const { result, resultDocument, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(
       documentKey,
       { kind: 'typst', document: typst, title: meta.title, docTheme, docAccent },
    )
@@ -159,8 +166,14 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
-      return scrollRef.current?.querySelector(`[data-region-id="${nodeId}"]`)?.getBoundingClientRect() ?? null
+      return scrollRef.current?.querySelector(`[data-region-id="${CSS.escape(nodeId)}"]`)?.getBoundingClientRect() ?? null
    }
+
+   // What the page holds after an edit made on it, until the page carrying the edit is on screen.
+   const served: ServedCompile | null = result !== null && resultDocument !== null
+      ? { document: resultDocument, ok: result.ok, pageHashes: result.pages.map(page => page.hash) }
+      : null
+   const held = useTypstHeldMarks(documentKey, typst, served, editing, regionRect)
 
    // A node missing from the last good render (added since) has no region, so its window opens at the
    // canvas corner instead of beside it.
@@ -218,12 +231,18 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       })
    }
 
+   // The drop line stays where it was released until the moved node shows in its new place.
    function endReorder(event: PointerEvent): void {
       event.currentTarget.releasePointerCapture?.(event.pointerId)
       if (reorder !== null && reorder.drop !== null && operations !== null) {
          const remaining = operations.siblings.filter(sibling => sibling.id !== reorder.nodeId)
          const beforeIndex = reorder.drop.beforeId === null ? -1 : remaining.findIndex(sibling => sibling.id === reorder.drop?.beforeId)
-         operations.moveTo(reorder.parent, beforeIndex === -1 ? remaining.length : beforeIndex)
+         const before = typst
+         const touched = operations.moveTo(reorder.parent, beforeIndex === -1 ? remaining.length : beforeIndex)
+         const page = reorder.indicatorY === null ? null : pageAtY(scrollRef.current, reorder.indicatorY)
+         if (touched.length > 0 && reorder.indicatorY !== null && page !== null) {
+            held.hold('reorder', page, { kind: 'screenLine', top: reorder.indicatorY, left: reorder.canvasLeft, width: reorder.canvasWidth }, before)
+         }
       }
       setReorder(null)
    }
@@ -260,11 +279,16 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       )
       : null
 
-   // Width the resize handles start from, and where they commit to; null disables them for a node that is not
-   // a leaf.
-   const selectedWidthPct = selectedNode?.kind === 'block' ? (selectedNode.blockWidth ?? 100) : null
-   function handleResizeWidth(percent: number): void {
-      operations?.patchLeaf({ blockWidth: percent >= 100 ? undefined : percent }, 'blockWidth')
+   // What the width handles start from; null disables them for a node that is not a leaf.
+   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block'
+      ? { percent: selectedNode.blockWidth ?? 100, side: sideOfNode(selectedNode), scalesHeight: FIGURE_TYPES.has(selectedNode.type) }
+      : null
+   // One undo step on release; the outline the drag ended on stays until the page shows the new width.
+   function handleResizeWidth(page: number, percent: number, outline: PageRect): void {
+      if (operations === null) return
+      const before = typst
+      const touched = operations.patchLeaf({ blockWidth: storedWidthPercent(percent) }, 'blockWidth')
+      if (touched.length > 0) held.hold(`width:${operations.location.node.id}`, page, { kind: 'outline', box: outline }, before)
    }
 
    return (
@@ -334,8 +358,10 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                            onSelect={selectOnPage}
                            onEdit={openEditor}
                            toolbar={toolbar}
-                           selectedWidthPct={selectedWidthPct}
-                           onResizeWidth={handleResizeWidth}
+                           selectedWidth={selectedWidth}
+                           onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
+                           heldMarks={held.shapesOn(pageIndex)}
+                           onShown={hash => held.noteShown(pageIndex, hash)}
                            quarantine={quarantine}
                            onGoToError={handleGoToError}
                            overlay={(scale, hoveredId) => {
@@ -379,15 +405,27 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
             </div>
          </div>
 
-         {/* Reorder drop line, spanning the canvas column at the landing gap (viewport coordinates). */}
+         {/* Reorder drop line, spanning the canvas column at the landing gap (viewport coordinates), live or held. */}
          {reorder !== null && reorder.indicatorY !== null && (
-            <div
-               className="pointer-events-none fixed z-50 h-0.5 bg-accent"
-               style={{ top: reorder.indicatorY, left: reorder.canvasLeft, width: reorder.canvasWidth }}
-            >
-               <span className="absolute left-0 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" />
-            </div>
+            <ReorderLine top={reorder.indicatorY} left={reorder.canvasLeft} width={reorder.canvasWidth} />
          )}
+         {held.screenLines.map((line, index) => (
+            <ReorderLine key={`held-${index}`} top={line.top} left={line.left} width={line.width} />
+         ))}
+      </div>
+   )
+}
+
+interface ReorderLineProps {
+   top:   number
+   left:  number
+   width: number
+}
+
+function ReorderLine({ top, left, width }: ReorderLineProps) {
+   return (
+      <div className="pointer-events-none fixed z-50 h-0.5 bg-accent" style={{ top, left, width }}>
+         <span className="absolute left-0 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" />
       </div>
    )
 }
@@ -409,6 +447,17 @@ function EmptyNote({ icon, text }: EmptyNoteProps) {
 // ###########
 // # HELPERS #
 // ###########
+
+/** The index of the page drawn at viewport height `y`, or of the nearest page to it; null with no page. */
+function pageAtY(scroller: HTMLElement | null, y: number): number | null {
+   let nearest: { page: number; distance: number } | null = null
+   for (const element of Array.from(scroller?.querySelectorAll('[data-page-index]') ?? [])) {
+      const rect = element.getBoundingClientRect()
+      const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0
+      if (nearest === null || distance < nearest.distance) nearest = { page: Number(element.getAttribute('data-page-index')), distance }
+   }
+   return nearest?.page ?? null
+}
 
 /** The reorder drop candidates: every sibling of the dragged node, paired with its on-screen rect read from
  *  its region overlay in the DOM. A sibling that draws nothing has no region and is skipped. Viewport

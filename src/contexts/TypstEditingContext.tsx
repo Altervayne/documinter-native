@@ -9,6 +9,7 @@
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import type { NodeId, OperationResult, TypstDocument } from '../lib/typst/model/types'
+import type { HeldMarkShape } from '../lib/typst/heldMarks'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -28,6 +29,20 @@ export interface TypstEditorRequest {
 export interface TypstRevealRequest {
    nodeId: NodeId
    serial: number
+}
+
+/** A block just inserted from the catalog, waiting for the page that shows it: the mark held on its page until
+ *  then (the drop's insertion line, or the body it filled; none after a click), whether its editor window opens
+ *  beside it then, and where that window opens when the page never shows it. */
+export interface TypstPendingInsert {
+   nodeId:       NodeId
+   page:         number
+   shape:        HeldMarkShape | null
+   opensEditor:  boolean
+   fallbackRect: DOMRect
+   /** The document the insert was committed on. */
+   before:       TypstDocument
+   startedAtMs:  number
 }
 
 export interface TypstEditing {
@@ -51,6 +66,11 @@ export interface TypstEditing {
    editor:        TypstEditorRequest | null
    openEditor:    (request: TypstEditorRequest) => void
    closeEditor:   () => void
+   /** The insert the page is holding a mark for, until its page lands. */
+   pendingInsert: TypstPendingInsert | null
+   holdInsert:    (pending: TypstPendingInsert) => void
+   /** Ends the hold of this insert; a newer one is left alone. */
+   endInsertHold: (pending: TypstPendingInsert) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

@@ -1,8 +1,9 @@
 /*
- * Where a block dragged over the page would land: the gaps between the boxes of the main flow's top-level
- * nodes, and the one nearest the pointer. A new block always joins the one text flow, so the only places are
- * between two flow nodes, never a free spot. Boxes are screen rects read from the node regions drawn over the
- * pages; a node split across pages has one box per page, and a node that prints nothing has none.
+ * Where a block inserted from the catalog lands: the gaps between the boxes of a list's nodes (the main flow's
+ * top-level nodes, or the nodes of a grid cell or a placed item's body), the one nearest the pointer, and for a
+ * click the spot after the last block in view. A new block always joins a text flow, so the only places are
+ * between two nodes, never a free spot. Boxes are screen rects read from the node regions drawn over the pages; a
+ * node split across pages has one box per page.
  */
 
 // #########
@@ -24,9 +25,11 @@ export interface FlowNodeBoxes {
    boxes: readonly NodeBox[]
 }
 
-/** A candidate landing spot: the flow index a node dropped here takes, and the line drawn for it. */
+/** A candidate landing spot: the index a node dropped here takes in its list, and the line drawn for it on the
+ *  page with that index. */
 export interface InsertionGap {
    index: number
+   page:  number
    y:     number
    left:  number
    right: number
@@ -53,7 +56,7 @@ const EDGE_OFFSET_PX = 5
 /** The line at `y` across the content area of the box's page, or across the box when the page is unknown. */
 function lineAt(y: number, box: NodeBox, index: number, pages: readonly PageContentArea[]): InsertionGap {
    const area = pages[box.page]
-   return { index, y, left: area?.left ?? box.left, right: area?.right ?? box.right }
+   return { index, page: box.page, y, left: area?.left ?? box.left, right: area?.right ?? box.right }
 }
 
 // ##############
@@ -61,17 +64,17 @@ function lineAt(y: number, box: NodeBox, index: number, pages: readonly PageCont
 // ##############
 
 /**
- * Every landing spot of the flow. Between two drawn nodes the new node goes right after the upper one, so a
+ * Every landing spot of a list. Between two drawn nodes the new node goes right after the upper one, so a
  * node that prints nothing (an empty paragraph) keeps its place below it. On the same page the line sits
  * halfway between the two boxes; across a page boundary the gap has a line at the foot of one page and one at
  * the head of the next. A line spans its page's content area (`pages`, by page index). With nothing drawn, the
- * one spot is the end of the flow, at the top of the first page's content area.
+ * one spot is the end of the list, at the top of the content area of page `emptyPage`.
  */
-export function insertionGaps(nodes: readonly FlowNodeBoxes[], flowLength: number, pages: readonly PageContentArea[]): InsertionGap[] {
+export function insertionGaps(nodes: readonly FlowNodeBoxes[], listLength: number, pages: readonly PageContentArea[], emptyPage = 0): InsertionGap[] {
    const drawn = nodes.filter(node => node.boxes.length > 0)
    if (drawn.length === 0) {
-      const firstPage = pages[0]
-      return firstPage === undefined ? [] : [{ index: flowLength, y: firstPage.top, left: firstPage.left, right: firstPage.right }]
+      const area = pages[emptyPage]
+      return area === undefined ? [] : [{ index: listLength, page: emptyPage, y: area.top, left: area.left, right: area.right }]
    }
    const gaps: InsertionGap[] = []
    const firstBox = drawn[0].boxes[0]
@@ -102,4 +105,24 @@ export function nearestInsertionGap(gaps: readonly InsertionGap[], pointerY: num
       if (nearest === null || Math.abs(gap.y - pointerY) < Math.abs(nearest.y - pointerY)) nearest = gap
    }
    return nearest
+}
+
+/**
+ * Where a card click with nothing selected inserts: right after the last node whose top is in the view between
+ * `viewTop` and `viewBottom`, so the block lands where the writer is looking. With no top in view (one tall block
+ * fills it), after the last node that starts above the view. Null when nothing starts above the view's bottom.
+ * `page` is the page the new block lands on: that of the node's last box.
+ */
+export function insertionAfterLastInView(nodes: readonly FlowNodeBoxes[], viewTop: number, viewBottom: number): { index: number; page: number } | null {
+   let inView: FlowNodeBoxes | null = null
+   let above: FlowNodeBoxes | null = null
+   for (const node of nodes) {
+      const first = node.boxes[0]
+      if (first === undefined || first.top > viewBottom) continue
+      if (first.top >= viewTop) inView = node
+      else above = node
+   }
+   const chosen = inView ?? above
+   if (chosen === null) return null
+   return { index: chosen.index + 1, page: chosen.boxes[chosen.boxes.length - 1].page }
 }

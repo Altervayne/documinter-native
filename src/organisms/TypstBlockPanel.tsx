@@ -21,6 +21,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { useTableRepeat } from '../hooks/useTableRepeat'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
+import { storedWidthPercent } from '../lib/typst/widthResize'
 import { useFieldChips } from '../contexts/FieldChipContext'
 
 // -- Component Imports --
@@ -212,16 +213,18 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
          {leaf.type === 'table' && <RepeatsField table={leaf} />}
          {leaf.type === 'table' && <TypstColumnAlignField table={leaf} />}
          <NodeRulesFields node={leaf} />
-         <InspectorField label={`${t.typstCanvasWidth} (${width}%)`}>
-            <Slider
+         <InspectorField label={t.typstCanvasWidth}>
+            <NumberField
                value={width}
                min={10}
                max={100}
-               step={5}
+               unit="%"
                ariaLabel={t.typstCanvasWidth}
-               onChange={next => operations.patchLeaf({ blockWidth: next >= 100 ? undefined : next }, 'blockWidth')}
+               invalidHint={t.fieldNotANumber}
+               onCommit={next => { if (next !== null) operations.patchLeaf({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
                className="w-full"
             />
+            <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
          </InspectorField>
          <InspectorField label={t.typstCanvasImageAlign}>
             <SegmentedIconToggle

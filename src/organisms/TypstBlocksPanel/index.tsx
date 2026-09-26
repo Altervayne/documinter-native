@@ -6,7 +6,9 @@ import { Search } from 'lucide-react'
 
 // -- Type Imports --
 import type { CatalogBlockKind, CatalogCategory } from '../../lib/typst/blockKinds'
-import type { InsertionGap } from '../../lib/typst/insertionGap'
+import type { CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
+import type { InsertionPlace } from '../../lib/typst/catalogInsertion'
+import type { InsertionHold } from '../../hooks/useTypstInsertion'
 import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
@@ -16,7 +18,9 @@ import {
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
+import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
+import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes } from './canvasGeometry'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
@@ -49,8 +53,9 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
 // #############
 
 /** The Blocks dock panel of a Typst document: the block catalog. A search, category chips and a card per block
- *  type; a click (or Enter on a focused card) inserts after the selected block, or at the end of the flow, and a
- *  drag places the block between two flow blocks on the page. The head stays put while the cards scroll. */
+ *  type; a click (or Enter on a focused card) inserts after the selected block, or with nothing selected after the
+ *  last block in view on the page, and a drag places the block between two flow blocks, or inside a grid cell or a
+ *  placed item. The head stays put while the cards scroll. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -59,17 +64,37 @@ export function TypstBlocksPanel() {
    const [category, setCategory] = useState<CatalogCategory | 'all'>('all')
    const [lastInserted, setLastInserted] = useState<CatalogBlockKind | null>(null)
 
-   function handleDrop(kind: CatalogBlockKind, gap: InsertionGap): void {
+   function handleDrop(kind: CatalogBlockKind, target: CatalogDropTarget): void {
       setLastInserted(kind)
-      insert(kind, { kind: 'flowIndex', index: gap.index }, new DOMRect(gap.left, gap.y, gap.right - gap.left, 0))
+      const canvas = findCanvas()
+      const place: InsertionPlace = target.kind === 'flow'
+         ? { kind: 'flowIndex', index: target.gap.index }
+         : { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
+      insert(kind, place, anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
    const cardDrag = useCatalogCardDrag(editing.document, handleDrop)
+
+   /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
+    *  after the last flow block in view; at the end of the flow when the page is not on screen. */
+   function clickPlacement(): { place: InsertionPlace; hold: InsertionHold | null } {
+      const canvas = findCanvas()
+      const { selectedId } = editing
+      if (selectedId !== null) {
+         const page = canvas === null ? null : lastPageOf(canvas, selectedId)
+         return { place: { kind: 'after', nodeId: selectedId }, hold: page === null ? null : { page, shape: null } }
+      }
+      if (canvas === null) return { place: { kind: 'end' }, hold: null }
+      const view = canvas.getBoundingClientRect()
+      const spot = insertionAfterLastInView(readFlowBoxes(editing.document, canvas, true), view.top, view.bottom)
+      if (spot === null) return { place: { kind: 'end' }, hold: null }
+      return { place: { kind: 'flowIndex', index: spot.index }, hold: { page: spot.page, shape: null } }
+   }
 
    function handleCardClick(kind: CatalogBlockKind, card: HTMLElement): void {
       if (cardDrag.takeDragClick()) return
       setLastInserted(kind)
-      const place = editing.selectedId === null ? { kind: 'end' as const } : { kind: 'after' as const, nodeId: editing.selectedId }
-      insert(kind, place, card.getBoundingClientRect())
+      const { place, hold } = clickPlacement()
+      insert(kind, place, card.getBoundingClientRect(), hold)
    }
 
    const entries = filterCatalog({ density: DENSITY, category, query: search }, t)

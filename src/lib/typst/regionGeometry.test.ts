@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { containerWidthOf, regionsInContainers, resizedWidthPercent } from './regionGeometry'
+import { containerWidthOf, regionsInContainers } from './regionGeometry'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
 import type { FlowNode, GridNode, PageMaster } from './model/types'
@@ -123,28 +123,10 @@ describe('regionsInContainers', () => {
 // # RESIZE #
 // ##########
 
-describe('resizedWidthPercent', () => {
-   const fullWidth: ClickRegion = { id: 'p', page: 0, x: MARGIN, y: 0, width: CONTENT, height: 13, containerWidth: CONTENT }
-
-   it('measures the new width against the container, so a full-width block halves at half the width', () => {
-      expect(resizedWidthPercent(fullWidth, 100, -CONTENT / 2, 10, 100)).toBe(50)
-      const half = { ...fullWidth, width: CONTENT / 2 }
-      expect(resizedWidthPercent(half, 50, CONTENT / 4, 10, 100)).toBe(75)
-   })
-
-   it('starts a figure sized by its height from its real share of the container', () => {
-      const image = { ...fullWidth, width: CONTENT * 0.3 }
-      expect(resizedWidthPercent(image, 100, 0, 10, 100)).toBe(30)
-   })
-
-   it('clamps to the bounds', () => {
-      expect(resizedWidthPercent(fullWidth, 100, CONTENT, 10, 100)).toBe(100)
-      expect(resizedWidthPercent(fullWidth, 100, -CONTENT, 10, 100)).toBe(10)
-   })
-
+describe('containerWidthOf', () => {
    it('reads the container back from the percentage when none is known', () => {
-      const region = { ...fullWidth, width: 100, containerWidth: undefined }
+      const region: ClickRegion = { id: 'p', page: 0, x: MARGIN, y: 0, width: 100, height: 13 }
       expect(containerWidthOf(region, 50)).toBe(200)
-      expect(resizedWidthPercent(region, 50, 20, 10, 100)).toBe(60)
+      expect(containerWidthOf({ ...region, containerWidth: CONTENT }, 50)).toBe(CONTENT)
    })
 })

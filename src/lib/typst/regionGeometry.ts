@@ -43,9 +43,9 @@ function ownSpan(block: Pick<Block, 'type' | 'blockWidth' | 'align'>, container:
    return { x: container.x + offset, width }
 }
 
-/** Each track's width in a grid of `width`: percentages and lengths are fixed, `fr` shares what is left after
- *  them and the gutters, and `auto` takes a one-`fr` share (its content width is the compiler's to know). */
-function trackWidths(tracks: readonly TrackSize[], width: number, gutter: number): number[] {
+/** Each track's width in a grid of `width` points: percentages and lengths are fixed, `fr` shares what is left
+ *  after them and the gutters, and `auto` takes a one-`fr` share (its content width is the compiler's to know). */
+export function trackWidths(tracks: readonly TrackSize[], width: number, gutter: number): number[] {
    const fixed = tracks.map(track => track.kind === 'percent' ? width * track.value / 100 : track.kind === 'length' ? lengthToPt(track.length) : null)
    const fractions = tracks.map(track => track.kind === 'fr' ? track.value : track.kind === 'auto' ? 1 : 0)
    const fixedTotal = fixed.reduce<number>((total, value) => total + (value ?? 0), 0)
@@ -95,16 +95,8 @@ function containerSpan(document: TypstDocument, node: FlowNode, page: Span): Spa
 
 /** The width a region's node is laid out in, in pt. A region without a known container reads it back from the
  *  node's width percentage. */
-export function containerWidthOf(region: ClickRegion, widthPercent: number): number {
+export function containerWidthOf(region: Pick<ClickRegion, 'width' | 'containerWidth'>, widthPercent: number): number {
    return region.containerWidth ?? region.width * 100 / widthPercent
-}
-
-/** The width percentage a leaf takes when its box edge moves by `deltaPt` (positive widens it): its new width
- *  over the width of its container, rounded and clamped to `[min, max]`. */
-export function resizedWidthPercent(region: ClickRegion, widthPercent: number, deltaPt: number, min: number, max: number): number {
-   const container = containerWidthOf(region, widthPercent)
-   if (container <= 0) return widthPercent
-   return Math.max(min, Math.min(max, Math.round((region.width + deltaPt) / container * 100)))
 }
 
 /** Every node's box spanning the extent the node occupies across, its height kept, with `containerWidth` set to

@@ -18,12 +18,14 @@ export interface NodeOperations {
    siblings:  readonly { id: NodeId }[]
    moveUp:    () => void
    moveDown:  () => void
-   /** Moves the node to `index` of `parent`, counted after it left its old place. */
-   moveTo:    (parent: ParentRef, index: number) => void
+   /** Moves the node to `index` of `parent`, counted after it left its old place. Returns the ids it touched,
+    *  none when nothing moved. */
+   moveTo:    (parent: ParentRef, index: number) => readonly NodeId[]
    duplicate: () => void
    remove:    () => void
-   /** Patches a leaf's fields; `property` names the undo coalescing key. */
-   patchLeaf: (patch: LeafPatch, property: string) => void
+   /** Patches a leaf's fields; `property` names the undo coalescing key. Returns the ids it touched, none when
+    *  nothing changed. */
+   patchLeaf: (patch: LeafPatch, property: string) => readonly NodeId[]
    /** Patches a leaf's text, coalescing with the typing around it. */
    patchText: (patch: LeafPatch) => void
    /** Patches a node of the named kind. */
@@ -43,9 +45,8 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
 
    const siblings = siblingList(editing.document, nodeId)
    const structural = { coalesce: false }
-   const commitStructure = (operation: Parameters<typeof editing.commit>[1]): void => {
+   const commitStructure = (operation: Parameters<typeof editing.commit>[1]): readonly NodeId[] =>
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, structural)
-   }
 
    return {
       location,
