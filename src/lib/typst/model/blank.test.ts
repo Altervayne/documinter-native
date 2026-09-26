@@ -7,12 +7,12 @@ import { isEmptyTypstDocument } from './text'
 import { sequentialIds } from './fixtures'
 
 describe('blankTypstDocument', () => {
-   it('holds one master, an empty title and one empty paragraph, on stock styles', () => {
+   it('holds one master and one empty paragraph, on stock styles', () => {
       const document = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('new') })
       expect(document.styles).toEqual({ base: 'plain' })
       expect(document.masters).toHaveLength(1)
-      expect(document.flow.map(node => node.kind)).toEqual(['title', 'block'])
-      expect(document.flow[1]).toMatchObject({ type: 'p', richText: [] })
+      expect(document.flow.map(node => node.kind)).toEqual(['block'])
+      expect(document.flow[0]).toMatchObject({ type: 'p', richText: [] })
       expect(isEmptyTypstDocument(document)).toBe(true)
    })
 

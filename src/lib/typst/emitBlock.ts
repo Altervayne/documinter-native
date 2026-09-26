@@ -5,8 +5,10 @@
  * embed the app's own SVG render as `#image(bytes(...), format: "svg")`; a plain raster names a compiler-held
  * asset path when the asset table is on, else embeds inline. A Typst equation is display math, written to its
  * own side file in the project layout so a stray `$` or a `set page` inside it cannot reach the rest of the
- * document; a LaTeX equation stays a visible placeholder carrying its source. The quarantine stand-ins live
- * here too, since any node, leaf or not, can be held out of a compile.
+ * document; a LaTeX equation stays a visible placeholder carrying its source. An empty leaf is never written as
+ * nothing: a text leaf keeps one hidden line of its style, the others a blank box, so every node keeps a box on
+ * the page, in the preview and the export alike. The quarantine stand-ins live here too, since any node, leaf or
+ * not, can be held out of a compile.
  *
  * Rules: a node's visibility is an `#if` around the node; its text looks wrap each of its leaves, never the
  * node, since an element's own style (a heading's color) would win over a wrapper outside it; its background is
@@ -43,6 +45,7 @@ import { typstRgb, typstTrackList } from './documintStyle'
 import { rowNumberArray } from './model/dataPath'
 import { rowBindingAt } from './model/pressScope'
 import { conditionComparisons } from './model/ruleChecks'
+import { isEmptyLeaf } from './emptyNodes'
 import { repeatScope, testScope } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 
@@ -114,6 +117,15 @@ export const FIGURE_TYPES: ReadonlySet<string> = new Set(['image', 'graph', 'dia
 
 // A stub with no known height keeps roughly one line of body text open.
 const DEFAULT_STUB_HEIGHT = '2.5em'
+
+// An empty text leaf holds one hidden line of this glyph: it takes the height a one-line leaf takes, and neither
+// prints nor extracts.
+const HIDDEN_GLYPH = 'X'
+
+// An empty image, graph or diagram keeps a box this tall at its width.
+const EMPTY_FIGURE_HEIGHT = '8em'
+
+const HEADING_LEVELS: Record<'h2' | 'h3' | 'h4', number> = { h2: 1, h3: 2, h4: 3 }
 
 const WARNING_SIGN = String.fromCodePoint(0x26A0)
 
@@ -392,6 +404,13 @@ function layoutWrapper(block: Block, fills: readonly string[]): { open: string; 
 // # LISTS #
 // #########
 
+/** The call a list level opens with, up to its first item. */
+function listOpening(marker: ListMarker): string {
+   return isOrderedMarker(marker)
+      ? `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, `
+      : `#list(marker: ${UNORDERED_MARKER_CONTENT[marker]}, `
+}
+
 function writeList(
    writer:  SourceWriter,
    blockId: string,
@@ -400,9 +419,7 @@ function writeList(
    path:    readonly number[],
    context: BlockEmitContext,
 ): void {
-   writer.syntax(isOrderedMarker(marker)
-      ? `#enum(numbering: ${typstStringLiteral(ORDERED_NUMBERING[marker])}, `
-      : `#list(marker: ${UNORDERED_MARKER_CONTENT[marker]}, `)
+   writer.syntax(listOpening(marker))
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(index === 0 ? '[' : ', [')
@@ -589,6 +606,28 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
 // # CORE #
 // ########
 
+/** A callout's tinted frame, up to its body. */
+function calloutOpening(block: Block, context: BlockEmitContext): string {
+   let fill:        string
+   let borderColor: string
+   if (block.calloutColor) {
+      borderColor = typstRgb(block.calloutColor)
+      // The HTML export tints a custom-colored callout at 12% over the page surface; mirrored in sRGB.
+      fill = `color.mix((${typstRgb(block.calloutColor)}, 12%), (${typstRgb(context.colors.pageFill)}, 88%), space: rgb)`
+   } else {
+      const style = block.style ?? 'info'
+      fill        = typstRgb(context.colors.callout[style].bg)
+      borderColor = typstRgb(context.colors.callout[style].border)
+   }
+   return `#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`
+}
+
+/** The raw call of a code block holding `code`. */
+function codeRaw(block: Block, code: string): string {
+   const langTag = CODE_LANG_TO_TYPST[block.lang ?? 'windev']
+   return `#raw(block: true, lang: ${langTag === null ? 'none' : typstStringLiteral(langTag)}, ${typstStringLiteral(code)})`
+}
+
 /** A block's source before its layout wrapper. Writes nothing for a block with nothing to show. */
 function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const body = (): void => writeLeafText(writer, context, block.id, { kind: 'body' }, leafRunsAt(context, null, block.richText))
@@ -605,31 +644,15 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          writer.syntax(handleLabel(block))
          return
 
-      case 'callout': {
-         let fill:        string
-         let borderColor: string
-         if (block.calloutColor) {
-            borderColor = typstRgb(block.calloutColor)
-            // The HTML export tints a custom-colored callout at 12% over the page surface; mirrored in sRGB.
-            fill = `color.mix((${typstRgb(block.calloutColor)}, 12%), (${typstRgb(context.colors.pageFill)}, 88%), space: rgb)`
-         } else {
-            const style = block.style ?? 'info'
-            fill        = typstRgb(context.colors.callout[style].bg)
-            borderColor = typstRgb(context.colors.callout[style].border)
-         }
-         writer.syntax(`#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`)
+      case 'callout':
+         writer.syntax(calloutOpening(block, context))
          body()
          writer.syntax(']')
          return
-      }
 
-      case 'code': {
-         const langTag  = CODE_LANG_TO_TYPST[block.lang ?? 'windev']
-         const langPart = langTag === null ? 'none' : typstStringLiteral(langTag)
-         const looks = context.looks ?? []
-         writer.syntax(`${looks.join('')}#raw(block: true, lang: ${langPart}, ${typstStringLiteral(block.code ?? '')})${']'.repeat(looks.length)}`)
+      case 'code':
+         writer.syntax(withLooks(context, codeRaw(block, block.code ?? '')))
          return
-      }
 
       case 'list': {
          const items = block.items ?? []
@@ -726,9 +749,75 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
       : typstImageFromSvg(plainImageToSvg(block.src, imageDataUrlDimensions(block.src)), sizing))
 }
 
+// #########
+// # EMPTY #
+// #########
+
+/** `content` inside the text looks the enclosing nodes' rules give the node. */
+function withLooks(context: BlockEmitContext, content: string): string {
+   const looks = context.looks ?? []
+   return `${looks.join('')}${content}${']'.repeat(looks.length)}`
+}
+
+/** One blank line holding `content` (the hidden glyph by default, in the text looks of the node), as wide as its
+ *  container, for an empty node to write inside a `#hide`. With an anchor it ends with the node's label, the box
+ *  the click map finds; its metadata tag keeps the labeled frame alive, since `#hide` drops every frame left with
+ *  nothing but hidden content. */
+export function blankLine(context: BlockEmitContext, anchor: string | null, content: string = withLooks(context, HIDDEN_GLYPH)): string {
+   return anchor === null ? `#block(width: 100%)[${content}]` : `#block(width: 100%)[${content}#metadata(none)] <${anchor}>`
+}
+
+/** A blank box `height` tall and `width` wide, under the anchor label when there is one. It draws nothing. */
+export function blankBox(anchor: string | null, height: string = DEFAULT_STUB_HEIGHT, width = '100%'): string {
+   return `#block(width: ${width}, height: ${height})[]${anchor === null ? '' : ` <${anchor}>`}`
+}
+
+/** An empty leaf: a text leaf as itself holding one hidden line, so it takes the space a one-line leaf of its
+ *  style takes and prints nothing; a heading drops its outline and bookmark entry and its number, so an empty
+ *  one never shows in a table of contents or moves the numbering. A figure, a table or an equation with nothing
+ *  in it keeps a blank box. */
+function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitContext, anchor: string | null): void {
+   const line = blankLine(context, anchor)
+   switch (block.type) {
+      case 'p':
+         writer.syntax(`#hide[${line}]`)
+         return
+      case 'h2':
+      case 'h3':
+      case 'h4':
+         writer.syntax(`#hide[#heading(level: ${HEADING_LEVELS[block.type]}, outlined: false, bookmarked: false, numbering: none)[${line}]${handleLabel(block)}]`)
+         return
+      case 'callout':
+         writer.syntax(`#hide[${calloutOpening(block, context)}${line}]]`)
+         return
+      case 'list':
+         writer.syntax(`#hide[${listOpening(markerOrDefault(block.listMarker))}[${line}])]`)
+         return
+      case 'checklist':
+         writer.syntax(`#hide[#list(marker: [], [${blankLine(context, anchor, withLooks(context, `${CHECKBOX_UNCHECKED} ${HIDDEN_GLYPH}`))}])]`)
+         return
+      case 'code':
+         writer.syntax(`#hide[${blankLine(context, anchor, withLooks(context, codeRaw(block, HIDDEN_GLYPH)))}]`)
+         return
+      case 'image':
+      case 'graph':
+      case 'diagram':
+         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, EMPTY_FIGURE_HEIGHT, `${block.blockWidth ?? 100}%`)}]`)
+         return
+      default:
+         writer.syntax(blankBox(anchor))
+   }
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
+
+/** The label an empty node's blank line or box carries, for the click map: in the project layout only, so an
+ *  exported source names nothing of the app. */
+export function blankAnchor(context: BlockEmitContext, nodeId: NodeId): string | null {
+   return context.layout === 'project' ? anchorLabel(nodeId) : null
+}
 
 /** A quarantined node's stub or error panel, under the node's id, ending with its anchor label since a stub
  *  draws nothing a glyph walk could find. `leading` is written before it. */
@@ -783,11 +872,16 @@ export function writeBlockNode(
    const rules = emitted.bindings.rules
    const { open, close } = layoutWrapper(emitted.block, fillSpreads(context.press, rules?.styles, testScope(null)))
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
+   const isEmpty = isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
+   const anchor = isEmpty ? blankAnchor(context, block.id) : null
    return writer.node(block.id, emitted.block.type, node => {
       writeConditioned(node, visibilityTest(context.press, rules, testScope(null)), conditioned => {
-         conditioned.wrapped(open, close, core => writeCore(core, emitted.block, inner, emitted.bindings))
+         conditioned.wrapped(open, close, core => {
+            if (isEmpty) writeEmptyCore(core, emitted.block, inner, anchor)
+            else writeCore(core, emitted.block, inner, emitted.bindings)
+         })
       })
-   }, { leading })
+   }, anchor === null ? { leading } : { leading, anchor })
 }
 
 /** A visible box for an image leaf whose bytes are missing from the document, so it never vanishes silently. */

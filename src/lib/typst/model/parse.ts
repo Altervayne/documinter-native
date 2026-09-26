@@ -1,7 +1,8 @@
 /*
  * The one reader of a stored Typst payload. It checks the structure strictly and refuses anything malformed
  * instead of guessing (an unknown key, a wrong type, a page break inside a container, a page number outside
- * a header or footer, a leaf still carrying `src` or container fields), naming the path of the first fault.
+ * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields),
+ * naming the path of the first fault.
  * A payload from a newer version is reported as such, so the app can say "made with a newer Documinter"
  * rather than hide the file. What is sound but inconsistent (a duplicate id, a dangling master switch) is
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
@@ -81,6 +82,7 @@ const LAYERS:          ReadonlySet<string> = new Set(['background', 'foreground'
 const LOCKS:           ReadonlySet<string> = new Set(['locked', 'position'])
 const BREAK_KINDS:     ReadonlySet<string> = new Set(['page', 'column'])
 const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
+const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const RUN_FLAGS   = ['bold', 'italic', 'underline', 'strikethrough'] as const
 const RUN_STRINGS = ['color', 'highlight', 'link'] as const
@@ -178,6 +180,35 @@ function checkLength(value: unknown, path: string): void {
    expectKeys(length, path, ['unit', 'value'])
    expectOneOf(length.unit, `${path}.unit`, LENGTH_UNITS)
    expectNumber(length.value, `${path}.value`)
+}
+
+function checkPositiveLength(value: unknown, path: string): void {
+   checkLength(value, path)
+   if ((value as { value: number }).value <= 0) fail(`${path}.value`, 'expected a positive length')
+}
+
+function checkNonNegativeLength(value: unknown, path: string): void {
+   checkLength(value, path)
+   if ((value as { value: number }).value < 0) fail(`${path}.value`, 'expected a length of zero or more')
+}
+
+function checkColor(value: unknown, path: string): void {
+   if (typeof value !== 'string' || !COLOR_PATTERN.test(value)) fail(path, 'expected a #rrggbb color')
+}
+
+function checkPlacedFrame(value: unknown, path: string): void {
+   const frame = expectObject(value, path)
+   expectKeys(frame, path, ['stroke', 'radius', 'fill', 'inset'])
+   if (Object.keys(frame).length === 0) fail(path, 'expected at least one frame property')
+   optional(frame, 'stroke', path, (strokeValue, strokePath) => {
+      const stroke = expectObject(strokeValue, strokePath)
+      expectKeys(stroke, strokePath, ['widthPt', 'color'])
+      expectPositiveNumber(stroke.widthPt, `${strokePath}.widthPt`)
+      checkColor(stroke.color, `${strokePath}.color`)
+   })
+   optional(frame, 'radius', path, checkNonNegativeLength)
+   optional(frame, 'fill', path, checkColor)
+   optional(frame, 'inset', path, checkNonNegativeLength)
 }
 
 function checkTrackSize(value: unknown, path: string): void {
@@ -449,11 +480,12 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkLeaf(node, path, version)
          return
       case 'grid':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'cells'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'verticalAlign', 'cells'], version))
          expectArray(node.columns, `${path}.columns`).forEach((track, index) => checkTrackSize(track, `${path}.columns[${index}]`))
          optional(node, 'rows', path, (rows, rowsPath) => expectArray(rows, rowsPath).forEach((track, index) => checkTrackSize(track, `${rowsPath}[${index}]`)))
          optional(node, 'columnGap', path, checkLength)
          optional(node, 'rowGap', path, checkLength)
+         optional(node, 'verticalAlign', path, (align, alignPath) => expectOneOf(align, alignPath, VERTICAL_ALIGNS))
          expectArray(node.cells, `${path}.cells`).forEach((entry, index) => {
             const cellPath = `${path}.cells[${index}]`
             const cell = expectObject(entry, cellPath)
@@ -473,16 +505,17 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'body'], version))
-         expectOneOf(node.align, `${path}.align`, PLACE_ALIGNS)
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'body'], version))
+         optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
          checkLength(node.dy, `${path}.dy`)
-         optional(node, 'width', path, checkLength)
-         optional(node, 'height', path, checkLength)
+         optional(node, 'width', path, checkPositiveLength)
+         optional(node, 'height', path, checkPositiveLength)
          optional(node, 'clip', path, expectTrue)
          optional(node, 'rotation', path, expectNumber)
          optional(node, 'layer', path, (layer, layerPath) => expectOneOf(layer, layerPath, LAYERS))
          optional(node, 'lock', path, (lock, lockPath) => expectOneOf(lock, lockPath, LOCKS))
+         optional(node, 'frame', path, checkPlacedFrame)
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'break':
@@ -496,16 +529,15 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectString(node.source, `${path}.source`)
          return
       case 'slot':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'placeholder', 'richText', 'lock', 'overflow'], version, true))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'placeholder', 'richText', 'overflow'], version, true))
          optional(node, 'ranges', path, checkRanges)
          expectString(node.label, `${path}.label`)
          expectString(node.placeholder, `${path}.placeholder`)
          checkInlineContent(node.richText, `${path}.richText`, version)
-         optional(node, 'lock', path, (lock, lockPath) => expectOneOf(lock, lockPath, LOCKS))
          optional(node, 'overflow', path, (overflow, overflowPath) => expectOneOf(overflow, overflowPath, OVERFLOWS))
          return
       case 'pageNumber':
-         if (context.region !== 'header' && context.region !== 'footer') fail(path, 'a page number sits in a header or footer only')
+         if (context.region === 'flow') fail(path, 'a page number sits in a page template only')
          expectKeys(node, path, ['kind', 'id', 'style'])
          expectOneOf(node.style, `${path}.style`, NUMBER_STYLES)
          return
@@ -531,11 +563,14 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
 function checkPlacedItems(value: unknown, path: string, version: PayloadVersion): void {
    expectArray(value, path).forEach((entry, index) => {
       const itemPath = `${path}[${index}]`
-      if (expectObject(entry, itemPath).kind !== 'placed') fail(`${itemPath}.kind`, 'master items are placed nodes only')
+      const item = expectObject(entry, itemPath)
+      if (item.kind !== 'placed') fail(`${itemPath}.kind`, 'master items are placed nodes only')
+      if (!('align' in item)) fail(`${itemPath}.align`, 'a page item is aligned on the page')
       checkNode(entry, itemPath, { region: 'items', topOfFlow: false, version })
    })
 }
 
+/** The header and footer one scope of a master holds. */
 function checkMasterRegions(object: JsonObject, path: string, version: PayloadVersion): void {
    optional(object, 'header', path, (list, listPath) => checkNodeList(list, listPath, { region: 'header', topOfFlow: false, version }))
    optional(object, 'footer', path, (list, listPath) => checkNodeList(list, listPath, { region: 'footer', topOfFlow: false, version }))
@@ -543,7 +578,7 @@ function checkMasterRegions(object: JsonObject, path: string, version: PayloadVe
 
 function checkMaster(value: unknown, path: string, version: PayloadVersion): void {
    const master = expectObject(value, path)
-   expectKeys(master, path, ['id', 'name', 'paper', 'landscape', 'margins', 'header', 'footer', 'items', 'firstPage'])
+   expectKeys(master, path, ['id', 'name', 'paper', 'landscape', 'margins', 'header', 'footer', 'items', 'first', 'following', 'firstContentTop'])
    expectId(master.id, `${path}.id`)
    expectString(master.name, `${path}.name`)
    expectOneOf(master.paper, `${path}.paper`, PAPER_SIZES)
@@ -553,12 +588,15 @@ function checkMaster(value: unknown, path: string, version: PayloadVersion): voi
    for (const side of ['top', 'right', 'bottom', 'left']) expectNumber(margins[side], `${path}.margins.${side}`)
    checkMasterRegions(master, path, version)
    checkPlacedItems(master.items, `${path}.items`, version)
-   optional(master, 'firstPage', path, (firstPageValue, firstPagePath) => {
-      const firstPage = expectObject(firstPageValue, firstPagePath)
-      expectKeys(firstPage, firstPagePath, ['header', 'footer', 'items'])
-      checkMasterRegions(firstPage, firstPagePath, version)
-      optional(firstPage, 'items', firstPagePath, (items, itemsPath) => checkPlacedItems(items, itemsPath, version))
-   })
+   for (const scope of ['first', 'following']) {
+      optional(master, scope, path, (scopeValue, scopePath) => {
+         const scoped = expectObject(scopeValue, scopePath)
+         expectKeys(scoped, scopePath, ['header', 'footer', 'items'])
+         checkMasterRegions(scoped, scopePath, version)
+         optional(scoped, 'items', scopePath, (items, itemsPath) => checkPlacedItems(items, itemsPath, version))
+      })
+   }
+   optional(master, 'firstContentTop', path, checkNonNegativeLength)
 }
 
 // ############

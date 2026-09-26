@@ -2,14 +2,14 @@
  * The structural-sharing core under every node operation: resolve a parent reference to its list, rewrite
  * that list, and copy only the chain of objects above it. Every rewrite returns the input document itself
  * when the list comes back unchanged, which is what lets an operation report "nothing changed" by identity.
- * Also holds the placement rules a list must keep (break, page number and master items).
+ * Also holds the placement rules a list must keep (break, page number, master items and placed fields).
  */
 
 // -- Utils Imports --
-import { collectSubtreeIds, findMaster, findNode, isIdInUse, walkNodes } from './nodeIndex'
+import { collectSubtreeIds, findMaster, findNode, isIdInUse, mapMasterLists, masterList, walkNodes, withMasterList } from './nodeIndex'
 
 // -- Type Imports --
-import type { FlowNode, NodeId, PageMaster, ParentRef, PlacedNode, RegionKind, TypstDocument } from './types'
+import type { FlowNode, NodeId, ParentRef, PlacedNode, RegionKind, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -39,7 +39,7 @@ export function resolveParent(document: TypstDocument, parent: ParentRef): Paren
       case 'masterRegion': {
          const master = findMaster(document, parent.masterId)
          if (master === null) return null
-         const list = parent.firstPage ? master.firstPage?.[parent.region] ?? [] : master[parent.region] ?? []
+         const list = masterList(master, parent.region, parent.pages ?? null) ?? []
          return { parent, region: parent.region, list, ancestors: [master.id] }
       }
       case 'body': {
@@ -63,18 +63,6 @@ export function resolveParent(document: TypstDocument, parent: ParentRef): Paren
 // # REWRITE #
 // ###########
 
-function withMasterRegion(master: PageMaster, parent: Extract<ParentRef, { kind: 'masterRegion' }>, list: FlowNode[]): PageMaster {
-   // Master items hold placed nodes only; every writer checks that before it reaches this point.
-   if (parent.firstPage) {
-      const firstPage = { ...master.firstPage }
-      if (parent.region === 'items') firstPage.items = list as PlacedNode[]
-      else firstPage[parent.region] = list
-      return { ...master, firstPage }
-   }
-   if (parent.region === 'items') return { ...master, items: list as PlacedNode[] }
-   return { ...master, [parent.region]: list }
-}
-
 /** Rewrites the list a parent reference names. Unknown parents leave the document untouched. */
 export function updateParentList(document: TypstDocument, parent: ParentRef, update: ListUpdate): TypstDocument {
    switch (parent.kind) {
@@ -86,12 +74,12 @@ export function updateParentList(document: TypstDocument, parent: ParentRef, upd
          const masterIndex = document.masters.findIndex(master => master.id === parent.masterId)
          if (masterIndex === -1) return document
          const master = document.masters[masterIndex]
-         const current = parent.firstPage ? master.firstPage?.[parent.region] : master[parent.region]
-         const source = current ?? []
-         const next = update(source)
-         if (next === source) return document
+         const pages = parent.pages ?? null
+         const source = masterList(master, parent.region, pages) ?? []
+         const next = update([...source])
+         if (next.length === source.length && next.every((node, index) => node === source[index])) return document
          const masters = document.masters.slice()
-         masters[masterIndex] = withMasterRegion(master, parent, next)
+         masters[masterIndex] = withMasterList(master, parent.region, pages, next)
          return { ...document, masters }
       }
       case 'body':
@@ -165,21 +153,8 @@ export function mapEveryNode(document: TypstDocument, map: (node: FlowNode) => F
    }
    let changed = false
    const masters = document.masters.map(master => {
-      const next: PageMaster = { ...master, items: mapList(master.items) }
-      if (master.header !== undefined) next.header = mapList(master.header)
-      if (master.footer !== undefined) next.footer = mapList(master.footer)
-      if (master.firstPage !== undefined) {
-         const firstPage: NonNullable<PageMaster['firstPage']> = { ...master.firstPage }
-         if (master.firstPage.header !== undefined) firstPage.header = mapList(master.firstPage.header)
-         if (master.firstPage.footer !== undefined) firstPage.footer = mapList(master.firstPage.footer)
-         if (master.firstPage.items !== undefined) firstPage.items = mapList(master.firstPage.items)
-         next.firstPage = firstPage
-      }
-      const same = next.items === master.items && next.header === master.header && next.footer === master.footer
-         && next.firstPage?.header === master.firstPage?.header && next.firstPage?.footer === master.firstPage?.footer
-         && next.firstPage?.items === master.firstPage?.items
-      if (same) return master
-      changed = true
+      const next = mapMasterLists(master, list => mapList(list))
+      if (next !== master) changed = true
       return next
    })
    const flow = mapList(document.flow)
@@ -191,9 +166,17 @@ export function mapEveryNode(document: TypstDocument, map: (node: FlowNode) => F
 // # PLACEMENT RULES #
 // ###################
 
+/** Whether a placed node carries only the fields its place allows: a page item (directly in a master's items)
+ *  has its alignment and may have a layer; a flow item has neither; a lock sits on page template content only. */
+export function placedFitsPlace(node: PlacedNode, isPageItem: boolean, region: RegionKind): boolean {
+   if (isPageItem !== (node.align !== undefined)) return false
+   if (!isPageItem && node.layer !== undefined) return false
+   return region !== 'flow' || node.lock === undefined
+}
+
 /** Whether these nodes may sit in the given list: master items take placed nodes only, a break sits at the
- *  top level of the main flow and names an existing master if any, a page number sits inside a header or
- *  footer region. */
+ *  top level of the main flow and names an existing master if any, a page number sits in page template content,
+ *  and every placed node carries the fields its place allows. */
 export function nodesFitParent(document: TypstDocument, nodes: readonly FlowNode[], context: ParentContext): boolean {
    if (context.parent.kind === 'masterRegion' && context.parent.region === 'items') {
       if (!nodes.every(node => node.kind === 'placed')) return false
@@ -205,9 +188,19 @@ export function nodesFitParent(document: TypstDocument, nodes: readonly FlowNode
          if (location.parent.kind !== 'flow') fits = false
          if (node.master !== undefined && findMaster(document, node.master) === null) fits = false
       }
-      if (node.kind === 'pageNumber' && context.region !== 'header' && context.region !== 'footer') fits = false
+      if (node.kind === 'pageNumber' && context.region === 'flow') fits = false
+      if (node.kind === 'placed') {
+         const isPageItem = location.parent.kind === 'masterRegion' && location.parent.region === 'items'
+         if (!placedFitsPlace(node, isPageItem, context.region)) fits = false
+      }
    })
    return fits
+}
+
+/** True when the main flow opens with a page break, which a document never does: page one would be blank and
+ *  the first page's content start would sit on it. */
+export function flowOpensWithBreak(document: TypstDocument): boolean {
+   return document.flow[0]?.kind === 'break'
 }
 
 /** Whether the ids these nodes carry are distinct from each other and unused in the document, apart from

@@ -2,7 +2,9 @@
  * Invariant repair for a structurally sound Typst document: what a reader fixes rather than refuses. A
  * duplicate id is given a fresh one (its first occurrence keeps it), a page break naming a master that does
  * not exist loses the switch, and an image leaf naming an absent asset is kept and reported, never dropped:
- * the emitter prints it as a missing image. Structural faults are the parser's to refuse.
+ * the emitter prints it as a missing image. Structural faults are the parser's to refuse. A page break opening
+ * the main flow is dropped (page one would be blank). A placed node keeps only the fields its place allows: a
+ * flow item loses its alignment and layer, and a lock outside the page templates is dropped.
  *
  * On the Press: a row binding past the table's last row, overlapping an earlier one, or repeating a second
  * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
@@ -16,7 +18,7 @@
 // -- Utils Imports --
 import { fieldAt, isRowNumberPath } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
-import { walkDocument } from './nodeIndex'
+import { mapMasterLists, walkDocument } from './nodeIndex'
 import { pathUsages } from './pressCascade'
 import { valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
@@ -25,7 +27,10 @@ import { referencedRanges } from './ruleSites'
 // -- Type Imports --
 import type { FieldUsageKind } from './pressCascade'
 import type { TextRangeId } from './ruleTypes'
-import type { AssetHash, BlockNode, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, SampleId, TableRowBinding, TypstDocument } from './types'
+import type {
+   AssetHash, BlockNode, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, RegionKind, SampleId, TableRowBinding,
+   TypstDocument,
+} from './types'
 
 export type ValidationNotice =
    | { kind: 'duplicateIdReplaced'; id: NodeId; replacement: NodeId }
@@ -38,6 +43,8 @@ export type ValidationNotice =
    | { kind: 'duplicateSampleIdReplaced'; id: SampleId; replacement: SampleId }
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
    | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
+   | { kind: 'leadingBreakDropped'; nodeId: NodeId }
+   | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'layer' | 'lock' }
 
 export interface ValidationResult {
    /** The input itself when nothing needed repair. */
@@ -77,7 +84,6 @@ function replaceDuplicateIds(document: TypstDocument, newId: () => NodeId, notic
       return replacement
    }
    const mapList = (list: readonly FlowNode[]): FlowNode[] => list.map(mapNode)
-   const mapPlaced = (list: readonly PlacedNode[]): PlacedNode[] => mapList(list) as PlacedNode[]
    function mapNode(node: FlowNode): FlowNode {
       const id = claim(node.id)
       switch (node.kind) {
@@ -95,21 +101,90 @@ function replaceDuplicateIds(document: TypstDocument, newId: () => NodeId, notic
    }
 
    const masterIds = document.masters.map(master => claim(master.id))
-   const masters = document.masters.map((master, index): PageMaster => {
-      const copy: PageMaster = { ...master, id: masterIds[index] }
-      if (master.header) copy.header = mapList(master.header)
-      if (master.footer) copy.footer = mapList(master.footer)
-      copy.items = mapPlaced(master.items)
-      if (master.firstPage) {
-         const firstPage: NonNullable<PageMaster['firstPage']> = {}
-         if (master.firstPage.header) firstPage.header = mapList(master.firstPage.header)
-         if (master.firstPage.footer) firstPage.footer = mapList(master.firstPage.footer)
-         if (master.firstPage.items)  firstPage.items  = mapPlaced(master.firstPage.items)
-         copy.firstPage = firstPage
-      }
-      return copy
-   })
+   const masters = document.masters.map((master, index): PageMaster => ({ ...mapMasterLists(master, mapList), id: masterIds[index] }))
    return { ...document, masters, flow: mapList(document.flow) }
+}
+
+// ##########
+// # PLACED #
+// ##########
+
+/** A placed node without the fields its place does not allow (treeUpdate.ts placedFitsPlace). */
+function repairPlaced(node: PlacedNode, isPageItem: boolean, region: RegionKind, notices: ValidationNotice[]): PlacedNode {
+   let next = node
+   if (!isPageItem && next.align !== undefined) {
+      notices.push({ kind: 'placedFieldDropped', nodeId: node.id, field: 'align' })
+      const { align: _align, ...rest } = next
+      next = rest
+   }
+   if (!isPageItem && next.layer !== undefined) {
+      notices.push({ kind: 'placedFieldDropped', nodeId: node.id, field: 'layer' })
+      const { layer: _layer, ...rest } = next
+      next = rest
+   }
+   if (region === 'flow' && next.lock !== undefined) {
+      notices.push({ kind: 'placedFieldDropped', nodeId: node.id, field: 'lock' })
+      const { lock: _lock, ...rest } = next
+      next = rest
+   }
+   return next
+}
+
+function repairPlacedList(list: readonly FlowNode[], isItemsList: boolean, region: RegionKind, notices: ValidationNotice[]): readonly FlowNode[] {
+   let changed = false
+   const next = list.map(node => {
+      const repaired = repairPlacedNode(node, isItemsList, region, notices)
+      if (repaired !== node) changed = true
+      return repaired
+   })
+   return changed ? next : list
+}
+
+function repairPlacedNode(node: FlowNode, isPageItem: boolean, region: RegionKind, notices: ValidationNotice[]): FlowNode {
+   switch (node.kind) {
+      case 'grid': {
+         let changed = false
+         const cells = node.cells.map(cell => {
+            const body = repairPlacedList(cell.body, false, region, notices)
+            if (body === cell.body) return cell
+            changed = true
+            return { ...cell, body: [...body] }
+         })
+         return changed ? { ...node, cells } : node
+      }
+      case 'columns': {
+         const body = repairPlacedList(node.body, false, region, notices)
+         return body === node.body ? node : { ...node, body: [...body] }
+      }
+      case 'placed': {
+         const own = repairPlaced(node, isPageItem, region, notices)
+         const body = repairPlacedList(own.body, false, region, notices)
+         return body === own.body ? own : { ...own, body: [...body] }
+      }
+      default:
+         return node
+   }
+}
+
+function repairPlacedFields(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   let changed = false
+   const masters = document.masters.map(master => {
+      const next = mapMasterLists(master, (list, region) => repairPlacedList(list, region === 'items', region, notices))
+      if (next !== master) changed = true
+      return next
+   })
+   const flow = repairPlacedList(document.flow, false, 'flow', notices)
+   if (!changed && flow === document.flow) return document
+   return { ...document, masters, flow: [...flow] }
+}
+
+/** The flow without the page breaks it opens with. */
+function dropLeadingBreaks(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   const firstKept = document.flow.findIndex(node => node.kind !== 'break')
+   const cut = firstKept === -1 ? document.flow.length : firstKept
+   if (cut === 0) return document
+   for (const node of document.flow.slice(0, cut)) notices.push({ kind: 'leadingBreakDropped', nodeId: node.id })
+   return { ...document, flow: document.flow.slice(cut) }
 }
 
 // #########
@@ -252,6 +327,8 @@ export function validateTypstDocument(document: TypstDocument, newId: () => Node
          }),
       }
    }
+
+   next = repairPlacedFields(dropLeadingBreaks(next, notices), notices)
 
    walkDocument(next, location => {
       const { node } = location

@@ -32,6 +32,22 @@ export function typstPropertyUndoKind(nodeId: NodeId, property: string): string 
    return `typst-prop:${nodeId}:${property}`
 }
 
+/** A placed item's frame moved, resized or rotated. A released drag records without coalescing, so two drags
+ *  are two steps; arrow-key nudges coalesce, so a held key is one. */
+export function typstPlacedFrameUndoKind(nodeId: NodeId): string {
+   return typstPropertyUndoKind(nodeId, 'frame')
+}
+
+/** A grid's or a table's column widths, a divider drag or the widths control. */
+export function typstColumnWidthsUndoKind(nodeId: NodeId): string {
+   return typstPropertyUndoKind(nodeId, 'columns')
+}
+
+/** One setting of a page template: its name, paper, orientation, margins or first-page content start. */
+export function typstMasterUndoKind(masterId: NodeId, setting: 'name' | 'paper' | 'orientation' | 'margins' | 'firstContentTop'): string {
+   return `typst-master:${masterId}:${setting}`
+}
+
 /** Editing one property of one data field (its label, format, decimals...). */
 export function typstPressFieldUndoKind(path: DataPath, property: string): string {
    return `typst-press-field:${path}:${property}`

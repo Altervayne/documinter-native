@@ -37,7 +37,7 @@ describe('Typst document text', () => {
       const fixture = buildTypstFixture()
       const bare: TypstDocument = {
          ...fixture,
-         masters: [{ ...fixture.masters[0], header: undefined, footer: undefined, items: [] }],
+         masters: [{ ...fixture.masters[0], header: undefined, footer: undefined, items: [], following: undefined }],
          flow:    [{ kind: 'title', id: 't', richText: [{ text: ' ' }] }, { kind: 'block', id: 'p', type: 'p', richText: [] }],
       }
       expect(isEmptyTypstDocument(bare)).toBe(true)

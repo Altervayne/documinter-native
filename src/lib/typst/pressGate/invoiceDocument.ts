@@ -144,6 +144,8 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
          ],
       },
       { kind: 'title', id: 'title', richText: [{ text: `${label.title} ${label.number} ` }, chip('invoice.number')] },
+      // Built unvalidated with a page alignment, the form the checked-in gate folders print; validation drops it
+      // from a flow item, which then prints on its anchor's side.
       {
          kind: 'placed', id: 'overdue-stamp', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
          body: [paragraph('overdue-text', [{ text: label.overdue, bold: true, color: RULE_RED }])],
@@ -231,14 +233,15 @@ export function buildInvoiceDocument(language: InvoiceLanguage): TypstDocument {
       styles:  { base: 'plain', text: { lang: language, sizePt: 10 } },
       masters: [{
          id: 'invoice-master', name: 'Invoice', paper: 'a4', margins: { top: 24, right: 18, bottom: 28, left: 18 },
-         header: [paragraph('running-header', [{ text: `${label.title} ` }, chip('invoice.number'), { text: `, ${label.continued}` }])],
          footer: [
             paragraph('footer-legal', [{ text: `${label.legal}\n${label.bank}` }]),
             { kind: 'pageNumber', id: 'footer-page', style: 'pageOf' },
          ],
          items: [],
-         firstPage: {
-            header: [],
+         following: {
+            header: [paragraph('running-header', [{ text: `${label.title} ` }, chip('invoice.number'), { text: `, ${label.continued}` }])],
+         },
+         first: {
             items: [{
                kind: 'placed', id: 'draft-watermark', align: 'center', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
                layer: 'background', rotation: -30,

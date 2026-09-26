@@ -871,6 +871,10 @@ export const translations = {
       typstCatalogCodeInfo:       'Source listing',
       typstCatalogRaw:            'Raw Typst',
       typstCatalogRawInfo:        'Full Typst, escape hatch',
+      // Chrome over an empty node on the page, never printed
+      typstEmptyNode:             '{kind} - empty, double-click to write',
+      typstEmptyNodePlain:        '{kind} - empty',
+      typstEmptyImage:            'Image - double-click to choose a file',
       // Words drawn inside the catalog card previews
       typstPreviewHeading:        'Heading',
       typstPreviewHeadingCaption: 'Section title, auto-numbered',
@@ -2278,6 +2282,10 @@ export const translations = {
       typstCatalogCodeInfo:       'Extrait de code source',
       typstCatalogRaw:            'Typst brut',
       typstCatalogRawInfo:        'Typst complet, en dernier recours',
+      // Chrome over an empty node on the page, never printed
+      typstEmptyNode:             '{kind} - vide, double-cliquez pour écrire',
+      typstEmptyNodePlain:        '{kind} - vide',
+      typstEmptyImage:            'Image - double-cliquez pour choisir un fichier',
       // Words drawn inside the catalog card previews
       typstPreviewHeading:        'Titre',
       typstPreviewHeadingCaption: 'Titre de section, numéroté',

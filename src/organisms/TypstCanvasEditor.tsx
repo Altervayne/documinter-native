@@ -14,7 +14,7 @@ import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { findNode } from '../lib/typst/model/nodeIndex'
-import { pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
+import { mastersOfPages, pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
@@ -27,6 +27,7 @@ import { useToast } from '../contexts/ToastContext'
 import { itemCountLabel } from '../lib/typst/press/dataLabels'
 import { countedArrayOf, itemCountAt } from '../lib/typst/press/sampleValues'
 import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/press/pageDataMarks'
+import { emptyNodeMarks } from '../lib/typst/emptyNodeMarks'
 import { useFieldChips } from '../contexts/FieldChipContext'
 
 // -- Component Imports --
@@ -37,6 +38,7 @@ import { TypstFloatingToolbar, type ToolbarEditAction } from '../molecules/Typst
 import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
+import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
 
 // #########
 // # TYPES #
@@ -232,6 +234,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
    const quarantine   = quarantineById(lastGoodResult)
    const breakMarkers = lastGoodResult === null ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
+   const pageMasters  = lastGoodResult === null ? [] : mastersOfPages(typst, lastGoodResult.clickMap, lastGoodResult.pages)
 
    const selectedNode = operations?.location.node ?? null
    const editAction: ToolbarEditAction | undefined = selectedNode !== null && (selectedNode.kind === 'block' || selectedNode.kind === 'raw')
@@ -321,6 +324,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                         <TypstCanvasPage
                            key={`${documentKey}:${pageIndex}`}
                            pageIndex={pageIndex}
+                           masterId={(pageMasters[pageIndex] ?? typst.masters[0]).id}
                            page={page}
                            docTheme={docTheme}
                            pageLoads={pageLoads}
@@ -338,6 +342,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                               const bracket = repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
                               return (
                                  <>
+                                    <TypstEmptyNodeMarks marks={emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex)} scale={scale} />
                                     <TypstRuleChrome
                                        page={pageIndex}
                                        scale={scale}

@@ -4,9 +4,12 @@
  * Documint block duplicate does, so a copied list never shares item ids with its original.
  */
 
+// -- Utils Imports --
+import { mapMasterLists } from './nodeIndex'
+
 // -- Type Imports --
 import type { ListItem } from '../../../types'
-import type { FlowNode, NodeId, PageMaster, PlacedNode, TypstDocument } from './types'
+import type { FlowNode, NodeId, PageMaster, TypstDocument } from './types'
 
 function cloneListItem(item: ListItem, newId: () => NodeId): ListItem {
    return { ...item, id: newId(), children: item.children.map(child => cloneListItem(child, newId)) }
@@ -48,21 +51,9 @@ export function cloneTypstWithFreshIds(document: TypstDocument, newId: () => Nod
       }
       return copy
    })
-   const clonePlaced = (list: readonly PlacedNode[]): PlacedNode[] => cloneList(list) as PlacedNode[]
-
-   const masters = document.masters.map((master): PageMaster => {
-      const copy: PageMaster = { ...master, id: masterIds.get(master.id) ?? newId(), items: clonePlaced(master.items) }
-      if (master.header) copy.header = cloneList(master.header)
-      if (master.footer) copy.footer = cloneList(master.footer)
-      if (master.firstPage) {
-         const firstPage: NonNullable<PageMaster['firstPage']> = {}
-         if (master.firstPage.header) firstPage.header = cloneList(master.firstPage.header)
-         if (master.firstPage.footer) firstPage.footer = cloneList(master.firstPage.footer)
-         if (master.firstPage.items)  firstPage.items  = clonePlaced(master.firstPage.items)
-         copy.firstPage = firstPage
-      }
-      return copy
-   })
+   const masters = document.masters.map((master): PageMaster => (
+      { ...mapMasterLists(master, cloneList), id: masterIds.get(master.id) ?? newId() }
+   ))
 
    return { ...document, masters, flow: cloneList(document.flow) }
 }

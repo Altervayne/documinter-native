@@ -9,14 +9,18 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
+use typst::foundations::Label;
 use typst_layout::{Page, PagedDocument};
 pub use typst_raster::{render_page_png, visual_hash};
+
+use crate::typst_lift::{lifted_page, parse_lift_path, LiftPart};
 
 // ####################
 // # CONSTANTS
 // ####################
 
-/// The URI scheme the page images are served under. A page URL reads `<hash>/<pixels per pt x 1000>.png`.
+/// The URI scheme the page images are served under. A page URL reads `<hash>/<pixels per pt x 1000>.png`; the
+/// two halves of a lifted item are served under `lift/...` (see typst_lift.rs).
 pub const PAGE_SCHEME: &str = "typstpage";
 
 /// How many preview compiles keep their pages in the store. The frontend only asks for the pages of the result
@@ -36,6 +40,20 @@ const MAX_RASTER_PIXELS: f64 = 40_000_000.0;
 /// The hash as it travels in JSON and in a page URL: 32 lowercase hex digits.
 fn hash_hex(hash: u128) -> String {
   format!("{hash:032x}")
+}
+
+/// Reads a hash written by `hash_hex`.
+pub fn parse_hash(hex: &str) -> Option<u128> {
+  if hex.len() != 32 {
+    return None;
+  }
+  u128::from_str_radix(hex, 16).ok()
+}
+
+/// The density a URL's thousandths of a pixel per pt stand for, or `None` out of bounds.
+pub fn pixels_per_pt_of(milli_pixels_per_pt: u32) -> Option<f64> {
+  let pixels_per_pt = f64::from(milli_pixels_per_pt) / 1000.0;
+  (MIN_PIXELS_PER_PT..=MAX_PIXELS_PER_PT).contains(&pixels_per_pt).then_some(pixels_per_pt)
 }
 
 // ####################
@@ -99,6 +117,11 @@ pub fn remember_hashed_pages(document: &PagedDocument, hashes: &[u128]) -> Vec<P
   page_store().lock().expect("the page store mutex is not poisoned").remember(document.pages(), hashes)
 }
 
+/// A page of a retained compile by its visual hash.
+pub fn retained_page(hash: u128) -> Option<Page> {
+  page_store().lock().expect("the page store mutex is not poisoned").page(hash)
+}
+
 #[cfg(test)]
 fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
   let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
@@ -109,8 +132,9 @@ fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
 // # PNG CACHE
 // ####################
 
-/// A page image's identity: its visual hash and its density in thousandths of a pixel per pt.
-type PngKey = (u128, u32);
+/// An image's identity: its page's visual hash, its density in thousandths of a pixel per pt, and for one half of
+/// a lift, the lifted label and the half.
+type PngKey = (u128, u32, Option<(Label, LiftPart)>);
 
 /// The encoded PNGs most recently served, least recently used first. A hit moves to the back.
 #[derive(Default)]
@@ -150,40 +174,52 @@ fn png_cache() -> &'static Mutex<PngCache> {
 fn parse_page_path(path: &str) -> Option<(u128, u32)> {
   let trimmed = path.trim_start_matches('/');
   let (hash, density) = trimmed.split_once("%2F").or_else(|| trimmed.split_once("%2f")).or_else(|| trimmed.split_once('/'))?;
-  if hash.len() != 32 {
-    return None;
-  }
-  let hash = u128::from_str_radix(hash, 16).ok()?;
+  let hash = parse_hash(hash)?;
   let milli_pixels_per_pt: u32 = density.strip_suffix(".png")?.parse().ok()?;
   Some((hash, milli_pixels_per_pt))
 }
 
-/// Answers one page image request: the PNG for a known hash at a density in bounds, 404 for a hash no retained
-/// compile produced, 400 for a malformed or out-of-bounds request. Renders on the calling thread, so the caller
-/// runs it off the main thread.
+/// Reads a page path or a lift path (see typst_lift.rs) into the image's key.
+fn parse_image_path(path: &str) -> Option<PngKey> {
+  if let Some(request) = parse_lift_path(path) {
+    return Some((request.hash, request.milli_pixels_per_pt, Some((request.label, request.part))));
+  }
+  parse_page_path(path).map(|(hash, milli_pixels_per_pt)| (hash, milli_pixels_per_pt, None))
+}
+
+/// Answers one image request, a page or one half of a lift: the PNG for a known hash (and a label the page
+/// carries) at a density in bounds, 404 for a hash no retained compile produced or a label its page does not
+/// carry, 400 for a malformed or out-of-bounds request. Renders on the calling thread, so the caller runs it off
+/// the main thread.
 pub fn serve_page(path: &str) -> Response<Vec<u8>> {
-  let Some((hash, milli_pixels_per_pt)) = parse_page_path(path) else {
+  let Some(key) = parse_image_path(path) else {
     return plain_response(StatusCode::BAD_REQUEST, "malformed page image path");
   };
-  let pixels_per_pt = f64::from(milli_pixels_per_pt) / 1000.0;
-  if !(MIN_PIXELS_PER_PT..=MAX_PIXELS_PER_PT).contains(&pixels_per_pt) {
+  let (hash, milli_pixels_per_pt, lift) = key;
+  let Some(pixels_per_pt) = pixels_per_pt_of(milli_pixels_per_pt) else {
     return plain_response(StatusCode::BAD_REQUEST, "page image density out of bounds");
-  }
+  };
 
-  let key = (hash, milli_pixels_per_pt);
   let cached = png_cache().lock().expect("the PNG cache mutex is not poisoned").get(key);
   if let Some(bytes) = cached {
     return png_response(bytes.as_ref().clone());
   }
 
-  let Some(page) = page_store().lock().expect("the page store mutex is not poisoned").page(hash) else {
+  let Some(page) = retained_page(hash) else {
     return plain_response(StatusCode::NOT_FOUND, "no retained page has this hash");
   };
-  let size = page.frame.size();
+  let image = match lift {
+    None => page,
+    Some((label, part)) => match lifted_page(&page, label, part, pixels_per_pt) {
+      Some(image) => image,
+      None => return plain_response(StatusCode::NOT_FOUND, "the page carries no item with this label"),
+    },
+  };
+  let size = image.frame.size();
   if size.x.to_pt() * size.y.to_pt() * pixels_per_pt * pixels_per_pt > MAX_RASTER_PIXELS {
     return plain_response(StatusCode::BAD_REQUEST, "page image too large");
   }
-  match render_page_png(&page, pixels_per_pt) {
+  match render_page_png(&image, pixels_per_pt) {
     Ok(bytes) => {
       let bytes = Arc::new(bytes);
       png_cache().lock().expect("the PNG cache mutex is not poisoned").insert(key, Arc::clone(&bytes));
@@ -350,14 +386,14 @@ mod tests {
   fn keeps_the_png_cache_bounded_and_evicts_the_least_recently_used() {
     let mut cache = PngCache::default();
     for index in 0..PNG_CACHE_ENTRIES as u128 {
-      cache.insert((index, 1000), Arc::new(vec![0]));
+      cache.insert((index, 1000, None), Arc::new(vec![0]));
     }
-    assert!(cache.get((0, 1000)).is_some(), "a hit refreshes the oldest entry");
-    cache.insert((999, 1000), Arc::new(vec![0]));
+    assert!(cache.get((0, 1000, None)).is_some(), "a hit refreshes the oldest entry");
+    cache.insert((999, 1000, None), Arc::new(vec![0]));
     assert_eq!(cache.entries.len(), PNG_CACHE_ENTRIES, "the cache stays at its bound");
-    assert!(cache.get((0, 1000)).is_some(), "the refreshed entry survives");
-    assert!(cache.get((1, 1000)).is_none(), "the least recently used entry is gone");
-    assert!(cache.get((0, 2000)).is_none(), "another density is another image");
+    assert!(cache.get((0, 1000, None)).is_some(), "the refreshed entry survives");
+    assert!(cache.get((1, 1000, None)).is_none(), "the least recently used entry is gone");
+    assert!(cache.get((0, 2000, None)).is_none(), "another density is another image");
   }
 
   // Prints render and encode cost on a dense A4 page at 2 px per pt:

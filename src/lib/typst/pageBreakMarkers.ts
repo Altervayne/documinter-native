@@ -12,13 +12,12 @@ import type { NodeId, PageMaster, TypstDocument } from './model/types'
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
+import { contentAreaOfPage, type PageRect } from './pageContentArea'
 import { REGION_PADDING_PX } from './svgMetrics'
 
 // #############
 // # CONSTANTS #
 // #############
-
-const MM_TO_PT = 72 / 25.4
 
 /** Pixels between the lowest box of a page and the marker under it. */
 export const BREAK_MARKER_GAP_PX = 6
@@ -41,6 +40,12 @@ export interface PageBreakMarker {
    y:      number
    /** False when `y` is the content area's top: the page holds nothing before the break. */
    followsContent: boolean
+}
+
+/** The page runs of the flow: every break's marker, and the page each master switch takes effect on. */
+interface BreakWalk {
+   markers: PageBreakMarker[]
+   runs:    { fromPage: number; master: PageMaster }[]
 }
 
 /** One measured box of a top-level flow node. */
@@ -76,11 +81,10 @@ function boxesByFlowNode(document: TypstDocument, clickMap: readonly ClickRegion
 // # PUBLIC API #
 // ##############
 
-/** Every page break of the main flow with its marker's place, in flow order. A break whose page the compile did
- *  not produce gets none. Only the top level of the flow holds breaks: Typst refuses one inside a container. */
-export function pageBreakMarkers(document: TypstDocument, clickMap: readonly ClickRegion[], pages: readonly TypstPageDescriptor[]): PageBreakMarker[] {
+function walkBreaks(document: TypstDocument, clickMap: readonly ClickRegion[], pages: readonly TypstPageDescriptor[]): BreakWalk {
    const boxes = boxesByFlowNode(document, clickMap)
    const markers: PageBreakMarker[] = []
+   const runs = [{ fromPage: 0, master: document.masters[0] }]
    let page = 0
    let lowest: number | null = null
    let pageHasBoxes = false
@@ -107,22 +111,35 @@ export function pageBreakMarkers(document: TypstDocument, clickMap: readonly Cli
       const column = startsPage ? master : nextMaster
       const descriptor = pages[page]
       if (descriptor !== undefined) {
-         const { top, left, right } = column.margins
-         markers.push({
-            nodeId: node.id,
-            page,
-            x:      left * MM_TO_PT,
-            width:  descriptor.widthPt - (left + right) * MM_TO_PT,
-            y:      lowest ?? top * MM_TO_PT,
-            followsContent: lowest !== null,
-         })
+         const area = contentAreaOfPage(column, page, descriptor)
+         markers.push({ nodeId: node.id, page, x: area.x, width: area.width, y: lowest ?? area.y, followsContent: lowest !== null })
       }
+      if (nextMaster !== undefined) runs.push({ fromPage: startsPage ? page + 1 : page, master: nextMaster })
       if (startsPage) page += 1
       master = nextMaster ?? master
       lowest = null
       pageHasBoxes = false
    }
-   return markers
+   return { markers, runs }
+}
+
+/** Every page break of the main flow with its marker's place, in flow order. A break whose page the compile did
+ *  not produce gets none. Only the top level of the flow holds breaks: Typst refuses one inside a container. */
+export function pageBreakMarkers(document: TypstDocument, clickMap: readonly ClickRegion[], pages: readonly TypstPageDescriptor[]): PageBreakMarker[] {
+   return walkBreaks(document, clickMap, pages).markers
+}
+
+/** The master each compiled page is laid out with, by page index: the first master until a page break switches
+ *  to another, from the page after the break (or the break's own page when nothing is on it yet). */
+export function mastersOfPages(document: TypstDocument, clickMap: readonly ClickRegion[], pages: readonly TypstPageDescriptor[]): PageMaster[] {
+   const { runs } = walkBreaks(document, clickMap, pages)
+   return pages.map((_page, index) => runs.filter(run => run.fromPage <= index).at(-1)?.master ?? document.masters[0])
+}
+
+/** The content area of every compiled page, by page index, from the master each is laid out with. */
+export function contentAreasOfPages(document: TypstDocument, clickMap: readonly ClickRegion[], pages: readonly TypstPageDescriptor[]): PageRect[] {
+   const masters = mastersOfPages(document, clickMap, pages)
+   return pages.map((page, index) => contentAreaOfPage(masters[index], index, page))
 }
 
 /** A marker's on-screen box at the page's pt->px scale: across the content column, padded like a node's

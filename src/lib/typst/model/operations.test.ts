@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildTypstFixture, PNG_KEY, sequentialIds } from './fixtures'
 import { collectSubtreeIds, findCell, findMaster, findNode, walkDocument } from './nodeIndex'
-import { addAsset, duplicateNode, insertNodes, moveNode, removeNodes, updateLeaf, updateNode } from './operations'
+import { addAsset, duplicateNode, insertNodes, moveNode, moveNodeStep, removeNodes, updateLeaf, updateNode } from './operations'
 import { serializeTypstDocument } from './serialize'
 import type { BlockNode, FlowNode, TypstDocument } from './types'
 
@@ -38,12 +38,12 @@ describe('findNode', () => {
       expect(location?.ancestors).toEqual(['grid', 'cell-right'])
    })
 
-   it('finds nodes inside masters, first-page regions included', () => {
+   it('finds nodes inside masters, scoped regions included', () => {
       const document = buildTypstFixture()
       const pageNumber = findNode(document, 'header-page-number')
       expect(pageNumber?.region).toBe('header')
       expect(pageNumber?.ancestors).toEqual(['master-main', 'header-grid', 'header-cell-right'])
-      expect(findNode(document, 'wide-first-header')?.parent).toEqual({ kind: 'masterRegion', masterId: 'master-wide', region: 'header', firstPage: true })
+      expect(findNode(document, 'wide-first-header')?.parent).toEqual({ kind: 'masterRegion', masterId: 'master-wide', region: 'header', pages: 'first' })
       expect(findNode(document, 'stamp')?.region).toBe('items')
    })
 
@@ -161,19 +161,20 @@ describe('insertNodes', () => {
 
    it('creates an absent region on first insert', () => {
       const document = buildTypstFixture()
-      const parent = { kind: 'masterRegion', masterId: 'master-main', region: 'footer', firstPage: true } as const
+      const parent = { kind: 'masterRegion', masterId: 'master-main', region: 'footer', pages: 'first' } as const
       const result = insertNodes(document, parent, 0, [paragraph('first-footer')])
-      expect(result.document.masters[0].firstPage?.footer?.map(node => node.id)).toEqual(['first-footer'])
+      expect(result.document.masters[0].first?.footer?.map(node => node.id)).toEqual(['first-footer'])
       expect(result.document.masters[1]).toBe(document.masters[1])
    })
 
-   it('allows a page number anywhere inside a header or footer, nowhere else', () => {
+   it('allows a page number anywhere in the page templates, page items included, nowhere in the flow', () => {
       const document = buildTypstFixture()
       const number: FlowNode = { kind: 'pageNumber', id: 'number', style: 'slash' }
       expect(insertNodes(document, { kind: 'cell', gridId: 'header-grid', cellId: 'header-cell-left' }, 0, [number]).touched).toEqual(['number'])
       expect(insertNodes(document, { kind: 'masterRegion', masterId: 'master-main', region: 'footer' }, 0, [number]).touched).toEqual(['number'])
+      expect(insertNodes(document, { kind: 'body', nodeId: 'stamp' }, 0, [number]).touched).toEqual(['number'])
       expect(insertNodes(document, { kind: 'flow' }, 0, [number]).document).toBe(document)
-      expect(insertNodes(document, { kind: 'body', nodeId: 'stamp' }, 0, [number]).document).toBe(document)
+      expect(insertNodes(document, { kind: 'body', nodeId: 'placed' }, 0, [number]).document).toBe(document)
    })
 
    it('allows a break at the top of the flow only, naming an existing master', () => {
@@ -251,9 +252,15 @@ describe('moveNode', () => {
       let document = buildTypstFixture()
       document = moveNode(document, 'paragraph', { kind: 'cell', gridId: 'grid', cellId: 'cell-left' }, 0).document
       expect(findNode(document, 'paragraph')?.ancestors).toEqual(['grid', 'cell-left'])
-      document = moveNode(document, 'placed', { kind: 'masterRegion', masterId: 'master-wide', region: 'items' }, 0).document
-      expect(findNode(document, 'placed')?.region).toBe('items')
-      expect(findNode(document, 'placed-text')?.ancestors).toEqual(['master-wide', 'placed'])
+      document = moveNode(document, 'stamp', { kind: 'masterRegion', masterId: 'master-wide', region: 'items', pages: 'following' }, 0).document
+      expect(findNode(document, 'stamp')?.parent).toEqual({ kind: 'masterRegion', masterId: 'master-wide', region: 'items', pages: 'following' })
+      expect(findNode(document, 'stamp-text')?.ancestors).toEqual(['master-wide', 'stamp'])
+   })
+
+   it('refuses a bare move of a placed item between the page and the flow, which changes its fields', () => {
+      const document = buildTypstFixture()
+      expect(moveNode(document, 'placed', { kind: 'masterRegion', masterId: 'master-wide', region: 'items' }, 0).document).toBe(document)
+      expect(moveNode(document, 'stamp', { kind: 'flow' }, 0).document).toBe(document)
    })
 
    it('returns the same document for a move onto its own position', () => {
@@ -338,5 +345,110 @@ describe('addAsset', () => {
       expect(added.document.assets[key]).toBeDefined()
       expect(added.touched).toEqual([])
       expect(addAsset(document, PNG_KEY, { src: 'data:other' }).document).toBe(document)
+   })
+})
+
+// ##################
+// # ANCHORED ITEMS #
+// ##################
+
+function item(id: string): FlowNode {
+   return { kind: 'placed', id, dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [paragraph(`${id}-text`)] }
+}
+
+function heading(id: string): FlowNode {
+   return { kind: 'block', id, type: 'h2', richText: [{ text: id }] }
+}
+
+function flowDocument(flow: FlowNode[]): TypstDocument {
+   return { ...buildTypstFixture(), flow }
+}
+
+describe('anchored items travel with their node', () => {
+   // a, [seal] totals, b: the seal is anchored to the totals.
+   const invoice = (): TypstDocument => flowDocument([paragraph('a'), item('seal'), paragraph('totals'), paragraph('b')])
+
+   it('moves with its node in one step, landing before another node\'s items', () => {
+      const document = invoice()
+      const moved = moveNode(document, 'totals', { kind: 'flow' }, 0)
+      expect(flowIds(moved.document)).toEqual(['seal', 'totals', 'a', 'b'])
+      expect(moved.touched).toEqual(['totals', 'seal'])
+      const withOther = flowDocument([paragraph('a'), item('mark'), paragraph('b'), item('seal'), paragraph('totals')])
+      expect(flowIds(moveNode(withOther, 'totals', { kind: 'flow' }, 2).document)).toEqual(['a', 'seal', 'totals', 'mark', 'b'])
+   })
+
+   it('steps up and down past a neighbor and its items', () => {
+      const document = flowDocument([item('mark'), paragraph('a'), item('seal'), paragraph('totals'), paragraph('b')])
+      expect(flowIds(moveNodeStep(document, 'totals', 'up').document)).toEqual(['seal', 'totals', 'mark', 'a', 'b'])
+      expect(flowIds(moveNodeStep(document, 'totals', 'down').document)).toEqual(['mark', 'a', 'b', 'seal', 'totals'])
+      expect(flowIds(moveNodeStep(document, 'a', 'down').document)).toEqual(['seal', 'totals', 'mark', 'a', 'b'])
+      expect(moveNodeStep(document, 'b', 'down').document).toBe(document)
+      expect(moveNodeStep(flowDocument([item('seal'), paragraph('a')]), 'a', 'up').document.flow.map(node => node.id)).toEqual(['seal', 'a'])
+      expect(flowIds(moveNodeStep(document, 'seal', 'up').document)).toEqual(['mark', 'seal', 'a', 'totals', 'b'])
+   })
+
+   it('duplicates with its node, the node\'s copy touched first', () => {
+      const result = duplicateNode(invoice(), 'totals', sequentialIds('copy'))
+      expect(flowIds(result.document)).toEqual(['a', 'seal', 'totals', 'copy-2', 'copy-1', 'b'])
+      expect(result.touched).toEqual(['copy-1', 'copy-2'])
+   })
+
+   it('is deleted with its node in one step, named as carried', () => {
+      const result = removeNodes(invoice(), ['totals'])
+      expect(flowIds(result.document)).toEqual(['a', 'b'])
+      expect(result.touched).toEqual(['totals', 'seal'])
+      expect(result.carried).toEqual(['seal'])
+      expect(removeNodes(invoice(), ['totals', 'seal']).carried).toEqual([])
+   })
+
+   it('belongs to the node after a heading, and to nothing before a page break', () => {
+      const document = flowDocument([paragraph('a'), item('seal'), heading('title'), paragraph('body'), item('loose'), { kind: 'break', id: 'cut', break: 'page' }, paragraph('b')])
+      expect(removeNodes(document, ['body']).carried).toEqual(['seal'])
+      expect(removeNodes(document, ['title']).carried).toEqual([])
+      expect(removeNodes(document, ['b']).carried).toEqual([])
+   })
+
+   it('moves alone when it is moved itself, re-anchoring by position', () => {
+      const moved = moveNode(invoice(), 'seal', { kind: 'flow' }, 2)
+      expect(flowIds(moved.document)).toEqual(['a', 'totals', 'seal', 'b'])
+      expect(moved.touched).toEqual(['seal'])
+   })
+})
+
+describe('the main flow never opens with a page break', () => {
+   const pageBreak: FlowNode = { kind: 'break', id: 'cut', break: 'page' }
+
+   it('refuses to insert or move a break first, or to move away what a break follows', () => {
+      const document = flowDocument([paragraph('a'), pageBreak, paragraph('b')])
+      expect(insertNodes(document, { kind: 'flow' }, 0, [{ ...pageBreak, id: 'other' }]).document).toBe(document)
+      expect(moveNode(document, 'cut', { kind: 'flow' }, 0).document).toBe(document)
+      expect(moveNode(document, 'a', { kind: 'flow' }, 2).document).toBe(document)
+   })
+
+   it('takes an exposed break along when the node before it is deleted', () => {
+      const result = removeNodes(flowDocument([paragraph('a'), pageBreak, paragraph('b')]), ['a'])
+      expect(flowIds(result.document)).toEqual(['b'])
+      expect(result.touched).toEqual(['a', 'cut'])
+      expect(result.carried).toEqual([])
+   })
+})
+
+describe('a placed item\'s body', () => {
+   it('takes any flow node, and never a page break', () => {
+      const parent = { kind: 'body', nodeId: 'placed' } as const
+      const nodes: FlowNode[] = [
+         { kind: 'block', id: 'body-image', type: 'image', asset: PNG_KEY },
+         { kind: 'block', id: 'body-table', type: 'table', richHeaders: [[{ text: 'H' }]], richRows: [[[{ text: 'x' }]]] },
+         { kind: 'block', id: 'body-callout', type: 'callout', richText: [{ text: 'Note' }] },
+         { kind: 'grid', id: 'body-grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'body-cell', body: [] }] },
+         { kind: 'placed', id: 'body-placed', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [] },
+         { kind: 'slot', id: 'body-slot', label: 'Slot', placeholder: '', richText: [] },
+         { kind: 'raw', id: 'body-raw', source: '#lorem(3)' },
+      ]
+      let document = buildTypstFixture()
+      for (const node of nodes) document = insertNodes(document, parent, 0, [node]).document
+      const body = findNode(document, 'placed')?.node
+      expect(body?.kind === 'placed' && body.body.map(node => node.id)).toEqual([...nodes.map(node => node.id).reverse(), 'placed-text'])
+      expect(insertNodes(document, parent, 0, [{ kind: 'break', id: 'inner-cut', break: 'page' }]).document).toBe(document)
    })
 })

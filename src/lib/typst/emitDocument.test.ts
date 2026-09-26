@@ -13,7 +13,7 @@ import {
    documintSource, flowDocument, imageLeaf, leaf, promotedDocument, testAssetKey, testMaster, TEST_ENVELOPE,
 } from './emitTestDocuments'
 import type { Block, DocMeta } from '../../types'
-import type { FlowNode, GridNode, PageMaster, TrackSize, TypstDocument, TypstStyles } from './model/types'
+import type { FlowNode, GridNode, PageMaster, PlacedNode, TrackSize, TypstDocument, TypstStyles } from './model/types'
 
 // ###########
 // # HELPERS #
@@ -108,12 +108,15 @@ describe('preamble and page setup', () => {
 // ###################
 
 describe('title and headings', () => {
-   it('prints the title node in the look of its base, and nothing for an empty one', () => {
+   it('prints the title node in the look of its base, and one hidden line of that look for an empty one', () => {
       expect(emit([title('Title Here')]))
          .toContain('#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb("#111827"), tracking: -0.02em)[Title Here]]')
       expect(emit([title('Plain')], {}, {}, PLAIN)).toContain('#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Plain]]')
-      expect(emit([title('  ')])).not.toContain('#block(below')
-      expect(emit([{ kind: 'title', id: 't', richText: [] }])).not.toContain('#block(below')
+      const hidden = '#hide[#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[#block(width: 100%)[X]]]]'
+      expect(emit([title('  ')], {}, {}, PLAIN)).toContain(hidden)
+      expect(emit([{ kind: 'title', id: 't', richText: [] }], {}, {}, PLAIN)).toContain(hidden)
+      expect(emit([{ kind: 'title', id: 't', richText: [] }], { layout: 'project' }, {}, PLAIN))
+         .toContain('#hide[#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[#block(width: 100%)[X#metadata(none)] <blk-t>]]]')
    })
 
    it('prints the marks of a rich title', () => {
@@ -147,9 +150,24 @@ describe('block emission', () => {
       expect(blockSource({ id: '5', type: 'p', richText: [{ text: 'l', link: 'https://example.com/p' }] })).toBe('#link("https://example.com/p")[l]')
    })
 
-   it('writes nothing for an empty paragraph', () => {
-      expect(blockSource({ id: '1', type: 'p', richText: [] })).toBe('')
-      expect(blockSource({ id: '2', type: 'p' })).toBe('')
+   it('writes one hidden line for an empty paragraph, under its anchor label in the project layout', () => {
+      expect(blockSource({ id: '1', type: 'p', richText: [] })).toBe('#hide[#block(width: 100%)[X]]')
+      expect(blockSource({ id: '2', type: 'p', richText: [{ text: '  ' }] })).toBe('#hide[#block(width: 100%)[X]]')
+      expect(blockSource({ id: '3', type: 'p' }, { layout: 'project' })).toBe('#hide[#block(width: 100%)[X#metadata(none)] <blk-3>]')
+   })
+
+   it('writes an empty heading as an unnumbered heading kept out of the outline and the bookmarks', () => {
+      expect(blockSource({ id: '1', type: 'h3', richText: [] }))
+         .toBe('#hide[#heading(level: 2, outlined: false, bookmarked: false, numbering: none)[#block(width: 100%)[X]]]')
+      expect(blockSource({ id: '2', type: 'h2', richText: [], handle: 'intro' }))
+         .toBe('#hide[#heading(level: 1, outlined: false, bookmarked: false, numbering: none)[#block(width: 100%)[X]] <intro>]')
+   })
+
+   it('keeps a blank box for an empty equation, figure, table and code line', () => {
+      expect(blockSource({ id: '1', type: 'code', code: '' })).toBe('#hide[#block(width: 100%)[#raw(block: true, lang: none, "X")]]')
+      expect(blockSource({ id: '2', type: 'image', blockWidth: 40, align: 'right' }, { layout: 'project' }))
+         .toBe('#align(right)[#block(width: 40%, height: 8em)[] <blk-2>]')
+      expect(blockSource({ id: '3', type: 'math', mathLang: 'latex', latex: '' })).toBe('#block(width: 100%, height: 2.5em)[]')
    })
 
    it('emits headings with a Typst label for a handle Typst can read, and drops any other', () => {
@@ -183,7 +201,9 @@ describe('block emission', () => {
       const item = { id: 'i', richText: [{ text: 'one' }], children: [] }
       expect(blockSource({ id: '1', type: 'list', items: [item] })).toBe(`#list(marker: [${String.fromCodePoint(0x2022)}], [one])`)
       expect(blockSource({ id: '2', type: 'list', listMarker: 'decimal', items: [item] })).toBe('#enum(numbering: "1.", [one])')
-      expect(blockSource({ id: '4', type: 'list', items: [] })).toBe('')
+      expect(blockSource({ id: '4', type: 'list', items: [] })).toBe(`#hide[#list(marker: [${String.fromCodePoint(0x2022)}], [#block(width: 100%)[X]])]`)
+      expect(blockSource({ id: '4', type: 'checklist', items: [{ id: 'e', richText: [], children: [] }] }))
+         .toBe(`#hide[#list(marker: [], [#block(width: 100%)[${String.fromCodePoint(0x2610)} X]])]`)
       const nested = blockSource({ id: '5', type: 'list', items: [{ id: 'p', richText: [{ text: 'parent' }], children: [{ id: 'c', richText: [{ text: 'child' }], children: [] }] }] })
       expect(nested).toContain('[parent #list(marker:')
       const checklist = blockSource({ id: '6', type: 'checklist', items: [
@@ -217,7 +237,7 @@ describe('block emission', () => {
       expect(emit([{ kind: 'placed', id: 'p', ...at, body: [{ kind: 'placed', id: 'q', ...at, width: { unit: 'mm', value: 80 }, body: [table] }] }])).toContain('columns: (1fr, 40%),')
       expect(emit([grid('g', [[table], [text('x', 'X')]])])).toContain('columns: (1fr, 40%),')
       expect(emit([{ kind: 'columns', id: 'c', count: 2, body: [table] }])).toContain('columns: (1fr, 40%),')
-      expect(blockSource({ id: '2', type: 'table', richHeaders: [], richRows: [] })).toBe('')
+      expect(blockSource({ id: '2', type: 'table', richHeaders: [], richRows: [] })).toBe('#block(width: 100%, height: 2.5em)[]')
    })
 
    it('emits a placeholder for a LaTeX equation that preserves its source', () => {
@@ -252,8 +272,8 @@ describe('Typst equations', () => {
       ])
    })
 
-   it('emits nothing for an empty equation, and names side files safely', () => {
-      expect(blockSource({ id: '1', type: 'math', mathLang: 'typst', typstMath: '   ' })).toBe('')
+   it('keeps a blank box for an empty equation, and names side files safely', () => {
+      expect(blockSource({ id: '1', type: 'math', mathLang: 'typst', typstMath: '   ' })).toBe('#block(width: 100%, height: 2.5em)[]')
       expect(mathFilePath('0b9f-uuid-like')).toBe('/math/0b9f-uuid-like.typ')
       expect(mathFilePath('a/../b')).toBe('/math/612f2e2e2f62.typ')
    })
@@ -274,9 +294,9 @@ describe('figure leaves', () => {
       expect(blockSource({ id: 'g', type: 'graph', graph: bars })).not.toContain('system-ui')
    })
 
-   it('degrades a payload-less figure to nothing', () => {
-      expect(blockSource({ id: '1', type: 'graph' })).toBe('')
-      expect(blockSource({ id: '3', type: 'image' })).toBe('')
+   it('keeps a blank box for a payload-less figure', () => {
+      expect(blockSource({ id: '1', type: 'graph' })).toBe('#align(center)[#block(width: 100%, height: 8em)[]]')
+      expect(blockSource({ id: '3', type: 'image' })).toBe('#align(center)[#block(width: 100%, height: 8em)[]]')
    })
 
    it('reads an image leaf from the asset table, sized and aligned like before', () => {
@@ -305,7 +325,8 @@ describe('leaf layout (width / align / spacing)', () => {
       expect(blockSource({ id: '2', type: 'p', richText: [{ text: 'full' }], blockWidth: 100 })).toBe('full')
       expect(blockSource({ id: '3', type: 'p', richText: [{ text: 'x' }], blockWidth: 50, align: 'right', spaceAbove: 2 }))
          .toBe('#block(width: 100%, above: 2em)[#align(right)[#block(width: 50%)[x]]]')
-      expect(blockSource({ id: '4', type: 'p', richText: [], blockWidth: 50, spaceAbove: 1 })).toBe('')
+      expect(blockSource({ id: '4', type: 'p', richText: [], blockWidth: 50, spaceAbove: 1 }))
+         .toBe('#block(width: 100%, above: 1em)[#block(width: 50%)[#hide[#block(width: 100%)[X]]]]')
    })
 })
 
@@ -325,7 +346,7 @@ describe('structured nodes', () => {
       expect(out).toContain('#grid(\n  columns: (25%, 75%),\n  column-gutter: 1em,\n  [left side\n\nmore],\n  [=== right head],\n)')
    })
 
-   it('writes cell spans, fills, alignment, rows and an empty cell', () => {
+   it('writes cell spans, fills, alignment, rows and an empty cell, which keeps a hidden line', () => {
       const out = emit([{
          kind: 'grid', id: 'g', columns: [{ kind: 'auto' }, { kind: 'length', length: { unit: 'mm', value: 30 } }], rows: [{ kind: 'fr', value: 1 }],
          rowGap: { unit: 'pt', value: 4 },
@@ -333,7 +354,7 @@ describe('structured nodes', () => {
       }])
       expect(out).toContain('columns: (auto, 30mm),\n  rows: (1fr,),\n  row-gutter: 4pt')
       expect(out).toContain('grid.cell(colspan: 2, fill: rgb("#eeeeee"), align: center)[A]')
-      expect(out).toContain(',\n  [],\n)')
+      expect(out).toContain(',\n  [#hide[#block(width: 100%)[X]]],\n)')
    })
 
    it('maps a leaf inside a grid cell to its own node, under the grid', () => {
@@ -353,6 +374,18 @@ describe('structured nodes', () => {
          kind: 'placed', id: 'p', align: 'bottom-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
          width: { unit: 'mm', value: 40 }, height: { unit: 'mm', value: 10 }, clip: true, rotation: 15, body: [text('x', 'X')],
       }])).toContain('#place(bottom + right, dx: 0mm, dy: 0mm)[#rotate(15deg, reflow: true)[#box(width: 40mm, height: 10mm, clip: true)[X]]]')
+   })
+
+   it('places a flow item on its anchor\'s side, at the flow position', () => {
+      const item = (id: string): FlowNode => ({ kind: 'placed', id, dx: { unit: 'mm', value: 2 }, dy: { unit: 'mm', value: 1 }, body: [text(`${id}-text`, id)] })
+      const out = emit([
+         item('left'), text('plain', 'Plain'),
+         item('right'), { kind: 'block', id: 'totals', type: 'p', align: 'right', richText: [{ text: 'Totals' }] },
+         item('loose'),
+      ])
+      expect(out).toContain('#place(left, dx: 2mm, dy: 1mm)[left]')
+      expect(out).toContain('#place(right, dx: 2mm, dy: 1mm)[right]')
+      expect(out).toContain('#place(left, dx: 2mm, dy: 1mm)[loose]')
    })
 
    it('breaks the page or column, and switches master from the next page on', () => {
@@ -411,9 +444,23 @@ describe('page masters', () => {
       })
    })
 
-   it('replaces a region on the first page when the master sets a first-page variant', () => {
-      const out = emit([], {}, {}, PLAIN, [testMaster({ header: [text('r', 'Regular')], firstPage: { header: [text('f', 'First')] } })])
-      expect(out).toContain(', header: context if counter(page).get().first() == 1 [First] else [Regular]')
+   it('adds the first-page and following-page parts of a region to its every-page part', () => {
+      const out = emit([], {}, {}, PLAIN, [testMaster({
+         header: [text('r', 'Every')], first: { header: [text('f', 'First')] }, following: { header: [text('n', 'Next')] },
+      })])
+      expect(out).toContain(', header: context if counter(page).get().first() == 1 [Every\n\nFirst] else [Every\n\nNext]')
+      const followingOnly = emit([], {}, {}, PLAIN, [testMaster({ following: { header: [text('n', 'Next')] } })])
+      expect(followingOnly).toContain(', header: context if counter(page).get().first() == 1 [] else [Next]')
+   })
+
+   it('writes page items of every scope on their layer', () => {
+      const item = (id: string, layer?: 'background'): PlacedNode => ({
+         kind: 'placed', id, align: 'center', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text(`${id}-text`, id)],
+         ...layer === undefined ? {} : { layer },
+      })
+      const out = emit([], {}, {}, PLAIN, [testMaster({ first: { items: [item('mark', 'background'), item('seal')] } })])
+      expect(out).toContain(', background: context if counter(page).get().first() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[mark]] else []')
+      expect(out).toContain(', foreground: context if counter(page).get().first() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[seal]] else []')
    })
 
    it('keeps master content selectable: its nodes are mapped outside the template range', () => {

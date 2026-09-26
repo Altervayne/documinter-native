@@ -162,6 +162,19 @@ export interface TypstStyles {
 /** A Typst document is always paged: there is no page that grows to its content. */
 export type PaperSize = 'a4' | 'a5' | 'us-letter'
 
+/** The pages a scoped part of a master adds to: document page one, or every page after it. */
+export type MasterPages = 'first' | 'following'
+
+/** What a master adds on the pages of one scope, after its every-page content of the same region. */
+export interface MasterRegions {
+   header?: FlowNode[]
+   footer?: FlowNode[]
+   items?:  PlacedNode[]
+}
+
+/** A page template. Its own header, footer and items print on every page; `first` adds to them on document page
+ *  one and `following` on every page after it, so content shared by both parts is stored once. An emptied scoped
+ *  list is dropped by the operations. */
 export interface PageMaster {
    id:         NodeId
    name:       string
@@ -173,8 +186,11 @@ export interface PageMaster {
    footer?:    FlowNode[]
    /** Page-anchored placed items. */
    items:      PlacedNode[]
-   /** "Different first page": each present field replaces the master's own on the first page. */
-   firstPage?: { header?: FlowNode[]; footer?: FlowNode[]; items?: PlacedNode[] }
+   first?:     MasterRegions
+   following?: MasterRegions
+   /** Where the flow starts on document page one, from the top edge of the paper. Stored absolute, so a change
+    *  of the top margin never moves page one's text. Absent = the top margin. */
+   firstContentTop?: Length
 }
 
 export type MasterRegion = 'header' | 'footer' | 'items'
@@ -212,6 +228,8 @@ export interface GridNode extends Ruled {
    rows?:      TrackSize[]
    columnGap?: Length
    rowGap?:    Length
+   /** Where the cells of a row sit when the row is taller than they are. Absent = top. */
+   verticalAlign?: 'horizon' | 'bottom'
    /** Row-major. Spans are stored so a span UI needs no migration. */
    cells:      GridCell[]
 }
@@ -236,23 +254,46 @@ export interface ColumnsNode extends Ruled {
 export type PlaceAlign =
    | 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right'
 
-/** A non-floating placed item. In the flow it is anchored to its position in the flow; in a master's items
- *  it is anchored to the page. The anchor is the position itself, so there is no anchor id to dangle. */
+/** How the template's guard rails hold a placed item outside template mode: 'locked' selects only, 'position'
+ *  lets its content be typed and its image replaced but not the frame moved. Absent = free. */
+export type PlacedLock = 'locked' | 'position'
+
+/** The look of a placed item's frame. Each part is optional; an empty frame is never stored. */
+export interface PlacedFrame {
+   stroke?: { widthPt: number; color: string }
+   radius?: Length
+   /** `#rrggbb`. */
+   fill?:   string
+   /** The padding between the frame and its body. */
+   inset?:  Length
+}
+
+/**
+ * A non-floating placed item. A page item (directly in a master's items list) is anchored to the page by its
+ * nine-way `align`. Anywhere else it is a flow item, anchored to the flow node after it (placedAnchors.ts): it
+ * stores no `align`, since its horizontal side is its anchor's alignment and its vertical reference is the
+ * anchor's top. The anchor is the position itself, so there is no anchor id to dangle.
+ *
+ * `width` and `height` are the frame and the only size: an image-bodied item sets `width` only and its image
+ * keeps no size of its own. Rotation turns the frame about its center; `dx` and `dy` place the unrotated frame.
+ */
 export interface PlacedNode extends Ruled {
    kind:      'placed'
    id:        NodeId
-   align:     PlaceAlign
+   /** Page items only, where it is required. */
+   align?:    PlaceAlign
    dx:        Length
    dy:        Length
-   /** width + height + clip make a fixed frame. */
    width?:    Length
    height?:   Length
    clip?:     true
-   /** Degrees. */
+   /** Degrees, in (-180, 180], never 0. */
    rotation?: number
-   /** Master items only; absent = foreground. */
+   /** Page items only; absent = foreground. A flow item always prints in front of the text. */
    layer?:    'background' | 'foreground'
-   lock?:     'locked' | 'position'
+   /** Page template content only (any master region), the whole subtree under it included. */
+   lock?:     PlacedLock
+   frame?:    PlacedFrame
    body:      FlowNode[]
 }
 
@@ -271,7 +312,8 @@ export interface RawNode extends Ruled {
    source: string
 }
 
-/** A fillable text leaf, typeable wherever it lives, masters included. */
+/** A fillable text leaf, typeable wherever it lives, masters included, whatever the lock of the frame around
+ *  it. Its overflow rule applies when its nearest placed ancestor has a height. */
 export interface SlotNode extends Ruled, Ranged {
    kind:        'slot'
    id:          NodeId
@@ -279,11 +321,10 @@ export interface SlotNode extends Ruled, Ranged {
    /** Editor chrome only, never printed. */
    placeholder: string
    richText:    InlineContent
-   lock?:       'locked' | 'position'
    overflow?:   'shrink' | 'clip' | 'warn'
 }
 
-/** Header and footer regions only (at any depth inside them). */
+/** Page template content only (a master's header, footer or items, at any depth). */
 export interface PageNumberNode {
    kind:  'pageNumber'
    id:    NodeId
@@ -309,12 +350,13 @@ export type FlowNodeKind = FlowNode['kind']
 // # ADDRESSING #
 // ##############
 
-/** Where a list of nodes lives. `body` addresses a columns or placed node's body. */
+/** Where a list of nodes lives. `body` addresses a columns or placed node's body; a master region without
+ *  `pages` is its every-page list. */
 export type ParentRef =
    | { kind: 'flow' }
    | { kind: 'body';         nodeId: NodeId }
    | { kind: 'cell';         gridId: NodeId; cellId: NodeId }
-   | { kind: 'masterRegion'; masterId: NodeId; region: MasterRegion; firstPage?: true }
+   | { kind: 'masterRegion'; masterId: NodeId; region: MasterRegion; pages?: MasterPages }
 
 /** Which region a node sits in, at any depth: the main flow, or a master's header, footer or items. */
 export type RegionKind = 'flow' | MasterRegion

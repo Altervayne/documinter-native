@@ -7,6 +7,7 @@
 // -- Utils Imports --
 import { kindOfNode, nodeTextPreview, type TypstBlockKind } from './blockKinds'
 import { findCell, walkMaster, walkNodes } from './model/nodeIndex'
+import { isEmptyNode } from './emptyNodes'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
@@ -50,8 +51,6 @@ export interface StructureTree {
 
 const PREVIEW_LENGTH = 60
 
-const TEXT_KINDS: ReadonlySet<TypstBlockKind> = new Set(['paragraph', 'heading', 'callout', 'title', 'slot'])
-
 // ###########
 // # HELPERS #
 // ###########
@@ -73,7 +72,7 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       kind,
       depth:   nesting,
       preview,
-      isEmpty: TEXT_KINDS.has(kind) && preview === '',
+      isEmpty: isEmptyNode(location.node),
       tag:     tagOf(kind, location.node),
       hasEditorWindow: location.node.kind === 'block' || location.node.kind === 'raw',
    }

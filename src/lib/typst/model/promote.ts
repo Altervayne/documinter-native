@@ -304,8 +304,10 @@ export function promoteToTypst(source: DocumintSource, options: PromotionOptions
 
    const breaks = breaksByAnchor(source.format)
    let pageBreakCount = 0
+   // A Typst flow never opens with a page break: page one would print blank.
    const pushBreaks = (anchor: string | null): void => {
       for (const pageBreak of breaks.get(anchor) ?? []) {
+         if (flow.length === 0) continue
          flow.push(breakNode(pageBreak, context))
          pageBreakCount += 1
       }

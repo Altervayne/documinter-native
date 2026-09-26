@@ -1,0 +1,162 @@
+[
+  {
+    "id": "inserted-1",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-1",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-2",
+    "kind": "heading"
+  },
+  {
+    "id": "mark-2",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-3",
+    "kind": "callout"
+  },
+  {
+    "id": "mark-3",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-4",
+    "kind": "list"
+  },
+  {
+    "id": "mark-4",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-5",
+    "kind": "checklist"
+  },
+  {
+    "id": "mark-5",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-6",
+    "kind": "grid-row"
+  },
+  {
+    "id": "inserted-8",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-10",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-6",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-11",
+    "kind": "columns"
+  },
+  {
+    "id": "inserted-12",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-7",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-13",
+    "kind": "placed"
+  },
+  {
+    "id": "inserted-14",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-8",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-15",
+    "kind": "divider"
+  },
+  {
+    "id": "mark-9",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-16",
+    "kind": "slot"
+  },
+  {
+    "id": "mark-10",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-17",
+    "kind": "image"
+  },
+  {
+    "id": "mark-11",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-18",
+    "kind": "image"
+  },
+  {
+    "id": "mark-12",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-19",
+    "kind": "table"
+  },
+  {
+    "id": "mark-13",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-20",
+    "kind": "graph"
+  },
+  {
+    "id": "mark-14",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-21",
+    "kind": "diagram"
+  },
+  {
+    "id": "mark-15",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-22",
+    "kind": "math"
+  },
+  {
+    "id": "mark-16",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-23",
+    "kind": "code"
+  },
+  {
+    "id": "mark-17",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-24",
+    "kind": "raw"
+  },
+  {
+    "id": "mark-18",
+    "kind": "paragraph"
+  }
+]

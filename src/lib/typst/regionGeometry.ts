@@ -11,18 +11,13 @@
 // -- Type Imports --
 import type { Block } from '../../types'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
-import type { FlowNode, GridNode, Length, NodeId, TrackSize, TypstDocument } from './model/types'
+import type { FlowNode, GridNode, NodeId, TrackSize, TypstDocument } from './model/types'
 
 // -- Utils Imports --
-import { BODY_TEXT_SIZE_PT } from './documintStyle'
 import { FIGURE_TYPES } from './emitBlock'
 import { findNode } from './model/nodeIndex'
-
-// #############
-// # CONSTANTS #
-// #############
-
-const MM_TO_PT = 72 / 25.4
+import { contentAreasOfPages } from './pageBreakMarkers'
+import { lengthToPt } from './pageContentArea'
 
 // #########
 // # TYPES #
@@ -38,20 +33,6 @@ interface Span {
 // # HELPERS #
 // ###########
 
-function lengthPt(length: Length): number {
-   switch (length.unit) {
-      case 'mm': return length.value * MM_TO_PT
-      case 'pt': return length.value
-      case 'em': return length.value * BODY_TEXT_SIZE_PT
-   }
-}
-
-/** The page's content area between the first master's left and right margins. */
-function pageContentSpan(page: TypstPageDescriptor, document: TypstDocument): Span {
-   const { left, right } = document.masters[0].margins
-   return { x: left * MM_TO_PT, width: page.widthPt - (left + right) * MM_TO_PT }
-}
-
 /** A leaf's own extent in its container: the whole container, or a narrower leaf's share at its alignment.
  *  Null for a figure, which sizes and places its own image. */
 function ownSpan(block: Pick<Block, 'type' | 'blockWidth' | 'align'>, container: Span): Span | null {
@@ -65,7 +46,7 @@ function ownSpan(block: Pick<Block, 'type' | 'blockWidth' | 'align'>, container:
 /** Each track's width in a grid of `width`: percentages and lengths are fixed, `fr` shares what is left after
  *  them and the gutters, and `auto` takes a one-`fr` share (its content width is the compiler's to know). */
 function trackWidths(tracks: readonly TrackSize[], width: number, gutter: number): number[] {
-   const fixed = tracks.map(track => track.kind === 'percent' ? width * track.value / 100 : track.kind === 'length' ? lengthPt(track.length) : null)
+   const fixed = tracks.map(track => track.kind === 'percent' ? width * track.value / 100 : track.kind === 'length' ? lengthToPt(track.length) : null)
    const fractions = tracks.map(track => track.kind === 'fr' ? track.value : track.kind === 'auto' ? 1 : 0)
    const fixedTotal = fixed.reduce<number>((total, value) => total + (value ?? 0), 0)
    const fractionTotal = fractions.reduce((total, value) => total + value, 0)
@@ -76,7 +57,7 @@ function trackWidths(tracks: readonly TrackSize[], width: number, gutter: number
 /** The extent of one cell of a grid laid out across `grid`: cells fill the tracks row-major, a spanning cell
  *  covering its tracks and the gutters between them. */
 function cellSpan(node: GridNode, cellId: NodeId, grid: Span): Span | null {
-   const gutter = node.columnGap === undefined ? 0 : lengthPt(node.columnGap)
+   const gutter = node.columnGap === undefined ? 0 : lengthToPt(node.columnGap)
    const widths = trackWidths(node.columns, grid.width, gutter)
    const columnCount = Math.max(1, widths.length)
    let position = 0
@@ -130,11 +111,12 @@ export function resizedWidthPercent(region: ClickRegion, widthPercent: number, d
  *  the width it was laid out in. A region whose id names no node, whose page is unknown, or whose container
  *  only the compiler knows is left as it is. */
 export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDescriptor[], document: TypstDocument): ClickRegion[] {
+   const areas = contentAreasOfPages(document, clickMap, pages)
    return clickMap.map(region => {
       const location = findNode(document, region.id)
-      const page = pages[region.page]
-      if (location === null || page === undefined) return region
-      const container = containerSpan(document, location.node, pageContentSpan(page, document))
+      const area = areas[region.page]
+      if (location === null || area === undefined) return region
+      const container = containerSpan(document, location.node, { x: area.x, width: area.width })
       if (container === null) return region
       const own = location.node.kind === 'block' ? ownSpan(location.node, container) : container
       const span = own ?? { x: region.x, width: region.width }

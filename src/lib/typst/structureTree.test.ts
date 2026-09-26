@@ -16,6 +16,8 @@ describe('the Structure tree of a Typst document', () => {
          ['footer-text', 0, null],
          ['stamp', 0, 'placed'],
          ['stamp-text', 1, null],
+         ['folio', 0, 'placed'],
+         ['folio-number', 1, null],
       ])
       expect(templates[1].rows.map(row => row.nodeId)).toEqual(['wide-first-header'])
    })
@@ -53,7 +55,7 @@ describe('the Structure tree of a Typst document', () => {
       expect(row('raw').hasEditorWindow).toBe(true)
 
       const blank = buildStructureTree(blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') }))
-      expect(blank.flow.map(entry => [entry.kind, entry.isEmpty])).toEqual([['title', true], ['paragraph', true]])
+      expect(blank.flow.map(entry => [entry.kind, entry.isEmpty])).toEqual([['paragraph', true]])
    })
 })
 

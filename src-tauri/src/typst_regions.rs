@@ -8,17 +8,21 @@
 // small soft frame (a page body, a grid cell) into its parent. Boxes are walked only for pages whose visual hash
 // the previous walk did not see. An atom row (the call printing one bound value) is not a node: every run of
 // glyphs it prints gets a box of its own under the atom's id, so a value repeated per item or wrapped over two
-// lines is boxed where each piece sits.
+// lines is boxed where each piece sits. A rotated anchored node (a placed item turned in place) also gets its
+// oriented frame, since its box is the axis-aligned hull of the turned shape and much larger than it. A node that
+// draws vertical grid lines itself (a stroked table) reports their x, the one exact source for the boundaries of
+// its `auto` columns.
 
-use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use typst::foundations::{Label, Str};
-use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
+use typst::layout::{Abs, Frame, FrameItem, GroupItem, Point, Size, Transform};
 use typst::syntax::{FileId, RootedPath, Source, Span, VirtualPath, VirtualRoot};
+use typst::visualize::Geometry;
 use typst_layout::PagedDocument;
 
 // ####################
@@ -193,6 +197,7 @@ impl NodeTable {
 
 /// One node's box on one page: its id, the 0-based page index (aligned with the pages), and the box in Typst
 /// points (the page size is in the same unit, so the frontend scales these straight into rendered pixels).
+/// `frame` is set for a rotated anchored node only; `column_lines` for a node drawing vertical grid lines only.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClickRegion {
@@ -202,6 +207,69 @@ pub struct ClickRegion {
   pub y: f64,
   pub width: f64,
   pub height: f64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub frame: Option<OrientedFrame>,
+  /// The page x of each vertical grid line the node draws itself, ascending, one per distinct x.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub column_lines: Option<Vec<f64>>,
+}
+
+/// A rotated node's own frame on its page, in pt: its center, its unrotated size, and its rotation in degrees
+/// about that center, clockwise on the page (as Typst's `rotate` and CSS's `rotate` both read an angle).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrientedFrame {
+  pub center_x: f64,
+  pub center_y: f64,
+  pub width: f64,
+  pub height: f64,
+  pub rotation: f64,
+}
+
+/// Below this many degrees a frame counts as upright.
+const UPRIGHT_DEGREES: f64 = 1e-6;
+
+/// Two grid lines closer than this many pt are the same line drawn in several segments.
+const SAME_LINE_PT: f64 = 0.01;
+
+impl OrientedFrame {
+  /// The frame of a local rectangle of `size` at the origin under a transform, or `None` when it is upright.
+  fn rotated(ts: Transform, size: Size) -> Option<Self> {
+    let rotation = ts.ky.get().atan2(ts.sx.get()).to_degrees();
+    if rotation.abs() < UPRIGHT_DEGREES {
+      return None;
+    }
+    let center = Point::new(size.x / 2.0, size.y / 2.0).transform(ts);
+    Some(Self {
+      center_x: center.x.to_pt(),
+      center_y: center.y.to_pt(),
+      width: size.x.to_pt() * ts.sx.get().hypot(ts.ky.get()),
+      height: size.y.to_pt() * ts.kx.get().hypot(ts.sy.get()),
+      rotation,
+    })
+  }
+
+  /// The oriented frame of an anchored group: the group itself when it is turned, else the one group it wraps
+  /// (a `rotate` puts its body in a group carrying the rotation), followed down while each frame draws nothing
+  /// but that one group. `None` for an upright item.
+  fn of_group(group: &GroupItem, item_ts: Transform) -> Option<Self> {
+    let mut ts = item_ts.pre_concat(group.transform);
+    let mut frame = &group.frame;
+    loop {
+      if let Some(oriented) = Self::rotated(ts, frame.size()) {
+        return Some(oriented);
+      }
+      let mut drawn = frame.items().filter(|(_, item)| !matches!(item, FrameItem::Tag(_) | FrameItem::Link(..)));
+      let (position, FrameItem::Group(child)) = drawn.next()? else {
+        return None;
+      };
+      if drawn.next().is_some() {
+        return None;
+      }
+      ts = ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(child.transform);
+      frame = &child.frame;
+    }
+  }
 }
 
 /// The boxes of the last walk, by page visual hash, valid for one node-table shape. A page that looks the same
@@ -234,7 +302,15 @@ pub fn node_regions(
     cache.pages.clear();
     cache.fingerprint = table.fingerprint;
   }
-  let mut walk = Walk { sources, table, spans: HashMap::new(), atom_spans: HashMap::new(), atom_boxes: Vec::new() };
+  let mut walk = Walk {
+    sources,
+    table,
+    spans: HashMap::new(),
+    atom_spans: HashMap::new(),
+    atom_boxes: Vec::new(),
+    frames: HashMap::new(),
+    column_lines: HashMap::new(),
+  };
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
   let mut walked = 0;
@@ -255,6 +331,13 @@ pub fn node_regions(
   }
   cache.pages = next_pages;
   (regions, walked)
+}
+
+/// Sorts line positions and keeps one per line, whatever the number of segments it was drawn in.
+fn distinct_ascending(mut positions: Vec<f64>) -> Vec<f64> {
+  positions.sort_by(f64::total_cmp);
+  positions.dedup_by(|later, earlier| (*later - *earlier).abs() < SAME_LINE_PT);
+  positions
 }
 
 // ####################
@@ -303,12 +386,18 @@ struct Walk<'a> {
   atom_spans: HashMap<Span, Option<String>>,
   /// The atom boxes of the page being walked, one per glyph run.
   atom_boxes: Vec<(String, Bounds)>,
+  /// The oriented frames of the page being walked, per rotated anchored node.
+  frames: HashMap<usize, OrientedFrame>,
+  /// The x of each vertical grid line of the page being walked, per node drawing it.
+  column_lines: HashMap<usize, Vec<f64>>,
 }
 
 impl Walk<'_> {
   fn page(&mut self, frame: &Frame) -> Vec<ClickRegion> {
     let mut boxes: HashMap<usize, Bounds> = HashMap::new();
     self.atom_boxes.clear();
+    self.frames.clear();
+    self.column_lines.clear();
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
     nodes.sort_unstable();
@@ -319,8 +408,17 @@ impl Walk<'_> {
       y: bounds.min_y,
       width: bounds.max_x - bounds.min_x,
       height: bounds.max_y - bounds.min_y,
+      frame: None,
+      column_lines: None,
     };
-    let mut regions: Vec<ClickRegion> = nodes.into_iter().map(|node| region(self.table.node_ids[node].clone(), boxes[&node])).collect();
+    let mut regions: Vec<ClickRegion> = nodes
+      .into_iter()
+      .map(|node| ClickRegion {
+        frame: self.frames.remove(&node),
+        column_lines: self.column_lines.remove(&node).map(distinct_ascending),
+        ..region(self.table.node_ids[node].clone(), boxes[&node])
+      })
+      .collect();
     regions.extend(self.atom_boxes.drain(..).map(|(id, bounds)| region(id, bounds)));
     regions
   }
@@ -398,12 +496,18 @@ impl Walk<'_> {
           if let Some(node) = group.label.and_then(|label| self.table.anchors.get(&label).copied()) {
             self.grow(boxes, node, bounds);
             touched.insert(node);
+            if let Entry::Vacant(slot) = self.frames.entry(node) {
+              if let Some(oriented) = OrientedFrame::of_group(group, item_ts) {
+                slot.insert(oriented);
+              }
+            }
           }
           // A block or box (the hard frames) holding one node's content alone gives that node its height: a
           // heading's inset and rule, a callout's padding. Only the height: a spacing block around an image is as
           // wide as the page, the image is not. The horizontal extent of a block is its container's, which the
-          // caller knows from the emitted layout.
-          if group.frame.kind().is_hard() && inner.len() == 1 {
+          // caller knows from the emitted layout. A block of no height holds only placed content (a flow item's
+          // sticky wrapper), which lies wherever it was placed, not at the block.
+          if group.frame.kind().is_hard() && inner.len() == 1 && !size.y.approx_empty() {
             if let Some(&node) = inner.iter().next() {
               self.grow_vertically(boxes, node, bounds);
             }
@@ -437,6 +541,14 @@ impl Walk<'_> {
             let rect = shape.bbox(true);
             self.grow(boxes, node, Bounds::of(item_ts, rect.min, rect.max));
             touched.insert(node);
+            // Only the node the line resolves to: a grid holding a stroked table does not take the table's lines.
+            if let Geometry::Line(delta) = shape.geometry {
+              let (start, end) = (Point::zero().transform(item_ts), delta.transform(item_ts));
+              let vertical = (start.x - end.x).to_pt().abs() < SAME_LINE_PT && (start.y - end.y).to_pt().abs() >= SAME_LINE_PT;
+              if vertical && shape.stroke.is_some() {
+                self.column_lines.entry(node).or_default().push(start.x.to_pt());
+              }
+            }
           }
         }
         FrameItem::Image(_, size, span) => {

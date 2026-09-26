@@ -4,6 +4,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 
 // -- Utils Imports --
 import { insertionGaps, nearestInsertionGap, type FlowNodeBoxes, type InsertionGap, type NodeBox, type PageContentArea } from '../../lib/typst/insertionGap'
+import { findMaster } from '../../lib/typst/model/nodeIndex'
+import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 
 // -- Type Imports --
 import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
@@ -15,8 +17,6 @@ import type { TypstDocument } from '../../lib/typst/model/types'
 
 // Pointer travel before a card press becomes a drag; below it the press stays a click (an insert).
 const ACTIVATION_DISTANCE_PX = 5
-
-const MM_TO_PT = 72 / 25.4
 
 // #########
 // # TYPES #
@@ -63,18 +63,20 @@ function readFlowBoxes(typstDocument: TypstDocument, canvas: Element): FlowNodeB
    })
 }
 
-/** Each page's content area between the document margins, by page index. */
+/** Each page's content area, by page index, from the page template each page is marked with. */
 function readPageAreas(typstDocument: TypstDocument, canvas: Element): PageContentArea[] {
-   const { top, left, right } = typstDocument.masters[0].margins
    const areas: PageContentArea[] = []
    canvas.querySelectorAll('[data-page-index]').forEach(page => {
-      const widthPt = Number(page.getAttribute('data-page-width-pt') ?? 0)
+      const pageIndex = Number(page.getAttribute('data-page-index'))
+      const master = findMaster(typstDocument, page.getAttribute('data-page-master') ?? '') ?? typstDocument.masters[0]
+      const size = { widthPt: Number(page.getAttribute('data-page-width-pt') ?? 0), heightPt: Number(page.getAttribute('data-page-height-pt') ?? 0) }
       const rect = page.getBoundingClientRect()
-      const pxPerMm = widthPt > 0 ? rect.width / widthPt * MM_TO_PT : 0
-      areas[Number(page.getAttribute('data-page-index'))] = {
-         top:   rect.top + top * pxPerMm,
-         left:  rect.left + left * pxPerMm,
-         right: rect.right - right * pxPerMm,
+      const pxPerPt = size.widthPt > 0 ? rect.width / size.widthPt : 0
+      const area = contentAreaOfPage(master, pageIndex, size)
+      areas[pageIndex] = {
+         top:   rect.top + area.y * pxPerPt,
+         left:  rect.left + area.x * pxPerPt,
+         right: rect.left + (area.x + area.width) * pxPerPt,
       }
    })
    return areas

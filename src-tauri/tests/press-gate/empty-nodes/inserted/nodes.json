@@ -1,0 +1,254 @@
+[
+  {
+    "id": "inserted-1",
+    "file": "/main.typ",
+    "start": 1140,
+    "end": 1201,
+    "anchor": "blk-inserted-1"
+  },
+  {
+    "id": "mark-1",
+    "file": "/main.typ",
+    "start": 1203,
+    "end": 1209
+  },
+  {
+    "id": "inserted-2",
+    "file": "/main.typ",
+    "start": 1211,
+    "end": 1345,
+    "anchor": "blk-inserted-2"
+  },
+  {
+    "id": "mark-2",
+    "file": "/main.typ",
+    "start": 1347,
+    "end": 1353
+  },
+  {
+    "id": "inserted-3",
+    "file": "/main.typ",
+    "start": 1355,
+    "end": 1538,
+    "anchor": "blk-inserted-3"
+  },
+  {
+    "id": "mark-3",
+    "file": "/main.typ",
+    "start": 1540,
+    "end": 1546
+  },
+  {
+    "id": "inserted-4",
+    "file": "/main.typ",
+    "start": 1548,
+    "end": 1597
+  },
+  {
+    "id": "mark-4",
+    "file": "/main.typ",
+    "start": 1599,
+    "end": 1605
+  },
+  {
+    "id": "inserted-5",
+    "file": "/main.typ",
+    "start": 1607,
+    "end": 1661
+  },
+  {
+    "id": "mark-5",
+    "file": "/main.typ",
+    "start": 1663,
+    "end": 1669
+  },
+  {
+    "id": "inserted-6",
+    "file": "/main.typ",
+    "start": 1671,
+    "end": 1859
+  },
+  {
+    "id": "inserted-8",
+    "file": "/main.typ",
+    "start": 1726,
+    "end": 1787,
+    "anchor": "blk-inserted-8"
+  },
+  {
+    "id": "inserted-10",
+    "file": "/main.typ",
+    "start": 1793,
+    "end": 1855,
+    "anchor": "blk-inserted-10"
+  },
+  {
+    "id": "mark-6",
+    "file": "/main.typ",
+    "start": 1861,
+    "end": 1867
+  },
+  {
+    "id": "inserted-11",
+    "file": "/main.typ",
+    "start": 1869,
+    "end": 1944
+  },
+  {
+    "id": "inserted-12",
+    "file": "/main.typ",
+    "start": 1881,
+    "end": 1943,
+    "anchor": "blk-inserted-12"
+  },
+  {
+    "id": "mark-7",
+    "file": "/main.typ",
+    "start": 1946,
+    "end": 1952
+  },
+  {
+    "id": "inserted-13",
+    "file": "/main.typ",
+    "start": 1954,
+    "end": 2067
+  },
+  {
+    "id": "inserted-14",
+    "file": "/main.typ",
+    "start": 2003,
+    "end": 2065,
+    "anchor": "blk-inserted-14"
+  },
+  {
+    "id": "mark-8",
+    "file": "/main.typ",
+    "start": 2069,
+    "end": 2075
+  },
+  {
+    "id": "inserted-15",
+    "file": "/main.typ",
+    "start": 2077,
+    "end": 2128
+  },
+  {
+    "id": "mark-9",
+    "file": "/main.typ",
+    "start": 2130,
+    "end": 2136
+  },
+  {
+    "id": "inserted-16",
+    "file": "/main.typ",
+    "start": 2138,
+    "end": 2200,
+    "anchor": "blk-inserted-16"
+  },
+  {
+    "id": "mark-10",
+    "file": "/main.typ",
+    "start": 2202,
+    "end": 2209
+  },
+  {
+    "id": "inserted-17",
+    "file": "/main.typ",
+    "start": 2211,
+    "end": 2279,
+    "anchor": "blk-inserted-17"
+  },
+  {
+    "id": "mark-11",
+    "file": "/main.typ",
+    "start": 2281,
+    "end": 2288
+  },
+  {
+    "id": "inserted-18",
+    "file": "/main.typ",
+    "start": 2290,
+    "end": 2358,
+    "anchor": "blk-inserted-18"
+  },
+  {
+    "id": "mark-12",
+    "file": "/main.typ",
+    "start": 2360,
+    "end": 2367
+  },
+  {
+    "id": "inserted-19",
+    "file": "/main.typ",
+    "start": 2369,
+    "end": 2461
+  },
+  {
+    "id": "mark-13",
+    "file": "/main.typ",
+    "start": 2463,
+    "end": 2470
+  },
+  {
+    "id": "inserted-20",
+    "file": "/main.typ",
+    "start": 2472,
+    "end": 4846
+  },
+  {
+    "id": "mark-14",
+    "file": "/main.typ",
+    "start": 4848,
+    "end": 4855
+  },
+  {
+    "id": "inserted-21",
+    "file": "/main.typ",
+    "start": 4857,
+    "end": 5885
+  },
+  {
+    "id": "mark-15",
+    "file": "/main.typ",
+    "start": 5887,
+    "end": 5894
+  },
+  {
+    "id": "inserted-22",
+    "file": "/main.typ",
+    "start": 5896,
+    "end": 5950,
+    "anchor": "blk-inserted-22"
+  },
+  {
+    "id": "mark-16",
+    "file": "/main.typ",
+    "start": 5952,
+    "end": 5959
+  },
+  {
+    "id": "inserted-23",
+    "file": "/main.typ",
+    "start": 5961,
+    "end": 6006
+  },
+  {
+    "id": "mark-17",
+    "file": "/main.typ",
+    "start": 6008,
+    "end": 6015
+  },
+  {
+    "id": "inserted-24",
+    "file": "/main.typ",
+    "start": 6017,
+    "end": 6071,
+    "anchor": "blk-inserted-24"
+  },
+  {
+    "id": "mark-18",
+    "file": "/main.typ",
+    "start": 6073,
+    "end": 6080
+  }
+]

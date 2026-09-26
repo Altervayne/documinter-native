@@ -1,17 +1,19 @@
 /*
- * What inserting a catalog card does to a Typst document: the new node a card stands for (text blocks start
- * empty, the others take the Documint block picker's defaults), and where it lands. A node is built once, outside the
+ * What inserting a catalog card does to a Typst document: the new node a card stands for (text blocks, and the
+ * paragraphs a new grid, columns or placed item holds, start empty; the others take the Documint block picker's
+ * defaults), and where it lands. A node is built once, outside the
  * commit, so an operation that runs again against the freshest state inserts the very same ids.
  */
 
 // -- Utils Imports --
 import { mkBlock } from '../document'
 import { findNode } from './model/nodeIndex'
+import { isEmptyNode } from './emptyNodes'
 import { insertNodes } from './model/operations'
 
 // -- Type Imports --
 import type { CatalogBlockKind } from './blockKinds'
-import type { BlockNode, FlowNode, LeafType, NodeId, OperationResult, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, Length, LeafType, NodeId, OperationResult, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // #########
@@ -23,6 +25,13 @@ export type InsertionPlace =
    | { kind: 'after'; nodeId: NodeId }
    | { kind: 'flowIndex'; index: number }
    | { kind: 'end' }
+
+// #############
+// # CONSTANTS #
+// #############
+
+// A new placed item is a frame this wide, one empty line tall until it is filled.
+const PLACED_DEFAULT_WIDTH: Length = { unit: 'mm', value: 60 }
 
 // #########
 // # NODES #
@@ -61,23 +70,23 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
          return {
             kind:      'grid',
             id,
-            columns:   [{ kind: 'percent', value: 50 }, { kind: 'percent', value: 50 }],
+            columns:   [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
             columnGap: { unit: 'em', value: 1 },
             cells:     [
-               { id: newId(), body: [defaultLeaf('p', t, newId)] },
-               { id: newId(), body: [defaultLeaf('p', t, newId)] },
+               { id: newId(), body: [emptyTextLeaf('p', t, newId)] },
+               { id: newId(), body: [emptyTextLeaf('p', t, newId)] },
             ],
          }
       }
       case 'columns': {
          const id = newId()
-         return { kind: 'columns', id, count: 2, body: [defaultLeaf('p', t, newId)] }
+         return { kind: 'columns', id, count: 2, body: [emptyTextLeaf('p', t, newId)] }
       }
       case 'placed': {
          const id = newId()
          return {
-            kind: 'placed', id, align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
-            body: [defaultLeaf('p', t, newId)],
+            kind: 'placed', id, dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, width: PLACED_DEFAULT_WIDTH,
+            body: [emptyTextLeaf('p', t, newId)],
          }
       }
       case 'page-break': return { kind: 'break', id: newId(), break: 'page' }
@@ -88,22 +97,7 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
 
 /** True when a new node prints nothing until it is filled in, so its editor window opens on insert. */
 export function opensEditorOnInsert(node: FlowNode): boolean {
-   if (node.kind === 'raw') return node.source.trim() === ''
-   if (node.kind !== 'block') return false
-   switch (node.type) {
-      case 'image':
-         return node.asset === undefined && !node.imageMarkup
-      case 'math':
-         return node.mathLang === 'typst' ? (node.typstMath ?? '').trim() === '' : (node.latex ?? '').trim() === ''
-      case 'p':
-      case 'h2':
-      case 'h3':
-      case 'h4':
-      case 'callout':
-         return (node.richText ?? []).every(run => run.text.trim() === '')
-      default:
-         return false
-   }
+   return (node.kind === 'block' || node.kind === 'raw') && isEmptyNode(node)
 }
 
 // #############

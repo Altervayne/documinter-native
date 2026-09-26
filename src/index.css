@@ -331,6 +331,24 @@ html[data-theme="light"] {
    app themes, so it takes the violet that reads on white. */
 :root { --paper-data: #7c3aed; }
 
+/* An empty node's placeholder, over the blank line or box it keeps on the page. Never printed. The page is paper in
+   both app themes, so the dark theme's accent is darkened to read on it. */
+.typst-empty-placeholder {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-accent) 60%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+  color: color-mix(in srgb, var(--color-accent) 80%, #000000);
+  font: italic 500 11.5px/1 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+html[data-theme="light"] .typst-empty-placeholder { color: var(--color-accent); }
+
 /* A bound field inside an editable text: an atomic pill naming its path, the object prefix muted. */
 .field-chip {
   display: inline-block;

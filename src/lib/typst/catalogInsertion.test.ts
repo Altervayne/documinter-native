@@ -33,6 +33,16 @@ describe('the node a catalog card inserts', () => {
       expect(newCatalogNode('image', t, sequentialIds('i'))).not.toHaveProperty('src')
    })
 
+   it('starts a grid row, columns and a placed item with empty paragraphs, the row in shares, the item unaligned and 60 mm wide', () => {
+      const empty = { kind: 'block', type: 'p', richText: [] }
+      const grid = newCatalogNode('grid-row', t, sequentialIds('g'))
+      expect(grid).toMatchObject({ kind: 'grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], cells: [{ body: [empty] }, { body: [empty] }] })
+      expect(newCatalogNode('columns', t, sequentialIds('c'))).toMatchObject({ kind: 'columns', body: [empty] })
+      const placed = newCatalogNode('placed', t, sequentialIds('p'))
+      expect(placed).toMatchObject({ kind: 'placed', width: { unit: 'mm', value: 60 }, body: [empty] })
+      expect(placed).not.toHaveProperty('align')
+   })
+
    it('opens the editor window only for a block that prints nothing yet', () => {
       const opens = (kind: Parameters<typeof newCatalogNode>[0]) => opensEditorOnInsert(newCatalogNode(kind, t, sequentialIds(kind)))
       expect(opens('image')).toBe(true)
@@ -43,6 +53,8 @@ describe('the node a catalog card inserts', () => {
       expect(opens('heading')).toBe(true)
       expect(opens('table')).toBe(false)
       expect(opens('grid-row')).toBe(false)
+      expect(opens('slot')).toBe(false)
+      expect(opens('list')).toBe(false)
       expect(opensEditorOnInsert({ kind: 'block', id: 'empty', type: 'p', richText: [] })).toBe(true)
    })
 })
@@ -74,9 +86,9 @@ describe('where a catalog card lands', () => {
 
    it('goes at a flow index, clamped to the flow', () => {
       const document = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') })
-      expect(insertCatalogNode(document, node(), { kind: 'flowIndex', index: 1 }).document.flow.map(entry => entry.id))
-         .toEqual(['blank-2', 'new-1', 'blank-3'])
+      expect(insertCatalogNode(document, node(), { kind: 'flowIndex', index: 0 }).document.flow.map(entry => entry.id))
+         .toEqual(['new-1', 'blank-2'])
       expect(insertCatalogNode(document, node(), { kind: 'flowIndex', index: 99 }).document.flow.map(entry => entry.id))
-         .toEqual(['blank-2', 'blank-3', 'new-1'])
+         .toEqual(['blank-2', 'new-1'])
    })
 })

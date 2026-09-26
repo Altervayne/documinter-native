@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { cloneTypstWithFreshIds } from './clone'
 import { buildTypstFixture, sequentialIds } from './fixtures'
-import { addMaster, removeMaster, updateMaster } from './masters'
+import { addMaster, removeMaster, setFirstContentTop, updateMaster } from './masters'
 import { findNode, walkDocument } from './nodeIndex'
-import type { PageMaster, TypstDocument } from './types'
+import { insertNodes, moveNode, removeNodes } from './operations'
+import type { FlowNode, PageMaster, PlacedNode, TypstDocument } from './types'
 
 function blankMaster(id: string): PageMaster {
    return { id, name: 'Blank', paper: 'a5', margins: { top: 10, right: 10, bottom: 10, left: 10 }, items: [] }
@@ -82,5 +83,54 @@ describe('cloneTypstWithFreshIds', () => {
       expect(pageBreak?.kind === 'break' && pageBreak.master).toBe(copy.masters[1].id)
       expect(copy.assets).toBe(document.assets)
       expect(allIds(document)).toContain('master-main')
+   })
+})
+
+describe('the pages a master\'s content shows on', () => {
+   const followingItems = { kind: 'masterRegion', masterId: 'master-main', region: 'items', pages: 'following' } as const
+
+   it('moves an item between every page, the first page and the following pages in one step', () => {
+      const document = buildTypstFixture()
+      const toFirst = moveNode(document, 'folio', { kind: 'masterRegion', masterId: 'master-main', region: 'items', pages: 'first' }, 0)
+      expect(toFirst.touched).toEqual(['folio'])
+      expect(toFirst.document.masters[0].first?.items?.map(node => node.id)).toEqual(['folio'])
+      const toEvery = moveNode(toFirst.document, 'folio', { kind: 'masterRegion', masterId: 'master-main', region: 'items' }, 1)
+      expect(toEvery.document.masters[0].items.map(node => node.id)).toEqual(['stamp', 'folio'])
+      expect(toEvery.document.masters[0]).not.toHaveProperty('first')
+   })
+
+   it('drops a scoped list, and its scope, once emptied', () => {
+      const document = buildTypstFixture()
+      const emptied = removeNodes(document, ['folio']).document
+      expect(emptied.masters[0]).not.toHaveProperty('following')
+      const refilled = insertNodes(emptied, followingItems, 0, [document.masters[0].following?.items?.[0] as FlowNode]).document
+      expect(refilled.masters[0].following?.items?.map(node => node.id)).toEqual(['folio'])
+   })
+
+   it('counts every scope when a master is replaced', () => {
+      const document = buildTypstFixture()
+      const clash: PageMaster = { ...blankMaster('master-new'), following: { header: [{ kind: 'block', id: 'paragraph', type: 'p' }] } }
+      expect(addMaster(document, clash).document).toBe(document)
+      const loose: PlacedNode = { kind: 'placed', id: 'loose', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [] }
+      const pageItemWithoutAlign: PageMaster = { ...blankMaster('master-new'), first: { items: [loose] } }
+      expect(addMaster(document, pageItemWithoutAlign).document).toBe(document)
+   })
+})
+
+describe('setFirstContentTop', () => {
+   it('sets where the text starts on page one, and clears it back to the top margin', () => {
+      const document = buildTypstFixture()
+      const moved = setFirstContentTop(document, 'master-main', { unit: 'mm', value: 96 })
+      expect(moved.touched).toEqual(['master-main'])
+      expect(moved.document.masters[0].firstContentTop).toEqual({ unit: 'mm', value: 96 })
+      expect(setFirstContentTop(moved.document, 'master-main', null).document.masters[0]).not.toHaveProperty('firstContentTop')
+   })
+
+   it('refuses a negative start, an unknown master and a no-op', () => {
+      const document = buildTypstFixture()
+      expect(setFirstContentTop(document, 'master-main', { unit: 'mm', value: -1 }).document).toBe(document)
+      expect(setFirstContentTop(document, 'ghost', { unit: 'mm', value: 30 }).document).toBe(document)
+      expect(setFirstContentTop(document, 'master-main', { unit: 'mm', value: 51 }).document).toBe(document)
+      expect(setFirstContentTop(document, 'master-wide', null).document).toBe(document)
    })
 })

@@ -604,6 +604,145 @@ fn boxes_a_quarantine_stub_by_its_anchor() {
   assert!((region(&result, "bbb").height - 42.0).abs() < 0.01, "the stub box has the stub height: {:?}", region(&result, "bbb"));
 }
 
+// ####################
+// # ROTATED ITEMS
+// ####################
+
+/// A placed item turned in place, written as a flow item: a sticky sibling right before its anchor paragraph.
+fn rotated_item_source(angle: f64) -> String {
+  format!(
+    "#set page(paper: \"a4\", margin: 20mm)\n#set text(font: \"Inter\")\nBefore the item.\n\n#block(sticky: true, below: 0pt)[#place(left, dx: 20mm, dy: 4mm)[#box[#rotate({angle}deg, reflow: false)[#box(width: 120pt, height: 50pt, fill: rgb(\"#ff0000\"))]] <place-item>]]\n\nThe anchor paragraph."
+  )
+}
+
+/// The placed item's node row: the whole sticky sibling, anchored by the label on the item's outer box.
+fn rotated_item_node(source: &str) -> NodeEntry {
+  let start = source.find("#block(sticky").expect("the item is in the source");
+  let end = source.find("<place-item>]]").expect("the item is labeled") + "<place-item>]]".len();
+  anchored(entry("item", MAIN_PATH, start, end), "place-item")
+}
+
+/// The page-space corners of every red rectangle the page draws.
+fn red_rectangles(frame: &Frame, ts: typst::layout::Transform, out: &mut Vec<[(f64, f64); 4]>) {
+  use typst::layout::{Abs, Point, Transform};
+  use typst::visualize::{Color, Geometry, Paint};
+  for (position, item) in frame.items() {
+    let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
+    match item {
+      FrameItem::Group(group) => red_rectangles(&group.frame, item_ts.pre_concat(group.transform), out),
+      FrameItem::Shape(shape, _) => {
+        if let (Geometry::Rect(size), Some(Paint::Solid(color))) = (&shape.geometry, &shape.fill) {
+          if *color == Color::from_u8(255, 0, 0, 255) {
+            let corner = |x, y| {
+              let point = Point::new(x, y).transform(item_ts);
+              (point.x.to_pt(), point.y.to_pt())
+            };
+            out.push([corner(Abs::zero(), Abs::zero()), corner(size.x, Abs::zero()), corner(size.x, size.y), corner(Abs::zero(), size.y)]);
+          }
+        }
+      }
+      _ => {}
+    }
+  }
+}
+
+#[test]
+fn gives_a_rotated_placed_item_its_oriented_frame() {
+  for angle in [-10.0, -30.0, 45.0, 90.0] {
+    let source = rotated_item_source(angle);
+    let node = rotated_item_node(&source);
+    let result = preview(&source, vec![node, node_over(&source, "The anchor paragraph.", "anchor")]);
+    assert!(result.ok, "the rotated item compiles: {:?}", result.errors);
+    let item = region(&result, "item");
+    let frame = item.frame.unwrap_or_else(|| panic!("a rotated item has a frame: {item:?}"));
+    assert!((frame.rotation - angle).abs() < 1e-9, "the frame turns by the item's angle: {frame:?}");
+    assert!((frame.width - 120.0).abs() < 1e-9 && (frame.height - 50.0).abs() < 1e-9, "the frame is the unrotated box: {frame:?}");
+
+    let (document, _) = compiled(&main_only(&source));
+    let mut drawn = Vec::new();
+    red_rectangles(&document.pages()[0].frame, typst::layout::Transform::identity(), &mut drawn);
+    assert_eq!(drawn.len(), 1, "one drawn stamp");
+    let (sine, cosine) = frame.rotation.to_radians().sin_cos();
+    let corner = |along: f64, across: f64| {
+      let (x, y) = (along * frame.width / 2.0, across * frame.height / 2.0);
+      (frame.center_x + x * cosine - y * sine, frame.center_y + x * sine + y * cosine)
+    };
+    let predicted = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+    let error = predicted
+      .iter()
+      .zip(drawn[0].iter())
+      .map(|(ours, theirs)| (ours.0 - theirs.0).hypot(ours.1 - theirs.1))
+      .fold(0.0, f64::max);
+    assert!(error < 0.001, "{angle} deg: the frame's corners are the drawn corners, off by {error:.4} pt");
+    if angle == -10.0 {
+      let area_ratio = item.width * item.height / (frame.width * frame.height);
+      assert!(area_ratio > 1.4, "the box stays the axis-aligned hull, larger than the frame: {area_ratio:.2}");
+    }
+    assert!(region(&result, "anchor").frame.is_none(), "an upright node has no frame");
+  }
+}
+
+#[test]
+fn leaves_an_upright_region_as_it_was() {
+  let source = rotated_item_source(0.0);
+  let node = rotated_item_node(&source);
+  let result = preview(&source, vec![node]);
+  let item = region(&result, "item");
+  assert!(item.frame.is_none() && item.column_lines.is_none(), "an upright item has neither: {item:?}");
+  assert!((item.width - 120.0).abs() < 0.01 && (item.height - 50.0).abs() < 0.01, "its box is its frame: {item:?}");
+  let json = serde_json::to_value(item).expect("a region serializes");
+  let mut keys: Vec<&str> = json.as_object().expect("an object").keys().map(String::as_str).collect();
+  keys.sort_unstable();
+  assert_eq!(keys, ["height", "id", "page", "width", "x", "y"], "the region carries only its original keys");
+}
+
+#[test]
+fn serializes_an_oriented_frame_in_camel_case() {
+  let source = rotated_item_source(-10.0);
+  let node = rotated_item_node(&source);
+  let result = preview(&source, vec![node]);
+  let json = serde_json::to_value(region(&result, "item")).expect("a region serializes");
+  for key in ["centerX", "centerY", "width", "height", "rotation"] {
+    assert!(json["frame"][key].is_number(), "frame.{key}: {json}");
+  }
+}
+
+// ####################
+// # TABLE COLUMN LINES
+// ####################
+
+const COLUMN_TABLE_PAGE: &str = "#set page(width: 400pt, height: 300pt, margin: 20pt)\n#set text(font: \"Inter\")\n";
+
+#[test]
+fn reports_the_column_lines_of_a_stroked_table() {
+  let table = "#table(columns: (60pt, auto, 1fr), [A], [Auto column], [Cell C], [Row two], [Longer auto text], [C2])";
+  let source = format!("{COLUMN_TABLE_PAGE}{table}");
+  let nodes = vec![node_over(&source, table, "table"), node_over(&source, "Longer auto text", "auto"), node_over(&source, "Cell C", "last")];
+  let result = preview(&source, nodes);
+  assert!(result.ok, "the table compiles: {:?}", result.errors);
+  let lines = region(&result, "table").column_lines.clone().unwrap_or_else(|| panic!("a stroked table has lines: {:?}", region(&result, "table")));
+  assert_eq!(lines.len(), 4, "one line per column boundary, the outer edges included: {lines:?}");
+  let expected = [20.0, 80.0, region(&result, "last").x - 5.0, 380.0];
+  for (line, expected) in lines.iter().zip(expected) {
+    assert!((line - expected).abs() < 0.01, "line at {line:.2}, expected {expected:.2}: {lines:?}");
+  }
+  assert!((region(&result, "auto").x - 5.0 - lines[1]).abs() < 0.01, "the auto column starts at its line plus the cell inset");
+  assert!(region(&result, "auto").column_lines.is_none(), "a cell's text draws no line");
+}
+
+#[test]
+fn reports_no_column_lines_for_a_stroke_less_table_or_its_container() {
+  let bare = "#table(stroke: none, columns: (auto, 1fr), [A], [B])";
+  let grid = "#grid(columns: (1fr, 1fr), [Left], [#table(columns: (auto, auto), [x], [y])])";
+  let source = format!("{COLUMN_TABLE_PAGE}{bare}\n\n{grid}");
+  let nodes = vec![node_over(&source, bare, "bare"), node_over(&source, grid, "grid"), node_over(&source, "#table(columns: (auto, auto), [x], [y])", "inner")];
+  let result = preview(&source, nodes);
+  assert!(result.ok, "the tables compile: {:?}", result.errors);
+  assert!(region(&result, "bare").column_lines.is_none(), "a stroke-less table has none: {:?}", region(&result, "bare"));
+  assert!(region(&result, "grid").column_lines.is_none(), "a grid holding a stroked table does not take its lines");
+  assert_eq!(region(&result, "inner").column_lines.as_ref().map(Vec::len), Some(3), "the nested table keeps its own");
+}
+
 // The frontend's quarantine error panel (errorPanelSource in src/lib/typst/emitBlock.ts), in the document colors
 // of each theme: a warning-glyph title, a message, a hint, and a message written to break out of its string. It
 // compiles, keeps its box at full width, and grows with its text.

@@ -177,3 +177,63 @@ describe('parseTypstDocument', () => {
       expect(result.document.flow[6]).toEqual({ kind: 'break', id: 'break', break: 'page' })
    })
 })
+
+// ##################
+// # PAGE TEMPLATES #
+// ##################
+
+describe('page templates and placed items in a payload', () => {
+   it('round-trips scoped lists, the first-page content start, a frame, a lock and a grid alignment', () => {
+      const raw = throughJson(buildTypstFixture())
+      const master = (raw.masters as Record<string, unknown>[])[0]
+      expect(master.firstContentTop).toEqual({ unit: 'mm', value: 51 })
+      expect(master.following).toMatchObject({ items: [{ id: 'folio' }] })
+      expect((master.items as Record<string, unknown>[])[0]).toMatchObject({ lock: 'position', frame: { fill: '#fff4f2' } })
+      const parsed = parseTypstDocument(raw)
+      expect(parsed.status === 'ok' && throughJson(parsed.document)).toEqual(raw)
+   })
+
+   it('refuses a page item without its alignment, an unknown scope and a bad first-page content start', () => {
+      expect(malformedPath(edited([['masters', 0, 'items', 0, 'align'], REMOVE]))).toBe('typst.masters[0].items[0].align')
+      expect(malformedPath(edited([['masters', 0, 'following', 'items', 0, 'align'], REMOVE]))).toBe('typst.masters[0].following.items[0].align')
+      expect(malformedPath(edited([['masters', 0, 'firstPage'], {}]))).toBe('typst.masters[0].firstPage')
+      expect(malformedPath(edited([['masters', 0, 'first'], { body: [] }]))).toBe('typst.masters[0].first.body')
+      expect(malformedPath(edited([['masters', 0, 'firstContentTop'], { unit: 'mm', value: -1 }]))).toBe('typst.masters[0].firstContentTop.value')
+   })
+
+   it('refuses a malformed frame, a frame size of zero and a lock on a slot', () => {
+      const frame = ['masters', 0, 'items', 0, 'frame'] as const
+      expect(malformedPath(edited([[...frame], {}]))).toBe('typst.masters[0].items[0].frame')
+      expect(malformedPath(edited([[...frame, 'fill'], 'red']))).toBe('typst.masters[0].items[0].frame.fill')
+      expect(malformedPath(edited([[...frame, 'stroke'], { widthPt: 0, color: '#000000' }]))).toBe('typst.masters[0].items[0].frame.stroke.widthPt')
+      expect(malformedPath(edited([[...frame, 'radius'], { unit: 'mm', value: -2 }]))).toBe('typst.masters[0].items[0].frame.radius.value')
+      expect(malformedPath(edited([[...frame, 'shadow'], true]))).toBe('typst.masters[0].items[0].frame.shadow')
+      expect(malformedPath(edited([['flow', 5, 'width'], { unit: 'mm', value: 0 }]))).toBe('typst.flow[5].width.value')
+      expect(malformedPath(edited([['flow', 9, 'lock'], 'locked']))).toBe('typst.flow[9].lock')
+      expect(malformedPath(edited([['flow', 3, 'verticalAlign'], 'top']))).toBe('typst.flow[3].verticalAlign')
+   })
+
+   it('reads a page number anywhere in a page template, and never in the flow', () => {
+      const inItem = edited([['masters', 0, 'items', 0, 'body', 1], { kind: 'pageNumber', id: 'stamp-number', style: 'plain' }])
+      expect(parseTypstDocument(inItem).status).toBe('ok')
+      expect(malformedPath(edited([['flow', 5, 'body', 1], { kind: 'pageNumber', id: 'flow-number', style: 'plain' }]))).toBe('typst.flow[5].body[1]')
+   })
+
+   it('drops what a placed item may not carry where it sits, and a page break opening the flow', () => {
+      const raw = edited(
+         [['flow'], [{ kind: 'break', id: 'opening', break: 'page' }, ...(throughJson(buildTypstFixture()).flow as unknown[])]],
+         [['flow', 6, 'align'], 'top-right'],
+         [['flow', 6, 'layer'], 'background'],
+         [['flow', 6, 'lock'], 'locked'],
+      )
+      const result = parseTypstDocument(raw)
+      if (result.status !== 'ok') throw new Error(result.status)
+      expect(result.notices).toEqual([
+         { kind: 'leadingBreakDropped', nodeId: 'opening' },
+         { kind: 'placedFieldDropped', nodeId: 'placed', field: 'align' },
+         { kind: 'placedFieldDropped', nodeId: 'placed', field: 'layer' },
+         { kind: 'placedFieldDropped', nodeId: 'placed', field: 'lock' },
+      ])
+      expect(result.document).toEqual(buildTypstFixture())
+   })
+})

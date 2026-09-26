@@ -6,7 +6,8 @@
 
 // -- Type Imports --
 import type {
-   FlowNode, GridCell, MasterRegion, NodeId, PageMaster, ParentRef, RegionKind, TypstDocument,
+   FlowNode, GridCell, MasterPages, MasterRegion, MasterRegions, NodeId, PageMaster, ParentRef, PlacedNode, RegionKind,
+   TypstDocument,
 } from './types'
 
 // #########
@@ -70,19 +71,55 @@ function walkList(
    })
 }
 
-/** The node lists of one master, with the parent reference that addresses each. */
-export function masterRegionLists(master: PageMaster): { parent: ParentRef; region: MasterRegion; list: readonly FlowNode[] }[] {
-   const lists: { parent: ParentRef; region: MasterRegion; list: readonly FlowNode[] }[] = []
-   const regions: MasterRegion[] = ['header', 'footer', 'items']
-   for (const region of regions) {
-      const list = master[region]
-      if (list) lists.push({ parent: { kind: 'masterRegion', masterId: master.id, region }, region, list })
-   }
-   for (const region of regions) {
-      const list = master.firstPage?.[region]
-      if (list) lists.push({ parent: { kind: 'masterRegion', masterId: master.id, region, firstPage: true }, region, list })
+const MASTER_REGIONS: readonly MasterRegion[] = ['header', 'footer', 'items']
+
+/** The scopes of a master's lists: every page (null), then the first page, then the following pages. */
+export const MASTER_SCOPES: readonly (MasterPages | null)[] = [null, 'first', 'following']
+
+/** The list one region of one scope of a master holds, or undefined when it is absent. */
+export function masterList(master: PageMaster, region: MasterRegion, pages: MasterPages | null): readonly FlowNode[] | undefined {
+   return pages === null ? master[region] : master[pages]?.[region]
+}
+
+/** The address of one region of one scope of a master. */
+export function masterRegionParent(masterId: NodeId, region: MasterRegion, pages: MasterPages | null): ParentRef {
+   return pages === null ? { kind: 'masterRegion', masterId, region } : { kind: 'masterRegion', masterId, region, pages }
+}
+
+/** The node lists of one master, with the parent reference that addresses each, every page first. */
+export function masterRegionLists(master: PageMaster): { parent: ParentRef; region: MasterRegion; pages: MasterPages | null; list: readonly FlowNode[] }[] {
+   const lists: { parent: ParentRef; region: MasterRegion; pages: MasterPages | null; list: readonly FlowNode[] }[] = []
+   for (const pages of MASTER_SCOPES) {
+      for (const region of MASTER_REGIONS) {
+         const list = masterList(master, region, pages)
+         if (list) lists.push({ parent: masterRegionParent(master.id, region, pages), region, pages, list })
+      }
    }
    return lists
+}
+
+/** The master with every list it holds passed through `map`, rebuilt only where a list changed. */
+export function mapMasterLists(master: PageMaster, map: (list: readonly FlowNode[], region: MasterRegion) => readonly FlowNode[]): PageMaster {
+   let next = master
+   for (const pages of MASTER_SCOPES) {
+      for (const region of MASTER_REGIONS) {
+         const list = masterList(master, region, pages)
+         if (list === undefined) continue
+         const mapped = map(list, region)
+         if (mapped !== list) next = withMasterList(next, region, pages, mapped)
+      }
+   }
+   return next
+}
+
+/** The master with one list replaced. An emptied scoped list is dropped, and its scope with it once it holds
+ *  nothing. Master items hold placed nodes only; every writer checks that first. */
+export function withMasterList(master: PageMaster, region: MasterRegion, pages: MasterPages | null, list: readonly FlowNode[]): PageMaster {
+   if (pages === null) return region === 'items' ? { ...master, items: list as PlacedNode[] } : { ...master, [region]: list }
+   const { [region]: _replaced, ...kept }: MasterRegions = master[pages] ?? {}
+   const scoped: MasterRegions = list.length === 0 ? kept : { ...kept, [region]: list }
+   const { [pages]: _scope, ...rest } = master
+   return Object.keys(scoped).length === 0 ? rest : { ...rest, [pages]: scoped }
 }
 
 /** Visits every node of one master, depth first. */

@@ -8,7 +8,7 @@
  */
 
 // -- Type Imports --
-import type { BlockNode, FlowNode, NodeId, PageMaster, PressLayer, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, TypstDocument } from './model/types'
 import type { QuarantinedNode, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 import type { FlowEmitContext, PageNumberWords } from './emitNode'
 import type { PressDataForm, PressEmitter, PressUses } from './pressEmit'
@@ -18,7 +18,7 @@ import type { RuleSite } from './model/ruleSites'
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { ACCENT_BAR, DEFAULT_ACCENT, documentPreamble, pageGeometryArguments, resolveColors } from './documintStyle'
-import { writeFlowNode, writeFlowSequence } from './emitNode'
+import { writeFlowSequence } from './emitNode'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { leafAsBlock } from './model/leafBlock'
 import { walkDocument, walkNodes } from './model/nodeIndex'
@@ -79,44 +79,51 @@ export function projectEmitOptions(
 // # PAGE SETUP #
 // ##############
 
-/** One region of a master as page content, the first-page variant replacing it on page one when set. */
+/** One region of a master as page content: its every-page nodes, then, when the master scopes any, the first
+ *  page's on page one and the following pages' after it. */
 function writeRegion(
    writer:    SourceWriter,
    name:      string,
-   regular:   readonly FlowNode[] | undefined,
-   firstPage: readonly FlowNode[] | undefined,
+   every:     readonly FlowNode[] | undefined,
+   first:     readonly FlowNode[] | undefined,
+   following: readonly FlowNode[] | undefined,
    context:   FlowEmitContext,
    extra:     string = '',
 ): void {
-   const hasRegular = regular !== undefined && regular.length > 0
-   const hasFirst   = firstPage !== undefined
-   if (!hasRegular && !hasFirst && extra === '') return
+   const everyNodes = every ?? []
+   const isScoped = first !== undefined || following !== undefined
+   if (everyNodes.length === 0 && !isScoped && extra === '') return
    writer.syntax(`, ${name}: `)
-   if (hasFirst) {
+   if (isScoped) {
       writer.syntax('context if counter(page).get().first() == 1 [')
       writer.syntax(extra)
-      writeFlowSequence(writer, firstPage, context)
+      writeFlowSequence(writer, [...everyNodes, ...first ?? []], context)
       writer.syntax('] else [')
-   } else {
-      writer.syntax('[')
+      writer.syntax(extra)
+      writeFlowSequence(writer, [...everyNodes, ...following ?? []], context)
+      writer.syntax(']')
+      return
    }
+   writer.syntax('[')
    writer.syntax(extra)
-   writeFlowSequence(writer, regular ?? [], context)
+   writeFlowSequence(writer, everyNodes, context)
    writer.syntax(']')
+}
+
+function onLayer(items: readonly PlacedNode[] | undefined, background: boolean): PlacedNode[] | undefined {
+   return items?.filter(item => (item.layer === 'background') === background)
 }
 
 /** A master's `#set page` rule: its geometry, then its header, footer and placed items as page content. The
  *  Documint look draws its accent bar behind every page. */
 function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
-   const background = master.items.filter(item => item.layer === 'background')
-   const foreground = master.items.filter(item => item.layer !== 'background')
-   const firstBackground = master.firstPage?.items?.filter(item => item.layer === 'background')
-   const firstForeground = master.firstPage?.items?.filter(item => item.layer !== 'background')
+   const { first, following } = master
    writer.syntax(`#set page(${pageGeometryArguments(master, context.colors.pageFill)}`)
-   writeRegion(writer, 'header', master.header, master.firstPage?.header, context)
-   writeRegion(writer, 'footer', master.footer, master.firstPage?.footer, context)
-   writeRegion(writer, 'background', background, firstBackground, context, context.styles.base === 'documint' ? `#${ACCENT_BAR}` : '')
-   writeRegion(writer, 'foreground', foreground, firstForeground, context)
+   writeRegion(writer, 'header', master.header, first?.header, following?.header, context)
+   writeRegion(writer, 'footer', master.footer, first?.footer, following?.footer, context)
+   writeRegion(writer, 'background', onLayer(master.items, true), onLayer(first?.items, true), onLayer(following?.items, true), context,
+      context.styles.base === 'documint' ? `#${ACCENT_BAR}` : '')
+   writeRegion(writer, 'foreground', onLayer(master.items, false), onLayer(first?.items, false), onLayer(following?.items, false), context)
    writer.syntax(')')
 }
 
@@ -200,10 +207,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    writePageSetup(writer, document.masters[0], context)
    writer.syntax('\n')
 
-   let written = 0
-   for (const node of document.flow) {
-      if (writeFlowNode(writer, node, context, written === 0 ? '\n' : '\n\n')) written += 1
-   }
+   writeFlowSequence(writer, document.flow, context, '\n')
    writer.syntax('\n')
    return writer.finish()
 }

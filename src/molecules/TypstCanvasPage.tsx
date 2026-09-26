@@ -25,6 +25,8 @@ import { TypstPageBreakMarker } from './TypstPageBreakMarker'
 interface TypstCanvasPageProps {
    /** The page's index in the document, marked on the page so a drop over it can tell pages apart. */
    pageIndex:  number
+   /** The page template the page is laid out with, marked on the page so a drop over it reads its content area. */
+   masterId:   string
    page:       TypstPageDescriptor
    docTheme:   'light' | 'dark'
    pageLoads:  PageLoadScheduler
@@ -75,7 +77,7 @@ const MAX_WIDTH_PERCENT = 100
  *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
  *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses. */
-export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
+export function TypstCanvasPage({ pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidthPct, onResizeWidth, quarantine, onGoToError, overlay }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [resize, setResize] = useState<ResizeDrag | null>(null)
@@ -144,7 +146,7 @@ export function TypstCanvasPage({ pageIndex, page, docTheme, pageLoads, regions,
    const previewWidth = previewCoreWidth + REGION_PADDING_PX * 2
 
    return (
-      <div ref={wrapperRef} data-page-index={pageIndex} data-page-width-pt={page.widthPt} className="relative w-full max-w-[760px]">
+      <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
          <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} />
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id

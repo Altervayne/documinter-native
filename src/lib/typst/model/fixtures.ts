@@ -196,9 +196,10 @@ export function buildRichDocumintSource(): DocumintSource {
    }
 }
 
-/** A Typst document with every node kind: two masters (the first with a header grid holding a page
- *  number, a footer and a placed item, the second with a first-page header), and a flow holding a title,
- *  leaves, a grid, columns, a placed node, a break, raw source and a slot. */
+/** A Typst document with every node kind: two masters (the first with a header grid holding a page number, a
+ *  footer, a framed and locked placed item, a page number item on the following pages and a first-page content
+ *  start, the second with a header added on its first page), and a flow holding a title, leaves, a grid, columns,
+ *  a placed node, a break, raw source and a slot. */
 export function buildTypstFixture(): TypstDocument {
    return {
       styles: { base: 'plain' },
@@ -215,13 +216,22 @@ export function buildTypstFixture(): TypstDocument {
             footer: [{ kind: 'block', id: 'footer-text', type: 'p', richText: plain('Pied') }],
             items: [{
                kind: 'placed', id: 'stamp', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
-               layer: 'background', body: [{ kind: 'block', id: 'stamp-text', type: 'p', richText: plain('Brouillon') }],
+               layer: 'background', lock: 'position',
+               frame: { stroke: { widthPt: 2, color: '#b3261e' }, radius: { unit: 'mm', value: 2 }, fill: '#fff4f2', inset: { unit: 'mm', value: 3 } },
+               body: [{ kind: 'block', id: 'stamp-text', type: 'p', richText: plain('Brouillon') }],
             }],
+            following: {
+               items: [{
+                  kind: 'placed', id: 'folio', align: 'bottom-right', dx: { unit: 'mm', value: -10 }, dy: { unit: 'mm', value: -8 },
+                  body: [{ kind: 'pageNumber', id: 'folio-number', style: 'slash' }],
+               }],
+            },
+            firstContentTop: { unit: 'mm', value: 51 },
          },
          {
             id: 'master-wide', name: 'Wide', paper: 'a4', landscape: true, margins: { top: 10, right: 10, bottom: 10, left: 10 },
             items: [],
-            firstPage: { header: [{ kind: 'block', id: 'wide-first-header', type: 'p', richText: plain('Premi\u00e8re') }] },
+            first: { header: [{ kind: 'block', id: 'wide-first-header', type: 'p', richText: plain('Premi\u00e8re') }] },
          },
       ],
       flow: [
@@ -230,6 +240,7 @@ export function buildTypstFixture(): TypstDocument {
          { kind: 'block', id: 'paragraph', type: 'p', richText: [{ text: 'Bonjour ' }, { text: 'monde', bold: true }] },
          {
             kind: 'grid', id: 'grid', columns: [{ kind: 'percent', value: 50 }, { kind: 'percent', value: 50 }], columnGap: { unit: 'em', value: 1 },
+            verticalAlign: 'bottom',
             cells: [
                { id: 'cell-left', body: [{ kind: 'block', id: 'cell-image', type: 'image', asset: PNG_KEY }] },
                { id: 'cell-right', body: [{ kind: 'block', id: 'cell-text', type: 'p', richText: plain('Droite') }] },
@@ -242,7 +253,7 @@ export function buildTypstFixture(): TypstDocument {
             ] }],
          },
          {
-            kind: 'placed', id: 'placed', align: 'top-left', dx: { unit: 'mm', value: 5 }, dy: { unit: 'pt', value: 3 },
+            kind: 'placed', id: 'placed', dx: { unit: 'mm', value: 5 }, dy: { unit: 'pt', value: 3 },
             body: [{ kind: 'block', id: 'placed-text', type: 'p', richText: plain('Ancr\u00e9') }],
          },
          { kind: 'break', id: 'break', break: 'page', master: 'master-wide' },

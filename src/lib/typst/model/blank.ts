@@ -1,6 +1,6 @@
 /*
  * A new, blank Typst document: one A4 page master shaped by the page format chosen at creation, stock Typst
- * styles, and a flow holding an empty title and one empty paragraph. A Typst document is always paged, so an
+ * styles, and a flow holding one empty paragraph. A Typst document is always paged, so an
  * infinite format falls back to A4 portrait with the default margins.
  */
 
@@ -33,7 +33,6 @@ export function blankTypstDocument({ format, masterName, newId }: BlankTypstOpti
       styles:  { base: 'plain' },
       masters: [master],
       flow:    [
-         { kind: 'title', id: newId(), richText: [] },
          { kind: 'block', id: newId(), type: 'p', richText: [] },
       ],
       assets:  {},

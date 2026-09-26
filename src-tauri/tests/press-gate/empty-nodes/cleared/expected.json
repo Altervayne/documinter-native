@@ -1,0 +1,234 @@
+[
+  {
+    "id": "cleared-25",
+    "kind": "title"
+  },
+  {
+    "id": "mark-1",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-26",
+    "kind": "heading"
+  },
+  {
+    "id": "mark-2",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-27",
+    "kind": "heading"
+  },
+  {
+    "id": "mark-3",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-1",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-4",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-2",
+    "kind": "heading"
+  },
+  {
+    "id": "mark-5",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-3",
+    "kind": "callout"
+  },
+  {
+    "id": "mark-6",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-4",
+    "kind": "list"
+  },
+  {
+    "id": "mark-7",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-5",
+    "kind": "checklist"
+  },
+  {
+    "id": "mark-8",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-6",
+    "kind": "grid-row"
+  },
+  {
+    "id": "cleared-8",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-10",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-9",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-11",
+    "kind": "columns"
+  },
+  {
+    "id": "cleared-12",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-10",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-13",
+    "kind": "placed"
+  },
+  {
+    "id": "cleared-14",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-11",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-15",
+    "kind": "divider"
+  },
+  {
+    "id": "mark-12",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-16",
+    "kind": "slot"
+  },
+  {
+    "id": "mark-13",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-17",
+    "kind": "image"
+  },
+  {
+    "id": "mark-14",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-18",
+    "kind": "image"
+  },
+  {
+    "id": "mark-15",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-19",
+    "kind": "table"
+  },
+  {
+    "id": "mark-16",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-20",
+    "kind": "graph"
+  },
+  {
+    "id": "mark-17",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-21",
+    "kind": "diagram"
+  },
+  {
+    "id": "mark-18",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-22",
+    "kind": "math"
+  },
+  {
+    "id": "mark-19",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-23",
+    "kind": "code"
+  },
+  {
+    "id": "mark-20",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-24",
+    "kind": "raw"
+  },
+  {
+    "id": "mark-21",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-28",
+    "kind": "grid-row"
+  },
+  {
+    "id": "cleared-31",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-22",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-32",
+    "kind": "grid-row"
+  },
+  {
+    "id": "mark-23",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-33",
+    "kind": "columns"
+  },
+  {
+    "id": "mark-24",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-34",
+    "kind": "placed"
+  },
+  {
+    "id": "mark-25",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-35",
+    "kind": "placed"
+  },
+  {
+    "id": "cleared-36",
+    "kind": "paragraph"
+  },
+  {
+    "id": "mark-26",
+    "kind": "paragraph"
+  }
+]

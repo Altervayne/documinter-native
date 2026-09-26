@@ -8,6 +8,8 @@ mod typst_compile;
 mod typst_export_fonts;
 // The preview's page images, rasterized on request and served under their own URI scheme.
 mod typst_pages;
+// A placed item lifted off its page for a drag: the page without it and the item alone.
+mod typst_lift;
 // The node table sent with each compile and the node boxes walked from the laid-out pages.
 mod typst_regions;
 // A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.
@@ -25,6 +27,9 @@ mod typst_rules_gate_tests;
 // The date formats, long, short and ISO, in each language of the helpers.
 #[cfg(test)]
 mod typst_dates_gate_tests;
+// Every empty node keeps a box on the page: the emitted forms, and the golden document of every empty kind.
+#[cfg(test)]
+mod typst_empty_nodes_tests;
 
 // ####################
 // # BINDER FOLDER GRANT
@@ -426,6 +431,7 @@ pub fn run() {
       typst_compile::compile_typst_to_pdf,
       typst_compile::register_typst_assets,
       typst_compile::retain_typst_assets,
+      typst_lift::typst_lift,
       typst_export_fonts::typst_export_font_names,
       typst_export_fonts::typst_export_font_file
     ])

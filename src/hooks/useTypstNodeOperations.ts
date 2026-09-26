@@ -3,7 +3,8 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { findNode, type NodeLocation } from '../lib/typst/model/nodeIndex'
-import { duplicateNode, moveNode, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
+import { duplicateNode, moveNode, moveNodeStep, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
+import { siblingList } from '../lib/typst/model/placedAnchors'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Type Imports --
@@ -40,7 +41,7 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
    const location = nodeId === null ? null : findNode(editing.document, nodeId)
    if (nodeId === null || location === null) return null
 
-   const siblings = siblingsOf(editing.document, location)
+   const siblings = siblingList(editing.document, nodeId)
    const structural = { coalesce: false }
    const commitStructure = (operation: Parameters<typeof editing.commit>[1]): void => {
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, structural)
@@ -49,14 +50,8 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
    return {
       location,
       siblings,
-      moveUp:    () => commitStructure(document => {
-         const current = findNode(document, nodeId)
-         return current === null || current.index === 0 ? { document, touched: [] } : moveNode(document, nodeId, current.parent, current.index - 1)
-      }),
-      moveDown:  () => commitStructure(document => {
-         const current = findNode(document, nodeId)
-         return current === null ? { document, touched: [] } : moveNode(document, nodeId, current.parent, current.index + 1)
-      }),
+      moveUp:    () => commitStructure(document => moveNodeStep(document, nodeId, 'up')),
+      moveDown:  () => commitStructure(document => moveNodeStep(document, nodeId, 'down')),
       moveTo:    (parent, index) => commitStructure(document => moveNode(document, nodeId, parent, index)),
       duplicate: () => {
          // One id generator per commit: the operation runs again against the freshest state, and both runs
@@ -76,27 +71,5 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
       patchLeaf: (patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateLeaf(document, nodeId, patch)),
       patchText: patch => editing.commit(typstTextUndoKind(nodeId, { kind: 'richText' }), document => updateLeaf(document, nodeId, patch)),
       patchNode: (kind, patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateNode(document, nodeId, kind, patch)),
-   }
-}
-
-/** The list a node sits in. */
-function siblingsOf(document: Parameters<typeof findNode>[0], location: NodeLocation): readonly { id: NodeId }[] {
-   const { parent } = location
-   switch (parent.kind) {
-      case 'flow':
-         return document.flow
-      case 'body': {
-         const owner = findNode(document, parent.nodeId)?.node
-         return owner !== undefined && (owner.kind === 'columns' || owner.kind === 'placed') ? owner.body : []
-      }
-      case 'cell': {
-         const grid = findNode(document, parent.gridId)?.node
-         return grid?.kind === 'grid' ? grid.cells.find(cell => cell.id === parent.cellId)?.body ?? [] : []
-      }
-      case 'masterRegion': {
-         const master = document.masters.find(candidate => candidate.id === parent.masterId)
-         const region = parent.firstPage ? master?.firstPage?.[parent.region] : master?.[parent.region]
-         return region ?? []
-      }
    }
 }

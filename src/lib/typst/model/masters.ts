@@ -1,15 +1,15 @@
 /*
  * Page master operations. Content inside a master is edited through the node operations with a
- * `masterRegion` parent; these handle the masters themselves. The document always keeps one master, and
- * removing a master clears every page break that switched to it.
+ * `masterRegion` parent; these handle the masters themselves and their page settings. The document always
+ * keeps one master, and removing a master clears every page break that switched to it.
  */
 
 // -- Utils Imports --
-import { findMaster, isIdInUse, walkMaster } from './nodeIndex'
+import { findMaster, isIdInUse, masterRegionLists, walkMaster } from './nodeIndex'
 import { idsAreFresh, nodesFitParent, updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
-import type { FlowNode, MasterRegion, NodeId, OperationResult, PageMaster, ParentRef, TypstDocument } from './types'
+import type { FlowNode, Length, NodeId, OperationResult, PageMaster, TypstDocument } from './types'
 
 export type MasterPatch = Partial<Omit<PageMaster, 'id'>>
 
@@ -20,20 +20,8 @@ function unchanged(document: TypstDocument): OperationResult {
 /** Whether every region of a master holds nodes that fit it, with ids fresh in the document apart from
  *  `reusable`. */
 function masterContentFits(document: TypstDocument, master: PageMaster, reusable: ReadonlySet<NodeId>): boolean {
-   const regions: { region: MasterRegion; list: readonly FlowNode[] | undefined; firstPage?: true }[] = [
-      { region: 'header', list: master.header },
-      { region: 'footer', list: master.footer },
-      { region: 'items',  list: master.items },
-      { region: 'header', list: master.firstPage?.header, firstPage: true },
-      { region: 'footer', list: master.firstPage?.footer, firstPage: true },
-      { region: 'items',  list: master.firstPage?.items,  firstPage: true },
-   ]
    const allNodes: FlowNode[] = []
-   for (const { region, list, firstPage } of regions) {
-      if (!list) continue
-      const parent: ParentRef = firstPage
-         ? { kind: 'masterRegion', masterId: master.id, region, firstPage }
-         : { kind: 'masterRegion', masterId: master.id, region }
+   for (const { parent, region, list } of masterRegionLists(master)) {
       if (!nodesFitParent(document, list, { parent, region, list, ancestors: [master.id] })) return false
       allNodes.push(...list)
    }
@@ -67,6 +55,29 @@ export function updateMaster(document: TypstDocument, id: NodeId, patch: MasterP
    const masters = document.masters.slice()
    masters[masterIndex] = next
    return { document: { ...document, masters }, touched: [id] }
+}
+
+/** Sets where the flow starts on document page one, from the top edge of the paper; null returns it to the top
+ *  margin. A negative length is refused. */
+export function setFirstContentTop(document: TypstDocument, masterId: NodeId, top: Length | null): OperationResult {
+   const masterIndex = document.masters.findIndex(master => master.id === masterId)
+   if (masterIndex === -1) return unchanged(document)
+   const current = document.masters[masterIndex]
+   if (top === null) {
+      if (current.firstContentTop === undefined) return unchanged(document)
+      const { firstContentTop: _cleared, ...rest } = current
+      return withMaster(document, masterIndex, rest)
+   }
+   if (!Number.isFinite(top.value) || top.value < 0) return unchanged(document)
+   const previous = current.firstContentTop
+   if (previous !== undefined && previous.unit === top.unit && previous.value === top.value) return unchanged(document)
+   return withMaster(document, masterIndex, { ...current, firstContentTop: { ...top } })
+}
+
+function withMaster(document: TypstDocument, masterIndex: number, master: PageMaster): OperationResult {
+   const masters = document.masters.slice()
+   masters[masterIndex] = master
+   return { document: { ...document, masters }, touched: [master.id] }
 }
 
 /** Removes a master unless it is the last one. Page breaks that switched to it lose their switch and are
