@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { FIELD_CHIP_TEXT } from '../inline'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
+import { masterFilePath } from './emitPageSetup'
 import { buildTypstFolder } from './exportFolder'
 import { typstStringLiteral } from './inlineTypst'
 import { buildPressFixture, buildTypstFixture, compare, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, visibility } from './model/fixtures'
@@ -38,7 +39,7 @@ describe('a document without a Press', () => {
       expect(bundle.sideFiles.map(file => file.path)).not.toContain(DATA_FILE)
       for (const source of [bundle.main, typstDocumentSource(document, TEST_ENVELOPE)]) {
          expect(source).not.toContain('json(')
-         expect(source).not.toContain('#import')
+         expect(source).not.toContain(PRESS_IMPORT)
          expect(source).not.toContain('// Data:')
       }
       expect((await buildTypstFolder(document, TEST_ENVELOPE)).dataFiles).toEqual([])
@@ -178,10 +179,12 @@ describe('chips', () => {
       expect(main).not.toContain('field(')
    })
 
-   it('fill the title and the page footer', () => {
-      const main = projectBundle(buildPressFixture()).main
-      expect(main).toContain('[Facture #field("invoice.number")]]')
-      expect(main).toContain('footer: [Facture #field("invoice.number")]')
+   it('fill the title and the page footer, whose side file imports the helpers', () => {
+      const document = buildPressFixture()
+      expect(projectBundle(document).main).toContain('[Facture #field("invoice.number")]]')
+      expect(sideFile(document, masterFilePath(document.masters[0].id, 'every', 'footer'))).toBe(`${PRESS_IMPORT}
+Facture #field("invoice.number")`)
+      expect(typstDocumentSource(document, TEST_ENVELOPE)).toContain('footer: [Facture #field("invoice.number")]')
    })
 })
 

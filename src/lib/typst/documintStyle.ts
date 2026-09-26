@@ -1,8 +1,8 @@
 /*
- * The look of a Typst document: the document theme colors, a master's page geometry, and the preamble (accent
- * binding, body and raw fonts, heading identity, level-1-only section numbering). The `documint` base mirrors
- * the HTML / PDF export (lib/export.ts getColors), which is what makes a promoted document look like the same
- * document; the `plain` base keeps stock Typst headings and adds only the theme colors and the bundled fonts.
+ * The look of a Typst document: the document theme colors, a master's page geometry, and the preamble (body and
+ * raw fonts, heading identity, level-1-only section numbering). The `documint` base mirrors the HTML / PDF export
+ * (lib/export.ts getColors), which is what makes a promoted document look like the same document; the `plain`
+ * base keeps stock Typst headings and adds only the theme colors and the bundled fonts.
  */
 
 // -- Type Imports --
@@ -108,9 +108,6 @@ export function typstTrackList(tracks: readonly TrackSize[]): string {
    return `(${tracks.map(typstTrack).join(', ')}${tracks.length === 1 ? ',' : ''})`
 }
 
-/** The accent bar across the top edge of every page, the Documint document identity. */
-export const ACCENT_BAR = 'place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))'
-
 /** A master's page geometry as `#set page` arguments: A-series or letter paper with real mm margins (landscape
  *  flipped), plus the theme page fill. */
 export function pageGeometryArguments(master: PageMaster, pageFill: string): string {
@@ -157,15 +154,13 @@ export interface PreambleOptions {
    title:  string
    styles: TypstStyles
    colors: DocumintColors
-   accent: string
 }
 
-/** The preamble lines before the page setup: the accent binding first (the page background reads it), body
- *  text, document title, heading numbering and identity, links in the accent, and code in the mono family. */
-export function documentPreamble({ title, styles, colors, accent }: PreambleOptions): string[] {
+/** The preamble lines before the page setup, after the template module that binds the accent: body text,
+ *  document title, heading numbering and identity, links in the accent, and code in the mono family. */
+export function documentPreamble({ title, styles, colors }: PreambleOptions): string[] {
    const numbering = styles.headingNumbering === 'documint-sections' ? [LEVEL_ONE_NUMBERING] : []
    return [
-      `#let accent = ${typstRgb(accent)}`,
       textRule(styles, colors),
       `#set document(title: ${typstStringLiteral(title)})`,
       ...numbering,

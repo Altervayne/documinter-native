@@ -48,7 +48,8 @@ export interface LeafMap {
 
 /** The bytes one model node produced in one file. A node emitting a side file has one span in the file that
  *  names it and one covering the side file. `parent` indexes the enclosing span in the same file, -1 at a file's
- *  top level. `anchor` is the label placed on a node that draws nothing to hit (a quarantine stub). */
+ *  top level. `anchor` is the label on the box that stands for the node (a quarantine stub, an empty node, a
+ *  placed item's outer box); `measuresOverflow` asks how far the content of that box runs past it. */
 export interface NodeSpan {
    nodeId:           string
    kind:             string
@@ -59,6 +60,7 @@ export interface NodeSpan {
    contentStartLine: number
    parent:           number
    anchor?:          string
+   measuresOverflow?: true
 }
 
 /** Bytes owned by no node: `template` for the preamble and show rules, `document` for the title, its fields and
@@ -86,6 +88,8 @@ export interface NodeTableEntry {
    anchor?: string
    /** The call printing one bound value, boxed piece by piece rather than as a node (atomBoxes.ts). */
    atom?:   boolean
+   /** The anchor's box has a fixed height the compiler measures the content against (a placed item's frame). */
+   measuresOverflow?: true
 }
 
 // ##############
@@ -95,7 +99,9 @@ export interface NodeTableEntry {
 /** The node table for the compiler, one row per node span. */
 export function nodeTable(map: SourceMap): NodeTableEntry[] {
    return map.nodes.map(span => ({
-      id: span.nodeId, file: span.file, start: span.start, end: span.end, ...(span.anchor === undefined ? {} : { anchor: span.anchor }),
+      id: span.nodeId, file: span.file, start: span.start, end: span.end,
+      ...(span.anchor === undefined ? {} : { anchor: span.anchor }),
+      ...(span.measuresOverflow === undefined ? {} : { measuresOverflow: span.measuresOverflow }),
    }))
 }
 

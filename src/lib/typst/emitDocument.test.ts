@@ -3,6 +3,9 @@ import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource, type TypstEmitOptions, type TypstEnvelope } from './emitDocument'
 import { mathFilePath, writeBlockNode, type BlockEmitContext, type QuarantinedNode, type QuarantineErrorPanel } from './emitBlock'
 import { rawFilePath } from './emitNode'
+import { masterFilePath } from './emitPageSetup'
+import { nodeTable } from './sourceMap'
+import { TEMPLATE_FILE, TEMPLATE_IMPORT } from './templateModule'
 import { typstExportHeader } from './exportHeader'
 import { resolveColors } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
@@ -69,12 +72,32 @@ describe('preamble and page setup', () => {
 
    it('binds the accent and the document title, and draws the Documint look', () => {
       const out = emit([], {}, { title: 'My Report', docAccent: '#123456' })
-      expect(out).toContain('#let accent = rgb("#123456")')
+      expect(out.startsWith('#let accent = rgb("#123456")\n#let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))\n')).toBe(true)
       expect(out).toContain('#set document(title: "My Report")')
       expect(out).toContain('#show heading.where(level: 1): it => [#v(1.6em, weak: true)#block(')
       expect(out).toContain('stroke: (left: 3pt + accent, bottom: 0.5pt + rgb("#e5e7eb"))')
       expect(out).toContain('#upper(it.body)')
-      expect(out).toContain('background: [#place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))]')
+      expect(out).toContain(', background: accent-bar)')
+   })
+
+   it('imports the accent and the template helpers from their own file in the project layout', () => {
+      const written = emitTypstDocument(flowDocument([]), { ...TEST_ENVELOPE, docAccent: '#123456' }, { layout: 'project' })
+      expect(written.main.startsWith(`${TEMPLATE_IMPORT}\n#set text(`)).toBe(true)
+      expect(written.sideFiles.find(file => file.path === TEMPLATE_FILE)?.text).toBe(
+         '#let accent = rgb("#123456")\n#let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))\n',
+      )
+      expect(written.sourceMap.owners.filter(owned => owned.file === TEMPLATE_FILE).map(owned => owned.owner)).toEqual(['template'])
+      const plain = emitTypstDocument(flowDocument([], { styles: PLAIN }), TEST_ENVELOPE, { layout: 'project' })
+      expect(plain.sideFiles.find(file => file.path === TEMPLATE_FILE)?.text).toBe('#let accent = rgb("#2dcea8")\n')
+   })
+
+   it('opens the flow with page one\'s own content start, measured from the paper edge', () => {
+      const master = testMaster({ margins: { top: 24, right: 18, bottom: 28, left: 18 }, firstContentTop: { unit: 'mm', value: 51 } })
+      const written = emitTypstDocument(flowDocument([text('a', 'A')], { masters: [master] }), TEST_ENVELOPE)
+      expect(written.main).toMatch(/\)\n#v\(51mm - 24mm\)\n\nA\n$/)
+      const start = written.main.indexOf('#v(')
+      expect(written.sourceMap.owners.some(owned => owned.owner === 'template' && owned.start <= start && owned.end > start)).toBe(true)
+      expect(emit([text('a', 'A')])).toMatch(/\)\n\nA\n$/)
    })
 
    it('numbers level-1 headings only when the styles ask for it', () => {
@@ -357,6 +380,14 @@ describe('structured nodes', () => {
       expect(out).toContain(',\n  [#hide[#block(width: 100%)[X]]],\n)')
    })
 
+   it('sits the cells of a taller row at the grid\'s vertical alignment, a cell\'s own alignment keeping it', () => {
+      const out = emit([grid('g', [[text('a', 'A')], [text('b', 'B')]], { verticalAlign: 'bottom' })])
+      expect(out).toContain('#grid(\n  columns: (1fr, 1fr),\n  align: bottom,\n  [A],\n  [B],\n)')
+      const aligned = grid('g', [[text('a', 'A')]], { verticalAlign: 'horizon' })
+      const withCell: GridNode = { ...aligned, cells: [{ ...aligned.cells[0], align: 'right' }] }
+      expect(emit([withCell])).toContain('grid.cell(align: right + horizon)[A]')
+   })
+
    it('maps a leaf inside a grid cell to its own node, under the grid', () => {
       const written = emitTypstDocument(flowDocument([grid('g', [[text('inner', 'Inner')], [text('other', 'Other')]])]), TEST_ENVELOPE)
       const gridIndex = written.sourceMap.nodes.findIndex(span => span.nodeId === 'g')
@@ -369,11 +400,11 @@ describe('structured nodes', () => {
       expect(emit([{ kind: 'columns', id: 'c', count: 2, gutter: { unit: 'em', value: 1 }, body: [text('a', 'A'), text('b', 'B')] }]))
          .toContain('#columns(2, gutter: 1em)[A\n\nB]')
       expect(emit([{ kind: 'placed', id: 'p', align: 'top-left', dx: { unit: 'mm', value: 5 }, dy: { unit: 'pt', value: 3 }, body: [text('x', 'Anchored')] }]))
-         .toContain('#place(top + left, dx: 5mm, dy: 3pt)[Anchored]')
+         .toContain('#place(top + left, dx: 5mm, dy: 3pt)[#box[Anchored]]')
       expect(emit([{
          kind: 'placed', id: 'p', align: 'bottom-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
          width: { unit: 'mm', value: 40 }, height: { unit: 'mm', value: 10 }, clip: true, rotation: 15, body: [text('x', 'X')],
-      }])).toContain('#place(bottom + right, dx: 0mm, dy: 0mm)[#rotate(15deg, reflow: true)[#box(width: 40mm, height: 10mm, clip: true)[X]]]')
+      }])).toContain('#place(bottom + right, dx: 0mm, dy: 0mm)[#box[#rotate(15deg, reflow: false)[#box(width: 40mm, height: 10mm, clip: true)[X]]]]')
    })
 
    it('places a flow item on its anchor\'s side, at the flow position', () => {
@@ -383,9 +414,57 @@ describe('structured nodes', () => {
          item('right'), { kind: 'block', id: 'totals', type: 'p', align: 'right', richText: [{ text: 'Totals' }] },
          item('loose'),
       ])
-      expect(out).toContain('#place(left, dx: 2mm, dy: 1mm)[left]')
-      expect(out).toContain('#place(right, dx: 2mm, dy: 1mm)[right]')
-      expect(out).toContain('#place(left, dx: 2mm, dy: 1mm)[loose]')
+      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(left, dx: 2mm, dy: 1mm)[#box[left]]]\n\nPlain\n')
+      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(right, dx: 2mm, dy: 1mm)[#box[right]]]\n\n#align(right)[Totals]\n')
+      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(left, dx: 2mm, dy: 1mm)[#box[loose]]]\n')
+   })
+
+   it('labels a placed item\'s outer box in the preview only, its node measuring the frame when it has a height', () => {
+      const at = { dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 } } as const
+      const items: FlowNode[] = [
+         { kind: 'placed', id: 'loose', ...at, body: [text('a', 'A')] },
+         { kind: 'placed', id: 'sized', ...at, width: { unit: 'mm', value: 40 }, height: { unit: 'mm', value: 10 }, body: [text('b', 'B')] },
+         text('anchor', 'Anchor'),
+      ]
+      const written = emitTypstDocument(flowDocument(items), TEST_ENVELOPE, { layout: 'project' })
+      expect(written.main).toContain('#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[A] <place-loose>]]')
+      expect(written.main).toContain('[#box[#box(width: 40mm, height: 10mm)[B]] <place-sized>]]')
+      const rows = nodeTable(written.sourceMap).filter(row => row.id === 'loose' || row.id === 'sized')
+      expect(rows.map(({ id, anchor, measuresOverflow }) => ({ id, anchor, measuresOverflow }))).toEqual([
+         { id: 'loose', anchor: 'place-loose', measuresOverflow: undefined },
+         { id: 'sized', anchor: 'place-sized', measuresOverflow: true },
+      ])
+      expect(emit(items)).not.toContain('<place-')
+   })
+
+   it('styles the frame of a placed item, turned with it', () => {
+      const out = emit([{
+         kind: 'placed', id: 'stamp', dx: { unit: 'mm', value: 20 }, dy: { unit: 'mm', value: 4 }, rotation: -10,
+         width: { unit: 'mm', value: 44 }, height: { unit: 'mm', value: 20 },
+         frame: { stroke: { widthPt: 2, color: '#c0392b' }, radius: { unit: 'mm', value: 3 }, fill: '#fde8e6', inset: { unit: 'mm', value: 2 } },
+         body: [text('paid', 'PAID')],
+      }, text('totals', 'Totals')])
+      expect(out).toContain('#block(sticky: true, below: 0pt)[#place(left, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)['
+         + '#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm, fill: rgb("#fde8e6"), inset: 2mm)[PAID]]]]]')
+   })
+
+   it('fits a slot\'s frame by its overflow rule once the frame has a height', () => {
+      const slot = (overflow?: 'shrink' | 'clip' | 'warn'): FlowNode => ({
+         kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], ...overflow === undefined ? {} : { overflow },
+      })
+      const window = (body: FlowNode[], size: Partial<PlacedNode> = { width: { unit: 'mm', value: 85 }, height: { unit: 'mm', value: 22 } }): PageMaster => testMaster({
+         items: [{ kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 }, frame: { inset: { unit: 'mm', value: 1 } }, body, ...size }],
+      })
+      const written = (master: PageMaster): string => emit([], {}, {}, PLAIN, [master])
+      expect(written(window([slot('clip')]))).toContain('[#box[#box(width: 85mm, height: 22mm, clip: true, inset: 1mm)[Claire]]]')
+      expect(written(window([slot('warn')]))).toContain('[#box[#box(width: 85mm, height: 22mm, inset: 1mm)[Claire]]]')
+      expect(written(window([slot()]))).toContain('[#box[#box(width: 85mm, height: 22mm, inset: 1mm)[Claire]]]')
+      const shrunk = written(window([{ kind: 'grid', id: 'g', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'c', body: [slot('shrink')] }] }]))
+      expect(shrunk).toContain('#box[#shrink-fit(85mm, 22mm, inset: 1mm)[#grid(')
+      expect(shrunk).toContain('\n#let shrink-fit(width, height, body, minimum: 8pt, inset: 0pt, ..frame) = context {\n')
+      expect(written(window([slot('shrink')], { width: undefined, height: { unit: 'mm', value: 22 } }))).toContain('[#box[#box(height: 22mm, clip: true, inset: 1mm)[Claire]]]')
+      expect(written(window([slot('clip')], { width: { unit: 'mm', value: 85 } }))).toContain('[#box[#box(width: 85mm, inset: 1mm)[Claire]]]')
+      expect(written(window([slot('warn')]))).not.toContain('shrink-fit')
    })
 
    it('breaks the page or column, and switches master from the next page on', () => {
@@ -400,7 +479,7 @@ describe('structured nodes', () => {
       const document = flowDocument([{ kind: 'raw', id: 'r1', source: '#rect(width: 1cm' }])
       const project = emitTypstDocument(document, TEST_ENVELOPE, { layout: 'project' })
       expect(project.main).toContain('#block(include "/raw/r1.typ")')
-      expect(project.sideFiles).toEqual([{ path: '/raw/r1.typ', text: '#rect(width: 1cm' }])
+      expect(project.sideFiles.find(file => file.path === '/raw/r1.typ')).toEqual({ path: '/raw/r1.typ', text: '#rect(width: 1cm' })
       expect(project.sourceMap.nodes.filter(span => span.nodeId === 'r1').map(span => span.file)).toEqual(['/main.typ', '/raw/r1.typ'])
       expect(typstDocumentSource(document, TEST_ENVELOPE)).toContain(`#block(eval(${typstStringLiteral('#rect(width: 1cm')}, mode: "markup"))`)
       expect(emit([{ kind: 'raw', id: 'r2', source: '  ' }])).not.toContain('eval(')
@@ -431,26 +510,35 @@ describe('page masters', () => {
       const out = emit([], {}, { pageWords: { page: 'Page', of: 'sur' } }, PLAIN, [numbered])
       expect(out).toContain(', header: [Header text]')
       expect(out).toContain(', footer: [#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }]')
-      expect(out).toContain(', background: [#place(top + right, dx: 0mm, dy: 0mm)[Draft]]')
-      expect(out).toContain(', foreground: [#place(bottom + center, dx: 0mm, dy: 0mm)[Seal]]')
+      expect(out).toContain(', background: [#place(top + right, dx: 0mm, dy: 0mm)[#box[Draft]]]')
+      expect(out).toContain(', foreground: [#place(bottom + center, dx: 0mm, dy: 0mm)[#box[Seal]]]')
    })
 
-   it('prints every page-number style', () => {
+   it('prints every page-number style, in a page item too', () => {
       const styles = ['plain', 'page', 'slash', 'dashes'] as const
       const expected = ['str(counter(page).get().first())', '"Page " + str(', ' + " / " + str(counter(page).final()', '"- " + str(']
       styles.forEach((style, index) => {
          const out = emit([], {}, {}, PLAIN, [testMaster({ footer: [{ kind: 'pageNumber', id: 'n', style }] })])
          expect(out).toContain(expected[index])
       })
+      const corner = testMaster({ items: [{
+         kind: 'placed', id: 'corner', align: 'bottom-right', dx: { unit: 'mm', value: -18 }, dy: { unit: 'mm', value: -12 },
+         body: [{ kind: 'pageNumber', id: 'n', style: 'slash' }],
+      }] })
+      expect(emit([], {}, {}, PLAIN, [corner])).toContain(
+         ', foreground: [#place(bottom + right, dx: -18mm, dy: -12mm)[#box[#context { str(counter(page).get().first()) + " / " + str(counter(page).final().first()) }]]])',
+      )
    })
 
-   it('adds the first-page and following-page parts of a region to its every-page part', () => {
+   it('adds the first-page and following-page parts of a region to its every-page part, page one by its place', () => {
       const out = emit([], {}, {}, PLAIN, [testMaster({
          header: [text('r', 'Every')], first: { header: [text('f', 'First')] }, following: { header: [text('n', 'Next')] },
       })])
-      expect(out).toContain(', header: context if counter(page).get().first() == 1 [Every\n\nFirst] else [Every\n\nNext]')
+      expect(out).toContain(', header: context { [Every]; if here().page() == 1 [First] else [Next] })')
       const followingOnly = emit([], {}, {}, PLAIN, [testMaster({ following: { header: [text('n', 'Next')] } })])
-      expect(followingOnly).toContain(', header: context if counter(page).get().first() == 1 [] else [Next]')
+      expect(followingOnly).toContain(', header: context if here().page() > 1 [Next])')
+      const firstOnly = emit([], {}, {}, PLAIN, [testMaster({ first: { footer: [text('f', 'First')] } })])
+      expect(firstOnly).toContain(', footer: context if here().page() == 1 [First])')
    })
 
    it('writes page items of every scope on their layer', () => {
@@ -459,8 +547,58 @@ describe('page masters', () => {
          ...layer === undefined ? {} : { layer },
       })
       const out = emit([], {}, {}, PLAIN, [testMaster({ first: { items: [item('mark', 'background'), item('seal')] } })])
-      expect(out).toContain(', background: context if counter(page).get().first() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[mark]] else []')
-      expect(out).toContain(', foreground: context if counter(page).get().first() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[seal]] else []')
+      expect(out).toContain(', background: context if here().page() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[mark]]]')
+      expect(out).toContain(', foreground: context if here().page() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[seal]]]')
+      const documint = emit([], {}, {}, undefined, [testMaster({ items: [item('logo', 'background')], following: { items: [item('stamp', 'background')] } })])
+      expect(documint).toContain(', background: context { accent-bar; [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[logo]]]; if here().page() > 1 [#place(')
+   })
+
+   it('writes each list of a master to its own side file, included by a context closure, in the project layout', () => {
+      const master = testMaster({
+         id: 'letter',
+         header: [text('r', 'Every')],
+         footer: [{ kind: 'pageNumber', id: 'n', style: 'plain' }],
+         items: [{ kind: 'placed', id: 'logo', align: 'top-left', dx: { unit: 'mm', value: 18 }, dy: { unit: 'mm', value: 8 }, layer: 'background', body: [text('l', 'Logo')] }],
+         first: { header: [text('f', 'First')] },
+         following: { header: [text('x', 'Next')], items: [{ kind: 'placed', id: 'seal', align: 'bottom', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('s', 'Seal')] }] },
+      })
+      const written = emitTypstDocument(flowDocument([text('a', 'A')], { masters: [master] }), TEST_ENVELOPE, { layout: 'project' })
+      const setup = written.main.split('\n').find(line => line.startsWith('#set page('))
+      expect(setup).toBe('#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), '
+         + 'header: context { include "/master/letter/every/header.typ"; if here().page() == 1 { include "/master/letter/first/header.typ" } else { include "/master/letter/following/header.typ" } }, '
+         + 'footer: context include "/master/letter/every/footer.typ", '
+         + 'background: context { accent-bar; include "/master/letter/every/background.typ" }, '
+         + 'foreground: context if here().page() > 1 { include "/master/letter/following/foreground.typ" })')
+      const file = (path: string): string | undefined => written.sideFiles.find(candidate => candidate.path === path)?.text
+      expect(file(masterFilePath('letter', 'every', 'header'))).toBe('Every')
+      expect(file(masterFilePath('letter', 'first', 'header'))).toBe('First')
+      expect(file(masterFilePath('letter', 'every', 'background'))).toBe('#place(top + left, dx: 18mm, dy: 8mm)[#box[Logo] <place-logo>]')
+      expect(file(masterFilePath('letter', 'following', 'foreground'))).toBe('#place(bottom + center, dx: 0mm, dy: 0mm)[#box[Seal] <place-seal>]')
+      const logo = written.sourceMap.nodes.find(span => span.nodeId === 'l')
+      expect(logo?.file).toBe(masterFilePath('letter', 'every', 'background'))
+      expect(written.sourceMap.nodes.filter(span => span.nodeId === 'r')).toHaveLength(1)
+      expect(masterFilePath('m/1', 'every', 'header')).toBe('/master/6d2f31/every/header.typ')
+   })
+
+   it('imports into a master side file the helpers its content calls', () => {
+      const window: PlacedNode = {
+         kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 },
+         width: { unit: 'mm', value: 85 }, height: { unit: 'mm', value: 22 },
+         body: [{ kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], overflow: 'shrink' }],
+      }
+      const written = emitTypstDocument(flowDocument([], { masters: [testMaster({ items: [window] })], styles: PLAIN }), TEST_ENVELOPE, { layout: 'project' })
+      expect(written.sideFiles.find(file => file.path === masterFilePath('master', 'every', 'foreground'))?.text)
+         .toBe(`${TEMPLATE_IMPORT}\n#place(top + left, dx: 110mm, dy: 45mm)[#box[#shrink-fit(85mm, 22mm)[Claire]] <place-window>]`)
+      expect(written.sideFiles.find(file => file.path === TEMPLATE_FILE)?.text).toContain('#let shrink-fit(')
+   })
+
+   it('writes the files of a master switched to twice once, and a master of one page setup only', () => {
+      const wide = testMaster({ id: 'wide', paper: 'a5', header: [text('w', 'Wide')] })
+      const pageBreak = (id: string): FlowNode => ({ kind: 'break', id, break: 'page', master: 'wide' })
+      const written = emitTypstDocument(flowDocument([text('a', 'A'), pageBreak('b1'), text('b', 'B'), pageBreak('b2'), text('c', 'C')], { masters: [testMaster(), wide] }), TEST_ENVELOPE, { layout: 'project' })
+      expect(written.main.match(/include "\/master\/wide\/every\/header\.typ"/g)).toHaveLength(2)
+      expect(written.sideFiles.filter(file => file.path.startsWith('/master/')).map(file => file.path)).toEqual(['/master/wide/every/header.typ'])
+      expect(written.sourceMap.nodes.filter(span => span.nodeId === 'w')).toHaveLength(1)
    })
 
    it('keeps master content selectable: its nodes are mapped outside the template range', () => {
@@ -559,7 +697,7 @@ describe('preview and export sources', () => {
       const exported  = emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor))
       expect(previewed.main).toBe(exported.main)
       expect(previewed.sideFiles).toEqual(exported.sideFiles)
-      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/broken.typ', '/math/eq.typ', '/raw/raw.typ'])
+      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/broken.typ', '/math/eq.typ', '/raw/raw.typ', TEMPLATE_FILE])
       expect(previewed.main).not.toContain('<blk-')
    })
 
@@ -574,11 +712,13 @@ describe('preview and export sources', () => {
       const decode = (data: Uint8Array): string => new TextDecoder().decode(data)
       expect(decode(bytes(previewed.main).slice(0, inPreview.start))).toBe(decode(bytes(exported.main).slice(0, inExport.start)))
       expect(decode(bytes(previewed.main).slice(inPreview.end))).toBe(decode(bytes(exported.main).slice(inExport.end)))
-      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/eq.typ', '/raw/raw.typ'])
+      expect(previewed.sideFiles.map(file => file.path)).toEqual(['/math/eq.typ', '/raw/raw.typ', TEMPLATE_FILE])
    })
 
    it('inline equations and raw sources in the standalone export, which is otherwise the same document', () => {
-      const project    = emitTypstDocument(document, envelope, { layout: 'project' }).main
+      const written    = emitTypstDocument(document, envelope, { layout: 'project' })
+      const template   = written.sideFiles.find(file => file.path === TEMPLATE_FILE)?.text ?? ''
+      const project    = written.main.replace(`${TEMPLATE_IMPORT}\n`, template)
       const exported   = typstDocumentSource(document, envelope)
       const header     = typstExportHeader(document, 'fixture', null)
       const standalone = exported.slice(header.length)

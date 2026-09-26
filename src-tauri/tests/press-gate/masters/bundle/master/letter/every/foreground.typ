@@ -1,0 +1,1 @@
+#place(bottom + right, dx: -10mm, dy: -8mm)[#box[#context { str(counter(page).get().first()) + " / " + str(counter(page).final().first()) }] <place-corner>]

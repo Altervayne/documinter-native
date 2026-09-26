@@ -195,6 +195,6 @@ describe('the empty-node pass test', () => {
       walkDocument(clearedDocument, ({ node }) => {
          if (isEmptyNode(node)) expect(anchored.has(node.id), `${kindOfNode(node)} ${node.id}`).toBe(true)
       })
-      expect(typstDocumentSource(clearedDocument, TEST_ENVELOPE)).not.toMatch(/<blk-|metadata\(none\)/)
+      expect(typstDocumentSource(clearedDocument, TEST_ENVELOPE)).not.toMatch(/<blk-|<place-|metadata\(none\)/)
    })
 })

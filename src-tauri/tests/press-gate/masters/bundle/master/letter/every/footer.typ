@@ -1,0 +1,1 @@
+#context { "Page " + str(counter(page).get().first()) + " of " + str(counter(page).final().first()) }

@@ -34,10 +34,30 @@ import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
 export const NOT_TAURI_SENTINEL = 'NOT_TAURI'
 
+/** A turned node's own frame on its page, in pt: its center, its unrotated size, and its rotation in degrees about
+ *  that center, clockwise on the page. */
+export interface OrientedFrame {
+   centerX:  number
+   centerY:  number
+   width:    number
+   height:   number
+   rotation: number
+}
+
+/** How far the content of a fixed-height frame runs past its bottom edge: `overflowPt` from that edge to the lowest
+ *  descender, and `hiddenLines`, the lines whose top is at or past the edge (all of a line a clipping frame
+ *  hides). */
+export interface FrameOverflow {
+   overflowPt:  number
+   hiddenLines: number
+}
+
 /** One node's box on one page: the node id, the 0-based page index (aligned with `pages`), and the box in Typst
  *  points (the page size uses the same unit, so a page's pt->px scale maps these straight to screen). The height
  *  comes from the compiler's glyph walk, the horizontal extent from the block's container (regionGeometry.ts),
- *  whose width is `containerWidth`. A node split across pages has one region per page. */
+ *  whose width is `containerWidth`. A node split across pages has one region per page. A turned placed item
+ *  carries its `frame`; a table drawing its own vertical lines, their page x in `columnLines`; a placed item with a
+ *  fixed height, its `overflow` while its content runs past the frame. */
 export interface ClickRegion {
    id:     string
    page:   number
@@ -46,6 +66,9 @@ export interface ClickRegion {
    width:  number
    height: number
    containerWidth?: number
+   frame?:          OrientedFrame
+   columnLines?:    number[]
+   overflow?:       FrameOverflow
 }
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math

@@ -1,0 +1,71 @@
+/*
+ * The template module of a Typst document: the accent binding and the helpers the page template and the flow call
+ * (the accent bar, the shrink-to-fit frame of a slot). The project layout writes it to its own file, which the main
+ * source and every master side file import: an included file never sees the main source's bindings. The standalone
+ * layout writes the same lines at the head of its preamble. Only the helpers the document uses are written.
+ */
+
+// -- Utils Imports --
+import { typstStringLiteral } from './inlineTypst'
+import { typstRgb } from './documintStyle'
+
+// #############
+// # CONSTANTS #
+// #############
+
+/** The side file of the project layout holding the accent binding and the template helpers. */
+export const TEMPLATE_FILE = '/template.typ'
+
+/** The line importing the template module into a file of the project layout. */
+export const TEMPLATE_IMPORT = `#import ${typstStringLiteral(TEMPLATE_FILE)}: *`
+
+/** The name the accent bar is bound to, a piece of content the page background prints. */
+export const ACCENT_BAR = 'accent-bar'
+
+/** The name of the helper fitting a slot's text to its frame. */
+export const SHRINK_FIT = 'shrink-fit'
+
+const ACCENT_BAR_BINDING = `#let ${ACCENT_BAR} = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))`
+
+// Written as a raw string: the Typst below is the helper's text, verbatim.
+const SHRINK_FIT_BINDING = String.raw`// The body in a box of the given size, at the largest text size down to minimum at which it fits; the box clips
+// what still runs past it at the minimum. Named arguments beyond the inset style the box (stroke, fill, radius).
+#let shrink-fit(width, height, body, minimum: 8pt, inset: 0pt, ..frame) = context {
+  // measure() stops at the last baseline; the last line's descenders hang below it, so they count too.
+  let depth(size) = measure(text(size: size, bottom-edge: "descender")[g]).height - measure(text(size: size)[g]).height
+  let fits(size) = measure(block(width: width, inset: inset, text(size: size, body))).height + depth(size) <= height
+  let size = text.size
+  if size > minimum and not fits(size) {
+    let low = minimum
+    let high = size
+    for _ in range(6) {
+      let middle = (low + high) / 2
+      if fits(middle) { low = middle } else { high = middle }
+    }
+    size = low
+  }
+  box(width: width, height: height, inset: inset, clip: true, ..frame, text(size: size, body))
+}`
+
+// #########
+// # TYPES #
+// #########
+
+/** Which template helpers a document calls. */
+export interface TemplateUses {
+   accentBar: boolean
+   shrinkFit: boolean
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The template module's lines: the accent binding first, then each helper the document uses. */
+export function templateModuleLines(accent: string, uses: TemplateUses): string[] {
+   return [
+      `#let accent = ${typstRgb(accent)}`,
+      ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
+      ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),
+   ]
+}

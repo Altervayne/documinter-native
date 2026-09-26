@@ -7,10 +7,11 @@
 use typst::syntax::DiagSpanKind;
 use typst_layout::PagedDocument;
 
-use crate::typst_compile::{compile_bundle_for_tests, compile_files_to_preview, register_asset, DiagnosticSeverity, SourceFile};
+use crate::typst_compile::{compile_bundle_for_tests, compile_files_to_preview, DiagnosticSeverity};
 use crate::typst_disk_world::{stock_fonts_with, DiskWorld};
 use crate::typst_gate_support::{
-  assert_prints, compiled, count_lines, find_line, folder_copy, gate_folder, page_lines, page_text, shipped_fonts, stock_compile,
+  assert_prints, compiled, count_lines, find_line, folder_copy, gate_folder, page_lines, page_text, preview_bundle, shipped_fonts,
+  stock_compile,
 };
 
 // ####################
@@ -287,17 +288,8 @@ fn prints_a_missing_font_warning_only_without_the_shipped_fonts() {
 
 /// The app's compile of the invoice's preview bundle with a sample as its data: the pages as lines.
 fn app_pages(invoice: &Invoice, sample: &str) -> Vec<Vec<String>> {
-  let preview = gate_folder(&format!("{}-preview", invoice.folder));
-  let read = |name: &str| std::fs::read_to_string(preview.join(name)).expect("a preview file is readable");
-  let logo = read("logo-path.txt");
-  let logo_bytes = std::fs::read(gate_folder(invoice.folder).join(logo.trim_start_matches('/'))).expect("the logo is readable");
-  register_asset(&logo, logo_bytes).expect("the logo registers");
   let data = std::fs::read_to_string(gate_folder(invoice.folder).join("samples").join(sample)).expect("the sample is readable");
-  let files = [
-    SourceFile { path: "/main.typ".to_string(), text: read("main.typ") },
-    SourceFile { path: "/press.typ".to_string(), text: read("press.typ") },
-    SourceFile { path: "/data.json".to_string(), text: data },
-  ];
+  let files = preview_bundle(invoice.folder, data);
   page_lines(&compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the app compiles the invoice: {errors:?}")))
 }
 
@@ -314,13 +306,7 @@ fn the_app_prints_the_same_pages_as_stock_typst_for_each_sample() {
 
 #[test]
 fn places_a_data_file_that_is_not_json_in_the_data_file_on_no_node() {
-  let preview = gate_folder("en-preview");
-  let read = |name: &str| std::fs::read_to_string(preview.join(name)).expect("a preview file is readable");
-  let files = [
-    SourceFile { path: "/main.typ".to_string(), text: read("main.typ") },
-    SourceFile { path: "/press.typ".to_string(), text: read("press.typ") },
-    SourceFile { path: "/data.json".to_string(), text: "{\"invoice\": {\"number\": 1,}}".to_string() },
-  ];
+  let files = preview_bundle("en", "{\"invoice\": {\"number\": 1,}}".to_string());
   let result = compile_files_to_preview(&files, Vec::new());
   assert!(!result.ok, "data that is not JSON fails the compile");
   let errors: Vec<_> = result.diagnostics.iter().filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error).collect();

@@ -11,7 +11,8 @@
 // lines is boxed where each piece sits. A rotated anchored node (a placed item turned in place) also gets its
 // oriented frame, since its box is the axis-aligned hull of the turned shape and much larger than it. A node that
 // draws vertical grid lines itself (a stroked table) reports their x, the one exact source for the boundaries of
-// its `auto` columns.
+// its `auto` columns. A node whose row asks for it (a placed item with a fixed height) reports how far the content
+// of its labeled frame runs past the frame's bottom edge, measured in the frame's own upright coordinates.
 
 use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
@@ -43,6 +44,9 @@ pub struct NodeEntry {
   /// The row is the call printing one bound value rather than a node: its glyph runs are boxed one by one.
   #[serde(default)]
   pub atom: bool,
+  /// The anchor's frame has a fixed height, and the content running past its bottom edge is reported.
+  #[serde(default)]
+  pub measures_overflow: bool,
 }
 
 /// The node table, indexed for lookups: rows per file sorted by start, each row's enclosing row, and per node
@@ -55,6 +59,8 @@ pub struct NodeTable {
   parent: Vec<Option<usize>>,
   lineage: Vec<Vec<usize>>,
   anchors: HashMap<Label, usize>,
+  /// The nodes whose anchored frame reports the content running past it.
+  measures_overflow: HashSet<usize>,
   /// Atom rows per file, sorted by start: (start, end, id).
   atoms: HashMap<FileId, Vec<(usize, usize, String)>>,
   fingerprint: u64,
@@ -146,16 +152,19 @@ impl NodeTable {
       })
       .collect();
 
+    let measures_overflow =
+      entries.iter().enumerate().filter(|(_, entry)| entry.measures_overflow && entry.anchor.is_some()).map(|(row, _)| node_of_entry[row]).collect();
+
     let mut hasher = DefaultHasher::new();
     for (row, entry) in entries.iter().enumerate() {
-      (&entry.id, &entry.file, &entry.anchor, parent[row]).hash(&mut hasher);
+      (&entry.id, &entry.file, &entry.anchor, entry.measures_overflow, parent[row]).hash(&mut hasher);
     }
     for atom in &atom_entries {
       (&atom.id, &atom.file, atom.start, atom.end).hash(&mut hasher);
     }
     let fingerprint = hasher.finish();
 
-    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, atoms, fingerprint }
+    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, measures_overflow, atoms, fingerprint }
   }
 
   /// The id of the atom holding a byte of a file.
@@ -197,7 +206,8 @@ impl NodeTable {
 
 /// One node's box on one page: its id, the 0-based page index (aligned with the pages), and the box in Typst
 /// points (the page size is in the same unit, so the frontend scales these straight into rendered pixels).
-/// `frame` is set for a rotated anchored node only; `column_lines` for a node drawing vertical grid lines only.
+/// `frame` is set for a rotated anchored node only; `column_lines` for a node drawing vertical grid lines only;
+/// `overflow` for a node measuring its frame's overflow, while its content runs past the frame.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClickRegion {
@@ -212,6 +222,18 @@ pub struct ClickRegion {
   /// The page x of each vertical grid line the node draws itself, ascending, one per distinct x.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub column_lines: Option<Vec<f64>>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub overflow: Option<FrameOverflow>,
+}
+
+/// How far the content of a fixed-height frame runs past the frame's bottom edge: from that edge to the lowest
+/// descender, in pt, and the number of lines whose top (the baseline less the cap height) is at or past it, which
+/// the frame hides entirely when it clips.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameOverflow {
+  pub overflow_pt: f64,
+  pub hidden_lines: usize,
 }
 
 /// A rotated node's own frame on its page, in pt: its center, its unrotated size, and its rotation in degrees
@@ -231,6 +253,9 @@ const UPRIGHT_DEGREES: f64 = 1e-6;
 
 /// Two grid lines closer than this many pt are the same line drawn in several segments.
 const SAME_LINE_PT: f64 = 0.01;
+
+/// Two lines of text whose tops are closer than this many pt are one line.
+const SAME_TEXT_LINE_PT: f64 = 0.5;
 
 impl OrientedFrame {
   /// The frame of a local rectangle of `size` at the origin under a transform, or `None` when it is upright.
@@ -268,6 +293,63 @@ impl OrientedFrame {
       }
       ts = ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(child.transform);
       frame = &child.frame;
+    }
+  }
+}
+
+impl FrameOverflow {
+  /// The overflow of an anchored group's sized frame, or `None` while its content fits. The sized frame is the
+  /// group's own, followed down while it draws nothing but one group of the same size (the upright frame inside a
+  /// `rotate`, the clipped frame inside a clipping box), so the measure is taken in its upright coordinates.
+  fn of_group(group: &GroupItem) -> Option<Self> {
+    let mut frame = &group.frame;
+    loop {
+      let mut drawn = frame.items().filter(|(_, item)| !matches!(item, FrameItem::Tag(_) | FrameItem::Link(..)));
+      let only_child = match (drawn.next(), drawn.next()) {
+        (Some((position, FrameItem::Group(child))), None) => Some((position, child)),
+        _ => None,
+      };
+      match only_child {
+        Some((position, child)) if is_same_box(*position, child, frame.size()) => frame = &child.frame,
+        _ => break,
+      }
+    }
+    let height = frame.size().y.to_pt();
+    let mut lines: Vec<(f64, f64)> = Vec::new();
+    text_lines(frame, Transform::identity(), &mut lines);
+    let lowest = lines.iter().map(|line| line.1).fold(f64::NEG_INFINITY, f64::max);
+    let overflow_pt = lowest - height;
+    if overflow_pt <= SAME_LINE_PT {
+      return None;
+    }
+    Some(Self { overflow_pt, hidden_lines: lines.iter().filter(|line| line.0 >= height - SAME_LINE_PT).count() })
+  }
+}
+
+/// Whether a frame's one child group is the same box again: at the frame's origin and of its size, whatever its
+/// transform (a rotation turns it about its center).
+fn is_same_box(position: Point, child: &GroupItem, size: Size) -> bool {
+  position.x.approx_empty() && position.y.approx_empty() && child.frame.size().x.approx_eq(size.x) && child.frame.size().y.approx_eq(size.y)
+}
+
+/// The lines of text a frame holds at any depth, each as its top (the baseline less the cap height) and its
+/// bottom (the baseline plus the descender), in the frame's coordinates.
+fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<(f64, f64)>) {
+  for (position, item) in frame.items() {
+    let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
+    match item {
+      FrameItem::Group(group) => text_lines(&group.frame, item_ts.pre_concat(group.transform), lines),
+      FrameItem::Text(text) => {
+        let baseline = Point::zero().transform(item_ts).y.to_pt();
+        let metrics = text.font.metrics();
+        let top = baseline - metrics.cap_height.at(text.size).to_pt();
+        let bottom = baseline - metrics.descender.at(text.size).to_pt();
+        match lines.iter_mut().find(|line| (line.0 - top).abs() < SAME_TEXT_LINE_PT) {
+          Some(line) => line.1 = line.1.max(bottom),
+          None => lines.push((top, bottom)),
+        }
+      }
+      _ => {}
     }
   }
 }
@@ -310,6 +392,7 @@ pub fn node_regions(
     atom_boxes: Vec::new(),
     frames: HashMap::new(),
     column_lines: HashMap::new(),
+    overflows: HashMap::new(),
   };
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
@@ -390,6 +473,8 @@ struct Walk<'a> {
   frames: HashMap<usize, OrientedFrame>,
   /// The x of each vertical grid line of the page being walked, per node drawing it.
   column_lines: HashMap<usize, Vec<f64>>,
+  /// The overflow of the page being walked, per node measuring its frame whose content runs past it.
+  overflows: HashMap<usize, FrameOverflow>,
 }
 
 impl Walk<'_> {
@@ -398,6 +483,7 @@ impl Walk<'_> {
     self.atom_boxes.clear();
     self.frames.clear();
     self.column_lines.clear();
+    self.overflows.clear();
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
     nodes.sort_unstable();
@@ -410,12 +496,14 @@ impl Walk<'_> {
       height: bounds.max_y - bounds.min_y,
       frame: None,
       column_lines: None,
+      overflow: None,
     };
     let mut regions: Vec<ClickRegion> = nodes
       .into_iter()
       .map(|node| ClickRegion {
         frame: self.frames.remove(&node),
         column_lines: self.column_lines.remove(&node).map(distinct_ascending),
+        overflow: self.overflows.remove(&node),
         ..region(self.table.node_ids[node].clone(), boxes[&node])
       })
       .collect();
@@ -499,6 +587,13 @@ impl Walk<'_> {
             if let Entry::Vacant(slot) = self.frames.entry(node) {
               if let Some(oriented) = OrientedFrame::of_group(group, item_ts) {
                 slot.insert(oriented);
+              }
+            }
+            if self.table.measures_overflow.contains(&node) {
+              if let Entry::Vacant(slot) = self.overflows.entry(node) {
+                if let Some(overflow) = FrameOverflow::of_group(group) {
+                  slot.insert(overflow);
+                }
               }
             }
           }

@@ -9,13 +9,13 @@
 // line of its style takes.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::Deserialize;
 use typst_layout::PagedDocument;
 
 use crate::typst_compile::{compile_bundle_for_tests, compile_files_to_pdf, compile_files_to_preview, SourceFile};
-use crate::typst_gate_support::{find_line, gate_folder, page_lines, styled_lines};
+use crate::typst_gate_support::{find_line, gate_folder, page_lines, source_files, styled_lines};
 use crate::typst_regions::NodeEntry;
 
 // ####################
@@ -35,21 +35,7 @@ fn folder(name: &str) -> PathBuf {
 
 /// The preview bundle of a folder: every file under `bundle/`, at its virtual path.
 fn bundle(name: &str) -> Vec<SourceFile> {
-  fn collect(root: &Path, directory: &Path, files: &mut Vec<SourceFile>) {
-    for entry in std::fs::read_dir(directory).expect("the bundle folder is readable") {
-      let path = entry.expect("a bundle entry").path();
-      if path.is_dir() {
-        collect(root, &path, files);
-        continue;
-      }
-      let relative = path.strip_prefix(root).expect("a file of the bundle").to_string_lossy().replace('\\', "/");
-      files.push(SourceFile { path: format!("/{relative}"), text: std::fs::read_to_string(&path).expect("a bundle file is readable") });
-    }
-  }
-  let root = folder(name).join("bundle");
-  let mut files = Vec::new();
-  collect(&root, &root, &mut files);
-  files
+  source_files(&folder(name).join("bundle"))
 }
 
 fn read_json<Value: for<'de> Deserialize<'de>>(name: &str, file: &str) -> Value {

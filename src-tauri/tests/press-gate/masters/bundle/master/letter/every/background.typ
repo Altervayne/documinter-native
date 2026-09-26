@@ -1,0 +1,1 @@
+#place(top + left, dx: 18mm, dy: 8mm)[#box[#box(width: 30mm)[LOGO]] <place-logo>]

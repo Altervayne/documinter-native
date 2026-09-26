@@ -1,0 +1,288 @@
+[
+  {
+    "id": "intro",
+    "file": "/main.typ",
+    "start": 1665,
+    "end": 1688
+  },
+  {
+    "id": "filler-1",
+    "file": "/main.typ",
+    "start": 1690,
+    "end": 2087
+  },
+  {
+    "id": "filler-2",
+    "file": "/main.typ",
+    "start": 2089,
+    "end": 2467
+  },
+  {
+    "id": "filler-3",
+    "file": "/main.typ",
+    "start": 2469,
+    "end": 2871
+  },
+  {
+    "id": "filler-4",
+    "file": "/main.typ",
+    "start": 2873,
+    "end": 3263
+  },
+  {
+    "id": "filler-5",
+    "file": "/main.typ",
+    "start": 3265,
+    "end": 3666
+  },
+  {
+    "id": "filler-6",
+    "file": "/main.typ",
+    "start": 3668,
+    "end": 4056
+  },
+  {
+    "id": "filler-7",
+    "file": "/main.typ",
+    "start": 4058,
+    "end": 4441
+  },
+  {
+    "id": "filler-8",
+    "file": "/main.typ",
+    "start": 4443,
+    "end": 4834
+  },
+  {
+    "id": "filler-9",
+    "file": "/main.typ",
+    "start": 4836,
+    "end": 5208
+  },
+  {
+    "id": "filler-10",
+    "file": "/main.typ",
+    "start": 5210,
+    "end": 5600
+  },
+  {
+    "id": "filler-11",
+    "file": "/main.typ",
+    "start": 5602,
+    "end": 6010
+  },
+  {
+    "id": "stamp",
+    "file": "/main.typ",
+    "start": 6012,
+    "end": 6266,
+    "anchor": "place-stamp",
+    "measuresOverflow": true
+  },
+  {
+    "id": "stamp-text",
+    "file": "/main.typ",
+    "start": 6189,
+    "end": 6247
+  },
+  {
+    "id": "totals",
+    "file": "/main.typ",
+    "start": 6268,
+    "end": 6372
+  },
+  {
+    "id": "filler-12",
+    "file": "/main.typ",
+    "start": 6374,
+    "end": 6760
+  },
+  {
+    "id": "filler-13",
+    "file": "/main.typ",
+    "start": 6762,
+    "end": 7161
+  },
+  {
+    "id": "filler-14",
+    "file": "/main.typ",
+    "start": 7163,
+    "end": 7555
+  },
+  {
+    "id": "filler-15",
+    "file": "/main.typ",
+    "start": 7557,
+    "end": 7957
+  },
+  {
+    "id": "filler-16",
+    "file": "/main.typ",
+    "start": 7959,
+    "end": 8345
+  },
+  {
+    "id": "filler-17",
+    "file": "/main.typ",
+    "start": 8347,
+    "end": 8748
+  },
+  {
+    "id": "filler-18",
+    "file": "/main.typ",
+    "start": 8750,
+    "end": 9138
+  },
+  {
+    "id": "filler-19",
+    "file": "/main.typ",
+    "start": 9140,
+    "end": 9536
+  },
+  {
+    "id": "logo",
+    "file": "/master/letter/every/background.typ",
+    "start": 0,
+    "end": 81,
+    "anchor": "place-logo"
+  },
+  {
+    "id": "logo-text",
+    "file": "/master/letter/every/background.typ",
+    "start": 61,
+    "end": 65
+  },
+  {
+    "id": "footer-number",
+    "file": "/master/letter/every/footer.typ",
+    "start": 0,
+    "end": 101
+  },
+  {
+    "id": "corner",
+    "file": "/master/letter/every/foreground.typ",
+    "start": 0,
+    "end": 156,
+    "anchor": "place-corner"
+  },
+  {
+    "id": "corner-number",
+    "file": "/master/letter/every/foreground.typ",
+    "start": 49,
+    "end": 139
+  },
+  {
+    "id": "running-header",
+    "file": "/master/letter/every/header.typ",
+    "start": 0,
+    "end": 30
+  },
+  {
+    "id": "watermark",
+    "file": "/master/letter/first/background.typ",
+    "start": 0,
+    "end": 109,
+    "anchor": "place-watermark"
+  },
+  {
+    "id": "watermark-text",
+    "file": "/master/letter/first/background.typ",
+    "start": 79,
+    "end": 88
+  },
+  {
+    "id": "window-clip",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 27,
+    "end": 223,
+    "anchor": "place-window-clip",
+    "measuresOverflow": true
+  },
+  {
+    "id": "window-clip-slot",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 116,
+    "end": 200
+  },
+  {
+    "id": "window-warn",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 225,
+    "end": 409,
+    "anchor": "place-window-warn",
+    "measuresOverflow": true
+  },
+  {
+    "id": "window-warn-slot",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 302,
+    "end": 386
+  },
+  {
+    "id": "window-shrink",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 411,
+    "end": 565,
+    "anchor": "place-window-shrink",
+    "measuresOverflow": true
+  },
+  {
+    "id": "window-shrink-slot",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 480,
+    "end": 540
+  },
+  {
+    "id": "window-floor",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 567,
+    "end": 831,
+    "anchor": "place-window-floor",
+    "measuresOverflow": true
+  },
+  {
+    "id": "window-floor-slot",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 636,
+    "end": 807
+  },
+  {
+    "id": "window-fits",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 833,
+    "end": 948,
+    "anchor": "place-window-fits",
+    "measuresOverflow": true
+  },
+  {
+    "id": "window-fits-slot",
+    "file": "/master/letter/first/foreground.typ",
+    "start": 911,
+    "end": 925
+  },
+  {
+    "id": "first-header",
+    "file": "/master/letter/first/header.typ",
+    "start": 0,
+    "end": 17
+  },
+  {
+    "id": "copy",
+    "file": "/master/letter/following/foreground.typ",
+    "start": 0,
+    "end": 65,
+    "anchor": "place-copy"
+  },
+  {
+    "id": "copy-text",
+    "file": "/master/letter/following/foreground.typ",
+    "start": 46,
+    "end": 50
+  },
+  {
+    "id": "following-header",
+    "file": "/master/letter/following/header.typ",
+    "start": 0,
+    "end": 22
+  }
+]

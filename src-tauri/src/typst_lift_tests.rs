@@ -2,8 +2,8 @@ use typst::foundations::{Label, Str};
 use typst_layout::{Page, PagedDocument};
 
 use super::*;
-use crate::typst_compile::{compile_bundle_for_tests, compile_document_for_tests, register_asset, SourceFile};
-use crate::typst_gate_support::gate_folder;
+use crate::typst_compile::{compile_bundle_for_tests, compile_document_for_tests};
+use crate::typst_gate_support::{gate_folder, preview_bundle};
 use crate::typst_pages::{remember_hashed_pages, render_page_png, serve_page, visual_hash};
 
 // ####################
@@ -23,20 +23,11 @@ fn compiled(source: &str) -> PagedDocument {
 
 /// The Press invoice's preview bundle with the stamp written before the totals, compiled by the app.
 fn invoice_with_stamp() -> PagedDocument {
-  let preview = gate_folder("en-preview");
-  let read = |name: &str| std::fs::read_to_string(preview.join(name)).expect("a preview file is readable");
-  let logo = read("logo-path.txt");
-  let logo_bytes = std::fs::read(gate_folder("en").join(logo.trim_start_matches('/'))).expect("the logo is readable");
-  register_asset(&logo, logo_bytes).expect("the logo registers");
   let data = std::fs::read_to_string(gate_folder("en").join("samples").join("long.json")).expect("the sample is readable");
-  let main = read("main.typ");
-  assert!(main.contains("#align(right)[#table("), "the invoice has its right-aligned totals");
-  let main = main.replacen("#align(right)[#table(", &format!("{STAMP}\n\n#align(right)[#table("), 1);
-  let files = [
-    SourceFile { path: "/main.typ".to_string(), text: main },
-    SourceFile { path: "/press.typ".to_string(), text: read("press.typ") },
-    SourceFile { path: "/data.json".to_string(), text: data },
-  ];
+  let mut files = preview_bundle("en", data);
+  let main = files.iter_mut().find(|file| file.path == "/main.typ").expect("the bundle has its main file");
+  assert!(main.text.contains("#align(right)[#table("), "the invoice has its right-aligned totals");
+  main.text = main.text.replacen("#align(right)[#table(", &format!("{STAMP}\n\n#align(right)[#table("), 1);
   compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the invoice compiles: {errors:?}"))
 }
 

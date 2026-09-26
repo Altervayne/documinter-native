@@ -4,10 +4,10 @@ import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './em
 import { buildTypstFolder, typstFolderZip, type TypstFolder, type TypstFolderAsset } from './exportFolder'
 import { typstExportSlug } from './exportHeader'
 import { jsonSchema } from './model/pressData'
-import { PRESS_FILE } from './pressEmit'
+import { DATA_FILE } from './pressEmit'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import { buildInvoiceDocument, invoiceEnvelope, INVOICE_LANGUAGES, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, type InvoiceLanguage } from './pressGate/invoiceDocument'
-import { MAIN_FILE } from './sourceWriter'
+import { bundleFiles } from './sourceWriter'
 import type { JsonObject } from './model/jsonText'
 
 // The Press pass test, first half: the hand-built invoice's Folder export, in English and in French, is written to
@@ -35,14 +35,13 @@ function folderFiles(slug: string, folder: TypstFolder): Map<string, Uint8Array>
    ])
 }
 
-/** The preview bundle of the document: the main source and the helpers, the data coming from each sample. */
+/** The preview bundle of the document: the main source and its side files but the data, which comes from each
+ *  sample. */
 async function previewFiles(language: InvoiceLanguage, folder: TypstFolder): Promise<Map<string, Uint8Array>> {
    const logo = `/${folder.assets[0].path}`
    const bundle = emitTypstDocument(buildInvoiceDocument(language), invoiceEnvelope(language), projectEmitOptions(() => logo))
-   const press = bundle.sideFiles.find(file => file.path === PRESS_FILE)
    return new Map([
-      [MAIN_FILE.slice(1), encoder.encode(bundle.main)],
-      [PRESS_FILE.slice(1), encoder.encode(press?.text ?? '')],
+      ...bundleFiles(bundle).filter(file => file.path !== DATA_FILE).map(file => [file.path.slice(1), encoder.encode(file.text)] as const),
       ['logo-path.txt', encoder.encode(logo)],
    ])
 }

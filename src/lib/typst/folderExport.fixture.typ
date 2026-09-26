@@ -2,6 +2,7 @@
 // In fonts/ with their licences. Compile with typst compile --font-path fonts fonts.typ
 
 #let accent = rgb("#2dcea8")
+#let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))
 #set text(font: "Inter", fill: rgb("#374151"))
 #set document(title: "Fonts")
 #set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })
@@ -10,7 +11,7 @@
 #show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: rgb("#6b7280"), tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), footer: [#context { "Page " + str(counter(page).get().first()) + " of " + str(counter(page).final().first()) }], background: [#place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))])
+#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), footer: [#context { "Page " + str(counter(page).get().first()) + " of " + str(counter(page).final().first()) }], background: accent-bar)
 
 = Fonts
 

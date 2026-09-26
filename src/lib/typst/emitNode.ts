@@ -13,8 +13,8 @@ import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext } from './emitBlock'
 import type {
-   AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedNode,
-   TypstAsset, TypstStyles,
+   AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedFrame, PlacedNode,
+   SlotNode, TypstAsset, TypstStyles,
 } from './model/types'
 import type { PageNumberStyle } from '../format'
 
@@ -30,6 +30,7 @@ import { leafAsBlock, leafBindings } from './model/leafBlock'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { testScope } from './pressEmit'
 import { frameOpening } from './ruleEmit'
+import { SHRINK_FIT } from './templateModule'
 
 // #############
 // # CONSTANTS #
@@ -54,6 +55,9 @@ const PLACE_ALIGNMENTS: Record<PlaceAlign, string> = {
 // # TYPES #
 // #########
 
+/** How a placed item's frame treats a body taller than it: printed past it, clipped, or shrunk to fit. */
+type FrameFit = 'overflow' | 'clip' | 'shrink'
+
 /** The words a page number prints, localized. */
 export interface PageNumberWords {
    page: string
@@ -76,12 +80,82 @@ export interface FlowEmitContext extends BlockEmitContext {
 // # HELPERS #
 // ###########
 
-/** The side-file path of a raw node's source. */
-export function rawFilePath(nodeId: NodeId): string {
-   const safe = PATH_SAFE_ID.test(nodeId)
+/** A node id as one segment of a side-file path: verbatim when path-safe, else spelled out in hex. */
+export function pathSegmentOf(nodeId: NodeId): string {
+   return PATH_SAFE_ID.test(nodeId)
       ? nodeId
       : Array.from(new TextEncoder().encode(nodeId), byte => byte.toString(16).padStart(2, '0')).join('')
-   return `/raw/${safe}.typ`
+}
+
+/** The side-file path of a raw node's source. */
+export function rawFilePath(nodeId: NodeId): string {
+   return `/raw/${pathSegmentOf(nodeId)}.typ`
+}
+
+/** The label on a placed item's outer box: the box the click map and the lift find the item by. */
+export function placedLabel(nodeId: NodeId): string {
+   return `place-${nodeId}`
+}
+
+/** The overflow rule of the first slot whose nearest placed ancestor is the item holding `body`, or undefined. */
+function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] {
+   for (const node of body) {
+      let found: SlotNode['overflow']
+      if (node.kind === 'slot') found = node.overflow
+      else if (node.kind === 'grid') found = node.cells.map(cell => slotOverflowIn(cell.body)).find(rule => rule !== undefined)
+      else if (node.kind === 'columns') found = slotOverflowIn(node.body)
+      if (found !== undefined) return found
+   }
+   return undefined
+}
+
+/** How a placed item's frame treats a body taller than it. A slot's overflow rule governs the frame of its nearest
+ *  placed ancestor once that frame has a height; Shrink needs the width too, and clips without it. Otherwise the
+ *  item's own clip switch decides. */
+function frameFitOf(placed: PlacedNode): FrameFit {
+   const rule = placed.height === undefined ? undefined : slotOverflowIn(placed.body)
+   if (rule === 'shrink') return placed.width === undefined ? 'clip' : 'shrink'
+   if (rule === 'clip') return 'clip'
+   if (rule === 'warn') return 'overflow'
+   return placed.clip ? 'clip' : 'overflow'
+}
+
+/** Whether any placed item among `nodes`, at any depth, shrinks its text to fit its frame. */
+export function usesShrinkFit(nodes: readonly FlowNode[]): boolean {
+   return nodes.some(node => {
+      switch (node.kind) {
+         case 'placed':  return frameFitOf(node) === 'shrink' || usesShrinkFit(node.body)
+         case 'columns': return usesShrinkFit(node.body)
+         case 'grid':    return node.cells.some(cell => usesShrinkFit(cell.body))
+         default:        return false
+      }
+   })
+}
+
+/** The look of a placed item's frame as box arguments. */
+function frameStyleArguments(frame: PlacedFrame | undefined): string[] {
+   if (frame === undefined) return []
+   const settings: string[] = []
+   if (frame.stroke !== undefined) settings.push(`stroke: ${frame.stroke.widthPt}pt + ${typstRgb(frame.stroke.color)}`)
+   if (frame.radius !== undefined) settings.push(`radius: ${typstLength(frame.radius)}`)
+   if (frame.fill !== undefined) settings.push(`fill: ${typstRgb(frame.fill)}`)
+   if (frame.inset !== undefined) settings.push(`inset: ${typstLength(frame.inset)}`)
+   return settings
+}
+
+/** The opening of a placed item's sized frame, or null for an item with no size, clip or look: a box, or the
+ *  shrink helper taking the size first. */
+function frameOpeningOf(placed: PlacedNode, fit: FrameFit): string | null {
+   const style = frameStyleArguments(placed.frame)
+   if (fit === 'shrink' && placed.width !== undefined && placed.height !== undefined) {
+      return `#${SHRINK_FIT}(${[typstLength(placed.width), typstLength(placed.height), ...style].join(', ')})[`
+   }
+   const settings: string[] = []
+   if (placed.width !== undefined) settings.push(`width: ${typstLength(placed.width)}`)
+   if (placed.height !== undefined) settings.push(`height: ${typstLength(placed.height)}`)
+   if (fit === 'clip') settings.push('clip: true')
+   settings.push(...style)
+   return settings.length === 0 ? null : `#box(${settings.join(', ')})[`
 }
 
 /** The Typst expression printing a page number in a style: a string built from the page counter. */
@@ -119,12 +193,13 @@ function writeBody(writer: SourceWriter, body: readonly FlowNode[], context: Flo
    else writeFlowSequence(writer, body, context)
 }
 
-function writeCell(writer: SourceWriter, cell: GridCell, context: FlowEmitContext, anchor: string | null): void {
+/** One grid cell. A cell's own alignment replaces the grid's, so it carries the grid's vertical alignment too. */
+function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext, anchor: string | null): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
    if (cell.rowSpan !== undefined && cell.rowSpan > 1) settings.push(`rowspan: ${cell.rowSpan}`)
    if (cell.fill !== undefined) settings.push(`fill: ${typstRgb(cell.fill)}`)
-   if (cell.align !== undefined) settings.push(`align: ${cell.align}`)
+   if (cell.align !== undefined) settings.push(`align: ${cell.align}${verticalAlign === undefined ? '' : ` + ${verticalAlign}`}`)
    writer.syntax(settings.length > 0 ? `grid.cell(${settings.join(', ')})[` : '[')
    writeBody(writer, cell.body, context, anchor)
    writer.syntax(']')
@@ -141,32 +216,37 @@ function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContex
    if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
    if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
+   if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
    writer.syntax(`#grid(\n  ${settings.join(',\n  ')}`)
    for (const cell of grid.cells) {
       writer.syntax(',\n  ')
-      writeCell(writer, cell, context, anchor)
+      writeCell(writer, cell, grid.verticalAlign, context, anchor)
    }
    writer.syntax(',\n)')
 }
 
-/** A placed item: a page item at its alignment on the page, a flow item at the flow position on its anchor's
- *  side. */
-function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, anchor: string | null): void {
-   const alignment = placed.align === undefined ? side : PLACE_ALIGNMENTS[placed.align]
-   writer.syntax(`#place(${alignment}, dx: ${typstLength(placed.dx)}, dy: ${typstLength(placed.dy)})[`)
-   const frame: string[] = []
-   if (placed.width !== undefined) frame.push(`width: ${typstLength(placed.width)}`)
-   if (placed.height !== undefined) frame.push(`height: ${typstLength(placed.height)}`)
-   if (placed.clip) frame.push('clip: true')
+/** A placed item, its outer box carrying its label. A page item sits at its alignment on the page. A flow item is a
+ *  sticky block of no height right before its anchor, which keeps it on its anchor's page and moves nothing, and it
+ *  sits at the flow position on its anchor's side. Rotation turns the frame about its center and leaves its layout
+ *  box where `dx` and `dy` put it. */
+function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
+   const offsets = `dx: ${typstLength(placed.dx)}, dy: ${typstLength(placed.dy)}`
+   const onPage = placed.align !== undefined
+   writer.syntax(placed.align === undefined
+      ? `#block(sticky: true, below: 0pt)[#place(${side}, ${offsets})[`
+      : `#place(${PLACE_ALIGNMENTS[placed.align]}, ${offsets})[`)
+   writer.syntax('#box[')
    const rotated = placed.rotation !== undefined && placed.rotation !== 0
-   if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: true)[`)
-   if (frame.length > 0) writer.syntax(`#box(${frame.join(', ')})[`)
+   if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
+   const frame = frameOpeningOf(placed, frameFitOf(placed))
+   if (frame !== null) writer.syntax(frame)
    if (fills.length > 0) writer.syntax(frameOpening(fills, false))
-   writeBody(writer, placed.body, { ...context, fitsContent: placed.width === undefined }, anchor)
+   writeBody(writer, placed.body, { ...context, fitsContent: placed.width === undefined }, null)
    if (fills.length > 0) writer.syntax(']')
-   if (frame.length > 0) writer.syntax(']')
+   if (frame !== null) writer.syntax(']')
    if (rotated) writer.syntax(']')
-   writer.syntax(']')
+   writer.syntax(label === null ? ']]' : `] <${label}>]`)
+   if (!onPage) writer.syntax(']')
 }
 
 /** A page break, or a switch to another master from the next page on: a page setup rule starts a new page
@@ -253,7 +333,10 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
    const ranges = emitted.kind === 'slot' || emitted.kind === 'title' ? emitted.ranges : undefined
    const inner = nodeContext(context, rules, ranges)
    const fills = fillSpreads(context.press, rules?.styles, testScope(null))
-   const anchor = writesBlank(emitted) ? blankAnchor(context, node.id) : null
+   const anchor = emitted.kind === 'placed'
+      ? (context.layout === 'project' ? placedLabel(node.id) : null)
+      : writesBlank(emitted) ? blankAnchor(context, node.id) : null
+   const measuresOverflow = emitted.kind === 'placed' && anchor !== null && emitted.height !== undefined
    return writer.node(node.id, node.kind, target => writeConditioned(target, visibilityTest(context.press, rules, testScope(null)), conditioned => {
       switch (emitted.kind) {
          case 'grid':       framed(conditioned, fills, () => writeGrid(conditioned, emitted, inner, anchor)); return
@@ -271,7 +354,7 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
          case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills, anchor); return
       }
-   }), anchor === null ? { leading } : { leading, anchor })
+   }), { leading, ...(anchor === null ? {} : { anchor }), ...(measuresOverflow ? { measuresOverflow } : {}) })
 }
 
 /** Nodes one after another, a blank line between each two that write anything, `firstLeading` before the

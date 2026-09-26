@@ -1,14 +1,15 @@
 /*
  * The Typst document emitter: a TypstDocument to Typst source, its side files and its source map, all written
- * through one SourceWriter. A preamble (styles, the data layer of a document with a Press, then the first
- * master's page setup with its header, footer and placed items), then the main flow. Pure and deterministic.
- * The preview and the PDF compile the project
- * layout (equations and raw sources in side files, rasters named by asset path) and differ only by the
- * quarantine stand-ins the preview passes; the .typ export is the standalone layout of the same document.
+ * through one SourceWriter. A preamble (the template module, styles, the data layer of a document with a Press,
+ * then the first master's page setup with its header, footer and placed items), then the main flow, opened by
+ * the first page's own content start. Pure and deterministic. The preview and the PDF compile the project layout
+ * (the template module, the master lists, equations and raw sources in side files, rasters named by asset path)
+ * and differ only by the quarantine stand-ins the preview passes; the .typ export is the standalone layout of the
+ * same document, every side file written in place.
  */
 
 // -- Type Imports --
-import type { BlockNode, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, NodeId, PageMaster, PressLayer, TypstDocument } from './model/types'
 import type { QuarantinedNode, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 import type { FlowEmitContext, PageNumberWords } from './emitNode'
 import type { PressDataForm, PressEmitter, PressUses } from './pressEmit'
@@ -17,14 +18,16 @@ import type { RuleSite } from './model/ruleSites'
 // -- Utils Imports --
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
-import { ACCENT_BAR, DEFAULT_ACCENT, documentPreamble, pageGeometryArguments, resolveColors } from './documintStyle'
-import { writeFlowSequence } from './emitNode'
+import { DEFAULT_ACCENT, documentPreamble, resolveColors, typstLength } from './documintStyle'
+import { usesShrinkFit, writeFlowSequence } from './emitNode'
+import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { leafAsBlock } from './model/leafBlock'
 import { walkDocument, walkNodes } from './model/nodeIndex'
 import { activeSampleJson } from './model/pressData'
 import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
 import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
+import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
 export type { PageNumberWords } from './emitNode'
@@ -75,56 +78,40 @@ export function projectEmitOptions(
    return { layout: 'project', assetMode: 'table', assetPathFor, quarantine }
 }
 
-// ##############
-// # PAGE SETUP #
-// ##############
+// ############
+// # TEMPLATE #
+// ############
 
-/** One region of a master as page content: its every-page nodes, then, when the master scopes any, the first
- *  page's on page one and the following pages' after it. */
-function writeRegion(
-   writer:    SourceWriter,
-   name:      string,
-   every:     readonly FlowNode[] | undefined,
-   first:     readonly FlowNode[] | undefined,
-   following: readonly FlowNode[] | undefined,
-   context:   FlowEmitContext,
-   extra:     string = '',
-): void {
-   const everyNodes = every ?? []
-   const isScoped = first !== undefined || following !== undefined
-   if (everyNodes.length === 0 && !isScoped && extra === '') return
-   writer.syntax(`, ${name}: `)
-   if (isScoped) {
-      writer.syntax('context if counter(page).get().first() == 1 [')
-      writer.syntax(extra)
-      writeFlowSequence(writer, [...everyNodes, ...first ?? []], context)
-      writer.syntax('] else [')
-      writer.syntax(extra)
-      writeFlowSequence(writer, [...everyNodes, ...following ?? []], context)
-      writer.syntax(']')
+/** Every list of a master: its every-page lists, then its first-page and following-pages ones. */
+function masterLists(master: PageMaster): (readonly FlowNode[])[] {
+   return [master, master.first ?? {}, master.following ?? {}].flatMap(regions => [regions.header ?? [], regions.footer ?? [], regions.items ?? []])
+}
+
+/** The template helpers a document calls: the accent bar in the Documint look, the shrink helper when a placed
+ *  item fits its text to its frame. */
+function templateUses(document: TypstDocument): TemplateUses {
+   return {
+      accentBar: document.styles.base === 'documint',
+      shrinkFit: [...document.masters.flatMap(masterLists), document.flow].some(usesShrinkFit),
+   }
+}
+
+/** The template module: its own file imported by the main source in the project layout, its lines at the head of
+ *  the preamble in the standalone layout. */
+function writeTemplateModule(writer: SourceWriter, lines: readonly string[], layout: TypstSourceLayout): void {
+   if (layout === 'standalone') {
+      writer.syntax(`${lines.join('\n')}\n`)
       return
    }
-   writer.syntax('[')
-   writer.syntax(extra)
-   writeFlowSequence(writer, everyNodes, context)
-   writer.syntax(']')
+   writer.sideFile(TEMPLATE_FILE, file => file.owned('template', owned => owned.syntax(`${lines.join('\n')}\n`)))
+   writer.syntax(`${TEMPLATE_IMPORT}\n`)
 }
 
-function onLayer(items: readonly PlacedNode[] | undefined, background: boolean): PlacedNode[] | undefined {
-   return items?.filter(item => (item.layer === 'background') === background)
-}
-
-/** A master's `#set page` rule: its geometry, then its header, footer and placed items as page content. The
- *  Documint look draws its accent bar behind every page. */
-function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
-   const { first, following } = master
-   writer.syntax(`#set page(${pageGeometryArguments(master, context.colors.pageFill)}`)
-   writeRegion(writer, 'header', master.header, first?.header, following?.header, context)
-   writeRegion(writer, 'footer', master.footer, first?.footer, following?.footer, context)
-   writeRegion(writer, 'background', onLayer(master.items, true), onLayer(first?.items, true), onLayer(following?.items, true), context,
-      context.styles.base === 'documint' ? `#${ACCENT_BAR}` : '')
-   writeRegion(writer, 'foreground', onLayer(master.items, false), onLayer(first?.items, false), onLayer(following?.items, false), context)
-   writer.syntax(')')
+/** The spacing opening the flow that moves page one's first line from the top margin to where the master starts
+ *  page one's text. Page margins are fixed per page rule, so page one's own start is flow content. */
+function firstContentStart(master: PageMaster): string | null {
+   if (master.firstContentTop === undefined) return null
+   return `#v(${typstLength(master.firstContentTop)} - ${master.margins.top}mm)`
 }
 
 // ##############
@@ -189,12 +176,8 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const writer = new SourceWriter()
 
    writer.owned('template', preamble => {
-      preamble.syntax(documentPreamble({
-         title:  envelope.title,
-         styles: document.styles,
-         colors,
-         accent: envelope.docAccent || DEFAULT_ACCENT,
-      }).join('\n'))
+      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document)), layout)
+      preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
@@ -206,6 +189,8 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    // template-owned range: its nodes stay selectable.
    writePageSetup(writer, document.masters[0], context)
    writer.syntax('\n')
+   const contentStart = firstContentStart(document.masters[0])
+   if (contentStart !== null) writer.owned('template', start => start.syntax(`${contentStart}\n`))
 
    writeFlowSequence(writer, document.flow, context, '\n')
    writer.syntax('\n')

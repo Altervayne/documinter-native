@@ -6,6 +6,7 @@ use typst::syntax::{FileId, Source, SyntaxKind};
 use typst_layout::PagedDocument;
 
 use super::*;
+use crate::typst_gate_support::{gate_folder, preview_bundle};
 use crate::typst_regions::{file_id_of, node_regions, NodeEntry, NodeTable, RegionCache};
 
 // ####################
@@ -17,7 +18,7 @@ fn file(path: &str, text: &str) -> SourceFile {
 }
 
 fn entry(id: &str, path: &str, start: usize, end: usize) -> NodeEntry {
-  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None, atom: false }
+  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None, atom: false, measures_overflow: false }
 }
 
 /// The atom row covering the first occurrence of `fragment` in the main source.
@@ -328,12 +329,9 @@ fn glyphs_in(document: &PagedDocument, sources: &HashMap<FileId, Source>, range:
 
 #[test]
 fn resolves_a_bound_value_to_the_call_that_prints_it_every_repeat_to_its_template() {
-  let gate = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("press-gate");
-  let read = |path: &str| std::fs::read_to_string(gate.join(path)).expect("a gate file is readable");
-  let logo = read("en-preview/logo-path.txt");
-  register_asset(&logo, std::fs::read(gate.join("en").join(logo.trim_start_matches('/'))).expect("the logo is readable")).expect("the logo registers");
-  let main = read("en-preview/main.typ");
-  let files = [file(MAIN_PATH, &main), file("/press.typ", &read("en-preview/press.typ")), file("/data.json", &read("en/samples/long.json"))];
+  let data = std::fs::read_to_string(gate_folder("en").join("samples").join("long.json")).expect("the sample is readable");
+  let files = preview_bundle("en", data);
+  let main = files.iter().find(|file| file.path == MAIN_PATH).expect("the bundle has its main file").text.clone();
   let (document, sources) = compiled(&files);
 
   let call = "#field(\"client.name\")";
@@ -680,6 +678,34 @@ fn gives_a_rotated_placed_item_its_oriented_frame() {
     }
     assert!(region(&result, "anchor").frame.is_none(), "an upright node has no frame");
   }
+}
+
+/// Three lines of 11 pt text in a clipping frame 20 pt tall, turned by `angle`, its row measuring its overflow.
+fn overflowing_item(angle: f64) -> (String, NodeEntry) {
+  let source = format!(
+    "#set page(paper: \"a4\", margin: 20mm)\n#set text(font: \"Inter\", size: 11pt)\n#place(top + left, dx: 30mm, dy: 30mm)[#box[#rotate({angle}deg, reflow: false)[#box(width: 120pt, height: 20pt, clip: true, stroke: 1pt)[One \\ Two \\ Three]]] <place-item>]"
+  );
+  let node = NodeEntry { measures_overflow: true, ..anchored(entry("item", MAIN_PATH, 0, source.len()), "place-item") };
+  (source, node)
+}
+
+#[test]
+fn measures_the_overflow_of_a_fixed_height_frame_in_its_upright_coordinates() {
+  let (source, node) = overflowing_item(0.0);
+  let upright = region(&preview(&source, vec![node]), "item").overflow.expect("three lines run past a 20 pt frame");
+  assert_eq!(upright.hidden_lines, 1, "the third line starts past the frame: {upright:?}");
+  assert!(upright.overflow_pt > 10.0, "{upright:?}");
+  for angle in [-10.0, 35.0] {
+    let (source, node) = overflowing_item(angle);
+    let turned = region(&preview(&source, vec![node]), "item").overflow.expect("a turned frame overflows as much");
+    assert_eq!(turned.hidden_lines, upright.hidden_lines, "{angle} deg");
+    assert!((turned.overflow_pt - upright.overflow_pt).abs() < 0.01, "{angle} deg: {turned:?} against {upright:?}");
+  }
+  let (source, node) = overflowing_item(0.0);
+  let unmeasured = NodeEntry { measures_overflow: false, ..node };
+  assert!(region(&preview(&source, vec![unmeasured]), "item").overflow.is_none(), "a row that does not ask is never measured");
+  let json = serde_json::to_value(upright).expect("an overflow serializes");
+  assert_eq!(json.as_object().expect("an object").keys().collect::<Vec<_>>(), ["hiddenLines", "overflowPt"], "in camel case");
 }
 
 #[test]

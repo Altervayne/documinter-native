@@ -31,6 +31,9 @@ mod typst_dates_gate_tests;
 #[cfg(test)]
 mod typst_empty_nodes_tests;
 
+#[cfg(test)]
+mod typst_master_forms_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

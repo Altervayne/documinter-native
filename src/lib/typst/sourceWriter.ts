@@ -67,6 +67,7 @@ interface NodeDraft {
    lineOffset: number
    parent:     number
    anchor?:    string
+   measuresOverflow?: true
 }
 
 /** Every file of a bundle, the main source first. */
@@ -194,12 +195,13 @@ export class SourceWriter {
    /** Writes one model node, its byte range recorded under `nodeId`. `build` writes the node's source into a
     *  child writer; when it writes nothing, nothing is written (not even `leading`) and false comes back.
     *  `leading` is syntax written before the node, outside its range (a separator). `anchor` is the label the
-    *  node's source ends with, for a node with nothing drawable to hit. */
+    *  node's source ends with, for a node with nothing drawable to hit; `measuresOverflow` asks the compiler how far
+    *  the content of that labeled box runs past it. */
    node(
       nodeId:  string,
       kind:    string,
       build:   (writer: SourceWriter) => void,
-      options: { leading?: string; anchor?: string } = {},
+      options: { leading?: string; anchor?: string; measuresOverflow?: boolean } = {},
    ): boolean {
       const child = this.child()
       build(child)
@@ -213,6 +215,7 @@ export class SourceWriter {
          lineOffset: this.newlineCount,
          parent:     -1,
          ...(options.anchor === undefined ? {} : { anchor: options.anchor }),
+         ...(options.measuresOverflow === true ? { measuresOverflow: true } : {}),
       })
       this.append(child, index)
       return true
@@ -234,6 +237,11 @@ export class SourceWriter {
       const start = this.byteLength
       build(this)
       if (this.byteLength > start) this.owners.push({ owner, file: this.file, start, end: this.byteLength })
+   }
+
+   /** True once the side file at `path` has been built. */
+   hasSideFile(path: string): boolean {
+      return this.sideFiles.has(path)
    }
 
    /** Builds the side file at `path` (a virtual path such as `/math/<id>.typ`) with its own writer. */
@@ -260,6 +268,7 @@ export class SourceWriter {
                contentStartLine: draft.lineOffset + 1,
                parent:           draft.parent === -1 ? -1 : draft.parent + base,
                ...(draft.anchor === undefined ? {} : { anchor: draft.anchor }),
+               ...(draft.measuresOverflow === undefined ? {} : { measuresOverflow: draft.measuresOverflow }),
             })
          }
       }

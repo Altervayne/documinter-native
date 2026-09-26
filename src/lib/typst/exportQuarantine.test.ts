@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { exportCheckOf, omittedStandIns } from './exportQuarantine'
 import { emitTypstDocument, projectEmitOptions } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
+import { TEMPLATE_FILE } from './templateModule'
 import type { TypstDiagnostic, TypstPreviewResult } from './compilePreview'
 
 function diagnostic(blockId: string, blockLine: number, column: number, message: string): TypstDiagnostic {
@@ -68,7 +69,7 @@ describe('an export without the broken blocks', () => {
 
    it('writes no side file for the block in the PDF\'s project layout', () => {
       const written = emitTypstDocument(document, TEST_ENVELOPE, projectEmitOptions(() => null, quarantine))
-      expect(written.sideFiles).toEqual([])
+      expect(written.sideFiles.map(file => file.path)).toEqual([TEMPLATE_FILE])
       expect(written.main).not.toContain('<blk-')
    })
 

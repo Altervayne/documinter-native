@@ -177,9 +177,9 @@
 #let rule-4 = present("payment")
 #let unpaid = not present("payment")
 #let reverse-charge = present("client.vatNumber") and text-at("client.countryCode") != "FR" and value-at("client.isEU") == true
-#set page(paper: "a4", margin: (top: 24mm, right: 18mm, bottom: 28mm, left: 18mm), fill: rgb("#ffffff"), header: context if counter(page).get().first() == 1 [] else [Facture #field("invoice.number"), suite], footer: [Atelier Moreau SARL, capital 10 000 EUR, SIRET 812 345 678 00021, TVA FR42 812345678 \ IBAN FR76 3000 4000 0312 3456 7890 143, BIC BNPAFRPP
+#set page(paper: "a4", margin: (top: 24mm, right: 18mm, bottom: 28mm, left: 18mm), fill: rgb("#ffffff"), header: context if here().page() > 1 [Facture #field("invoice.number"), suite], footer: [Atelier Moreau SARL, capital 10 000 EUR, SIRET 812 345 678 00021, TVA FR42 812345678 \ IBAN FR76 3000 4000 0312 3456 7890 143, BIC BNPAFRPP
 
-#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }], background: context if counter(page).get().first() == 1 [#if draft [#place(horizon + center, dx: 0mm, dy: 0mm)[#rotate(-30deg, reflow: true)[#text(fill: rgb("#d9d9d9"))[#strong[BROUILLON]]]]]] else [], foreground: context if counter(page).get().first() == 1 [] else [])
+#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }], background: context if here().page() == 1 [#if draft [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[#rotate(-30deg, reflow: false)[#text(fill: rgb("#d9d9d9"))[#strong[BROUILLON]]]]]]])
 
 #grid(
   columns: (1fr, 1fr),
@@ -189,7 +189,7 @@
 
 #block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Facture N° #field("invoice.number")]]
 
-#if overdue [#place(top + right, dx: 0mm, dy: 0mm)[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]]]
+#if overdue [#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]]]]]
 
 #grid(
   columns: (1fr, 1fr),

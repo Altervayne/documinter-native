@@ -10,6 +10,7 @@ use typst::text::{Font, TextItem};
 use typst::visualize::Paint;
 use typst_layout::PagedDocument;
 
+use crate::typst_compile::{register_asset, SourceFile};
 use crate::typst_disk_world::{stock_fonts_with, DiskWorld};
 use crate::typst_export_fonts::EXPORT_FONT_FILES;
 
@@ -19,6 +20,40 @@ use crate::typst_export_fonts::EXPORT_FONT_FILES;
 
 pub fn gate_folder(name: &str) -> PathBuf {
   Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("press-gate").join(name)
+}
+
+/// The name of the file of a preview folder naming the virtual path of its logo, which is not a source file.
+const LOGO_PATH_FILE: &str = "logo-path.txt";
+
+/// Every file under `root` as a source file at its virtual path (`/` plus its path under `root`), in path order.
+pub fn source_files(root: &Path) -> Vec<SourceFile> {
+  fn collect(root: &Path, directory: &Path, files: &mut Vec<SourceFile>) {
+    for entry in std::fs::read_dir(directory).expect("the folder is readable") {
+      let path = entry.expect("a folder entry").path();
+      if path.is_dir() {
+        collect(root, &path, files);
+        continue;
+      }
+      let relative = path.strip_prefix(root).expect("a file of the folder").to_string_lossy().replace('\\', "/");
+      files.push(SourceFile { path: format!("/{relative}"), text: std::fs::read_to_string(&path).expect("a file is readable") });
+    }
+  }
+  let mut files = Vec::new();
+  collect(root, root, &mut files);
+  files.sort_by(|first, second| first.path.cmp(&second.path));
+  files
+}
+
+/// Every source file of a preview folder (the main source and its side files), then `data` as the data file. The
+/// logo the folder names is registered with the compiler from the Folder beside it.
+pub fn preview_bundle(language: &str, data: String) -> Vec<SourceFile> {
+  let root = gate_folder(&format!("{language}-preview"));
+  let logo = std::fs::read_to_string(root.join(LOGO_PATH_FILE)).expect("the logo path is readable");
+  let logo_bytes = std::fs::read(gate_folder(language).join(logo.trim_start_matches('/'))).expect("the logo is readable");
+  register_asset(&logo, logo_bytes).expect("the logo registers");
+  let mut files: Vec<SourceFile> = source_files(&root).into_iter().filter(|file| file.path != format!("/{LOGO_PATH_FILE}")).collect();
+  files.push(SourceFile { path: "/data.json".to_string(), text: data });
+  files
 }
 
 /// A copy of a gate folder in a fresh directory, to add data files inside its root.
