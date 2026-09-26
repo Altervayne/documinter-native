@@ -73,6 +73,12 @@ interface SettledResult {
    document:    TypstDocument | null
 }
 
+/** The newest successful compile of a document and the Typst document it served. */
+interface LastGoodCompile {
+   compiled: TypstPreviewResult
+   document: TypstDocument | null
+}
+
 export interface TypstCompileState {
    /** The newest settled compile, ok or failed, or null before the first one settles. */
    result:         TypstPreviewResult | null
@@ -80,6 +86,8 @@ export interface TypstCompileState {
    resultDocument: TypstDocument | null
    /** The newest successful compile, kept through later failures so the pages never blank. */
    lastGoodResult: TypstPreviewResult | null
+   /** The Typst document `lastGoodResult` served: the one its pages and node boxes were drawn from. */
+   lastGoodDocument: TypstDocument | null
    /** True from the moment a compile starts until the queue drains. */
    isCompiling:    boolean
    /** True once a compile has been running for SLOW_COMPILE_THRESHOLD_MS, until the queue drains. */
@@ -104,7 +112,7 @@ export interface TypstCompileState {
 export function useTypstCompile(documentKey: string, source: TypstCompileSource): TypstCompileState {
    const { t, lang } = useLang()
    const [settledResult, setSettledResult]             = useState<SettledResult | null>(null)
-   const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, TypstPreviewResult>>(new Map())
+   const [lastGoodByDocument, setLastGoodByDocument]   = useState<ReadonlyMap<string, LastGoodCompile>>(new Map())
    const [isCompiling, setCompiling]                   = useState(false)
    const [isCompileSlow, setCompileSlow]     = useState(false)
 
@@ -162,7 +170,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       function apply(documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null, document: TypstDocument | null): void {
          const appliedAtMs = nowMs()
          setSettledResult({ documentKey, compiled, document })
-         if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, compiled))
+         if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, { compiled, document }))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
             unpaintedTraceRef.current = beginCompileTrace({
                editSeenAtMs:  runEditSeenAtMs,
@@ -246,7 +254,9 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    const isSettledHere  = settledResult?.documentKey === documentKey
    const result         = isSettledHere ? settledResult.compiled : null
    const resultDocument = isSettledHere ? settledResult.document : null
-   const lastGoodResult = lastGoodByDocument.get(documentKey) ?? null
+   const lastGood       = lastGoodByDocument.get(documentKey)
+   const lastGoodResult = lastGood?.compiled ?? null
+   const lastGoodDocument = lastGood?.document ?? null
 
    // The trace ends at the paint of the commit that shows the result, unless a page in view started loading a
    // new image by then: the page then closes the trace once that image is swapped in.
@@ -261,7 +271,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       requestCompileRef.current?.({ documentKey, source, t, lang, editedAtMs: null })
    }
 
-   return { result, resultDocument, lastGoodResult, isCompiling, isCompileSlow, recompile }
+   return { result, resultDocument, lastGoodResult, lastGoodDocument, isCompiling, isCompileSlow, recompile }
 }
 
 // ###########

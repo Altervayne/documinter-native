@@ -1,0 +1,321 @@
+/*
+ * The arithmetic of moving, resizing, rotating and nudging a placed item on the page, in page points. A move
+ * snaps the item's unrotated frame (the box Typst lays out with a rotation that keeps its center) to the lines of
+ * the boxes around it, as the diagram editor snaps its nodes. A resize works in the frame's own turned axes: the
+ * edges opposite the handle stay where they are. Pure, so every gesture is tested without a pointer.
+ */
+
+// -- Type Imports --
+import type { OrientedFrame } from './compilePreview'
+import type { Length, PlacedNode } from './model/types'
+import type { PageRect } from './pageContentArea'
+import type { PlacedReference } from './placedGeometry'
+
+// -- Utils Imports --
+import { computeAlignmentSnaps } from '../diagram/edit'
+import { normalizedRotation } from './model/placedOperations'
+import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
+import { rotatedBounds, unrotatedRect } from './placedGeometry'
+
+// #########
+// # TYPES #
+// #########
+
+/** A snapping guide: a line across the page at `position` (an x for a vertical line, a y for a horizontal one). */
+export interface SnapGuide {
+   orientation: 'vertical' | 'horizontal'
+   position:    number
+}
+
+export interface SnappedRect {
+   rect:   PageRect
+   guides: SnapGuide[]
+}
+
+/** The eight resize handles of a frame: sides and corners, in the frame's own axes. */
+export type FrameHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
+
+export interface SnappedFrame {
+   frame:  OrientedFrame
+   guides: SnapGuide[]
+}
+
+/** The keys that change a rotation while turning: Shift steps by 15 degrees, Alt turns freely. */
+export interface RotationModifiers {
+   shiftKey: boolean
+   altKey:   boolean
+}
+
+/** What the move readout measures: the gap to the nearest box sharing the item's row or column (a measure line
+ *  from `start` to `end` along `axis` at `across`), or, with none, the item's offsets from its reference. */
+export type MoveMeasure =
+   | { kind: 'gap'; axis: 'x' | 'y'; start: number; end: number; across: number }
+   | { kind: 'offsets'; dxPt: number; dyPt: number }
+
+// #############
+// # CONSTANTS #
+// #############
+
+/** The smallest side a frame resizes to. */
+export const MIN_FRAME_SIDE_PT = 5 * PT_PER_MM
+
+/** Handles a text frame shows, and the four corners an image frame keeps (its height follows its width). */
+export const TEXT_FRAME_HANDLES: readonly FrameHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+export const IMAGE_FRAME_HANDLES: readonly FrameHandle[] = ['nw', 'ne', 'se', 'sw']
+
+// Angles a free turn settles on when it comes this close, in degrees.
+const SQUARE_ANGLES: readonly number[] = [0, 90, 180, -90, -180]
+const SQUARE_SNAP_DEGREES = 3
+const SHIFT_STEP_DEGREES = 15
+
+/** An arrow nudge in millimetres, and with Shift. */
+export const NUDGE_MM = 1
+export const NUDGE_SHIFT_MM = 5
+
+// Two lines closer than this are the same line.
+const SAME_LINE_PT = 0.01
+
+// The resize cursors, clockwise from north, for a handle turned with its frame.
+const RESIZE_CURSORS: readonly string[] = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize']
+const HANDLE_DEGREES: Record<FrameHandle, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 }
+
+// ###########
+// # HELPERS #
+// ###########
+
+function verticalLines(box: PageRect): number[] {
+   return [box.x, box.x + box.width / 2, box.x + box.width]
+}
+
+function horizontalLines(box: PageRect): number[] {
+   return [box.y, box.y + box.height / 2, box.y + box.height]
+}
+
+/** The nearest line to `value` within `threshold`, or null. */
+function nearestLine(value: number, lines: readonly number[], threshold: number): number | null {
+   let best: number | null = null
+   for (const line of lines) {
+      if (Math.abs(line - value) <= threshold && (best === null || Math.abs(line - value) < Math.abs(best - value))) best = line
+   }
+   return best
+}
+
+function overlaps(startA: number, endA: number, startB: number, endB: number): boolean {
+   return startA < endB && startB < endA
+}
+
+// ########
+// # MOVE #
+// ########
+
+/** A frame moved to `rect`, snapped to the lines of `targets` (their edges and middles) within `thresholdPt`,
+ *  each axis on its own. `free` (Alt, or snapping off) keeps the rect as it is. */
+export function snapMove(rect: PageRect, targets: readonly PageRect[], thresholdPt: number, free: boolean): SnappedRect {
+   if (free || targets.length === 0) return { rect, guides: [] }
+   const snap = computeAlignmentSnaps(rect, [...targets], thresholdPt)
+   const snapped = { ...rect, x: snap.snapX ?? rect.x, y: snap.snapY ?? rect.y }
+   const guides: SnapGuide[] = []
+   const seen = new Set<string>()
+   for (const guide of snap.guides) {
+      const key = `${guide.orientation}:${guide.position.toFixed(2)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      guides.push({ orientation: guide.orientation, position: guide.position })
+   }
+   return { rect: snapped, guides }
+}
+
+/** What the move readout shows for a frame at `rect`: the nearest gap to a box beside it or above or below it
+ *  (sharing its rows or its columns), else its offsets from `reference`. */
+export function moveMeasure(rect: PageRect, neighbors: readonly PageRect[], reference: PlacedReference | null): MoveMeasure {
+   let best: Extract<MoveMeasure, { kind: 'gap' }> | null = null
+   const consider = (candidate: Extract<MoveMeasure, { kind: 'gap' }>): void => {
+      if (candidate.end - candidate.start <= SAME_LINE_PT) return
+      if (best === null || candidate.end - candidate.start < best.end - best.start) best = candidate
+   }
+   for (const box of neighbors) {
+      if (overlaps(rect.y, rect.y + rect.height, box.y, box.y + box.height)) {
+         const across = (Math.max(rect.y, box.y) + Math.min(rect.y + rect.height, box.y + box.height)) / 2
+         if (box.x >= rect.x + rect.width) consider({ kind: 'gap', axis: 'x', start: rect.x + rect.width, end: box.x, across })
+         if (box.x + box.width <= rect.x) consider({ kind: 'gap', axis: 'x', start: box.x + box.width, end: rect.x, across })
+      }
+      if (overlaps(rect.x, rect.x + rect.width, box.x, box.x + box.width)) {
+         const across = (Math.max(rect.x, box.x) + Math.min(rect.x + rect.width, box.x + box.width)) / 2
+         if (box.y >= rect.y + rect.height) consider({ kind: 'gap', axis: 'y', start: rect.y + rect.height, end: box.y, across })
+         if (box.y + box.height <= rect.y) consider({ kind: 'gap', axis: 'y', start: box.y + box.height, end: rect.y, across })
+      }
+   }
+   if (best !== null) return best
+   if (reference === null) return { kind: 'offsets', dxPt: rect.x, dyPt: rect.y }
+   return {
+      kind: 'offsets',
+      dxPt: rect.x + reference.fractionX * rect.width - reference.x,
+      dyPt: rect.y + reference.fractionY * rect.height - reference.y,
+   }
+}
+
+// ##########
+// # RESIZE #
+// ##########
+
+/**
+ * The frame after `handle` moved by (`localDx`, `localDy`) in the frame's own turned axes. The edges the handle
+ * does not touch stay where they are on the page. `keepAspect` scales a corner drag evenly (an image frame, or
+ * Shift on a text frame). No side goes under `minimumPt`.
+ */
+export function resizedFrame(start: OrientedFrame, handle: FrameHandle, localDx: number, localDy: number, keepAspect: boolean, minimumPt = MIN_FRAME_SIDE_PT): OrientedFrame {
+   let width = start.width
+   let height = start.height
+   if (handle.includes('e')) width = start.width + localDx
+   if (handle.includes('w')) width = start.width - localDx
+   if (handle.includes('s')) height = start.height + localDy
+   if (handle.includes('n')) height = start.height - localDy
+   width = Math.max(minimumPt, width)
+   height = Math.max(minimumPt, height)
+   if (keepAspect && handle.length === 2 && start.width > 0 && start.height > 0) {
+      const scale = Math.max(width / start.width, height / start.height)
+      width = start.width * scale
+      height = start.height * scale
+   }
+   // Where the new frame's center sits in the old frame's axes, from its top-left corner.
+   const left = handle.includes('w') ? start.width - width : 0
+   const top = handle.includes('n') ? start.height - height : 0
+   const shiftX = left + width / 2 - start.width / 2
+   const shiftY = top + height / 2 - start.height / 2
+   const radians = start.rotation * Math.PI / 180
+   return {
+      centerX:  start.centerX + shiftX * Math.cos(radians) - shiftY * Math.sin(radians),
+      centerY:  start.centerY + shiftX * Math.sin(radians) + shiftY * Math.cos(radians),
+      width,
+      height,
+      rotation: start.rotation,
+   }
+}
+
+/** A pointer move on the page expressed in a frame's turned axes. */
+export function localDelta(rotation: number, deltaX: number, deltaY: number): { x: number; y: number } {
+   const radians = rotation * Math.PI / 180
+   return {
+      x: deltaX * Math.cos(radians) + deltaY * Math.sin(radians),
+      y: -deltaX * Math.sin(radians) + deltaY * Math.cos(radians),
+   }
+}
+
+/**
+ * A resize snapped to the lines of `targets`: the page bounds of the turned frame are caught on the edges the
+ * handle drags (its right bound for an east handle, and so on), each axis solved on its own. With `keepAspect`
+ * only the horizontal edge snaps, since the two axes move together.
+ */
+export function snapResize(
+   start:       OrientedFrame,
+   handle:      FrameHandle,
+   localDx:     number,
+   localDy:     number,
+   keepAspect:  boolean,
+   targets:     readonly PageRect[],
+   thresholdPt: number,
+   free:        boolean,
+): SnappedFrame {
+   const frameAt = (deltaX: number, deltaY: number): OrientedFrame => resizedFrame(start, handle, deltaX, deltaY, keepAspect)
+   let frame = frameAt(localDx, localDy)
+   if (free || targets.length === 0) return { frame, guides: [] }
+   const xLines = targets.flatMap(verticalLines)
+   const yLines = targets.flatMap(horizontalLines)
+   const boundsOf = (candidate: OrientedFrame): PageRect => rotatedBounds(unrotatedRect(candidate), candidate.rotation)
+   const edgeX = (bounds: PageRect): number => handle.includes('w') ? bounds.x : bounds.x + bounds.width
+   const edgeY = (bounds: PageRect): number => handle.includes('n') ? bounds.y : bounds.y + bounds.height
+
+   let deltaX = localDx
+   let deltaY = localDy
+   const guides: SnapGuide[] = []
+   if (handle.includes('e') || handle.includes('w')) {
+      const edge = edgeX(boundsOf(frame))
+      const line = nearestLine(edge, xLines, thresholdPt)
+      const slope = edgeX(boundsOf(frameAt(deltaX + 1, deltaY))) - edge
+      if (line !== null && Math.abs(slope) > 1e-6) {
+         deltaX += (line - edge) / slope
+         frame = frameAt(deltaX, deltaY)
+      }
+   }
+   if ((handle.includes('n') || handle.includes('s')) && !(keepAspect && handle.length === 2)) {
+      const edge = edgeY(boundsOf(frame))
+      const line = nearestLine(edge, yLines, thresholdPt)
+      const slope = edgeY(boundsOf(frameAt(deltaX, deltaY + 1))) - edge
+      if (line !== null && Math.abs(slope) > 1e-6) {
+         deltaY += (line - edge) / slope
+         frame = frameAt(deltaX, deltaY)
+      }
+   }
+   const bounds = boundsOf(frame)
+   if (handle.includes('e') || handle.includes('w')) {
+      const edge = edgeX(bounds)
+      if (xLines.some(line => Math.abs(line - edge) <= SAME_LINE_PT * 10)) guides.push({ orientation: 'vertical', position: edge })
+   }
+   if (handle.includes('n') || handle.includes('s')) {
+      const edge = edgeY(bounds)
+      if (yLines.some(line => Math.abs(line - edge) <= SAME_LINE_PT * 10)) guides.push({ orientation: 'horizontal', position: edge })
+   }
+   return { frame, guides }
+}
+
+/** The CSS cursor of a handle on a frame turned by `rotation` degrees: the nearest of the four resize cursors. */
+export function handleCursor(handle: FrameHandle, rotation: number): string {
+   const degrees = ((HANDLE_DEGREES[handle] + rotation) % 360 + 360) % 360
+   return RESIZE_CURSORS[Math.round(degrees / 45) % 4]
+}
+
+// ##########
+// # ROTATE #
+// ##########
+
+/** The rotation that points a frame's top at the pointer, about `center`, in whole degrees in (-180, 180]. It
+ *  settles on 0, 90, 180 and -90 within a few degrees, steps by 15 with Shift, and turns freely with Alt. */
+export function rotationToward(center: { x: number; y: number }, pointer: { x: number; y: number }, modifiers: RotationModifiers): number {
+   const pointing = Math.atan2(pointer.y - center.y, pointer.x - center.x) * 180 / Math.PI + 90
+   let angle = Math.round(normalizedRotation(pointing))
+   if (modifiers.shiftKey) return normalizedRotation(Math.round(angle / SHIFT_STEP_DEGREES) * SHIFT_STEP_DEGREES)
+   if (!modifiers.altKey) {
+      const square = SQUARE_ANGLES.find(candidate => Math.abs(angle - candidate) <= SQUARE_SNAP_DEGREES)
+      if (square !== undefined) angle = normalizedRotation(square)
+   }
+   return angle
+}
+
+// #########
+// # NUDGE #
+// #########
+
+/** The offsets after an arrow key: one millimetre, five with Shift, in the arrow's direction on the page. The
+ *  result is in millimetres to the tenth, whatever unit the offsets were stored in. */
+export function nudgedOffsets(node: Pick<PlacedNode, 'dx' | 'dy'>, key: string, shiftKey: boolean): { dx: Length; dy: Length } | null {
+   const step = shiftKey ? NUDGE_SHIFT_MM : NUDGE_MM
+   const moveX = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0
+   const moveY = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0
+   if (moveX === 0 && moveY === 0) return null
+   const tenth = (value: number): number => Math.round(value * 10) / 10
+   return {
+      dx: { unit: 'mm', value: tenth(ptToMm(lengthToPt(node.dx)) + moveX) },
+      dy: { unit: 'mm', value: tenth(ptToMm(lengthToPt(node.dy)) + moveY) },
+   }
+}
+
+/** A frame moved by (`deltaX`, `deltaY`) points. */
+export function translatedFrame(frame: OrientedFrame, deltaX: number, deltaY: number): OrientedFrame {
+   return { ...frame, centerX: frame.centerX + deltaX, centerY: frame.centerY + deltaY }
+}
+
+
+// ############
+// # READOUTS #
+// ############
+
+/** Millimetres to the tenth, with the language's decimal separator. */
+export function millimetresText(points: number, decimalSeparator: string): string {
+   const value = ptToMm(points)
+   return (Math.abs(value) < 0.05 ? 0 : value).toFixed(1).replace('.', decimalSeparator)
+}
+
+/** The size readout, "44.0 x 20.0 mm", from a template holding `{width}` and `{height}`. */
+export function sizeReadout(template: string, widthPt: number, heightPt: number, decimalSeparator: string): string {
+   return template.replace('{width}', millimetresText(widthPt, decimalSeparator)).replace('{height}', millimetresText(heightPt, decimalSeparator))
+}

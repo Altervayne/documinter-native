@@ -1,0 +1,136 @@
+import { describe, it, expect } from 'vitest'
+
+import { planPlacedDrop, planPlacedMove, placedDropFrame } from './placedCommit'
+import { PT_PER_MM, ptToMm } from './pageContentArea'
+import type { ClickRegion } from './compilePreview'
+import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
+import type { PlacedReference } from './placedGeometry'
+
+// The flow's text is 11 pt, whose line top sits this far below the top of its glyph box.
+const LINE_TOP = 0.242 * 11
+
+function paragraph(id: string, extra: Partial<BlockNode> = {}): BlockNode {
+   return { kind: 'block', id, type: 'p', richText: [{ text: id }], ...extra }
+}
+
+function region(id: string, page: number, x: number, y: number, width: number, height: number): ClickRegion {
+   return { id, page, x, y, width, height }
+}
+
+/** Page one: intro, [seal] totals (right-aligned), a heading, body running onto page two; page two: rest. A page
+ *  item "logo". */
+function invoice(): TypstDocument {
+   const seal: PlacedNode = { kind: 'placed', id: 'seal', dx: { unit: 'mm', value: -5 }, dy: { unit: 'mm', value: 2 }, body: [paragraph('seal-text')] }
+   const logo: PlacedNode = {
+      kind: 'placed', id: 'logo', align: 'top-right', dx: { unit: 'mm', value: -10 }, dy: { unit: 'mm', value: 10 },
+      body: [{ kind: 'block', id: 'logo-image', type: 'image' }],
+   }
+   const flow: FlowNode[] = [
+      paragraph('intro'), seal, paragraph('totals', { align: 'right' }),
+      { kind: 'block', id: 'section', type: 'h2', richText: [{ text: 'Section' }] }, paragraph('body'), paragraph('rest'),
+   ]
+   return {
+      styles:  { base: 'plain' },
+      masters: [{ id: 'master', name: 'M', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 }, items: [logo] }],
+      flow,
+      assets:  {},
+   }
+}
+
+const REGIONS: ClickRegion[] = [
+   region('logo', 0, 480, 28, 60, 30),
+   region('intro', 0, 57, 57, 481, 40),
+   region('seal', 0, 440, 110, 80, 30),
+   region('seal-text', 0, 440, 110, 80, 14),
+   region('totals', 0, 338, 105, 200, 60),
+   region('section', 0, 57, 200, 481, 20),
+   region('body', 0, 57, 230, 481, 600),
+   region('body', 1, 57, 57, 481, 100),
+   region('rest', 1, 57, 170, 481, 40),
+]
+
+// The seal as drawn: its frame at (440, 110), its reference the totals' right edge at its line top.
+const SEAL_REFERENCE: PlacedReference = { x: 520 + 5 * PT_PER_MM, y: 110 - 2 * PT_PER_MM, fractionX: 1, fractionY: 0 }
+
+function move(droppedRect: { x: number; y: number }, dropPage = 0) {
+   return planPlacedMove(invoice(), 'seal', {
+      droppedRect:      { ...droppedRect, width: 80, height: 30 },
+      dropPage,
+      currentPage:      0,
+      currentReference: SEAL_REFERENCE,
+      regions:          REGIONS,
+   })
+}
+
+describe('planPlacedMove', () => {
+   it('keeps the anchor and counts the new offsets from the reference the page was drawn from', () => {
+      expect(move({ x: 400, y: 120 })).toEqual({
+         kind:     'geometry',
+         geometry: { dx: { unit: 'mm', value: ptToMm(480 - SEAL_REFERENCE.x) }, dy: { unit: 'mm', value: ptToMm(120 - SEAL_REFERENCE.y) } },
+      })
+   })
+
+   it('re-anchors to the block under the item\'s top edge, from that block\'s line top on its side', () => {
+      expect(move({ x: 100, y: 240 })).toEqual({
+         kind:     'reposition',
+         target:   { kind: 'anchor', anchorId: 'body' },
+         position: { dx: { unit: 'mm', value: ptToMm(100 - 57) }, dy: { unit: 'mm', value: ptToMm(240 - 230 - LINE_TOP) } },
+      })
+   })
+
+   it('passes a heading by for the node after it', () => {
+      const plan = move({ x: 100, y: 205 })
+      expect(plan.kind === 'reposition' ? plan.target : null).toEqual({ kind: 'anchor', anchorId: 'body' })
+   })
+
+   it('on another page, anchors to the first block that starts there', () => {
+      const plan = move({ x: 100, y: 60 }, 1)
+      expect(plan).toEqual({
+         kind:     'reposition',
+         target:   { kind: 'anchor', anchorId: 'rest' },
+         position: { dx: { unit: 'mm', value: ptToMm(100 - 57) }, dy: { unit: 'mm', value: ptToMm(60 - 170 - LINE_TOP) } },
+      })
+   })
+
+   it('refuses a page no block starts on, but keeps the anchor on the item\'s own page', () => {
+      const withoutRest = REGIONS.filter(entry => entry.id !== 'rest')
+      const plan = (dropPage: number) => planPlacedMove(invoice(), 'seal', {
+         droppedRect: { x: 100, y: 60, width: 80, height: 30 }, dropPage, currentPage: dropPage, currentReference: SEAL_REFERENCE, regions: withoutRest,
+      })
+      expect(planPlacedMove(invoice(), 'seal', {
+         droppedRect: { x: 100, y: 60, width: 80, height: 30 }, dropPage: 1, currentPage: 0, currentReference: SEAL_REFERENCE, regions: withoutRest,
+      })).toEqual({ kind: 'refused' })
+      expect(plan(1).kind).toBe('geometry')
+   })
+
+   it('moves a page item from its page corner, whatever lies under it', () => {
+      const plan = planPlacedMove(invoice(), 'logo', {
+         droppedRect: { x: 470, y: 240, width: 60, height: 30 }, dropPage: 0, currentPage: 0,
+         currentReference: { x: 595, y: 0, fractionX: 1, fractionY: 0 }, regions: REGIONS,
+      })
+      expect(plan).toEqual({ kind: 'geometry', geometry: { dx: { unit: 'mm', value: ptToMm(-65) }, dy: { unit: 'mm', value: ptToMm(240) } } })
+   })
+
+   it('refuses an id that names no placed item', () => {
+      expect(planPlacedMove(invoice(), 'totals', {
+         droppedRect: { x: 0, y: 0, width: 1, height: 1 }, dropPage: 0, currentPage: 0, currentReference: SEAL_REFERENCE, regions: REGIONS,
+      })).toEqual({ kind: 'refused' })
+   })
+})
+
+describe('planPlacedDrop', () => {
+   it('lands a Placed item card at the point, anchored to the block under its top edge', () => {
+      const frame = placedDropFrame({ x: 300, y: 250 })
+      expect(frame.width).toBeCloseTo(60 * PT_PER_MM)
+      expect(frame.x + frame.width / 2).toBe(300)
+      expect(frame.y + frame.height / 2).toBe(250)
+      const drop = planPlacedDrop(invoice(), 0, frame, REGIONS)
+      expect(drop?.anchorId).toBe('body')
+      expect(drop?.dx).toEqual({ unit: 'mm', value: ptToMm(frame.x - 57) })
+      expect(drop?.dy).toEqual({ unit: 'mm', value: ptToMm(frame.y - 230 - LINE_TOP) })
+   })
+
+   it('finds nothing to anchor on a page no block starts on', () => {
+      expect(planPlacedDrop(invoice(), 1, placedDropFrame({ x: 300, y: 80 }), REGIONS.filter(entry => entry.id !== 'rest'))).toBeNull()
+   })
+})

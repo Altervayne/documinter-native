@@ -1,0 +1,66 @@
+/*
+ * The placed item the page's frame handles act on: the selected node's movable frame (the node itself, or the
+ * placed item it sits in), on the page it was clicked on, measured from the compile the page shows. Its geometry
+ * is read off the drawn document, the one those boxes came from, so a model already ahead of the page cannot
+ * shift it.
+ */
+
+// -- Type Imports --
+import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { NodeId, PlacedNode, TypstDocument } from './model/types'
+import type { PlacedReference } from './placedGeometry'
+
+// -- Utils Imports --
+import { canMove, movableTargetOf } from './editPermissions'
+import { findNode } from './model/nodeIndex'
+import { anchorOf } from './model/placedAnchors'
+import { isImageFrame } from './model/placedOperations'
+import { drawnReference, placedLayoutBox } from './placedGeometry'
+
+// #########
+// # TYPES #
+// #########
+
+export interface PlacedCanvasTarget {
+   id:        NodeId
+   /** The item as the page draws it. */
+   drawn:     PlacedNode
+   page:      number
+   region:    ClickRegion
+   /** Its layout frame on the page, turned about its center. */
+   box:       OrientedFrame
+   /** The point its offsets count from on that page. */
+   reference: PlacedReference
+   /** The node it moves with, null for a page item or an item anchored to nothing. */
+   anchorId:  NodeId | null
+   /** An image frame keeps its aspect and resizes by its corners only. */
+   isImage:   boolean
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The movable frame of the selection on the page, or null when the selection has none, may not move in content
+ *  mode, or is not drawn. `selectedPage` picks the instance of an item drawn on several pages; without it, the
+ *  first. */
+export function placedCanvasTarget(
+   document:      TypstDocument,
+   drawnDocument: TypstDocument | null,
+   selectedId:    NodeId | null,
+   selectedPage:  number | null,
+   regions:       readonly ClickRegion[],
+): PlacedCanvasTarget | null {
+   if (selectedId === null || drawnDocument === null) return null
+   const id = movableTargetOf(document, selectedId)
+   if (id === null || !canMove(document, id, 'content')) return null
+   const drawn = findNode(drawnDocument, id)?.node
+   if (drawn === undefined || drawn.kind !== 'placed') return null
+   const region = regions.find(candidate => candidate.id === id && (selectedPage === null || candidate.page === selectedPage))
+      ?? regions.find(candidate => candidate.id === id)
+   if (region === undefined) return null
+   const box = placedLayoutBox(drawn, region)
+   const reference = drawnReference(drawnDocument, id, box)
+   if (reference === null) return null
+   return { id, drawn, page: region.page, region, box, reference, anchorId: anchorOf(drawnDocument, id), isImage: isImageFrame(drawn) }
+}

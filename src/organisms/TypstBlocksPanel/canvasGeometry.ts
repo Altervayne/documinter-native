@@ -1,13 +1,14 @@
 /*
  * What the Blocks panel reads off the Typst page while it inserts: the boxes of the node regions drawn over the
- * pages, each page's content area, the grid cells and placed bodies a drop can enter, and the page point under a
- * screen point. Read live from the DOM at the moment they are needed, so a scroll or a compile landing during a
- * drag is followed.
+ * pages, each page's content area, the grid cells and placed bodies a drop can enter, where a Placed item card held
+ * at a point lands, and the page point under a screen point. Read live from the DOM at the moment they are needed,
+ * so a scroll or a compile landing during a drag is followed.
  */
 
 // -- Type Imports --
 import type { InsertionHold } from '../../hooks/useTypstInsertion'
-import type { CatalogDropTarget, DropBody, ScreenBox } from '../../lib/typst/catalogDropTarget'
+import type { CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox } from '../../lib/typst/catalogDropTarget'
+import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
 import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
 import type { PageLine } from '../../lib/typst/heldMarks'
@@ -17,19 +18,14 @@ import type { PageRect } from '../../lib/typst/pageContentArea'
 import { gridCellBoxes, loneEmptyParagraph } from '../../lib/typst/catalogDropTarget'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
+import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
+import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
+import { snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 
 // #########
 // # TYPES #
 // #########
-
-/** Where a page sits on screen and how many pixels one of its points takes. */
-interface PageFrame {
-   element: Element
-   left:    number
-   top:     number
-   pxPerPt: number
-}
 
 // ###########
 // # HELPERS #
@@ -59,14 +55,8 @@ function unpaddedBoxOf(element: Element): ScreenBox {
    }
 }
 
-function pageFrameOf(canvas: Element, page: number): PageFrame | null {
-   const element = canvas.querySelector(`[data-page-index="${page}"]`)
-   if (element === null) return null
-   const widthPt = Number(element.getAttribute('data-page-width-pt') ?? 0)
-   const rect = element.getBoundingClientRect()
-   if (widthPt <= 0 || rect.width <= 0) return null
-   return { element, left: rect.left, top: rect.top, pxPerPt: rect.width / widthPt }
-}
+// How close on screen a held frame's edge has to come to a line to be caught by it.
+const SNAP_THRESHOLD_PX = 6
 
 function toPageRect(frame: PageFrame, box: ScreenBox): PageRect {
    return {
@@ -75,6 +65,28 @@ function toPageRect(frame: PageFrame, box: ScreenBox): PageRect {
       width:  (box.right - box.left) / frame.pxPerPt,
       height: (box.bottom - box.top) / frame.pxPerPt,
    }
+}
+
+function toScreenBox(frame: PageFrame, rect: PageRect): ScreenBox {
+   return {
+      left:   frame.left + rect.x * frame.pxPerPt,
+      top:    frame.top + rect.y * frame.pxPerPt,
+      right:  frame.left + (rect.x + rect.width) * frame.pxPerPt,
+      bottom: frame.top + (rect.y + rect.height) * frame.pxPerPt,
+   }
+}
+
+/** Every node box drawn over the pages, in its page's points: the compile's boxes as the page shows them. */
+function readRegions(canvas: Element): ClickRegion[] {
+   const regions: ClickRegion[] = []
+   canvas.querySelectorAll('[data-region-id]').forEach(element => {
+      const page = pageIndexOf(element)
+      const frame = pageFrameOf(canvas, page)
+      if (frame === null) return
+      const rect = toPageRect(frame, unpaddedBoxOf(element))
+      regions.push({ id: element.getAttribute('data-region-id') ?? '', page, ...rect })
+   })
+   return regions
 }
 
 function toPageLine(frame: PageFrame, line: { left: number; right: number; y: number }): PageLine {
@@ -166,6 +178,7 @@ export function readDropBodies(typstDocument: TypstDocument, canvas: Element): D
 /** What the page holds after a drop, in page points, until it shows the new block: the insertion line, the cell
  *  outlined with its line, or the body the drop fills. Null when the page is gone from the screen. */
 export function holdOfDrop(canvas: Element, target: CatalogDropTarget): InsertionHold | null {
+   if (target.kind === 'placed') return { page: target.drop.page, shape: { kind: 'outline', box: target.drop.framePt } }
    if (target.kind === 'flow') {
       const frame = pageFrameOf(canvas, target.gap.page)
       return frame === null ? null : { page: target.gap.page, shape: { kind: 'line', line: toPageLine(frame, target.gap) } }
@@ -182,7 +195,7 @@ export function holdOfDrop(canvas: Element, target: CatalogDropTarget): Insertio
 /** The screen rect a drop's editor window opens beside when the page never shows the new block. */
 export function anchorRectOfDrop(target: CatalogDropTarget): DOMRect {
    if (target.kind === 'flow') return new DOMRect(target.gap.left, target.gap.y, target.gap.right - target.gap.left, 0)
-   const { box } = target.body
+   const box = target.kind === 'placed' ? target.drop.frame : target.body.box
    return new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
 }
 
@@ -191,4 +204,43 @@ export function lastPageOf(canvas: Element, nodeId: NodeId): number | null {
    const id = CSS.escape(nodeId)
    const elements = canvas.querySelectorAll(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`)
    return elements.length === 0 ? null : pageIndexOf(elements[elements.length - 1])
+}
+
+/** Where a Placed item card held at the pointer lands: a frame centered on the pointer, snapped to the margins
+ *  and the blocks around it (not with `free`), anchored to the block under its top edge. Null off the pages, or
+ *  over a page no block starts on. */
+export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, pointerX: number, pointerY: number, free: boolean): PlacedCardDrop | null {
+   const pageElement = Array.from(canvas.querySelectorAll('[data-page-index]')).find(element => {
+      const rect = element.getBoundingClientRect()
+      return pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom
+   })
+   if (pageElement === undefined) return null
+   const page = Number(pageElement.getAttribute('data-page-index'))
+   const frame = pageFrameOf(canvas, page)
+   if (frame === null) return null
+   const size = { widthPt: Number(pageElement.getAttribute('data-page-width-pt') ?? 0), heightPt: Number(pageElement.getAttribute('data-page-height-pt') ?? 0) }
+   const master = findMaster(typstDocument, pageElement.getAttribute('data-page-master') ?? '') ?? typstDocument.masters[0]
+   const area = contentAreaOfPage(master, page, size)
+   const regions = readRegions(canvas)
+   const flowBoxes = regions.filter(region => region.page === page && typstDocument.flow.some(node => node.id === region.id && node.kind !== 'placed'))
+   const pointer = pagePointOf(frame, pointerX, pointerY)
+   const targets = [area, { x: 0, y: 0, width: size.widthPt, height: size.heightPt }, ...flowBoxes]
+   const snapped = snapMove(placedDropFrame(pointer), targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free)
+   const drop = planPlacedDrop(typstDocument, page, snapped.rect, regions)
+   const anchor = drop === null ? undefined : regions.find(region => region.id === drop.anchorId && region.page === page)
+   if (drop === null || anchor === undefined) return null
+   const pageBox = toScreenBox(frame, { x: 0, y: 0, width: size.widthPt, height: size.heightPt })
+   return {
+      page,
+      frame:       toScreenBox(frame, snapped.rect),
+      framePt:     snapped.rect,
+      anchorId:    drop.anchorId,
+      dx:          drop.dx,
+      dy:          drop.dy,
+      anchorBox:   toScreenBox(frame, anchor),
+      anchorPoint: { x: frame.left + drop.reference.x * frame.pxPerPt, y: frame.top + drop.reference.y * frame.pxPerPt },
+      guides:      snapped.guides.map(guide => guide.orientation === 'vertical'
+         ? { orientation: 'vertical', position: frame.left + guide.position * frame.pxPerPt, from: pageBox.top, to: pageBox.bottom }
+         : { orientation: 'horizontal', position: frame.top + guide.position * frame.pxPerPt, from: pageBox.left, to: pageBox.right }),
+   }
 }

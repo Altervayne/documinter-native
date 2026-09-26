@@ -1,10 +1,12 @@
 // -- Context Imports --
+import { useLang } from '../contexts/LangContext'
+import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { findNode, type NodeLocation } from '../lib/typst/model/nodeIndex'
 import { duplicateNode, moveNode, moveNodeStep, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
-import { siblingList } from '../lib/typst/model/placedAnchors'
+import { anchoredRunOf, siblingList } from '../lib/typst/model/placedAnchors'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Type Imports --
@@ -40,6 +42,9 @@ function newNodeId(): NodeId {
  *  or a selection that outlived its node). */
 export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | null {
    const editing = useTypstEditing()
+   // Read when a delete carries anchored items, not before: a surface may run without the language or toasts.
+   const lang = useLang()
+   const toast = useToast()
    const location = nodeId === null ? null : findNode(editing.document, nodeId)
    if (nodeId === null || location === null) return null
 
@@ -68,7 +73,14 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
          }, structural)
          if (touched[0] !== undefined) editing.select(touched[0])
       },
-      remove:    () => commitStructure(document => removeNodes(document, [nodeId])),
+      remove:    () => {
+         // The placed items anchored to a node go with it; the toast says so, and one undo brings them all back.
+         const carried = location.region === 'flow' ? anchoredRunOf(editing.document, nodeId).length : 0
+         const touched = commitStructure(document => removeNodes(document, [nodeId]))
+         if (touched.length === 0 || carried === 0) return
+         const { t } = lang
+         toast.showToast(carried === 1 ? t.typstPlacedDeletedOne : t.typstPlacedDeletedMany.replace('{count}', String(carried)))
+      },
       patchLeaf: (patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateLeaf(document, nodeId, patch)),
       patchText: patch => editing.commit(typstTextUndoKind(nodeId, { kind: 'richText' }), document => updateLeaf(document, nodeId, patch)),
       patchNode: (kind, patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateNode(document, nodeId, kind, patch)),

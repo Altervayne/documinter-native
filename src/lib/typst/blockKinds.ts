@@ -156,6 +156,15 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
    }
 }
 
+/** The name a node goes by in the chrome: its text, a slot's label, an image's caption, else its kind. */
+export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
+   const preview = nodeTextPreview(node, maxLength)
+   if (preview !== '') return preview
+   if (node.kind === 'slot' && node.label.trim() !== '') return node.label.slice(0, maxLength)
+   if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return (node.caption ?? '').slice(0, maxLength)
+   return blockKindLabel(kindOfNode(node), t)
+}
+
 export function catalogDescription(kind: CatalogBlockKind, t: T): string {
    switch (kind) {
       case 'paragraph':  return t.typstCatalogParagraphInfo

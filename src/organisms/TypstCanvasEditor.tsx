@@ -1,9 +1,9 @@
 // -- React Imports --
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { PointerEvent, ReactNode } from 'react'
+import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { RefreshCw, ScanEye } from 'lucide-react'
+import { Magnet, RefreshCw, ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta } from '../types'
@@ -36,6 +36,10 @@ import { useTypstHeldMarks } from '../hooks/useTypstHeldMarks'
 import { FIGURE_TYPES } from '../lib/typst/emitBlock'
 import { sideOfNode } from '../lib/typst/model/placedAnchors'
 import { storedWidthPercent } from '../lib/typst/widthResize'
+import { movableTargetOf } from '../lib/typst/editPermissions'
+import { stackRegions } from '../lib/typst/placedGeometry'
+import { pageAtY } from '../lib/typst/canvasPages'
+import { useTypstPlacedGesture } from '../hooks/useTypstPlacedGesture'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -46,6 +50,14 @@ import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
+import { TypstPlacedChrome } from '../molecules/TypstPlacedChrome'
+
+// #############
+// # CONSTANTS #
+// #############
+
+// How much higher the toolbar floats over a selected placed item, clear of its rotation handle.
+const ROTATION_HANDLE_CLEARANCE_PX = 26
 
 // #########
 // # TYPES #
@@ -95,7 +107,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document: typst, selectedId } = editing
-   const { result, resultDocument, lastGoodResult, isCompileSlow, recompile } = useTypstCompile(
+   const { result, resultDocument, lastGoodResult, lastGoodDocument, isCompileSlow, recompile } = useTypstCompile(
       documentKey,
       { kind: 'typst', document: typst, title: meta.title, docTheme, docAccent },
    )
@@ -126,13 +138,24 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const scrollRef = useRef<HTMLDivElement>(null)
    const [reorder, setReorder] = useState<ReorderDrag | null>(null)
 
+   const [snapping, setSnapping] = useState(true)
+
    // The canvas column holds focus while a node is selected on the page, so Delete reaches its key handler: a
-   // click on a region button does not focus it on every platform, and the button goes away with its node.
-   function selectOnPage(nodeId: NodeId): void {
+   // click on a region button does not focus it on every platform, and the button goes away with its node. A
+   // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
+   function selectOnPage(nodeId: NodeId, page?: number): void {
+      if (placed.takeClick()) return
       scrollRef.current?.focus({ preventScroll: true })
-      editing.select(nodeId)
+      const item = movableTargetOf(typst, nodeId)
+      const isFlowItem = item !== null && findNode(typst, item)?.region === 'flow'
+      const isInsideItem = selectedId !== null && movableTargetOf(typst, selectedId) === item
+      editing.select(isFlowItem && !isInsideItem ? item : nodeId, page)
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
+   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+      if (placed.handleKey(event)) return
+      handleDeleteKey(event)
+   }
 
    // Which page images load now and which wait for idle, measured against the scrolling column.
    const [pageLoads] = useState(createPageLoadScheduler)
@@ -158,11 +181,13 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       scrollToCenterWithin(scroller, region)
    }, [revealRequest, selectedId, lastGoodResult])
 
-   /** Opens a node's editor window beside `anchorRect`, for a node that has one. */
+   /** Opens a node's editor window beside `anchorRect`, for a node that has one. A placed item holding one block
+    *  opens that block's. */
    function openEditor(nodeId: NodeId, anchorRect: DOMRect, focusLine: number | null = null): void {
       const node = findNode(typst, nodeId)?.node
-      if (node === undefined || (node.kind !== 'block' && node.kind !== 'raw')) return
-      editing.openEditor({ nodeId, anchorRect, focusLine })
+      const opened = node?.kind === 'placed' && node.body.length === 1 ? node.body[0] : node
+      if (opened === undefined || (opened.kind !== 'block' && opened.kind !== 'raw')) return
+      editing.openEditor({ nodeId: opened.id, anchorRect, focusLine })
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
@@ -174,6 +199,15 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       ? { document: resultDocument, ok: result.ok, pageHashes: result.pages.map(page => page.hash) }
       : null
    const held = useTypstHeldMarks(documentKey, typst, served, editing, regionRect)
+   const placed = useTypstPlacedGesture({
+      document:      typst,
+      drawnDocument: lastGoodDocument,
+      pages:         lastGoodResult?.pages ?? [],
+      regions:       lastGoodResult?.clickMap ?? [],
+      canvasRef:     scrollRef,
+      snapping,
+      held,
+   })
 
    // A node missing from the last good render (added since) has no region, so its window opens at the
    // canvas corner instead of beside it.
@@ -254,33 +288,41 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const quarantine   = quarantineById(lastGoodResult)
    const breakMarkers = lastGoodResult === null ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
    const pageMasters  = lastGoodResult === null ? [] : mastersOfPages(typst, lastGoodResult.clickMap, lastGoodResult.pages)
+   // A placed item is drawn over the block after it, so its region is stacked above that block's to take the click.
+   const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap)
 
    const selectedNode = operations?.location.node ?? null
-   const editAction: ToolbarEditAction | undefined = selectedNode !== null && (selectedNode.kind === 'block' || selectedNode.kind === 'raw')
+   const editedNode = selectedNode?.kind === 'placed' && selectedNode.body.length === 1 ? selectedNode.body[0] : selectedNode
+   const editAction: ToolbarEditAction | undefined = editedNode !== null && (editedNode.kind === 'block' || editedNode.kind === 'raw')
       ? {
-           variant: selectedNode.kind === 'raw' ? 'source' : 'edit',
-           onEdit:  () => openEditor(selectedNode.id, regionRect(selectedNode.id) ?? new DOMRect()),
+           variant: editedNode.kind === 'raw' ? 'source' : 'edit',
+           onEdit:  () => openEditor(editedNode.id, regionRect(selectedNode?.id ?? editedNode.id) ?? new DOMRect()),
         }
       : undefined
 
-   const toolbar: ReactNode = operations !== null && selectedNode !== null
+   // A placed item moves on the page, so it has no grip and no Move up or down; the toolbar steps aside during a
+   // gesture, and rises over a placed item's rotation handle.
+   const isPlacedSelected = selectedNode?.kind === 'placed'
+   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive
       ? (
          <TypstFloatingToolbar
-            onMoveUp={operations.moveUp}
-            onMoveDown={operations.moveDown}
+            onMoveUp={isPlacedSelected ? undefined : operations.moveUp}
+            onMoveDown={isPlacedSelected ? undefined : operations.moveDown}
             onDuplicate={operations.duplicate}
             onDelete={operations.remove}
             edit={editAction}
-            imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image'
+            imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image' && movableTargetOf(typst, selectedNode.id) === null
                ? { value: selectedNode.align ?? 'center', onChange: align => operations.patchLeaf({ align }, 'align') }
                : undefined}
-            reorder={{ onPointerDown: beginReorder, onPointerMove: moveReorder, onPointerUp: endReorder }}
+            reorder={isPlacedSelected ? undefined : { onPointerDown: beginReorder, onPointerMove: moveReorder, onPointerUp: endReorder }}
          />
       )
       : null
+   const toolbarClearance = placed.target !== null && placed.target.id === selectedId ? ROTATION_HANDLE_CLEARANCE_PX : 0
 
-   // What the width handles start from; null disables them for a node that is not a leaf.
-   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block'
+   // What the width handles start from; null disables them for a node that is not a leaf, and inside a placed item,
+   // whose frame has its own handles.
+   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null
       ? { percent: selectedNode.blockWidth ?? 100, side: sideOfNode(selectedNode), scalesHeight: FIGURE_TYPES.has(selectedNode.type) }
       : null
    // One undo step on release; the outline the drag ended on stays until the page shows the new width.
@@ -317,8 +359,20 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                         onNewFromJson={() => void importSample()}
                      />
                   )}
+                  <button
+                     type="button"
+                     aria-pressed={snapping}
+                     title={t.typstCanvasSnapTitle}
+                     onClick={() => setSnapping(current => !current)}
+                     className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        snapping ? 'border-accent/50 bg-accent/12 text-accent' : 'border-border text-muted hover:bg-accent/8 hover:text-accent'
+                     }`}
+                  >
+                     <Magnet size={13} />
+                     {t.typstCanvasSnap}
+                  </button>
                   {!isDesktopOnly && (
-                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} />
+                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} activity={placed.activity} />
                   )}
                </div>
             </div>
@@ -329,8 +383,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                data-typst-canvas=""
                tabIndex={-1}
                className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8 outline-none"
-               onClick={() => editing.select(null)}
-               onKeyDown={handleDeleteKey}
+               onClick={() => { if (!placed.takeClick()) editing.select(null) }}
+               onKeyDown={handleKeyDown}
             >
                {isDesktopOnly ? (
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
@@ -352,14 +406,32 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                            page={page}
                            docTheme={docTheme}
                            pageLoads={pageLoads}
-                           regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}
+                           regions={stackedRegions.filter(region => region.page === pageIndex)}
                            breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                            selectedId={selectedId}
-                           onSelect={selectOnPage}
+                           onSelect={nodeId => selectOnPage(nodeId, pageIndex)}
                            onEdit={openEditor}
+                           onRegionPointerDown={(nodeId, event) => placed.beginPress(nodeId, pageIndex, event)}
                            toolbar={toolbar}
+                           toolbarClearance={toolbarClearance}
                            selectedWidth={selectedWidth}
                            onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
+                           snapping={snapping}
+                           placedChrome={scale => {
+                              const view = placed.viewOn(pageIndex)
+                              return view === null ? null : (
+                                 <TypstPlacedChrome
+                                    view={view}
+                                    scale={scale}
+                                    pageWidthPt={page.widthPt}
+                                    pageHeightPt={page.heightPt}
+                                    rotateTitle={t.typstPlacedRotateHandle}
+                                    onResizeStart={placed.beginResize}
+                                    onRotateStart={placed.beginRotate}
+                                    onHandleReset={placed.resetAxis}
+                                 />
+                              )
+                           }}
                            heldMarks={held.shapesOn(pageIndex)}
                            onShown={hash => held.noteShown(pageIndex, hash)}
                            quarantine={quarantine}
@@ -447,17 +519,6 @@ function EmptyNote({ icon, text }: EmptyNoteProps) {
 // ###########
 // # HELPERS #
 // ###########
-
-/** The index of the page drawn at viewport height `y`, or of the nearest page to it; null with no page. */
-function pageAtY(scroller: HTMLElement | null, y: number): number | null {
-   let nearest: { page: number; distance: number } | null = null
-   for (const element of Array.from(scroller?.querySelectorAll('[data-page-index]') ?? [])) {
-      const rect = element.getBoundingClientRect()
-      const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0
-      if (nearest === null || distance < nearest.distance) nearest = { page: Number(element.getAttribute('data-page-index')), distance }
-   }
-   return nearest?.page ?? null
-}
 
 /** The reorder drop candidates: every sibling of the dragged node, paired with its on-screen rect read from
  *  its region overlay in the DOM. A sibling that draws nothing has no region and is skipped. Viewport

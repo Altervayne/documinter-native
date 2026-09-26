@@ -1,0 +1,290 @@
+/*
+ * What the page draws for the selected placed item, page by page, before, during and after a gesture: its handles,
+ * the pin to its anchor, the hatch over the text it covers, and during a gesture the lifted pixels (or the dashed
+ * frame where there are none), the guides, the gap or offsets readout, the size or angle readout. A move is drawn
+ * on two pages when the pointer leaves the item's page: the lifted pixels stay with the page they were lifted off,
+ * the guides, the pin to the would-be anchor and the readout go to the page under the pointer. Pure: the view
+ * follows from the gesture's state and the last compile's boxes.
+ */
+
+// -- Type Imports --
+import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from './compilePreview'
+import type { NodeId, TypstDocument } from './model/types'
+import type { PageRect } from './pageContentArea'
+import type { LiftedPixels } from './pageLift'
+import type { PlacedCanvasTarget } from './placedCanvasTarget'
+import type { PlacedReference } from './placedGeometry'
+import type { FrameHandle, SnapGuide } from './placedTransform'
+import type { HorizontalSide } from './model/placedAnchors'
+
+// -- Utils Imports --
+import { findNode } from './model/nodeIndex'
+import { sideOfNode } from './model/placedAnchors'
+import { lengthToPt } from './pageContentArea'
+import {
+   anchorReference, orientedFrameOf, overlappedTextRegions, rotatedBounds, snapTargets, unrotatedRect,
+} from './placedGeometry'
+import { IMAGE_FRAME_HANDLES, TEXT_FRAME_HANDLES, millimetresText, moveMeasure, sizeReadout } from './placedTransform'
+
+// #########
+// # TYPES #
+// #########
+
+interface Point {
+   x: number
+   y: number
+}
+
+/** The lifted pixels as they are drawn now: the page without the item, and the item's layer. */
+export interface LiftedView {
+   baseUrl:  string
+   layerUrl: string
+   layer:    PageRect
+   rotation: number
+   pivot:    Point
+}
+
+/** The handles on the frame; `dashed` draws the frame's line too, for a selection inside the item. */
+export interface HandlesView {
+   frame:     OrientedFrame
+   handles:   readonly FrameHandle[]
+   canRotate: boolean
+   dashed:    boolean
+}
+
+/** A readout pill at a page point, on one side of it. */
+export interface ReadoutView {
+   text:      string
+   at:        Point
+   placement: 'above' | 'below' | 'right'
+}
+
+/** The gap to the nearest box: a measure line along `axis` from `start` to `end` at `across`, and its text. */
+export interface MeasureView {
+   axis:   'x' | 'y'
+   start:  number
+   end:    number
+   across: number
+   text:   string
+}
+
+export interface PinView {
+   itemCenter:  Point
+   anchorPoint: Point
+   anchorBox:   PageRect
+   label:       string
+   side:        HorizontalSide
+}
+
+/** The item's frame clipped to one text block it covers. */
+export interface OverlapView {
+   clip:     PageRect
+   frame:    OrientedFrame
+   radiusPt: number
+}
+
+/** Everything drawn for the placed item on one page, in page points. */
+export interface PlacedChromeView {
+   lifted:   LiftedView | null
+   handles:  HandlesView | null
+   outline:  OrientedFrame | null
+   guides:   readonly SnapGuide[]
+   measure:  MeasureView | null
+   readout:  ReadoutView | null
+   pin:      PinView | null
+   overlaps: readonly OverlapView[]
+}
+
+/** A gesture on the selected item, as far as it has gone: a move (its shift on the item's own page, and its
+ *  unrotated frame on the page under the pointer), a resize (the new frame) or a turn (the new angle). */
+export type PlacedGestureState =
+   | { kind: 'move'; shift: { x: number; y: number }; dropPage: number; dropRect: PageRect; guides: readonly SnapGuide[]; wouldAnchor: NodeId | null }
+   | { kind: 'resize'; handle: FrameHandle; frame: OrientedFrame; guides: readonly SnapGuide[] }
+   | { kind: 'rotate'; rotation: number }
+
+/** The words the chrome prints, in the interface language. */
+export interface PlacedChromeWords {
+   anchorChip:       string
+   offsetsReadout:   string
+   gapReadout:       string
+   sizeReadout:      string
+   angleReadout:     string
+   decimalSeparator: string
+}
+
+export interface PlacedChromeInput {
+   /** The document the page was drawn from. */
+   drawnDocument: TypstDocument
+   target:        PlacedCanvasTarget
+   gesture:       PlacedGestureState | null
+   pixels:        LiftedPixels | null
+   regions:       readonly ClickRegion[]
+   pages:         readonly TypstPageDescriptor[]
+   contentAreas:  readonly PageRect[]
+   /** Whether the frame may be resized and turned here. */
+   canResize:     boolean
+   canRotate:     boolean
+   /** The selection is a node inside the item, not the item itself. */
+   isInner:       boolean
+   words:         PlacedChromeWords
+   nameOf:        (nodeId: NodeId) => string
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+function emptyView(): PlacedChromeView {
+   return { lifted: null, handles: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [] }
+}
+
+function centerOf(frame: OrientedFrame): { x: number; y: number } {
+   return { x: frame.centerX, y: frame.centerY }
+}
+
+function boundsOf(frame: OrientedFrame): PageRect {
+   return rotatedBounds(unrotatedRect(frame), frame.rotation)
+}
+
+function translatedRect(rect: PageRect, shift: { x: number; y: number }): PageRect {
+   return { ...rect, x: rect.x + shift.x, y: rect.y + shift.y }
+}
+
+/** The pin from a frame to its anchor on one page, or null when the anchor draws nothing there. */
+function pinTo(input: PlacedChromeInput, anchorId: NodeId | null, page: number, frame: OrientedFrame, reference: PlacedReference | null): PinView | null {
+   if (anchorId === null) return null
+   const anchorBox = input.regions.find(region => region.id === anchorId && region.page === page)
+   const anchor = findNode(input.drawnDocument, anchorId)?.node
+   if (anchorBox === undefined || anchor === undefined) return null
+   const point = reference ?? anchorReference(input.drawnDocument, anchorId, anchorBox)
+   if (point === null) return null
+   return {
+      itemCenter:  centerOf(frame),
+      anchorPoint: { x: point.x, y: point.y },
+      anchorBox:   { x: anchorBox.x, y: anchorBox.y, width: anchorBox.width, height: anchorBox.height },
+      label:       input.words.anchorChip.replace('{name}', () => input.nameOf(anchorId)),
+      side:        sideOfNode(anchor),
+   }
+}
+
+/** The hatch over each text block a frame covers on one page. */
+function overlapsOf(input: PlacedChromeInput, frame: OrientedFrame, page: number): OverlapView[] {
+   const radius = input.target.drawn.frame?.radius
+   const radiusPt = radius === undefined ? 0 : lengthToPt(radius)
+   return overlappedTextRegions(input.drawnDocument, input.target.id, boundsOf(frame), page, input.regions).map(region => ({
+      clip: { x: region.x, y: region.y, width: region.width, height: region.height },
+      frame,
+      radiusPt,
+   }))
+}
+
+function handlesOn(input: PlacedChromeInput, frame: OrientedFrame): HandlesView {
+   const handles = input.canResize ? (input.target.isImage ? IMAGE_FRAME_HANDLES : TEXT_FRAME_HANDLES) : []
+   return { frame, handles, canRotate: input.canRotate, dashed: input.isInner }
+}
+
+function liftedAt(pixels: LiftedPixels, layer: PageRect, rotation: number, pivot: { x: number; y: number }): LiftedView {
+   return { baseUrl: pixels.baseUrl, layerUrl: pixels.layerUrl, layer, rotation, pivot }
+}
+
+/** The lifted layer of an image frame scaled from `start` to `frame` about their centers. */
+function scaledLayer(layer: PageRect, start: OrientedFrame, frame: OrientedFrame): PageRect {
+   const scale = start.width > 0 ? frame.width / start.width : 1
+   return {
+      x:      frame.centerX + (layer.x - start.centerX) * scale,
+      y:      frame.centerY + (layer.y - start.centerY) * scale,
+      width:  layer.width * scale,
+      height: layer.height * scale,
+   }
+}
+
+/** The readout a move shows: the gap to the nearest box beside, above or below the frame, else its offsets from
+ *  the reference it would count from. */
+function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, reference: PlacedReference | null): { measure: MeasureView | null; readout: ReadoutView | null } {
+   const size = input.pages[page]
+   const area = input.contentAreas[page]
+   const neighbors = size === undefined || area === undefined ? [] : snapTargets(input.drawnDocument, input.target.id, page, size, area, input.regions).slice(2)
+   const measured = moveMeasure(rect, neighbors, reference)
+   const { words } = input
+   if (measured.kind === 'gap') {
+      const text = words.gapReadout.replace('{mm}', millimetresText(measured.end - measured.start, words.decimalSeparator))
+      return { measure: { axis: measured.axis, start: measured.start, end: measured.end, across: measured.across, text }, readout: null }
+   }
+   const text = words.offsetsReadout
+      .replace('{x}', millimetresText(measured.dxPt, words.decimalSeparator))
+      .replace('{y}', millimetresText(measured.dyPt, words.decimalSeparator))
+   return { measure: null, readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above' } }
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The chrome of the selected placed item on each page it shows on, by page index. */
+export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedChromeView> {
+   const { target, gesture, pixels, words } = input
+   const views = new Map<number, PlacedChromeView>()
+   const viewOn = (page: number): PlacedChromeView => {
+      const existing = views.get(page)
+      if (existing !== undefined) return existing
+      const created = emptyView()
+      views.set(page, created)
+      return created
+   }
+   const source = viewOn(target.page)
+   const box = target.box
+   const center = centerOf(box)
+
+   if (gesture === null) {
+      source.handles = handlesOn(input, box)
+      source.pin = pinTo(input, target.anchorId, target.page, box, target.reference)
+      source.overlaps = overlapsOf(input, box, target.page)
+      return views
+   }
+
+   if (gesture.kind === 'rotate') {
+      const frame = { ...box, rotation: gesture.rotation }
+      source.handles = handlesOn(input, frame)
+      if (pixels !== null) source.lifted = liftedAt(pixels, pixels.layer, gesture.rotation - box.rotation, center)
+      else source.outline = frame
+      const bounds = boundsOf(frame)
+      source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right' }
+      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
+      source.overlaps = overlapsOf(input, frame, target.page)
+      return views
+   }
+
+   if (gesture.kind === 'resize') {
+      const { frame } = gesture
+      if (target.isImage && pixels !== null) source.lifted = liftedAt(pixels, scaledLayer(pixels.layer, box, frame), 0, center)
+      source.outline = frame
+      source.guides = gesture.guides
+      const bounds = boundsOf(frame)
+      source.readout = {
+         text:      sizeReadout(words.sizeReadout, frame.width, frame.height, words.decimalSeparator),
+         at:        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height },
+         placement: 'below',
+      }
+      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
+      source.overlaps = overlapsOf(input, frame, target.page)
+      return views
+   }
+
+   const moved = translatedRect(unrotatedRect(box), gesture.shift)
+   if (pixels !== null) source.lifted = liftedAt(pixels, translatedRect(pixels.layer, gesture.shift), 0, center)
+   else source.outline = orientedFrameOf(moved, box.rotation)
+   const drop = viewOn(gesture.dropPage)
+   const dropFrame = orientedFrameOf(gesture.dropRect, box.rotation)
+   const keepsReference = gesture.dropPage === target.page && gesture.wouldAnchor === target.anchorId
+   const anchorBox = gesture.wouldAnchor === null ? undefined : input.regions.find(region => region.id === gesture.wouldAnchor && region.page === gesture.dropPage)
+   const reference = keepsReference
+      ? target.reference
+      : anchorBox === undefined || gesture.wouldAnchor === null ? null : anchorReference(input.drawnDocument, gesture.wouldAnchor, anchorBox)
+   drop.guides = gesture.guides
+   drop.pin = pinTo(input, gesture.wouldAnchor, gesture.dropPage, dropFrame, reference)
+   drop.overlaps = overlapsOf(input, dropFrame, gesture.dropPage)
+   const { measure, readout } = moveReadouts(input, gesture.dropPage, gesture.dropRect, reference)
+   drop.measure = measure
+   drop.readout = readout
+   return views
+}

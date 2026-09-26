@@ -23,12 +23,14 @@ import type { T } from '../i18n'
 // #########
 
 /** Where a new node goes: right after a node, at an index of the main flow, at an index of a grid cell or a
- *  placed item's body (`replaces` names the lone empty paragraph it takes the place of), or at the end of the
+ *  placed item's body (`replaces` names the lone empty paragraph it takes the place of), right before the node a
+ *  placed item is anchored to at offsets from it (a Placed item card dropped at a point), or at the end of the
  *  flow. */
 export type InsertionPlace =
    | { kind: 'after'; nodeId: NodeId }
    | { kind: 'flowIndex'; index: number }
    | { kind: 'body'; parent: ParentRef; index: number; replaces: NodeId | null }
+   | { kind: 'anchored'; anchorId: NodeId; dx: Length; dy: Length }
    | { kind: 'end' }
 
 // #############
@@ -36,7 +38,7 @@ export type InsertionPlace =
 // #############
 
 // A new placed item is a frame this wide, one empty line tall until it is filled.
-const PLACED_DEFAULT_WIDTH: Length = { unit: 'mm', value: 60 }
+export const PLACED_DEFAULT_WIDTH: Length = { unit: 'mm', value: 60 }
 
 // #########
 // # NODES #
@@ -149,6 +151,11 @@ export function insertCatalogNode(document: TypstDocument, node: FlowNode, place
          return place.replaces === null
             ? insertNodes(document, place.parent, place.index, [node])
             : replaceEmpty(document, node, place.parent, place.index, place.replaces)
+      case 'anchored': {
+         const anchor = findNode(document, place.anchorId)
+         if (anchor === null || node.kind !== 'placed') return insertAtEnd(document, node)
+         return insertNodes(document, anchor.parent, anchor.index, [{ ...node, dx: { ...place.dx }, dy: { ...place.dy } }])
+      }
       case 'after': {
          const location = findNode(document, place.nodeId)
          if (location === null || location.region !== 'flow') return insertAtEnd(document, node)

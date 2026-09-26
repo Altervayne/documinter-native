@@ -45,6 +45,8 @@ export interface TypstHeldMarks {
    hold:      (key: string, page: number, shape: HeldMarkShape | null, before: TypstDocument) => void
    /** A page's image with this hash is now on screen. */
    noteShown: (page: number, hash: string) => void
+   /** Whether a mark is held under this key. */
+   holds:     (key: string) => boolean
 }
 
 // ###########
@@ -116,6 +118,7 @@ export function useTypstHeldMarks(
          const mark: CanvasHeldMark = { ...holdMark(key, page, shape, before, performance.now()), insert: null }
          setState(current => ({ ...current, marks: withMark(current.marks, mark) }))
       },
+      holds:       key => marks.some(mark => mark.key === key),
       noteShown:   (page, hash) => {
          setState(current => (current.shown.get(page) === hash ? current : { ...current, shown: new Map(current.shown).set(page, hash) }))
       },

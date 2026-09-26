@@ -42,6 +42,8 @@ interface TypstWidthHandlesProps {
    scale:        number
    /** The other boxes on the page, whose edges the dragged edge snaps to. */
    snapBoxes:    readonly Span[]
+   /** The Snap toggle: off, the edge moves freely, as with Alt. */
+   snapping:     boolean
    /** Commits the new width and hands over the outline it ends on, in page points. */
    onCommit:     (percent: number, outline: PageRect) => void
 }
@@ -75,7 +77,7 @@ const GUIDE_OVERHANG_PX = 30
 // # COMPONENT #
 // #############
 
-export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, scale, snapBoxes, onCommit }: TypstWidthHandlesProps) {
+export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, scale, snapBoxes, snapping, onCommit }: TypstWidthHandlesProps) {
    const { t } = useLang()
    const [drag, setDrag] = useState<WidthDrag | null>(null)
    const isDragging = drag !== null
@@ -110,7 +112,7 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
       const edgePt = drag.startEdgePt + (event.clientX - drag.startX) / scale
       const raw = percentAtEdge(edgePt, drag.handle, side, drag.container)
       const threshold = snapThresholdPercent(side, drag.container.width * scale, SNAP_THRESHOLD_PX)
-      setDrag({ ...drag, preview: snapWidthPercent(raw, drag.stops, threshold, event.altKey, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT) })
+      setDrag({ ...drag, preview: snapWidthPercent(raw, drag.stops, threshold, event.altKey || !snapping, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT) })
    }
 
    function endDrag(event: PointerEvent<HTMLDivElement>): void {

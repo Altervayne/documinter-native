@@ -111,6 +111,12 @@ describe('regionsInContainers', () => {
       expect(regions([kept], [inColumns])).toEqual([kept])
    })
 
+   it('leaves a placed item as wide as its own frame', () => {
+      const item: FlowNode = { kind: 'placed', id: 'stamp', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('inside')] }
+      const frame = measured('stamp', 300, 120)
+      expect(regions([frame], [item, text('after')])).toEqual([frame])
+   })
+
    it('leaves a region it cannot place as it is', () => {
       const unknown = measured('gone')
       expect(regions([unknown], [])).toEqual([unknown])

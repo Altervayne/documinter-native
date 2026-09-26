@@ -1,0 +1,113 @@
+/*
+ * What a placed item gesture writes on release, and where a Placed item card dropped at a point lands. A move
+ * keeps the item's reference when it stays with the same anchor (or is a page item), so the committed offsets are
+ * the exact ones the page was drawn from. A Move with text item dropped over another block takes that block as its
+ * anchor: the block under its top edge, which must start on the drop page (a flow item is written before its
+ * anchor, so an anchor that started on an earlier page would carry it there). A page no block starts on takes no
+ * item, unless the item is already anchored on that page.
+ */
+
+// -- Type Imports --
+import type { ClickRegion } from './compilePreview'
+import type { Length, NodeId, TypstDocument } from './model/types'
+import type { PageRect } from './pageContentArea'
+import type { PlacedGeometry, PlacedPosition, PlacedTarget } from './model/placedOperations'
+import type { PlacedReference } from './placedGeometry'
+
+// -- Utils Imports --
+import { findNode } from './model/nodeIndex'
+import { anchorOf } from './model/placedAnchors'
+import { anchorReference, offsetsForRect, reanchorTarget } from './placedGeometry'
+import { lengthToPt, PT_PER_MM } from './pageContentArea'
+import { PLACED_DEFAULT_WIDTH } from './catalogInsertion'
+
+// #############
+// # CONSTANTS #
+// #############
+
+// A new placed item's frame as a card held over the page shows it: its width, and one line of body text tall.
+const PLACED_DROP_WIDTH_PT = lengthToPt(PLACED_DEFAULT_WIDTH)
+const PLACED_DROP_HEIGHT_PT = 5.5 * PT_PER_MM
+
+// #########
+// # TYPES #
+// #########
+
+/** A released move: new offsets from the same reference, the item re-anchored with offsets from its new anchor,
+ *  or refused (nothing is written and the item goes back). */
+export type PlacedMovePlan =
+   | { kind: 'geometry'; geometry: PlacedGeometry }
+   | { kind: 'reposition'; target: PlacedTarget; position: PlacedPosition }
+   | { kind: 'refused' }
+
+export interface PlacedMoveInput {
+   /** The item's unrotated frame where it was released, on `dropPage`. */
+   droppedRect:      PageRect
+   dropPage:         number
+   /** The page the item was drawn on, and the reference its offsets count from there. */
+   currentPage:      number
+   currentReference: PlacedReference
+   regions:          readonly ClickRegion[]
+}
+
+/** Where a new placed item dropped on the page goes: right before `anchorId`, at offsets from it. */
+export interface PlacedDrop {
+   anchorId:  NodeId
+   dx:        Length
+   dy:        Length
+   reference: PlacedReference
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** The reference a flow item anchored to `anchorId` would count from on `page`, or null when the anchor draws
+ *  nothing there. */
+function referenceOn(document: TypstDocument, anchorId: NodeId, page: number, regions: readonly ClickRegion[]): PlacedReference | null {
+   const box = regions.find(region => region.id === anchorId && region.page === page)
+   return box === undefined ? null : anchorReference(document, anchorId, box)
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** What a move released at `droppedRect` writes for the placed item `placedId`. */
+export function planPlacedMove(document: TypstDocument, placedId: NodeId, input: PlacedMoveInput): PlacedMovePlan {
+   const location = findNode(document, placedId)
+   if (location === null || location.node.kind !== 'placed') return { kind: 'refused' }
+   const keepReference = (): PlacedMovePlan => {
+      const { dx, dy } = offsetsForRect(input.currentReference, input.droppedRect)
+      return { kind: 'geometry', geometry: { dx, dy } }
+   }
+   const isPageItem = location.parent.kind === 'masterRegion' && location.parent.region === 'items'
+   if (isPageItem) return keepReference()
+
+   const current = anchorOf(document, placedId)
+   const next = reanchorTarget(document, input.dropPage, input.droppedRect.y, input.regions)
+   if (next === null || next === current) return input.dropPage === input.currentPage ? keepReference() : { kind: 'refused' }
+   const reference = referenceOn(document, next, input.dropPage, input.regions)
+   if (reference === null) return { kind: 'refused' }
+   return { kind: 'reposition', target: { kind: 'anchor', anchorId: next }, position: offsetsForRect(reference, input.droppedRect) }
+}
+
+/** Where a Placed item card dropped with its frame at `frameRect` on `page` lands, or null when no block starts on
+ *  that page to anchor it. */
+export function planPlacedDrop(document: TypstDocument, page: number, frameRect: PageRect, regions: readonly ClickRegion[]): PlacedDrop | null {
+   const anchorId = reanchorTarget(document, page, frameRect.y, regions)
+   if (anchorId === null) return null
+   const reference = referenceOn(document, anchorId, page, regions)
+   if (reference === null) return null
+   return { anchorId, ...offsetsForRect(reference, frameRect), reference }
+}
+
+/** The frame a Placed item card shows at a page point: a new item's width, one line tall, centered on the point. */
+export function placedDropFrame(point: { x: number; y: number }): PageRect {
+   return {
+      x:      point.x - PLACED_DROP_WIDTH_PT / 2,
+      y:      point.y - PLACED_DROP_HEIGHT_PT / 2,
+      width:  PLACED_DROP_WIDTH_PT,
+      height: PLACED_DROP_HEIGHT_PT,
+   }
+}

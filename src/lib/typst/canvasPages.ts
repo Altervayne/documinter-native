@@ -1,0 +1,47 @@
+/*
+ * Where the Typst page's pages sit on screen, read live from the DOM: each page is drawn in an element marked with
+ * its index and its width in points, so a screen point maps to a page point on whatever page it falls on, after any
+ * scroll or zoom.
+ */
+
+// #########
+// # TYPES #
+// #########
+
+/** Where a page sits on screen and how many pixels one of its points takes. */
+export interface PageFrame {
+   element: Element
+   left:    number
+   top:     number
+   pxPerPt: number
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The page `page` inside `canvas` on screen, or null when it is not drawn or has no width yet. */
+export function pageFrameOf(canvas: Element, page: number): PageFrame | null {
+   const element = canvas.querySelector(`[data-page-index="${page}"]`)
+   if (element === null) return null
+   const widthPt = Number(element.getAttribute('data-page-width-pt') ?? 0)
+   const rect = element.getBoundingClientRect()
+   if (widthPt <= 0 || rect.width <= 0) return null
+   return { element, left: rect.left, top: rect.top, pxPerPt: rect.width / widthPt }
+}
+
+/** The index of the page drawn at viewport height `y`, or of the nearest page to it; null with no page. */
+export function pageAtY(canvas: Element | null, y: number): number | null {
+   let nearest: { page: number; distance: number } | null = null
+   for (const element of Array.from(canvas?.querySelectorAll('[data-page-index]') ?? [])) {
+      const rect = element.getBoundingClientRect()
+      const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0
+      if (nearest === null || distance < nearest.distance) nearest = { page: Number(element.getAttribute('data-page-index')), distance }
+   }
+   return nearest?.page ?? null
+}
+
+/** A screen point in the points of a page. */
+export function pagePointOf(frame: PageFrame, clientX: number, clientY: number): { x: number; y: number } {
+   return { x: (clientX - frame.left) / frame.pxPerPt, y: (clientY - frame.top) / frame.pxPerPt }
+}

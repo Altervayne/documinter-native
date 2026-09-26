@@ -85,6 +85,20 @@ describe('where a catalog card lands', () => {
       }
    })
 
+   it('goes right before the block a placed item is dropped over, at the offsets from it', () => {
+      const placed = newCatalogNode('placed', t, sequentialIds('item'))
+      const fixture = buildTypstFixture()
+      const anchorId = fixture.flow[1].id
+      const dx = { unit: 'mm' as const, value: 12.5 }
+      const dy = { unit: 'mm' as const, value: -3 }
+      const result = insertCatalogNode(fixture, placed, { kind: 'anchored', anchorId, dx, dy })
+      const location = findNode(result.document, 'item-1')!
+      expect(location.parent).toEqual({ kind: 'flow' })
+      expect(result.document.flow[location.index + 1].id).toBe(anchorId)
+      expect(location.node).toMatchObject({ kind: 'placed', dx, dy })
+      expect(insertCatalogNode(fixture, placed, { kind: 'anchored', anchorId: 'gone', dx, dy }).document.flow.at(-1)?.id).toBe('item-1')
+   })
+
    it('goes at a flow index, clamped to the flow', () => {
       const document = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') })
       expect(insertCatalogNode(document, node(), { kind: 'flowIndex', index: 0 }).document.flow.map(entry => entry.id))

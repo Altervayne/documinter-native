@@ -4,8 +4,8 @@
  * into its parent frame, so that width is gone from the laid-out pages. The emitter wrote every one of those
  * widths (page margins, a grid's tracks and gutter, a leaf's width and alignment), so they are resolved here the
  * way Typst resolves them: a node spans its container, a narrower leaf its share of it at its alignment, and a
- * figure keeps the size it was measured at. The vertical extent stays the compiler's. A node inside a columns
- * or placed body, whose column the compiler alone knows, keeps its measured extent.
+ * figure keeps the size it was measured at. The vertical extent stays the compiler's. A placed item, and a node
+ * inside a columns or placed body, whose column the compiler alone knows, keep their measured extent.
  */
 
 // -- Type Imports --
@@ -107,7 +107,8 @@ export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDes
    return clickMap.map(region => {
       const location = findNode(document, region.id)
       const area = areas[region.page]
-      if (location === null || area === undefined) return region
+      // A placed item sits where it was put, as wide as its own frame.
+      if (location === null || area === undefined || location.node.kind === 'placed') return region
       const container = containerSpan(document, location.node, { x: area.x, width: area.width })
       if (container === null) return region
       const own = location.node.kind === 'block' ? ownSpan(location.node, container) : container

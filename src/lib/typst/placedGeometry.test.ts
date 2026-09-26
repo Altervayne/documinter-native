@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   flowItemReference, offsetsForRect, overlappedTextRegions, pageItemReference, placedFrameRect, placedReference,
-   reanchorTarget, rotatedBounds, snapTargets,
+   anchorReference, drawnReference, flowItemReference, offsetsForRect, orientedFrameOf, overlappedTextRegions, pageItemReference,
+   placedFrameRect, placedLayoutBox, placedReference, reanchorTarget, rotatedBounds, snapTargets, stackRegions, unrotatedRect,
 } from './placedGeometry'
 import { PT_PER_MM } from './pageContentArea'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
@@ -128,3 +128,56 @@ describe('reanchorTarget', () => {
       expect(reanchorTarget(document, 2, 80, REGIONS)).toBeNull()
    })
 })
+
+describe('the drawn frame and its reference', () => {
+   it('reads an upright item\'s frame off its box, less the outer half of its border', () => {
+      const seal = findPlaced(invoice(), 'seal')
+      expect(placedLayoutBox(seal, region('seal', 0, 440, 110, 80, 30))).toEqual(orientedFrameOf({ x: 440, y: 110, width: 80, height: 30 }, 0))
+      const bordered = { ...seal, frame: { stroke: { widthPt: 2, color: '#c1272d' } } }
+      expect(unrotatedRect(placedLayoutBox(bordered, region('seal', 0, 439, 109, 82, 32)))).toEqual({ x: 440, y: 110, width: 80, height: 30 })
+      const sized = { ...seal, width: { unit: 'pt' as const, value: 80 }, height: { unit: 'pt' as const, value: 20 } }
+      expect(unrotatedRect(placedLayoutBox(sized, region('seal', 0, 440, 110, 80, 45)))).toEqual({ x: 440, y: 110, width: 80, height: 20 })
+   })
+
+   it('takes a turned item\'s own frame as it is', () => {
+      const frame = { centerX: 480, centerY: 125, width: 80, height: 30, rotation: -10 }
+      expect(placedLayoutBox(findPlaced(invoice(), 'seal'), { ...region('seal', 0, 436, 102, 88, 46), frame })).toBe(frame)
+   })
+
+   it('reads the reference back off the drawn item: its frame less its offsets, on its anchor\'s side', () => {
+      const reference = drawnReference(invoice(), 'seal', orientedFrameOf({ x: 440, y: 110, width: 80, height: 30 }, 0))
+      expect(reference === null ? null : [round(reference.x), round(reference.y), reference.fractionX, reference.fractionY])
+         .toEqual([round(520 + 5 * PT_PER_MM), round(110 - 2 * PT_PER_MM), 1, 0])
+      const logo = drawnReference(invoice(), 'logo', orientedFrameOf({ x: 480, y: 28, width: 60, height: 30 }, 0))
+      expect(logo === null ? null : [round(logo.x), round(logo.y)]).toEqual([round(540 + 10 * PT_PER_MM), round(28 - 10 * PT_PER_MM)])
+   })
+
+   it('counts a new anchor from its line top on its aligned side', () => {
+      const reference = anchorReference(invoice(), 'totals', { x: 338, y: 105, width: 200, height: 60 })
+      expect(reference === null ? null : [reference.x, round(reference.y), reference.fractionX]).toEqual([538, round(105 + 0.242 * 11), 1])
+      const table: TypstDocument = { ...invoice(), flow: [{ kind: 'block', id: 'grid', type: 'table' }] }
+      expect(anchorReference(table, 'grid', { x: 57, y: 300, width: 481, height: 60 })?.y).toBe(300)
+   })
+})
+
+describe('stackRegions', () => {
+   it('stacks page items behind the text, then the flow, the bands, flow placed items and page items in front', () => {
+      const base = invoice()
+      const back: PlacedNode = { kind: 'placed', id: 'watermark', align: 'center', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, layer: 'background', body: [paragraph('watermark-text')] }
+      const document: TypstDocument = {
+         ...base,
+         masters: [{ ...base.masters[0], header: [paragraph('head')], items: [...base.masters[0].items, back] }],
+      }
+      const order = stackRegions(document, [
+         region('logo', 0, 0, 0, 1, 1), region('logo-image', 0, 0, 0, 1, 1), region('seal', 0, 0, 0, 1, 1), region('seal-text', 0, 0, 0, 1, 1),
+         region('totals', 0, 0, 0, 1, 1), region('head', 0, 0, 0, 1, 1), region('watermark-text', 0, 0, 0, 1, 1), region('intro', 0, 0, 0, 1, 1),
+      ]).map(entry => entry.id)
+      expect(order).toEqual(['watermark-text', 'totals', 'intro', 'head', 'seal', 'seal-text', 'logo', 'logo-image'])
+   })
+})
+
+function findPlaced(document: TypstDocument, id: string): PlacedNode {
+   const found = [...document.flow, ...document.masters[0].items].find(node => node.id === id)
+   if (found === undefined || found.kind !== 'placed') throw new Error(`no placed item ${id}`)
+   return found
+}

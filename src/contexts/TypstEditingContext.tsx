@@ -57,7 +57,10 @@ export interface TypstEditing {
    /** The dotted underline under the values that come from the data (View > Highlight data fields). */
    highlightDataFields: boolean
    selectedId:    NodeId | null
-   select:        (nodeId: NodeId | null) => void
+   /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
+    *  page (a panel, an undo), which shows them on its first page. */
+   selectedPage:  number | null
+   select:        (nodeId: NodeId | null, page?: number) => void
    /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
    reveal:        (nodeId: NodeId) => void
    revealRequest: TypstRevealRequest | null
@@ -71,6 +74,9 @@ export interface TypstEditing {
    holdInsert:    (pending: TypstPendingInsert) => void
    /** Ends the hold of this insert; a newer one is left alone. */
    endInsertHold: (pending: TypstPendingInsert) => void
+   /** The selected placed item when the page shows it covering text, for the Block panel's warning. */
+   overlappingItem:     NodeId | null
+   noteOverlappingItem: (nodeId: NodeId | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

@@ -1,0 +1,233 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, createElement, useEffect, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import { LangProvider } from '../contexts/LangContext'
+import { ToastProvider } from '../contexts/ToastContext'
+import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstPlacedGesture, type TypstPlacedGesture } from './useTypstPlacedGesture'
+import { findNode } from '../lib/typst/model/nodeIndex'
+import type { TypstHeldMarks } from './useTypstHeldMarks'
+import type { HeldMarkShape } from '../lib/typst/heldMarks'
+import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
+import type { BlockNode, NodeId, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
+
+// A placed stamp before a right-aligned total on an A4 page drawn at one pixel per point, over a stand-in editing
+// seam that applies each commit. The native lift is absent here, so every gesture falls back to its outline.
+
+declare global {
+   var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+interface Commit {
+   undoKind: string
+   coalesce: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+let commits: Commit[]
+let holds: { key: string; shape: HeldMarkShape | null }[]
+
+const A4: TypstPageDescriptor = { hash: 'a', widthPt: 595.2756, heightPt: 841.8898 }
+const REGIONS: ClickRegion[] = [
+   { id: 'intro', page: 0, x: 57, y: 57, width: 481, height: 40 },
+   { id: 'seal', page: 0, x: 440, y: 110, width: 80, height: 30 },
+   { id: 'seal-text', page: 0, x: 440, y: 110, width: 80, height: 14 },
+   { id: 'totals', page: 0, x: 338, y: 105, width: 200, height: 60 },
+]
+
+function paragraph(id: string, extra: Partial<BlockNode> = {}): BlockNode {
+   return { kind: 'block', id, type: 'p', richText: [{ text: id }], ...extra }
+}
+
+function invoice(): TypstDocument {
+   const seal: PlacedNode = { kind: 'placed', id: 'seal', dx: { unit: 'mm', value: -5 }, dy: { unit: 'mm', value: 2 }, body: [paragraph('seal-text')] }
+   return {
+      styles:  { base: 'plain' },
+      masters: [{ id: 'master', name: 'M', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 }, items: [] }],
+      flow:    [paragraph('intro'), seal, paragraph('totals', { align: 'right' })],
+      assets:  {},
+   }
+}
+
+// The document as the last commit left it, and the gesture API of the last render.
+const scene: { document: TypstDocument; gesture: TypstPlacedGesture | null } = { document: invoice(), gesture: null }
+
+// The page column, built outside the probe: one page at one pixel per point.
+const canvasRef: RefObject<HTMLDivElement | null> = { current: null }
+
+function gesture(): TypstPlacedGesture {
+   if (scene.gesture === null) throw new Error('the probe has not rendered')
+   return scene.gesture
+}
+
+/** Runs a commit on the latest document and records it, as the app's edit choke point does. */
+function applyCommit(
+   undoKind:  string,
+   operation: (current: TypstDocument) => OperationResult,
+   options:   { coalesce?: boolean } | undefined,
+   show:      (document: TypstDocument) => void,
+): readonly NodeId[] {
+   const result = operation(scene.document)
+   if (result.touched.length === 0 || result.document === scene.document) return []
+   commits.push({ undoKind, coalesce: options?.coalesce })
+   scene.document = result.document
+   show(result.document)
+   return result.touched
+}
+
+const noHolds: Omit<TypstHeldMarks, 'hold'> = { shapesOn: () => [], screenLines: [], noteShown: () => {}, holds: () => false }
+
+function Harness({ drawn }: { drawn: TypstDocument }) {
+   const [document, setDocument] = useState(drawn)
+   const [selectedId, setSelectedId] = useState<NodeId | null>('seal')
+   const editing = {
+      document,
+      commit: (undoKind: string, operation: (current: TypstDocument) => OperationResult, options?: { coalesce?: boolean }) =>
+         applyCommit(undoKind, operation, options, setDocument),
+      selectedId,
+      selectedPage:        null,
+      select:              (nodeId: NodeId | null) => setSelectedId(nodeId),
+      noteOverlappingItem: () => {},
+   } as unknown as TypstEditing
+   return createElement(TypstEditingProvider, { value: editing, children: createElement(Probe, { document, drawn }) })
+}
+
+function Probe({ document, drawn }: { document: TypstDocument; drawn: TypstDocument }) {
+   const placed = useTypstPlacedGesture({
+      document,
+      drawnDocument: drawn,
+      pages:         [A4],
+      regions:       REGIONS,
+      canvasRef,
+      snapping:      true,
+      held:          { ...noHolds, hold: (key, _page, shape) => holds.push({ key, shape }) },
+   })
+   useEffect(() => { scene.gesture = placed })
+   return null
+}
+
+beforeEach(() => {
+   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+   Element.prototype.getBoundingClientRect = function (this: Element) {
+      const isPage = this.hasAttribute('data-page-index')
+      const width = isPage ? A4.widthPt : 0
+      const height = isPage ? A4.heightPt : 0
+      return { left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+   }
+   container = document.createElement('div')
+   document.body.appendChild(container)
+   const canvas = document.createElement('div')
+   const page = document.createElement('div')
+   page.setAttribute('data-page-index', '0')
+   page.setAttribute('data-page-width-pt', String(A4.widthPt))
+   canvas.appendChild(page)
+   container.appendChild(canvas)
+   canvasRef.current = canvas
+   const mount = document.createElement('div')
+   container.appendChild(mount)
+   root = createRoot(mount)
+   commits = []
+   holds = []
+   scene.document = invoice()
+   const harness = createElement(ToastProvider, { children: createElement(Harness, { drawn: scene.document }) })
+   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: harness })))
+})
+
+afterEach(() => {
+   act(() => root.unmount())
+   container.remove()
+})
+
+function reactPointer(clientX: number, clientY: number): ReactPointerEvent<HTMLElement> {
+   return { button: 0, clientX, clientY, stopPropagation: () => {}, preventDefault: () => {} } as unknown as ReactPointerEvent<HTMLElement>
+}
+
+function windowPointer(type: string, clientX: number, clientY: number, altKey = false): void {
+   act(() => { window.dispatchEvent(new MouseEvent(type, { clientX, clientY, altKey })) })
+}
+
+function seal(): PlacedNode {
+   const node = findNode(scene.document, 'seal')?.node
+   if (node === undefined || node.kind !== 'placed') throw new Error('the seal is gone')
+   return node
+}
+
+describe('moving a placed item on the page', () => {
+   it('follows the pointer past a few pixels and commits once on release, keeping its anchor', () => {
+      act(() => gesture().beginPress('seal-text', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 470, 122, true)
+      expect(gesture().isActive).toBe(true)
+      expect(gesture().activity).toBe('Moving on the page image, compiles on drop')
+      windowPointer('pointermove', 480, 125, true)
+      windowPointer('pointerup', 480, 125, true)
+      expect(commits).toEqual([{ undoKind: 'typst-prop:seal:frame', coalesce: false }])
+      expect(seal().dx).toEqual({ unit: 'mm', value: 2.1 })
+      expect(seal().dy).toEqual({ unit: 'mm', value: 3.8 })
+      expect(scene.document.flow.map(node => node.id)).toEqual(['intro', 'seal', 'totals'])
+      expect(holds.map(hold => hold.shape?.kind)).toEqual(['outline'])
+      expect(gesture().isActive).toBe(false)
+      expect(gesture().takeClick()).toBe(true)
+   })
+
+   it('re-anchors to the block under its top edge', () => {
+      act(() => gesture().beginPress('seal', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 460, 80, true)
+      windowPointer('pointerup', 460, 70, true)
+      expect(commits).toEqual([{ undoKind: 'typst-structure', coalesce: false }])
+      expect(scene.document.flow.map(node => node.id)).toEqual(['seal', 'intro', 'totals'])
+   })
+
+   it('stays a click below the activation distance, and Escape cancels a move', () => {
+      act(() => gesture().beginPress('seal', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 461, 120)
+      windowPointer('pointerup', 461, 120)
+      expect(gesture().takeClick()).toBe(false)
+      act(() => gesture().beginPress('seal', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 490, 140, true)
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+      windowPointer('pointerup', 490, 140, true)
+      expect(commits).toEqual([])
+      expect(gesture().isActive).toBe(false)
+   })
+
+   it('leaves a flow block alone', () => {
+      act(() => gesture().beginPress('totals', 0, reactPointer(400, 120)))
+      windowPointer('pointermove', 450, 150)
+      windowPointer('pointerup', 450, 150)
+      expect(commits).toEqual([])
+   })
+})
+
+describe('turning, resizing and nudging', () => {
+   it('turns toward the pointer about the frame\'s center, in 15 degree steps with Shift', () => {
+      act(() => gesture().beginRotate(reactPointer(480, 90)))
+      act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 530, clientY: 115, shiftKey: true })) })
+      expect(gesture().activity).toBe('Turning on the page image, compiles on release')
+      windowPointer('pointerup', 530, 115)
+      expect(commits).toEqual([{ undoKind: 'typst-prop:seal:frame', coalesce: false }])
+      expect(seal().rotation).toBe(75)
+   })
+
+   it('resizes from the east handle, the west edge staying put', () => {
+      act(() => gesture().beginResize('e', reactPointer(520, 125)))
+      windowPointer('pointermove', 540, 125, true)
+      windowPointer('pointerup', 540, 125, true)
+      expect(seal().width).toEqual({ unit: 'mm', value: 35.3 })
+      expect(seal().height).toBeUndefined()
+      expect(seal().dx).toEqual({ unit: 'mm', value: 2.1 })
+   })
+
+   it('nudges by a millimetre with an arrow key, coalescing a burst', () => {
+      const key = { key: 'ArrowRight', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: document.body, preventDefault: () => {} }
+      act(() => { gesture().handleKey(key as unknown as ReactKeyboardEvent<HTMLElement>) })
+      act(() => { gesture().handleKey({ ...key, key: 'ArrowDown', shiftKey: true } as unknown as ReactKeyboardEvent<HTMLElement>) })
+      expect(seal().dx).toEqual({ unit: 'mm', value: -4 })
+      expect(seal().dy).toEqual({ unit: 'mm', value: 7 })
+      expect(commits.map(commit => commit.coalesce)).toEqual([undefined, undefined])
+   })
+})

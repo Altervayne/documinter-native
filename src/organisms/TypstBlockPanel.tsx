@@ -8,12 +8,11 @@ import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutT
 import type { InlineContent, InlineRun } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
-import type { BlockNode, FlowNode, GridNode, TrackSize } from '../lib/typst/model/types'
-import type { T } from '../lib/i18n'
+import type { BlockNode, GridNode, TrackSize } from '../lib/typst/model/types'
 
 // -- Lib / Context / Hook Imports --
 import { mergeRuns } from '../lib/inline'
-import { blockKindLabel, kindOfNode, nodeTextPreview } from '../lib/typst/blockKinds'
+import { blockKindLabel, kindOfNode, nodeDisplayName } from '../lib/typst/blockKinds'
 import { nodeHome } from '../lib/typst/nodeHome'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 import { useLang } from '../contexts/LangContext'
@@ -33,6 +32,7 @@ import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 import { RuleIndicator } from '../molecules/RuleIndicator'
 import { TypstColumnAlignField } from './TypstColumnAlignField'
 import { TypstContentField } from './TypstContentField'
+import { TypstPlacedInspector } from './TypstPlacedInspector'
 import { HiddenInSampleLine } from './TypstRules/HiddenInSampleLine'
 import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
@@ -82,15 +82,6 @@ function titleText(content: InlineContent): InlineContent {
 
 const TITLE_LENGTH = 60
 
-/** The name the header gives a node: its text, a slot's label, an image's caption, else its kind. */
-function nodeTitle(node: FlowNode, t: T): string {
-   const preview = nodeTextPreview(node, TITLE_LENGTH)
-   if (preview !== '') return preview
-   if (node.kind === 'slot' && node.label.trim() !== '') return node.label
-   if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return node.caption ?? ''
-   return blockKindLabel(kindOfNode(node), t)
-}
-
 /** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
  *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
  *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split.
@@ -114,7 +105,9 @@ export function TypstBlockPanel() {
 
    const { node } = operations.location
    const kind = kindOfNode(node)
-   const home = nodeHome(editing.document, node.id)
+   const isFlowItem = node.kind === 'placed' && operations.location.region === 'flow'
+   // A placed item that moves with the text says where it lives through its anchor.
+   const home = isFlowItem ? null : nodeHome(editing.document, node.id)
 
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -124,7 +117,7 @@ export function TypstBlockPanel() {
                <span className="truncate">{blockKindLabel(kind, t)}</span>
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-               <span className="min-w-0 truncate text-sm font-semibold text-text">{nodeTitle(node, t)}</span>
+               <span className="min-w-0 truncate text-sm font-semibold text-text">{nodeDisplayName(node, t, TITLE_LENGTH)}</span>
                {chips?.hasFields === true && <RuleIndicator entries={nodeRuleEntries(node)} />}
             </div>
          </div>
@@ -157,6 +150,7 @@ export function TypstBlockPanel() {
                />
             )}
             {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
+            {node.kind === 'placed' && isFlowItem && <TypstPlacedInspector key={node.id} node={node} />}
             {node.kind !== 'block' && <NodeRulesFields node={node} />}
          </div>
       </div>

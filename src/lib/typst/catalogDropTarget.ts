@@ -9,7 +9,8 @@
 // -- Type Imports --
 import type { CatalogBlockKind } from './blockKinds'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from './insertionGap'
-import type { FlowNode, GridCell, GridNode, NodeId, ParentRef } from './model/types'
+import type { FlowNode, GridCell, GridNode, Length, NodeId, ParentRef } from './model/types'
+import type { PageRect } from './pageContentArea'
 
 // -- Utils Imports --
 import { isEmptyNode } from './emptyNodes'
@@ -43,11 +44,27 @@ export interface DropBody {
    replaces:   NodeId | null
 }
 
-/** A resolved drop: a gap of the main flow, or a position in a body with the line drawn for it (none when the
- *  drop fills the body). */
+/** A Placed item card held over a page: the frame it lands as, on screen and in page points, the block it anchors
+ *  to with the offsets from it, the anchor's box and reference point on screen, and the guides the frame snapped to
+ *  (screen x of a vertical line, screen y of a horizontal one, across the page's screen extent). */
+export interface PlacedCardDrop {
+   page:        number
+   frame:       ScreenBox
+   framePt:     PageRect
+   anchorId:    NodeId
+   dx:          Length
+   dy:          Length
+   anchorBox:   ScreenBox
+   anchorPoint: { x: number; y: number }
+   guides:      readonly { orientation: 'vertical' | 'horizontal'; position: number; from: number; to: number }[]
+}
+
+/** A resolved drop: a gap of the main flow, a position in a body with the line drawn for it (none when the drop
+ *  fills the body), or a placed item landing where the card is held. */
 export type CatalogDropTarget =
    | { kind: 'flow'; gap: InsertionGap }
    | { kind: 'body'; body: DropBody; index: number; line: InsertionGap | null }
+   | { kind: 'placed'; drop: PlacedCardDrop }
 
 // ###########
 // # HELPERS #

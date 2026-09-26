@@ -7,16 +7,17 @@
  */
 
 // -- Type Imports --
-import type { ClickRegion } from './compilePreview'
+import type { ClickRegion, OrientedFrame } from './compilePreview'
 import type { HorizontalSide } from './model/placedAnchors'
-import type { Length, NodeId, PlaceAlign, TypstDocument } from './model/types'
+import type { FlowNode, Length, NodeId, PlaceAlign, PlacedNode, TypstDocument } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
 
 // -- Utils Imports --
 import { FIGURE_TYPES } from './emitBlock'
+import { BODY_TEXT_SIZE_PT } from './documintStyle'
 import { findNode } from './model/nodeIndex'
-import { anchorOf, canAnchor, flowItemSide } from './model/placedAnchors'
-import { ptToMm } from './pageContentArea'
+import { anchorOf, canAnchor, flowItemSide, sideOfNode } from './model/placedAnchors'
+import { lengthToPt, ptToMm } from './pageContentArea'
 
 // #########
 // # TYPES #
@@ -48,6 +49,17 @@ const ALIGN_FRACTIONS: Record<PlaceAlign, [number, number]> = {
 }
 
 const SIDE_FRACTIONS: Record<HorizontalSide, number> = { left: 0, center: 0.5, right: 1 }
+
+// How far a line of text starts below the top of its glyph box, in em: the body face's ascender less its cap
+// height (Inter: 0.969 - 0.727). The flow places a block at its first line's top; the glyph box starts higher.
+const LINE_TOP_BELOW_GLYPHS_EM = 0.242
+
+// The leaves whose box opens with a line of text rather than a fill, a rule or a picture.
+const TEXT_FIRST_TYPES: ReadonlySet<string> = new Set(['p', 'list', 'checklist'])
+
+// The bands a page's regions stack in, bottom first: what is drawn later wins a click.
+const STACK_BANDS = ['background', 'flow', 'bands', 'placed', 'foreground'] as const
+type StackBand = typeof STACK_BANDS[number]
 
 // ###########
 // # HELPERS #
@@ -110,6 +122,74 @@ export function placedReference(
    const side = flowItemSide(document, placedId)
    const anchor = regions.find(region => region.id === anchorId && region.page === pageIndex)
    return anchor === undefined || side === null ? null : flowItemReference(side, rectOf(anchor))
+}
+
+/** The fractions of a placed item's frame that sit on its reference: a page item's alignment, or a flow item's
+ *  anchor side at the top. Null for an id that names no placed node. */
+export function placedFractions(document: TypstDocument, placedId: NodeId): [number, number] | null {
+   const location = findNode(document, placedId)
+   if (location === null || location.node.kind !== 'placed') return null
+   if (location.node.align !== undefined && location.parent.kind === 'masterRegion' && location.parent.region === 'items') {
+      return ALIGN_FRACTIONS[location.node.align]
+   }
+   return [SIDE_FRACTIONS[flowItemSide(document, placedId) ?? 'left'], 0]
+}
+
+/** The reference a drawn item's offsets count from, read back off the item: its frame on the page less its
+ *  offsets. Exact, since the compile put the frame there from that very reference. */
+export function drawnReference(document: TypstDocument, placedId: NodeId, box: OrientedFrame): PlacedReference | null {
+   const location = findNode(document, placedId)
+   const fractions = placedFractions(document, placedId)
+   if (location === null || location.node.kind !== 'placed' || fractions === null) return null
+   const [fractionX, fractionY] = fractions
+   const rect = unrotatedRect(box)
+   return {
+      x: rect.x + fractionX * rect.width - lengthToPt(location.node.dx),
+      y: rect.y + fractionY * rect.height - lengthToPt(location.node.dy),
+      fractionX,
+      fractionY,
+   }
+}
+
+/** Where the flow starts a node, from its box: the box's top, or, for a node that opens with a line of text, that
+ *  line's top, a little below the glyphs. */
+function flowTopOf(document: TypstDocument, node: FlowNode, box: PageRect): number {
+   const opensWithText = node.kind === 'title' || node.kind === 'slot' || (node.kind === 'block' && TEXT_FIRST_TYPES.has(node.type))
+   if (!opensWithText) return box.y
+   return box.y + LINE_TOP_BELOW_GLYPHS_EM * (document.styles.text?.sizePt ?? BODY_TEXT_SIZE_PT)
+}
+
+/** The reference a flow item anchored to `anchorId` counts from, given the anchor's box on the page: the anchor's
+ *  flow top on its aligned side, where the pin ends. Null for an unknown id. */
+export function anchorReference(document: TypstDocument, anchorId: NodeId, anchorBox: PageRect): PlacedReference | null {
+   const anchor = findNode(document, anchorId)?.node
+   if (anchor === undefined) return null
+   return flowItemReference(sideOfNode(anchor), { ...anchorBox, y: flowTopOf(document, anchor, anchorBox) })
+}
+
+/** The unrotated rect of an oriented frame. */
+export function unrotatedRect(box: OrientedFrame): PageRect {
+   return { x: box.centerX - box.width / 2, y: box.centerY - box.height / 2, width: box.width, height: box.height }
+}
+
+/** An unrotated rect turned by `rotation` degrees about its center. */
+export function orientedFrameOf(rect: PageRect, rotation: number): OrientedFrame {
+   return { centerX: rect.x + rect.width / 2, centerY: rect.y + rect.height / 2, width: rect.width, height: rect.height, rotation }
+}
+
+/** A placed item's layout frame from its box of the last compile. A turned item carries its frame. An upright
+ *  one's box also holds the outer half of its border, and any text running past a fixed height, so a size the
+ *  item sets is taken from the item. */
+export function placedLayoutBox(node: PlacedNode, region: ClickRegion): OrientedFrame {
+   if (region.frame !== undefined) return region.frame
+   const inset = Math.min((node.frame?.stroke?.widthPt ?? 0) / 2, region.width / 2, region.height / 2)
+   const rect = {
+      x:      region.x + inset,
+      y:      region.y + inset,
+      width:  node.width === undefined ? region.width - inset * 2 : lengthToPt(node.width),
+      height: node.height === undefined ? region.height - inset * 2 : lengthToPt(node.height),
+   }
+   return orientedFrameOf(rect, node.rotation ?? 0)
 }
 
 /** The unrotated frame of a placed item `widthPt` x `heightPt` at offsets `dxPt`, `dyPt` from its reference. */
@@ -258,4 +338,40 @@ export function reanchorTarget(document: TypstDocument, pageIndex: number, topY:
       if (anchor !== undefined && anchor.kind !== 'break' && startsOnPage(anchor.id)) return anchor.id
    }
    return flow.find(node => canAnchor(node) && startsOnPage(node.id))?.id ?? null
+}
+
+// ############
+// # STACKING #
+// ############
+
+/** The band a node's region stacks in: a page item behind the text, the flow, a header or footer, a flow placed
+ *  item and what it holds, a page item in front. */
+function stackBandOf(document: TypstDocument, nodeId: NodeId): StackBand {
+   const location = findNode(document, nodeId)
+   if (location === null) return 'flow'
+   if (location.region === 'header' || location.region === 'footer') return 'bands'
+   if (location.region === 'items') {
+      const itemId = location.parent.kind === 'masterRegion' ? nodeId : location.ancestors[1]
+      const item = itemId === undefined ? undefined : findNode(document, itemId)?.node
+      return item?.kind === 'placed' && item.layer === 'background' ? 'background' : 'foreground'
+   }
+   return isInsidePlaced(document, nodeId) ? 'placed' : 'flow'
+}
+
+/** The regions in the order they stack on the page, so the one drawn on top takes the click: page items behind
+ *  the text, the flow, headers and footers, flow placed items with their content, page items in front. Within a
+ *  band the compile's order holds, which puts a node above the node holding it. */
+export function stackRegions(document: TypstDocument, regions: readonly ClickRegion[]): ClickRegion[] {
+   const rank = new Map<string, number>()
+   const bandRank = (nodeId: string): number => {
+      const known = rank.get(nodeId)
+      if (known !== undefined) return known
+      const computed = STACK_BANDS.indexOf(stackBandOf(document, nodeId))
+      rank.set(nodeId, computed)
+      return computed
+   }
+   return regions
+      .map((region, index) => ({ region, index, band: bandRank(region.id) }))
+      .sort((first, second) => first.band - second.band || first.index - second.index)
+      .map(entry => entry.region)
 }

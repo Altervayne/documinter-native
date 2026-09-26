@@ -55,7 +55,8 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
 /** The Blocks dock panel of a Typst document: the block catalog. A search, category chips and a card per block
  *  type; a click (or Enter on a focused card) inserts after the selected block, or with nothing selected after the
  *  last block in view on the page, and a drag places the block between two flow blocks, or inside a grid cell or a
- *  placed item. The head stays put while the cards scroll. */
+ *  placed item; a Placed item card lands where it is held, anchored to the block under it. The head stays put while
+ *  the cards scroll. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -69,7 +70,9 @@ export function TypstBlocksPanel() {
       const canvas = findCanvas()
       const place: InsertionPlace = target.kind === 'flow'
          ? { kind: 'flowIndex', index: target.gap.index }
-         : { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
+         : target.kind === 'placed'
+            ? { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
+            : { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
       insert(kind, place, anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
    const cardDrag = useCatalogCardDrag(editing.document, handleDrop)

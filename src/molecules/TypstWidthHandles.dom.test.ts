@@ -49,6 +49,7 @@ function renderHandles(side: HorizontalSide): void {
       scalesHeight: false,
       scale:        1,
       snapBoxes:    [],
+      snapping:     true,
       onCommit:     (percent, outline) => commits.push({ percent, outline }),
    })
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: handles })))

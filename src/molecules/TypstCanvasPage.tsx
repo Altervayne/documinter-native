@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, PointerEvent, ReactNode } from 'react'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -13,7 +13,7 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
 
 // -- Lib Imports --
-import { paddedRegionBox } from '../lib/typst/svgMetrics'
+import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 
 // -- Component Imports --
@@ -22,6 +22,7 @@ import { TypstQuarantineFrame } from './TypstQuarantineFrame'
 import { TypstPageBreakMarker } from './TypstPageBreakMarker'
 import { TypstPageMark } from './TypstPageMark'
 import { TypstWidthHandles } from './TypstWidthHandles'
+import { TypstLiftedPixels } from './TypstLiftedPixels'
 
 // #########
 // # TYPES #
@@ -43,6 +44,8 @@ interface TypstCanvasPageProps {
    onSelect:   (regionId: string) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
    onEdit:     (regionId: string, anchorRect: DOMRect) => void
+   /** A press on a region, which may start moving the placed item it belongs to. */
+   onRegionPointerDown?: (regionId: string, event: PointerEvent<HTMLElement>) => void
    /** The floating toolbar for the currently selected node, positioned above its region or its break marker
     *  when that is on this page. Null when nothing is selected. */
    toolbar:    ReactNode
@@ -51,6 +54,12 @@ interface TypstCanvasPageProps {
    selectedWidth:    SelectedWidth | null
    /** Commit a new width percentage for the selected leaf, on release, with the outline it ends on. */
    onResizeWidth:    (percent: number, outline: PageRect) => void
+   /** The Snap toggle: off, the width handles move freely. */
+   snapping:         boolean
+   /** Extra room the toolbar keeps above the selection, clear of a rotation handle. */
+   toolbarClearance: number
+   /** The selected placed item's chrome on this page, drawn at the page's pt->px scale. */
+   placedChrome?:    (scale: number) => ReactNode
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
    /** Told the hash of each page image once it is on screen. */
@@ -79,17 +88,33 @@ function markBoxAt(rect: PageRect, scale: number): MarkBox {
    return { left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }
 }
 
+/** A region button's box: padded like its ring, and turned about its center with a turned placed item, so the
+ *  button is hit where the item is drawn. */
+function regionButtonStyle(region: ClickRegion, scale: number): CSSProperties {
+   const { frame } = region
+   if (frame === undefined) return paddedRegionBox(region, scale)
+   return {
+      left:      (frame.centerX - frame.width / 2) * scale - REGION_PADDING_PX,
+      top:       (frame.centerY - frame.height / 2) * scale - REGION_PADDING_PX,
+      width:     frame.width * scale + REGION_PADDING_PX * 2,
+      height:    frame.height * scale + REGION_PADDING_PX * 2,
+      transform: `rotate(${frame.rotation}deg)`,
+   }
+}
+
 function markLineAt(line: PageLine, scale: number): { left: number; top: number; width: number } {
    return { left: line.x * scale, top: line.y * scale, width: line.width * scale }
 }
 
-/** A held mark's look at the page's pt->px scale; the reorder line is drawn over the canvas, not the page. */
+/** A held mark's look at the page's pt->px scale; the reorder line is drawn over the canvas, not the page, and
+ *  lifted pixels are drawn as themselves. */
 function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
    switch (shape.kind) {
       case 'line':       return { kind: 'line', ...markLineAt(shape.line, scale) }
       case 'cell':       return { kind: 'cell', box: markBoxAt(shape.box, scale), line: markLineAt(shape.line, scale) }
       case 'fill':       return { kind: 'fill', box: markBoxAt(shape.box, scale) }
-      case 'outline':    return { kind: 'outline', box: markBoxAt(shape.box, scale) }
+      case 'outline':    return { kind: 'outline', box: markBoxAt(shape.box, scale), rotation: shape.rotation }
+      case 'lifted':
       case 'screenLine': return null
    }
 }
@@ -106,8 +131,8 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, toolbar, selectedWidth, onResizeWidth,
-   heldMarks, onShown, quarantine, onGoToError, overlay,
+   pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   onResizeWidth, snapping, toolbarClearance, placedChrome, heldMarks, onShown, quarantine, onGoToError, overlay,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
@@ -152,6 +177,7 @@ export function TypstCanvasPage({
                   key={region.id}
                   type="button"
                   data-region-id={region.id}
+                  onPointerDown={event => onRegionPointerDown?.(region.id, event)}
                   onClick={event => { event.stopPropagation(); onSelect(region.id) }}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
                   onMouseEnter={() => setHoveredId(region.id)}
@@ -162,7 +188,7 @@ export function TypstCanvasPage({
                         ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
                         : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
                   }`}
-                  style={paddedRegionBox(region, scale)}
+                  style={regionButtonStyle(region, scale)}
                />
             )
          })}
@@ -176,6 +202,7 @@ export function TypstCanvasPage({
             />
          ))}
          {scale > 0 && overlay?.(scale, hoveredId)}
+         {scale > 0 && placedChrome?.(scale)}
          {scale > 0 && regions.map(region => {
             const nodeId = region.id
             const summary = quarantine.get(nodeId)
@@ -190,7 +217,7 @@ export function TypstCanvasPage({
             )
          })}
          {toolbarBox !== null && toolbar !== null && !isSelectedQuarantined && (
-            <div className="absolute z-20 -translate-y-full" style={{ left: toolbarBox.left, top: toolbarBox.top - 6 }}>
+            <div className="absolute z-20 -translate-y-full" style={{ left: toolbarBox.left, top: toolbarBox.top - 6 - toolbarClearance }}>
                {toolbar}
             </div>
          )}
@@ -203,10 +230,24 @@ export function TypstCanvasPage({
                scalesHeight={selectedWidth.scalesHeight}
                scale={scale}
                snapBoxes={regions.filter(region => region.id !== selectedRegion.id).map(region => ({ x: region.x, width: region.width }))}
+               snapping={snapping}
                onCommit={onResizeWidth}
             />
          )}
          {scale > 0 && heldMarks.map((shape, index) => {
+            if (shape.kind === 'lifted') {
+               return (
+                  <TypstLiftedPixels
+                     key={`held-${index}`}
+                     baseUrl={shape.pixels.baseUrl}
+                     layerUrl={shape.pixels.layerUrl}
+                     layer={shape.layer}
+                     rotation={shape.rotation}
+                     pivot={shape.pivot}
+                     scale={scale}
+                  />
+               )
+            }
             const look = markLookOf(shape, scale)
             return look === null ? null : <TypstPageMark key={`held-${index}`} look={look} position="absolute" />
          })}

@@ -1,8 +1,8 @@
 /*
  * The chrome that marks where an edit on the page lands: the insertion line a block drops on (a round end at each
- * side), a grid cell outlined around its line, a body the drop fills, and the dashed outline of a new width.
- * Drawn fixed over the viewport while a card is dragged, and absolute on a page while the page holds it after the
- * release. Never printed, and transparent to the pointer.
+ * side), a grid cell outlined around its line, a body the drop fills, and the dashed outline of a new width or of a
+ * placed frame (turned with the frame). Drawn fixed over the viewport while a card is dragged, and absolute on a
+ * page while the page holds it after the release. Never printed, and transparent to the pointer.
  */
 
 // -- Type Imports --
@@ -27,7 +27,7 @@ export type PageMarkLook =
    | { kind: 'line'; left: number; top: number; width: number }
    | { kind: 'cell'; box: MarkBox; line: { left: number; top: number; width: number } }
    | { kind: 'fill'; box: MarkBox }
-   | { kind: 'outline'; box: MarkBox }
+   | { kind: 'outline'; box: MarkBox; rotation?: number }
 
 interface TypstPageMarkProps {
    look:     PageMarkLook
@@ -91,7 +91,7 @@ export function TypstPageMark({ look, position }: TypstPageMarkProps) {
             <div
                aria-hidden="true"
                className={`pointer-events-none ${layer} rounded-[2px] border-[1.5px] border-dashed border-accent bg-accent/12`}
-               style={paddedStyle(look.box, REGION_PADDING_PX)}
+               style={{ ...paddedStyle(look.box, REGION_PADDING_PX), transform: look.rotation ? `rotate(${look.rotation}deg)` : undefined }}
             />
          )
    }

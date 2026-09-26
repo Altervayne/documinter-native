@@ -18,16 +18,17 @@ export interface ToolbarEditAction {
 }
 
 interface TypstFloatingToolbarProps {
-   onMoveUp:    () => void
-   onMoveDown:  () => void
+   /** Absent for a placed item, which moves on the page, not among its siblings. */
+   onMoveUp?:   () => void
+   onMoveDown?: () => void
    onDuplicate: () => void
    onDelete:    () => void
    /** Absent for a node with no editor window (a grid, a page break). */
    edit?:       ToolbarEditAction
    /** An image leaf's alignment, with its setter; absent for any other node. */
    imageAlign?: { value: 'left' | 'center' | 'right'; onChange: (align: 'left' | 'center' | 'right') => void }
-   /** Pointer handlers for the drag grip that reorders the node among its siblings. */
-   reorder: {
+   /** Pointer handlers for the drag grip that reorders the node among its siblings; absent for a placed item. */
+   reorder?: {
       onPointerDown: (event: PointerEvent) => void
       onPointerMove: (event: PointerEvent) => void
       onPointerUp:   (event: PointerEvent) => void
@@ -38,12 +39,13 @@ interface TypstFloatingToolbarProps {
 // # COMPONENT #
 // #############
 
-/** The contextual toolbar that floats above the selected node: a drag grip to reorder, move up/down, the edit
- *  window, (for an image) alignment, duplicate and delete. Actions run against the live model through node
- *  operations, so the render recompiles a beat later and the selection ring lands on the node's new
- *  position. */
+/** The contextual toolbar that floats above the selected node: a drag grip to reorder, move up/down (neither for
+ *  a placed item, which is dragged on the page), the edit window, (for an image) alignment, duplicate and delete.
+ *  Actions run against the live model through node operations, so the render recompiles a beat later and the
+ *  selection ring lands on the node's new position. */
 export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDelete, edit, imageAlign, reorder }: TypstFloatingToolbarProps) {
    const { t } = useLang()
+   const hasLeadingTools = reorder !== undefined || onMoveUp !== undefined || onMoveDown !== undefined || edit !== undefined || imageAlign !== undefined
 
    return (
       <div
@@ -51,22 +53,26 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
          onDoubleClick={event => event.stopPropagation()}
          className="flex items-center gap-0.5 rounded-lg border border-border bg-raised px-1 py-1 shadow-xl"
       >
-         <div
-            onPointerDown={reorder.onPointerDown}
-            onPointerMove={reorder.onPointerMove}
-            onPointerUp={reorder.onPointerUp}
-            title={t.typstCanvasDrag}
-            aria-label={t.typstCanvasDrag}
-            className="flex h-7 w-5 cursor-grab items-center justify-center rounded-md text-muted/70 transition-colors hover:bg-accent/10 hover:text-accent active:cursor-grabbing"
-         >
-            <GripVertical size={14} />
-         </div>
-         <span className="mx-0.5 h-4 w-px bg-border" />
-         <ToolbarButton icon={<ArrowUp size={14} />}   label={t.typstCanvasMoveUp}   onClick={onMoveUp} />
-         <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={onMoveDown} />
+         {reorder !== undefined && (
+            <>
+               <div
+                  onPointerDown={reorder.onPointerDown}
+                  onPointerMove={reorder.onPointerMove}
+                  onPointerUp={reorder.onPointerUp}
+                  title={t.typstCanvasDrag}
+                  aria-label={t.typstCanvasDrag}
+                  className="flex h-7 w-5 cursor-grab items-center justify-center rounded-md text-muted/70 transition-colors hover:bg-accent/10 hover:text-accent active:cursor-grabbing"
+               >
+                  <GripVertical size={14} />
+               </div>
+               <span className="mx-0.5 h-4 w-px bg-border" />
+            </>
+         )}
+         {onMoveUp !== undefined && <ToolbarButton icon={<ArrowUp size={14} />} label={t.typstCanvasMoveUp} onClick={onMoveUp} />}
+         {onMoveDown !== undefined && <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={onMoveDown} />}
          {edit !== undefined && (
             <>
-               <span className="mx-0.5 h-4 w-px bg-border" />
+               {(onMoveUp !== undefined || onMoveDown !== undefined) && <span className="mx-0.5 h-4 w-px bg-border" />}
                <ToolbarButton
                   icon={edit.variant === 'source' ? <Code size={14} /> : <Pencil size={14} />}
                   label={edit.variant === 'source' ? t.typstCanvasEditSource : t.typstCanvasEdit}
@@ -82,7 +88,7 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
                <ToolbarButton icon={<AlignRight size={14} />}  label={t.typstCanvasAlignRight}  active={imageAlign.value === 'right'}  onClick={() => imageAlign.onChange('right')} />
             </>
          )}
-         <span className="mx-0.5 h-4 w-px bg-border" />
+         {hasLeadingTools && <span className="mx-0.5 h-4 w-px bg-border" />}
          <ToolbarButton icon={<Copy size={14} />}   label={t.typstCanvasDuplicate} onClick={onDuplicate} />
          <ToolbarButton icon={<Trash2 size={14} />} label={t.typstCanvasDelete}    danger onClick={onDelete} />
       </div>
