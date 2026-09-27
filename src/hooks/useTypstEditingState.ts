@@ -2,7 +2,8 @@
 import { useState } from 'react'
 
 // -- Utils Imports --
-import { activeTemplate, leavesTemplateMode } from '../lib/typst/templateMode'
+import { activeTemplate, canvasModeOf, leavesTemplateMode, showsEditorWindow } from '../lib/typst/templateMode'
+import { tableAt } from '../lib/typst/model/bindingOperations'
 
 // -- Type Imports --
 import type {
@@ -30,20 +31,26 @@ export interface TypstEditingState {
    templateMode:     NodeId | null
    enterTemplate:    (masterId: NodeId, selectId?: NodeId | null, page?: number) => void
    leaveTemplate:    () => void
+   linesMode:        NodeId | null
+   enterLines:       (tableId: NodeId) => void
+   leaveLines:       () => void
    deleteRefused:    NodeId | null
    noteDeleteRefused: (nodeId: NodeId | null) => void
    canvasFacts:      TypstCanvasFacts | null
-   noteCanvasFacts:  (facts: TypstCanvasFacts) => void
+   noteCanvasFacts:  (facts: Partial<TypstCanvasFacts>) => void
    positionRequest:  TypstPositionRequest | null
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null
    notePosition:     (note: TypstPositionNote | null) => void
 }
 
+const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null }
+
 function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): boolean {
    return first !== null && first.warnOverflowCount === second.warnOverflowCount
       && first.pageMasterIds.length === second.pageMasterIds.length
       && first.pageMasterIds.every((id, index) => id === second.pageMasterIds[index])
+      && JSON.stringify(first.columns) === JSON.stringify(second.columns)
 }
 
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
@@ -51,7 +58,8 @@ function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): bo
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
  *  their boxes) and a Position switch asked from a panel, of the active tab, cleared when the tab changes: node
  *  ids belong to one document. Template mode reads as off once its template is gone, and selecting a node of the
- *  main flow leaves it. */
+ *  main flow leaves it. The editor window shows only where the mode lets its node be typed. The Custom lines mode is on
+ *  one table while that table stays selected and keeps custom lines. */
 export function useTypstEditingState(tabKey: string, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
@@ -62,6 +70,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
    const [pendingInsert, setPendingInsert]       = useState<TypstPendingInsert | null>(null)
    const [overlappingItem, setOverlappingItem]   = useState<NodeId | null>(null)
    const [templateMasterId, setTemplateMasterId] = useState<NodeId | null>(null)
+   const [linesTableId, setLinesTableId]         = useState<NodeId | null>(null)
    const [deleteRefused, setDeleteRefused]       = useState<NodeId | null>(null)
    const [canvasFacts, setCanvasFacts]           = useState<TypstCanvasFacts | null>(null)
    const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
@@ -78,6 +87,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
       setPendingInsert(null)
       setOverlappingItem(null)
       setTemplateMasterId(null)
+      setLinesTableId(null)
       setDeleteRefused(null)
       setCanvasFacts(null)
       setPositionRequest(null)
@@ -86,6 +96,16 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
 
    const isOwner = owner === tabKey
    const templateMode = isOwner && document !== null ? activeTemplate(document, templateMasterId) : null
+   const linesTable = isOwner && document !== null && linesTableId !== null && linesTableId === selectedId ? tableAt(document, linesTableId) : null
+   const linesMode = linesTable?.lines === 'custom' ? linesTable.id : null
+   // The mode ends for good once its table is no longer selected or no longer custom (an undo), so a redo never
+   // brings it back.
+   if (isOwner && linesTableId !== null && linesMode === null) setLinesTableId(null)
+   // Read at render, so a window asked for on the way into template mode opens there, and one left open over
+   // header or footer text when a flow selection ends template mode goes.
+   const shownEditor = isOwner && editor !== null && (document === null || showsEditorWindow(document, editor.nodeId, canvasModeOf(templateMode)))
+      ? editor
+      : null
    const selectOn = (nodeId: NodeId | null, page: number | null): void => {
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
@@ -107,7 +127,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
          setGoToErrorRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1 }))
       },
       goToErrorRequest: isOwner ? goToErrorRequest : null,
-      editor:        isOwner ? editor : null,
+      editor:        shownEditor,
       openEditor:    request => {
          if (request.nodeId !== selectedId) selectOn(request.nodeId, null)
          setEditor(request)
@@ -135,10 +155,21 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
          setSelectedPage(null)
          setDeleteRefused(null)
       },
+      linesMode,
+      // Entering and leaving are never undo steps; the table's editor window goes.
+      enterLines: tableId => {
+         if (tableId !== selectedId) selectOn(tableId, null)
+         setLinesTableId(tableId)
+         setEditor(null)
+      },
+      leaveLines: () => setLinesTableId(null),
       deleteRefused:     isOwner ? deleteRefused : null,
       noteDeleteRefused: setDeleteRefused,
       canvasFacts:       isOwner ? canvasFacts : null,
-      noteCanvasFacts:   facts => setCanvasFacts(current => (sameFacts(current, facts) ? current : facts)),
+      noteCanvasFacts:   facts => setCanvasFacts(current => {
+         const next = { ...(current ?? NO_FACTS), ...facts }
+         return sameFacts(current, next) ? current : next
+      }),
       positionRequest:   isOwner ? positionRequest : null,
       requestPosition:   (itemId, to) => setPositionRequest(current => ({ itemId, to, serial: (current?.serial ?? 0) + 1 })),
       positionNote:      isOwner ? positionNote : null,

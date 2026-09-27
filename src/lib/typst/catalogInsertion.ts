@@ -87,7 +87,8 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
             kind:      'grid',
             id,
             columns:   [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
-            columnGap: { unit: 'em', value: 1 },
+            // In millimetres, as the Block panel sets it: 4 mm is about one em of body text.
+            columnGap: { unit: 'mm', value: 4 },
             cells:     [
                { id: newId(), body: [emptyTextLeaf('p', t, newId)] },
                { id: newId(), body: [emptyTextLeaf('p', t, newId)] },

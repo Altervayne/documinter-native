@@ -1,0 +1,160 @@
+[
+  {
+    "id": "masthead",
+    "file": "/main.typ",
+    "start": 603,
+    "end": 1047
+  },
+  {
+    "id": "logo",
+    "file": "/main.typ",
+    "start": 636,
+    "end": 966
+  },
+  {
+    "id": "seller",
+    "file": "/main.typ",
+    "start": 972,
+    "end": 1043
+  },
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 1049,
+    "end": 1140
+  },
+  {
+    "id": "overdue-stamp",
+    "file": "/main.typ",
+    "start": 1142,
+    "end": 1295,
+    "anchor": "place-overdue-stamp"
+  },
+  {
+    "id": "overdue-text",
+    "file": "/main.typ",
+    "start": 1224,
+    "end": 1269
+  },
+  {
+    "id": "parties",
+    "file": "/main.typ",
+    "start": 1297,
+    "end": 1993
+  },
+  {
+    "id": "bill-to",
+    "file": "/main.typ",
+    "start": 1352,
+    "end": 1368
+  },
+  {
+    "id": "client-name",
+    "file": "/main.typ",
+    "start": 1370,
+    "end": 1391
+  },
+  {
+    "id": "client-attention",
+    "file": "/main.typ",
+    "start": 1393,
+    "end": 1438
+  },
+  {
+    "id": "client-street",
+    "file": "/main.typ",
+    "start": 1440,
+    "end": 1463
+  },
+  {
+    "id": "client-city",
+    "file": "/main.typ",
+    "start": 1465,
+    "end": 1512
+  },
+  {
+    "id": "client-vat",
+    "file": "/main.typ",
+    "start": 1514,
+    "end": 1557
+  },
+  {
+    "id": "details",
+    "file": "/main.typ",
+    "start": 1563,
+    "end": 1989
+  },
+  {
+    "id": "items",
+    "file": "/main.typ",
+    "start": 1995,
+    "end": 2891
+  },
+  {
+    "id": "totals",
+    "file": "/main.typ",
+    "start": 2893,
+    "end": 3908
+  },
+  {
+    "id": "due-by",
+    "file": "/main.typ",
+    "start": 3910,
+    "end": 3981
+  },
+  {
+    "id": "reverse-charge",
+    "file": "/main.typ",
+    "start": 3983,
+    "end": 4061
+  },
+  {
+    "id": "paid-stamp",
+    "file": "/main.typ",
+    "start": 4063,
+    "end": 4250
+  },
+  {
+    "id": "terms",
+    "file": "/main.typ",
+    "start": 4252,
+    "end": 4382
+  },
+  {
+    "id": "thanks",
+    "file": "/main.typ",
+    "start": 4384,
+    "end": 4409
+  },
+  {
+    "id": "footer-legal",
+    "file": "/master/invoice-master/every/footer.typ",
+    "start": 24,
+    "end": 163
+  },
+  {
+    "id": "footer-page",
+    "file": "/master/invoice-master/every/footer.typ",
+    "start": 165,
+    "end": 266
+  },
+  {
+    "id": "draft-watermark",
+    "file": "/master/invoice-master/first/background.typ",
+    "start": 24,
+    "end": 185,
+    "anchor": "place-draft-watermark"
+  },
+  {
+    "id": "draft-text",
+    "file": "/master/invoice-master/first/background.typ",
+    "start": 114,
+    "end": 157
+  },
+  {
+    "id": "running-header",
+    "file": "/master/invoice-master/following/header.typ",
+    "start": 24,
+    "end": 67
+  }
+]

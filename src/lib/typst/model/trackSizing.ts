@@ -1,9 +1,8 @@
 /*
  * Column widths shared by grids and tables: the math of dragging the boundary between two columns, a grid's
- * column count, and a grid's or a table's widths set at once. A track keeps its kind when it is resized (a
- * share stays a share, a percentage a percentage, a length a length in millimetres); an `auto` track has no
- * width of its own to keep, so a drag turns it into a length. A column change never deletes content: the cells
- * a grid loses hand their nodes to the last cell kept in their row.
+ * column count, and a grid's or a table's widths set at once. A dragged share stays a share; any other dragged
+ * column (auto, a length, a percentage) becomes a length in millimetres, since the drag gave it a width. A column
+ * change never deletes content: the cells a grid loses hand their nodes to the last cell kept in their row.
  */
 
 // -- Utils Imports --
@@ -31,15 +30,14 @@ function roundTo(value: number, decimals: number): number {
    return Math.round(value * factor) / factor
 }
 
-/** A track `widthPt` wide that keeps the kind of `track`, measured `oldWidthPt` wide before. */
-function resizedTrack(track: TrackSize, oldWidthPt: number, widthPt: number): TrackSize {
-   const ratio = oldWidthPt > 0 ? widthPt / oldWidthPt : 1
-   switch (track.kind) {
-      case 'fr':      return { kind: 'fr', value: roundTo(track.value * ratio, 2) }
-      case 'percent': return { kind: 'percent', value: roundTo(track.value * ratio, 1) }
-      case 'length':
-      case 'auto':    return { kind: 'length', length: { unit: 'mm', value: roundTo(widthPt * MM_PER_PT, 1) } }
+/** A track dragged from `oldWidthPt` to `widthPt`: a share scaled with its width, anything else a length. A lone
+ *  share (the only one of its tracks) keeps its value: it takes whatever width is left anyway. */
+function draggedTrack(track: TrackSize, oldWidthPt: number | null, widthPt: number, isLoneShare: boolean): TrackSize {
+   if (track.kind === 'fr') {
+      if (isLoneShare || oldWidthPt === null || oldWidthPt <= 0) return track
+      return { kind: 'fr', value: roundTo(track.value * widthPt / oldWidthPt, 2) }
    }
+   return { kind: 'length', length: { unit: 'mm', value: roundTo(widthPt * MM_PER_PT, 1) } }
 }
 
 /** Whether a track has a usable size: a positive share, percentage or length. */
@@ -78,26 +76,34 @@ function gridAt(document: TypstDocument, id: NodeId): GridNode | null {
 
 /**
  * The tracks after the boundary between columns `index` and `index + 1` moves by `deltaPt` (positive widens the
- * left one): the two share the change so their sum stays, and neither goes under `minWidthPt`. `widthsPt` are
- * the widths the tracks resolved to on the page. Tracks other than the two are returned as they are.
+ * left one), the total width kept. Two shares trade share and keep its sum. A column that is not a share becomes a
+ * length at its dragged width, and a share beside it absorbs the difference. Two columns that are not shares both
+ * become lengths keeping their sum. Neither column goes under `minWidthPt`. `widthsPt` are the widths the columns
+ * resolved to on the page, null where the page cannot tell: only a lone share may be unknown (it needs no width),
+ * else nothing changes. Tracks other than the two are returned as they are.
  */
 export function resizeAdjacentTracks(
    tracks:     readonly TrackSize[],
    index:      number,
    deltaPt:    number,
-   widthsPt:   readonly number[],
+   widthsPt:   readonly (number | null)[],
    minWidthPt: number = 0,
 ): TrackSize[] {
    if (!Number.isInteger(index) || index < 0 || index + 1 >= tracks.length || widthsPt.length !== tracks.length) return [...tracks]
+   const shareCount = tracks.filter(track => track.kind === 'fr').length
+   const isLoneShare = (track: TrackSize): boolean => track.kind === 'fr' && shareCount === 1
+   const leftTrack = tracks[index]
+   const rightTrack = tracks[index + 1]
    const left = widthsPt[index]
    const right = widthsPt[index + 1]
-   const lowest = Math.min(0, minWidthPt - left)
-   const highest = Math.max(0, right - minWidthPt)
+   if ((left === null && !isLoneShare(leftTrack)) || (right === null && !isLoneShare(rightTrack))) return [...tracks]
+   const lowest = left === null ? -Infinity : Math.min(0, minWidthPt - left)
+   const highest = right === null ? Infinity : Math.max(0, right - minWidthPt)
    const delta = Math.min(highest, Math.max(lowest, deltaPt))
-   if (delta === 0) return [...tracks]
+   if (delta === 0 || !Number.isFinite(delta)) return [...tracks]
    const next = [...tracks]
-   next[index] = resizedTrack(tracks[index], left, left + delta)
-   next[index + 1] = resizedTrack(tracks[index + 1], right, right - delta)
+   next[index] = draggedTrack(leftTrack, left, (left ?? 0) + delta, isLoneShare(leftTrack))
+   next[index + 1] = draggedTrack(rightTrack, right, (right ?? 0) - delta, isLoneShare(rightTrack))
    return next
 }
 

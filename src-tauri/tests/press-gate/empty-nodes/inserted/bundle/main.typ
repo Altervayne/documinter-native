@@ -31,7 +31,7 @@ Mark 5
 
 #grid(
   columns: (1fr, 1fr),
-  column-gutter: 1em,
+  column-gutter: 4mm,
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-8>]],
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-10>]],
 )
@@ -64,7 +64,8 @@ Mark 12
 
 #table(
   columns: (1fr, 1fr),
-  table.header([Column 1], [Column 2]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([Column 1], [Column 2], table.hline(stroke: 1pt + table-ink)),
   [], [],
   [], [],
 )

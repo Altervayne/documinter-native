@@ -7,10 +7,11 @@ import { Magnet, RefreshCw, ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta } from '../types'
-import type { NodeId, ParentRef } from '../lib/typst/model/types'
+import type { NodeId, ParentRef, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { ServedCompile } from '../lib/typst/heldMarks'
 import type { SelectedWidth } from '../molecules/TypstCanvasPage'
+import type { TableLineStyle } from '../lib/typst/model/types'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -36,16 +37,23 @@ import { useTypstHeldMarks } from '../hooks/useTypstHeldMarks'
 import { FIGURE_TYPES } from '../lib/typst/emitBlock'
 import { sideOfNode } from '../lib/typst/model/placedAnchors'
 import { storedWidthPercent } from '../lib/typst/widthResize'
-import { movableTargetOf } from '../lib/typst/editPermissions'
+import { canEditContent, canResize, movableTargetOf } from '../lib/typst/editPermissions'
 import { stackRegions } from '../lib/typst/placedGeometry'
 import { pageAtY } from '../lib/typst/canvasPages'
 import { useTypstPlacedGesture } from '../hooks/useTypstPlacedGesture'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
+import { useTypstColumnDividers } from '../hooks/useTypstColumnDividers'
+import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
+import { resolveColors } from '../lib/typst/documintStyle'
+import { tableAt } from '../lib/typst/model/bindingOperations'
+import { sameTableLines } from '../lib/typst/model/tableLines'
+import { columnTracksOf } from '../lib/typst/columnDividers'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
 import { setPlacedLock } from '../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { veilRect } from '../lib/typst/templateVeil'
+import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
 
 // -- Component Imports --
@@ -58,8 +66,11 @@ import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
 import { TypstPlacedChrome } from '../molecules/TypstPlacedChrome'
+import { TypstColumnDividers } from '../molecules/TypstColumnDividers'
 import { TypstModeIndicator } from '../molecules/TypstModeIndicator'
 import { TypstTemplateBanner } from '../molecules/TypstTemplateBanner'
+import { TypstLinesBanner } from '../molecules/TypstLinesBanner'
+import { TypstTableLinesChrome } from '../molecules/TypstTableLinesChrome'
 import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
 
@@ -118,9 +129,12 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document: typst, selectedId } = editing
+   // While a column divider is dragged the page compiles the dragged widths, not the document: a preview, which
+   // the release commits or Escape drops.
+   const [columnPreview, setColumnPreview] = useState<TypstDocument | null>(null)
    const { result, resultDocument, lastGoodResult, lastGoodDocument, isCompileSlow, recompile } = useTypstCompile(
       documentKey,
-      { kind: 'typst', document: typst, title: meta.title, docTheme, docAccent },
+      { kind: 'typst', document: columnPreview ?? typst, title: meta.title, docTheme, docAccent },
    )
    const operations = useTypstNodeOperations(selectedId)
    const pressActions = usePressActions()
@@ -166,7 +180,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    // click on a region button does not focus it on every platform, and the button goes away with its node. A
    // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
    function selectOnPage(nodeId: NodeId, page?: number): void {
-      if (placed.takeClick()) return
+      if (placed.takeClick() || columns.takeClick()) return
       scrollRef.current?.focus({ preventScroll: true })
       const target = template.clickTarget(nodeId)
       if (target !== null) editing.select(target, page)
@@ -231,12 +245,48 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       onRefusedPress: template.refusal.watch,
    })
 
+   // The table whose lines are being edited: every click on it is about lines, so its dividers, toolbar and width
+   // handles step aside.
+   const lines = useTypstTableLinesMode({
+      canvasRef:     scrollRef,
+      drawnDocument: lastGoodDocument,
+      regions:       lastGoodResult?.clickMap ?? [],
+      atomBoxes,
+      itemCount:     array => chips?.itemCount(array) ?? 0,
+   })
+   const isLinesMode = lines.tableId !== null
+   const documentColors = resolveColors(docTheme)
+   const textColor = typst.styles.text?.color ?? documentColors.text
+   function paintOf(style: TableLineStyle): string {
+      switch (style.color) {
+         case 'rule':   return `color-mix(in srgb, ${textColor} 20%, ${documentColors.pageFill})`
+         case 'text':   return textColor
+         case 'accent': return docAccent
+         case 'custom': return style.hex ?? textColor
+      }
+   }
+
+   // The selected grid's or table's column dividers, where its columns may be resized in the current mode.
+   const selectedFlowNode = selectedId === null ? undefined : findNode(typst, selectedId)?.node
+   const hasColumns = selectedFlowNode !== undefined && columnTracksOf(selectedFlowNode) !== null
+   const columns = useTypstColumnDividers({
+      nodeId:        hasColumns && selectedId !== null && canResize(typst, selectedId, mode) && !template.isFilledSelection && !isLinesMode ? selectedId : null,
+      document:      typst,
+      drawnDocument: lastGoodDocument,
+      regions:       lastGoodResult?.clickMap ?? [],
+      canvasRef:     scrollRef,
+      snapping,
+      onPreview:     setColumnPreview,
+   })
+
    // A node missing from the last good render (added since) has no region, so its window opens at the
-   // canvas corner instead of beside it.
+   // canvas corner instead of beside it. Page template content read-only here opens in template mode.
    function handleGoToError(nodeId: NodeId): void {
       const scroller = scrollRef.current
       const region   = scroller?.querySelector(`[data-region-id="${nodeId}"]`) ?? null
-      editing.select(nodeId)
+      const masterId = masterOfNode(typst, nodeId)
+      if (masterId !== null && !canEditContent(typst, nodeId, mode)) editing.enterTemplate(masterId, nodeId)
+      else editing.select(nodeId)
       if (scroller && region !== null) scrollToCenterWithin(scroller, region)
       const anchor = region?.getBoundingClientRect() ?? scroller?.getBoundingClientRect() ?? new DOMRect()
       openEditor(nodeId, anchor, quarantineById(lastGoodResult).get(nodeId)?.blockLine ?? null)
@@ -303,6 +353,14 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       setReorder(null)
    }
 
+   // A table's lines changed and the page does not print them yet.
+   const selectedTable = selectedId === null ? null : tableAt(typst, selectedId)
+   const drawnTable = selectedId === null || lastGoodDocument === null ? null : tableAt(lastGoodDocument, selectedId)
+   const tablePage = lastGoodResult?.clickMap.find(region => region.id === selectedId)?.page ?? 0
+   const linesActivity = selectedTable !== null && drawnTable !== null && !sameTableLines(selectedTable, drawnTable)
+      ? t.typstTableLinesCompiling.replace('{page}', String(tablePage + 1))
+      : null
+
    const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
    const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t) : null
    const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
@@ -314,7 +372,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
 
    const selectedNode = operations?.location.node ?? null
    const editedNode = selectedNode?.kind === 'placed' && selectedNode.body.length === 1 ? selectedNode.body[0] : selectedNode
-   const editAction: ToolbarEditAction | undefined = editedNode !== null && (editedNode.kind === 'block' || editedNode.kind === 'raw')
+   const editAction: ToolbarEditAction | undefined = editedNode !== null && (editedNode.kind === 'block' || editedNode.kind === 'raw') && canEditContent(typst, editedNode.id, mode)
       ? {
            variant: editedNode.kind === 'raw' ? 'source' : 'edit',
            onEdit:  () => openEditor(editedNode.id, regionRect(selectedNode?.id ?? editedNode.id) ?? new DOMRect()),
@@ -346,7 +404,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
          editing.commit(typstPropertyUndoKind(itemId, 'lock'), document => setPlacedLock(document, itemId, next === 'free' ? null : next))
       },
    }
-   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !template.isFilledSelection
+   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode
       ? (
          <TypstFloatingToolbar
             onMoveUp={isPlacedSelected ? undefined : operations.moveUp}
@@ -367,7 +425,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
 
    // What the width handles start from; null disables them for a node that is not a leaf, and inside a placed item,
    // whose frame has its own handles.
-   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null && !template.isFilledSelection
+   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null && !template.isFilledSelection && !isLinesMode
       ? { percent: selectedNode.blockWidth ?? 100, side: sideOfNode(selectedNode), scalesHeight: FIGURE_TYPES.has(selectedNode.type) }
       : null
    // One undo step on release; the outline the drag ended on stays until the page shows the new width.
@@ -420,12 +478,13 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                      {t.typstCanvasSnap}
                   </button>
                   {!isDesktopOnly && (
-                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} activity={placed.activity} />
+                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} activity={placed.activity ?? columns.activity ?? linesActivity} />
                   )}
                </div>
             </div>
 
             {mode === 'template' && <TypstTemplateBanner onDone={editing.leaveTemplate} />}
+            {isLinesMode && <TypstLinesBanner mode={lines} paintOf={paintOf} />}
 
             <div
                ref={scrollRef}
@@ -433,8 +492,13 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                data-typst-canvas=""
                tabIndex={-1}
                className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8 outline-none"
-               onClick={() => { if (!placed.takeClick()) editing.select(null) }}
-               onKeyDown={handleKeyDown}
+               // In the lines mode a click off the table clears the range; only Done, Escape or another selection leave.
+               onClick={() => {
+                  if (isLinesMode) lines.clearRange()
+                  else if (!placed.takeClick() && !columns.takeClick()) editing.select(null)
+               }}
+               // In the lines mode the keys are the mode's: Delete never removes the table under it.
+               onKeyDown={event => { if (!isLinesMode) handleKeyDown(event) }}
             >
                {isDesktopOnly ? (
                   <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
@@ -494,6 +558,36 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                                        onResizeStart={placed.beginResize}
                                        onRotateStart={placed.beginRotate}
                                        onHandleReset={placed.resetAxis}
+                                    />
+                                 )
+                              }}
+                              columnChrome={scale => {
+                                 const view = columns.viewOn(pageIndex)
+                                 return view === null ? null : (
+                                    <TypstColumnDividers
+                                       view={view}
+                                       scale={scale}
+                                       dividerTitle={view.kind === 'grid' ? t.typstGridDividerTitle : t.typstTableDividerTitle}
+                                       unresolvedHint={t.typstColumnUnresolved}
+                                       onDragStart={(index, event) => columns.beginDrag(index, pageIndex, event)}
+                                       onReset={columns.resetDivider}
+                                    />
+                                 )
+                              }}
+                              linesChrome={scale => {
+                                 const view = lines.viewOn(pageIndex)
+                                 return view === null ? null : (
+                                    <TypstTableLinesChrome
+                                       view={view}
+                                       scale={scale}
+                                       pageWidthPt={page.widthPt}
+                                       pageHeightPt={page.heightPt}
+                                       tool={lines.tool}
+                                       paintOf={paintOf}
+                                       onPointerDown={event => lines.onPointerDown(pageIndex, event)}
+                                       onPointerMove={event => lines.onPointerMove(pageIndex, event)}
+                                       onPointerLeave={lines.onPointerLeave}
+                                       onContextMenu={event => lines.onContextMenu(pageIndex, event)}
                                     />
                                  )
                               }}

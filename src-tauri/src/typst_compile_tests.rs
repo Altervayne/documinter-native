@@ -769,6 +769,36 @@ fn reports_no_column_lines_for_a_stroke_less_table_or_its_container() {
   assert_eq!(region(&result, "inner").column_lines.as_ref().map(Vec::len), Some(3), "the nested table keeps its own");
 }
 
+#[test]
+fn reports_the_row_lines_of_a_stroked_table_one_per_distinct_edge() {
+  let table = "#table(columns: (60pt, 1fr), [A], [B], [Row two], [Taller \\ cell], [Three], [C3])";
+  let source = format!("{COLUMN_TABLE_PAGE}{table}");
+  let result = preview(&source, vec![node_over(&source, table, "table")]);
+  assert!(result.ok, "the table compiles: {:?}", result.errors);
+  let table_region = region(&result, "table");
+  let lines = table_region.row_lines.clone().unwrap_or_else(|| panic!("a stroked table has row lines: {table_region:?}"));
+  assert_eq!(lines.len(), 4, "one line per row edge, the outer edges included: {lines:?}");
+  // The box takes the strokes whole: the default 1 pt line reaches half a point past each outer edge.
+  let (top, bottom) = (table_region.y + 0.5, table_region.y + table_region.height - 0.5);
+  assert!((lines[0] - top).abs() < 0.01 && (lines[3] - bottom).abs() < 0.01, "{lines:?} against {table_region:?}");
+  assert!(lines.windows(2).all(|pair| pair[1] > pair[0]), "ascending: {lines:?}");
+  assert!(lines[2] - lines[1] > lines[1] - lines[0], "the two-line row is the tallest: {lines:?}");
+}
+
+#[test]
+fn reports_the_row_lines_of_transparent_probe_strokes_and_none_for_a_stroke_less_table() {
+  let probed = "#table(stroke: rgb(0, 0, 0, 0), columns: (auto, 1fr), [A], [B], [C], [D])";
+  let bare = "#table(stroke: none, columns: (auto, 1fr), [E], [F])";
+  let source = format!("{COLUMN_TABLE_PAGE}{probed}\n\n{bare}");
+  let result = preview(&source, vec![node_over(&source, probed, "probed"), node_over(&source, bare, "bare")]);
+  assert!(result.ok, "the tables compile: {:?}", result.errors);
+  assert_eq!(region(&result, "probed").row_lines.as_ref().map(Vec::len), Some(3), "{:?}", region(&result, "probed"));
+  assert_eq!(region(&result, "probed").column_lines.as_ref().map(Vec::len), Some(3), "{:?}", region(&result, "probed"));
+  assert!(region(&result, "bare").row_lines.is_none(), "a stroke-less table has none: {:?}", region(&result, "bare"));
+  let json = serde_json::to_value(region(&result, "probed")).expect("a region serializes");
+  assert!(json["rowLines"].is_array(), "in camel case: {json}");
+}
+
 // The frontend's quarantine error panel (errorPanelSource in src/lib/typst/emitBlock.ts), in the document colors
 // of each theme: a warning-glyph title, a message, a hint, and a message written to break out of its string. It
 // compiles, keeps its box at full width, and grows with its text.

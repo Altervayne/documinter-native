@@ -2,6 +2,8 @@
 // Not included: install them, or compile with typst compile --font-path <their folder> doc.typ
 
 #let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
 #let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))
 // The body in a box of the given size, at the largest text size down to minimum at which it fits; the box clips
 // what still runs past it at the minimum. Named arguments beyond the inset style the box (stroke, fill, radius).
@@ -68,6 +70,7 @@ Foil label design vintage letter paper estate panel embossed run press layout em
 
 #align(right)[#table(
   columns: (auto, auto),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [Subtotal], [16,575.00],
   [Total due], [19,890.00],
 )]

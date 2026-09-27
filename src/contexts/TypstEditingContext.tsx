@@ -8,7 +8,7 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
-import type { NodeId, OperationResult, TypstDocument } from '../lib/typst/model/types'
+import type { NodeId, OperationResult, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
@@ -45,11 +45,21 @@ export interface TypstPendingInsert {
    startedAtMs:  number
 }
 
+/** The selected grid's or table's columns as the page shows them: each column's width in points where the page
+ *  knows it, and the tracks a divider drag is compiling as a preview (null while none runs). */
+export interface TypstColumnFacts {
+   nodeId:        NodeId
+   widthsPt:      readonly (number | null)[]
+   previewTracks: readonly TrackSize[] | null
+}
+
 /** What the page found in its last good compile, for the panels beside it: the template each page is laid out
- *  with, by page index, and how many slots set to Warn print past their boxes. */
+ *  with, by page index, how many slots set to Warn print past their boxes, and the selected grid's or table's
+ *  columns. */
 export interface TypstCanvasFacts {
    pageMasterIds:     readonly NodeId[]
    warnOverflowCount: number
+   columns:           TypstColumnFacts | null
 }
 
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
@@ -104,11 +114,17 @@ export interface TypstEditing {
    /** Opens template mode on a template, with a node of it selected (on `page`), or nothing: its settings. */
    enterTemplate:    (masterId: NodeId, selectId?: NodeId | null, page?: number) => void
    leaveTemplate:    () => void
+   /** The table in the Custom lines mode, null when the mode is off. */
+   linesMode:        NodeId | null
+   /** Opens the Custom lines mode on a table with custom lines, selecting it. */
+   enterLines:       (tableId: NodeId) => void
+   leaveLines:       () => void
    /** The template node a Delete outside template mode was refused on, for the Block panel's note. */
    deleteRefused:    NodeId | null
    noteDeleteRefused: (nodeId: NodeId | null) => void
    canvasFacts:      TypstCanvasFacts | null
-   noteCanvasFacts:  (facts: TypstCanvasFacts) => void
+   /** Updates the facts it is given, keeping the others. */
+   noteCanvasFacts:  (facts: Partial<TypstCanvasFacts>) => void
    positionRequest:  TypstPositionRequest | null
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null

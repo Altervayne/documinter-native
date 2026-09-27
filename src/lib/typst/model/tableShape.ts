@@ -3,12 +3,14 @@
  * rows, column alignment and column widths index columns and cell rules index both, so adding or removing a row
  * or a column goes through here, never through a bare rewrite of the cells. A binding losing its last row is
  * dropped; one losing a row of several is shortened. The rules of a removed cell go with it; the cells right of a
- * removed column keep theirs. A new column gets an equal share of the width.
+ * removed column keep theirs. A new column gets an equal share of the width. Custom lines follow too: a new row or
+ * column takes the lines of the one beside it, a removed one takes its own with it.
  */
 
 // -- Utils Imports --
 import { tableAt, tableColumnCount, withColumnAlign, withRowBindings } from './bindingOperations'
 import { unchanged } from './pressLayer'
+import { linesWithColumnAppended, linesWithColumnRemoved, linesWithLastRowRemoved, linesWithRowAppended } from './tableLines'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
@@ -31,7 +33,7 @@ export function appendTableRow(document: TypstDocument, nodeId: NodeId): Operati
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
    const row = Array.from({ length: tableColumnCount(table) }, (): InlineContent => [])
-   return replaceTable(document, { ...table, richRows: [...(table.richRows ?? []), row] })
+   return replaceTable(document, linesWithRowAppended({ ...table, richRows: [...(table.richRows ?? []), row] }))
 }
 
 /** Removes the last body row; a table keeps at least one. Undo: structural. */
@@ -40,7 +42,7 @@ export function removeLastTableRow(document: TypstDocument, nodeId: NodeId): Ope
    const rows = table?.richRows ?? []
    if (table === null || rows.length <= 1) return unchanged(document)
    const last = rows.length - 1
-   let shrunk: BlockNode = { ...table, richRows: rows.slice(0, -1) }
+   let shrunk: BlockNode = linesWithLastRowRemoved({ ...table, richRows: rows.slice(0, -1) }, last)
    if (table.cellRules !== undefined) shrunk = withCellRules(shrunk, table.cellRules.filter(entry => entry.row !== last))
    if (table.rowBindings === undefined) return replaceTable(document, shrunk)
    const bindings: TableRowBinding[] = []
@@ -67,7 +69,7 @@ export function appendTableColumn(document: TypstDocument, nodeId: NodeId, heade
       richRows:    (table.richRows ?? []).map(row => [...row, []]),
    }
    if (table.columnWidths !== undefined) next.columnWidths = [...table.columnWidths, { kind: 'fr', value: 1 }]
-   return replaceTable(document, next)
+   return replaceTable(document, linesWithColumnAppended(next))
 }
 
 /** Removes one column, its alignment and width with it; a table keeps at least one. Undo: structural. */
@@ -76,6 +78,7 @@ export function removeTableColumn(document: TypstDocument, nodeId: NodeId, colum
    if (table === null || !Number.isInteger(column) || column < 0 || column >= tableColumnCount(table) || tableColumnCount(table) <= 1) return unchanged(document)
    const without = <Item>(list: readonly Item[]): Item[] => [...list.slice(0, column), ...list.slice(column + 1)]
    let next: BlockNode = { ...table, richRows: (table.richRows ?? []).map(row => without(row)) }
+   next = linesWithColumnRemoved(next, column)
    if (table.richHeaders !== undefined) next.richHeaders = without(table.richHeaders)
    if (table.columnWidths !== undefined) next.columnWidths = without(table.columnWidths)
    if (table.cellRules !== undefined) {

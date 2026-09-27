@@ -7,7 +7,7 @@
 
 // -- Utils Imports --
 import { findMaster, findNode } from './model/nodeIndex'
-import { movableTargetOf, type CanvasMode } from './editPermissions'
+import { canEditContent, movableTargetOf, type CanvasMode } from './editPermissions'
 
 // -- Type Imports --
 import type { MasterPages, MasterRegion, NodeId, TypstDocument } from './model/types'
@@ -106,6 +106,13 @@ export function doubleClickAction(document: TypstDocument, nodeId: NodeId, mode:
       return { kind: 'enterTemplate', masterId, selectId }
    }
    return { kind: 'edit', nodeId }
+}
+
+/** Whether a node's editor window shows in a mode: never over content that mode keeps read-only, such as header
+ *  and footer text outside template mode. A node missing from the document keeps its window, which closes itself
+ *  on finding the node gone, and an insert asks for its window before its node reaches this document. */
+export function showsEditorWindow(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): boolean {
+   return findNode(document, nodeId) === null || canEditContent(document, nodeId, mode)
 }
 
 /** Whether a page template holds nothing at all: no header, footer or item on any of its pages. */

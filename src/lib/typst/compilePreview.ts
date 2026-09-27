@@ -19,7 +19,7 @@ import type { TypstDocument } from './model/types'
 import { isTauri } from '../platform'
 
 // -- Emitter Imports --
-import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from './emitDocument'
+import { emitTypstDocument, previewEmitOptions, type TypstEnvelope } from './emitDocument'
 import { bundleFiles } from './sourceWriter'
 import { locateInSourceMap, nodeTable, type SourceMap } from './sourceMap'
 import { atomTable, rangeAtomTable, splitAtomBoxes, type AtomBox, type RangeBox } from './atomBoxes'
@@ -56,8 +56,9 @@ export interface FrameOverflow {
  *  points (the page size uses the same unit, so a page's pt->px scale maps these straight to screen). The height
  *  comes from the compiler's glyph walk, the horizontal extent from the block's container (regionGeometry.ts),
  *  whose width is `containerWidth`. A node split across pages has one region per page. A turned placed item
- *  carries its `frame`; a table drawing its own vertical lines, their page x in `columnLines`; a placed item with a
- *  fixed height, its `overflow` while its content runs past the frame. */
+ *  carries its `frame`; a table drawing its own lines, the page x of its vertical ones in `columnLines` and the page y
+ *  of its horizontal ones in `rowLines`; a placed item with a fixed height, its `overflow` while its content runs
+ *  past the frame. */
 export interface ClickRegion {
    id:     string
    page:   number
@@ -68,6 +69,7 @@ export interface ClickRegion {
    containerWidth?: number
    frame?:          OrientedFrame
    columnLines?:    number[]
+   rowLines?:       number[]
    overflow?:       FrameOverflow
 }
 
@@ -203,7 +205,7 @@ export async function compileTypstPreview(
       return compileBundleCoalesced(bundle, document, onInvokeStart)
    }
    const result = await compileWithQuarantine(
-      quarantine => emitTypstDocument(document, envelope, projectEmitOptions(assetPathFor, quarantine)),
+      quarantine => emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine)),
       compile,
       history,
       wording,

@@ -146,6 +146,43 @@ export type TrackSize =
    | { kind: 'percent'; value: number }
    | { kind: 'length';  length: Length }
 
+// ==== Table lines ====
+
+/** How a table prints its lines: every cell edge ('all'), only its header's rule ('header'), none, or the edges it
+ *  lists ('custom'). Absent = a rule under the header and under every body row. */
+export type TableLines = 'all' | 'header' | 'none' | 'custom'
+
+/** Thin 0.5 pt, medium 1 pt, thick 2 pt. */
+export type TableLineWeight = 'thin' | 'medium' | 'thick'
+
+/** 'rule' is the text color mixed 20% into the page fill, 'text' the text color, 'accent' the document accent,
+ *  'custom' the edge's own `hex`. The named colors resolve when the document is written. */
+export type TableLineColor = 'rule' | 'text' | 'accent' | 'custom'
+
+export interface TableLineStyle {
+   weight: TableLineWeight
+   color:  TableLineColor
+   /** `#rrggbb`, with 'custom' only, where it is required. */
+   hex?:   string
+}
+
+/** A horizontal boundary of a table: its top edge ('top'), the edge under its header ('head'), the edge under
+ *  body row `n - 1` (`n` from 1; the last is the table's bottom edge), or the edge between two printed items of
+ *  its repeated rows ('between'). A repeated range's top and bottom edges print once, around its items. */
+export type TableRowBoundary = 'top' | 'head' | 'between' | number
+
+/** The row a vertical edge runs along: the header, or a body row, which prints it for every item it repeats for. */
+export type TableEdgeRow = 'header' | number
+
+/** Where one edge of a table's cell grid sits: a horizontal edge over one column, or a vertical edge (boundary 0
+ *  is the left edge, the column count the right edge) along one row. */
+export type TableEdgePosition =
+   | { axis: 'horizontal'; line: TableRowBoundary; column: number }
+   | { axis: 'vertical';   boundary: number; row: TableEdgeRow }
+
+/** One drawn edge of a table with custom lines. */
+export type TableLineEdge = TableEdgePosition & TableLineStyle
+
 // ==== Styles ====
 
 export interface TypstStyles {
@@ -213,6 +250,14 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    columnAlign?:  ColumnAlign[]
    /** Table only: one track per column. Absent = every column 1fr, equal shares of the table's width. */
    columnWidths?: TrackSize[]
+   /** Table only: false prints the header row on the table's first page only. Absent = on every page it spans. */
+   headerRepeat?: false
+   /** Table only. Absent = a rule under the header and under every body row. Kept when the table loses what it
+    *  names (a header, a repeat): it then prints nothing there. */
+   lines?:        TableLines
+   /** Table only, with `lines: 'custom'`: the drawn edges, one per position, in canonical order (tableLines.ts).
+    *  Absent = none. */
+   lineEdges?:    TableLineEdge[]
    /** Table only: body cells only, sorted by row then column, one entry per cell. */
    cellRules?:    CellRules[]
 }

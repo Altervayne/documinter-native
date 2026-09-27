@@ -2,6 +2,8 @@
 // Not included: install them, or compile with typst compile --font-path <their folder> doc.typ
 
 #let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
 #let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))
 #set text(font: "Inter", fill: rgb("#374151"))
 #set document(title: "Doc")
@@ -47,7 +49,7 @@ Mark 8
 
 #grid(
   columns: (1fr, 1fr),
-  column-gutter: 1em,
+  column-gutter: 4mm,
   [#hide[#block(width: 100%)[X]]],
   [#hide[#block(width: 100%)[X]]],
 )
@@ -80,7 +82,8 @@ Mark 15
 
 #table(
   columns: (1fr, 1fr),
-  table.header([], []),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([], [], table.hline(stroke: 1pt + table-ink)),
   [], [],
   [], [],
 )

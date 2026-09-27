@@ -84,6 +84,10 @@ const BREAK_KINDS:     ReadonlySet<string> = new Set(['page', 'column'])
 const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
+const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
+const LINE_WEIGHTS:    ReadonlySet<string> = new Set(['thin', 'medium', 'thick'])
+const LINE_COLORS:     ReadonlySet<string> = new Set(['rule', 'text', 'accent', 'custom'])
+const NAMED_BOUNDARIES: ReadonlySet<string> = new Set(['top', 'head', 'between'])
 const RUN_FLAGS   = ['bold', 'italic', 'underline', 'strikethrough'] as const
 const RUN_STRINGS = ['color', 'highlight', 'link'] as const
 // Keys a version 1 payload never carries on a run.
@@ -443,7 +447,11 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
          expectArray(row, `${rowsPath}[${rowIndex}]`).forEach((cell, column) => inline(cell, `${rowsPath}[${rowIndex}][${column}]`))
       })
    })
-   for (const key of ['rowBindings', 'columnAlign', 'columnWidths', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
+   for (const key of ['rowBindings', 'columnAlign', 'columnWidths', 'headerRepeat', 'lines', 'lineEdges', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
+   optional(node, 'headerRepeat', path, (value, valuePath) => { if (value !== false) fail(valuePath, 'expected false') })
+   optional(node, 'lines', path, (value, valuePath) => expectOneOf(value, valuePath, TABLE_LINES))
+   if ('lineEdges' in node && node.lines !== 'custom') fail(`${path}.lineEdges`, 'only custom lines list their edges')
+   optional(node, 'lineEdges', path, checkLineEdges)
    optional(node, 'rowBindings', path, checkRowBindings)
    optional(node, 'columnAlign', path, (align, alignPath) => {
       expectArray(align, alignPath).forEach((entry, index) => expectOneOf(entry, `${alignPath}[${index}]`, ALIGNS))
@@ -451,6 +459,36 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'columnWidths', path, (widths, widthsPath) => checkColumnWidths(widths, widthsPath, node))
    optional(node, 'cellRules', path, checkCellRules)
    optional(node, 'ranges', path, checkRanges)
+}
+
+/** A custom edge list: at least one edge, one per position. Whether each position lies on the table is repaired,
+ *  not refused (validate.ts). */
+function checkLineEdges(value: unknown, path: string): void {
+   const edges = expectArray(value, path)
+   if (edges.length === 0) fail(path, 'expected at least one edge')
+   const positions = new Set<string>()
+   edges.forEach((entry, index) => {
+      const edgePath = `${path}[${index}]`
+      const edge = expectObject(entry, edgePath)
+      const axis = expectOneOf(edge.axis, `${edgePath}.axis`, new Set(['horizontal', 'vertical']))
+      let position: string
+      if (axis === 'horizontal') {
+         expectKeys(edge, edgePath, ['axis', 'line', 'column', 'weight', 'color', 'hex'])
+         const line = edge.line
+         if (!(typeof line === 'string' && NAMED_BOUNDARIES.has(line)) && !(Number.isInteger(line) && (line as number) >= 1)) fail(`${edgePath}.line`, 'expected top, head, between or a row boundary')
+         position = `h:${String(line)}:${expectIndex(edge.column, `${edgePath}.column`)}`
+      } else {
+         expectKeys(edge, edgePath, ['axis', 'boundary', 'row', 'weight', 'color', 'hex'])
+         const row = edge.row === 'header' ? 'header' : expectIndex(edge.row, `${edgePath}.row`)
+         position = `v:${expectIndex(edge.boundary, `${edgePath}.boundary`)}:${row}`
+      }
+      expectOneOf(edge.weight, `${edgePath}.weight`, LINE_WEIGHTS)
+      const color = expectOneOf(edge.color, `${edgePath}.color`, LINE_COLORS)
+      if (color === 'custom') checkColor(edge.hex, `${edgePath}.hex`)
+      else if ('hex' in edge) fail(`${edgePath}.hex`, 'only a custom color carries a hex')
+      if (positions.has(position)) fail(edgePath, 'expected one edge per position')
+      positions.add(position)
+   })
 }
 
 /** One track per column of the table, which is as wide as its widest row, header included. The header and

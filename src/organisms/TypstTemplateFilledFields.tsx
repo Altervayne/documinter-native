@@ -1,7 +1,8 @@
 /*
  * The Block panel of page template content outside template mode, where the template is filled, not built: a
- * slot's text (always typeable), a text's content and an image's Replace when the frame's lock allows them, what
- * the lock holds, and, after a refused Delete, where template content is edited.
+ * slot's text (always typeable), a page item's text and an image's Replace when the frame's lock allows them, what
+ * the lock holds, that header and footer content is read-only here, and, after a refused Delete, where template
+ * content is edited.
  */
 
 // -- Icon Imports --
@@ -14,7 +15,7 @@ import type { NodeId } from '../lib/typst/model/types'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
-import { canEditContent, canReplaceImage, effectiveLock, movableTargetOf } from '../lib/typst/editPermissions'
+import { canEditContent, canReplaceImage, effectiveLock, isBandContent, movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isImageFrame } from '../lib/typst/model/placedOperations'
 
@@ -91,6 +92,7 @@ export function TypstTemplateFilledFields({ nodeId, onOpenEditor }: TypstTemplat
          {lock !== null && (
             <TypstPanelNote icon={<Lock size={13} />}>{lock === 'locked' ? t.typstTemplateLockedNote : t.typstTemplatePositionNote}</TypstPanelNote>
          )}
+         {isBandContent(document, nodeId) && <TypstPanelNote icon={<Lock size={13} />}>{t.typstTemplateBandNote}</TypstPanelNote>}
          {editing.deleteRefused === nodeId && (
             <TypstPanelNote icon={<TriangleAlert size={13} />} tone="warning">{t.typstTemplateDeleteRefused}</TypstPanelNote>
          )}

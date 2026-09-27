@@ -211,6 +211,7 @@ describe('promoteToTypst: the report', () => {
          { kind: 'containerLayout', nodeIds: ['container-narrow'] },
          { kind: 'watermark' },
          { kind: 'navigation' },
+         { kind: 'tableLook' },
       ])
       expect(report.pageBreakCount).toBe(4)
       expect(report.sectionNumbersShift).toBe(true)

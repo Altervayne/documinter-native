@@ -32,6 +32,7 @@
 #if rule-2 [TVA #field("client.vatNumber")]],
   [#table(
   columns: (auto, auto),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [N° de facture], [#field("invoice.number")],
   [Date d'émission], [#field("invoice.issueDate", format: "date")],
   [Date d'échéance], [#field("invoice.dueDate", format: "date")],
@@ -46,7 +47,8 @@
 #table(
   columns: (auto, 1fr, auto, auto, auto),
   align: (right, left, right, right, right),
-  table.header([\#], [Désignation], [Qté], [Prix unitaire], [Montant]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([\#], [Désignation], [Qté], [Prix unitaire], [Montant], table.hline(stroke: 1pt + table-ink)),
   ..for (row-number, row) in rows("items").enumerate(start: 1) {(
     table.cell(breakable: false)[#when(large-amount(row), bold: true)[#str(row-number)]],
     table.cell(breakable: false)[#when(large-amount(row), bold: true)[#field("description", from: row) \ #emph[#field("detail", from: row)]]],
@@ -59,6 +61,7 @@
 #align(right)[#table(
   columns: (auto, auto),
   align: (left, right),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [Sous-total], [#field("subtotal", format: "money", currency: "EUR")],
   ..if has-discount {(
     [Remise],

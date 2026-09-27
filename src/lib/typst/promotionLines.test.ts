@@ -31,11 +31,11 @@ describe('promotionLines', () => {
       expect(lines.drops).toEqual(['sectionBreaks', 'infinitePage'])
    })
 
-   it('adds the page break and watermark lines when the document has them, in the dialog order', () => {
+   it('adds the page break, table look and watermark lines when the document has them, in the dialog order', () => {
       const lines = promotionLines(promotionReport(buildRichDocumintSource()))
       expect(lines.carries).toEqual([...FIXED_CARRIES, 'pageBreaks'])
       // The rich source also drops its navigation and a container's layout, which have no line of their own.
-      expect(lines.drops).toEqual(['sectionBreaks', 'watermark', 'credit'])
+      expect(lines.drops).toEqual(['sectionBreaks', 'tableLook', 'watermark', 'credit'])
    })
 
    it('reads the same report as the promotion that hashes its images', async () => {

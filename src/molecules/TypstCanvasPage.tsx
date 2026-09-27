@@ -60,6 +60,10 @@ interface TypstCanvasPageProps {
    toolbarClearance: number
    /** The selected placed item's chrome on this page, drawn at the page's pt->px scale. */
    placedChrome?:    (scale: number) => ReactNode
+   /** The selected grid's or table's column dividers on this page, drawn at the page's pt->px scale. */
+   columnChrome?:    (scale: number) => ReactNode
+   /** The table lines mode on this page, drawn at the page's pt->px scale. */
+   linesChrome?:     (scale: number) => ReactNode
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
    /** Told the hash of each page image once it is on screen. */
@@ -164,7 +168,7 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, placedChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   onResizeWidth, snapping, toolbarClearance, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
@@ -235,6 +239,8 @@ export function TypstCanvasPage({
          ))}
          {scale > 0 && overlay?.(scale, hoveredId)}
          {scale > 0 && placedChrome?.(scale)}
+         {scale > 0 && !isSelectedQuarantined && columnChrome?.(scale)}
+         {scale > 0 && linesChrome?.(scale)}
          {scale > 0 && regions.map(region => {
             const nodeId = region.id
             const summary = quarantine.get(nodeId)

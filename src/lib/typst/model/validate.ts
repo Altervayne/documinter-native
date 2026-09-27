@@ -8,7 +8,7 @@
  *
  * On the Press: a row binding past the table's last row, overlapping an earlier one, or repeating a second
  * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
- * table's body are dropped; a run naming a text range the node does not hold loses the reference, and a range
+ * table's body are dropped, and so are custom line edges off its cell grid (the rest put in canonical order); a run naming a text range the node does not hold loses the reference, and a range
  * no run names is dropped; a duplicate sample id is replaced and an active sample naming no sample is cleared.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
  * comparison reading it is flagged incomplete and reads as missing data. A rule is never rewritten here:
@@ -23,6 +23,7 @@ import { pathUsages } from './pressCascade'
 import { valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
 import { referencedRanges } from './ruleSites'
+import { canonicalEdges, isEdgeOnTable } from './tableLines'
 
 // -- Type Imports --
 import type { FieldUsageKind } from './pressCascade'
@@ -40,6 +41,8 @@ export type ValidationNotice =
    | { kind: 'cellRulesDropped'; nodeId: NodeId; row: number; column: number }
    | { kind: 'textRangeDropped'; nodeId: NodeId; range: TextRangeId }
    | { kind: 'columnAlignTrimmed'; nodeId: NodeId }
+   | { kind: 'headerRepeatDropped'; nodeId: NodeId }
+   | { kind: 'lineEdgesDropped'; nodeId: NodeId; count: number }
    | { kind: 'duplicateSampleIdReplaced'; id: SampleId; replacement: SampleId }
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
    | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
@@ -238,6 +241,20 @@ function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
    if (table.columnAlign !== undefined && table.columnAlign.length > columnTotal) {
       notices.push({ kind: 'columnAlignTrimmed', nodeId: table.id })
       next = { ...next, columnAlign: table.columnAlign.slice(0, columnTotal) }
+   }
+   // Only a header row repeats: without one the setting says nothing.
+   if (table.headerRepeat !== undefined && (table.richHeaders?.length ?? 0) === 0) {
+      notices.push({ kind: 'headerRepeatDropped', nodeId: table.id })
+      const { headerRepeat: _unused, ...rest } = next
+      next = rest
+   }
+   if (table.lineEdges !== undefined) {
+      const kept = canonicalEdges(table.lineEdges.filter(entry => isEdgeOnTable(table, entry)))
+      if (kept.length !== table.lineEdges.length) notices.push({ kind: 'lineEdgesDropped', nodeId: table.id, count: table.lineEdges.length - kept.length })
+      if (kept.length !== table.lineEdges.length || kept.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(table.lineEdges?.[index]))) {
+         const { lineEdges: _unordered, ...rest } = next
+         next = kept.length === 0 ? rest : { ...rest, lineEdges: kept }
+      }
    }
    if (table.cellRules !== undefined) {
       const rowTotal = table.richRows?.length ?? 0

@@ -238,9 +238,9 @@ describe('block emission', () => {
 
    it('emits a table with equal-share columns, a header row and body cells', () => {
       const out = blockSource({ id: '1', type: 'table', richHeaders: [[{ text: 'A' }], [{ text: 'B' }]], richRows: [[[{ text: 'a1' }], [{ text: 'b1' }]]] })
-      expect(out).toBe('#table(\n  columns: (1fr, 1fr),\n  table.header([A], [B]),\n  [a1], [b1],\n)')
+      expect(out).toBe('#table(\n  columns: (1fr, 1fr),\n  stroke: (rest: none, bottom: 0.5pt + table-rule),\n  table.header([A], [B], table.hline(stroke: 1pt + table-ink)),\n  [a1], [b1],\n)')
       const single = blockSource({ id: '3', type: 'table', richHeaders: [], richRows: [[[{ text: 'only' }]]] })
-      expect(single).toBe('#table(\n  columns: (1fr,),\n  [only],\n)')
+      expect(single).toBe('#table(\n  columns: (1fr,),\n  stroke: (rest: none, bottom: 0.5pt + table-rule),\n  [only],\n)')
    })
 
    it('writes a table\'s own column widths, and fits every fr column to its content inside a width-less placed item', () => {

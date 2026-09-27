@@ -34,6 +34,9 @@ mod typst_empty_nodes_tests;
 #[cfg(test)]
 mod typst_master_forms_tests;
 
+#[cfg(test)]
+mod typst_table_lines_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

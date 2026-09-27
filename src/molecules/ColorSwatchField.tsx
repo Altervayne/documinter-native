@@ -95,7 +95,9 @@ interface ColorSwatchPopoverProps {
    onClose:     () => void
 }
 
-function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose }: ColorSwatchPopoverProps) {
+/** The field's popover alone, for a trigger of another shape (a segmented option): the ColorPicker under a title,
+ *  placed below or above its anchor rect, closed by a press outside it or by Escape. */
+export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose }: ColorSwatchPopoverProps) {
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
 
    // Dismiss on outside pointerdown, ignoring the swatch trigger (its own click toggles the popover;

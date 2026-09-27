@@ -17,6 +17,8 @@ export interface SegmentedIconToggleOption<Value extends string> {
    icon?: ReactNode
    /** Greyed out and unselectable (still shows its tooltip). Keyboard navigation skips it. */
    disabled?: boolean
+   /** The tooltip, when it says more than the label. */
+   title?: string
 }
 
 interface SegmentedIconToggleProps<Value extends string> {
@@ -86,7 +88,7 @@ export function SegmentedIconToggle<Value extends string>({
                   className={clsx('segmented-icon-toggle-option', isSelected && 'is-selected', option.disabled && 'is-disabled')}
                   onClick={() => { if (!option.disabled) onChange(option.value) }}
                   onKeyDown={event => handleKeyDown(event, index)}
-                  title={option.label}
+                  title={option.title ?? option.label}
                >
                   {option.icon && <span className="segmented-icon-toggle-icon" aria-hidden="true">{option.icon}</span>}
                   <span className={clsx('segmented-icon-toggle-label', iconOnly === true && option.icon !== undefined && 'sr-only')}>{option.label}</span>

@@ -48,6 +48,7 @@ import { conditionComparisons } from './model/ruleChecks'
 import { isEmptyLeaf } from './emptyNodes'
 import { repeatScope, testScope } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
+import { tableLinesForm } from './tableLinesEmit'
 
 // #############
 // # CONSTANTS #
@@ -192,6 +193,8 @@ export interface BlockEmitContext {
    /** Inside a placed item with no width: an fr track there shares out the whole region and runs off the page,
     *  so a table's fr columns are written as auto and the table fits its content. */
    fitsContent?:  boolean
+   /** The preview only: tables add transparent strokes where their lines print none (tableLinesEmit.ts). */
+   lineProbes?:   boolean
 }
 
 /** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
@@ -512,8 +515,9 @@ function boundRangeOpening(binding: TableRowBinding, scope: RepeatScope | null, 
    return { open: `..for ${names} in rows(${typstStringLiteral(scope.array)})${filter}${numbered ? '.enumerate(start: 1)' : ''} {(`, close: '\n  )}' }
 }
 
-/** One body cell: its leaf inside `[...]`, or a `table.cell` carrying the fills of its row's and its own rules.
- *  A repeated cell never breaks across pages, so an item and its detail line always print on the same page. */
+/** One body cell: its leaf inside `[...]`, or a `table.cell` carrying its custom vertical lines and the fills of its
+ *  row's and its own rules. A repeated cell never breaks across pages, so an item and its detail line always print
+ *  on the same page. */
 function writeBodyCell(
    writer:    SourceWriter,
    context:   BlockEmitContext,
@@ -523,11 +527,13 @@ function writeBodyCell(
    scope:     RepeatScope | null,
    rowRules:  TargetRules | undefined,
    cellRules: CellRules | undefined,
+   stroke:    string | null,
 ): void {
    const press = context.press
    const where = testScope(scope)
    const settings = [
       ...(scope === null ? [] : ['breakable: false']),
+      ...(stroke === null ? [] : [`stroke: ${stroke}`]),
       ...fillSpreads(press, rowRules?.styles, where),
       ...fillSpreads(press, cellRules?.rules.styles, where),
    ]
@@ -541,9 +547,11 @@ function writeBodyCell(
 }
 
 /** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
- *  it), its column alignment, its header (which repeats on every page), then its body rows. A row range
- *  bound to the data is spread into the cells, once per printed item of its array and / or only when its
- *  visibility shows it; its cells are written once, as the template every printed item comes from. */
+ *  it), its column alignment, its lines (tableLinesEmit.ts), its header (repeated on every page unless it is set
+ *  to the first), then its body rows. A row range bound to the data is spread into the cells, once per printed
+ *  item of its array and / or only when its visibility shows it; its cells are written once, as the template every
+ *  printed item comes from. A range's inner lines are written with its cells, so they print for every item; its
+ *  top and bottom lines around it, so they print once. */
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const headers = block.richHeaders ?? []
    const rows    = block.richRows ?? []
@@ -553,19 +561,27 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
       return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
    })
+   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, headers.length > 0, context.lineProbes === true)
+   const writeLines = (written: readonly string[], separator: string, after = ''): void => {
+      for (const line of written) writer.syntax(`${separator}${line}${after}`)
+   }
    writer.syntax(`#table(\n  columns: ${typstTrackList(tracks)}`)
    const align = bindings.columnAlign ?? []
    if (align.some(entry => entry !== 'left')) {
       const tracks = Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')
       writer.syntax(`,\n  align: (${tracks.join(', ')}${columnCount === 1 ? ',' : ''})`)
    }
+   writer.syntax(`,\n  stroke: ${lines.stroke}`)
+   writeLines(lines.topLines, ',\n  ')
    if (headers.length > 0) {
-      writer.syntax(',\n  table.header(')
+      writer.syntax(bindings.headerRepeat === false ? ',\n  table.header(repeat: false, ' : ',\n  table.header(')
       headers.forEach((header, column) => {
-         writer.syntax(column === 0 ? '[' : ', [')
+         const stroke = lines.cellStroke('header', column)
+         writer.syntax(`${column === 0 ? '' : ', '}${stroke === null ? '[' : `table.cell(stroke: ${stroke})[`}`)
          writeLeafText(writer, context, block.id, { kind: 'cell', row: 0, column, header: true }, leafRunsAt(context, null, header))
          writer.syntax(']')
       })
+      writeLines(lines.headerLines, ', ')
       writer.syntax(')')
    }
    const press = context.press
@@ -576,28 +592,34 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
    while (rowIndex < rows.length) {
       const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
       const scope = binding?.repeat === undefined ? null : repeatScope(binding.repeat)
+      const between = scope === null ? [] : lines.betweenLines
       const opening = press === undefined || binding === null || binding.row !== rowIndex
          ? null
-         : boundRangeOpening(binding, scope, scope !== null && rangeNumbersItems(rows, binding, scope.array, bindings), press)
+         : boundRangeOpening(binding, scope, scope !== null && (between.length > 0 || rangeNumbersItems(rows, binding, scope.array, bindings)), press)
       if (opening === null) {
          writer.syntax(',\n  ')
          for (let column = 0; column < columnCount; column += 1) {
             if (column > 0) writer.syntax(', ')
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column))
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column), lines.cellStroke(rowIndex, column))
          }
+         writeLines(lines.linesUnder(rowIndex), ',\n  ')
          rowIndex += 1
          continue
       }
       const end = Math.min(rows.length, (binding?.row ?? rowIndex) + (binding?.rowCount ?? 1))
       writer.syntax(`,\n  ${opening.open}`)
+      // An item's separator opens its cells, from the second item on, so none prints above the first or under the last.
+      if (scope !== null && between.length > 0) writer.syntax(`\n    ..if ${scope.number} > 1 {(${between.join(', ')},)},`)
       for (; rowIndex < end; rowIndex += 1) {
          for (let column = 0; column < columnCount; column += 1) {
             writer.syntax('\n    ')
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column))
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column), lines.cellStroke(rowIndex, column))
             writer.syntax(',')
          }
+         if (rowIndex < end - 1) writeLines(lines.linesUnder(rowIndex), '\n    ', ',')
       }
       writer.syntax(opening.close)
+      writeLines(lines.linesUnder(end - 1), ',\n  ')
    }
    writer.syntax(',\n)')
 }

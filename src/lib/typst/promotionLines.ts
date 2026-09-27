@@ -7,7 +7,7 @@
 import type { DroppedFeature, PromotionReport } from './model/promote'
 
 /** A dropped feature the dialog names on a line of its own. */
-type ListedDrop = Extract<DroppedFeature['kind'], 'infinitePage' | 'watermark' | 'credit'>
+type ListedDrop = Extract<DroppedFeature['kind'], 'tableLook' | 'infinitePage' | 'watermark' | 'credit'>
 
 export type PromotionCarryLine = 'flow' | 'template' | 'callouts' | 'atomic' | 'pageBreaks'
 export type PromotionDropLine  = 'sectionBreaks' | ListedDrop
@@ -21,7 +21,7 @@ const FIXED_CARRIES: readonly PromotionCarryLine[] = ['flow', 'template', 'callo
 const FIXED_DROPS:   readonly PromotionDropLine[]  = ['sectionBreaks']
 
 // In the order the dialog lists them.
-const LISTED_DROPS: readonly ListedDrop[] = ['infinitePage', 'watermark', 'credit']
+const LISTED_DROPS: readonly ListedDrop[] = ['tableLook', 'infinitePage', 'watermark', 'credit']
 
 export function promotionLines(report: PromotionReport): PromotionLines {
    const dropped = new Set<DroppedFeature['kind']>(report.dropped.map(feature => feature.kind))

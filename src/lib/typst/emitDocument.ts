@@ -4,7 +4,7 @@
  * then the first master's page setup with its header, footer and placed items), then the main flow, opened by
  * the first page's own content start. Pure and deterministic. The preview and the PDF compile the project layout
  * (the template module, the master lists, equations and raw sources in side files, rasters named by asset path)
- * and differ only by the quarantine stand-ins the preview passes; the .typ export is the standalone layout of the
+ * and differ only by the quarantine stand-ins and the tables' line probes the preview passes; the .typ export is the standalone layout of the
  * same document, every side file written in place.
  */
 
@@ -18,7 +18,7 @@ import type { RuleSite } from './model/ruleSites'
 // -- Utils Imports --
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
-import { DEFAULT_ACCENT, documentPreamble, resolveColors, typstLength } from './documintStyle'
+import { DEFAULT_ACCENT, documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
 import { usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
@@ -64,18 +64,30 @@ export interface TypstEmitOptions {
     *  active sample into the source, 'file' reads data.json beside it. The project layout always puts the
     *  helpers in /press.typ and the active sample in /data.json. */
    pressData?:    PressDataForm
+   /** The preview only: tables add transparent strokes where their lines print none, so the click map sees every
+    *  column and row edge. Never set for a source that leaves the app. */
+   lineProbes?:   boolean
 }
 
 const DEFAULT_PAGE_WORDS: PageNumberWords = { page: 'Page', of: 'of' }
 const DEFAULT_MISSING_IMAGE = 'Missing image'
 
 /** The options of a compiled source (the preview and the PDF): the project layout and the asset table. Both
- *  compile paths build their options here, so their sources only differ by the stand-ins in `quarantine`. */
+ *  compile paths build their options here, so their sources only differ by the stand-ins in `quarantine` and the
+ *  preview's line probes. */
 export function projectEmitOptions(
    assetPathFor: (dataUrl: string) => string | null,
    quarantine?:  ReadonlyMap<NodeId, QuarantinedNode>,
 ): TypstEmitOptions {
    return { layout: 'project', assetMode: 'table', assetPathFor, quarantine }
+}
+
+/** The options of the live preview: the PDF's, with the tables' line probes. */
+export function previewEmitOptions(
+   assetPathFor: (dataUrl: string) => string | null,
+   quarantine?:  ReadonlyMap<NodeId, QuarantinedNode>,
+): TypstEmitOptions {
+   return { ...projectEmitOptions(assetPathFor, quarantine), lineProbes: true }
 }
 
 // ############
@@ -88,11 +100,13 @@ function masterLists(master: PageMaster): (readonly FlowNode[])[] {
 }
 
 /** The template helpers a document calls: the accent bar in the Documint look, the shrink helper when a placed
- *  item fits its text to its frame. */
-function templateUses(document: TypstDocument): TemplateUses {
+ *  item fits its text to its frame, and the table line colors when the document holds a table. */
+function templateUses(document: TypstDocument, leaves: readonly BlockNode[], colors: DocumintColors): TemplateUses {
+   const hasTable = leaves.some(leaf => leaf.type === 'table')
    return {
-      accentBar: document.styles.base === 'documint',
-      shrinkFit: [...document.masters.flatMap(masterLists), document.flow].some(usesShrinkFit),
+      accentBar:  document.styles.base === 'documint',
+      shrinkFit:  [...document.masters.flatMap(masterLists), document.flow].some(usesShrinkFit),
+      tableLines: hasTable ? { text: document.styles.text?.color ?? colors.text, pageFill: colors.pageFill } : null,
    }
 }
 
@@ -165,6 +179,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       assetPathFor:   options.assetPathFor,
       figurePathFor:  options.figurePathFor,
       quarantine:     options.quarantine,
+      lineProbes:     options.lineProbes,
       press,
       assets:         document.assets,
       styles:         document.styles,
@@ -176,7 +191,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const writer = new SourceWriter()
 
    writer.owned('template', preamble => {
-      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document)), layout)
+      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document, leaves, colors)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')

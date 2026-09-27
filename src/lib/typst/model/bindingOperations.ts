@@ -1,9 +1,9 @@
 /*
  * Pure operations binding a table to the data: its row bindings (a row range that repeats over an array and
- * carries rules) and its column alignment. A row binding change also removes the item chips its rows can no
- * longer read, in the same step, so a table never keeps a chip that has no item to print from. Rules are kept:
- * a comparison reading items the rows no longer repeat over is flagged incomplete on read and reads as missing
- * data.
+ * carries rules), its column alignment and whether its header row repeats. A row binding change also removes the
+ * item chips its rows can no longer read, in the same step, so a table never keeps a chip that has no item to
+ * print from. Rules are kept: a comparison reading items the rows no longer repeat over is flagged incomplete on
+ * read and reads as missing data.
  */
 
 // -- Utils Imports --
@@ -133,4 +133,17 @@ export function setColumnAlign(document: TypstDocument, nodeId: NodeId, column: 
    const next = Array.from({ length: Math.max(current.length, column + 1) }, (_, index): ColumnAlign => current[index] ?? 'left')
    next[column] = align
    return replaceNode(document, table, withColumnAlign(table, next))
+}
+
+// ##############
+// # HEADER ROW #
+// ##############
+
+/** Whether a table's header row prints on every page it spans (stored absent) or on its first page only. A table
+ *  without a header row is left as it is. */
+export function setTableHeaderRepeat(document: TypstDocument, nodeId: NodeId, repeats: boolean): OperationResult {
+   const table = tableAt(document, nodeId)
+   if (table === null || (table.richHeaders?.length ?? 0) === 0 || (table.headerRepeat === undefined) === repeats) return unchanged(document)
+   const { headerRepeat: _previous, ...rest } = table
+   return replaceNode(document, table, repeats ? rest : { ...rest, headerRepeat: false })
 }

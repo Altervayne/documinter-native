@@ -19,16 +19,29 @@ function cellTexts(grid: GridNode): string[][] {
 }
 
 describe('resizeAdjacentTracks', () => {
-   it('shares the change between the two tracks, each keeping its kind', () => {
-      expect(resizeAdjacentTracks([fr(1), fr(1)], 0, 50, [200, 200])).toEqual([fr(1.25), fr(0.75)])
-      expect(resizeAdjacentTracks([{ kind: 'percent', value: 50 }, mm(40)], 0, -20 * MM, [300, 40 * MM])).toEqual([{ kind: 'percent', value: 40.6 }, mm(60)])
+   const auto: TrackSize = { kind: 'auto' }
+   const percent = (value: number): TrackSize => ({ kind: 'percent', value })
+
+   // The drag rules, one row per pair of column kinds on either side of the dragged boundary: the tracks, the
+   // boundary, the drag in millimetres, the widths the page resolved (millimetres, null where unknown), and what
+   // the drag writes. The total width never changes.
+   const rules: [string, TrackSize[], number, number, (number | null)[], TrackSize[]][] = [
+      ['share | share: the two trade share, their sum kept', [fr(1), fr(1), fr(1)], 0, 10, [50, 50, 50], [fr(1.2), fr(0.8), fr(1)]],
+      ['auto | lone share: the auto becomes fixed, the share absorbs', [auto, fr(1)], 0, 5, [20, 150], [mm(25), fr(1)]],
+      ['lone share | auto: the mirror', [fr(1), auto], 0, 5, [150, 20], [fr(1), mm(15)]],
+      ['fixed | share among shares: the share scales so the others stay', [mm(30), fr(1), fr(1)], 0, 10, [30, 60, 60], [mm(40), fr(0.83), fr(1)]],
+      ['auto | fixed: both fixed, their sum kept', [auto, mm(30)], 0, 5, [20, 30], [mm(25), mm(25)]],
+      ['percent | percent: both fixed lengths, their sum kept', [percent(50), percent(50)], 0, -10, [85, 85], [mm(75), mm(95)]],
+      ['fixed | lone share whose width the page cannot tell', [mm(30), fr(1), auto], 0, 10, [30, null, 20], [mm(40), fr(1), auto]],
+      ['auto the page cannot measure: nothing changes', [auto, fr(1)], 0, 5, [null, null], [auto, fr(1)]],
+   ]
+   it.each(rules)('%s', (_rule, tracks, index, deltaMm, widthsMm, expected) => {
+      const widths = widthsMm.map(width => (width === null ? null : width * MM))
+      expect(resizeAdjacentTracks(tracks, index, deltaMm * MM, widths)).toEqual(expected)
    })
 
-   it('turns a dragged auto track into a length and leaves the others alone', () => {
-      expect(resizeAdjacentTracks([fr(2), { kind: 'auto' }, fr(1)], 1, 10 * MM, [200, 30 * MM, 100])).toEqual([fr(2), mm(40), fr(0.72)])
-   })
-
-   it('keeps both tracks at their minimum width, and ignores a boundary that does not exist', () => {
+   it('keeps both columns at the minimum width, and ignores a boundary that does not exist', () => {
+      expect(resizeAdjacentTracks([mm(30), mm(30)], 0, 50 * MM, [30 * MM, 30 * MM], 8 * MM)).toEqual([mm(52), mm(8)])
       expect(resizeAdjacentTracks([fr(1), fr(1)], 0, 500, [100, 100], 50)).toEqual([fr(1.5), fr(0.5)])
       expect(resizeAdjacentTracks([fr(1), fr(1)], 1, 10, [100, 100])).toEqual([fr(1), fr(1)])
       expect(resizeAdjacentTracks([fr(1), fr(1)], 0, 10, [100])).toEqual([fr(1), fr(1)])

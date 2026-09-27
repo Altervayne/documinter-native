@@ -10,6 +10,7 @@
 // -- Utils Imports --
 import { DEFAULT_A4_MARGINS } from '../../format'
 import { assetRecordFor } from './assetKeys'
+import { walkDocument } from './nodeIndex'
 
 // -- Type Imports --
 import type { Block, DocMeta, InlineRun, MetaField, Section } from '../../../types'
@@ -51,6 +52,8 @@ export type DroppedFeature =
    | { kind: 'infinitePage' }
    | { kind: 'watermark' }
    | { kind: 'navigation' }
+   /** A table's rounded outer border, header fill and striped rows: a promoted table prints Rows. */
+   | { kind: 'tableLook' }
    /** Containers whose width, alignment, spacing, keep options or anchor had no grid equivalent. */
    | { kind: 'containerLayout'; nodeIds: NodeId[] }
 
@@ -334,6 +337,9 @@ export function promoteToTypst(source: DocumintSource, options: PromotionOptions
       flow,
       assets:  context.assets,
    }
+   let hasTable = false
+   walkDocument(document, ({ node }) => { if (node.kind === 'block' && node.type === 'table') hasTable = true })
+   if (hasTable) dropped.push({ kind: 'tableLook' })
    return {
       document,
       meta:   { title: source.meta.title, fields: [] },

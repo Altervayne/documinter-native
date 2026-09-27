@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
    canDelete, canEditContent, canMove, canReplaceImage, canResize, canRotate, effectiveLock, insertionTarget,
-   movableTargetOf, type CanvasMode,
+   isBandContent, movableTargetOf, type CanvasMode,
 } from './editPermissions'
 import { buildTypstFixture, PNG_KEY } from './model/fixtures'
 import type { FlowNode, PlacedLock, PlacedNode, TypstDocument } from './model/types'
@@ -11,8 +11,9 @@ import type { FlowNode, PlacedLock, PlacedNode, TypstDocument } from './model/ty
 // # FIXTURE #
 // ###########
 
-/** A page item of each lock holding a paragraph, a slot and an image, a header line, and a flow holding a
- *  paragraph and a flow item. */
+/** A page item of each lock holding a paragraph, a slot and an image; a header grid whose cells hold a text, a
+ *  slot and a page number; a footer holding a paragraph, a page number, a slot and an image; and a flow holding a
+ *  paragraph, a flow item and an image. */
 function permissionsDocument(): TypstDocument {
    const fixture = buildTypstFixture()
    const item = (lock: PlacedLock | null): PlacedNode => {
@@ -27,7 +28,24 @@ function permissionsDocument(): TypstDocument {
    }
    return {
       ...fixture,
-      masters: [{ ...fixture.masters[0], items: [item('locked'), item('position'), item(null)] }],
+      masters: [{
+         ...fixture.masters[0],
+         header: [{
+            kind: 'grid', id: 'header-grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
+            cells: [
+               { id: 'header-cell-text', body: [{ kind: 'block', id: 'header-text', type: 'p', richText: [{ text: 'Header' }] }] },
+               { id: 'header-cell-slot', body: [{ kind: 'slot', id: 'header-slot', label: 'Slot', placeholder: '', richText: [] }] },
+               { id: 'header-cell-number', body: [{ kind: 'pageNumber', id: 'header-page-number', style: 'plain' }] },
+            ],
+         }],
+         footer: [
+            { kind: 'block', id: 'footer-text', type: 'p', richText: [{ text: 'Footer' }] },
+            { kind: 'pageNumber', id: 'footer-page-number', style: 'pageOf' },
+            { kind: 'slot', id: 'footer-slot', label: 'Slot', placeholder: '', richText: [] },
+            { kind: 'block', id: 'footer-image', type: 'image', asset: PNG_KEY },
+         ],
+         items: [item('locked'), item('position'), item(null)],
+      }],
       flow: [
          { kind: 'block', id: 'flow-text', type: 'p', richText: [{ text: 'Text' }] },
          {
@@ -47,37 +65,60 @@ type Row = [nodeId: string, move: boolean, resize: boolean, rotate: boolean, typ
 
 const CONTENT_MODE: Row[] = [
    // Locked selects only, its slot stays typeable.
-   ['locked',          false, false, false, false, false, false],
-   ['locked-text',     false, false, false, false, false, false],
-   ['locked-slot',     false, false, false, true,  false, false],
-   ['locked-image',    false, false, false, false, false, false],
+   ['locked',             false, false, false, false, false, false],
+   ['locked-text',        false, false, false, false, false, false],
+   ['locked-slot',        false, false, false, true,  false, false],
+   ['locked-image',       false, false, false, false, false, false],
    // Position locked: type and replace the image, never move the frame.
-   ['position',        false, false, false, true,  false, false],
-   ['position-text',   false, false, false, true,  false, false],
-   ['position-slot',   false, false, false, true,  false, false],
-   ['position-image',  false, false, false, true,  true,  false],
+   ['position',           false, false, false, true,  false, false],
+   ['position-text',      false, false, false, true,  false, false],
+   ['position-slot',      false, false, false, true,  false, false],
+   ['position-image',     false, false, false, true,  true,  false],
    // Free: also move, resize and rotate; still never deleted outside template mode.
-   ['free',            true,  true,  true,  true,  false, false],
-   ['free-image',      true,  true,  true,  true,  true,  false],
-   // Template lines outside a frame: typeable, not moved.
-   ['header-text',     false, false, false, true,  false, false],
+   ['free',               true,  true,  true,  true,  false, false],
+   ['free-text',          true,  true,  true,  true,  false, false],
+   ['free-slot',          true,  true,  true,  true,  false, false],
+   ['free-image',         true,  true,  true,  true,  true,  false],
+   // Header and footer content outside a frame is read-only; only its slots are typed.
+   ['header-grid',        false, false, false, false, false, false],
+   ['header-text',        false, false, false, false, false, false],
+   ['header-slot',        false, false, false, true,  false, false],
+   ['header-page-number', false, false, false, false, false, false],
+   ['footer-text',        false, false, false, false, false, false],
+   ['footer-page-number', false, false, false, false, false, false],
+   ['footer-slot',        false, false, false, true,  false, false],
+   ['footer-image',       false, false, false, false, false, false],
    // The flow is the writer's own.
-   ['flow-text',       true,  true,  false, true,  false, true],
-   ['flow-item',       true,  true,  true,  true,  false, true],
-   ['flow-item-text',  true,  true,  true,  true,  false, true],
-   ['flow-image',      true,  true,  false, true,  true,  true],
+   ['flow-text',          true,  true,  false, true,  false, true],
+   ['flow-item',          true,  true,  true,  true,  false, true],
+   ['flow-item-text',     true,  true,  true,  true,  false, true],
+   ['flow-image',         true,  true,  false, true,  true,  true],
 ]
 
 const TEMPLATE_MODE: Row[] = [
    // Locks do not hold while the template is built.
-   ['locked',          true,  true,  true,  true,  false, true],
-   ['locked-image',    true,  true,  true,  true,  true,  true],
-   ['position-text',   true,  true,  true,  true,  false, true],
-   ['header-text',     true,  true,  false, true,  false, true],
+   ['locked',             true,  true,  true,  true,  false, true],
+   ['locked-text',        true,  true,  true,  true,  false, true],
+   ['locked-slot',        true,  true,  true,  true,  false, true],
+   ['locked-image',       true,  true,  true,  true,  true,  true],
+   ['position',           true,  true,  true,  true,  false, true],
+   ['position-text',      true,  true,  true,  true,  false, true],
+   ['free',               true,  true,  true,  true,  false, true],
+   ['free-text',          true,  true,  true,  true,  false, true],
+   // Header and footer content is typed here.
+   ['header-grid',        true,  true,  false, true,  false, true],
+   ['header-text',        true,  true,  false, true,  false, true],
+   ['header-slot',        true,  true,  false, true,  false, true],
+   ['header-page-number', true,  true,  false, true,  false, true],
+   ['footer-text',        true,  true,  false, true,  false, true],
+   ['footer-page-number', true,  true,  false, true,  false, true],
+   ['footer-slot',        true,  true,  false, true,  false, true],
+   ['footer-image',       true,  true,  false, true,  true,  true],
    // The flow is inert under the template.
-   ['flow-text',       false, false, false, false, false, false],
-   ['flow-item',       false, false, false, false, false, false],
-   ['flow-image',      false, false, false, false, false, false],
+   ['flow-text',          false, false, false, false, false, false],
+   ['flow-item',          false, false, false, false, false, false],
+   ['flow-item-text',     false, false, false, false, false, false],
+   ['flow-image',         false, false, false, false, false, false],
 ]
 
 function permissionsOf(document: TypstDocument, nodeId: string, mode: CanvasMode): Row {
@@ -116,6 +157,16 @@ describe('the frame a node moves with and the lock that holds it', () => {
       expect(effectiveLock(document, 'position-slot')).toBe('position')
       expect(effectiveLock(document, 'free-text')).toBeNull()
       expect(effectiveLock(document, 'header-text')).toBeNull()
+   })
+
+   it('tells header and footer content outside a frame from slots, page items and the flow', () => {
+      const document = permissionsDocument()
+      for (const nodeId of ['header-grid', 'header-text', 'header-page-number', 'footer-text', 'footer-page-number', 'footer-image']) {
+         expect(isBandContent(document, nodeId)).toBe(true)
+      }
+      for (const nodeId of ['header-slot', 'footer-slot', 'position', 'position-text', 'locked-text', 'free-text', 'flow-text', 'flow-item-text', 'ghost']) {
+         expect(isBandContent(document, nodeId)).toBe(false)
+      }
    })
 
    it('sends a catalog card to the template being built, else to the flow', () => {

@@ -60,6 +60,7 @@ function carryText(line: PromotionCarryLine, t: T): string {
 function dropText(line: PromotionDropLine, t: T): string {
    switch (line) {
       case 'sectionBreaks': return t.promoteDropsSectionBreaks
+      case 'tableLook':     return t.promoteDropsTableLook
       case 'infinitePage':  return t.promoteDropsInfinite
       case 'watermark':     return t.promoteDropsWatermark
       case 'credit':        return t.promoteDropsCredit

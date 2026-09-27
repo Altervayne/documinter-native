@@ -8,7 +8,7 @@ import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigi
 import type { InlineContent, InlineRun } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
-import type { BlockNode, GridNode, NodeId, PageNumberNode, TrackSize } from '../lib/typst/model/types'
+import type { BlockNode, NodeId, PageNumberNode } from '../lib/typst/model/types'
 import type { PageNumberStyle } from '../lib/format'
 import type { T } from '../lib/i18n'
 
@@ -32,10 +32,13 @@ import { canvasModeOf, templateEntryOf } from '../lib/typst/templateMode'
 import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { NumberField } from '../atoms/NumberField'
-import { Slider } from '../atoms/Slider'
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 import { RuleIndicator } from '../molecules/RuleIndicator'
 import { TypstColumnAlignField } from './TypstColumnAlignField'
+import { TypstColumnWidthsField } from './TypstColumnWidthsField'
+import { TypstGridInspector } from './TypstGridInspector'
+import { TypstTableHeaderField } from './TypstTableHeaderField'
+import { TypstTableLinesField } from './TypstTableLinesField'
 import { TypstContentField } from './TypstContentField'
 import { TypstPlacedInspector } from './TypstPlacedInspector'
 import { TypstPositionField } from './TypstPositionField'
@@ -61,18 +64,6 @@ const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el
 // # HELPERS #
 // ###########
 
-/** The left track's percentage of a grid of exactly two percentage tracks (the promoted two-column
- *  container), or null for any other grid. */
-function twoColumnSplit(grid: GridNode): number | null {
-   const [left, right] = grid.columns
-   if (grid.columns.length !== 2 || left.kind !== 'percent' || right.kind !== 'percent') return null
-   return left.value
-}
-
-function splitTracks(leftPercent: number): TrackSize[] {
-   return [{ kind: 'percent', value: leftPercent }, { kind: 'percent', value: 100 - leftPercent }]
-}
-
 /** The title's text, chips, chip rules and text ranges without marks: the title has a look of its own, and a
  *  document without data stores its title as a plain string, so a mark typed with a shortcut would be lost on
  *  save. */
@@ -94,13 +85,13 @@ const TITLE_LENGTH = 60
 
 /** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
  *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
- *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split; a
- *  placed item its Position, geometry and frame. Page template content shows, in template mode, the fields that
- *  build the template (lock, the pages it prints on, layer, a slot's rules) and, outside it, only what filling it
- *  allows; with nothing selected in template mode the panel shows the template's own settings. On a document filled
- *  from data, every node also shows its visibility, its style rules and the rules inside it, the header carries its
- *  indicator chip, and a line says when the active sample hides it. Everything else a leaf holds is edited in its
- *  editor window. */
+ *  spacing, an image's size and caption, a table's column widths, header row and lines, and its anchor; the title
+ *  its text; a grid its columns, gap and vertical alignment; a placed item its Position, geometry and frame. Page
+ *  template content shows, in template mode, the fields that build the template (lock, the pages it prints on,
+ *  layer, a slot's rules) and, outside it, only what filling it allows; with nothing selected in template mode the
+ *  panel shows the template's own settings. On a document filled from data, every node also shows its visibility,
+ *  its style rules and the rules inside it, the header carries its indicator chip, and a line says when the active
+ *  sample hides it. Everything else a leaf holds is edited in its editor window. */
 export function TypstBlockPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -179,7 +170,7 @@ export function TypstBlockPanel() {
                      className={CONTENT_CLASS}
                   />
                )}
-               {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
+               {node.kind === 'grid' && <TypstGridInspector key={node.id} grid={node} operations={operations} />}
                {node.kind === 'pageNumber' && <PageNumberField node={node} operations={operations} />}
                {node.kind === 'placed' && (isFlowItem || isPageItem) && <TypstPlacedInspector key={node.id} node={node} />}
                {backToFlow !== null && backAnchor !== undefined && (
@@ -282,6 +273,9 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
          )}
          {leaf.type === 'table' && <RepeatsField table={leaf} />}
          {leaf.type === 'table' && <TypstColumnAlignField table={leaf} />}
+         {leaf.type === 'table' && <TypstColumnWidthsField nodeId={leaf.id} hint={t.typstColumnWidthsHint} />}
+         {leaf.type === 'table' && <TypstTableHeaderField table={leaf} />}
+         {leaf.type === 'table' && <TypstTableLinesField table={leaf} />}
          <NodeRulesFields node={leaf} />
          <InspectorField label={t.typstCanvasWidth}>
             <NumberField
@@ -379,29 +373,6 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
             />
          </InspectorField>
       </>
-   )
-}
-
-// #########
-// # GRIDS #
-// #########
-
-function GridInspector({ grid, operations }: { grid: GridNode; operations: NodeOperations }) {
-   const { t } = useLang()
-   const split = twoColumnSplit(grid)
-   if (split === null) return null
-   return (
-      <InspectorField label={`${t.typstCanvasContainerRatio} (${split}%)`}>
-         <Slider
-            value={split}
-            min={10}
-            max={90}
-            step={5}
-            ariaLabel={t.typstCanvasContainerRatio}
-            onChange={next => operations.patchNode('grid', { columns: splitTracks(next) }, 'columns')}
-            className="w-full"
-         />
-      </InspectorField>
    )
 }
 

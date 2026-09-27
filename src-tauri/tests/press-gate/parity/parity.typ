@@ -4,6 +4,8 @@
 // The data is described in data.schema.json and README.md; samples/ holds example files.
 
 #let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
 #set text(font: "Inter", fill: rgb("#374151"), size: 9pt, lang: "en")
 #set document(title: "Parity")
 #show link: set text(fill: accent)
@@ -2253,7 +2255,8 @@
 
 #table(
   columns: (auto, auto),
-  table.header([No.], [Item]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([No.], [Item], table.hline(stroke: 1pt + table-ink)),
   ..for (row-number, row) in rows("items").filter(rule-1692).enumerate(start: 1) {(
     table.cell(breakable: false)[#when(rule-1693(row, row-number), bold: true)[#str(row-number)]],
     table.cell(breakable: false)[#when(rule-1693(row, row-number), bold: true)[#field("id", from: row)]],
@@ -2262,7 +2265,8 @@
 
 #table(
   columns: (auto, auto),
-  table.header([Level no.], [Level]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([Level no.], [Level], table.hline(stroke: 1pt + table-ink)),
   ..for (row-number, row) in rows("levels").filter(rule-1694).enumerate(start: 1) {(
     table.cell(breakable: false)[#str(row-number)],
     table.cell(breakable: false)[#field(none, from: row, format: "number")],
@@ -2271,7 +2275,8 @@
 
 #table(
   columns: (auto, auto),
-  table.header([Tag no.], [Tag]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([Tag no.], [Tag], table.hline(stroke: 1pt + table-ink)),
   ..for (row-number, row) in rows("tags").filter(item => not rule-1695(item)).enumerate(start: 1) {(
     table.cell(breakable: false)[#str(row-number)],
     table.cell(breakable: false)[#field(none, from: row)],

@@ -4,6 +4,8 @@
 // The data is described in data.schema.json and README.md; samples/ holds example files.
 
 #let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
 #set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "en")
 #set document(title: "Invoice")
 #show link: set text(fill: accent)
@@ -207,6 +209,7 @@
 #if rule-2 [VAT #field("client.vatNumber")]],
   [#table(
   columns: (auto, auto),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [Invoice no.], [#field("invoice.number")],
   [Issue date], [#field("invoice.issueDate", format: "date")],
   [Due date], [#field("invoice.dueDate", format: "date")],
@@ -221,7 +224,8 @@
 #table(
   columns: (auto, 1fr, auto, auto, auto),
   align: (right, left, right, right, right),
-  table.header([\#], [Description], [Qty], [Unit price], [Amount]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([\#], [Description], [Qty], [Unit price], [Amount], table.hline(stroke: 1pt + table-ink)),
   ..for (row-number, row) in rows("items").enumerate(start: 1) {(
     table.cell(breakable: false)[#when(large-amount(row), bold: true)[#str(row-number)]],
     table.cell(breakable: false)[#when(large-amount(row), bold: true)[#field("description", from: row) \ #emph[#field("detail", from: row)]]],
@@ -234,6 +238,7 @@
 #align(right)[#table(
   columns: (auto, auto),
   align: (left, right),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [Subtotal], [#field("subtotal", format: "money", currency: "EUR")],
   ..if has-discount {(
     [Discount],

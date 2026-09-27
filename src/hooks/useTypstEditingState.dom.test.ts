@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useTypstEditingState, type TypstEditingState } from './useTypstEditingState'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { removeMaster } from '../lib/typst/model/masters'
+import { setTableLines } from '../lib/typst/model/tableLines'
 import type { TypstDocument } from '../lib/typst/model/types'
 
 // Template mode as tab state: entered and left by the canvas, the menus and the panels, never in the document.
@@ -76,6 +77,27 @@ describe('template mode as tab state', () => {
       expect(state.templateMode).toBeNull()
    })
 
+   it('shows no editor window over header or footer text outside template mode', () => {
+      const typst = buildTypstFixture()
+      const anchorRect = new DOMRect()
+      render('tab', typst)
+      act(() => state.openEditor({ nodeId: 'footer-text', anchorRect }))
+      expect(state.editor).toBeNull()
+      act(() => state.enterTemplate('master-main', 'footer-text'))
+      act(() => state.openEditor({ nodeId: 'footer-text', anchorRect }))
+      expect(state.editor?.nodeId).toBe('footer-text')
+      act(() => state.select('paragraph'))
+      expect([state.templateMode, state.editor]).toEqual([null, null])
+      act(() => state.openEditor({ nodeId: 'paragraph', anchorRect }))
+      expect(state.editor?.nodeId).toBe('paragraph')
+   })
+
+   it('opens the window of a node not yet in the document, an insert on its way', () => {
+      render('tab', buildTypstFixture())
+      act(() => state.openEditor({ nodeId: 'inserted', anchorRect: new DOMRect() }))
+      expect(state.editor?.nodeId).toBe('inserted')
+   })
+
    it('forgets a refused Delete and a Position note once the selection moves on', () => {
       const typst = buildTypstFixture()
       render('tab', typst)
@@ -85,5 +107,34 @@ describe('template mode as tab state', () => {
       expect([state.deleteRefused, state.positionNote?.itemId]).toEqual(['header-text', 'header-text'])
       act(() => state.select('footer-text'))
       expect([state.deleteRefused, state.positionNote]).toEqual([null, null])
+   })
+})
+
+describe('the table lines mode as tab state', () => {
+   it('opens on a table with custom lines, selecting it, and ends for good when another node is selected', () => {
+      const typst = setTableLines(buildTypstFixture(), 'table', 'custom').result.document
+      render('tab', typst)
+      act(() => state.enterLines('table'))
+      expect([state.linesMode, state.selectedId]).toEqual(['table', 'table'])
+      act(() => state.select('paragraph'))
+      expect(state.linesMode).toBeNull()
+      act(() => state.select('table'))
+      expect(state.linesMode).toBeNull()
+   })
+
+   it('reads as closed once the table has no custom lines, even when they come back, and never follows another tab', () => {
+      const custom = setTableLines(buildTypstFixture(), 'table', 'custom').result.document
+      render('tab', custom)
+      act(() => state.enterLines('table'))
+      act(() => state.leaveLines())
+      expect(state.linesMode).toBeNull()
+      act(() => state.enterLines('table'))
+      render('tab', buildTypstFixture())
+      expect(state.linesMode).toBeNull()
+      render('tab', custom)
+      expect(state.linesMode).toBeNull()
+      act(() => state.enterLines('table'))
+      render('other', custom)
+      expect(state.linesMode).toBeNull()
    })
 })

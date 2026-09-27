@@ -38,6 +38,7 @@ Foil label design vintage letter paper estate panel embossed run press layout em
 
 #align(right)[#table(
   columns: (auto, auto),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
   [Subtotal], [16,575.00],
   [Total due], [19,890.00],
 )]

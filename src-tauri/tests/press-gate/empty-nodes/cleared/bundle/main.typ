@@ -43,7 +43,7 @@ Mark 8
 
 #grid(
   columns: (1fr, 1fr),
-  column-gutter: 1em,
+  column-gutter: 4mm,
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-8>]],
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-10>]],
 )
@@ -76,7 +76,8 @@ Mark 15
 
 #table(
   columns: (1fr, 1fr),
-  table.header([], []),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([], [], table.hline(stroke: 1pt + table-ink)),
   [], [],
   [], [],
 )

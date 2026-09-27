@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
    activeTemplate, canvasModeOf, clickSelection, doubleClickAction, isEmptyTemplate, isTemplateNode, leavesTemplateMode,
-   masterOfNode, pagesUsing, templateEntryOf, usedByText,
+   masterOfNode, pagesUsing, showsEditorWindow, templateEntryOf, usedByText,
 } from './templateMode'
 import { placedCanvasTarget } from './placedCanvasTarget'
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
@@ -95,6 +95,19 @@ describe('each surface in each mode', () => {
       expect(doubleClickAction(document, 'header-text', 'content')).toEqual({ kind: 'enterTemplate', masterId: 'master-main', selectId: 'header-text' })
       expect(doubleClickAction(document, 'locked-text', 'template')).toEqual({ kind: 'edit', nodeId: 'locked-text' })
       expect(doubleClickAction(document, 'paragraph', 'content')).toEqual({ kind: 'edit', nodeId: 'paragraph' })
+   })
+
+   it('editor windows: none over header or footer text or a locked item outside template mode; a slot, a page item that allows typing and the flow keep theirs', () => {
+      const document = templateDocument()
+      expect(showsEditorWindow(document, 'header-text', 'content')).toBe(false)
+      expect(showsEditorWindow(document, 'footer-text', 'content')).toBe(false)
+      expect(showsEditorWindow(document, 'locked-text', 'content')).toBe(false)
+      expect(showsEditorWindow(document, 'window-slot', 'content')).toBe(true)
+      expect(showsEditorWindow(document, 'free-text', 'content')).toBe(true)
+      expect(showsEditorWindow(document, 'paragraph', 'content')).toBe(true)
+      expect(showsEditorWindow(document, 'footer-text', 'template')).toBe(true)
+      expect(showsEditorWindow(document, 'paragraph', 'template')).toBe(false)
+      expect(showsEditorWindow(document, 'inserted', 'content')).toBe(true)
    })
 
    it('frame handles: a locked page item has none outside template mode and all of them in it; a free one has them in both', () => {

@@ -4,6 +4,8 @@
 // The data is described in data.schema.json and README.md; samples/ holds example files.
 
 #let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
 #set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "en")
 #set document(title: "Statement")
 #show link: set text(fill: accent)
@@ -162,7 +164,8 @@
 #table(
   columns: (auto, auto, auto),
   align: (left, left, right),
-  table.header([Invoice], [Due date], [Amount]),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([Invoice], [Due date], [Amount], table.hline(stroke: 1pt + table-ink)),
   ..for row in rows("invoices") {(
     table.cell(breakable: false)[#when(disputed(row), fill: rgb("#6b6b6b"), italic: true)[#field("number", from: row)]],
     table.cell(breakable: false)[#when(disputed(row), fill: rgb("#6b6b6b"), italic: true)[#when(overdue(row), fill: rgb("#b3261e"), bold: true)[#field("dueDate", from: row, format: "date")]]],

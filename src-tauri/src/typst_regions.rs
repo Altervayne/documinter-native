@@ -206,8 +206,9 @@ impl NodeTable {
 
 /// One node's box on one page: its id, the 0-based page index (aligned with the pages), and the box in Typst
 /// points (the page size is in the same unit, so the frontend scales these straight into rendered pixels).
-/// `frame` is set for a rotated anchored node only; `column_lines` for a node drawing vertical grid lines only;
-/// `overflow` for a node measuring its frame's overflow, while its content runs past the frame.
+/// `frame` is set for a rotated anchored node only; `column_lines` and `row_lines` for a node drawing vertical and
+/// horizontal grid lines only; `overflow` for a node measuring its frame's overflow, while its content runs past the
+/// frame.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClickRegion {
@@ -222,6 +223,9 @@ pub struct ClickRegion {
   /// The page x of each vertical grid line the node draws itself, ascending, one per distinct x.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub column_lines: Option<Vec<f64>>,
+  /// The page y of each horizontal grid line the node draws itself, ascending, one per distinct y.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub row_lines: Option<Vec<f64>>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub overflow: Option<FrameOverflow>,
 }
@@ -392,6 +396,7 @@ pub fn node_regions(
     atom_boxes: Vec::new(),
     frames: HashMap::new(),
     column_lines: HashMap::new(),
+    row_lines: HashMap::new(),
     overflows: HashMap::new(),
   };
   let mut regions = Vec::new();
@@ -473,6 +478,8 @@ struct Walk<'a> {
   frames: HashMap<usize, OrientedFrame>,
   /// The x of each vertical grid line of the page being walked, per node drawing it.
   column_lines: HashMap<usize, Vec<f64>>,
+  /// The y of each horizontal grid line of the page being walked, per node drawing it.
+  row_lines: HashMap<usize, Vec<f64>>,
   /// The overflow of the page being walked, per node measuring its frame whose content runs past it.
   overflows: HashMap<usize, FrameOverflow>,
 }
@@ -483,6 +490,7 @@ impl Walk<'_> {
     self.atom_boxes.clear();
     self.frames.clear();
     self.column_lines.clear();
+    self.row_lines.clear();
     self.overflows.clear();
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
@@ -496,6 +504,7 @@ impl Walk<'_> {
       height: bounds.max_y - bounds.min_y,
       frame: None,
       column_lines: None,
+      row_lines: None,
       overflow: None,
     };
     let mut regions: Vec<ClickRegion> = nodes
@@ -503,6 +512,7 @@ impl Walk<'_> {
       .map(|node| ClickRegion {
         frame: self.frames.remove(&node),
         column_lines: self.column_lines.remove(&node).map(distinct_ascending),
+        row_lines: self.row_lines.remove(&node).map(distinct_ascending),
         overflow: self.overflows.remove(&node),
         ..region(self.table.node_ids[node].clone(), boxes[&node])
       })
@@ -639,9 +649,14 @@ impl Walk<'_> {
             // Only the node the line resolves to: a grid holding a stroked table does not take the table's lines.
             if let Geometry::Line(delta) = shape.geometry {
               let (start, end) = (Point::zero().transform(item_ts), delta.transform(item_ts));
-              let vertical = (start.x - end.x).to_pt().abs() < SAME_LINE_PT && (start.y - end.y).to_pt().abs() >= SAME_LINE_PT;
+              let (width, height) = ((start.x - end.x).to_pt().abs(), (start.y - end.y).to_pt().abs());
+              let vertical = width < SAME_LINE_PT && height >= SAME_LINE_PT;
+              let horizontal = height < SAME_LINE_PT && width >= SAME_LINE_PT;
               if vertical && shape.stroke.is_some() {
                 self.column_lines.entry(node).or_default().push(start.x.to_pt());
+              }
+              if horizontal && shape.stroke.is_some() {
+                self.row_lines.entry(node).or_default().push(start.y.to_pt());
               }
             }
           }

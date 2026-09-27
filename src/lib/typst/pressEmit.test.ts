@@ -202,7 +202,8 @@ describe('conditions and repeats', () => {
          '#table(',
          '  columns: (1fr, 1fr, 1fr),',
          '  align: (left, left, right),',
-         '  table.header([\\#], [D\u00e9signation], [Montant]),',
+         '  stroke: (rest: none, bottom: 0.5pt + table-rule),',
+         '  table.header([\\#], [D\u00e9signation], [Montant], table.hline(stroke: 1pt + table-ink)),',
          '  ..for (row-number, row) in rows("items").enumerate(start: 1) {(',
          '    table.cell(breakable: false)[#str(row-number)],',
          '    table.cell(breakable: false)[#field("description", from: row)],',
@@ -229,6 +230,6 @@ describe('conditions and repeats', () => {
 
    it('keep a table without bindings as it was, the header and rows unchanged', () => {
       const main = projectBundle(buildTypstFixture()).main
-      expect(main).toContain('#table(\n  columns: (1fr, 1fr),\n  table.header([H1], [H2]),\n  [a], [b],\n)')
+      expect(main).toContain('#table(\n  columns: (1fr, 1fr),\n  stroke: (rest: none, bottom: 0.5pt + table-rule),\n  table.header([H1], [H2], table.hline(stroke: 1pt + table-ink)),\n  [a], [b],\n)')
    })
 })

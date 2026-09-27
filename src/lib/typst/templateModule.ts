@@ -1,8 +1,9 @@
 /*
- * The template module of a Typst document: the accent binding and the helpers the page template and the flow call
- * (the accent bar, the shrink-to-fit frame of a slot). The project layout writes it to its own file, which the main
- * source and every master side file import: an included file never sees the main source's bindings. The standalone
- * layout writes the same lines at the head of its preamble. Only the helpers the document uses are written.
+ * The template module of a Typst document: the accent binding, the table line colors, and the helpers the page
+ * template and the flow call (the accent bar, the shrink-to-fit frame of a slot). The project layout writes it to its
+ * own file, which the main source and every master side file import: an included file never sees the main source's
+ * bindings. The standalone layout writes the same lines at the head of its preamble. Only what the document uses is
+ * written.
  */
 
 // -- Utils Imports --
@@ -24,6 +25,12 @@ export const ACCENT_BAR = 'accent-bar'
 
 /** The name of the helper fitting a slot's text to its frame. */
 export const SHRINK_FIT = 'shrink-fit'
+
+/** The color of a table's rules: the text color mixed 20% into the page fill. */
+export const TABLE_RULE = 'table-rule'
+
+/** The color of a table's header rule: the text color. */
+export const TABLE_INK = 'table-ink'
 
 const ACCENT_BAR_BINDING = `#let ${ACCENT_BAR} = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))`
 
@@ -51,20 +58,28 @@ const SHRINK_FIT_BINDING = String.raw`// The body in a box of the given size, at
 // # TYPES #
 // #########
 
-/** Which template helpers a document calls. */
+/** Which template helpers a document calls, and the text and page colors its table lines mix from (null: the
+ *  document prints no table line). */
 export interface TemplateUses {
-   accentBar: boolean
-   shrinkFit: boolean
+   accentBar:  boolean
+   shrinkFit:  boolean
+   tableLines: { text: string; pageFill: string } | null
 }
 
 // ##############
 // # PUBLIC API #
 // ##############
 
-/** The template module's lines: the accent binding first, then each helper the document uses. */
+/** The template module's lines: the accent binding first, the table line colors, then each helper the document
+ *  uses. */
 export function templateModuleLines(accent: string, uses: TemplateUses): string[] {
+   const lines = uses.tableLines
    return [
       `#let accent = ${typstRgb(accent)}`,
+      ...(lines === null ? [] : [
+         `#let ${TABLE_RULE} = color.mix((${typstRgb(lines.text)}, 20%), (${typstRgb(lines.pageFill)}, 80%), space: rgb)`,
+         `#let ${TABLE_INK} = ${typstRgb(lines.text)}`,
+      ]),
       ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
       ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),
    ]
