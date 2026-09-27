@@ -56,7 +56,7 @@ const PLACE_ALIGNMENTS: Record<PlaceAlign, string> = {
 // #########
 
 /** How a placed item's frame treats a body taller than it: printed past it, clipped, or shrunk to fit. */
-type FrameFit = 'overflow' | 'clip' | 'shrink'
+export type FrameFit = 'overflow' | 'clip' | 'shrink'
 
 /** The words a page number prints, localized. */
 export interface PageNumberWords {
@@ -98,7 +98,7 @@ export function placedLabel(nodeId: NodeId): string {
 }
 
 /** The overflow rule of the first slot whose nearest placed ancestor is the item holding `body`, or undefined. */
-function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] {
+export function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] {
    for (const node of body) {
       let found: SlotNode['overflow']
       if (node.kind === 'slot') found = node.overflow
@@ -112,7 +112,7 @@ function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] {
 /** How a placed item's frame treats a body taller than it. A slot's overflow rule governs the frame of its nearest
  *  placed ancestor once that frame has a height; Shrink needs the width too, and clips without it. Otherwise the
  *  item's own clip switch decides. */
-function frameFitOf(placed: PlacedNode): FrameFit {
+export function frameFitOf(placed: PlacedNode): FrameFit {
    const rule = placed.height === undefined ? undefined : slotOverflowIn(placed.body)
    if (rule === 'shrink') return placed.width === undefined ? 'clip' : 'shrink'
    if (rule === 'clip') return 'clip'

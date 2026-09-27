@@ -1,5 +1,5 @@
 // -- Icon Imports --
-import { Plus, Sun, Moon, Image, PanelLeft, Ruler, Download, Save, FileDown, FileType, Eye, EyeOff } from 'lucide-react'
+import { Plus, Sun, Moon, Image, PanelLeft, Ruler, Download, Save, FileDown, FileType, Eye, EyeOff, LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
 import type { ContextMenuEntry } from '../molecules/ContextMenu'
@@ -52,8 +52,11 @@ export interface DocumentMenuOptions {
    onOpenPresentation?: () => void
    /** Open the document-level Navigation window. */
    onOpenNavigation?:   () => void
-   /** Open the document-level Page setup window (infinite-canvas width only). */
+   /** Open the document-level Page setup window (infinite-canvas width only); on a Typst document, the page
+    *  template's settings. */
    onOpenFormat?:       () => void
+   /** A Typst document's page template, opened in template mode. */
+   onEditPageTemplate?: () => void
    /** Open the format-aware Export dialog. */
    onOpenExport?: () => void
    onManualSave?: () => void
@@ -91,7 +94,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
       t, docTheme, docAccent, previewMode, readOnly,
       onAddSection, onDocThemeChange, onDocAccentChange,
       customAccentSelected, onSelectCustomAccent, onDeselectCustomAccent,
-      onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs,
+      onOpenPresentation, onOpenNavigation, onOpenFormat, onEditPageTemplate, onOpenExport, onManualSave, onSaveAs,
       onPromoteToTypst, canPromoteToTypst, onTogglePreview, documentLanguage, onDocumentLanguageChange,
    } = options
 
@@ -156,7 +159,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
    //   windows (Presentation / Navigation / Page setup) | file (Save / Save As / Export) | Preview.
    // Each group is guarded on its own handlers so a surface wiring only a subset never emits a
    // leading, trailing, or doubled separator (a divider rides only between two non-empty groups).
-   const hasWindowsGroup = !!onOpenPresentation || !!onOpenNavigation || !!onOpenFormat
+   const hasWindowsGroup = !!onOpenPresentation || !!onOpenNavigation || !!onOpenFormat || !!onEditPageTemplate
    const hasFileGroup    = !!onManualSave || !!onSaveAs || canPromote || !!onOpenExport
    const hasPreviewGroup = !!onTogglePreview
    const hasActions = hasWindowsGroup || hasFileGroup || hasPreviewGroup
@@ -178,6 +181,7 @@ export function buildDocumentMenuEntries(options: DocumentMenuOptions): ContextM
    if (onOpenPresentation) entries.push({ label: t.presentationMenu,  icon: <Image size={13} />,    onSelect: onOpenPresentation })
    if (onOpenNavigation)   entries.push({ label: t.menuNavigation,    icon: <PanelLeft size={13} />, onSelect: onOpenNavigation })
    if (onOpenFormat)       entries.push({ label: t.formatMenuPageSetup, icon: <Ruler size={13} />,   onSelect: onOpenFormat })
+   if (onEditPageTemplate) entries.push({ label: t.typstEditPageTemplate, icon: <LayoutTemplate size={13} />, onSelect: onEditPageTemplate })
 
    if (hasFileGroup && hasWindowsGroup) entries.push({ type: 'separator' })
    if (onManualSave)       entries.push({ label: t.fileSave,          icon: <Save size={13} />,      onSelect: onManualSave })

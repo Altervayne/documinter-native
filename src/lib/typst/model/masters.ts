@@ -43,14 +43,19 @@ export function addMaster(document: TypstDocument, master: PageMaster, index: nu
    return { document: { ...document, masters }, touched: [master.id] }
 }
 
-/** Patches a master's own fields or replaces whole regions. Replaced regions are checked like an insert. */
+/** Patches a master's own fields or replaces whole regions; a field patched to undefined is removed. Replaced
+ *  regions are checked like an insert. */
 export function updateMaster(document: TypstDocument, id: NodeId, patch: MasterPatch): OperationResult {
    const masterIndex = document.masters.findIndex(master => master.id === id)
    if (masterIndex === -1 || 'id' in patch) return unchanged(document)
    const current = document.masters[masterIndex]
    const changed = Object.entries(patch).some(([key, value]) => !Object.is((current as unknown as Record<string, unknown>)[key], value))
    if (!changed) return unchanged(document)
-   const next: PageMaster = { ...current, ...patch }
+   const merged: Record<string, unknown> = { ...current, ...patch }
+   for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete merged[key]
+   }
+   const next = merged as unknown as PageMaster
    if (!masterContentFits(document, next, subtreeIdsOf(current))) return unchanged(document)
    const masters = document.masters.slice()
    masters[masterIndex] = next

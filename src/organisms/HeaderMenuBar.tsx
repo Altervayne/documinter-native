@@ -185,8 +185,14 @@ interface HeaderMenuBarProps {
    onOpenNav?:          () => void
    /** Opens the document-level Page setup window (the Document menu's "Page setup..." entry). */
    onOpenFormat?: () => void
+   /** A Typst document's page template settings (the Document menu's "Page setup...") and the page template
+    *  opened in template mode ("Edit page template"). */
+   onOpenTypstPageSetup?: () => void
+   onEditPageTemplate?:   () => void
    /** Closes the Export dialog and shows a Typst document's failing block. */
    onGoToTypstError?: (nodeId: string) => void
+   /** How many slots set to Warn print past their boxes, for the Export dialog's line. */
+   typstOverflowSlots?: number
    /** A Typst document's language, and its setter (the Document menu's language row). */
    documentLanguage?:         string | null
    onDocumentLanguageChange?: (language: string) => void
@@ -266,7 +272,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat, onGoToTypstError, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
+   onOpenFormat, onOpenTypstPageSetup, onEditPageTemplate, onGoToTypstError, typstOverflowSlots, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -431,7 +437,8 @@ export function HeaderMenuBar({
                   onDocAccentChange={onDocAccentChange}
                   onOpenPresentation={isTypst ? undefined : onOpenPresentation}
                   onOpenNavigation={isTypst ? undefined : onOpenNav}
-                  onOpenFormat={isTypst ? undefined : onOpenFormat}
+                  onOpenFormat={isTypst ? onOpenTypstPageSetup : onOpenFormat}
+                  onEditPageTemplate={isTypst ? onEditPageTemplate : undefined}
                   onOpenExport={onOpenExport}
                   onManualSave={onManualSave}
                   onSaveAs={onSaveAs}
@@ -531,6 +538,7 @@ export function HeaderMenuBar({
                onClose={onCloseExport}
                onOpenPresentation={onOpenPresentation}
                onGoToTypstError={onGoToTypstError}
+               typstOverflowSlots={typstOverflowSlots ?? 0}
             />
          )}
       </>

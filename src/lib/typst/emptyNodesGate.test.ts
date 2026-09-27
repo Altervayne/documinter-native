@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 
-import { CATALOG_ENTRIES, kindOfNode } from './blockKinds'
+import { CATALOG_ENTRIES, isTemplateOnlyKind, kindOfNode } from './blockKinds'
 import { newCatalogNode } from './catalogInsertion'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
@@ -31,7 +31,7 @@ const encoder = new TextEncoder()
 const ONE_LINE = 'Hg'
 
 // A page break draws nothing by design: the canvas marks it at the page end instead of boxing it.
-const INSERTED_KINDS = CATALOG_ENTRIES.map(entry => entry.kind).filter(kind => kind !== 'page-break')
+const INSERTED_KINDS = CATALOG_ENTRIES.map(entry => entry.kind).filter(kind => kind !== 'page-break' && !isTemplateOnlyKind(kind))
 
 // ###########
 // # HELPERS #

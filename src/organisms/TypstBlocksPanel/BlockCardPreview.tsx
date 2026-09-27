@@ -141,6 +141,16 @@ function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
                <Lines widths={[100, 72]} variant="tight" />
             </>
          )
+      case 'page-number':
+         return (
+            <span className="preview-page-number">
+               <span className="preview-footer-rule" />
+               <span className="preview-footer-row">
+                  <Lines widths={[70, 46]} variant="tight" />
+                  <span className="preview-folio">{t.typstPreviewPageNumber}</span>
+               </span>
+            </span>
+         )
       case 'image':
          return <Landscape />
       case 'figure':

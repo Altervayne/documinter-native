@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
-import { CATALOG_ENTRIES } from './blockKinds'
+import { CATALOG_ENTRIES, isTemplateOnlyKind } from './blockKinds'
 import { insertCatalogNode, newCatalogNode, opensEditorOnInsert } from './catalogInsertion'
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
-import { findNode } from './model/nodeIndex'
+import { findNode, masterRegionParent } from './model/nodeIndex'
 import { updateLeaf } from './model/operations'
 import { blankTypstDocument } from './model/blank'
 import { parseTypstDocument } from './model/parse'
@@ -13,8 +13,8 @@ import { serializeTypstDocument } from './model/serialize'
 const t = translations.en
 
 describe('the node a catalog card inserts', () => {
-   it('builds a node for every card that inserts, saves and reopens unchanged', () => {
-      for (const entry of CATALOG_ENTRIES) {
+   it('builds a node for every card that inserts into the flow, saves and reopens unchanged', () => {
+      for (const entry of CATALOG_ENTRIES.filter(candidate => !isTemplateOnlyKind(candidate.kind))) {
          const node = newCatalogNode(entry.kind, t, sequentialIds(`new-${entry.kind}`))
          const result = insertCatalogNode(buildTypstFixture(), node, { kind: 'end' })
          expect(result.touched, entry.kind).toEqual([node.id])
@@ -153,5 +153,49 @@ describe('a catalog card dropped into a grid cell or a placed item', () => {
       const result = insertCatalogNode(document, pageBreak, { kind: 'body', parent: cellOf('g-1', 'g-2'), index: 0, replaces: 'g-3' })
       expect(result.touched).toEqual([])
       expect(result.document).toBe(document)
+   })
+})
+
+describe('a catalog card inserted while the page template is open', () => {
+   const blank = () => blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') })
+   const at = { dx: { unit: 'mm' as const, value: 20 }, dy: { unit: 'mm' as const, value: 14 } }
+
+   it('wraps a block in a new page item of the template, every page, position locked, 60 mm wide', () => {
+      const document = blank()
+      const image = newCatalogNode('image', t, sequentialIds('image'))
+      const result = insertCatalogNode(document, image, { kind: 'pageItem', masterId: 'blank-1', itemId: 'logo', ...at })
+      expect(result.touched).toEqual(['logo'])
+      expect(result.document.masters[0].items).toEqual([{
+         kind: 'placed', id: 'logo', align: 'top-left', ...at, width: { unit: 'mm', value: 60 }, lock: 'position', body: [image],
+      }])
+      expect(result.document.flow).toBe(document.flow)
+   })
+
+   it('makes the Placed item card the page item itself, and gives a slot a box with Warn', () => {
+      const placed = newCatalogNode('placed', t, sequentialIds('stamp'))
+      const withItem = insertCatalogNode(blank(), placed, { kind: 'pageItem', masterId: 'blank-1', itemId: 'unused', ...at })
+      expect(withItem.touched).toEqual([placed.id])
+      expect(findNode(withItem.document, 'unused')).toBeNull()
+
+      const slot = newCatalogNode('slot', t, sequentialIds('slot'))
+      const withSlot = insertCatalogNode(blank(), slot, { kind: 'pageItem', masterId: 'blank-1', itemId: 'window', ...at })
+      expect(withSlot.document.masters[0].items[0]).toMatchObject({ id: 'window', height: { unit: 'mm', value: 20 }, body: [{ kind: 'slot', overflow: 'warn' }] })
+   })
+
+   it('puts a page number anywhere in the template: in a page item or in the footer, never in the flow', () => {
+      const number = newCatalogNode('page-number', t, sequentialIds('number'))
+      expect(number).toEqual({ kind: 'pageNumber', id: 'number-1', style: 'pageOf' })
+      const document = blank()
+      expect(insertCatalogNode(document, number, { kind: 'end' }).document).toBe(document)
+      const item = insertCatalogNode(document, number, { kind: 'pageItem', masterId: 'blank-1', itemId: 'folio', ...at })
+      expect(item.document.masters[0].items[0].body).toEqual([number])
+      const footer = insertCatalogNode(document, number, { kind: 'body', parent: masterRegionParent('blank-1', 'footer', null), index: 0, replaces: null })
+      expect(footer.document.masters[0].footer).toEqual([number])
+   })
+
+   it('refuses a page break', () => {
+      const document = blank()
+      const pageBreak = newCatalogNode('page-break', t, sequentialIds('break'))
+      expect(insertCatalogNode(document, pageBreak, { kind: 'pageItem', masterId: 'blank-1', itemId: 'x', ...at }).document).toBe(document)
    })
 })

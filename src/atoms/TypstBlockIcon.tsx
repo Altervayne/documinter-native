@@ -3,7 +3,7 @@ import { createElement } from 'react'
 
 // -- Icon Imports --
 import {
-   Braces, ChartLine, Code, Columns2, Columns3, Frame, Hash, Heading, Image as ImageIcon, List, ListChecks,
+   Braces, ChartLine, Code, Columns2, Columns3, FileDigit, Frame, Heading, Image as ImageIcon, List, ListChecks,
    MessageSquareWarning, Minus, Move, Pilcrow, SeparatorHorizontal, Sigma, Table, TextCursorInput, Type, Workflow,
    type LucideIcon,
 } from 'lucide-react'
@@ -34,7 +34,7 @@ const BLOCK_KIND_ICONS: Record<TypstBlockKind, LucideIcon> = {
    'code':        Code,
    'raw':         Braces,
    'title':       Type,
-   'page-number': Hash,
+   'page-number': FileDigit,
 }
 
 interface TypstBlockIconProps {

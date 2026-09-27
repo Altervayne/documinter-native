@@ -113,3 +113,10 @@
 .preview-name { color: #5cc8f5; }
 .preview-content { color: #8fe388; }
 .preview-number { color: #f5b35c; }
+
+/* ==== Page number: a footer under its rule, the folio at the right ==== */
+.preview-page-number { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 5px; }
+.preview-footer-rule { display: block; height: 1px; background: var(--paper-rule); }
+.preview-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.preview-footer-row .preview-lines { flex: 1; }
+.preview-folio { flex: none; font: 600 10px/1 var(--paper-font); color: var(--paper-accent); white-space: nowrap; }

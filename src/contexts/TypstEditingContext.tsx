@@ -45,6 +45,28 @@ export interface TypstPendingInsert {
    startedAtMs:  number
 }
 
+/** What the page found in its last good compile, for the panels beside it: the template each page is laid out
+ *  with, by page index, and how many slots set to Warn print past their boxes. */
+export interface TypstCanvasFacts {
+   pageMasterIds:     readonly NodeId[]
+   warnOverflowCount: number
+}
+
+/** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
+export interface TypstPositionRequest {
+   itemId: NodeId
+   to:     'page' | 'flow'
+   serial: number
+}
+
+/** What a Position switch just did to the selected item: it now stays on the page, or it moved with the text and
+ *  shows only on `page`. Cleared when the selection moves on. */
+export interface TypstPositionNote {
+   itemId: NodeId
+   kind:   'page' | 'flow'
+   page:   number
+}
+
 export interface TypstEditing {
    document:      TypstDocument
    /** Runs a pure node operation on the active document through the edit choke point and returns the ids
@@ -77,6 +99,20 @@ export interface TypstEditing {
    /** The selected placed item when the page shows it covering text, for the Block panel's warning. */
    overlappingItem:     NodeId | null
    noteOverlappingItem: (nodeId: NodeId | null) => void
+   /** The page template open in template mode, null in content mode. */
+   templateMode:     NodeId | null
+   /** Opens template mode on a template, with a node of it selected (on `page`), or nothing: its settings. */
+   enterTemplate:    (masterId: NodeId, selectId?: NodeId | null, page?: number) => void
+   leaveTemplate:    () => void
+   /** The template node a Delete outside template mode was refused on, for the Block panel's note. */
+   deleteRefused:    NodeId | null
+   noteDeleteRefused: (nodeId: NodeId | null) => void
+   canvasFacts:      TypstCanvasFacts | null
+   noteCanvasFacts:  (facts: TypstCanvasFacts) => void
+   positionRequest:  TypstPositionRequest | null
+   requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
+   positionNote:     TypstPositionNote | null
+   notePosition:     (note: TypstPositionNote | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

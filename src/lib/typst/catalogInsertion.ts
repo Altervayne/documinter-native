@@ -11,6 +11,7 @@ import { mkBlock } from '../document'
 import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
+import { insertMasterItem } from './model/placedOperations'
 import { resolveParent } from './model/treeUpdate'
 
 // -- Type Imports --
@@ -22,15 +23,17 @@ import type { T } from '../i18n'
 // # TYPES #
 // #########
 
-/** Where a new node goes: right after a node, at an index of the main flow, at an index of a grid cell or a
- *  placed item's body (`replaces` names the lone empty paragraph it takes the place of), right before the node a
- *  placed item is anchored to at offsets from it (a Placed item card dropped at a point), or at the end of the
- *  flow. */
+/** Where a new node goes: right after a node, at an index of the main flow, at an index of a grid cell, a placed
+ *  item's body or a page template's header or footer (`replaces` names the lone empty paragraph it takes the place
+ *  of), right before the node a placed item is anchored to at offsets from it (a Placed item card dropped at a
+ *  point), into a new item of a page template at offsets from the page's top-left corner (`itemId` names the item
+ *  a card other than the Placed item card is wrapped in), or at the end of the flow. */
 export type InsertionPlace =
    | { kind: 'after'; nodeId: NodeId }
    | { kind: 'flowIndex'; index: number }
    | { kind: 'body'; parent: ParentRef; index: number; replaces: NodeId | null }
    | { kind: 'anchored'; anchorId: NodeId; dx: Length; dy: Length }
+   | { kind: 'pageItem'; masterId: NodeId; itemId: NodeId; dx: Length; dy: Length }
    | { kind: 'end' }
 
 // #############
@@ -39,6 +42,12 @@ export type InsertionPlace =
 
 // A new placed item is a frame this wide, one empty line tall until it is filled.
 export const PLACED_DEFAULT_WIDTH: Length = { unit: 'mm', value: 60 }
+
+// A slot made a page item gets a box this tall, so its overflow rule has a height to hold to.
+const SLOT_ITEM_HEIGHT: Length = { unit: 'mm', value: 20 }
+
+// A new page number reads "Page 1 of N".
+const NEW_PAGE_NUMBER_STYLE = 'pageOf'
 
 // #########
 // # NODES #
@@ -99,6 +108,7 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
       case 'page-break': return { kind: 'break', id: newId(), break: 'page' }
       case 'slot':       return { kind: 'slot', id: newId(), label: t.typstNodeSlot, placeholder: '', richText: [] }
       case 'raw':        return { kind: 'raw', id: newId(), source: '' }
+      case 'page-number': return { kind: 'pageNumber', id: newId(), style: NEW_PAGE_NUMBER_STYLE }
    }
 }
 
@@ -110,6 +120,18 @@ export function opensEditorOnInsert(node: FlowNode): boolean {
 // #############
 // # PLACEMENT #
 // #############
+
+/** The item of a page template a card makes: its body, its frame size, and the id it goes by. The Placed item card
+ *  is the item itself; a slot's box gets a height, and its overflow starts at Warn, which never changes what prints.
+ *  A page break has no place in a template. */
+function pageItemOf(node: FlowNode, itemId: NodeId): { id: NodeId; body: FlowNode[]; width: Length; height?: Length } | null {
+   switch (node.kind) {
+      case 'break':  return null
+      case 'placed': return { id: node.id, body: node.body, width: node.width ?? PLACED_DEFAULT_WIDTH }
+      case 'slot':   return { id: itemId, body: [{ ...node, overflow: node.overflow ?? 'warn' }], width: PLACED_DEFAULT_WIDTH, height: SLOT_ITEM_HEIGHT }
+      default:       return { id: itemId, body: [node], width: PLACED_DEFAULT_WIDTH }
+   }
+}
 
 function insertAtEnd(document: TypstDocument, node: FlowNode): OperationResult {
    return insertNodes(document, { kind: 'flow' }, document.flow.length, [node])
@@ -151,6 +173,11 @@ export function insertCatalogNode(document: TypstDocument, node: FlowNode, place
          return place.replaces === null
             ? insertNodes(document, place.parent, place.index, [node])
             : replaceEmpty(document, node, place.parent, place.index, place.replaces)
+      case 'pageItem': {
+         const item = pageItemOf(node, place.itemId)
+         if (item === null) return { document, touched: [] }
+         return insertMasterItem(document, place.masterId, null, item.id, item.body, { dx: place.dx, dy: place.dy, width: item.width, height: item.height })
+      }
       case 'anchored': {
          const anchor = findNode(document, place.anchorId)
          if (anchor === null || node.kind !== 'placed') return insertAtEnd(document, node)

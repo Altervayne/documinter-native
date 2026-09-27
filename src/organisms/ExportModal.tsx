@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X, Download, Copy, Image, Sun, Moon, Printer } from 'lucide-react'
+import { X, Download, Copy, Image, Sun, Moon, Printer, TriangleAlert } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
 import { ExportTypstFilesGroup } from '../molecules/ExportTypstFilesGroup'
@@ -38,6 +38,8 @@ interface ExportModalProps {
    /** Closes the dialog and shows a Typst document's failing block, from the question an export asks when
     *  blocks do not compile. */
    onGoToTypstError?: (nodeId: NodeId) => void
+   /** How many slots set to Warn print past their boxes on the page: the formats that print them say so. */
+   typstOverflowSlots?: number
 }
 
 // #############
@@ -48,7 +50,7 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError }: ExportModalProps) {
+export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError, typstOverflowSlots = 0 }: ExportModalProps) {
    const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
    // The Documint exports read sections; a Typst document offers none of them.
    const sections: Section[] = body.kind === 'documint' ? body.sections : []
@@ -314,6 +316,13 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                <p className="text-xs text-muted leading-relaxed">
                   {t.exportTypstPdfDescription}
                   {typstExport.dataSampleName !== null && ` ${t.exportTypstPdfSample.replace('{name}', () => typstExport.dataSampleName ?? '')}`}
+               </p>
+            )}
+
+            {isTypst && typstOverflowSlots > 0 && (format === 'pdf' || format === 'typ') && (
+               <p className="flex items-start gap-1.5 text-xs leading-relaxed text-yellow">
+                  <TriangleAlert size={13} className="mt-[3px] shrink-0" />
+                  <span>{typstOverflowSlots === 1 ? t.exportTypstOverflowOne : t.exportTypstOverflowMany.replace('{count}', String(typstOverflowSlots))}</span>
                </p>
             )}
 

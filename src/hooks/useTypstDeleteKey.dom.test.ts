@@ -44,8 +44,10 @@ const DOCUMENT: TypstDocument = {
 
 interface Outcome {
    flow:       NodeId[]
+   header:     NodeId[]
    undoKinds:  string[]
    selections: (NodeId | null)[]
+   refused:    (NodeId | null)[]
 }
 
 function Surface({ onSelect }: { onSelect: (nodeId: NodeId | null) => void }) {
@@ -55,10 +57,11 @@ function Surface({ onSelect }: { onSelect: (nodeId: NodeId | null) => void }) {
       createElement('input', { type: 'text' }))
 }
 
-/** Renders the surface with `selectedId` selected, presses `key` on `targetSelector` and reports what changed. */
-function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'Delete'): Outcome {
+/** Renders the surface with `selectedId` selected (in template mode on the page template when `templateMode`),
+ *  presses `key` on `targetSelector` and reports what changed. */
+function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'Delete', templateMode: NodeId | null = null): Outcome {
    let current = DOCUMENT
-   const outcome: Outcome = { flow: [], undoKinds: [], selections: [] }
+   const outcome: Outcome = { flow: [], header: [], undoKinds: [], selections: [], refused: [] }
    const editing: TypstEditing = {
       document:            current,
       commit:              (undoKind, operation) => {
@@ -83,6 +86,17 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       pendingInsert:       null,
       holdInsert:          () => {},
       endInsertHold:       () => {},
+      templateMode,
+      enterTemplate:       () => {},
+      leaveTemplate:       () => {},
+      deleteRefused:       null,
+      noteDeleteRefused:   nodeId => outcome.refused.push(nodeId),
+      canvasFacts:         null,
+      noteCanvasFacts:     () => {},
+      positionRequest:     null,
+      requestPosition:     () => {},
+      positionNote:        null,
+      notePosition:        () => {},
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))
@@ -90,16 +104,17 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
    if (target === null) throw new Error(`no ${targetSelector}`)
    act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
    outcome.flow = current.flow.map(node => node.id)
+   outcome.header = (current.masters[0].header ?? []).map(node => node.id)
    return outcome
 }
 
 describe('useTypstDeleteKey', () => {
    it('removes the selected flow node as one structural step and selects the next one', () => {
-      expect(pressOn('title')).toEqual({ flow: ['a', 'break'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
+      expect(pressOn('title')).toMatchObject({ flow: ['a', 'break'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
    })
 
    it('removes a page break with Backspace and selects the previous node when it was the last', () => {
-      expect(pressOn('break', 'button', 'Backspace')).toEqual({ flow: ['title', 'a'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
+      expect(pressOn('break', 'button', 'Backspace')).toMatchObject({ flow: ['title', 'a'], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], selections: ['a'] })
    })
 
    it('focuses the surface so the next press lands on it again', () => {
@@ -107,8 +122,14 @@ describe('useTypstDeleteKey', () => {
       expect(document.activeElement?.hasAttribute('data-surface')).toBe(true)
    })
 
-   it('leaves page template content alone', () => {
-      expect(pressOn('header')).toEqual({ flow: ['title', 'a', 'break'], undoKinds: [], selections: [] })
+   it('leaves page template content alone outside template mode, and notes the refusal', () => {
+      expect(pressOn('header')).toEqual({ flow: ['title', 'a', 'break'], header: ['header'], undoKinds: [], selections: [], refused: ['header'] })
+   })
+
+   it('deletes page template content in template mode', () => {
+      expect(pressOn('header', 'button', 'Delete', 'master')).toMatchObject({
+         flow: ['title', 'a', 'break'], header: [], undoKinds: [TYPST_STRUCTURE_UNDO_KIND], refused: [],
+      })
    })
 
    it('does nothing with nothing selected or while typing in a field', () => {

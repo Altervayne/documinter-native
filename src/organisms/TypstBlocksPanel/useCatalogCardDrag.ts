@@ -5,11 +5,11 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 // -- Utils Imports --
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
-import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop } from './canvasGeometry'
+import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readTemplateDrop } from './canvasGeometry'
 
 // -- Type Imports --
 import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
-import type { TypstDocument } from '../../lib/typst/model/types'
+import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
 
 // #############
 // # CONSTANTS #
@@ -50,10 +50,20 @@ function pointerInside(rect: DOMRect, x: number, y: number): boolean {
 }
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
- *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down. */
-function targetUnderPointer(typstDocument: TypstDocument, kind: CatalogBlockKind, pointerX: number, pointerY: number, altKey: boolean): CatalogDropTarget | null {
+ *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down. While a page
+ *  template is open (`templateMasterId`) every card goes into it. */
+function targetUnderPointer(
+   typstDocument:    TypstDocument,
+   templateMasterId: NodeId | null,
+   kind:             CatalogBlockKind,
+   pointerX:         number,
+   pointerY:         number,
+   altKey:           boolean,
+): CatalogDropTarget | null {
    const canvas = findCanvas()
    if (canvas === null || !pointerInside(canvas.getBoundingClientRect(), pointerX, pointerY)) return null
+   if (templateMasterId !== null) return readTemplateDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey)
+   if (kind === 'page-number') return null
    if (kind === 'placed') {
       const drop = readPlacedDrop(typstDocument, canvas, pointerX, pointerY, altKey)
       return drop === null ? null : { kind: 'placed', drop }
@@ -68,11 +78,12 @@ function targetUnderPointer(typstDocument: TypstDocument, kind: CatalogBlockKind
 
 /** Drags a catalog card onto the page: a ghost of the card follows the pointer and, over the page, the landing
  *  spot shows: the insertion line in the flow, in a grid cell or across a placed item, the whole body a drop fills,
- *  or for a Placed item card the frame it lands as with the pin to its anchor. A release over the page calls
- *  `onDrop`. */
+ *  or for a Placed item card the frame it lands as with the pin to its anchor; with a page template open, the
+ *  template's bands and the frame of the page item it makes. A release over the page calls `onDrop`. */
 export function useCatalogCardDrag(
-   typstDocument: TypstDocument,
-   onDrop:        (kind: CatalogBlockKind, target: CatalogDropTarget) => void,
+   typstDocument:    TypstDocument,
+   templateMasterId: NodeId | null,
+   onDrop:           (kind: CatalogBlockKind, target: CatalogDropTarget) => void,
 ): CatalogCardDragApi {
    const [drag, setDrag] = useState<CatalogCardDrag | null>(null)
    const isDragClick = useRef(false)
@@ -92,7 +103,7 @@ export function useCatalogCardDrag(
             started = true
             window.document.body.style.userSelect = 'none'
          }
-         setDrag({ kind, pointerX: clientX, pointerY: clientY, cardWidth, catalogWidth, target: targetUnderPointer(typstDocument, kind, clientX, clientY, moveEvent.altKey) })
+         setDrag({ kind, pointerX: clientX, pointerY: clientY, cardWidth, catalogWidth, target: targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey) })
       }
 
       function handleUp(upEvent: PointerEvent): void {
@@ -103,7 +114,7 @@ export function useCatalogCardDrag(
          // A release over the card fires its click right after this; that click belongs to the drag.
          isDragClick.current = true
          window.setTimeout(() => { isDragClick.current = false }, 0)
-         const target = targetUnderPointer(typstDocument, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
+         const target = targetUnderPointer(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
          setDrag(null)
          if (target !== null) onDrop(kind, target)
       }

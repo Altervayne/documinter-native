@@ -6,20 +6,21 @@ import { blankTypstDocument } from './model/blank'
 import { nodeHome } from './nodeHome'
 
 describe('the Structure tree of a Typst document', () => {
-   it('lists the page templates with their items, nested under their grid or placed node', () => {
+   it('lists the page templates with their items in three sections, nested under their grid or placed node', () => {
       const { templates } = buildStructureTree(buildTypstFixture())
-      expect(templates.map(template => template.name)).toEqual(['Main', 'Wide'])
-      expect(templates[0].rows.map(row => [row.nodeId, row.depth, row.tag])).toEqual([
+      expect(templates.map(template => [template.name, template.paper, template.landscape])).toEqual([['Main', 'a4', false], ['Wide', 'a4', true]])
+      expect(templates[0].sections.map(section => section.showsOn)).toEqual(['every', 'first', 'following'])
+      expect(templates[0].sections[0].rows.map(row => [row.nodeId, row.depth, row.tag])).toEqual([
          ['header-grid', 0, 'grid'],
          ['header-text', 1, null],
          ['header-page-number', 1, null],
          ['footer-text', 0, null],
          ['stamp', 0, 'placed'],
          ['stamp-text', 1, null],
-         ['folio', 0, 'placed'],
-         ['folio-number', 1, null],
       ])
-      expect(templates[1].rows.map(row => row.nodeId)).toEqual(['wide-first-header'])
+      expect(templates[0].sections[1].rows).toEqual([])
+      expect(templates[0].sections[2].rows.map(row => [row.nodeId, row.depth])).toEqual([['folio', 0], ['folio-number', 1]])
+      expect(templates[1].sections.map(section => section.rows.map(row => row.nodeId))).toEqual([[], ['wide-first-header'], []])
    })
 
    it('lists the flow in reading order, grid cells folded into their grid', () => {

@@ -11,7 +11,7 @@ import type { NodeId, PlacedNode, TypstDocument } from './model/types'
 import type { PlacedReference } from './placedGeometry'
 
 // -- Utils Imports --
-import { canMove, movableTargetOf } from './editPermissions'
+import { canMove, movableTargetOf, type CanvasMode } from './editPermissions'
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
 import { isImageFrame } from './model/placedOperations'
@@ -41,19 +41,19 @@ export interface PlacedCanvasTarget {
 // # PUBLIC API #
 // ##############
 
-/** The movable frame of the selection on the page, or null when the selection has none, may not move in content
- *  mode, or is not drawn. `selectedPage` picks the instance of an item drawn on several pages; without it, the
- *  first. */
+/** The movable frame of the selection on the page, or null when the selection has none, may not move in `mode`, or
+ *  is not drawn. `selectedPage` picks the instance of an item drawn on several pages; without it, the first. */
 export function placedCanvasTarget(
    document:      TypstDocument,
    drawnDocument: TypstDocument | null,
    selectedId:    NodeId | null,
    selectedPage:  number | null,
    regions:       readonly ClickRegion[],
+   mode:          CanvasMode = 'content',
 ): PlacedCanvasTarget | null {
    if (selectedId === null || drawnDocument === null) return null
    const id = movableTargetOf(document, selectedId)
-   if (id === null || !canMove(document, id, 'content')) return null
+   if (id === null || !canMove(document, id, mode)) return null
    const drawn = findNode(drawnDocument, id)?.node
    if (drawn === undefined || drawn.kind !== 'placed') return null
    const region = regions.find(candidate => candidate.id === id && (selectedPage === null || candidate.page === selectedPage))

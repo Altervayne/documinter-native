@@ -272,8 +272,9 @@ export default function App() {
          document.tabKey === tabKey ? withRestoredSnapshot(document, step.snapshot) : document))
    }, [])
 
-   // The selected Typst node and its open editor window, per active tab.
-   const typstEditingState = useTypstEditingState(activeTabKey)
+   // The selected Typst node, its open editor window and template mode, per active tab.
+   const activeTypstTab = openDocuments.find(document => document.tabKey === activeTabKey)
+   const typstEditingState = useTypstEditingState(activeTabKey, activeTypstTab?.kind === 'typst' ? activeTypstTab.typst : null)
    const selectTypstNode = typstEditingState.select
 
    // An undo or redo of a Typst edit hands the node it touched back, selected, when it is still there.
@@ -1581,6 +1582,13 @@ export default function App() {
    const handleGoToTypstError = (nodeId: NodeId) => { setExportOpen(false); typstEditingState.goToError(nodeId) }
    const handleOpenNav          = () => dock.revealPanel('documentnav')
    const handleOpenFormat       = () => dock.revealPanel('pagesetup')
+   // A Typst document's page setup is its page template's settings: template mode with nothing selected, and the
+   // Block panel showing them.
+   const handleEditPageTemplate = () => {
+      if (activeDocument.kind !== 'typst') return
+      typstEditingState.enterTemplate(activeDocument.typst.masters[0].id)
+      dock.revealPanel('block')
+   }
 
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
    // wires each body's data + handlers here; the dock hosts only the chrome.
@@ -1700,7 +1708,10 @@ export default function App() {
             onOpenPresentation={handleOpenPresentation}
             onOpenNav={handleOpenNav}
             onOpenFormat={handleOpenFormat}
+            onOpenTypstPageSetup={handleEditPageTemplate}
+            onEditPageTemplate={handleEditPageTemplate}
             onGoToTypstError={handleGoToTypstError}
+            typstOverflowSlots={typstEditingState.canvasFacts?.warnOverflowCount ?? 0}
             documentLanguage={activeDocument.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null}
             onDocumentLanguageChange={setActiveDocumentLanguage}
             highlightDataFields={highlightDataFields}

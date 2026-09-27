@@ -29,10 +29,11 @@ import type { PlacedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import type { PlacedChromeView, PlacedGestureState } from '../lib/typst/placedChromeView'
 import type { PlacedGeometry } from '../lib/typst/model/placedOperations'
 import type { FrameHandle } from '../lib/typst/placedTransform'
+import type { CanvasMode } from '../lib/typst/editPermissions'
 
 // -- Utils Imports --
 import { nodeDisplayName } from '../lib/typst/blockKinds'
-import { canMove, canResize, canRotate, movableTargetOf } from '../lib/typst/editPermissions'
+import { canMove, canResize, canRotate, effectiveLock, movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { repositionPlaced, setPlacedGeometry } from '../lib/typst/model/placedOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPlacedFrameUndoKind } from '../lib/typst/model/undoKinds'
@@ -63,6 +64,10 @@ interface PlacedGestureOptions {
    /** The Snap toggle; Alt frees a gesture from snapping either way. */
    snapping:      boolean
    held:          TypstHeldMarks
+   /** Content mode, or template mode, where page template items move whatever their lock. */
+   mode:          CanvasMode
+   /** A press on an item its lock keeps in place, which a drag must refuse out loud. */
+   onRefusedPress: (itemId: NodeId, lock: NonNullable<PlacedNode['lock']>, page: number, event: ReactPointerEvent<HTMLElement>) => void
 }
 
 export interface TypstPlacedGesture {
@@ -156,7 +161,9 @@ function resizeGeometry(target: PlacedCanvasTarget, handle: FrameHandle, frame: 
 // # HOOK #
 // ########
 
-export function useTypstPlacedGesture({ document, drawnDocument, pages, regions, canvasRef, snapping, held }: PlacedGestureOptions): TypstPlacedGesture {
+export function useTypstPlacedGesture({
+   document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress,
+}: PlacedGestureOptions): TypstPlacedGesture {
    const { t } = useLang()
    const { showToast } = useToast()
    const editing = useTypstEditing()
@@ -171,7 +178,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
       liftRef.current = lift
    })
 
-   const target = placedCanvasTarget(document, drawnDocument, editing.selectedId, editing.selectedPage, regions)
+   const target = placedCanvasTarget(document, drawnDocument, editing.selectedId, editing.selectedPage, regions, mode)
    const pageHash = target === null ? null : pages[target.page]?.hash ?? null
 
    // The selected item's pixels are lifted off its page as soon as it is selected, so they are there when a drag
@@ -260,7 +267,12 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
       const canvas = canvasRef.current
       if (event.button !== 0 || canvas === null || drawnDocument === null) return
       const itemId = movableTargetOf(document, regionId)
-      if (itemId === null || !canMove(document, itemId, 'content')) return
+      if (itemId === null) return
+      if (!canMove(document, itemId, mode)) {
+         const lock = effectiveLock(document, itemId)
+         if (lock !== null) onRefusedPress(itemId, lock, page, event)
+         return
+      }
       const startX = event.clientX
       const startY = event.clientY
       const startNode = findNode(document, itemId)?.node
@@ -284,7 +296,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
       function onMove(moveEvent: PointerEvent): void {
          if (item === null) {
             if (Math.abs(moveEvent.clientX - startX) + Math.abs(moveEvent.clientY - startY) < ACTIVATION_PX) return
-            const found = placedCanvasTarget(documentRef.current, snapshot.drawnDocument, itemId, page, snapshot.regions)
+            const found = placedCanvasTarget(documentRef.current, snapshot.drawnDocument, itemId, page, snapshot.regions, mode)
             const frame = canvas === null ? null : pageFrameOf(canvas, page)
             if (found === null || frame === null) return
             item = found
@@ -356,7 +368,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
       event.preventDefault()
       const canvas = canvasRef.current
       const selected = target
-      if (canvas === null || selected === null || !canResize(document, selected.id, 'content')) return
+      if (canvas === null || selected === null || !canResize(document, selected.id, mode)) return
       const item: PlacedCanvasTarget = selected
       const frame = pageFrameOf(canvas, item.page)
       if (frame === null) return
@@ -418,7 +430,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
       event.preventDefault()
       const canvas = canvasRef.current
       const selected = target
-      if (canvas === null || selected === null || !canRotate(document, selected.id, 'content')) return
+      if (canvas === null || selected === null || !canRotate(document, selected.id, mode)) return
       const item: PlacedCanvasTarget = selected
       const center = { x: item.box.centerX, y: item.box.centerY }
       let last: number | null = null
@@ -452,7 +464,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
    // ==== Handles double-clicked, nudges ====
 
    function resetAxis(handle: FrameHandle): void {
-      if (target === null || !canResize(document, target.id, 'content')) return
+      if (target === null || !canResize(document, target.id, mode)) return
       const clearsWidth = handle.includes('e') || handle.includes('w')
       const clearsHeight = !target.isImage && (handle.includes('n') || handle.includes('s'))
       const geometry: PlacedGeometry = { ...(clearsWidth ? { width: null } : {}), ...(clearsHeight ? { height: null } : {}) }
@@ -463,7 +475,7 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
    function handleKey(event: KeyboardEvent<HTMLElement>): boolean {
       if (target === null || active !== null || !event.key.startsWith('Arrow')) return false
       if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return false
-      if (!canMove(document, target.id, 'content')) return false
+      if (!canMove(document, target.id, mode)) return false
       const live = findNode(document, target.id)?.node
       if (live === undefined || live.kind !== 'placed') return false
       const offsets = nudgedOffsets(live, event.key, event.shiftKey)
@@ -505,8 +517,8 @@ export function useTypstPlacedGesture({ document, drawnDocument, pages, regions,
          regions,
          pages,
          contentAreas: contentAreasOfPages(drawnDocument, regions, pages),
-         canResize:    canResize(document, shownTarget.id, 'content'),
-         canRotate:    canRotate(document, shownTarget.id, 'content'),
+         canResize:    canResize(document, shownTarget.id, mode),
+         canRotate:    canRotate(document, shownTarget.id, mode),
          isInner:      editing.selectedId !== shownTarget.id,
          words:        {
             anchorChip:       t.typstPlacedAnchorChip,

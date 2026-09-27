@@ -1,9 +1,14 @@
 // -- React Imports --
 import { useState } from 'react'
 
+// -- Utils Imports --
+import { activeTemplate, leavesTemplateMode } from '../lib/typst/templateMode'
+
 // -- Type Imports --
-import type { TypstEditorRequest, TypstPendingInsert, TypstRevealRequest } from '../contexts/TypstEditingContext'
-import type { NodeId } from '../lib/typst/model/types'
+import type {
+   TypstCanvasFacts, TypstEditorRequest, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
+} from '../contexts/TypstEditingContext'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 
 export interface TypstEditingState {
    selectedId:       NodeId | null
@@ -22,12 +27,32 @@ export interface TypstEditingState {
    endInsertHold:    (pending: TypstPendingInsert) => void
    overlappingItem:     NodeId | null
    noteOverlappingItem: (nodeId: NodeId | null) => void
+   templateMode:     NodeId | null
+   enterTemplate:    (masterId: NodeId, selectId?: NodeId | null, page?: number) => void
+   leaveTemplate:    () => void
+   deleteRefused:    NodeId | null
+   noteDeleteRefused: (nodeId: NodeId | null) => void
+   canvasFacts:      TypstCanvasFacts | null
+   noteCanvasFacts:  (facts: TypstCanvasFacts) => void
+   positionRequest:  TypstPositionRequest | null
+   requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
+   positionNote:     TypstPositionNote | null
+   notePosition:     (note: TypstPositionNote | null) => void
+}
+
+function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): boolean {
+   return first !== null && first.warnOverflowCount === second.warnOverflowCount
+      && first.pageMasterIds.length === second.pageMasterIds.length
+      && first.pageMasterIds.every((id, index) => id === second.pageMasterIds[index])
 }
 
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
- *  the insert waiting for its page and the placed item the page finds covering text, of the active tab, cleared
- *  when the tab changes: node ids belong to one document. */
-export function useTypstEditingState(tabKey: string): TypstEditingState {
+ *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
+ *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
+ *  their boxes) and a Position switch asked from a panel, of the active tab, cleared when the tab changes: node
+ *  ids belong to one document. Template mode reads as off once its template is gone, and selecting a node of the
+ *  main flow leaves it. */
+export function useTypstEditingState(tabKey: string, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
    const [selectedPage, setSelectedPage]         = useState<number | null>(null)
@@ -36,6 +61,11 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
    const [editor, setEditor]                     = useState<TypstEditorRequest | null>(null)
    const [pendingInsert, setPendingInsert]       = useState<TypstPendingInsert | null>(null)
    const [overlappingItem, setOverlappingItem]   = useState<NodeId | null>(null)
+   const [templateMasterId, setTemplateMasterId] = useState<NodeId | null>(null)
+   const [deleteRefused, setDeleteRefused]       = useState<NodeId | null>(null)
+   const [canvasFacts, setCanvasFacts]           = useState<TypstCanvasFacts | null>(null)
+   const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
+   const [positionNote, setPositionNote]         = useState<TypstPositionNote | null>(null)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -47,12 +77,21 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
       setEditor(null)
       setPendingInsert(null)
       setOverlappingItem(null)
+      setTemplateMasterId(null)
+      setDeleteRefused(null)
+      setCanvasFacts(null)
+      setPositionRequest(null)
+      setPositionNote(null)
    }
 
    const isOwner = owner === tabKey
+   const templateMode = isOwner && document !== null ? activeTemplate(document, templateMasterId) : null
    const selectOn = (nodeId: NodeId | null, page: number | null): void => {
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
+      setDeleteRefused(null)
+      setPositionNote(current => (current !== null && current.itemId === nodeId ? current : null))
+      if (document !== null && leavesTemplateMode(document, nodeId)) setTemplateMasterId(null)
    }
    return {
       selectedId:    isOwner ? selectedId : null,
@@ -79,5 +118,30 @@ export function useTypstEditingState(tabKey: string): TypstEditingState {
       endInsertHold: pending => setPendingInsert(current => (current === pending ? null : current)),
       overlappingItem:     isOwner ? overlappingItem : null,
       noteOverlappingItem: setOverlappingItem,
+      templateMode,
+      // Entering and leaving are never undo steps; the flow's selection and its editor window go.
+      enterTemplate: (masterId, selectId = null, page) => {
+         setTemplateMasterId(masterId)
+         setEditor(null)
+         setSelectedId(selectId)
+         setSelectedPage(selectId === null ? null : page ?? null)
+         setDeleteRefused(null)
+         setPositionNote(current => (current !== null && current.itemId === selectId ? current : null))
+      },
+      leaveTemplate: () => {
+         setTemplateMasterId(null)
+         setEditor(null)
+         setSelectedId(null)
+         setSelectedPage(null)
+         setDeleteRefused(null)
+      },
+      deleteRefused:     isOwner ? deleteRefused : null,
+      noteDeleteRefused: setDeleteRefused,
+      canvasFacts:       isOwner ? canvasFacts : null,
+      noteCanvasFacts:   facts => setCanvasFacts(current => (sameFacts(current, facts) ? current : facts)),
+      positionRequest:   isOwner ? positionRequest : null,
+      requestPosition:   (itemId, to) => setPositionRequest(current => ({ itemId, to, serial: (current?.serial ?? 0) + 1 })),
+      positionNote:      isOwner ? positionNote : null,
+      notePosition:      setPositionNote,
    }
 }

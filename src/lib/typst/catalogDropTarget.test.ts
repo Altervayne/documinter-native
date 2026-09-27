@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { cardEntersBodies, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop, type DropBody } from './catalogDropTarget'
+import { cardEntersBands, cardEntersBodies, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop, type DropBody } from './catalogDropTarget'
 import type { InsertionGap, NodeBox } from './insertionGap'
 import type { FlowNode, GridCell, GridNode } from './model/types'
 
@@ -36,6 +36,14 @@ describe('which cards enter a body', () => {
       expect(cardEntersBodies('image')).toBe(true)
       expect(cardEntersBodies('page-break')).toBe(false)
       expect(cardEntersBodies('placed')).toBe(false)
+   })
+
+   it('lets a page number into a cell or a body of a template, and every card but a break or a placed item into a band', () => {
+      expect(cardEntersBodies('page-number')).toBe(true)
+      expect(cardEntersBands('page-number')).toBe(true)
+      expect(cardEntersBands('paragraph')).toBe(true)
+      expect(cardEntersBands('placed')).toBe(false)
+      expect(cardEntersBands('page-break')).toBe(false)
    })
 
    it('replaces only a lone empty paragraph', () => {

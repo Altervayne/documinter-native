@@ -70,7 +70,21 @@ interface TypstCanvasPageProps {
    /** Chrome drawn over the page at its pt->px scale (the data underline, the rule indicators), told which
     *  region the pointer is over. */
    overlay?:         (scale: number, hoveredId: string | null) => ReactNode
+   /** Chrome drawn under the regions, at the page's scale: the veil over the flow in template mode. */
+   underlay?:        (scale: number) => ReactNode
+   /** How a region looks and takes the pointer; every region looks like flow content without it. */
+   toneOf?:          (regionId: string) => RegionTone
+   /** The region a refused drag is being refused on, which shows a not-allowed cursor. */
+   refusedId?:       string | null
 }
+
+/**
+ * How a region answers the pointer. 'flow' is content. 'filled' is page template content outside template mode,
+ * filled rather than built: a dashed outline in the template hue on hover, a plain ring when selected ('filledSlot'
+ * takes a text cursor, as a slot is typed in). 'built' is a page template node while its template is open: always
+ * outlined in the template hue, 'builtItem' for a page item, which moves.
+ */
+export type RegionTone = 'flow' | 'filled' | 'filledSlot' | 'built' | 'builtItem'
 
 /** The selected leaf's stored width percentage (100 when it has none), the side it is aligned on, and whether its
  *  height follows its width (an image). */
@@ -106,6 +120,24 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
    return { left: line.x * scale, top: line.y * scale, width: line.width * scale }
 }
 
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent)]'
+
+/** The classes of a region button for its tone, selected or not. */
+function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: boolean, isRefused: boolean): string {
+   const cursor = isRefused ? 'cursor-not-allowed' : tone === 'filled' ? 'cursor-default' : tone === 'filledSlot' ? 'cursor-text' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
+   if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} ${SELECTED_RING}`
+   switch (tone) {
+      case 'flow':
+         return `${cursor} bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
+      case 'filled':
+      case 'filledSlot':
+         return `${cursor} bg-transparent hover:bg-template/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-template`
+      case 'built':
+      case 'builtItem':
+         return `${cursor} bg-template/5 outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-template/85 hover:bg-template/10`
+   }
+}
+
 /** A held mark's look at the page's pt->px scale; the reorder line is drawn over the canvas, not the page, and
  *  lifted pixels are drawn as themselves. */
 function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
@@ -132,7 +164,8 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, placedChrome, heldMarks, onShown, quarantine, onGoToError, overlay,
+   onResizeWidth, snapping, toolbarClearance, placedChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   refusedId = null,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
@@ -168,6 +201,7 @@ export function TypstCanvasPage({
    return (
       <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
          <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} onShown={onShown} />
+         {scale > 0 && underlay?.(scale)}
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
@@ -182,11 +216,9 @@ export function TypstCanvasPage({
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
-                  // Inset box-shadow rings, not borders, so selection never shifts the region box.
-                  className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
-                     isSelected
-                        ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
-                        : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
+                  // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.
+                  className={`absolute rounded-[2px] transition-[background-color,box-shadow] ${
+                     regionClasses(toneOf?.(region.id) ?? 'flow', isSelected, isErrorPanel, refusedId === region.id)
                   }`}
                   style={regionButtonStyle(region, scale)}
                />

@@ -2,13 +2,15 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
+import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigit, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
-import type { BlockNode, GridNode, TrackSize } from '../lib/typst/model/types'
+import type { BlockNode, GridNode, NodeId, PageNumberNode, TrackSize } from '../lib/typst/model/types'
+import type { PageNumberStyle } from '../lib/format'
+import type { T } from '../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import { mergeRuns } from '../lib/inline'
@@ -22,6 +24,9 @@ import { useTableRepeat } from '../hooks/useTableRepeat'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { useFieldChips } from '../contexts/FieldChipContext'
+import { anchorOf } from '../lib/typst/model/placedAnchors'
+import { findNode } from '../lib/typst/model/nodeIndex'
+import { canvasModeOf, templateEntryOf } from '../lib/typst/templateMode'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -33,6 +38,11 @@ import { RuleIndicator } from '../molecules/RuleIndicator'
 import { TypstColumnAlignField } from './TypstColumnAlignField'
 import { TypstContentField } from './TypstContentField'
 import { TypstPlacedInspector } from './TypstPlacedInspector'
+import { TypstPositionField } from './TypstPositionField'
+import { TypstTemplateFilledFields } from './TypstTemplateFilledFields'
+import { TypstTemplateItemFields } from './TypstTemplateItemFields'
+import { TypstTemplateSettings } from './TypstTemplateSettings'
+import { TypstPanelNote } from '../molecules/TypstPanelNote'
 import { HiddenInSampleLine } from './TypstRules/HiddenInSampleLine'
 import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
@@ -84,16 +94,20 @@ const TITLE_LENGTH = 60
 
 /** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
  *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
- *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split.
- *  On a document filled from data, every node also shows its visibility, its style rules and the rules inside
- *  it, the header carries its indicator chip, and a line says when the active sample hides it. Everything else a
- *  leaf holds is edited in its editor window. */
+ *  spacing, an image's size and caption, and its anchor; the title its text; a two-column grid its column split; a
+ *  placed item its Position, geometry and frame. Page template content shows, in template mode, the fields that
+ *  build the template (lock, the pages it prints on, layer, a slot's rules) and, outside it, only what filling it
+ *  allows; with nothing selected in template mode the panel shows the template's own settings. On a document filled
+ *  from data, every node also shows its visibility, its style rules and the rules inside it, the header carries its
+ *  indicator chip, and a line says when the active sample hides it. Everything else a leaf holds is edited in its
+ *  editor window. */
 export function TypstBlockPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const operations = useTypstNodeOperations(editing.selectedId)
    const chips = useFieldChips()
 
+   if (operations === null && editing.templateMode !== null) return <TypstTemplateSettings masterId={editing.templateMode} />
    if (operations === null) {
       return (
          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
@@ -106,8 +120,16 @@ export function TypstBlockPanel() {
    const { node } = operations.location
    const kind = kindOfNode(node)
    const isFlowItem = node.kind === 'placed' && operations.location.region === 'flow'
+   const isPageItem = node.kind === 'placed' && operations.location.parent.kind === 'masterRegion'
+   const isTemplateContent = operations.location.region !== 'flow'
+   const isFilled = isTemplateContent && canvasModeOf(editing.templateMode) === 'content'
    // A placed item that moves with the text says where it lives through its anchor.
    const home = isFlowItem ? null : nodeHome(editing.document, node.id)
+   const entry = isTemplateContent ? templateEntryOf(editing.document, node.id) : null
+   const openEditorBeside = (nodeId: NodeId, anchor: HTMLElement): void => editing.openEditor({ nodeId, anchorRect: anchor.getBoundingClientRect() })
+   const backToFlow = isFlowItem && editing.positionNote?.kind === 'flow' && editing.positionNote.itemId === node.id ? editing.positionNote : null
+   const backAnchorId = backToFlow === null ? null : anchorOf(editing.document, node.id)
+   const backAnchor = backAnchorId === null ? undefined : findNode(editing.document, backAnchorId)?.node
 
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -123,37 +145,91 @@ export function TypstBlockPanel() {
          </div>
          {chips?.hasFields === true && <HiddenInSampleLine nodeId={node.id} />}
 
-         <div className="flex flex-col gap-4 px-3 py-3">
-            {home !== null && <LivesOnField home={home} />}
-            {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
-            {node.kind === 'title' && (
-               <TypstContentField
-                  key={node.id}
-                  nodeId={node.id}
-                  field={{ kind: 'title' }}
-                  content={node.richText}
-                  onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
-                  placeholder={t.typstCanvasContentPlaceholder}
-                  singleLine
-                  className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
-               />
-            )}
-            {node.kind === 'slot' && (
-               <TypstContentField
-                  key={node.id}
-                  nodeId={node.id}
-                  field={{ kind: 'slot' }}
-                  content={node.richText}
-                  onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
-                  placeholder={node.placeholder}
-                  className={CONTENT_CLASS}
-               />
-            )}
-            {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
-            {node.kind === 'placed' && isFlowItem && <TypstPlacedInspector key={node.id} node={node} />}
-            {node.kind !== 'block' && <NodeRulesFields node={node} />}
-         </div>
+         {isFilled ? (
+            <div className="flex flex-col gap-4 px-3 py-3">
+               <TypstTemplateFilledFields nodeId={node.id} onOpenEditor={openEditorBeside} />
+               {home !== null && <LivesOnField home={home} />}
+            </div>
+         ) : (
+            <div className="flex flex-col gap-4 px-3 py-3">
+               {!isTemplateContent && home !== null && <LivesOnField home={home} />}
+               {isFlowItem && <TypstPositionField itemId={node.id} isOnPage={false} />}
+               {isTemplateContent && <TypstTemplateItemFields nodeId={node.id} onOpenEditor={openEditorBeside} />}
+               {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
+               {node.kind === 'title' && (
+                  <TypstContentField
+                     key={node.id}
+                     nodeId={node.id}
+                     field={{ kind: 'title' }}
+                     content={node.richText}
+                     onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
+                     placeholder={t.typstCanvasContentPlaceholder}
+                     singleLine
+                     className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
+                  />
+               )}
+               {node.kind === 'slot' && (
+                  <TypstContentField
+                     key={node.id}
+                     nodeId={node.id}
+                     field={{ kind: 'slot' }}
+                     content={node.richText}
+                     onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
+                     placeholder={node.placeholder}
+                     className={CONTENT_CLASS}
+                  />
+               )}
+               {node.kind === 'grid' && <GridInspector grid={node} operations={operations} />}
+               {node.kind === 'pageNumber' && <PageNumberField node={node} operations={operations} />}
+               {node.kind === 'placed' && (isFlowItem || isPageItem) && <TypstPlacedInspector key={node.id} node={node} />}
+               {backToFlow !== null && backAnchor !== undefined && (
+                  <TypstPanelNote icon={<Anchor size={13} />}>
+                     {t.typstPlacedBackToFlow.replace('{page}', String(backToFlow.page + 1)).replace('{name}', () => nodeDisplayName(backAnchor, t, TITLE_LENGTH))}
+                  </TypstPanelNote>
+               )}
+               {node.kind !== 'block' && node.kind !== 'pageNumber' && <NodeRulesFields node={node} />}
+               {isTemplateContent && home !== null && <LivesOnField home={home} />}
+               {isPageItem && entry?.showsOn === 'following' && (
+                  <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstPlacedFollowingNote}</TypstPanelNote>
+               )}
+               {isTemplateContent && <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>}
+            </div>
+         )}
       </div>
+   )
+}
+
+// ###############
+// # PAGE NUMBER #
+// ###############
+
+const PAGE_NUMBER_STYLES: readonly PageNumberStyle[] = ['plain', 'page', 'slash', 'pageOf', 'dashes']
+
+function pageNumberStyleLabel(style: PageNumberStyle, t: T): string {
+   switch (style) {
+      case 'plain':  return t.pageNumberStylePlain
+      case 'page':   return t.pageNumberStylePage
+      case 'slash':  return t.pageNumberStyleSlash
+      case 'pageOf': return t.pageNumberStylePageOf
+      case 'dashes': return t.pageNumberStyleDashes
+   }
+}
+
+/** A page number's one field, how it reads, over the styles the app has everywhere. */
+function PageNumberField({ node, operations }: { node: PageNumberNode; operations: NodeOperations }) {
+   const { t } = useLang()
+   return (
+      <>
+         <InspectorField label={t.formatPageNumberStyle}>
+            <SegmentedIconToggle<PageNumberStyle>
+               options={PAGE_NUMBER_STYLES.map(style => ({ value: style, label: pageNumberStyleLabel(style, t) }))}
+               value={node.style}
+               onChange={style => operations.patchNode('pageNumber', { style }, 'style')}
+               ariaLabel={t.formatPageNumberStyle}
+            />
+         </InspectorField>
+         <TypstPanelNote icon={<FileDigit size={13} />}>{t.typstPageNumberNote}</TypstPanelNote>
+      </>
    )
 }
 

@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from 'react'
 
 // -- Icon Imports --
-import { ChevronDown, ChevronRight, LayoutTemplate } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus } from 'lucide-react'
 
 // -- Type Imports --
-import type { StructureRow, StructureTag } from '../lib/typst/structureTree'
+import type { StructureRow, StructureTag, StructureTemplate, StructureTemplateSection } from '../lib/typst/structureTree'
 import type { RuleEntry } from '../lib/typst/rules/ruleTargets'
 import type { NodeId } from '../lib/typst/model/types'
 import type { T } from '../lib/i18n'
@@ -13,6 +13,7 @@ import type { T } from '../lib/i18n'
 // -- Lib / Context Imports --
 import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
+import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
 import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
@@ -57,11 +58,13 @@ function tagLabel(tag: StructureTag, t: T): string {
 // # COMPONENT #
 // #############
 
-/** The Structure panel of a Typst document: the page templates with their items, then the main flow in reading
- *  order, nested nodes stepped in under their grid, columns or placed parent. A click selects the node and
- *  brings it into view on the page (a node that prints nothing yet, an empty paragraph, is reachable here); a
- *  double-click on a flow row opens its editor window; Delete removes a selected flow row's node. Template rows
- *  select only: templates are not edited from here. */
+/** The Structure panel of a Typst document: the page templates, each with its items in three sections by the
+ *  pages they print on, then the main flow in reading order, nested nodes stepped in under their grid, columns or
+ *  placed parent. A click on a flow row selects the node and brings it into view on the page (a node that prints
+ *  nothing yet, an empty paragraph, is reachable here), leaving template mode; a click on a template's name opens
+ *  it in template mode with nothing selected (its settings), on a template row with that node selected. A
+ *  double-click opens a leaf's editor window; Delete removes the selected node where its mode allows. A section's
+ *  chevron folds it. */
 export function TypstStructurePanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -74,7 +77,7 @@ export function TypstStructurePanel() {
       const node = findNode(editing.document, nodeId)?.node
       return node === undefined ? [] : nodeRuleEntries(node)
    }
-   const [collapsedTemplates, setCollapsedTemplates] = useState<ReadonlySet<NodeId>>(new Set())
+   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(new Set())
    const scrollRef = useRef<HTMLDivElement>(null)
 
    // The panel holds focus once a row is clicked, so Delete reaches its key handler: a clicked row button does
@@ -97,13 +100,46 @@ export function TypstStructurePanel() {
       if (row !== null) scrollIntoViewWithin(scroller, row)
    }, [selectedId])
 
-   function toggleTemplate(masterId: NodeId): void {
-      setCollapsedTemplates(current => {
+   function toggleSection(key: string): void {
+      setCollapsedSections(current => {
          const next = new Set(current)
-         if (next.has(masterId)) next.delete(masterId)
-         else next.add(masterId)
+         if (next.has(key)) next.delete(key)
+         else next.add(key)
          return next
       })
+   }
+
+   function openTemplate(masterId: NodeId): void {
+      scrollRef.current?.focus({ preventScroll: true })
+      if (editing.templateMode === masterId) editing.select(null)
+      else editing.enterTemplate(masterId)
+   }
+
+   function selectTemplateRow(masterId: NodeId, nodeId: NodeId): void {
+      if (editing.templateMode !== masterId) editing.enterTemplate(masterId, nodeId)
+      selectRow(nodeId)
+   }
+
+   function sectionRows(template: StructureTemplate, section: StructureTemplateSection) {
+      if (section.rows.length === 0) {
+         return (
+            <div className="flex h-7 items-center gap-1.5 pl-1 text-xs italic text-muted/70">
+               <Minus size={13} className="shrink-0 text-muted/40" />
+               <span>{t.typstStructureEmptySection}</span>
+            </div>
+         )
+      }
+      return section.rows.map(row => (
+         <StructureRowButton
+            key={row.nodeId}
+            row={row}
+            isHidden={hidden.has(row.nodeId)}
+            rules={rulesOf(row.nodeId)}
+            isSelected={editing.selectedId === row.nodeId}
+            onSelect={() => selectTemplateRow(template.masterId, row.nodeId)}
+            onOpen={anchor => openEditor(row, anchor)}
+         />
+      ))
    }
 
    function openEditor(row: StructureRow, anchor: HTMLElement): void {
@@ -114,36 +150,46 @@ export function TypstStructurePanel() {
       <div ref={scrollRef} tabIndex={-1} onKeyDown={handleDeleteKey} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 outline-none">
          {tree.templates.length > 0 && <GroupLabel text={t.typstStructurePageTemplates} />}
          {tree.templates.map(template => {
-            const isCollapsed = collapsedTemplates.has(template.masterId)
+            const isOpen = editing.templateMode === template.masterId
             return (
                <div key={template.masterId} className="flex flex-col">
                   <button
                      type="button"
-                     onClick={() => toggleTemplate(template.masterId)}
-                     title={t.typstStructureToggleTemplate}
-                     aria-expanded={!isCollapsed}
-                     className="mb-0.5 flex h-8 items-center gap-1 rounded-md pl-0.5 text-left text-xs font-medium text-text transition-colors hover:bg-accent/8 cursor-pointer"
+                     onClick={() => openTemplate(template.masterId)}
+                     title={t.typstStructureOpenTemplate}
+                     className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pl-1 pr-1 text-left text-xs transition-colors cursor-pointer ${
+                        isOpen && editing.selectedId === null ? 'bg-accent/10 text-accent' : 'text-text hover:bg-accent/8'
+                     }`}
                   >
-                     {isCollapsed
-                        ? <ChevronRight size={14} className="shrink-0 text-muted/50" />
-                        : <ChevronDown size={14} className="shrink-0 text-muted/50" />}
-                     <LayoutTemplate size={13} className="shrink-0 text-muted/50" />
-                     <span className="min-w-0 flex-1 truncate">{template.name}</span>
+                     <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-muted/50'}`} />
+                     <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
+                     <span className="mr-1 shrink-0 rounded bg-accent/12 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-accent">{paperTag(template.paper, template.landscape, t)}</span>
                   </button>
-                  {!isCollapsed && (
-                     <div className="mb-1.5 ml-5 flex flex-col">
-                        {template.rows.map(row => (
-                           <StructureRowButton
-                              key={row.nodeId}
-                              row={row}
-                              isHidden={hidden.has(row.nodeId)}
-                              rules={rulesOf(row.nodeId)}
-                              isSelected={editing.selectedId === row.nodeId}
-                              onSelect={() => selectRow(row.nodeId)}
-                           />
-                        ))}
-                     </div>
-                  )}
+                  <div className="mb-1.5 ml-[18px] flex flex-col">
+                     {template.sections.map(section => {
+                        const key = `${template.masterId}:${section.showsOn}`
+                        const isCollapsed = collapsedSections.has(key)
+                        const Icon = section.showsOn === 'every' ? Copy : section.showsOn === 'first' ? File : FileText
+                        return (
+                           <div key={key} className="flex flex-col">
+                              <button
+                                 type="button"
+                                 onClick={() => toggleSection(key)}
+                                 title={t.typstStructureToggleTemplate}
+                                 aria-expanded={!isCollapsed}
+                                 className="mb-0.5 flex h-8 items-center gap-1 rounded-md pl-0.5 text-left text-xs font-medium text-text transition-colors hover:bg-accent/8 cursor-pointer"
+                              >
+                                 {isCollapsed
+                                    ? <ChevronRight size={14} className="shrink-0 text-muted/50" />
+                                    : <ChevronDown size={14} className="shrink-0 text-muted/50" />}
+                                 <Icon size={13} className="shrink-0 text-muted/50" />
+                                 <span className="min-w-0 flex-1 truncate">{showsOnLabel(section.showsOn, t)}</span>
+                              </button>
+                              {!isCollapsed && <div className="mb-1.5 ml-5 flex flex-col">{sectionRows(template, section)}</div>}
+                           </div>
+                        )
+                     })}
+                  </div>
                </div>
             )
          })}

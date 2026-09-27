@@ -7,16 +7,22 @@
 
 // -- Type Imports --
 import type { InsertionHold } from '../../hooks/useTypstInsertion'
-import type { CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox } from '../../lib/typst/catalogDropTarget'
+import type {
+   CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox, ScreenGuide, TemplateBandBoxes,
+} from '../../lib/typst/catalogDropTarget'
+import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
+import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
-import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
+import type { Length, NodeId, TypstDocument } from '../../lib/typst/model/types'
 import type { PageLine } from '../../lib/typst/heldMarks'
-import type { PageRect } from '../../lib/typst/pageContentArea'
+import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
 // -- Utils Imports --
-import { gridCellBoxes, loneEmptyParagraph } from '../../lib/typst/catalogDropTarget'
+import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
+import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
+import { pageItemAtViewCenter, pageItemDrop, templateBandRects, templateZoneAt } from '../../lib/typst/templateDropTarget'
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
 import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
@@ -76,6 +82,30 @@ function toScreenBox(frame: PageFrame, rect: PageRect): ScreenBox {
    }
 }
 
+/** Snap guides in page points as lines across the page on screen. */
+function toScreenGuides(frame: PageFrame, page: PageSize, guides: readonly SnapGuide[]): ScreenGuide[] {
+   const pageBox = toScreenBox(frame, { x: 0, y: 0, width: page.widthPt, height: page.heightPt })
+   return guides.map(guide => guide.orientation === 'vertical'
+      ? { orientation: 'vertical', position: frame.left + guide.position * frame.pxPerPt, from: pageBox.top, to: pageBox.bottom }
+      : { orientation: 'horizontal', position: frame.top + guide.position * frame.pxPerPt, from: pageBox.left, to: pageBox.right })
+}
+
+/** A page element's index, size in points and page template. */
+function pageFacts(typstDocument: TypstDocument, pageElement: Element): { page: number; size: PageSize; masterId: NodeId } {
+   return {
+      page:     Number(pageElement.getAttribute('data-page-index')),
+      size:     { widthPt: Number(pageElement.getAttribute('data-page-width-pt') ?? 0), heightPt: Number(pageElement.getAttribute('data-page-height-pt') ?? 0) },
+      masterId: pageElement.getAttribute('data-page-master') ?? typstDocument.masters[0].id,
+   }
+}
+
+function pageElementAt(canvas: Element, pointerX: number, pointerY: number): Element | undefined {
+   return Array.from(canvas.querySelectorAll('[data-page-index]')).find(element => {
+      const rect = element.getBoundingClientRect()
+      return pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom
+   })
+}
+
 /** Every node box drawn over the pages, in its page's points: the compile's boxes as the page shows them. */
 function readRegions(canvas: Element): ClickRegion[] {
    const regions: ClickRegion[] = []
@@ -132,12 +162,13 @@ export function readPageAreas(typstDocument: TypstDocument, canvas: Element): Pa
    return areas
 }
 
-/** Every grid cell and placed item's body of the main flow, at any depth, on each page it is drawn on. */
-export function readDropBodies(typstDocument: TypstDocument, canvas: Element): DropBody[] {
+/** Every grid cell and placed item's body of the main flow (or, `of` 'template', of the page templates), at any
+ *  depth, on each page it is drawn on. */
+export function readDropBodies(typstDocument: TypstDocument, canvas: Element, of: 'flow' | 'template' = 'flow'): DropBody[] {
    const bodies: DropBody[] = []
    walkDocument(typstDocument, location => {
       const { node } = location
-      if (location.region !== 'flow' || (node.kind !== 'grid' && node.kind !== 'placed')) return
+      if ((location.region === 'flow') !== (of === 'flow') || (node.kind !== 'grid' && node.kind !== 'placed')) return
       canvas.querySelectorAll(regionSelector(node.id)).forEach(element => {
          const page = pageIndexOf(element)
          const pageElement = element.closest('[data-page-index]')
@@ -178,10 +209,11 @@ export function readDropBodies(typstDocument: TypstDocument, canvas: Element): D
 /** What the page holds after a drop, in page points, until it shows the new block: the insertion line, the cell
  *  outlined with its line, or the body the drop fills. Null when the page is gone from the screen. */
 export function holdOfDrop(canvas: Element, target: CatalogDropTarget): InsertionHold | null {
-   if (target.kind === 'placed') return { page: target.drop.page, shape: { kind: 'outline', box: target.drop.framePt } }
-   if (target.kind === 'flow') {
-      const frame = pageFrameOf(canvas, target.gap.page)
-      return frame === null ? null : { page: target.gap.page, shape: { kind: 'line', line: toPageLine(frame, target.gap) } }
+   if (target.kind === 'placed' || target.kind === 'pageItem') return { page: target.drop.page, shape: { kind: 'outline', box: target.drop.framePt } }
+   if (target.kind === 'flow' || target.kind === 'band') {
+      const gap = target.kind === 'flow' ? target.gap : target.drop.line
+      const frame = pageFrameOf(canvas, gap.page)
+      return frame === null ? null : { page: gap.page, shape: { kind: 'line', line: toPageLine(frame, gap) } }
    }
    const { body, line } = target
    const frame = pageFrameOf(canvas, body.page)
@@ -194,8 +226,11 @@ export function holdOfDrop(canvas: Element, target: CatalogDropTarget): Insertio
 
 /** The screen rect a drop's editor window opens beside when the page never shows the new block. */
 export function anchorRectOfDrop(target: CatalogDropTarget): DOMRect {
-   if (target.kind === 'flow') return new DOMRect(target.gap.left, target.gap.y, target.gap.right - target.gap.left, 0)
-   const box = target.kind === 'placed' ? target.drop.frame : target.body.box
+   if (target.kind === 'flow' || target.kind === 'band') {
+      const gap = target.kind === 'flow' ? target.gap : target.drop.line
+      return new DOMRect(gap.left, gap.y, gap.right - gap.left, 0)
+   }
+   const box = target.kind === 'placed' || target.kind === 'pageItem' ? target.drop.frame : target.body.box
    return new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
 }
 
@@ -210,10 +245,7 @@ export function lastPageOf(canvas: Element, nodeId: NodeId): number | null {
  *  and the blocks around it (not with `free`), anchored to the block under its top edge. Null off the pages, or
  *  over a page no block starts on. */
 export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, pointerX: number, pointerY: number, free: boolean): PlacedCardDrop | null {
-   const pageElement = Array.from(canvas.querySelectorAll('[data-page-index]')).find(element => {
-      const rect = element.getBoundingClientRect()
-      return pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom
-   })
+   const pageElement = pageElementAt(canvas, pointerX, pointerY)
    if (pageElement === undefined) return null
    const page = Number(pageElement.getAttribute('data-page-index'))
    const frame = pageFrameOf(canvas, page)
@@ -229,7 +261,6 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
    const drop = planPlacedDrop(typstDocument, page, snapped.rect, regions)
    const anchor = drop === null ? undefined : regions.find(region => region.id === drop.anchorId && region.page === page)
    if (drop === null || anchor === undefined) return null
-   const pageBox = toScreenBox(frame, { x: 0, y: 0, width: size.widthPt, height: size.heightPt })
    return {
       page,
       frame:       toScreenBox(frame, snapped.rect),
@@ -239,8 +270,98 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
       dy:          drop.dy,
       anchorBox:   toScreenBox(frame, anchor),
       anchorPoint: { x: frame.left + drop.reference.x * frame.pxPerPt, y: frame.top + drop.reference.y * frame.pxPerPt },
-      guides:      snapped.guides.map(guide => guide.orientation === 'vertical'
-         ? { orientation: 'vertical', position: frame.left + guide.position * frame.pxPerPt, from: pageBox.top, to: pageBox.bottom }
-         : { orientation: 'horizontal', position: frame.top + guide.position * frame.pxPerPt, from: pageBox.left, to: pageBox.right }),
+      guides:      toScreenGuides(frame, size, snapped.guides),
    }
+}
+
+// ##################
+// # TEMPLATE DROPS #
+// ##################
+
+// How close to a band, in points, a card already counts as over it.
+const BAND_TOLERANCE_PT = 3
+
+/**
+ * Where a card held at the pointer lands while the page template `masterId` is open: inside a cell of a template
+ * grid or the body of a page item under the pointer, else a gap of the header or footer band's every-page flow
+ * when the pointer is over that band (and the card may join a band), else a new item of the template where the
+ * card is held, snapped unless `free`. Null off the pages, over a page laid out with another template, and for a
+ * page break.
+ */
+export function readTemplateDrop(
+   typstDocument: TypstDocument,
+   canvas:        Element,
+   masterId:      NodeId,
+   kind:          CatalogBlockKind,
+   pointerX:      number,
+   pointerY:      number,
+   free:          boolean,
+): CatalogDropTarget | null {
+   const pageElement = pageElementAt(canvas, pointerX, pointerY)
+   const master = findMaster(typstDocument, masterId)
+   if (pageElement === undefined || master === null || kind === 'page-break') return null
+   const { page, size, masterId: pageMasterId } = pageFacts(typstDocument, pageElement)
+   const frame = pageFrameOf(canvas, page)
+   if (frame === null || pageMasterId !== masterId) return null
+   const bandRects = templateBandRects(master, size)
+   const bands: TemplateBandBoxes = { header: toScreenBox(frame, bandRects.header), footer: toScreenBox(frame, bandRects.footer) }
+   const pointer = pagePointOf(frame, pointerX, pointerY)
+   // A cell of a header grid or the body of a page item takes a card held over it, as the flow's do.
+   const bodies = readDropBodies(typstDocument, canvas, 'template').filter(body => body.page === page)
+   const inBody = resolveCatalogDrop(kind, pointerX, pointerY, null, bodies)
+   if (inBody !== null) return inBody
+   const zone = cardEntersBands(kind) ? templateZoneAt(bandRects, pointer.y, BAND_TOLERANCE_PT) : 'page'
+   if (zone !== 'page') {
+      const list = master[zone] ?? []
+      const children = list.map((node, index) => {
+         const boxes: NodeBox[] = []
+         pageElement.querySelectorAll(regionSelector(node.id)).forEach(element => boxes.push(nodeBoxOf(element)))
+         return { index, boxes }
+      })
+      const box = bands[zone]
+      const areas: PageContentArea[] = []
+      areas[page] = { top: box.top, left: box.left, right: box.right }
+      const line = nearestInsertionGap(insertionGaps(children, list.length, areas, page), pointerY)
+      if (line === null) return null
+      return { kind: 'band', drop: { masterId, band: zone, page, index: line.index, line, bands } }
+   }
+   const area = contentAreaOfPage(master, page, size)
+   const drop = pageItemDrop(pointer, size, area, SNAP_THRESHOLD_PX / frame.pxPerPt, free)
+   return {
+      kind: 'pageItem',
+      drop: {
+         masterId, page, bands, dx: drop.dx, dy: drop.dy,
+         frame:   toScreenBox(frame, drop.frame),
+         framePt: drop.frame,
+         guides:  toScreenGuides(frame, size, drop.guides),
+      },
+   }
+}
+
+/** Where a card clicked while the page template `masterId` is open lands: a new item at the center of the part of
+ *  the page in view, on the page most in view among those laid out with the template. Null when none is on
+ *  screen. */
+export function readTemplateClickDrop(
+   typstDocument: TypstDocument,
+   canvas:        Element,
+   masterId:      NodeId,
+): { page: number; framePt: PageRect; frame: ScreenBox; dx: Length; dy: Length } | null {
+   const master = findMaster(typstDocument, masterId)
+   if (master === null) return null
+   const view = canvas.getBoundingClientRect()
+   let best: { element: Element; shown: number } | null = null
+   for (const element of Array.from(canvas.querySelectorAll('[data-page-index]'))) {
+      if ((element.getAttribute('data-page-master') ?? '') !== masterId) continue
+      const rect = element.getBoundingClientRect()
+      const shown = Math.max(0, Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top))
+      if (shown > 0 && (best === null || shown > best.shown)) best = { element, shown }
+   }
+   if (best === null) return null
+   const { page, size } = pageFacts(typstDocument, best.element)
+   const frame = pageFrameOf(canvas, page)
+   if (frame === null) return null
+   const rect = best.element.getBoundingClientRect()
+   const visible = toPageRect(frame, { left: rect.left, right: rect.right, top: Math.max(rect.top, view.top), bottom: Math.min(rect.bottom, view.bottom) })
+   const drop = pageItemAtViewCenter(visible, size, contentAreaOfPage(master, page, size), SNAP_THRESHOLD_PX / frame.pxPerPt)
+   return { page, framePt: drop.frame, frame: toScreenBox(frame, drop.frame), dx: drop.dx, dy: drop.dy }
 }

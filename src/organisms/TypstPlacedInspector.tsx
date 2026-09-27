@@ -1,9 +1,9 @@
 /*
- * The Block panel's fields for a placed item that moves with the text: which block it is anchored to and from
- * which corner, its offsets from that corner in millimetres, its frame's size, its rotation, and the Frame group
- * that styles the frame whatever it holds (border, corner radius, padding, fill). While it is selected it warns
- * when it covers text, since Typst never wraps text around it. Every field edits through the placed operations,
- * each change one undo step.
+ * The Block panel's fields for a placed item: for one that moves with the text, which block it is anchored to and
+ * from which corner; its offsets from that corner (a page item's, from its corner of the page) in millimetres; its
+ * frame's size, its rotation, and the Frame group that styles the frame whatever it holds (border, corner radius,
+ * padding, fill). While it is selected it warns when it covers text, since Typst never wraps text around it. Every
+ * field edits through the placed operations, each change one undo step.
  */
 
 // -- React Imports --
@@ -84,6 +84,7 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const anchor = anchorInfo(editing.document, node.id, t)
+   const isPageItem = findNode(editing.document, node.id)?.parent.kind === 'masterRegion'
    const isImage = isImageFrame(node)
    const rotation = node.rotation ?? 0
    const stroke = node.frame?.stroke
@@ -133,6 +134,9 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
                {lengthField(t.typstPlacedOffsetY, node.dy, 'mm', value => { if (value !== null) setGeometry({ dy: millimetres(value) }, 'dy') })}
             </div>
             {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{fromCornerText(anchor.side, anchor.name, t)}</span>}
+            {anchor === null && isPageItem && (node.align ?? 'top-left') === 'top-left' && (
+               <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstPlacedFromPage}</span>
+            )}
          </div>
 
          <div className="flex gap-2">

@@ -1,17 +1,20 @@
 /*
  * The Structure panel's tree of a Typst document: the page templates with their items, then the main flow in
- * reading order. A row is one node, stepped in under the grid, columns or placed node that holds it (a grid
- * cell is not a row of its own: its content sits right under its grid). Pure, so the panel only renders.
+ * reading order. A template's items sit in three sections, the pages its lists print on (every page, the first
+ * page, the following pages), each node once. A row is one node, stepped in under the grid, columns or placed node
+ * that holds it (a grid cell is not a row of its own: its content sits right under its grid). Pure, so the panel
+ * only renders.
  */
 
 // -- Utils Imports --
 import { kindOfNode, nodeTextPreview, type TypstBlockKind } from './blockKinds'
-import { findCell, walkMaster, walkNodes } from './model/nodeIndex'
+import { findCell, MASTER_SCOPES, walkMaster, walkNodes } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
-import type { NodeId, TypstDocument } from './model/types'
+import type { NodeId, PaperSize, TypstDocument } from './model/types'
+import type { ShowsOn } from './templateMode'
 
 // #########
 // # TYPES #
@@ -34,10 +37,20 @@ export interface StructureRow {
    hasEditorWindow: boolean
 }
 
+/** The rows of one page template that print on the same pages, in the order its lists hold them: header,
+ *  footer, then the page items. */
+export interface StructureTemplateSection {
+   showsOn: ShowsOn
+   rows:    StructureRow[]
+}
+
 export interface StructureTemplate {
-   masterId: NodeId
-   name:     string
-   rows:     StructureRow[]
+   masterId:  NodeId
+   name:      string
+   paper:     PaperSize
+   landscape: boolean
+   /** Every page, first page, following pages; always all three. */
+   sections:  StructureTemplateSection[]
 }
 
 export interface StructureTree {
@@ -106,10 +119,15 @@ export function buildOutline(document: TypstDocument): OutlineEntry[] {
 
 export function buildStructureTree(document: TypstDocument): StructureTree {
    const templates = document.masters.map(master => {
-      const rows: StructureRow[] = []
+      const sections: StructureTemplateSection[] = MASTER_SCOPES.map(pages => ({ showsOn: pages ?? 'every', rows: [] }))
       // A master's nodes carry the master id as their first ancestor.
-      walkMaster(master, location => rows.push(rowOf(document, location, 1)))
-      return { masterId: master.id, name: master.name, rows }
+      walkMaster(master, location => {
+         const pages = location.parent.kind === 'masterRegion' ? location.parent.pages : undefined
+         const section = location.ancestors.length === 1 ? sections[MASTER_SCOPES.indexOf(pages ?? null)] : sections.find(candidate =>
+            candidate.rows.some(row => row.nodeId === location.ancestors[1]))
+         section?.rows.push(rowOf(document, location, 1))
+      })
+      return { masterId: master.id, name: master.name, paper: master.paper, landscape: master.landscape === true, sections }
    })
    const flow: StructureRow[] = []
    walkNodes(document.flow, { kind: 'flow' }, [], 'flow', location => flow.push(rowOf(document, location, 0)))

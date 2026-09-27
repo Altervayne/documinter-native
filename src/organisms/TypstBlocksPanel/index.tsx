@@ -2,7 +2,7 @@
 import { useState } from 'react'
 
 // -- Icon Imports --
-import { Search } from 'lucide-react'
+import { LayoutTemplate, Search } from 'lucide-react'
 
 // -- Type Imports --
 import type { CatalogBlockKind, CatalogCategory } from '../../lib/typst/blockKinds'
@@ -13,17 +13,19 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import {
-   CATALOG_CATEGORIES, catalogCategoryLabel, filterCatalog, normalizedCatalogQuery, type CatalogDensity,
+   CATALOG_CATEGORIES, catalogCategoryLabel, filterCatalog, isTemplateOnlyKind, normalizedCatalogQuery, type CatalogDensity,
 } from '../../lib/typst/blockKinds'
+import { masterRegionParent } from '../../lib/typst/model/nodeIndex'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
 import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
-import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes } from './canvasGeometry'
+import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readTemplateClickDrop } from './canvasGeometry'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
+import { TypstPanelNote } from '../../molecules/TypstPanelNote'
 import { CatalogDragOverlay } from './CatalogDragOverlay'
 
 // -- Style Imports --
@@ -52,11 +54,24 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
 // # COMPONENT #
 // #############
 
+/** Where a resolved drop puts the new block. */
+function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
+   switch (target.kind) {
+      case 'flow':     return { kind: 'flowIndex', index: target.gap.index }
+      case 'placed':   return { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
+      case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
+      case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
+      case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
+   }
+}
+
 /** The Blocks dock panel of a Typst document: the block catalog. A search, category chips and a card per block
  *  type; a click (or Enter on a focused card) inserts after the selected block, or with nothing selected after the
  *  last block in view on the page, and a drag places the block between two flow blocks, or inside a grid cell or a
- *  placed item; a Placed item card lands where it is held, anchored to the block under it. The head stays put while
- *  the cards scroll. */
+ *  placed item; a Placed item card lands where it is held, anchored to the block under it. While the page template
+ *  is open every card goes into it: into its header or footer, or as an item of the page where it is held (a click,
+ *  at the center of the page in view), and the Page number card, offered only then, joins them. The head stays put
+ *  while the cards scroll. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -65,23 +80,28 @@ export function TypstBlocksPanel() {
    const [category, setCategory] = useState<CatalogCategory | 'all'>('all')
    const [lastInserted, setLastInserted] = useState<CatalogBlockKind | null>(null)
 
+   const templateMasterId = editing.templateMode
+
    function handleDrop(kind: CatalogBlockKind, target: CatalogDropTarget): void {
       setLastInserted(kind)
       const canvas = findCanvas()
-      const place: InsertionPlace = target.kind === 'flow'
-         ? { kind: 'flowIndex', index: target.gap.index }
-         : target.kind === 'placed'
-            ? { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
-            : { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
-      insert(kind, place, anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
+      insert(kind, placeOfDrop(target), anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
-   const cardDrag = useCatalogCardDrag(editing.document, handleDrop)
+   const cardDrag = useCatalogCardDrag(editing.document, templateMasterId, handleDrop)
 
    /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
     *  after the last flow block in view; at the end of the flow when the page is not on screen. */
-   function clickPlacement(): { place: InsertionPlace; hold: InsertionHold | null } {
+   function clickPlacement(): { place: InsertionPlace; hold: InsertionHold | null } | null {
       const canvas = findCanvas()
       const { selectedId } = editing
+      if (templateMasterId !== null) {
+         const drop = canvas === null ? null : readTemplateClickDrop(editing.document, canvas, templateMasterId)
+         if (drop === null) return null
+         return {
+            place: { kind: 'pageItem', masterId: templateMasterId, itemId: crypto.randomUUID(), dx: drop.dx, dy: drop.dy },
+            hold:  { page: drop.page, shape: { kind: 'outline', box: drop.framePt } },
+         }
+      }
       if (selectedId !== null) {
          const page = canvas === null ? null : lastPageOf(canvas, selectedId)
          return { place: { kind: 'after', nodeId: selectedId }, hold: page === null ? null : { page, shape: null } }
@@ -95,9 +115,10 @@ export function TypstBlocksPanel() {
 
    function handleCardClick(kind: CatalogBlockKind, card: HTMLElement): void {
       if (cardDrag.takeDragClick()) return
+      const placement = clickPlacement()
+      if (placement === null) return
       setLastInserted(kind)
-      const { place, hold } = clickPlacement()
-      insert(kind, place, card.getBoundingClientRect(), hold)
+      insert(kind, placement.place, card.getBoundingClientRect(), placement.hold)
    }
 
    const entries = filterCatalog({ density: DENSITY, category, query: search }, t)
@@ -142,6 +163,11 @@ export function TypstBlocksPanel() {
          </div>
 
          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            {templateMasterId !== null && (
+               <div className="mb-2">
+                  <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateBlocksLead}</TypstPanelNote>
+               </div>
+            )}
             {entries.length === 0 ? (
                <div className="px-2 py-5 text-center text-xs text-muted/70">
                   {emptyListText(normalizedCatalogQuery(search), category, t)}
@@ -155,6 +181,7 @@ export function TypstBlocksPanel() {
                         variant={cardDrag.drag?.kind === entry.kind ? 'lifted' : lastInserted === entry.kind ? 'selected' : 'default'}
                         onClick={card => handleCardClick(entry.kind, card)}
                         onPointerDown={event => cardDrag.beginDrag(entry.kind, event)}
+                        disabledHint={templateMasterId === null && isTemplateOnlyKind(entry.kind) ? t.typstCatalogPageNumberOff : undefined}
                      />
                   ))}
                </div>

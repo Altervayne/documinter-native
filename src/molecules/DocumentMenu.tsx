@@ -30,6 +30,7 @@ interface DocumentMenuProps {
    onOpenPresentation?: () => void
    onOpenNavigation?:   () => void
    onOpenFormat?:       () => void
+   onEditPageTemplate?: () => void
    onOpenExport?: () => void
    onManualSave?: () => void
    onSaveAs?:     () => void
@@ -54,7 +55,7 @@ interface DocumentMenuProps {
 export function DocumentMenu({
    t, docTheme, docAccent, previewMode, readOnly,
    onAddSection, onDocThemeChange, onDocAccentChange,
-   onOpenPresentation, onOpenNavigation, onOpenFormat, onOpenExport, onManualSave, onSaveAs,
+   onOpenPresentation, onOpenNavigation, onOpenFormat, onEditPageTemplate, onOpenExport, onManualSave, onSaveAs,
    onPromoteToTypst, canPromoteToTypst, onTogglePreview, documentLanguage, onDocumentLanguageChange,
 }: DocumentMenuProps) {
    const [open, setOpen]                                 = useState(false)
@@ -101,6 +102,7 @@ export function DocumentMenu({
       onOpenPresentation,
       onOpenNavigation,
       onOpenFormat,
+      onEditPageTemplate,
       onOpenExport,
       onManualSave,
       onSaveAs,

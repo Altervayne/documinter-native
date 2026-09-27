@@ -167,8 +167,10 @@ function pinTo(input: PlacedChromeInput, anchorId: NodeId | null, page: number, 
    }
 }
 
-/** The hatch over each text block a frame covers on one page. */
+/** The hatch over each text block a frame covers on one page. A page item behind the text is meant to lie under
+ *  it, so it covers nothing. */
 function overlapsOf(input: PlacedChromeInput, frame: OrientedFrame, page: number): OverlapView[] {
+   if (input.target.drawn.layer === 'background') return []
    const radius = input.target.drawn.frame?.radius
    const radiusPt = radius === undefined ? 0 : lengthToPt(radius)
    return overlappedTextRegions(input.drawnDocument, input.target.id, boundsOf(frame), page, input.regions).map(region => ({

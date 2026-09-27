@@ -11,6 +11,7 @@ import type { CatalogBlockKind } from './blockKinds'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from './insertionGap'
 import type { FlowNode, GridCell, GridNode, Length, NodeId, ParentRef } from './model/types'
 import type { PageRect } from './pageContentArea'
+import type { TemplateBand } from './templateDropTarget'
 
 // -- Utils Imports --
 import { isEmptyNode } from './emptyNodes'
@@ -56,15 +57,55 @@ export interface PlacedCardDrop {
    dy:          Length
    anchorBox:   ScreenBox
    anchorPoint: { x: number; y: number }
-   guides:      readonly { orientation: 'vertical' | 'horizontal'; position: number; from: number; to: number }[]
+   guides:      readonly ScreenGuide[]
+}
+
+/** A guide a held frame snapped to, on screen: the x of a vertical line or the y of a horizontal one, across the
+ *  page's screen extent. */
+export interface ScreenGuide {
+   orientation: 'vertical' | 'horizontal'
+   position:    number
+   from:        number
+   to:          number
+}
+
+/** The header and footer bands of the page a card is held over while its template is open, on screen. */
+export interface TemplateBandBoxes {
+   header: ScreenBox
+   footer: ScreenBox
+}
+
+/** A card held over a band of the open template: the gap of the band's every-page flow it lands in. */
+export interface TemplateBandDrop {
+   masterId: NodeId
+   band:     TemplateBand
+   page:     number
+   index:    number
+   line:     InsertionGap
+   bands:    TemplateBandBoxes
+}
+
+/** A card held over the page of the open template, outside the bands: the page item it makes there. */
+export interface TemplatePageDrop {
+   masterId: NodeId
+   page:     number
+   frame:    ScreenBox
+   framePt:  PageRect
+   dx:       Length
+   dy:       Length
+   guides:   readonly ScreenGuide[]
+   bands:    TemplateBandBoxes
 }
 
 /** A resolved drop: a gap of the main flow, a position in a body with the line drawn for it (none when the drop
- *  fills the body), or a placed item landing where the card is held. */
+ *  fills the body), a placed item landing where the card is held, or, while a page template is open, a gap of a
+ *  header or footer band or a new item of the template. */
 export type CatalogDropTarget =
    | { kind: 'flow'; gap: InsertionGap }
    | { kind: 'body'; body: DropBody; index: number; line: InsertionGap | null }
    | { kind: 'placed'; drop: PlacedCardDrop }
+   | { kind: 'band'; drop: TemplateBandDrop }
+   | { kind: 'pageItem'; drop: TemplatePageDrop }
 
 // ###########
 // # HELPERS #
@@ -84,6 +125,12 @@ function areaOf(box: ScreenBox): number {
 
 /** Whether a card's block may land inside a cell or a body. */
 export function cardEntersBodies(kind: CatalogBlockKind): boolean {
+   return kind !== 'page-break' && kind !== 'placed'
+}
+
+/** Whether a card's block may join a header or footer band of a page template; a Placed item card makes a page
+ *  item wherever it is held, and a page break has no place in a template. */
+export function cardEntersBands(kind: CatalogBlockKind): boolean {
    return kind !== 'page-break' && kind !== 'placed'
 }
 

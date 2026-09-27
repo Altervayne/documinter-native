@@ -16,12 +16,12 @@ import type { T } from '../i18n'
 /** A kind the catalog can insert. */
 export type CatalogBlockKind =
    | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist'
-   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'slot'
+   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'slot' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
 
 /** Every kind a node can read as: the catalog kinds, plus the nodes a document carries but never inserts. */
-export type TypstBlockKind = CatalogBlockKind | 'title' | 'page-number'
+export type TypstBlockKind = CatalogBlockKind | 'title'
 
 export type CatalogCategory = 'text' | 'layout' | 'media' | 'advanced'
 
@@ -58,6 +58,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'page-break', category: 'layout',   density: 'standard' },
    { kind: 'divider',    category: 'layout',   density: 'standard' },
    { kind: 'slot',       category: 'layout',   density: 'standard' },
+   { kind: 'page-number', category: 'layout',  density: 'standard' },
    { kind: 'image',      category: 'media',    density: 'focused' },
    { kind: 'figure',     category: 'media',    density: 'standard' },
    { kind: 'table',      category: 'media',    density: 'focused' },
@@ -186,7 +187,14 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
       case 'math':       return t.typstCatalogMathInfo
       case 'code':       return t.typstCatalogCodeInfo
       case 'raw':        return t.typstCatalogRawInfo
+      case 'page-number': return t.typstCatalogPageNumberInfo
    }
+}
+
+/** Whether a card inserts into a page template only: offered while the template is open, disabled with a hint
+ *  otherwise. */
+export function isTemplateOnlyKind(kind: CatalogBlockKind): boolean {
+   return kind === 'page-number'
 }
 
 export function catalogCategoryLabel(category: CatalogCategory | 'all', t: T): string {

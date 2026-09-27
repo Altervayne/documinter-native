@@ -106,6 +106,8 @@ function Probe({ document, drawn }: { document: TypstDocument; drawn: TypstDocum
       canvasRef,
       snapping:      true,
       held:          { ...noHolds, hold: (key, _page, shape) => holds.push({ key, shape }) },
+      mode:          'content',
+      onRefusedPress: () => {},
    })
    useEffect(() => { scene.gesture = placed })
    return null

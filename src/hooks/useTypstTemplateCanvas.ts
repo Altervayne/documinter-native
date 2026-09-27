@@ -1,0 +1,123 @@
+/*
+ * Template mode on the Typst page. In content mode the page template is filled, not built: its nodes answer a
+ * click with a plain ring (a slot, to be typed in), a double-click opens template mode on them, and a drag on one
+ * its lock holds is refused out loud. In template mode the flow is inert under a veil and only the template's nodes
+ * take the pointer; Escape, the banner's Done or a double-click on the veil leave. This hook holds what the page
+ * needs for that, besides the chrome itself: which regions take the pointer and how they look, what a click and a
+ * double-click do, the refused drag, the first-page start being dragged, the Position switch, and what the page
+ * tells the panels (the template of each page, the slots printing past their boxes).
+ */
+
+// -- React Imports --
+import { useEffect } from 'react'
+import type { RefObject } from 'react'
+
+// -- Context / Hook Imports --
+import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstLockRefusal, type TypstLockRefusal } from './useTypstLockRefusal'
+import { useTypstFirstTopDrag, type TypstFirstTopDrag } from './useTypstFirstTopDrag'
+import { useTypstPositionSwitch } from './useTypstPositionSwitch'
+
+// -- Utils Imports --
+import { findNode } from '../lib/typst/model/nodeIndex'
+import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
+import { canvasModeOf, clickSelection, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
+
+// -- Type Imports --
+import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
+import type { CanvasMode } from '../lib/typst/editPermissions'
+import type { NodeId, PageMaster, TypstDocument } from '../lib/typst/model/types'
+import type { RegionTone } from '../molecules/TypstCanvasPage'
+
+interface TemplateCanvasOptions {
+   canvasRef:     RefObject<HTMLElement | null>
+   drawnDocument: TypstDocument | null
+   pages:         readonly TypstPageDescriptor[]
+   regions:       readonly ClickRegion[]
+   /** The page template of each shown page, by page index. */
+   pageMasters:   readonly PageMaster[]
+}
+
+export interface TypstTemplateCanvas {
+   mode:             CanvasMode
+   templateMasterId: NodeId | null
+   /** The regions of one page that take the pointer in this mode, in stacking order. */
+   regionsOf:        (regions: readonly ClickRegion[]) => ClickRegion[]
+   toneOf:           (regionId: NodeId) => RegionTone
+   /** What a click on a node of the page selects, or null for nothing. */
+   clickTarget:      (nodeId: NodeId) => NodeId | null
+   /** Runs a double-click on a node of the page; false when it is the node's editor window to open instead. */
+   takeDoubleClick:  (nodeId: NodeId, page: number) => boolean
+   refusal:          TypstLockRefusal
+   firstTop:         TypstFirstTopDrag
+   switchPosition:   (itemId: NodeId, to: 'page' | 'flow') => void
+   /** Whether the selection is page template content seen from content mode, which takes no toolbar or handles. */
+   isFilledSelection: boolean
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+   if (!(target instanceof Element)) return false
+   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]') !== null
+}
+
+export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, regions, pageMasters }: TemplateCanvasOptions): TypstTemplateCanvas {
+   const editing = useTypstEditing()
+   const { document, templateMode: templateMasterId, selectedId } = editing
+   const mode = canvasModeOf(templateMasterId)
+   const refusal = useTypstLockRefusal(canvasRef)
+   const firstTop = useTypstFirstTopDrag(canvasRef)
+   const pageMasterIds = pageMasters.map(master => master.id)
+   const switchPosition = useTypstPositionSwitch({ drawnDocument, pages, regions, pageMasterIds })
+
+   // Escape leaves template mode, unless something else takes it: a field being typed in, a menu, a dialog, the
+   // editor window, or a gesture (which stops the key first).
+   const { leaveTemplate, editor } = editing
+   const isOpen = templateMasterId !== null
+   useEffect(() => {
+      if (!isOpen) return
+      function handleKey(event: KeyboardEvent): void {
+         if (event.key !== 'Escape' || event.defaultPrevented || isTypingTarget(event.target)) return
+         if (editor !== null || window.document.querySelector('[aria-modal="true"]') !== null) return
+         event.preventDefault()
+         leaveTemplate()
+      }
+      window.addEventListener('keydown', handleKey)
+      return () => window.removeEventListener('keydown', handleKey)
+   }, [isOpen, editor, leaveTemplate])
+
+   // What the panels read off the page: each page's template, and the slots set to Warn printing past their boxes.
+   const { noteCanvasFacts } = editing
+   const pageMasterKey = pageMasterIds.join(' ')
+   const warnOverflowCount = drawnDocument === null ? 0 : warnOverflowFrames(drawnDocument, regions).length
+   useEffect(() => {
+      noteCanvasFacts({ pageMasterIds: pageMasterKey === '' ? [] : pageMasterKey.split(' '), warnOverflowCount })
+   }, [pageMasterKey, warnOverflowCount, noteCanvasFacts])
+
+   const regionOf = (regionId: NodeId) => findNode(document, regionId)
+   const selectedLocation = selectedId === null ? null : findNode(document, selectedId)
+
+   return {
+      mode,
+      templateMasterId,
+      regionsOf: pageRegions => (mode === 'template' ? pageRegions.filter(region => regionOf(region.id)?.region !== 'flow') : [...pageRegions]),
+      toneOf: regionId => {
+         const location = regionOf(regionId)
+         if (location === null || location.region === 'flow') return 'flow'
+         if (mode === 'content') return location.node.kind === 'slot' ? 'filledSlot' : 'filled'
+         const entry = templateEntryOf(document, regionId)
+         if (entry === null || entry.nodeId !== regionId) return 'flow'
+         return location.node.kind === 'placed' ? 'builtItem' : 'built'
+      },
+      clickTarget:     nodeId => clickSelection(document, nodeId, mode, selectedId),
+      takeDoubleClick: (nodeId, page) => {
+         const action = doubleClickAction(document, nodeId, mode)
+         if (action.kind === 'edit') return false
+         editing.enterTemplate(action.masterId, action.selectId, page)
+         return true
+      },
+      refusal,
+      firstTop,
+      switchPosition,
+      isFilledSelection: mode === 'content' && selectedLocation !== null && selectedLocation.region !== 'flow',
+   }
+}
