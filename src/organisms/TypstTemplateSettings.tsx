@@ -1,38 +1,42 @@
 /*
  * The Block panel of a page template itself, shown in template mode with nothing selected: its name, paper,
  * orientation, the four margins every page shares, where the text starts on the first page (from the paper's top
- * edge), and the pages that use it. Each field is one undo step through the master operations.
+ * edge), and the pages that use it. Each field is one undo step through the master operations. A paper change
+ * keeps the margins; when they leave little room for text on the new paper, a warning under them offers the
+ * margins scaled to the paper.
  */
 
 // -- Icon Imports --
-import { FileText, LayoutTemplate } from 'lucide-react'
+import { FileText, LayoutTemplate, RectangleHorizontal, RectangleVertical, TriangleAlert } from 'lucide-react'
 
 // -- Type Imports --
 import type { PageMargins } from '../lib/format'
-import type { NodeId, PaperSize } from '../lib/typst/model/types'
+import type { NodeId } from '../lib/typst/model/types'
+import type { Orientation } from '../lib/typst/paperCatalog'
 
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { findMaster } from '../lib/typst/model/nodeIndex'
 import { setFirstContentTop } from '../lib/typst/model/masters'
-import { renameMaster, setMasterMargins, setMasterOrientation, setMasterPaper } from '../lib/typst/model/templateOperations'
+import { masterShape, renameMaster, setMasterMargins, setMasterOrientation } from '../lib/typst/model/templateOperations'
 import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
+import { formatMillimetres, pageOrientation, pageSizeMm } from '../lib/typst/paperCatalog'
+import { isTextRoomSmall, scaledMargins, textRoomMm } from '../lib/typst/paperMargins'
 import { pagesUsing, usedByText } from '../lib/typst/templateMode'
-import { paperName } from '../lib/typst/templateWords'
 
 // -- Component Imports --
+import { Button } from '../atoms/Button'
 import { NumberField } from '../atoms/NumberField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../molecules/TypstPanelNote'
+import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 // #############
 // # CONSTANTS #
 // #############
-
-const PAPERS: readonly PaperSize[] = ['a4', 'a5', 'us-letter']
 
 const MARGIN_MAX_MM = 100
 
@@ -43,10 +47,14 @@ const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text
 // #############
 
 export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const editing = useTypstEditing()
    const master = findMaster(editing.document, masterId)
    if (master === null) return null
+
+   const page = masterShape(master)
+   const paperSize = pageSizeMm(page)
+   const textRoom = textRoomMm(paperSize, master.margins)
 
    const firstTop = master.firstContentTop === undefined ? master.margins.top : ptToMm(lengthToPt(master.firstContentTop))
    const usedBy = usedByText(pagesUsing((editing.canvasFacts?.pageMasterIds ?? []).map(id => ({ id })), masterId), {
@@ -101,19 +109,15 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
                />
             </TypstInspectorField>
 
-            <TypstInspectorField label={t.typstTemplatePaper}>
-               <SegmentedIconToggle<PaperSize>
-                  options={PAPERS.map(paper => ({ value: paper, label: paperName(paper, t) }))}
-                  value={master.paper}
-                  onChange={paper => editing.commit(typstMasterUndoKind(masterId, 'paper'), document => setMasterPaper(document, masterId, paper), { coalesce: false })}
-                  ariaLabel={t.typstTemplatePaper}
-               />
-            </TypstInspectorField>
+            <TypstTemplatePaperField master={master} />
 
             <TypstInspectorField label={t.typstTemplateOrientation}>
-               <SegmentedIconToggle<'portrait' | 'landscape'>
-                  options={[{ value: 'portrait', label: t.typstTemplatePortrait }, { value: 'landscape', label: t.typstTemplateLandscape }]}
-                  value={master.landscape === true ? 'landscape' : 'portrait'}
+               <SegmentedIconToggle<Orientation>
+                  options={[
+                     { value: 'portrait', label: t.typstTemplatePortrait, icon: <RectangleVertical size={13} /> },
+                     { value: 'landscape', label: t.typstTemplateLandscape, icon: <RectangleHorizontal size={13} /> },
+                  ]}
+                  value={pageOrientation(page)}
                   onChange={orientation => editing.commit(typstMasterUndoKind(masterId, 'orientation'), document => setMasterOrientation(document, masterId, orientation), { coalesce: false })}
                   ariaLabel={t.typstTemplateOrientation}
                />
@@ -129,6 +133,21 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
                      {marginField('left', t.typstTemplateMarginLeft)}
                      {marginField('right', t.typstTemplateMarginRight)}
                   </div>
+                  {isTextRoomSmall(textRoom) && (
+                     <TypstPanelNote icon={<TriangleAlert size={12} />} tone="warning">
+                        {t.typstPaperSmallRoom
+                           .replace('{width}', formatMillimetres(Math.max(0, textRoom.width), lang))
+                           .replace('{height}', formatMillimetres(Math.max(0, textRoom.height), lang))}
+                        <br />
+                        <Button
+                           size="sm"
+                           className="mt-1.5"
+                           onClick={() => editing.commit(typstMasterUndoKind(masterId, 'margins'), document => setMasterMargins(document, masterId, scaledMargins(paperSize)), { coalesce: false })}
+                        >
+                           {t.typstPaperScaleMargins}
+                        </Button>
+                     </TypstPanelNote>
+                  )}
                </div>
             </TypstInspectorField>
 

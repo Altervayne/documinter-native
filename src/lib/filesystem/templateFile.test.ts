@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { serializeTemplateFile, parseTemplateFile, TEMPLATE_FILE_SCHEMA_VERSION } from './templateFile'
 import type { DocumentTemplate } from '../documentTemplate'
+import { isTypstTemplate } from '../libraryTemplate'
+import { captureTypstTemplate } from '../typst/templateLibrary/typstTemplate'
+import { buildPressFixture, PNG_DATA_URL, sequentialIds } from '../typst/model/fixtures'
 import { normalizePresentation, type DocPresentationExtras } from '../presentation'
 import type { DocFormat } from '../format'
 import type { DocMeta } from '../../types'
@@ -39,7 +42,7 @@ describe('serializeTemplateFile / parseTemplateFile round-trip', () => {
    it('preserves id, name, timestamps, meta scaffold, theme, accent, presentation, format', () => {
       const parsed = parseTemplateFile(serializeTemplateFile(template))
       expect(parsed).not.toBeNull()
-      if (!parsed) return
+      if (!parsed || isTypstTemplate(parsed)) throw new Error('expected a Documint template')
       expect(parsed.id).toBe('template-1')
       expect(parsed.name).toBe('Field Report')
       expect(parsed.createdAt).toBe(1_700_000_000_000)
@@ -110,5 +113,70 @@ describe('parseTemplateFile defaults', () => {
       expect(parsed.name).toBe('Untitled template')
       expect(parsed.createdAt).toBe(0)
       expect(parsed.updatedAt).toBe(0)
+   })
+})
+
+describe('a Documint template file stays byte-identical', () => {
+   it('writes exactly the envelope it always wrote, with no kind', () => {
+      const bare: DocumentTemplate = {
+         id: 'template-4', name: 'Minutes', createdAt: 10, updatedAt: 20,
+         meta: { title: '', fields: [{ id: 'field-date', label: 'Date', value: '', position: 'below' }] },
+         docTheme: 'light', docAccent: '#2dcea8', format: { kind: 'a4-portrait' },
+      }
+      expect(serializeTemplateFile(bare)).toBe([
+         '{',
+         '  "documinterTemplate": true,',
+         '  "schemaVersion": 1,',
+         '  "id": "template-4",',
+         '  "name": "Minutes",',
+         '  "createdAt": 10,',
+         '  "updatedAt": 20,',
+         '  "meta": {',
+         '    "title": "",',
+         '    "fields": [',
+         '      {',
+         '        "id": "field-date",',
+         '        "label": "Date",',
+         '        "value": "",',
+         '        "position": "below"',
+         '      }',
+         '    ]',
+         '  },',
+         '  "docTheme": "light",',
+         '  "docAccent": "#2dcea8",',
+         '  "format": {',
+         '    "kind": "a4-portrait"',
+         '  }',
+         '}',
+      ].join('\n'))
+   })
+})
+
+describe('a Typst template file', () => {
+   const typstTemplate = captureTypstTemplate({
+      name: 'Invoice', source: { typst: buildPressFixture(), docTheme: 'dark', docAccent: '#3b6fd8' }, startsWith: 'pageTemplateAndText',
+      thumbnail: PNG_DATA_URL, id: 'typst-template-1', createdAt: 1_000, now: 2_000, newId: sequentialIds('kept'),
+   })
+
+   it('writes kind typst after the version, its identity, then the body, and no meta', () => {
+      const text = serializeTemplateFile(typstTemplate)
+      const raw = JSON.parse(text) as Record<string, unknown>
+      expect(Object.keys(raw)).toEqual([
+         'documinterTemplate', 'schemaVersion', 'kind', 'id', 'name', 'createdAt', 'updatedAt',
+         'startsWith', 'typst', 'docTheme', 'docAccent', 'thumbnail',
+      ])
+      expect(raw.kind).toBe('typst')
+      expect(raw).not.toHaveProperty('meta')
+   })
+
+   it('round-trips with its payload, Press, assets and thumbnail', () => {
+      const parsed = parseTemplateFile(serializeTemplateFile(typstTemplate))
+      expect(parsed).toEqual(typstTemplate)
+   })
+
+   it('is refused with an unknown kind or a payload this build cannot read', () => {
+      const raw = JSON.parse(serializeTemplateFile(typstTemplate)) as Record<string, unknown>
+      expect(parseTemplateFile(JSON.stringify({ ...raw, kind: 'slides' }))).toBeNull()
+      expect(parseTemplateFile(JSON.stringify({ ...raw, typst: { ...(raw.typst as object), version: 99 } }))).toBeNull()
    })
 })

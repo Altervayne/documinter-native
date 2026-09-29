@@ -11,6 +11,7 @@ import type { Length, PageMaster, TrackSize, TypstStyles } from './model/types'
 
 // -- Utils Imports --
 import { typstStringLiteral } from './inlineTypst'
+import { isCustomPaper, PAPER_CATALOG, pageOrientation, pageSizeMm, shapeOf } from './paperCatalog'
 
 // #############
 // # CONSTANTS #
@@ -108,13 +109,26 @@ export function typstTrackList(tracks: readonly TrackSize[]): string {
    return `(${tracks.map(typstTrack).join(', ')}${tracks.length === 1 ? ',' : ''})`
 }
 
-/** A master's page geometry as `#set page` arguments: A-series or letter paper with real mm margins (landscape
- *  flipped), plus the theme page fill. */
+/** A master's paper as `#set page` arguments: its size, and whether Typst turns it. A Typst paper goes by its
+ *  name, flipped when the page's shape is not the one Typst draws it in (a landscape A4 or C5, an upright slide);
+ *  DL and a custom paper go by their width and height as the page prints. */
+function paperArguments(master: PageMaster): { size: string; flipped: boolean } {
+   const page = { paper: master.paper, landscape: master.landscape === true }
+   const entry = isCustomPaper(master.paper) ? null : PAPER_CATALOG[master.paper]
+   if (entry === null || entry.typstName === null) {
+      const { width, height } = pageSizeMm(page)
+      return { size: `width: ${width}mm, height: ${height}mm`, flipped: false }
+   }
+   const typstShape = shapeOf(entry.typstTurned ? { width: entry.height, height: entry.width } : entry)
+   return { size: `paper: ${typstStringLiteral(entry.typstName)}`, flipped: pageOrientation(page) !== typstShape }
+}
+
+/** A master's page geometry as `#set page` arguments: its paper, real mm margins and the theme page fill. */
 export function pageGeometryArguments(master: PageMaster, pageFill: string): string {
    const { top, right, bottom, left } = master.margins
    const margin = `margin: (top: ${top}mm, right: ${right}mm, bottom: ${bottom}mm, left: ${left}mm)`
-   const flipped = master.landscape ? ', flipped: true' : ''
-   return `paper: ${typstStringLiteral(master.paper)}, ${margin}, fill: ${typstRgb(pageFill)}${flipped}`
+   const { size, flipped } = paperArguments(master)
+   return `${size}, ${margin}, fill: ${typstRgb(pageFill)}${flipped ? ', flipped: true' : ''}`
 }
 
 /** The level-1-only numbering: the numbering returns none below level 1. */

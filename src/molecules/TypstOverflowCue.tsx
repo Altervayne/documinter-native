@@ -26,11 +26,14 @@ interface TypstOverflowCueProps {
    text:  string
    /** Clip speaks only while its frame is being worked on. */
    isActive: boolean
+   /** Where the line sits: under the box, or over it for a box at the paper's bottom edge. */
+   lineSide?: 'below' | 'above'
 }
 
 /** What the editor shows on a frame whose text runs past it: Warn and Shrink at its floor get a yellow ring and a
- *  line under the frame, Clip a marker on its bottom edge counting the lines cut off. Chrome, never printed. */
-export function TypstOverflowCue({ cue, box, scale, text, isActive }: TypstOverflowCueProps) {
+ *  line under the frame (over it on request), Clip a marker on its bottom edge counting the lines cut off. Chrome,
+ *  never printed. */
+export function TypstOverflowCue({ cue, box, scale, text, isActive, lineSide = 'below' }: TypstOverflowCueProps) {
    const left = box.x * scale - REGION_PADDING_PX
    const top = box.y * scale - REGION_PADDING_PX
    const width = box.width * scale + REGION_PADDING_PX * 2
@@ -47,7 +50,7 @@ export function TypstOverflowCue({ cue, box, scale, text, isActive }: TypstOverf
    return (
       <>
          <div className="pointer-events-none absolute rounded-[2px] shadow-[inset_0_0_0_1.5px_var(--color-yellow)]" style={{ left, top, width, height }} />
-         <span className={LABEL_CLASS} style={{ left, top: top + height + 6 }}>
+         <span className={`${LABEL_CLASS}${lineSide === 'above' ? ' -translate-y-full' : ''}`} style={{ left, top: lineSide === 'above' ? top - 6 : top + height + 6 }}>
             <TriangleAlert size={12} />
             {text}
          </span>

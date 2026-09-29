@@ -3,10 +3,13 @@
  * list prints on, the chip naming them, a lock and what it leaves the filler, and a template's paper.
  */
 
+// -- Utils Imports --
+import { isCustomPaper, paperChoiceName, paperSizeText } from './paperCatalog'
+
 // -- Type Imports --
 import type { PaperSize, PlacedLock } from './model/types'
 import type { ShowsOn } from './templateMode'
-import type { T } from '../i18n'
+import type { Lang, T } from '../i18n'
 
 /** A lock as the three-way control names it; Free is no lock. */
 export type LockChoice = PlacedLock | 'free'
@@ -52,15 +55,8 @@ export function nextLock(lock: LockChoice): LockChoice {
    return lock === 'free' ? 'position' : lock === 'position' ? 'locked' : 'free'
 }
 
-export function paperName(paper: PaperSize, t: T): string {
-   switch (paper) {
-      case 'a4':        return t.typstTemplatePaperA4
-      case 'a5':        return t.typstTemplatePaperA5
-      case 'us-letter': return t.typstTemplatePaperLetter
-   }
-}
-
-/** A template's paper and orientation as a tag ("A4 portrait"). */
-export function paperTag(paper: PaperSize, landscape: boolean, t: T): string {
-   return (landscape ? t.typstTemplateTagLandscape : t.typstTemplateTagPortrait).replace('{paper}', paperName(paper, t))
+/** A template's paper and orientation as a tag ("A4 portrait"); a custom paper by its size ("Custom, 170 x 240 mm"). */
+export function paperTag(paper: PaperSize, landscape: boolean, t: T, lang: Lang): string {
+   if (isCustomPaper(paper)) return t.typstPaperCustomTag.replace('{size}', paperSizeText(paper, lang))
+   return (landscape ? t.typstTemplateTagLandscape : t.typstTemplateTagPortrait).replace('{paper}', paperChoiceName(paper, t))
 }

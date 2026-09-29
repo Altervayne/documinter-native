@@ -1,0 +1,1 @@
+#block(width: 100%, height: 15.87pt)[] <blk-tight-header-math>

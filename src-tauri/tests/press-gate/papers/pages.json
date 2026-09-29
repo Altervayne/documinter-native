@@ -1,0 +1,152 @@
+[
+  {
+    "file": "a3-portrait.typ",
+    "widthMm": 297,
+    "heightMm": 420
+  },
+  {
+    "file": "a3-landscape.typ",
+    "widthMm": 420,
+    "heightMm": 297
+  },
+  {
+    "file": "a4-portrait.typ",
+    "widthMm": 210,
+    "heightMm": 297
+  },
+  {
+    "file": "a4-landscape.typ",
+    "widthMm": 297,
+    "heightMm": 210
+  },
+  {
+    "file": "a5-portrait.typ",
+    "widthMm": 148,
+    "heightMm": 210
+  },
+  {
+    "file": "a5-landscape.typ",
+    "widthMm": 210,
+    "heightMm": 148
+  },
+  {
+    "file": "a6-portrait.typ",
+    "widthMm": 105,
+    "heightMm": 148
+  },
+  {
+    "file": "a6-landscape.typ",
+    "widthMm": 148,
+    "heightMm": 105
+  },
+  {
+    "file": "iso-b5-portrait.typ",
+    "widthMm": 176,
+    "heightMm": 250
+  },
+  {
+    "file": "iso-b5-landscape.typ",
+    "widthMm": 250,
+    "heightMm": 176
+  },
+  {
+    "file": "us-letter-portrait.typ",
+    "widthMm": 215.9,
+    "heightMm": 279.4
+  },
+  {
+    "file": "us-letter-landscape.typ",
+    "widthMm": 279.4,
+    "heightMm": 215.9
+  },
+  {
+    "file": "us-legal-portrait.typ",
+    "widthMm": 215.9,
+    "heightMm": 355.6
+  },
+  {
+    "file": "us-legal-landscape.typ",
+    "widthMm": 355.6,
+    "heightMm": 215.9
+  },
+  {
+    "file": "us-tabloid-portrait.typ",
+    "widthMm": 279.4,
+    "heightMm": 431.8
+  },
+  {
+    "file": "us-tabloid-landscape.typ",
+    "widthMm": 431.8,
+    "heightMm": 279.4
+  },
+  {
+    "file": "us-executive-portrait.typ",
+    "widthMm": 184.15,
+    "heightMm": 266.7
+  },
+  {
+    "file": "us-executive-landscape.typ",
+    "widthMm": 266.7,
+    "heightMm": 184.15
+  },
+  {
+    "file": "presentation-16-9-portrait.typ",
+    "widthMm": 167.0625,
+    "heightMm": 297
+  },
+  {
+    "file": "presentation-16-9-landscape.typ",
+    "widthMm": 297,
+    "heightMm": 167.0625
+  },
+  {
+    "file": "presentation-4-3-portrait.typ",
+    "widthMm": 210,
+    "heightMm": 280
+  },
+  {
+    "file": "presentation-4-3-landscape.typ",
+    "widthMm": 280,
+    "heightMm": 210
+  },
+  {
+    "file": "dl-portrait.typ",
+    "widthMm": 110,
+    "heightMm": 220
+  },
+  {
+    "file": "dl-landscape.typ",
+    "widthMm": 220,
+    "heightMm": 110
+  },
+  {
+    "file": "iso-c5-portrait.typ",
+    "widthMm": 162,
+    "heightMm": 229
+  },
+  {
+    "file": "iso-c5-landscape.typ",
+    "widthMm": 229,
+    "heightMm": 162
+  },
+  {
+    "file": "eu-business-card-portrait.typ",
+    "widthMm": 55,
+    "heightMm": 85
+  },
+  {
+    "file": "eu-business-card-landscape.typ",
+    "widthMm": 85,
+    "heightMm": 55
+  },
+  {
+    "file": "custom-book.typ",
+    "widthMm": 170,
+    "heightMm": 240
+  },
+  {
+    "file": "custom-strip.typ",
+    "widthMm": 5000,
+    "heightMm": 20
+  }
+]

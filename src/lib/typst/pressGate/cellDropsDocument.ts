@@ -34,7 +34,7 @@ function paragraph(id: NodeId, text: string): FlowNode {
 }
 
 export function cellDropsDocument(): TypstDocument {
-   const blank = blankTypstDocument({ format: { kind: 'a4-portrait' }, masterName: 'Default page', newId: namedIds(['master', 'unused']) })
+   const blank = blankTypstDocument({ masterName: 'Default page', newId: namedIds(['master', 'unused']) })
    const emptyRow = newCatalogNode('grid-row', t, namedIds(['row', 'row-left', 'row-left-text', 'row-right', 'row-right-text']))
    const filledRow = newCatalogNode('grid-row', t, namedIds(['pair', 'pair-left', 'pair-left-text', 'pair-right', 'pair-right-text']))
    if (filledRow.kind !== 'grid') throw new Error('a Grid row card makes a grid')

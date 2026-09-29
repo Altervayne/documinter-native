@@ -24,10 +24,8 @@ interface FileMenuProps {
    // Document mode only:
    onSave:           () => void
    onSaveAs:         () => void
-   /** Save the active document's chrome as a reusable template, document mode only. */
+   /** Save the active document as a reusable template, document mode only. */
    onSaveAsTemplate: () => void
-   /** Greys out Save as template: a Typst document takes no template. */
-   canSaveAsTemplate?: boolean
    /** Single, format-aware Export dialog (HTML / PDF / Markdown / JSON), document mode only. */
    onExport:         () => void
    // Binder mode only:
@@ -47,7 +45,7 @@ interface FileMenuProps {
 export function FileMenu({
    mode,
    onNewDocument, onOpen,
-   onSave, onSaveAs, onSaveAsTemplate, canSaveAsTemplate = true, onExport,
+   onSave, onSaveAs, onSaveAsTemplate, onExport,
    onImport, onSaveTin, onOpenTin,
    t,
 }: FileMenuProps) {
@@ -108,7 +106,7 @@ export function FileMenu({
                      <MenuSeparator />
                      <MenuItem icon={<Save size={13} />}          label={t.fileSave}         onClick={() => handleItemClick(onSave)} />
                      <MenuItem icon={<SaveAll size={13} />}       label={t.fileSaveAs}       onClick={() => handleItemClick(onSaveAs)} />
-                     <MenuItem icon={<LayoutTemplate size={13} />} label={t.saveAsTemplate}  onClick={() => handleItemClick(onSaveAsTemplate)} disabled={!canSaveAsTemplate} />
+                     <MenuItem icon={<LayoutTemplate size={13} />} label={t.saveAsTemplate}  onClick={() => handleItemClick(onSaveAsTemplate)} />
                      <MenuSeparator />
                      <MenuItem icon={<Download size={13} />} label={t.menuExport} onClick={() => handleItemClick(onExport)} />
                   </>

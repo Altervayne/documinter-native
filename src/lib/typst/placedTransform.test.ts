@@ -1,14 +1,18 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   FRAME_HANDLES, MIN_FRAME_SIDE_PT, handleCursor, keepsAspect, localDelta, millimetresText, moveMeasure, nudgedOffsets, resizeStep, resizedFrame,
-   rotationToward, sizeReadout, snapMove, snapResize, snapToPictureShape, type FrameHandle,
+   FRAME_HANDLES, MIN_FRAME_SIDE_PT, handleCursor, heldNudgeShift, heldResizeDelta, keepsAspect, keptOnPaper, localDelta, millimetresText,
+   moveMeasure, nudgedOffsets, paperLimitOf, paperRect, resizeStep, resizedFrame, rotationToward, sizeReadout, snapMove, snapResize,
+   snapToPictureShape, type FrameHandle,
 } from './placedTransform'
 import { rotatedBounds, unrotatedRect } from './placedGeometry'
 import { PT_PER_MM } from './pageContentArea'
 import type { OrientedFrame } from './compilePreview'
 
 const round = (value: number): number => Number(value.toFixed(2))
+
+const A4 = { widthPt: 595.28, heightPt: 841.89 }
+const A4_PAPER = paperRect(A4)
 
 function frame(centerX: number, centerY: number, width: number, height: number, rotation = 0): OrientedFrame {
    return { centerX, centerY, width, height, rotation }
@@ -127,24 +131,24 @@ describe('image frame handles', () => {
    it('catches a side on the picture shape within the threshold, its padding counted, and follows the picture', () => {
       // A picture twice as wide as tall, 2 pt of padding: at 40 pt tall the frame follows it at (40 - 4) x 2 + 4 = 76 pt.
       const picture = { aspect: 2, insetPt: 2, follows: false }
-      const caught = resizeStep(start, 'w', 3, 0, false, picture, [], 6, false)
+      const caught = resizeStep(start, 'w', 3, 0, false, picture, [], 6, false, A4_PAPER)
       expect(caught.followsPicture).toBe(true)
       expect(caught.frame.width).toBeCloseTo(76)
       expect(round(caught.frame.centerX + caught.frame.width / 2)).toBe(140)
-      expect(resizeStep(start, 'w', 3, 0, false, picture, [], 6, true)).toMatchObject({ followsPicture: false, frame: { width: 77 } })
-      expect(resizeStep(start, 'w', 20, 0, false, picture, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 60 } })
-      const southward = resizeStep(frame(100, 100, 76, 60), 's', 0, -18, false, picture, [], 6, false)
+      expect(resizeStep(start, 'w', 3, 0, false, picture, [], 6, true, A4_PAPER)).toMatchObject({ followsPicture: false, frame: { width: 77 } })
+      expect(resizeStep(start, 'w', 20, 0, false, picture, [], 6, false, A4_PAPER)).toMatchObject({ followsPicture: false, frame: { width: 60 } })
+      const southward = resizeStep(frame(100, 100, 76, 60), 's', 0, -18, false, picture, [], 6, false, A4_PAPER)
       expect(southward.followsPicture).toBe(true)
       expect(southward.frame.height).toBeCloseTo(40)
-      expect(resizeStep(start, 'w', 3, 0, false, { ...picture, aspect: null }, [], 6, false).followsPicture).toBe(false)
+      expect(resizeStep(start, 'w', 3, 0, false, { ...picture, aspect: null }, [], 6, false, A4_PAPER).followsPicture).toBe(false)
    })
 
    it('keeps a following frame following on a corner that keeps its shape, and stops with Shift', () => {
       const following = { aspect: 2, insetPt: 0, follows: true }
-      expect(resizeStep(start, 'se', 40, 0, false, following, [], 6, false)).toMatchObject({ followsPicture: true, frame: { width: 120, height: 60 } })
-      expect(resizeStep(start, 'se', 40, 0, true, following, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
-      expect(resizeStep(start, 'se', 40, 0, false, { ...following, follows: false }, [], 6, false).followsPicture).toBe(false)
-      expect(resizeStep(start, 'se', 40, 0, false, null, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
+      expect(resizeStep(start, 'se', 40, 0, false, following, [], 6, false, A4_PAPER)).toMatchObject({ followsPicture: true, frame: { width: 120, height: 60 } })
+      expect(resizeStep(start, 'se', 40, 0, true, following, [], 6, false, A4_PAPER)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
+      expect(resizeStep(start, 'se', 40, 0, false, { ...following, follows: false }, [], 6, false, A4_PAPER).followsPicture).toBe(false)
+      expect(resizeStep(start, 'se', 40, 0, false, null, [], 6, false, A4_PAPER)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
    })
 
    it('never catches a corner on the picture shape', () => {
@@ -242,6 +246,71 @@ describe('nudgedOffsets', () => {
    it('writes millimetres whatever the offsets were stored in', () => {
       const node = { dx: { unit: 'pt' as const, value: 10 * PT_PER_MM }, dy: { unit: 'pt' as const, value: 0 } }
       expect(nudgedOffsets(node, 'ArrowLeft', false)?.dx).toEqual({ unit: 'mm', value: 9 })
+   })
+})
+
+// #########
+// # PAPER #
+// #########
+
+describe('keptOnPaper', () => {
+   it('slides a frame dropped or moved past an edge back onto the paper, dropping the guides of the axis it slid on', () => {
+      const snapped = { rect: { x: -40, y: 300, width: 170, height: 16 }, guides: [{ orientation: 'vertical' as const, position: 0 }, { orientation: 'horizontal' as const, position: 308 }] }
+      expect(keptOnPaper(snapped, 0, A4)).toEqual({ rect: { x: 0, y: 300, width: 170, height: 16 }, guides: [{ orientation: 'horizontal', position: 308 }] })
+      expect(keptOnPaper({ rect: { x: 500, y: -48, width: 170, height: 16 }, guides: [] }, 0, A4).rect).toMatchObject({ x: 425.28, y: 0 })
+      expect(keptOnPaper({ rect: { x: 100, y: 830, width: 170, height: 16 }, guides: [] }, 0, A4).rect.y).toBeCloseTo(825.89)
+   })
+
+   it('leaves a frame on the paper as it is', () => {
+      const snapped = { rect: { x: 100, y: 100, width: 170, height: 16 }, guides: [{ orientation: 'vertical' as const, position: 100 }] }
+      expect(keptOnPaper(snapped, 0, A4)).toBe(snapped)
+   })
+
+   it('holds a turned frame by its turned bounds', () => {
+      const kept = keptOnPaper({ rect: { x: -60, y: 400, width: 100, height: 20 }, guides: [] }, 90, A4)
+      expect(round(rotatedBounds(kept.rect, 90).x)).toBe(0)
+      expect(kept.rect.x).toBeCloseTo(-40)
+   })
+
+   it('puts a frame larger than the paper at its top-left corner', () => {
+      expect(keptOnPaper({ rect: { x: -80, y: -80, width: 700, height: 900 }, guides: [] }, 0, A4).rect).toMatchObject({ x: 0, y: 0 })
+   })
+})
+
+describe('paper limits of a resize and a nudge', () => {
+   it('stops a resize at the paper\'s edge and keeps resizing along it', () => {
+      const start = frame(560, 400, 60, 40)
+      const held = heldResizeDelta(start, 'se', 80, 30, false, paperLimitOf(start, A4))
+      expect(held.x).toBeCloseTo(5.28, 1)
+      expect(held.y).toBeCloseTo(30)
+      const step = resizeStep(start, 'e', 80, 0, false, null, [], 6, false, paperLimitOf(start, A4))
+      expect(step.frame.centerX + step.frame.width / 2).toBeCloseTo(595.28, 1)
+   })
+
+   it('stops a turned frame when its turned bounds reach the edge', () => {
+      const start = frame(300, 60, 100, 20, 90)
+      const step = resizeStep(start, 'w', -80, 0, false, null, [], 6, false, paperLimitOf(start, A4))
+      expect(rotatedBounds(unrotatedRect(step.frame), 90).y).toBeCloseTo(0, 1)
+      expect(step.frame.width).toBeCloseTo(110, 1)
+   })
+
+   it('lets a frame already past the edge keep hanging there and still resize its other side', () => {
+      const start = frame(10, 400, 60, 40)
+      const step = resizeStep(start, 'e', 20, 0, false, null, [], 6, false, paperLimitOf(start, A4))
+      expect(step.frame.width).toBe(80)
+   })
+
+   it('lets go of a picture catch that would take the frame off the paper', () => {
+      const start = frame(560, 400, 60, 40)
+      const step = resizeStep(start, 'e', 30, 0, false, { aspect: 2.2, insetPt: 0, follows: false }, [], 12, false, paperLimitOf(start, A4))
+      expect(step.followsPicture).toBe(false)
+      expect(step.frame.centerX + step.frame.width / 2).toBeLessThanOrEqual(595.29)
+   })
+
+   it('stops a nudge at the paper\'s edge', () => {
+      const box = frame(30, 400, 56, 20)
+      expect(heldNudgeShift(box, { x: -5 * PT_PER_MM, y: 0 }, paperLimitOf(box, A4)).x).toBeCloseTo(-2)
+      expect(heldNudgeShift(box, { x: 0, y: 5 * PT_PER_MM }, paperLimitOf(box, A4))).toEqual({ x: 0, y: 5 * PT_PER_MM })
    })
 })
 

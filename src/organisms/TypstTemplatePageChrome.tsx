@@ -2,8 +2,8 @@
  * The page template's chrome over one Typst page. In content mode: the hint beside a hovered template node (what
  * a double-click does), the empty margins of a template that holds nothing yet, and the label of a refused drag.
  * In template mode: the handle on page one's veil that drags where the text starts, the Slot tag on each slot, and
- * after a Stay on page switch the pin and the chip naming the pages the item now prints on. In both, the cue under
- * a frame whose text runs past it. Drawn over the regions at the page's scale; only the handle and the margins take
+ * after a Stay on page switch the pin and the chip naming the pages the item now prints on, and the cue on a header
+ * or footer band whose content runs past the paper. In both, the cue under a frame whose text runs past it. Drawn over the regions at the page's scale; only the handle and the margins take
  * the pointer.
  */
 
@@ -23,6 +23,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { overflowCueOf } from '../lib/typst/slotOverflowCue'
+import { bandLayoutRect, overflowingBands } from '../lib/typst/bandRoom'
 import { isEmptyTemplate, templateEntryOf } from '../lib/typst/templateMode'
 import { emptyMarginZones, firstTopMm, veilRect } from '../lib/typst/templateVeil'
 import { lockLabel, scopeChipText, showsOnLabel } from '../lib/typst/templateWords'
@@ -91,6 +92,7 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
    const isFirstPageOfTemplate = isTemplate && pageIndex === 0 && master.id === template.templateMasterId
    const veilTop = veilRect(master, pageIndex, page, draggedMm).y
    const zones = !isTemplate && isEmptyTemplate(document, master.id) ? emptyMarginZones(master, page) : null
+   const overflowing = isTemplate && master.id === template.templateMasterId ? overflowingBands(drawnDocument, regions, page) : []
 
    return (
       <>
@@ -127,6 +129,17 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
                />
             )
          })}
+         {overflowing.map(band => (
+            <TypstOverflowCue
+               key={`band-${band}`}
+               cue={{ kind: 'warn' }}
+               box={bandLayoutRect(master, band, page)}
+               scale={scale}
+               text={band === 'header' ? t.typstBandHeaderOverflowCue : t.typstBandFooterOverflowCue}
+               isActive
+               lineSide={band === 'header' ? 'below' : 'above'}
+            />
+         ))}
          {isTemplate && regions.map(region => findNode(document, region.id)?.node.kind === 'slot' && (
             <span
                key={`slot-${region.id}`}

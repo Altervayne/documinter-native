@@ -2,8 +2,8 @@
  * Where a catalog card lands while a page template is open. Over the header or footer band (the page's top or
  * bottom margin, inset a little from the paper edge and the text area) the block joins that band's flow. Anywhere
  * else it becomes a page item of the template where the card is held: a frame the width of a new placed item and
- * one line tall, centered on the pointer and snapped to the margins and the page's center lines, its offsets
- * counted from the page's top-left corner. A card clicked instead of dragged makes the same item at the center of
+ * one line tall, centered on the pointer, snapped to the margins and the page's center lines and held on the paper,
+ * its offsets counted from the page's top-left corner. A card clicked instead of dragged makes the same item at the center of
  * the part of the page in view. Page points throughout; pure.
  */
 
@@ -15,7 +15,7 @@ import type { SnapGuide } from './placedTransform'
 // -- Utils Imports --
 import { PT_PER_MM, lengthToPt } from './pageContentArea'
 import { offsetsForRect, pageItemReference } from './placedGeometry'
-import { snapMove } from './placedTransform'
+import { keptOnPaper, snapMove } from './placedTransform'
 import { PLACED_DEFAULT_WIDTH } from './catalogInsertion'
 
 // #########
@@ -82,10 +82,10 @@ export function pageItemFrameAt(point: { x: number; y: number }): PageRect {
 }
 
 /** A page item held at `point`: its frame snapped to the content area and the page's center lines (not with
- *  `free`), and its offsets from the page's top-left corner. */
+ *  `free`), held on the paper, and its offsets from the page's top-left corner. */
 export function pageItemDrop(point: { x: number; y: number }, page: PageSize, contentArea: PageRect, thresholdPt: number, free: boolean): PageItemDrop {
    const targets = [contentArea, { x: 0, y: 0, width: page.widthPt, height: page.heightPt }]
-   const snapped = snapMove(pageItemFrameAt(point), targets, thresholdPt, free)
+   const snapped = keptOnPaper(snapMove(pageItemFrameAt(point), targets, thresholdPt, free), 0, page)
    const offsets = offsetsForRect(pageItemReference('top-left', page), snapped.rect)
    return { frame: snapped.rect, guides: snapped.guides, dx: offsets.dx, dy: offsets.dy }
 }

@@ -1,25 +1,30 @@
 import { LayoutTemplate, Upload } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { DocumentTemplate } from '../../lib/documentTemplate'
+import type { LibraryTemplate } from '../../lib/libraryTemplate'
+import type { TypstTemplate } from '../../lib/typst/templateLibrary/typstTemplate'
 import { useLang } from '../../contexts/LangContext'
 import { TemplateCard } from './TemplateCard'
+import { TypstTemplateCard } from './TypstTemplateCard'
 
 interface TemplatesPaneProps {
-   templates:   DocumentTemplate[]
-   isLoading:   boolean
-   onUse:       (template: DocumentTemplate) => void
-   onApply:     (template: DocumentTemplate) => void
-   onDuplicate: (template: DocumentTemplate) => void
-   onExport:    (template: DocumentTemplate) => void
-   onRename:    (template: DocumentTemplate) => void
-   onDelete:    (template: DocumentTemplate) => void
-   onImport:    () => void
+   templates:      DocumentTemplate[]
+   typstTemplates: TypstTemplate[]
+   isLoading:      boolean
+   onUse:          (template: LibraryTemplate) => void
+   onApply:        (template: DocumentTemplate) => void
+   onDuplicate:    (template: LibraryTemplate) => void
+   onExport:       (template: LibraryTemplate) => void
+   onRename:       (template: LibraryTemplate) => void
+   onDelete:       (template: LibraryTemplate) => void
+   onImport:       () => void
 }
 
 /**
- * The binder's Templates view: a header over a grid of TemplateCards (built-ins first, then user
- * templates). There is always at least one built-in, so no empty state is needed.
+ * The binder's Templates view: a header over the library in two sections, Documint then Typst. The Documint
+ * grid always holds at least one built-in; the Typst one says where its templates come from while it is empty.
  */
-export function TemplatesPane({ templates, isLoading, onUse, onApply, onDuplicate, onExport, onRename, onDelete, onImport }: TemplatesPaneProps) {
+export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onApply, onDuplicate, onExport, onRename, onDelete, onImport }: TemplatesPaneProps) {
    const { t } = useLang()
 
    return (
@@ -46,22 +51,57 @@ export function TemplatesPane({ templates, isLoading, onUse, onApply, onDuplicat
             {isLoading ? (
                <div className="text-muted text-sm">…</div>
             ) : (
-               <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-                  {templates.map(template => (
-                     <TemplateCard
-                        key={template.id}
-                        template={template}
-                        onUse={() => onUse(template)}
-                        onApply={() => onApply(template)}
-                        onDuplicate={() => onDuplicate(template)}
-                        onExport={() => onExport(template)}
-                        onRename={() => onRename(template)}
-                        onDelete={() => onDelete(template)}
-                     />
-                  ))}
+               <div className="flex flex-col gap-6">
+                  <TemplatesSection title={t.newDocKindDocumint}>
+                     <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+                        {templates.map(template => (
+                           <TemplateCard
+                              key={template.id}
+                              template={template}
+                              onUse={() => onUse(template)}
+                              onApply={() => onApply(template)}
+                              onDuplicate={() => onDuplicate(template)}
+                              onExport={() => onExport(template)}
+                              onRename={() => onRename(template)}
+                              onDelete={() => onDelete(template)}
+                           />
+                        ))}
+                     </div>
+                  </TemplatesSection>
+                  <TemplatesSection title={t.newDocKindTypst}>
+                     {typstTemplates.length > 0 ? (
+                        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+                           {typstTemplates.map(template => (
+                              <TypstTemplateCard
+                                 key={template.id}
+                                 template={template}
+                                 onUse={() => onUse(template)}
+                                 onDuplicate={() => onDuplicate(template)}
+                                 onExport={() => onExport(template)}
+                                 onRename={() => onRename(template)}
+                                 onDelete={() => onDelete(template)}
+                              />
+                           ))}
+                        </div>
+                     ) : (
+                        <div className="flex flex-col gap-0.5 text-xs">
+                           <span className="font-medium text-muted/60">{t.typstTemplatesEmpty}</span>
+                           <span className="font-medium text-accent/55">{t.typstTemplatesEmptyHint}</span>
+                        </div>
+                     )}
+                  </TemplatesSection>
                </div>
             )}
          </div>
       </div>
+   )
+}
+
+function TemplatesSection({ title, children }: { title: string; children: ReactNode }) {
+   return (
+      <section className="flex flex-col gap-3">
+         <h3 className="text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted/75">{title}</h3>
+         {children}
+      </section>
    )
 }

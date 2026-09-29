@@ -10,7 +10,7 @@
 import type { DocState, BinderDocumentRecord, BinderFolderRecord } from '../types'
 import type { DocPresentation, LoadedDocument } from './documentRecord'
 import type { DocumentListFilter } from './binderSearch'
-import type { DocumentTemplate } from './documentTemplate'
+import type { LibraryTemplate } from './libraryTemplate'
 import type { TinFile } from './tinFile'
 import type { TinImportSummary } from './tinMapping'
 
@@ -60,8 +60,10 @@ export interface BinderBackend {
    reorderFolders(orderedIds: string[]): Promise<void>
 
    // ===== TEMPLATES =====
-   saveTemplate(template: DocumentTemplate): Promise<void>
-   listTemplates(): Promise<DocumentTemplate[]>
+   /** Upsert by id: a Documint template or a Typst template, one library for both. */
+   saveTemplate(template: LibraryTemplate): Promise<void>
+   /** Every stored template of both types, newest-updated first. */
+   listTemplates(): Promise<LibraryTemplate[]>
    renameTemplate(id: string, name: string, now: number): Promise<void>
    deleteTemplate(id: string): Promise<void>
 

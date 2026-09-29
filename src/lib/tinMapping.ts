@@ -10,10 +10,12 @@
 import { isDefaultFormat } from './format'
 import { ROOT_FOLDER_ID } from './binderConstants'
 import { serializeTypstDocument } from './typst/model/serialize'
+import { storedTypstTemplateBody } from './typst/templateLibrary/typstTemplate'
+import { isTypstTemplate } from './libraryTemplate'
 
 // -- Type Imports --
 import type { LoadedDocument } from './documentRecord'
-import type { TemplateChrome } from './documentTemplate'
+import type { LibraryTemplate } from './libraryTemplate'
 import type { TinFile, TinFolder, TinDocument, TinTemplate } from './tinFile'
 import type { BinderDocumentRecord, BinderFolderRecord } from '../types'
 
@@ -68,8 +70,10 @@ export function toTinDocument(record: BinderDocumentRecord, loaded: LoadedDocume
    }
 }
 
-/** Built-ins are code, never exported; a user template maps to this chrome-only Tin shape. */
-export function toTinTemplate(template: { name: string } & TemplateChrome): TinTemplate {
+/** Built-ins are code, never exported; a user Documint template maps to this chrome-only Tin shape, a Typst
+ *  template to its name and body as its `.mintplate` writes them. */
+export function toTinTemplate(template: LibraryTemplate): TinTemplate {
+   if (isTypstTemplate(template)) return { name: template.name, ...storedTypstTemplateBody(template) }
    return {
       name:      template.name,
       meta:      template.meta,

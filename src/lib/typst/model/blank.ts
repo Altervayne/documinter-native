@@ -1,34 +1,36 @@
 /*
- * A new, blank Typst document: one A4 page master shaped by the page format chosen at creation, stock Typst
- * styles, and a flow holding one empty paragraph. A Typst document is always paged, so an
- * infinite format falls back to A4 portrait with the default margins.
+ * A new, blank Typst document: one page master on the paper chosen at creation, margins scaled to that paper, stock
+ * Typst styles, and a flow holding one empty paragraph. No paper given is A4 portrait.
  */
 
 // -- Utils Imports --
-import { DEFAULT_A4_MARGINS } from '../../format'
+import { pageSizeMm } from '../paperCatalog'
+import { scaledMargins } from '../paperMargins'
 
 // -- Type Imports --
-import type { DocFormat } from '../../format'
+import type { PageShape } from '../paperCatalog'
 import type { NodeId, PageMaster, TypstDocument } from './types'
 
 export interface BlankTypstOptions {
-   /** The page format picked at creation; absent or infinite = A4 portrait. */
-   format?:    DocFormat
+   /** The paper and shape picked at creation; absent = A4 portrait. */
+   page?:      PageShape
    /** The master's name, already localized. */
    masterName: string
    newId:      () => NodeId
 }
 
-export function blankTypstDocument({ format, masterName, newId }: BlankTypstOptions): TypstDocument {
-   const isPaged = format !== undefined && format.kind !== 'infinite'
+const DEFAULT_PAGE: PageShape = { paper: 'a4', landscape: false }
+
+export function blankTypstDocument({ page = DEFAULT_PAGE, masterName, newId }: BlankTypstOptions): TypstDocument {
+   const paper = typeof page.paper === 'string' ? page.paper : { width: page.paper.width, height: page.paper.height }
    const master: PageMaster = {
       id:      newId(),
       name:    masterName,
-      paper:   'a4',
-      margins: { ...(isPaged ? format.margins ?? DEFAULT_A4_MARGINS : DEFAULT_A4_MARGINS) },
+      paper,
+      margins: scaledMargins(pageSizeMm(page)),
       items:   [],
    }
-   if (format?.kind === 'a4-landscape') master.landscape = true
+   if (typeof paper === 'string' && page.landscape) master.landscape = true
    return {
       styles:  { base: 'plain' },
       masters: [master],

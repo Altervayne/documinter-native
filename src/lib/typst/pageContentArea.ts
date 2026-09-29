@@ -10,6 +10,7 @@ import type { Length, PageMaster } from './model/types'
 
 // -- Utils Imports --
 import { BODY_TEXT_SIZE_PT } from './documintStyle'
+import { pageSizeMm } from './paperCatalog'
 
 // #############
 // # CONSTANTS #
@@ -48,6 +49,12 @@ export function lengthToPt(length: Length): number {
 /** Points in millimetres, to the tenth: the precision the model stores offsets and sizes at. */
 export function ptToMm(points: number): number {
    return Math.round(points / PT_PER_MM * 10) / 10
+}
+
+/** The size of a page laid out with `master`: its paper, turned to the master's shape. */
+export function paperSizeOf(master: Pick<PageMaster, 'paper' | 'landscape'>): PageSize {
+   const { width, height } = pageSizeMm({ paper: master.paper, landscape: master.landscape === true })
+   return { widthPt: width * PT_PER_MM, heightPt: height * PT_PER_MM }
 }
 
 /** The content area of page `pageIndex` laid out with `master`. */

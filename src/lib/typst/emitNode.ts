@@ -21,9 +21,10 @@ import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
 import {
-   blankAnchor, blankBox, blankLine, fillSpreads, leafRunsAt, nodeContext, visibilityTest, writeBlockNode,
+   blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, visibilityTest, writeBlockNode,
    writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
 } from './emitBlock'
+import { blankHeightIn, nestedBandFit } from './bandFit'
 import { isBlankText, isEmptyNode } from './emptyNodes'
 import { FALLBACK_IMAGE_ASPECT } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'
@@ -322,7 +323,7 @@ function writeBreak(writer: SourceWriter, node: BreakNode, context: FlowEmitCont
  *  keeps a blank box. */
 function writeRaw(writer: SourceWriter, nodeId: NodeId, source: string, context: FlowEmitContext, anchor: string | null): void {
    if (source.trim() === '') {
-      writer.syntax(blankBox(anchor))
+      writer.syntax(blankBox(anchor, blankHeightIn(context.band, DEFAULT_STUB_HEIGHT_EM)))
       return
    }
    const looks = context.looks ?? []
@@ -389,7 +390,8 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
    const rules = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
    const ranges = emitted.kind === 'slot' || emitted.kind === 'title' ? emitted.ranges : undefined
-   const inner = nodeContext(context, rules, ranges)
+   // A figure inside a container of a band no longer spans the band's width.
+   const inner = { ...nodeContext(context, rules, ranges), band: nestedBandFit(context.band) }
    const fills = fillSpreads(context.press, rules?.styles, testScope(null))
    const anchor = emitted.kind === 'placed'
       ? (context.layout === 'project' ? placedLabel(node.id) : null)

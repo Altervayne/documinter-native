@@ -1,0 +1,1 @@
+#align(center)[#block(width: 100%, height: 39.68pt)[] <blk-plain-header-image>]

@@ -6,13 +6,16 @@
  */
 
 // -- Utils Imports --
+import { isCustomPaper, isCustomSide } from '../paperCatalog'
+import { pickPaper, turnPage } from '../paperChoice'
 import { findMaster, findNode, masterList, masterRegionParent } from './nodeIndex'
 import { updateMaster } from './masters'
 import { moveNode } from './operations'
 
 // -- Type Imports --
 import type { PageMargins } from '../../format'
-import type { MasterPages, NodeId, OperationResult, PaperSize, TypstDocument } from './types'
+import type { Orientation, PageShape, PaperChoiceId } from '../paperCatalog'
+import type { MasterPages, NodeId, OperationResult, PageMaster, TypstDocument } from './types'
 
 /** The pages a template list prints on; kept apart from templateMode.ts so the model does not import the canvas. */
 type ListPages = 'every' | MasterPages
@@ -21,11 +24,16 @@ type ListPages = 'every' | MasterPages
 // # CONSTANTS #
 // #############
 
-// A margin wider than this would leave no page to write on at any paper size the model has.
+// The widest margin a template takes, on any paper.
 const MARGIN_MAX_MM = 100
 
 function unchanged(document: TypstDocument): OperationResult {
    return { document, touched: [] }
+}
+
+/** A template's paper and shape, as the orientation rule reads them. */
+export function masterShape(master: Pick<PageMaster, 'paper' | 'landscape'>): PageShape {
+   return { paper: master.paper, landscape: master.landscape === true }
 }
 
 // ############
@@ -39,13 +47,41 @@ export function renameMaster(document: TypstDocument, masterId: NodeId, name: st
    return updateMaster(document, masterId, { name: trimmed })
 }
 
-export function setMasterPaper(document: TypstDocument, masterId: NodeId, paper: PaperSize): OperationResult {
-   return updateMaster(document, masterId, { paper })
+/** Puts a template on `page`: its paper and shape in one step. A custom paper keeps its own shape and never
+ *  stores `landscape`; a custom side outside the range is refused. */
+export function setMasterPage(document: TypstDocument, masterId: NodeId, page: PageShape): OperationResult {
+   const master = findMaster(document, masterId)
+   if (master === null) return unchanged(document)
+   const { paper } = page
+   if (isCustomPaper(paper) && !(isCustomSide(paper.width) && isCustomSide(paper.height))) return unchanged(document)
+   const landscape = !isCustomPaper(paper) && page.landscape ? true : undefined
+   const current = master.paper
+   const samePaper = isCustomPaper(paper) && isCustomPaper(current)
+      ? paper.width === current.width && paper.height === current.height
+      : paper === current
+   if (samePaper && landscape === master.landscape) return unchanged(document)
+   return updateMaster(document, masterId, { paper: isCustomPaper(paper) ? { width: paper.width, height: paper.height } : paper, landscape })
 }
 
-/** Turns a template's pages to landscape, or back to portrait (stored absent). */
-export function setMasterOrientation(document: TypstDocument, masterId: NodeId, orientation: 'portrait' | 'landscape'): OperationResult {
-   return updateMaster(document, masterId, { landscape: orientation === 'landscape' ? true : undefined })
+/** Picks a paper for a template under the orientation rule (paperChoice.ts). */
+export function setMasterPaper(document: TypstDocument, masterId: NodeId, id: PaperChoiceId): OperationResult {
+   const master = findMaster(document, masterId)
+   if (master === null) return unchanged(document)
+   return setMasterPage(document, masterId, pickPaper(masterShape(master), id))
+}
+
+/** Turns a template's pages to landscape, or back to portrait (stored absent). A custom paper swaps its sides. */
+export function setMasterOrientation(document: TypstDocument, masterId: NodeId, orientation: Orientation): OperationResult {
+   const master = findMaster(document, masterId)
+   if (master === null) return unchanged(document)
+   return setMasterPage(document, masterId, turnPage(masterShape(master), orientation))
+}
+
+/** Sets one side of a template's custom paper, in millimetres. Refused on a catalog paper and out of range. */
+export function setMasterCustomSide(document: TypstDocument, masterId: NodeId, side: 'width' | 'height', millimetres: number): OperationResult {
+   const master = findMaster(document, masterId)
+   if (master === null || !isCustomPaper(master.paper)) return unchanged(document)
+   return setMasterPage(document, masterId, { paper: { ...master.paper, [side]: millimetres }, landscape: false })
 }
 
 /** Sets one or more margins, in millimetres. A margin below zero, past the maximum or not a number is refused. */

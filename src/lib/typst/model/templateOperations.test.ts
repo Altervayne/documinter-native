@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { renameMaster, setMasterMargins, setMasterOrientation, setMasterPaper, setShowsOn } from './templateOperations'
+import { renameMaster, setMasterCustomSide, setMasterMargins, setMasterOrientation, setMasterPage, setMasterPaper, setShowsOn } from './templateOperations'
 import { buildTypstFixture } from './fixtures'
 import { findNode } from './nodeIndex'
 
@@ -50,6 +50,40 @@ describe('the settings of a page template', () => {
       const portrait = setMasterOrientation(landscape.document, 'master-main', 'portrait')
       expect('landscape' in portrait.document.masters[0]).toBe(false)
       expect(setMasterOrientation(document, 'master-main', 'portrait').document).toBe(document)
+   })
+
+   it('picks a paper under the orientation rule, in one step with its shape', () => {
+      const document = buildTypstFixture()
+      const slide = setMasterPaper(document, 'master-main', 'presentation-16-9')
+      expect(slide.document.masters[0]).toMatchObject({ paper: 'presentation-16-9', landscape: true })
+      expect(slide.touched).toEqual(['master-main'])
+      const back = setMasterPaper(slide.document, 'master-main', 'a4')
+      expect(back.document.masters[0].paper).toBe('a4')
+      expect('landscape' in back.document.masters[0]).toBe(false)
+      expect(setMasterPaper(document, 'master-wide', 'a5').document.masters[1]).toMatchObject({ paper: 'a5', landscape: true })
+      expect(setMasterPaper(document, 'master-main', 'a4').document).toBe(document)
+      expect(setMasterPaper(document, 'ghost', 'a5').document).toBe(document)
+   })
+
+   it('takes a custom paper from the page as it prints, never storing landscape on it', () => {
+      const document = buildTypstFixture()
+      const custom = setMasterPaper(document, 'master-wide', 'custom').document.masters[1]
+      expect(custom.paper).toEqual({ width: 297, height: 210 })
+      expect('landscape' in custom).toBe(false)
+      const upright = setMasterPage(document, 'master-main', { paper: { width: 170, height: 240 }, landscape: true }).document
+      expect(upright.masters[0].paper).toEqual({ width: 170, height: 240 })
+      expect('landscape' in upright.masters[0]).toBe(false)
+      expect(setMasterPage(upright, 'master-main', { paper: { width: 170, height: 240 }, landscape: false }).document).toBe(upright)
+   })
+
+   it('turns a custom paper by swapping its sides, and sets each side inside the range', () => {
+      const book = setMasterPage(buildTypstFixture(), 'master-main', { paper: { width: 170, height: 240 }, landscape: false }).document
+      expect(setMasterOrientation(book, 'master-main', 'landscape').document.masters[0].paper).toEqual({ width: 240, height: 170 })
+      expect(setMasterOrientation(book, 'master-main', 'portrait').document).toBe(book)
+      expect(setMasterCustomSide(book, 'master-main', 'height', 250).document.masters[0].paper).toEqual({ width: 170, height: 250 })
+      expect(setMasterCustomSide(book, 'master-main', 'width', 19).document).toBe(book)
+      expect(setMasterCustomSide(book, 'master-main', 'width', 5001).document).toBe(book)
+      expect(setMasterCustomSide(buildTypstFixture(), 'master-main', 'width', 100).document.masters[0].paper).toBe('a4')
    })
 
    it('sets margins one side at a time, refusing what no page could hold', () => {

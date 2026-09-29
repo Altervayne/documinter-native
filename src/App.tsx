@@ -20,6 +20,9 @@ import { parseTin, gunzipToString, downloadTin, tinDownloadName, type TinFile } 
 import { ROOT_FOLDER_ID } from './lib/binderConstants'
 import { parseTemplateFile } from './lib/filesystem/templateFile'
 import { instantiateTemplate, captureTemplate, applyTemplateChrome, type DocumentTemplate } from './lib/documentTemplate'
+import { freshTemplateCopy, isTypstTemplate, type LibraryTemplate } from './lib/libraryTemplate'
+import { instantiateTypstTemplate, type TypstTemplate } from './lib/typst/templateLibrary/typstTemplate'
+import { withTemplatePaper } from './lib/typst/templateLibrary/templatePaper'
 import {
    emptyHistory, recordEdit, applyUndo, applyRedo, canUndo, canRedo,
    COALESCE_MS, HISTORY_DEPTH_CAP,
@@ -50,6 +53,7 @@ import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/Nati
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
 import { useTypstAssetRetention } from './hooks/useTypstAssetRetention'
+import { useTypstTemplateSaving } from './hooks/useTypstTemplateSaving'
 
 // -- Component Imports --
 import { HeaderMenuBar } from './organisms/HeaderMenuBar'
@@ -62,6 +66,8 @@ import { FormatPanelBody } from './organisms/FormatPanelBody'
 import { PresentationPanelBody } from './organisms/PresentationPanelBody'
 import { NavPanelBody } from './organisms/NavPanelBody'
 import { TemplatesPanelBody } from './organisms/TemplatesPanelBody'
+import { TypstTemplatesPanelBody } from './organisms/TypstTemplatesPanelBody'
+import { SaveTypstTemplateDialog } from './organisms/SaveTypstTemplateDialog'
 import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
 import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
 import { TypstLeafEditor } from './organisms/TypstLeafEditor'
@@ -90,7 +96,7 @@ import { DiskConflictDialog } from './molecules/DiskConflictDialog'
 import { TinImportDialog } from './molecules/TinImportDialog'
 import { SaveAsDialog } from './molecules/SaveAsDialog'
 import { PromptDialog } from './molecules/PromptDialog'
-import { NewDocumentDialog, type NewDocumentChoice } from './molecules/NewDocumentDialog'
+import { NewDocumentDialog } from './molecules/NewDocumentDialog'
 import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
 
@@ -104,6 +110,8 @@ import { openBinaryFile } from './lib/platform/fileTransfer'
 import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, Mode, OpenDocument, SaveStatus, Section } from './types'
 import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat } from './lib/format'
+import type { NewDocumentRequest } from './lib/newDocumentChoice'
+import type { PageShape } from './lib/typst/paperCatalog'
 import { useWorkspaceState } from './hooks/useWorkspaceState'
 
 const EMPTY_META: DocMeta = { title: '', fields: [] }
@@ -167,14 +175,14 @@ function createBlankDocument(sectionTitle: string, pendingFolderId: string | nul
    }
 }
 
-// A fresh blank Typst tab: one page master shaped by the format chosen at creation, an empty title and one
-// empty paragraph. No binder record yet, clean, like createBlankDocument.
-function createBlankTypstDocument(format: DocFormat | undefined, masterName: string, pendingFolderId: string | null): OpenDocument {
+// A fresh blank Typst tab: one page master on the page chosen at creation, margins scaled to its paper, an empty
+// title and one empty paragraph. No binder record yet, clean, like createBlankDocument.
+function createBlankTypstDocument(page: PageShape, masterName: string, pendingFolderId: string | null): OpenDocument {
    return {
       tabKey:    crypto.randomUUID(),
       kind:      'typst',
       meta:      EMPTY_META,
-      typst:     blankTypstDocument({ format, masterName, newId: () => crypto.randomUUID() }),
+      typst:     blankTypstDocument({ page, masterName, newId: () => crypto.randomUUID() }),
       docTheme:  'light',
       docAccent: DEFAULT_DOC_ACCENT,
       documentId:            null,
@@ -198,6 +206,30 @@ function createDocumentFromTemplate(template: DocumentTemplate, sectionTitle: st
       docAccent: chrome.docAccent,
       presentation: chrome.presentation,
       format:       chrome.format,
+      documentId:            null,
+      saveStatus:            'clean',
+      pendingNewDocFolderId: pendingFolderId,
+      syncedUpdatedAt:       null,
+   }
+}
+
+// A fresh tab made from a Typst template: its content with fresh ids, its accent and theme, and moved to another
+// paper when one was chosen for it. No binder record yet, clean and untitled, like createBlankDocument.
+/** The page a Typst template's new document is moved to, and whether its margins are scaled to it. */
+interface TemplatePaperChoice {
+   page:         PageShape
+   scaleMargins: boolean
+}
+
+function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderId: string | null = null, paper: TemplatePaperChoice | null = null): OpenDocument {
+   const made = instantiateTypstTemplate(template, () => crypto.randomUUID())
+   return {
+      tabKey:    crypto.randomUUID(),
+      kind:      'typst',
+      meta:      EMPTY_META,
+      typst:     paper === null ? made.typst : withTemplatePaper(made.typst, paper.page, paper.scaleMargins),
+      docTheme:  made.docTheme,
+      docAccent: made.docAccent,
       documentId:            null,
       saveStatus:            'clean',
       pendingNewDocFolderId: pendingFolderId,
@@ -1015,7 +1047,7 @@ export default function App() {
       try {
          const parsed = parseTemplateFile(await readLaunchFileText(filePath))
          if (!parsed) { showToast(t.binderImportInvalid, { type: 'error' }); return }
-         await backend.saveTemplate(captureTemplate(parsed.name, parsed, crypto.randomUUID(), Date.now()))
+         await backend.saveTemplate(freshTemplateCopy(parsed, crypto.randomUUID(), Date.now()))
          setBinderRefreshToken(token => token + 1)
          showToast(t.templateImported, { type: 'success' })
       } catch {
@@ -1081,19 +1113,25 @@ export default function App() {
    const handleOpenNewDocument   = useCallback((folderId: string | null = null) => setNewDocumentDialog({ folderId }), [])
    const handleCancelNewDocument = useCallback(() => setNewDocumentDialog(null), [])
 
-   // Create the document the dialog composed: a blank body wearing the blank defaults or the template's
-   // chrome, with the dialog's overridden accent / theme / format on top. Adds a tab, activates, closes the binder.
-   const handleCreateNewDocument = useCallback((template: DocumentTemplate | null, choice: NewDocumentChoice) => {
+   // Create the document the dialog composed: Documint, a blank body wearing the blank defaults or the template's
+   // chrome with the dialog's accent / theme / format on top; Typst, a blank page on the chosen paper or the
+   // template's content moved to the chosen paper, with the dialog's accent and theme. Adds a tab, activates,
+   // closes the binder.
+   const handleCreateNewDocument = useCallback((request: NewDocumentRequest) => {
       const folderId = newDocumentDialog?.folderId ?? null
       setNewDocumentDialog(null)
       let newDocument: OpenDocument
-      if (choice.kind === 'typst') {
-         newDocument = { ...createBlankTypstDocument(choice.format, t.typstDefaultMasterName, folderId), docAccent: choice.accent, docTheme: choice.theme }
+      if (request.kind === 'typst') {
+         const base = request.template === null
+            ? createBlankTypstDocument(request.page, t.typstDefaultMasterName, folderId)
+            : createDocumentFromTypstTemplate(request.template, folderId, { page: request.page, scaleMargins: request.scaleMargins })
+         newDocument = { ...base, docAccent: request.docAccent, docTheme: request.docTheme }
       } else {
-         const base = template
-            ? createDocumentFromTemplate(template, t.defaultSectionTitle, folderId)
+         const base = request.template
+            ? createDocumentFromTemplate(request.template, t.defaultSectionTitle, folderId)
             : createBlankDocument(t.defaultSectionTitle, folderId)
-         newDocument = { ...base, kind: 'documint', docAccent: choice.accent, docTheme: choice.theme, format: choice.format }
+         const { accent, theme, format } = request.chrome
+         newDocument = { ...base, kind: 'documint', docAccent: accent, docTheme: theme, format }
       }
       setOpenDocuments(documents => [...documents, newDocument])
       void activateTab(newDocument.tabKey)
@@ -1102,9 +1140,12 @@ export default function App() {
    }, [newDocumentDialog, t, activateTab, showToast])
 
    // New from template, direct: the Templates view's per-card "Use" button. Skips the dialog (the choice is
-   // made) and creates straight from the template, filed into the current folder.
-   const handleNewFromTemplate = useCallback((template: DocumentTemplate, folderId?: string) => {
-      const newDocument = createDocumentFromTemplate(template, t.defaultSectionTitle, folderId ?? null)
+   // made) and creates straight from the template, filed into the current folder. A Typst template opens an
+   // untitled Typst document holding its content.
+   const handleNewFromTemplate = useCallback((template: LibraryTemplate, folderId?: string) => {
+      const newDocument = isTypstTemplate(template)
+         ? createDocumentFromTypstTemplate(template, folderId ?? null)
+         : createDocumentFromTemplate(template, t.defaultSectionTitle, folderId ?? null)
       setOpenDocuments(documents => [...documents, newDocument])
       void activateTab(newDocument.tabKey)
       setBinderOpen(false)
@@ -1282,11 +1323,21 @@ export default function App() {
    // Save the active document's chrome as a reusable template (File -> Save as template). On confirm the
    // capture reads the active tab's live chrome (meta scaffold, theme, accent, presentation, format); no
    // content is captured. No binder list to refresh, so the toast is the only feedback.
+   // A Typst document opens its own Save as template, which says what the template keeps.
    const [saveAsTemplateOpen, setSaveAsTemplateOpen] = useState(false)
+   const typstTemplateSaving = useTypstTemplateSaving(t, () => setBinderRefreshToken(token => token + 1))
+   const openTypstTemplateSave = typstTemplateSaving.open
    const handleOpenSaveAsTemplate = useCallback(() => {
-      if (openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)?.kind === 'typst') return
+      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      if (activeTab?.kind === 'typst') {
+         openTypstTemplateSave({
+            source: { typst: activeTab.typst, docTheme: activeTab.docTheme, docAccent: activeTab.docAccent },
+            title:  activeTab.meta.title,
+         })
+         return
+      }
       setSaveAsTemplateOpen(true)
-   }, [])
+   }, [openTypstTemplateSave])
    const handleCancelSaveAsTemplate = useCallback(() => setSaveAsTemplateOpen(false), [])
    const handleConfirmSaveAsTemplate = useCallback(async (name: string) => {
       setSaveAsTemplateOpen(false)
@@ -1636,7 +1687,13 @@ export default function App() {
       documentnav: (
          <NavPanelBody presentation={presentation} sections={sections} onChange={setActivePresentation} />
       ),
-      templates: (
+      templates: kind === 'typst' ? (
+         <TypstTemplatesPanelBody
+            onSaveAsTemplate={handleOpenSaveAsTemplate}
+            onUse={template => handleNewFromTemplate(template)}
+            refreshToken={binderRefreshToken}
+         />
+      ) : (
          <TemplatesPanelBody
             currentChrome={{ meta, docTheme, docAccent, presentation, format }}
             onUse={template => handleNewFromTemplate(template)}
@@ -1899,6 +1956,15 @@ export default function App() {
                   cancelLabel={t.binderUnsavedCancel}
                   onConfirm={name => void handleConfirmSaveAsTemplate(name)}
                   onCancel={handleCancelSaveAsTemplate}
+               />
+            )}
+
+            {typstTemplateSaving.request && (
+               <SaveTypstTemplateDialog
+                  source={typstTemplateSaving.request.source}
+                  title={typstTemplateSaving.request.title}
+                  onSave={choice => void typstTemplateSaving.save(choice)}
+                  onCancel={typstTemplateSaving.cancel}
                />
             )}
 

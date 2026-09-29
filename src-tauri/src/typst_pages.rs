@@ -230,6 +230,31 @@ pub fn serve_page(path: &str) -> Response<Vec<u8>> {
   }
 }
 
+/// The PNG of page `page_hash` of a retained compile at `pixels_per_pt`, the very image the scheme serves under
+/// the same path, or the reason it is not there (an unknown hash, a density out of bounds).
+pub fn page_png(page_hash: &str, pixels_per_pt: f64) -> Result<Vec<u8>, String> {
+  if !pixels_per_pt.is_finite() || !(MIN_PIXELS_PER_PT..=MAX_PIXELS_PER_PT).contains(&pixels_per_pt) {
+    return Err("page image density out of bounds".to_string());
+  }
+  let milli_pixels_per_pt = (pixels_per_pt * 1000.0).round() as u32;
+  let response = serve_page(&format!("{page_hash}/{milli_pixels_per_pt}.png"));
+  if response.status() == StatusCode::OK {
+    Ok(response.into_body())
+  } else {
+    Err(String::from_utf8_lossy(response.body()).into_owned())
+  }
+}
+
+/// A page image as a raw byte body the frontend receives as an ArrayBuffer, for an image it keeps (a template's
+/// thumbnail) rather than displays by URL. Renders off the main thread.
+#[tauri::command]
+pub async fn typst_page_png(page_hash: String, pixels_per_pt: f64) -> Result<tauri::ipc::Response, String> {
+  let bytes = tauri::async_runtime::spawn_blocking(move || page_png(&page_hash, pixels_per_pt))
+    .await
+    .map_err(|error| error.to_string())??;
+  Ok(tauri::ipc::Response::new(bytes))
+}
+
 fn png_response(bytes: Vec<u8>) -> Response<Vec<u8>> {
   Response::builder()
     .status(StatusCode::OK)
@@ -321,6 +346,26 @@ mod tests {
     let center = (10 * 20 + 10) * 4;
     assert_eq!(pixels[center], 255, "straight red stays full, not halved by the alpha");
     assert!((i32::from(pixels[center + 3]) - 128).abs() <= 1, "alpha is about half: {}", pixels[center + 3]);
+  }
+
+  #[test]
+  fn hands_over_a_retained_page_as_png_bytes() {
+    let document = compiled("#set page(width: 200pt, height: 100pt, fill: white)
+Thumbnail.");
+    let descriptors = remember_pages(&document);
+    let bytes = page_png(&descriptors[0].hash, 0.5).expect("a retained page renders");
+    let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().expect("the bytes are a valid PNG");
+    assert_eq!((reader.info().width, reader.info().height), (100, 50), "0.5 px per pt halves the pt size");
+  }
+
+  #[test]
+  fn refuses_an_unknown_page_or_a_density_out_of_bounds() {
+    assert!(page_png(&format!("{:032x}", 7_u128), 1.0).is_err(), "no retained compile has this hash");
+    let document = compiled("#set page(width: 200pt, height: 100pt)
+Bounds.");
+    let descriptors = remember_pages(&document);
+    assert!(page_png(&descriptors[0].hash, 0.1).is_err(), "below the lowest density");
+    assert!(page_png(&descriptors[0].hash, f64::NAN).is_err(), "not a number");
   }
 
   #[test]

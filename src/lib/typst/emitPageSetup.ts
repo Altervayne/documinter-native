@@ -17,7 +17,8 @@ import type { SourceWriter } from './sourceWriter'
 import type { FlowEmitContext } from './emitNode'
 
 // -- Utils Imports --
-import { pageGeometryArguments } from './documintStyle'
+import { bandFitOf } from './bandFit'
+import { BODY_TEXT_SIZE_PT, pageGeometryArguments } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
 import { pathSegmentOf, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { PRESS_IMPORT } from './pressEmit'
@@ -187,13 +188,17 @@ function writeRegion(
 // ##############
 
 /** A master's `#set page` rule: its geometry, then its header, footer and page items as page content, then the
- *  flow items of the page on their layers. The Documint look draws its accent bar behind every page. */
+ *  flow items of the page on their layers. The header and footer keep to the room Typst gives them (bandFit.ts).
+ *  The Documint look draws its accent bar behind every page. */
 export function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
    const { first, following } = master
    const flowItems = context.pageFlowItems === true
+   const emPt = context.styles.text?.sizePt ?? BODY_TEXT_SIZE_PT
+   const header: FlowEmitContext = { ...context, band: bandFitOf(master, 'header', emPt) }
+   const footer: FlowEmitContext = { ...context, band: bandFitOf(master, 'footer', emPt) }
    writer.syntax(`#set page(${pageGeometryArguments(master, context.colors.pageFill)}`)
-   writeRegion(writer, master, 'header', { every: master.header, first: first?.header, following: following?.header }, context, null, null)
-   writeRegion(writer, master, 'footer', { every: master.footer, first: first?.footer, following: following?.footer }, context, null, null)
+   writeRegion(writer, master, 'header', { every: master.header, first: first?.header, following: following?.header }, header, null, null)
+   writeRegion(writer, master, 'footer', { every: master.footer, first: first?.footer, following: following?.footer }, footer, null, null)
    writeRegion(writer, master, 'background', {
       every:     onLayer(master.items, true),
       first:     onLayer(first?.items, true),

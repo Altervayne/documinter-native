@@ -12,10 +12,11 @@ import { saveBinaryFile } from './platform/fileTransfer'
 
 // -- Model Imports --
 import { parseTypstDocument } from './typst/model/parse'
+import { readTypstTemplateBody } from './typst/templateLibrary/typstTemplate'
 
 // -- Type Imports --
 import type { DocMeta, DocumentChrome } from '../types'
-import type { TemplateChrome } from './documentTemplate'
+import type { ImportedTemplate } from './libraryTemplate'
 
 // #########
 // # TYPES #
@@ -24,14 +25,15 @@ import type { TemplateChrome } from './documentTemplate'
 /** The on-disk format version of a Tin holding Documint documents only. */
 export const TIN_SCHEMA_VERSION = 1
 
-/** The version of a Tin holding at least one Typst document. A build that knows only version 1 refuses such
- *  a Tin instead of importing documents it cannot read; a Documint-only Tin keeps version 1, unchanged. A
- *  file whose schemaVersion is higher than this is refused rather than mis-parsed. */
+/** The version of a Tin holding at least one Typst document or Typst template. A build that knows only version 1
+ *  refuses such a Tin instead of importing what it cannot read; a Documint-only Tin keeps version 1, unchanged.
+ *  A file whose schemaVersion is higher than this is refused rather than mis-parsed. */
 export const TIN_SCHEMA_VERSION_TYPST = 2
 
-/** A user template inside a Tin: the portable chrome plus its display name. No id / timestamps,
- *  those are per-install and re-minted on import (like the single-template `.template` file). */
-export type TinTemplate = { name: string } & TemplateChrome
+/** A user template inside a Tin: its display name plus the Documint chrome, or `kind: 'typst'` and the Typst
+ *  template body. No id / timestamps, those are per-install and re-minted on import (like the single-template
+ *  `.template` file). */
+export type TinTemplate = ImportedTemplate
 
 /** A folder inside a Tin: the BinderFolderRecord fields, flat. The tree is rebuilt from parentId
  *  on import ('0' = the root sentinel, which is never itself a record). */
@@ -80,9 +82,10 @@ export function serializeTin(tin: TinFile): string {
    return JSON.stringify(tin)
 }
 
-/** The schemaVersion a Tin holding these documents is written with. */
-export function tinSchemaVersionFor(documents: readonly TinDocument[]): number {
-   return documents.some(document => document.kind === 'typst') ? TIN_SCHEMA_VERSION_TYPST : TIN_SCHEMA_VERSION
+/** The schemaVersion a Tin holding these documents and templates is written with. */
+export function tinSchemaVersionFor(documents: readonly TinDocument[], templates: readonly TinTemplate[] = []): number {
+   const holdsTypst = documents.some(document => document.kind === 'typst') || templates.some(template => 'kind' in template)
+   return holdsTypst ? TIN_SCHEMA_VERSION_TYPST : TIN_SCHEMA_VERSION
 }
 
 /** One manifest document, read: a Documint body kept for the import's own healing, a Typst payload read
@@ -100,11 +103,20 @@ function readTinDocument(raw: Record<string, unknown>): TinDocument | null {
    return { ...(raw as TinDocument), kind: 'typst', typst: parsed.document } as TinDocument
 }
 
+/** One manifest template: a Documint one as it is (the import re-captures it), a Typst one read strictly. Null
+ *  for a Typst template this build cannot open, which the import leaves out. */
+function readTinTemplate(raw: Record<string, unknown>): TinTemplate | null {
+   if (raw.kind === undefined) return raw as TinTemplate
+   const body = readTypstTemplateBody(raw)
+   if (body === null) return null
+   return { name: typeof raw.name === 'string' ? raw.name : '', kind: 'typst', ...body }
+}
+
 /**
  * Parse a manifest string, or null if it is not a valid Tin (never throws). Rejects non-JSON, a missing
  * `documinterTin` marker, a schemaVersion above what this build knows, and a non-array templates /
- * folders / documents. A document this build cannot open is left out; per-record healing of the rest
- * happens later on import.
+ * folders / documents. A document or a Typst template this build cannot open is left out; per-record healing of
+ * the rest happens later on import.
  */
 export function parseTin(text: string): TinFile | null {
    try {
@@ -117,7 +129,11 @@ export function parseTin(text: string): TinFile | null {
          .filter((document): document is Record<string, unknown> => document !== null && typeof document === 'object')
          .map(readTinDocument)
          .filter((document): document is TinDocument => document !== null)
-      return { ...(raw as TinFile), documents }
+      const templates = (raw.templates as unknown[])
+         .filter((template): template is Record<string, unknown> => template !== null && typeof template === 'object')
+         .map(readTinTemplate)
+         .filter((template): template is TinTemplate => template !== null)
+      return { ...(raw as TinFile), templates, documents }
    } catch {
       return null
    }

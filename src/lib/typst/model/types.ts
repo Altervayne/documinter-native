@@ -200,8 +200,22 @@ export interface TypstStyles {
 
 // ==== Page masters ====
 
+/** A paper of the paper catalog (paperCatalog.ts), by its id. */
+export type NamedPaper =
+   | 'a3' | 'a4' | 'a5' | 'a6' | 'iso-b5'
+   | 'us-letter' | 'us-legal' | 'us-tabloid' | 'us-executive'
+   | 'presentation-16-9' | 'presentation-4-3'
+   | 'dl' | 'iso-c5' | 'eu-business-card'
+
+/** A paper of any size, in millimetres, as the page prints: its shape is its own, so a master on it never
+ *  carries `landscape`. */
+export interface CustomPaper {
+   width:  number
+   height: number
+}
+
 /** A Typst document is always paged: there is no page that grows to its content. */
-export type PaperSize = 'a4' | 'a5' | 'us-letter'
+export type PaperSize = NamedPaper | CustomPaper
 
 /** The pages a scoped part of a master adds to: document page one, or every page after it. */
 export type MasterPages = 'first' | 'following'
@@ -220,6 +234,7 @@ export interface PageMaster {
    id:         NodeId
    name:       string
    paper:      PaperSize
+   /** The page lies wider than tall. Never set on a custom paper. */
    landscape?: true
    /** Millimetres. */
    margins:    PageMargins

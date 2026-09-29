@@ -6,12 +6,14 @@ import type { BinderFolderRecord, BinderDocumentRecord } from '../../types'
 import { downloadTin, tinDownloadName, type TinFile } from '../../lib/tinFile'
 import type { DocumentSortBy } from '../../lib/binderSearch'
 import type { DocumentTemplate } from '../../lib/documentTemplate'
+import type { LibraryTemplate } from '../../lib/libraryTemplate'
 import { useBinderDocuments } from '../../hooks/useBinderDocuments'
 import { useBinderNav } from '../../hooks/useBinderNav'
 import { useBinderSearch } from '../../hooks/useBinderSearch'
 import { useBinderDragAndDrop, SPRING_HOLD_MS } from '../../hooks/useBinderDragAndDrop'
 import { useBinderFileImport } from '../../hooks/useBinderFileImport'
 import { useTemplates } from '../../hooks/useTemplates'
+import { useTypstTemplateSaving } from '../../hooks/useTypstTemplateSaving'
 import { useLang } from '../../contexts/LangContext'
 import { useToast } from '../../contexts/ToastContext'
 import { useBinderBackend } from '../../contexts/BinderBackendContext'
@@ -22,6 +24,7 @@ import { DocumentCard } from './DocumentCard'
 import { DocumentCardPreview } from './DocumentCardPreview'
 import { DocumentCardMeta } from './DocumentCardMeta'
 import { TemplatesPane } from './TemplatesPane'
+import { SaveTypstTemplateDialog } from '../SaveTypstTemplateDialog'
 import { BinderFolderMenu } from '../../molecules/BinderFolderMenu'
 import { ConfirmDialog } from '../../molecules/ConfirmDialog'
 import { PromptDialog } from '../../molecules/PromptDialog'
@@ -54,8 +57,8 @@ export interface BinderProps {
    onOpenDocument:    (id: string) => void
    /** Create a blank document and open it. With a folderId, the new document is filed there. */
    onNewDocument:     (folderId?: string) => void
-   /** Create a new document pre-styled from a template and open it (filed into folderId when given). */
-   onNewFromTemplate: (template: DocumentTemplate, folderId?: string) => void
+   /** Create a new document from a template of either type and open it (filed into folderId when given). */
+   onNewFromTemplate: (template: LibraryTemplate, folderId?: string) => void
    /** Overwrite the active document's chrome with a template's, keeping its content. */
    onApplyTemplate:   (template: DocumentTemplate) => void
    /** Notify the editor that a document was deleted (so it can close its tab if open). */
@@ -139,7 +142,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
       | { mode: 'rename'; templateId: string; initialName: string }
       | null
    >(null)
-   const [templatePendingDelete, setTemplatePendingDelete] = useState<DocumentTemplate | null>(null)
+   const [templatePendingDelete, setTemplatePendingDelete] = useState<LibraryTemplate | null>(null)
 
    const navigateTo = useCallback((folder: BinderFolderRecord | null) => {
       setView('documents')        // entering a folder is a Documents-view action
@@ -157,9 +160,22 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    // ==================
    //  Template actions
    // ==================
-   const openSaveAsTemplate = useCallback((record: BinderDocumentRecord) => {
-      setTemplateNameDialog({ mode: 'save', documentId: record.id, initialName: record.meta.title ?? '' })
-   }, [])
+   // A Typst document opens Save as template on its content, which says what the template keeps; a Documint one
+   // asks for the name only.
+   const typstTemplateSaving = useTypstTemplateSaving(t, bumpData)
+   const openTypstTemplateSave = typstTemplateSaving.open
+   const openSaveAsTemplate = useCallback(async (record: BinderDocumentRecord) => {
+      if (record.kind !== 'typst') {
+         setTemplateNameDialog({ mode: 'save', documentId: record.id, initialName: record.meta.title ?? '' })
+         return
+      }
+      const loaded = await backend.loadDocument(record.id, { touch: false })
+      if (loaded?.kind !== 'typst') { showToast(t.binderActionFailed, { type: 'error' }); return }
+      openTypstTemplateSave({
+         source: { typst: loaded.typst, docTheme: loaded.docTheme, docAccent: loaded.docAccent },
+         title:  loaded.meta.title,
+      })
+   }, [backend, showToast, t, openTypstTemplateSave])
 
    const handleConfirmTemplateName = useCallback(async (name: string) => {
       const dialog = templateNameDialog
@@ -328,6 +344,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
             {view === 'templates' ? (
                <TemplatesPane
                   templates={templates.templates}
+                  typstTemplates={templates.typstTemplates}
                   isLoading={templates.isLoading}
                   onUse={template => onNewFromTemplate(template, currentFolderId)}
                   onApply={template => onApplyTemplate(template)}
@@ -396,7 +413,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                                  onDelete={() => setDocumentPendingDelete(record)}
                                  onExportHtml={() => docs.handleExportHtml(record.id)}
                                  onExportMarkdown={() => docs.handleExportMarkdown(record.id)}
-                                 onSaveAsTemplate={() => openSaveAsTemplate(record)}
+                                 onSaveAsTemplate={() => void openSaveAsTemplate(record)}
                               />
                            ))}
                         </div>
@@ -515,6 +532,15 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                cancelLabel={t.binderUnsavedCancel}
                onConfirm={name => void handleConfirmTemplateName(name)}
                onCancel={() => setTemplateNameDialog(null)}
+            />
+         )}
+
+         {typstTemplateSaving.request && (
+            <SaveTypstTemplateDialog
+               source={typstTemplateSaving.request.source}
+               title={typstTemplateSaving.request.title}
+               onSave={choice => void typstTemplateSaving.save(choice)}
+               onCancel={typstTemplateSaving.cancel}
             />
          )}
 

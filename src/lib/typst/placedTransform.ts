@@ -2,13 +2,15 @@
  * The arithmetic of moving, resizing, rotating and nudging a placed item on the page, in page points. A move
  * snaps the item's unrotated frame (the box Typst lays out with a rotation that keeps its center) to the lines of
  * the boxes around it, as the diagram editor snaps its nodes. A resize works in the frame's own turned axes: the
- * edges opposite the handle stay where they are. Pure, so every gesture is tested without a pointer.
+ * edges opposite the handle stay where they are. No gesture takes a frame off the paper: a move or a drop is held
+ * on the page, and a resize or a nudge stops at its edge (a frame already past it may stay where it hangs). Pure,
+ * so every gesture is tested without a pointer.
  */
 
 // -- Type Imports --
 import type { OrientedFrame } from './compilePreview'
 import type { Length, PlacedNode } from './model/types'
-import type { PageRect } from './pageContentArea'
+import type { PageRect, PageSize } from './pageContentArea'
 import type { PlacedReference } from './placedGeometry'
 
 // -- Utils Imports --
@@ -74,6 +76,9 @@ export const NUDGE_SHIFT_MM = 5
 // Two lines closer than this are the same line.
 const SAME_LINE_PT = 0.01
 
+// Halvings a held resize takes to find how far the pointer's travel can go, well under a hundredth of a point.
+const HOLD_STEPS = 24
+
 // The resize cursors, clockwise from north, for a handle turned with its frame.
 const RESIZE_CURSORS: readonly string[] = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize']
 const HANDLE_DEGREES: Record<FrameHandle, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 }
@@ -101,6 +106,39 @@ function nearestLine(value: number, lines: readonly number[], threshold: number)
 
 function overlaps(startA: number, endA: number, startB: number, endB: number): boolean {
    return startA < endB && startB < endA
+}
+
+/** How far a span from `start`, `length` long, moves to sit inside the span from `limitStart`, `limitLength` long;
+ *  one longer than the limit keeps its start on the limit's. */
+function shiftIntoSpan(start: number, length: number, limitStart: number, limitLength: number): number {
+   if (length >= limitLength || start < limitStart) return limitStart - start
+   return Math.min(0, limitStart + limitLength - (start + length))
+}
+
+/** How far `bounds` moves to sit inside `limit`, each axis on its own. */
+function shiftInside(bounds: PageRect, limit: PageRect): { x: number; y: number } {
+   return { x: shiftIntoSpan(bounds.x, bounds.width, limit.x, limit.width), y: shiftIntoSpan(bounds.y, bounds.height, limit.y, limit.height) }
+}
+
+function isInside(bounds: PageRect, limit: PageRect): boolean {
+   return bounds.x >= limit.x - SAME_LINE_PT && bounds.y >= limit.y - SAME_LINE_PT
+      && bounds.x + bounds.width <= limit.x + limit.width + SAME_LINE_PT
+      && bounds.y + bounds.height <= limit.y + limit.height + SAME_LINE_PT
+}
+
+function union(first: PageRect, second: PageRect): PageRect {
+   const x = Math.min(first.x, second.x)
+   const y = Math.min(first.y, second.y)
+   return {
+      x,
+      y,
+      width:  Math.max(first.x + first.width, second.x + second.width) - x,
+      height: Math.max(first.y + first.height, second.y + second.height) - y,
+   }
+}
+
+function boundsOfFrame(frame: OrientedFrame): PageRect {
+   return rotatedBounds(unrotatedRect(frame), frame.rotation)
 }
 
 // ########
@@ -297,6 +335,8 @@ export interface ResizedPicture {
  * One step of a resize: the frame `handle` drags to, snapped to `targets`. An image frame (`picture`) keeps its shape
  * on a corner unless Shift is held, and a following one keeps following; a side changes its shape and is caught on
  * the picture's own shape within `thresholdPt`, following it again. `free` (Alt, or snapping off) catches nothing.
+ * The frame stops at the edge of `limit` (paperLimitOf), when there is one; a catch that would take it past there
+ * is let go.
  */
 export function resizeStep(
    start:       OrientedFrame,
@@ -308,8 +348,28 @@ export function resizeStep(
    targets:     readonly PageRect[],
    thresholdPt: number,
    free:        boolean,
+   limit:       PageRect | null,
 ): SnappedFrame & { followsPicture: boolean } {
    const keepAspect = keepsAspect(picture !== null, shiftKey)
+   if (limit === null) return caughtResize(start, handle, localDx, localDy, keepAspect, picture, targets, thresholdPt, free)
+   const held = heldResizeDelta(start, handle, localDx, localDy, keepAspect, limit)
+   const stepped = caughtResize(start, handle, held.x, held.y, keepAspect, picture, targets, thresholdPt, free)
+   if (isInside(boundsOfFrame(stepped.frame), limit)) return stepped
+   return { frame: resizedFrame(start, handle, held.x, held.y, keepAspect), guides: [], followsPicture: false }
+}
+
+/** A resize step caught on the lines of `targets` and, for an image frame, on its picture's shape. */
+function caughtResize(
+   start:       OrientedFrame,
+   handle:      FrameHandle,
+   localDx:     number,
+   localDy:     number,
+   keepAspect:  boolean,
+   picture:     ResizedPicture | null,
+   targets:     readonly PageRect[],
+   thresholdPt: number,
+   free:        boolean,
+): SnappedFrame & { followsPicture: boolean } {
    const snapped = snapResize(start, handle, localDx, localDy, keepAspect, targets, thresholdPt, free)
    if (picture === null) return { ...snapped, followsPicture: false }
    if (handle.length === 2) return { ...snapped, followsPicture: keepAspect && picture.follows }
@@ -365,6 +425,67 @@ export function translatedFrame(frame: OrientedFrame, deltaX: number, deltaY: nu
    return { ...frame, centerX: frame.centerX + deltaX, centerY: frame.centerY + deltaY }
 }
 
+
+// #########
+// # PAPER #
+// #########
+
+/** The whole paper of a page, in its own points. */
+export function paperRect(page: PageSize): PageRect {
+   return { x: 0, y: 0, width: page.widthPt, height: page.heightPt }
+}
+
+/** Where a resize or a nudge of a frame may take it: the paper, and wherever the frame already hangs past it. */
+export function paperLimitOf(frame: OrientedFrame, page: PageSize): PageRect {
+   return union(paperRect(page), boundsOfFrame(frame))
+}
+
+/** A moved or dropped frame held on the paper: `snapped.rect`, the unrotated frame of an item turned `rotation`
+ *  degrees, slides back until its turned bounds are on `page`. A guide along an axis it slid on no longer holds
+ *  and is dropped. */
+export function keptOnPaper(snapped: SnappedRect, rotation: number, page: PageSize): SnappedRect {
+   const shift = shiftInside(rotatedBounds(snapped.rect, rotation), paperRect(page))
+   if (Math.abs(shift.x) <= SAME_LINE_PT && Math.abs(shift.y) <= SAME_LINE_PT) return snapped
+   return {
+      rect:   { ...snapped.rect, x: snapped.rect.x + shift.x, y: snapped.rect.y + shift.y },
+      guides: snapped.guides.filter(guide => Math.abs(guide.orientation === 'vertical' ? shift.x : shift.y) <= SAME_LINE_PT),
+   }
+}
+
+/**
+ * How far a resize's pointer travel (`localDx`, `localDy`, in the frame's turned axes) may go before the frame's
+ * turned bounds leave `limit`: each axis held on its own, the first with the second at rest, then the second, so
+ * a drag along the paper's edge still resizes along it.
+ */
+export function heldResizeDelta(
+   start:      OrientedFrame,
+   handle:     FrameHandle,
+   localDx:    number,
+   localDy:    number,
+   keepAspect: boolean,
+   limit:      PageRect,
+): { x: number; y: number } {
+   const fits = (deltaX: number, deltaY: number): boolean => isInside(boundsOfFrame(resizedFrame(start, handle, deltaX, deltaY, keepAspect)), limit)
+   const hold = (full: number, fitsAt: (delta: number) => boolean): number => {
+      if (fitsAt(full)) return full
+      let inside = 0
+      let outside = full
+      for (let step = 0; step < HOLD_STEPS; step += 1) {
+         const middle = (inside + outside) / 2
+         if (fitsAt(middle)) inside = middle
+         else outside = middle
+      }
+      return inside
+   }
+   const x = hold(localDx, delta => fits(delta, 0))
+   return { x, y: hold(localDy, delta => fits(x, delta)) }
+}
+
+/** A nudge of a frame by `shift` points, held so its turned bounds stay inside `limit`. */
+export function heldNudgeShift(frame: OrientedFrame, shift: { x: number; y: number }, limit: PageRect): { x: number; y: number } {
+   const back = shiftInside(boundsOfFrame(translatedFrame(frame, shift.x, shift.y)), limit)
+   return { x: shift.x + back.x, y: shift.y + back.y }
+}
 
 // ############
 // # READOUTS #

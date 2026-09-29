@@ -39,7 +39,7 @@ import { fitFrameToImage, repositionPlaced, setPlacedGeometry } from '../lib/typ
 import { TYPST_STRUCTURE_UNDO_KIND, typstPlacedFrameUndoKind } from '../lib/typst/model/undoKinds'
 import { contentAreasOfPages } from '../lib/typst/pageBreakMarkers'
 import { pageAtY, pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
-import { lengthToPt } from '../lib/typst/pageContentArea'
+import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
 import { pagePixelsPerPt } from '../lib/typst/pageImage'
 import { liftPlacedItem } from '../lib/typst/pageLift'
 import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
@@ -47,7 +47,7 @@ import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import { placedChromeViews, resizedLayer } from '../lib/typst/placedChromeView'
 import { reanchorTarget, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
 import {
-   localDelta, nudgedOffsets, resizeStep, rotationToward, snapMove, translatedFrame,
+   heldNudgeShift, keptOnPaper, localDelta, nudgedOffsets, paperLimitOf, resizeStep, rotationToward, snapMove, translatedFrame,
 } from '../lib/typst/placedTransform'
 
 // #########
@@ -314,7 +314,9 @@ export function useTypstPlacedGesture({
          const dropFrame = pageFrameOf(canvas, dropPage) ?? sourceFrame
          const onDrop = rectOnPage(movedOnSource, sourceFrame, dropFrame)
          const free = moveEvent.altKey || !snapshot.snapping
-         const snapped = snapMove(onDrop, targetsOn(dropPage, item.id), SNAP_THRESHOLD_PX / dropFrame.pxPerPt, free)
+         const caught = snapMove(onDrop, targetsOn(dropPage, item.id), SNAP_THRESHOLD_PX / dropFrame.pxPerPt, free)
+         const dropSize = snapshot.pages[dropPage]
+         const snapped = dropSize === undefined ? caught : keptOnPaper(caught, item.box.rotation, dropSize)
          const backOnSource = rectOnPage(snapped.rect, dropFrame, sourceFrame)
          const shift = { x: backOnSource.x - start.x, y: backOnSource.y - start.y }
          const isFlowItem = findNode(snapshot.drawnDocument, item.id)?.region === 'flow'
@@ -383,6 +385,7 @@ export function useTypstPlacedGesture({
       const picture = item.isImage
          ? { aspect: item.imageAspect, insetPt: inset === undefined ? 0 : lengthToPt(inset), follows: item.drawn.height === undefined }
          : null
+      const limit = size === undefined ? null : paperLimitOf(item.box, size)
       let last: { frame: OrientedFrame; followsPicture: boolean } | null = null
 
       function onMove(moveEvent: PointerEvent): void {
@@ -391,7 +394,7 @@ export function useTypstPlacedGesture({
          const pointer = pagePointOf(live, moveEvent.clientX, moveEvent.clientY)
          const local = localDelta(item.box.rotation, pointer.x - startPoint.x, pointer.y - startPoint.y)
          const free = moveEvent.altKey || !snapshot.snapping
-         const step = resizeStep(item.box, handle, local.x, local.y, moveEvent.shiftKey, picture, snapBoxes, SNAP_THRESHOLD_PX / live.pxPerPt, free)
+         const step = resizeStep(item.box, handle, local.x, local.y, moveEvent.shiftKey, picture, snapBoxes, SNAP_THRESHOLD_PX / live.pxPerPt, free, limit)
          last = { frame: step.frame, followsPicture: step.followsPicture }
          setActive({ target: item, state: { kind: 'resize', handle, frame: step.frame, guides: step.guides, followsPicture: step.followsPicture } })
       }
@@ -481,9 +484,11 @@ export function useTypstPlacedGesture({
       if (!canMove(document, target.id, mode)) return false
       const live = findNode(document, target.id)?.node
       if (live === undefined || live.kind !== 'placed') return false
-      const offsets = nudgedOffsets(live, event.key, event.shiftKey)
-      if (offsets === null) return false
+      const nudged = nudgedOffsets(live, event.key, event.shiftKey)
+      if (nudged === null) return false
       event.preventDefault()
+      const size = pages[target.page]
+      const offsets = size === undefined ? nudged : offsetsOnPaper(target.drawn, target.box, nudged, paperLimitOf(target.box, size))
       const id = target.id
       const before = document
       const touched = editing.commit(typstPlacedFrameUndoKind(id), current => setPlacedGeometry(current, id, offsets))
@@ -570,4 +575,14 @@ export function useTypstPlacedGesture({
 /** How far new offsets move an item from where the page draws it, in points. */
 function shiftFromDrawn(drawn: PlacedNode, offsets: { dx: Length; dy: Length }): { x: number; y: number } {
    return { x: lengthToPt(offsets.dx) - lengthToPt(drawn.dx), y: lengthToPt(offsets.dy) - lengthToPt(drawn.dy) }
+}
+
+/** Nudged offsets held so the frame the page draws at `box` stops at the edge of `limit`. */
+function offsetsOnPaper(drawn: PlacedNode, box: OrientedFrame, offsets: { dx: Length; dy: Length }, limit: PageRect): { dx: Length; dy: Length } {
+   const shift = shiftFromDrawn(drawn, offsets)
+   const held = heldNudgeShift(box, shift, limit)
+   return {
+      dx: held.x === shift.x ? offsets.dx : { unit: 'mm', value: ptToMm(lengthToPt(drawn.dx) + held.x) },
+      dy: held.y === shift.y ? offsets.dy : { unit: 'mm', value: ptToMm(lengthToPt(drawn.dy) + held.y) },
+   }
 }

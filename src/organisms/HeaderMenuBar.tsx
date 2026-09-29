@@ -391,7 +391,6 @@ export function HeaderMenuBar({
                onSave={onManualSave}
                onSaveAs={onSaveAs}
                onSaveAsTemplate={onSaveAsTemplate}
-               canSaveAsTemplate={!isTypst}
                onExport={onOpenExport}
                onImport={handleImport}
                onSaveTin={onSaveTin}

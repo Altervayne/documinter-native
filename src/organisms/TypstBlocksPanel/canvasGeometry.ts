@@ -27,7 +27,7 @@ import { pageItemAtViewCenter, pageItemDrop, templateBandRects, templateZoneAt }
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
 import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
-import { snapMove } from '../../lib/typst/placedTransform'
+import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 
 // #########
@@ -267,7 +267,7 @@ export function lastPageOf(canvas: Element, nodeId: NodeId): number | null {
 }
 
 /** Where a Placed item card held at the pointer lands: a frame centered on the pointer, snapped to the margins
- *  and the blocks around it (not with `free`), anchored to the block under its top edge. Null off the pages, or
+ *  and the blocks around it (not with `free`) and held on the paper, anchored to the block under its top edge. Null off the pages, or
  *  over a page no block starts on. */
 export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, pointerX: number, pointerY: number, free: boolean): PlacedCardDrop | null {
    const pageElement = pageElementAt(canvas, pointerX, pointerY)
@@ -282,7 +282,7 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
    const flowBoxes = regions.filter(region => region.page === page && typstDocument.flow.some(node => node.id === region.id && node.kind !== 'placed'))
    const pointer = pagePointOf(frame, pointerX, pointerY)
    const targets = [area, { x: 0, y: 0, width: size.widthPt, height: size.heightPt }, ...flowBoxes]
-   const snapped = snapMove(placedDropFrame(pointer), targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free)
+   const snapped = keptOnPaper(snapMove(placedDropFrame(pointer), targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
    const drop = planPlacedDrop(typstDocument, page, snapped.rect, regions)
    const anchor = drop === null ? undefined : regions.find(region => region.id === drop.anchorId && region.page === page)
    if (drop === null || anchor === undefined) return null

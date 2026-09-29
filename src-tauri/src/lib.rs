@@ -49,6 +49,14 @@ mod typst_cell_drops_tests;
 #[cfg(test)]
 mod typst_flow_items_tests;
 
+// Header and footer band blocks kept inside the page, whatever the band's room.
+#[cfg(test)]
+mod typst_band_overflow_tests;
+
+// Every paper of the catalog, turned both ways, and custom sizes: each page prints at its size.
+#[cfg(test)]
+mod typst_paper_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################
@@ -450,6 +458,7 @@ pub fn run() {
       typst_compile::register_typst_assets,
       typst_compile::retain_typst_assets,
       typst_lift::typst_lift,
+      typst_pages::typst_page_png,
       typst_export_fonts::typst_export_font_names,
       typst_export_fonts::typst_export_font_file
     ])

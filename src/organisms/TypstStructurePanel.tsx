@@ -66,7 +66,7 @@ function tagLabel(tag: StructureTag, t: T): string {
  *  double-click opens a leaf's editor window; Delete removes the selected node where its mode allows. A section's
  *  chevron folds it. */
 export function TypstStructurePanel() {
-   const { t } = useLang()
+   const { t, lang } = useLang()
    const editing = useTypstEditing()
    const tree = buildStructureTree(editing.document)
    const hidden = nodesHiddenInActiveSample(editing.document)
@@ -163,7 +163,7 @@ export function TypstStructurePanel() {
                   >
                      <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-muted/50'}`} />
                      <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
-                     <span className="mr-1 shrink-0 rounded bg-accent/12 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-accent">{paperTag(template.paper, template.landscape, t)}</span>
+                     <span className="mr-1 shrink-0 rounded bg-accent/12 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-accent">{paperTag(template.paper, template.landscape, t, lang)}</span>
                   </button>
                   <div className="mb-1.5 ml-[18px] flex flex-col">
                      {template.sections.map(section => {

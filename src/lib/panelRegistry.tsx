@@ -30,7 +30,7 @@ import type { DocumentKind } from '../types'
 /** What a panel's `isApplicable` needs about the active document. Grows as panels need more context. */
 export interface PanelContext {
    /** The active document's kind: the Documint panels (pages, anchors, page setup, presentation,
-    *  navigation, templates) edit Documint sections and chrome, which a Typst document does not carry. */
+    *  navigation) edit Documint sections and chrome, which a Typst document does not carry. */
    documentKind: DocumentKind
    /** The active document's page-format kind, so Pages can require a paged (A4) document. */
    formatKind: PageKind
@@ -131,8 +131,9 @@ export const PANEL_REGISTRY: Record<PanelId, PanelDescriptor> = {
       id:           'templates',
       icon:         <LayoutTemplate size={16} />,
       title:        translations => translations.binderTemplates,
-      // An editing surface (save current / apply to current), not a preview aid.
-      isApplicable: context => context.documentKind === 'documint' && !context.readOnly,
+      // An editing surface (save current, apply to current), not a preview aid. It lists the templates of the active
+      // document's type.
+      isApplicable: context => !context.readOnly,
       defaultSide:  'right',
       canFloat:     true,
       defaultOpen:  false,

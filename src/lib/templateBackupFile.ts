@@ -1,8 +1,9 @@
 /*
  * Portable single-template file: download a DocumentTemplate to a `.documinter-template.json` and read
- * one back, the mirror of documentBackupFile.ts for a template's chrome (no content). On import the id
- * and timestamps are regenerated (via captureTemplate), so an imported template is always a fresh user
- * template, never a built-in and never colliding with a stored id.
+ * one back, the mirror of documentBackupFile.ts for a template's chrome (no content). A Typst template
+ * travels as the `.mintplate` the Binder stores it in. On import the id and timestamps are regenerated
+ * (via freshTemplateCopy), so an imported template is always a fresh user template, never a built-in and
+ * never colliding with a stored id.
  */
 
 // -- Type Imports --
@@ -16,7 +17,10 @@ import { slugify } from './text'
 import { saveTextFile, openTextFile } from './platform/fileTransfer'
 import { normalizePresentation } from './presentation'
 import { normalizeFormat } from './format'
+import { parseTemplateFile, serializeTemplateFile } from './filesystem/templateFile'
 import type { DocumentTemplate } from './documentTemplate'
+import type { ImportedTemplate } from './libraryTemplate'
+import type { TypstTemplate } from './typst/templateLibrary/typstTemplate'
 
 /** The on-disk shape of an exported template: a format marker + name + the chrome. Content, id,
  *  timestamps and the built-in flag are deliberately NOT written (they are runtime / per-install). */
@@ -76,6 +80,23 @@ export function parseTemplateBackup(text: string): { name: string; chrome: Templ
    }
 }
 
+/** Reads a template file of either form: the portable Documint export, or a `.mintplate` of either type. Null
+ *  for any other file. */
+export function readTemplateImport(text: string): ImportedTemplate | null {
+   const backup = parseTemplateBackup(text)
+   if (backup) return { name: backup.name, ...backup.chrome }
+   return parseTemplateFile(text)
+}
+
+/** Save a Typst template as a `<slug>.mintplate` file, the form the Binder stores it in. */
+export async function downloadTypstTemplate(template: TypstTemplate): Promise<void> {
+   await saveTextFile({
+      suggestedName: slugify(template.name || 'template') + '.mintplate',
+      contents:      serializeTemplateFile(template),
+      filters:       [{ name: 'Documinter template', extensions: ['mintplate'] }],
+   })
+}
+
 /** Save the template as a `<slug>.documinter-template.json` file. */
 export async function downloadTemplate(template: DocumentTemplate): Promise<void> {
    await saveTextFile({
@@ -85,14 +106,15 @@ export async function downloadTemplate(template: DocumentTemplate): Promise<void
    })
 }
 
-/** Pick a `.json` file and parse it as a template export. Cancel is a no-op; an invalid file calls onError. */
+/** Pick a `.json` or `.mintplate` file and read it as a template. Cancel is a no-op; an invalid file calls
+ *  onError. */
 export async function loadTemplateFile(
-   onLoad: (parsed: { name: string; chrome: TemplateChrome }) => void,
+   onLoad: (imported: ImportedTemplate) => void,
    onError: () => void,
 ): Promise<void> {
-   const picked = await openTextFile({ filters: [{ name: 'Documinter template', extensions: ['json'] }] })
+   const picked = await openTextFile({ filters: [{ name: 'Documinter template', extensions: ['json', 'mintplate'] }] })
    if (!picked) return
-   const parsed = parseTemplateBackup(picked.text)
-   if (!parsed) { onError(); return }
-   onLoad(parsed)
+   const imported = readTemplateImport(picked.text)
+   if (!imported) { onError(); return }
+   onLoad(imported)
 }

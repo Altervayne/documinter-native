@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { NAMED_PAPERS } from '../paperCatalog'
 import { buildTypstFixture, PNG_KEY, sequentialIds } from './fixtures'
 import { parseTypstDocument } from './parse'
 import { readStoredTypstContent, referencedAssetKeys, serializeTypstDocument, typstMintContent } from './serialize'
@@ -109,11 +110,32 @@ describe('parseTypstDocument', () => {
 
    it('refuses an empty master list and malformed master fields', () => {
       expect(malformedPath(edited([['masters'], []]))).toBe('typst.masters')
-      expect(malformedPath(edited([['masters', 0, 'paper'], 'a3']))).toBe('typst.masters[0].paper')
+      expect(malformedPath(edited([['masters', 0, 'paper'], 'a0']))).toBe('typst.masters[0].paper')
+      expect(malformedPath(edited([['masters', 0, 'paper'], 'us-business-card']))).toBe('typst.masters[0].paper')
       expect(malformedPath(edited([['masters', 0, 'paper'], 'auto']))).toBe('typst.masters[0].paper')
       expect(malformedPath(edited([['masters', 0, 'margins', 'top'], '20']))).toBe('typst.masters[0].margins.top')
       expect(malformedPath(edited([['masters', 0, 'items', 1], { kind: 'block', id: 'x', type: 'p' }]))).toBe('typst.masters[0].items[1].kind')
       expect(malformedPath(edited([['masters', 1, 'items'], REMOVE]))).toBe('typst.masters[1].items')
+   })
+
+   it('reads every paper of the catalog and a custom size, and writes them back as they are', () => {
+      for (const paper of NAMED_PAPERS) {
+         const result = parseTypstDocument(edited([['masters', 1, 'paper'], paper]))
+         expect(result.status === 'ok' && result.document.masters[1].paper).toBe(paper)
+      }
+      const custom = parseTypstDocument(edited([['masters', 0, 'paper'], { width: 170, height: 240 }]))
+      expect(custom.status).toBe('ok')
+      if (custom.status !== 'ok') return
+      expect(custom.document.masters[0].paper).toEqual({ width: 170, height: 240 })
+      expect(throughJson(custom.document)).toEqual(edited([['masters', 0, 'paper'], { width: 170, height: 240 }]))
+   })
+
+   it('refuses a custom paper out of range, with other keys, or turned by landscape', () => {
+      expect(malformedPath(edited([['masters', 0, 'paper'], { width: 19.9, height: 240 }]))).toBe('typst.masters[0].paper.width')
+      expect(malformedPath(edited([['masters', 0, 'paper'], { width: 170, height: 5000.5 }]))).toBe('typst.masters[0].paper.height')
+      expect(malformedPath(edited([['masters', 0, 'paper'], { width: 170 }]))).toBe('typst.masters[0].paper.height')
+      expect(malformedPath(edited([['masters', 0, 'paper'], { width: 170, height: 240, unit: 'mm' }]))).toBe('typst.masters[0].paper.unit')
+      expect(malformedPath(edited([['masters', 1, 'paper'], { width: 170, height: 240 }]))).toBe('typst.masters[1].landscape')
    })
 
    it('refuses a leaf still carrying src or container fields, and an unknown leaf type', () => {

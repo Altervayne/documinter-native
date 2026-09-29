@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+
+import { buildTypstFixture, sequentialIds } from './model/fixtures'
+import { captureTypstTemplate } from './templateLibrary/typstTemplate'
+import { blankTypstChoice, chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, turnTypstPage, typstMarginsNote } from './newTypstChoice'
+import type { TypstDocument } from './model/types'
+
+// The Typst side of the New document dialog: Blank or a template, the page, and the margins line.
+
+function template(id: string, edit: (document: TypstDocument) => TypstDocument = document => document) {
+   return captureTypstTemplate({
+      name: id, source: { typst: edit(buildTypstFixture()), docTheme: 'dark', docAccent: '#ff8800' }, startsWith: 'pageTemplateAndText',
+      thumbnail: null, id, createdAt: 1, now: 1, newId: sequentialIds('kept'),
+   })
+}
+
+const letterhead = template('letterhead', document => ({
+   ...document,
+   masters: [{ ...document.masters[0], margins: { top: 25, right: 20, bottom: 25, left: 20 } }, document.masters[1]],
+}))
+
+describe('the Typst choice', () => {
+   it('brings a template\'s page, accent and theme; Blank keeps what was chosen so far', () => {
+      const blank = blankTypstChoice({ paper: 'a5', landscape: false }, '#2dcea8')
+      const chosen = chooseTypstTemplate(blank, letterhead)
+      expect(chosen).toEqual({ templateId: 'letterhead', page: { paper: 'a4', landscape: false }, scaledMargins: false, docAccent: '#ff8800', docTheme: 'dark' })
+      expect(chooseTypstTemplate({ ...chosen, scaledMargins: true }, null)).toEqual({ ...chosen, templateId: null })
+   })
+
+   it('picks and turns the page under the orientation rule', () => {
+      const blank = blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8')
+      const slides = pickTypstPaper(blank, 'presentation-16-9')
+      expect(slides.page).toEqual({ paper: 'presentation-16-9', landscape: true })
+      expect(pickTypstPaper(slides, 'a4').page).toEqual({ paper: 'a4', landscape: false })
+      expect(pickTypstPaper(turnTypstPage(blank, 'landscape'), 'a5').page).toEqual({ paper: 'a5', landscape: true })
+   })
+
+   it('sets a custom side in range only', () => {
+      const custom = pickTypstPaper(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), 'custom')
+      expect(custom.page.paper).toEqual({ width: 210, height: 297 })
+      expect(setTypstCustomSide(custom, 'width', 170).page.paper).toEqual({ width: 170, height: 297 })
+      expect(setTypstCustomSide(custom, 'width', 5001)).toBe(custom)
+      const a4 = blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8')
+      expect(setTypstCustomSide(a4, 'width', 170)).toBe(a4)
+   })
+})
+
+describe('typstMarginsNote', () => {
+   it('gives Blank the margins scaled to the paper', () => {
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), null)).toEqual({ kind: 'blank', marginMm: 20 })
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a6', landscape: false }, '#2dcea8'), null)).toEqual({ kind: 'blank', marginMm: 12.5 })
+   })
+
+   it('names a template\'s own margins on its paper', () => {
+      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), letterhead)
+      expect(typstMarginsNote(chosen, letterhead)).toEqual({ kind: 'template', margins: { top: 25, right: 20, bottom: 25, left: 20 } })
+   })
+
+   it('says what a template was made for on another paper, and warns when its margins leave little room', () => {
+      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), letterhead)
+      expect(typstMarginsNote(pickTypstPaper(chosen, 'a5'), letterhead)).toEqual({ kind: 'madeFor', madeFor: { paper: 'a4', landscape: false }, smallRoom: null })
+      const card = pickTypstPaper(chosen, 'eu-business-card')
+      expect(typstMarginsNote(card, letterhead)).toEqual({ kind: 'madeFor', madeFor: { paper: 'a4', landscape: false }, smallRoom: { width: 45, height: 5 } })
+      expect(typstMarginsNote({ ...card, scaledMargins: true }, letterhead)).toEqual({ kind: 'scaled', marginMm: 6.5, madeFor: { paper: 'a4', landscape: false } })
+   })
+})

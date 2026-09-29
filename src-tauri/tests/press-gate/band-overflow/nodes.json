@@ -1,0 +1,70 @@
+[
+  {
+    "id": "plain-text",
+    "file": "/main.typ",
+    "start": 1184,
+    "end": 1213
+  },
+  {
+    "id": "to-photo",
+    "file": "/main.typ",
+    "start": 1215,
+    "end": 1459
+  },
+  {
+    "id": "photo-text",
+    "file": "/main.typ",
+    "start": 1461,
+    "end": 1490
+  },
+  {
+    "id": "to-tight",
+    "file": "/main.typ",
+    "start": 1492,
+    "end": 1734
+  },
+  {
+    "id": "tight-text",
+    "file": "/main.typ",
+    "start": 1736,
+    "end": 1765
+  },
+  {
+    "id": "photo-footer-image",
+    "file": "/master/photo/every/footer.typ",
+    "start": 0,
+    "end": 421
+  },
+  {
+    "id": "photo-header-image",
+    "file": "/master/photo/every/header.typ",
+    "start": 0,
+    "end": 389
+  },
+  {
+    "id": "plain-footer-graph",
+    "file": "/master/plain/every/footer.typ",
+    "start": 0,
+    "end": 2378
+  },
+  {
+    "id": "plain-header-image",
+    "file": "/master/plain/every/header.typ",
+    "start": 0,
+    "end": 79,
+    "anchor": "blk-plain-header-image"
+  },
+  {
+    "id": "tight-footer-diagram",
+    "file": "/master/tight/every/footer.typ",
+    "start": 0,
+    "end": 1032
+  },
+  {
+    "id": "tight-header-math",
+    "file": "/master/tight/every/header.typ",
+    "start": 0,
+    "end": 62,
+    "anchor": "blk-tight-header-math"
+  }
+]

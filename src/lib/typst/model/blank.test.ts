@@ -5,6 +5,7 @@ import { parseTypstDocument } from './parse'
 import { serializeTypstDocument } from './serialize'
 import { isEmptyTypstDocument } from './text'
 import { sequentialIds } from './fixtures'
+import type { PageShape } from '../paperCatalog'
 
 describe('blankTypstDocument', () => {
    it('holds one master and one empty paragraph, on stock styles', () => {
@@ -16,16 +17,36 @@ describe('blankTypstDocument', () => {
       expect(isEmptyTypstDocument(document)).toBe(true)
    })
 
-   it('shapes the master from the page format chosen at creation', () => {
+   it('puts the master on the paper chosen at creation, margins scaled to it', () => {
       const unformatted = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('a') })
       expect(unformatted.masters[0]).toMatchObject({ paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
       expect(unformatted.masters[0].landscape).toBeUndefined()
-      const infinite = blankTypstDocument({ format: { kind: 'infinite', margins: { top: 1, right: 2, bottom: 3, left: 4 } }, masterName: 'Page', newId: sequentialIds('d') })
-      expect(infinite.masters[0]).toMatchObject({ paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
-      expect(infinite.masters[0].landscape).toBeUndefined()
-      const landscape = blankTypstDocument({ format: { kind: 'a4-landscape', margins: { top: 5, right: 6, bottom: 7, left: 8 } }, masterName: 'Page', newId: sequentialIds('b') })
-      expect(landscape.masters[0]).toMatchObject({ paper: 'a4', landscape: true, margins: { top: 5, right: 6, bottom: 7, left: 8 } })
-      expect(blankTypstDocument({ format: { kind: 'a4-portrait' }, masterName: 'Page', newId: sequentialIds('c') }).masters[0].landscape).toBeUndefined()
+      const landscape = blankTypstDocument({ page: { paper: 'a4', landscape: true }, masterName: 'Page', newId: sequentialIds('b') })
+      expect(landscape.masters[0]).toMatchObject({ paper: 'a4', landscape: true, margins: { top: 20, right: 20, bottom: 20, left: 20 } })
+      const cases: [PageShape, number][] = [
+         [{ paper: 'a5', landscape: false }, 17.5],
+         [{ paper: 'a6', landscape: false }, 12.5],
+         [{ paper: 'us-letter', landscape: false }, 20],
+         [{ paper: 'presentation-16-9', landscape: true }, 20],
+         [{ paper: 'iso-c5', landscape: true }, 19.5],
+         [{ paper: 'dl', landscape: true }, 13],
+         [{ paper: 'eu-business-card', landscape: true }, 6.5],
+         [{ paper: { width: 170, height: 240 }, landscape: false }, 20],
+         [{ paper: { width: 60, height: 90 }, landscape: false }, 7],
+      ]
+      for (const [page, margin] of cases) {
+         const master = blankTypstDocument({ page, masterName: 'Page', newId: sequentialIds('c') }).masters[0]
+         expect(master.paper).toEqual(page.paper)
+         expect(master.landscape).toBe(page.landscape && typeof page.paper === 'string' ? true : undefined)
+         expect(master.margins).toEqual({ top: margin, right: margin, bottom: margin, left: margin })
+      }
+   })
+
+   it('never stores landscape on a custom paper, nor shares the paper object it was given', () => {
+      const page: PageShape = { paper: { width: 300, height: 100 }, landscape: true }
+      const master = blankTypstDocument({ page, masterName: 'Page', newId: sequentialIds('d') }).masters[0]
+      expect(master.landscape).toBeUndefined()
+      expect(master.paper).not.toBe(page.paper)
    })
 
    it('is a valid payload the reader accepts as it is', () => {

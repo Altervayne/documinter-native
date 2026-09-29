@@ -19,6 +19,7 @@
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
+import { isCustomSide, isNamedPaper } from '../paperCatalog'
 import { arrayAncestors, isDataKey, isDataPath } from './dataPath'
 import { readJsonObject } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
@@ -70,7 +71,6 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 // A leaf never carries these: an image names an asset, and a grid replaces the container.
 const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment'] as const
 
-const PAPER_SIZES:     ReadonlySet<string> = new Set(['a4', 'a5', 'us-letter'])
 const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
 const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections'])
 const LENGTH_UNITS:    ReadonlySet<string> = new Set(['mm', 'pt', 'em'])
@@ -617,13 +617,27 @@ function checkMasterRegions(object: JsonObject, path: string, version: PayloadVe
    optional(object, 'footer', path, (list, listPath) => checkNodeList(list, listPath, { region: 'footer', topOfFlow: false, version }))
 }
 
+/** A catalog paper by its id, or a custom paper's width and height in millimetres, each inside the range. */
+function checkPaper(value: unknown, path: string): void {
+   if (typeof value === 'string') {
+      if (!isNamedPaper(value)) fail(path, 'unexpected value')
+      return
+   }
+   const paper = expectObject(value, path)
+   expectKeys(paper, path, ['width', 'height'])
+   for (const side of ['width', 'height']) {
+      if (!isCustomSide(expectNumber(paper[side], `${path}.${side}`))) fail(`${path}.${side}`, 'expected a side from 20 to 5000 mm')
+   }
+}
+
 function checkMaster(value: unknown, path: string, version: PayloadVersion): void {
    const master = expectObject(value, path)
    expectKeys(master, path, ['id', 'name', 'paper', 'landscape', 'margins', 'header', 'footer', 'items', 'first', 'following', 'firstContentTop'])
    expectId(master.id, `${path}.id`)
    expectString(master.name, `${path}.name`)
-   expectOneOf(master.paper, `${path}.paper`, PAPER_SIZES)
+   checkPaper(master.paper, `${path}.paper`)
    optional(master, 'landscape', path, expectTrue)
+   if (typeof master.paper === 'object' && 'landscape' in master) fail(`${path}.landscape`, 'a custom paper carries its own shape')
    const margins = expectObject(master.margins, `${path}.margins`)
    expectKeys(margins, `${path}.margins`, ['top', 'right', 'bottom', 'left'])
    for (const side of ['top', 'right', 'bottom', 'left']) expectNumber(margins[side], `${path}.margins.${side}`)

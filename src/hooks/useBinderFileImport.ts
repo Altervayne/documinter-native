@@ -2,11 +2,11 @@
 import { useCallback, useState } from 'react'
 
 // -- Lib Imports --
-import { parseTemplateBackup } from '../lib/templateBackupFile'
+import { readTemplateImport } from '../lib/templateBackupFile'
 import { readDocumentFile } from '../lib/documentBackupFile'
 import { refusalMessage } from '../lib/refusalMessage'
 import type { MintRefusal } from '../lib/filesystem/mintFile'
-import { captureTemplate } from '../lib/documentTemplate'
+import { freshTemplateCopy } from '../lib/libraryTemplate'
 import { gunzipToString, parseTin, type TinFile } from '../lib/tinFile'
 
 // -- Context Imports --
@@ -74,7 +74,7 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
 
       const files = dropped.filter(file => {
          const name = file.name.toLowerCase()
-         return name.endsWith('.mint') || name.endsWith('.json')
+         return name.endsWith('.mint') || name.endsWith('.json') || name.endsWith('.mintplate')
       })
       if (files.length === 0) { showToast(t.binderImportInvalid, { type: 'error' }); return }
 
@@ -85,10 +85,10 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
       for (const file of files) {
          try {
             const text = await file.text()
-            // parseTemplateBackup returns null for a document backup, so this routes by actual content.
-            const template = parseTemplateBackup(text)
+            // readTemplateImport returns null for a document backup, so this routes by actual content.
+            const template = readTemplateImport(text)
             if (template) {
-               await backend.saveTemplate(captureTemplate(template.name, template.chrome, crypto.randomUUID(), Date.now()))
+               await backend.saveTemplate(freshTemplateCopy(template, crypto.randomUUID(), Date.now()))
                templatesImported++
                continue
             }

@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
    TIN_SCHEMA_VERSION, TIN_SCHEMA_VERSION_TYPST,
-   serializeTin, parseTin, gzipString, gunzipToString,
+   serializeTin, parseTin, gzipString, gunzipToString, tinSchemaVersionFor,
    type TinFile,
 } from './tinFile'
+import { toTinTemplate } from './tinMapping'
+import { freshTemplateCopy, isTypstTemplate } from './libraryTemplate'
+import { captureTypstTemplate } from './typst/templateLibrary/typstTemplate'
+import { buildPressFixture, PNG_DATA_URL, sequentialIds } from './typst/model/fixtures'
 import type { Section } from '../types'
 import { buildTypstFixture } from './typst/model/fixtures'
 import { serializeTypstDocument } from './typst/model/serialize'
@@ -98,6 +102,33 @@ describe('serializeTin / parseTin', () => {
       }] })
       const parsed = parseTin(serializeTin(tin))
       expect(parsed!.documents[0].kind).toBe('typst')
+   })
+
+   it('round-trips a Typst template with its payload, Press, assets and thumbnail, on version 2', () => {
+      const template = captureTypstTemplate({
+         name: 'Invoice', source: { typst: buildPressFixture(), docTheme: 'light', docAccent: '#2dcea8' }, startsWith: 'pageTemplateAndText',
+         thumbnail: PNG_DATA_URL, id: 'typst-template', createdAt: 1, now: 2, newId: sequentialIds('kept'),
+      })
+      const templates = [makeTin().templates[0], toTinTemplate(template)]
+      expect(tinSchemaVersionFor([], templates)).toBe(TIN_SCHEMA_VERSION_TYPST)
+      expect(tinSchemaVersionFor([], [templates[0]])).toBe(TIN_SCHEMA_VERSION)
+      const parsed = parseTin(serializeTin(makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST, templates })))
+      expect(parsed?.templates).toHaveLength(2)
+      expect(parsed?.templates[0]).toEqual(templates[0])
+      expect(parsed?.templates[1]).toEqual({
+         name: 'Invoice', kind: 'typst', startsWith: 'pageTemplateAndText', typst: template.typst,
+         docTheme: 'light', docAccent: '#2dcea8', thumbnail: PNG_DATA_URL,
+      })
+      // The import stores it as a fresh template of its own.
+      const imported = freshTemplateCopy(parsed!.templates[1], 'fresh-id', 3)
+      expect(isTypstTemplate(imported)).toBe(true)
+      expect(imported).toEqual({ ...template, id: 'fresh-id', createdAt: 3, updatedAt: 3 })
+   })
+
+   it('leaves out a Typst template this build cannot read', () => {
+      const broken = { name: 'Broken', kind: 'typst', startsWith: 'pageTemplate', typst: { version: 99 }, docTheme: 'light', docAccent: '#2dcea8' }
+      const text = JSON.stringify({ ...makeTin({ schemaVersion: TIN_SCHEMA_VERSION_TYPST }), templates: [broken] })
+      expect(parseTin(text)?.templates).toEqual([])
    })
 
    it('rejects a manifest whose collections are not arrays', () => {

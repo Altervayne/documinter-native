@@ -29,6 +29,7 @@ import type { CellRules, Condition, StyleRule, TargetRules, TextRange } from './
 import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
 import type { TestScope } from './ruleEmit'
+import type { BandFit } from './bandFit'
 
 // -- Utils Imports --
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
@@ -39,6 +40,7 @@ import { renderImageMarkupToSvg } from '../imageMarkup'
 import { imageBlockToMarkupSpec } from '../imageMarkupBlock'
 import { resolveGraphSpec } from '../graphTableData'
 import { CODE_LANG_TO_TYPST } from './typstLang'
+import { blankHeightIn, figureSizingIn, svgAspect } from './bandFit'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb, typstTrackList } from './documintStyle'
@@ -112,14 +114,15 @@ const CHECKBOX_UNCHECKED = String.fromCodePoint(0x2610)
 export const FIGURE_TYPES: ReadonlySet<string> = new Set(['image', 'graph', 'diagram'])
 
 // A stub with no known height keeps roughly one line of body text open.
-const DEFAULT_STUB_HEIGHT = '2.5em'
+export const DEFAULT_STUB_HEIGHT_EM = 2.5
+const DEFAULT_STUB_HEIGHT = `${DEFAULT_STUB_HEIGHT_EM}em`
 
 // An empty text leaf holds one hidden line of this glyph: it takes the height a one-line leaf takes, and neither
 // prints nor extracts.
 const HIDDEN_GLYPH = 'X'
 
-// An empty image, graph or diagram keeps a box this tall at its width.
-const EMPTY_FIGURE_HEIGHT = '8em'
+// An empty image, graph or diagram keeps a box this tall at its width, in ems.
+const EMPTY_FIGURE_HEIGHT_EM = 8
 
 const HEADING_LEVELS: Record<'h2' | 'h3' | 'h4', number> = { h2: 1, h3: 2, h4: 3 }
 
@@ -201,11 +204,13 @@ export interface BlockEmitContext {
    lineProbes?:   boolean
    /** Inside a placed frame holding one image alone. */
    imageFrame?:   ImageFrameContext
+   /** Inside a header or footer band: the room its figures and blank boxes keep to (bandFit.ts). */
+   band?:         BandFit
 }
 
 /** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
  *  in an `#align(...)`. */
-interface TypstImageOptions {
+export interface TypstImageOptions {
    align?:         'left' | 'center' | 'right'
    widthPercent?:  number
    heightPercent?: number
@@ -358,6 +363,11 @@ function typstFigure(svg: string, context: BlockEmitContext, options?: TypstImag
    const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
    const path = context.figurePathFor?.(retargeted) ?? null
    return path === null ? typstImageFromSvg(retargeted, options) : typstImageFromPath(path, options)
+}
+
+/** A rendered figure sized to `sizing`, held to the room of the band it is written into. */
+function bandFigure(svg: string, context: BlockEmitContext, sizing: TypstImageOptions): string {
+   return typstFigure(svg, context, figureSizingIn(context.band, sizing, svgAspect(svg)))
 }
 
 /** A base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds through the same
@@ -718,14 +728,14 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          if (!block.graph) return
          const graphTheme = context.docTheme === 'dark' ? DARK_GRAPH_THEME : LIGHT_GRAPH_THEME
          const { renderSpec } = resolveGraphSpec(block.graph, context.tables ?? EMPTY_TABLE_CATALOG)
-         writer.syntax(typstFigure(renderGraphToSvg(renderSpec, graphTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         writer.syntax(bandFigure(renderGraphToSvg(renderSpec, graphTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
          return
       }
 
       case 'diagram': {
          if (!block.diagram) return
          const diagramTheme = context.docTheme === 'dark' ? DARK_DIAGRAM_THEME : LIGHT_DIAGRAM_THEME
-         writer.syntax(typstFigure(renderDiagramToSvg(block.diagram, diagramTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
+         writer.syntax(bandFigure(renderDiagramToSvg(block.diagram, diagramTheme), context, { align: block.align, widthPercent: block.blockWidth ?? 100 }))
          return
       }
 
@@ -774,7 +784,7 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-      writer.syntax(typstFigure(svg, context, filling ?? { align, widthPercent: block.blockWidth ?? 100 }))
+      writer.syntax(filling === null ? bandFigure(svg, context, { align, widthPercent: block.blockWidth ?? 100 }) : typstFigure(svg, context, filling))
       return
    }
    // A .mint reopen drops the base64 pixels; there is nothing to embed.
@@ -791,10 +801,15 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
    } else {
       sizing = { align, widthPercent: 100 }
    }
+   const dimensions = imageDataUrlDimensions(block.src)
+   if (filling === null) {
+      const shape = dimensions ?? FALLBACK_IMAGE_SIZE
+      sizing = figureSizingIn(context.band, sizing, shape.height / shape.width)
+   }
    const assetPath = context.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
    writer.syntax(assetPath !== null
       ? typstImageFromPath(assetPath, sizing)
-      : typstImageFromSvg(plainImageToSvg(block.src, imageDataUrlDimensions(block.src)), sizing))
+      : typstImageFromSvg(plainImageToSvg(block.src, dimensions), sizing))
 }
 
 // #########
@@ -852,14 +867,14 @@ function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitCo
             writer.syntax(blankBox(anchor, context.imageFrame.blank.height, context.imageFrame.blank.width))
             return
          }
-         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, EMPTY_FIGURE_HEIGHT, `${block.blockWidth ?? 100}%`)}]`)
+         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, blankHeightIn(context.band, EMPTY_FIGURE_HEIGHT_EM), `${block.blockWidth ?? 100}%`)}]`)
          return
       case 'graph':
       case 'diagram':
-         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, EMPTY_FIGURE_HEIGHT, `${block.blockWidth ?? 100}%`)}]`)
+         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, blankHeightIn(context.band, EMPTY_FIGURE_HEIGHT_EM), `${block.blockWidth ?? 100}%`)}]`)
          return
       default:
-         writer.syntax(blankBox(anchor))
+         writer.syntax(blankBox(anchor, blankHeightIn(context.band, DEFAULT_STUB_HEIGHT_EM)))
    }
 }
 

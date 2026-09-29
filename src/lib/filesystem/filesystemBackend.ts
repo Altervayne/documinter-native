@@ -39,7 +39,7 @@ import { buildDocumentRecord, cloneSectionsWithFreshIds, assembleLoadedDocument 
 import { cloneTypstWithFreshIds } from '../typst/model/clone'
 import { migrateMeta } from '../documentMigration'
 import { matchesCriteria, documentComparator } from '../binderSearch'
-import { captureTemplate } from '../documentTemplate'
+import { freshTemplateCopy, isTypstTemplate } from '../libraryTemplate'
 import { remapTinForMerge, toTinFolder, toTinDocument, toTinTemplate } from '../tinMapping'
 import { tinSchemaVersionFor } from '../tinFile'
 import { ROOT_FOLDER_ID } from '../binderConstants'
@@ -48,7 +48,7 @@ import type { BinderBackend, BinderChange } from '../binderBackend'
 import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome } from '../../types'
 import type { DocPresentation, LoadedDocument } from '../documentRecord'
 import type { DocumentListFilter } from '../binderSearch'
-import type { DocumentTemplate } from '../documentTemplate'
+import type { LibraryTemplate } from '../libraryTemplate'
 import type { TinImportSummary } from '../tinMapping'
 import type { TinFile, TinDocument } from '../tinFile'
 
@@ -818,16 +818,17 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    // few, listed by reading the directory, and each file carries its own id (the identity saveTemplate
    // upserts by). Built-in templates live in code and are never written here.
 
-   /** Read every `.mintplate` under `.templates`, parsed, paired with its file name. Missing directory
-    *  reads as empty; an unparseable file is skipped, never fatal. */
-   const readTemplateEntries = async (): Promise<Array<{ template: DocumentTemplate; fileName: string }>> => {
+   /** Read every `.mintplate` under `.templates`, paired with its file name; `template` is null for a file this
+    *  build cannot read (a newer or broken one), which still holds its name. Missing directory reads as empty;
+    *  an unreadable file is skipped, never fatal. */
+   const readTemplateFiles = async (): Promise<Array<{ template: LibraryTemplate | null; fileName: string }>> => {
       let entries
       try {
          entries = await readDir(absolutePath(TEMPLATES_DIR))
       } catch {
          return []
       }
-      const result: Array<{ template: DocumentTemplate; fileName: string }> = []
+      const result: Array<{ template: LibraryTemplate | null; fileName: string }> = []
       for (const entry of entries) {
          if (!entry.isFile || !entry.name.endsWith(MINTPLATE_EXTENSION)) continue
          let text: string
@@ -836,18 +837,24 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          } catch {
             continue
          }
-         const template = parseTemplateFile(text)
-         if (template) result.push({ template, fileName: entry.name })
+         result.push({ template: parseTemplateFile(text), fileName: entry.name })
       }
       return result
    }
 
-   const saveTemplate = async (template: DocumentTemplate): Promise<void> => {
+   /** The templates this build reads, each with its file name. */
+   const readTemplateEntries = async (): Promise<Array<{ template: LibraryTemplate; fileName: string }>> => {
+      const files = await readTemplateFiles()
+      return files.flatMap(file => (file.template === null ? [] : [{ template: file.template, fileName: file.fileName }]))
+   }
+
+   const saveTemplate = async (template: LibraryTemplate): Promise<void> => {
       const templatesExisted = await exists(absolutePath(TEMPLATES_DIR))
       await mkdir(absolutePath(TEMPLATES_DIR), { recursive: true })
       if (!templatesExisted) hideSystemFolder(TEMPLATES_DIR)   // hide it the moment it is first created
-      const entries  = await readTemplateEntries()
-      const existing = entries.find(entry => entry.template.id === template.id)
+      // Every file name counts as taken, a file this build cannot read included, so a save never overwrites it.
+      const entries  = await readTemplateFiles()
+      const existing = entries.find(entry => entry.template?.id === template.id)
 
       // Upsert by id: overwrite the file that already holds this id. When the display name changed, move
       // the file to the fresh slug so the folder stays human-readable (the id inside the file, not the
@@ -871,8 +878,8 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       await writeTextFile(absolutePath(joinRelative(TEMPLATES_DIR, fileName)), serializeTemplateFile(template))
    }
 
-   /** All stored templates, newest-updated first. */
-   const listTemplates = async (): Promise<DocumentTemplate[]> => {
+   /** All stored templates of both types, newest-updated first. */
+   const listTemplates = async (): Promise<LibraryTemplate[]> => {
       const entries = await readTemplateEntries()
       return entries.map(entry => entry.template).sort((first, second) => second.updatedAt - first.updatedAt)
    }
@@ -957,7 +964,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    const collectBinderForTin = async (): Promise<TinFile> => {
       const folderRecords   = await index.getAllFolders()
       const documentRecords = await index.queryDocuments({})
-      const templates       = await listTemplates()
+      const templates       = (await listTemplates()).filter(template => isTypstTemplate(template) || !template.builtIn).map(toTinTemplate)
 
       const documents: TinDocument[] = []
       for (const record of documentRecords) {
@@ -967,9 +974,9 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
       return {
          documinterTin: true,
-         schemaVersion: tinSchemaVersionFor(documents),
+         schemaVersion: tinSchemaVersionFor(documents, templates),
          exportedAt:    new Date().toISOString(),
-         templates:     templates.filter(template => !template.builtIn).map(toTinTemplate),
+         templates,
          // A system-named folder never reaches the tree scan, so the index never holds one; filter anyway
          // so a system name can never leak into a Tin regardless of how the index was built.
          folders:       folderRecords.filter(folder => !isSystemFolderName(folder.name)).map(toTinFolder),
@@ -1097,10 +1104,10 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          }), path)
       }
 
-      // Each Tin template is re-captured as a fresh stored template (new id + timestamps); the format
-      // carries only name + chrome, so it is always re-captured, never written verbatim.
+      // Each Tin template is stored as a fresh copy (new id + timestamps); the format carries only a name and
+      // the content, so it is always re-captured, never written verbatim.
       for (const template of tin.templates) {
-         await saveTemplate(captureTemplate(template.name, template, crypto.randomUUID(), Date.now()))
+         await saveTemplate(freshTemplateCopy(template, crypto.randomUUID(), Date.now()))
       }
 
       return { templates: tin.templates.length, folders: remapped.folders.length, documents: remapped.documents.length }
@@ -1191,7 +1198,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
          await mkdir(stagingPath(TEMPLATES_DIR), { recursive: true })
          const takenTemplates = new Set<string>()
          for (const template of tin.templates) {
-            const captured = captureTemplate(template.name, template, crypto.randomUUID(), Date.now())
+            const captured = freshTemplateCopy(template, crypto.randomUUID(), Date.now())
             const fileName = mintplateFileName(captured.name, takenTemplates)
             takenTemplates.add(fileName)
             await writeTextFile(stagingPath(joinRelative(TEMPLATES_DIR, fileName)), serializeTemplateFile(captured))

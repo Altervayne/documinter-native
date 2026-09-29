@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { contentAreaOfPage, lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
+import { contentAreaOfPage, lengthToPt, paperSizeOf, ptToMm, PT_PER_MM } from './pageContentArea'
 import { contentAreasOfPages, mastersOfPages } from './pageBreakMarkers'
 import { regionsInContainers } from './regionGeometry'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
@@ -42,6 +42,20 @@ describe('contentAreaOfPage', () => {
       expect(lengthToPt({ unit: 'em', value: 2 })).toBe(22)
       expect(ptToMm(28.3465)).toBe(10)
       expect(ptToMm(10)).toBe(3.5)
+   })
+})
+
+describe('paperSizeOf', () => {
+   it('sizes a page by its paper and shape, a custom paper as it is', () => {
+      const sizeOf = (extra: Partial<PageMaster>) => {
+         const size = paperSizeOf(master('m', 20, extra))
+         return [ptToMm(size.widthPt), ptToMm(size.heightPt)]
+      }
+      expect(sizeOf({ paper: 'presentation-16-9' })).toEqual([167.1, 297])
+      expect(sizeOf({ paper: 'presentation-16-9', landscape: true })).toEqual([297, 167.1])
+      expect(sizeOf({ paper: 'iso-c5', landscape: true })).toEqual([229, 162])
+      expect(sizeOf({ paper: 'dl' })).toEqual([110, 220])
+      expect(sizeOf({ paper: { width: 170, height: 240 } })).toEqual([170, 240])
    })
 })
 
