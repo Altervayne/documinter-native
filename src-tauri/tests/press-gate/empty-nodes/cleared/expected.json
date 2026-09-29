@@ -188,6 +188,10 @@
     "kind": "grid-row"
   },
   {
+    "id": "cleared-29",
+    "kind": "cell"
+  },
+  {
     "id": "cleared-31",
     "kind": "paragraph"
   },
@@ -229,6 +233,30 @@
   },
   {
     "id": "mark-26",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-37",
+    "kind": "grid-row"
+  },
+  {
+    "id": "cleared-38",
+    "kind": "cell"
+  },
+  {
+    "id": "cleared-39",
+    "kind": "cell"
+  },
+  {
+    "id": "mark-27",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-40",
+    "kind": "placed"
+  },
+  {
+    "id": "mark-28",
     "kind": "paragraph"
   }
 ]

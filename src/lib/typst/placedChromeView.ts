@@ -1,9 +1,11 @@
 /*
  * What the page draws for the selected placed item, page by page, before, during and after a gesture: its handles,
- * the pin to its anchor, the hatch over the text it covers, and during a gesture the lifted pixels (or the dashed
- * frame where there are none), the guides, the gap or offsets readout, the size or angle readout. A move is drawn
+ * the pin to its anchor, the hatch over the text it covers, and during a gesture the lifted pixels when there are
+ * any, the frame, the guides, the gap or offsets readout, the size or angle readout. A move is drawn
  * on two pages when the pointer leaves the item's page: the lifted pixels stay with the page they were lifted off,
- * the guides, the pin to the would-be anchor and the readout go to the page under the pointer. Pure: the view
+ * the frame's ring, the guides, the pin to the would-be anchor and the readout go to the page under the pointer.
+ * A move or a turn always draws the frame's ring where the item goes: the lifted base hides the page's own ring
+ * and marks, and an item with little or no ink of its own (an empty one) would show nothing else. Pure: the view
  * follows from the gesture's state and the last compile's boxes.
  */
 
@@ -87,6 +89,10 @@ export interface OverlapView {
 export interface PlacedChromeView {
    lifted:   LiftedView | null
    handles:  HandlesView | null
+   /** The frame carried or turned, drawn as the selection ring, over the lifted pixels or, without them, while the
+    *  item stays drawn in place. */
+   ring:     OrientedFrame | null
+   /** The dashed frame of a resize. */
    outline:  OrientedFrame | null
    guides:   readonly SnapGuide[]
    measure:  MeasureView | null
@@ -135,7 +141,7 @@ export interface PlacedChromeInput {
 // ###########
 
 function emptyView(): PlacedChromeView {
-   return { lifted: null, handles: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [] }
+   return { lifted: null, handles: null, ring: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [] }
 }
 
 function centerOf(frame: OrientedFrame): { x: number; y: number } {
@@ -247,8 +253,8 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    if (gesture.kind === 'rotate') {
       const frame = { ...box, rotation: gesture.rotation }
       source.handles = handlesOn(input, frame)
+      source.ring = frame
       if (pixels !== null) source.lifted = liftedAt(pixels, pixels.layer, gesture.rotation - box.rotation, center)
-      else source.outline = frame
       const bounds = boundsOf(frame)
       source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right' }
       source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
@@ -272,11 +278,10 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       return views
    }
 
-   const moved = translatedRect(unrotatedRect(box), gesture.shift)
    if (pixels !== null) source.lifted = liftedAt(pixels, translatedRect(pixels.layer, gesture.shift), 0, center)
-   else source.outline = orientedFrameOf(moved, box.rotation)
    const drop = viewOn(gesture.dropPage)
    const dropFrame = orientedFrameOf(gesture.dropRect, box.rotation)
+   drop.ring = dropFrame
    const keepsReference = gesture.dropPage === target.page && gesture.wouldAnchor === target.anchorId
    const anchorBox = gesture.wouldAnchor === null ? undefined : input.regions.find(region => region.id === gesture.wouldAnchor && region.page === gesture.dropPage)
    const reference = keepsReference

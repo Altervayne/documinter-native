@@ -4,11 +4,8 @@
  * rules its corner mark, and every row accepts an array dropped from the Data panel, which makes it repeat.
  */
 
-// -- React Imports --
-import type { DragEvent } from 'react'
-
 // -- Context / Hook Imports --
-import { FIELD_ARRAY_DRAG_TYPE, useFieldChips } from '../contexts/FieldChipContext'
+import { listenForFieldDrop, useFieldChips } from '../contexts/FieldChipContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTableRepeat } from './useTableRepeat'
 
@@ -43,18 +40,10 @@ export function useTableRowDecoration(tableId: NodeId): ((rowIndex: number) => T
          className:  isRepeating ? 'is-repeat-row' : undefined,
          fieldScope: isRepeating ? repeat.repeating?.repeat : undefined,
          gutter:     <RowGutter row={rowIndex} arrays={arrays} tableId={tableId} />,
-         onDragOver: (event: DragEvent<HTMLTableRowElement>) => {
-            if (event.dataTransfer.types.includes(FIELD_ARRAY_DRAG_TYPE)) {
-               event.preventDefault()
-               event.dataTransfer.dropEffect = 'copy'
-            }
-         },
-         onDrop: (event: DragEvent<HTMLTableRowElement>) => {
-            const array = event.dataTransfer.getData(FIELD_ARRAY_DRAG_TYPE)
-            if (array === '' || !arrays.includes(array)) return
-            event.preventDefault()
-            repeat.repeatRow(rowIndex, array)
-         },
+         acceptsDrop: true,
+         rowRef:     row => listenForFieldDrop(row, ({ path }) => {
+            if (arrays.includes(path)) repeat.repeatRow(rowIndex, path)
+         }),
       }
    }
 }

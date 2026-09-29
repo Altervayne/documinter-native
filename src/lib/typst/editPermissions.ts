@@ -14,7 +14,7 @@
 import { findNode } from './model/nodeIndex'
 
 // -- Type Imports --
-import type { NodeId, PlacedLock, TypstDocument } from './model/types'
+import type { NodeId, ParentRef, PlacedLock, TypstDocument } from './model/types'
 
 export type CanvasMode = 'content' | 'template'
 
@@ -33,6 +33,22 @@ function isTemplateContent(document: TypstDocument, nodeId: NodeId): boolean {
 function isImageLeaf(document: TypstDocument, nodeId: NodeId): boolean {
    const node = findNode(document, nodeId)?.node
    return node?.kind === 'block' && node.type === 'image'
+}
+
+/** The page template a node belongs to, null for the main flow and what it holds. */
+function masterOfNode(document: TypstDocument, nodeId: NodeId): NodeId | null {
+   const location = findNode(document, nodeId)
+   return location === null || location.region === 'flow' ? null : location.ancestors[0] ?? null
+}
+
+/** The page template a list belongs to, null for the main flow and what it holds. */
+function masterOfList(document: TypstDocument, parent: ParentRef): NodeId | null {
+   switch (parent.kind) {
+      case 'flow':         return null
+      case 'masterRegion': return parent.masterId
+      case 'cell':         return masterOfNode(document, parent.gridId)
+      case 'body':         return masterOfNode(document, parent.nodeId)
+   }
 }
 
 /** Whether content mode allows transforming the node's frame, and template mode any template node. */
@@ -79,6 +95,15 @@ export function isBandContent(document: TypstDocument, nodeId: NodeId): boolean 
 /** Moving: a placed frame by drag or nudge, a flow node by reordering. */
 export function canMove(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): boolean {
    return canTransform(document, nodeId, mode)
+}
+
+/** Moving a node by its grip into a list, a grid cell or a body: in content mode from the main flow to the main
+ *  flow, at any depth; in template mode within the page template the node belongs to. */
+export function canMoveInto(document: TypstDocument, nodeId: NodeId, parent: ParentRef, mode: CanvasMode): boolean {
+   if (!canMove(document, nodeId, mode)) return false
+   const nodeMaster = masterOfNode(document, nodeId)
+   const listMaster = masterOfList(document, parent)
+   return mode === 'template' ? nodeMaster !== null && listMaster === nodeMaster : nodeMaster === null && listMaster === null
 }
 
 /** Resizing: a placed frame by its handles, a flow leaf by its width handles. */

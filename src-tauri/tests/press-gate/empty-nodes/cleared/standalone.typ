@@ -133,3 +133,15 @@ Mark 25
 #block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]]
 
 Mark 26
+
+#grid(
+  columns: (1fr, 1fr),
+  [#hide[#block(width: 100%)[X]]],
+  [#hide[#block(width: 100%)[X]]],
+)
+
+Mark 27
+
+#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]]
+
+Mark 28

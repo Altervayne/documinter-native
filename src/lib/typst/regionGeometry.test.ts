@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { containerWidthOf, regionsInContainers } from './regionGeometry'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
+import { regionNodeId } from './model/nodeIndex'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
 import type { FlowNode, GridNode, PageMaster } from './model/types'
 
@@ -52,6 +53,13 @@ describe('regionsInContainers', () => {
       const [region] = regions([measured('p')], [text('p')])
       expect(spanOf(region)).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
       expect([region.y, region.height]).toEqual([100, 13])
+   })
+
+   it('spans the box of a grid cell holding nothing across its cell', () => {
+      const result = regions([measured('box'), measured('box-right', 300, 12)], [twoColumns(25, [text('left')], [])])
+      expect(spanOf(result[1])).toEqual([round(MARGIN + CONTENT * 0.25 + GUTTER), round(CONTENT * 0.75), round(CONTENT * 0.75)])
+      expect(regionNodeId(flowDocument([twoColumns(25, [text('left')], [])]), 'box-right')).toBe('box')
+      expect(regionNodeId(flowDocument([twoColumns(25, [text('left')], [])]), 'left')).toBe('left')
    })
 
    it('spans a paragraph in a grid cell across its cell, the grid across the page', () => {

@@ -1,8 +1,8 @@
 /*
  * The chrome of a selected placed item on one page: its resize handles and rotation handle on the frame itself
  * (turned with it, so a turned stamp is grabbed where it is drawn), the pin to its anchor, the hatch over the text
- * it covers, and while a gesture runs, the lifted pixels or the dashed frame, the snapping guides, the gap measure
- * and the readout. Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the page's
+ * it covers, and while a gesture runs, the lifted pixels, the frame's ring where the item goes (or a resize's
+ * dashed frame), the snapping guides, the gap measure and the readout. Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the page's
  * scale. Only the handles take the pointer.
  */
 
@@ -58,6 +58,9 @@ const MEASURE_LABEL_GAP_PX = 7
 // Diagonal stripes in the warning tone: chrome over text the item covers, never printed.
 const OVERLAP_HATCH = 'repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-yellow) 38%, transparent) 0 1.5px, transparent 1.5px 6px)'
 
+// The selection ring of a region (see TypstCanvasPage), carried with the frame over the lifted pixels.
+const RING_CLASS = 'pointer-events-none absolute z-[25] rounded-[2px] bg-accent/10 shadow-[inset_0_0_0_2px_var(--color-accent)]'
+
 const PILL_CLASS = 'pointer-events-none absolute z-[35] whitespace-nowrap rounded bg-accent px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg'
 
 // ###########
@@ -88,7 +91,7 @@ function readoutTransform(placement: ReadoutView['placement']): string {
 // #############
 
 export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rotateTitle, onResizeStart, onRotateStart, onHandleReset }: TypstPlacedChromeProps) {
-   const { lifted, handles, outline, guides, measure, readout, pin, overlaps } = view
+   const { lifted, handles, ring, outline, guides, measure, readout, pin, overlaps } = view
    return (
       <>
          {lifted !== null && (
@@ -148,6 +151,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                style={frameStyle(outline, scale, 0)}
             />
          )}
+         {ring !== null && <div aria-hidden="true" data-placed-ring="" className={RING_CLASS} style={frameStyle(ring, scale, REGION_PADDING_PX)} />}
          {handles !== null && (
             <div
                className={`pointer-events-none absolute z-30 rounded-[2px] ${handles.dashed ? 'border border-dashed border-accent/60' : ''}`}

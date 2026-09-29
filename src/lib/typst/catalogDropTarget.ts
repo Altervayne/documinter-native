@@ -1,9 +1,11 @@
 /*
  * Where a catalog card dropped on the page lands: in the main flow between two top-level nodes, or inside a grid
- * cell or a placed item's body when the pointer is over one. The innermost body under the pointer wins, so a cell
- * inside a placed item takes the drop. In a body the line spans the body only. A body that holds nothing but one
- * empty paragraph is filled by the drop: the new block replaces that paragraph. A page break never enters a body,
- * and a placed item card keeps to the flow. Boxes are screen rects read from the regions drawn over the pages.
+ * cell or a placed item's body when the pointer is over one or near it. The innermost body under the pointer wins,
+ * so a cell inside a placed item takes the drop, and a cell holding nothing takes it as its content. In a cell the
+ * line spans the cell only, inside the cell's outline; a placed item's body that holds nothing but one empty
+ * paragraph is filled by the drop instead. Either way the new block replaces a lone empty paragraph. A page break
+ * never enters a body, and a placed item card keeps to the flow. Boxes are screen rects read from the regions
+ * drawn over the pages.
  */
 
 // -- Type Imports --
@@ -97,15 +99,34 @@ export interface TemplatePageDrop {
    bands:    TemplateBandBoxes
 }
 
-/** A resolved drop: a gap of the main flow, a position in a body with the line drawn for it (none when the drop
- *  fills the body), a placed item landing where the card is held, or, while a page template is open, a gap of a
- *  header or footer band or a new item of the template. */
+/** A position in a body with the line drawn for it (none when the drop fills the body) and the lone empty
+ *  paragraph the dropped block takes the place of, if any. */
+export interface BodyDropTarget {
+   kind:     'body'
+   body:     DropBody
+   index:    number
+   line:     InsertionGap | null
+   replaces: NodeId | null
+}
+
+/** A resolved drop: a gap of the main flow, a position in a body, a placed item landing where the card is held, or,
+ *  while a page template is open, a gap of a header or footer band or a new item of the template. */
 export type CatalogDropTarget =
    | { kind: 'flow'; gap: InsertionGap }
-   | { kind: 'body'; body: DropBody; index: number; line: InsertionGap | null }
+   | BodyDropTarget
    | { kind: 'placed'; drop: PlacedCardDrop }
    | { kind: 'band'; drop: TemplateBandDrop }
    | { kind: 'pageItem'; drop: TemplatePageDrop }
+
+// #############
+// # CONSTANTS #
+// #############
+
+// How far past a body's box, in screen pixels, the pointer still enters it: the page draws a node's ring and its
+// empty placeholder padded around its box, and a dragged ghost hangs below the pointer.
+const BODY_REACH_ACROSS_PX = 4
+const BODY_REACH_ABOVE_PX = 6
+const BODY_REACH_BELOW_PX = 10
 
 // ###########
 // # HELPERS #
@@ -113,6 +134,15 @@ export type CatalogDropTarget =
 
 function contains(box: ScreenBox, x: number, y: number): boolean {
    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+}
+
+function withinReach(box: ScreenBox, x: number, y: number): boolean {
+   return contains({
+      left:   box.left - BODY_REACH_ACROSS_PX,
+      right:  box.right + BODY_REACH_ACROSS_PX,
+      top:    box.top - BODY_REACH_ABOVE_PX,
+      bottom: box.bottom + BODY_REACH_BELOW_PX,
+   }, x, y)
 }
 
 function areaOf(box: ScreenBox): number {
@@ -143,9 +173,10 @@ export function loneEmptyParagraph(list: readonly FlowNode[]): NodeId | null {
 
 /**
  * The screen box of each cell of `grid` drawn on one page. Across, a cell covers its tracks as the page lays them
- * out in `gridBox` (`pxPerPt` converts the model's lengths). Down, a row spans the boxes its cells' nodes draw on
- * the page (`contentOf`), from the grid's top for the first row to its bottom for the last, rows meeting halfway
- * between them. A cell whose row draws nothing on the page is left out.
+ * out in `gridBox` (`pxPerPt` converts the model's lengths). Down, a row spans the boxes its cells draw on the page
+ * (`contentOf`: a cell's nodes, or the blank line a cell holding nothing keeps), from the grid's top for the first
+ * row to its bottom for the last, rows meeting halfway between them. A cell whose row draws nothing on the page is
+ * left out.
  */
 export function gridCellBoxes(grid: GridNode, gridBox: ScreenBox, pxPerPt: number, contentOf: (cell: GridCell) => readonly NodeBox[]): { cell: GridCell; box: ScreenBox }[] {
    if (pxPerPt <= 0) return []
@@ -192,26 +223,44 @@ export function gridCellBoxes(grid: GridNode, gridBox: ScreenBox, pxPerPt: numbe
    })
 }
 
-/** Where a drop into `body` at `pointerY` lands: the nearest gap between its nodes, the line spanning the body;
- *  or the whole body when the drop fills it. */
-export function bodyDropTarget(body: DropBody, pointerY: number): CatalogDropTarget {
-   if (body.replaces !== null || body.listLength === 0) return { kind: 'body', body, index: 0, line: null }
+/** The body a drop at the pointer enters: among the bodies within reach of it, one whose own box holds the pointer
+ *  before one it only comes near, then the innermost (the smallest). Null with none in reach. */
+export function bodyAtPointer(bodies: readonly DropBody[], pointerX: number, pointerY: number): DropBody | null {
+   let found: { body: DropBody; isInside: boolean } | null = null
+   for (const body of bodies) {
+      if (!withinReach(body.box, pointerX, pointerY)) continue
+      const isInside = contains(body.box, pointerX, pointerY)
+      const isBetter = found === null
+         || (isInside && !found.isInside)
+         || (isInside === found.isInside && areaOf(body.box) < areaOf(found.body.box))
+      if (isBetter) found = { body, isInside }
+   }
+   return found?.body ?? null
+}
+
+/** Where a drop into `body` at `pointerY` lands. In a cell, the nearest gap between its nodes, the line spanning
+ *  the cell; over a lone empty paragraph, the gap after it, the dropped block taking its place; in a cell holding
+ *  nothing, its one place, the line across the middle of the cell. A placed item's body holding nothing or a lone
+ *  empty paragraph is filled; else its nearest gap, as in a cell. */
+export function bodyDropTarget(body: DropBody, pointerY: number): BodyDropTarget {
+   const { replaces, box } = body
+   const fills = body.parent.kind === 'body' && (replaces !== null || body.listLength === 0)
+   if (fills) return { kind: 'body', body, index: 0, line: null, replaces }
+   if (body.listLength === 0) {
+      const line = { index: 0, page: body.page, y: (box.top + box.bottom) / 2, left: box.left, right: box.right }
+      return { kind: 'body', body, index: 0, line, replaces: null }
+   }
    const areas: PageContentArea[] = []
-   areas[body.page] = { top: body.box.top, left: body.box.left, right: body.box.right }
-   const gap = nearestInsertionGap(insertionGaps(body.children, body.listLength, areas, body.page), pointerY)
-   return { kind: 'body', body, index: gap?.index ?? body.listLength, line: gap }
+   areas[body.page] = { top: box.top, left: box.left, right: box.right }
+   const gaps = insertionGaps(body.children, body.listLength, areas, body.page)
+   const gap = replaces !== null ? gaps[gaps.length - 1] ?? null : nearestInsertionGap(gaps, pointerY)
+   return { kind: 'body', body, index: replaces !== null ? 0 : gap?.index ?? body.listLength, line: gap, replaces }
 }
 
 /** The drop a card released at the pointer makes: into the innermost body under it when the card may enter one,
  *  else into `flowGap`, the nearest gap of the main flow (null off the page). */
 export function resolveCatalogDrop(kind: CatalogBlockKind, pointerX: number, pointerY: number, flowGap: InsertionGap | null, bodies: readonly DropBody[]): CatalogDropTarget | null {
-   if (cardEntersBodies(kind)) {
-      let innermost: DropBody | null = null
-      for (const body of bodies) {
-         if (!contains(body.box, pointerX, pointerY)) continue
-         if (innermost === null || areaOf(body.box) < areaOf(innermost.box)) innermost = body
-      }
-      if (innermost !== null) return bodyDropTarget(innermost, pointerY)
-   }
+   const body = cardEntersBodies(kind) ? bodyAtPointer(bodies, pointerX, pointerY) : null
+   if (body !== null) return bodyDropTarget(body, pointerY)
    return flowGap === null ? null : { kind: 'flow', gap: flowGap }
 }

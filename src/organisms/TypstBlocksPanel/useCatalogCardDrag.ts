@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 // -- Utils Imports --
+import { isPastDragActivation } from '../../lib/dragActivation'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
 import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readTemplateDrop } from './canvasGeometry'
@@ -11,25 +12,21 @@ import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDro
 import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
 import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
 
-// #############
-// # CONSTANTS #
-// #############
-
-// Pointer travel before a card press becomes a drag; below it the press stays a click (an insert).
-const ACTIVATION_DISTANCE_PX = 5
-
 // #########
 // # TYPES #
 // #########
 
 /** A card on its way to the page: the kind it inserts, the pointer, the card's and the catalog's widths (its
- *  ghost is sized like the card it lifts), and where it would land, null while the pointer is off the page. */
+ *  ghost is sized like the card it lifts), whether the pointer is over the canvas, and where it would land, null
+ *  while the pointer is off the page. */
 export interface CatalogCardDrag {
    kind:      CatalogBlockKind
    pointerX:  number
    pointerY:  number
    cardWidth: number
    catalogWidth: number
+   /** Over the canvas column, pages and the gaps between them alike, the card travels as the puck. */
+   isOverCanvas: boolean
    target:    CatalogDropTarget | null
 }
 
@@ -47,6 +44,11 @@ export interface CatalogCardDragApi {
 
 function pointerInside(rect: DOMRect, x: number, y: number): boolean {
    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+}
+
+function isOverCanvas(pointerX: number, pointerY: number): boolean {
+   const canvas = findCanvas()
+   return canvas !== null && pointerInside(canvas.getBoundingClientRect(), pointerX, pointerY)
 }
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
@@ -99,11 +101,19 @@ export function useCatalogCardDrag(
       function handleMove(moveEvent: PointerEvent): void {
          const { clientX, clientY } = moveEvent
          if (!started) {
-            if (Math.abs(clientX - startX) < ACTIVATION_DISTANCE_PX && Math.abs(clientY - startY) < ACTIVATION_DISTANCE_PX) return
+            if (!isPastDragActivation(startX, startY, clientX, clientY)) return
             started = true
             window.document.body.style.userSelect = 'none'
          }
-         setDrag({ kind, pointerX: clientX, pointerY: clientY, cardWidth, catalogWidth, target: targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey) })
+         setDrag({
+            kind,
+            pointerX:     clientX,
+            pointerY:     clientY,
+            cardWidth,
+            catalogWidth,
+            isOverCanvas: isOverCanvas(clientX, clientY),
+            target:       targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey),
+         })
       }
 
       function handleUp(upEvent: PointerEvent): void {

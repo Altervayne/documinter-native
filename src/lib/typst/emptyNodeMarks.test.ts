@@ -30,6 +30,19 @@ describe('empty node marks', () => {
       expect(emptyNodeMarks(withTitle, [region('title', 0, 40), region('slot', 0, 60)], 0).map(mark => mark.opensEditor)).toEqual([false, false])
    })
 
+   it('marks a grid cell holding nothing, under the cell, and not the grid whose cells all hold nothing', () => {
+      const hollow = flowDocument([
+         { kind: 'grid', id: 'hollow', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], cells: [{ id: 'left', body: [] }, { id: 'right', body: [] }] },
+         { kind: 'grid', id: 'bare', columns: [{ kind: 'fr', value: 1 }], cells: [] },
+      ])
+      const clickMap = [region('hollow', 0, 40), region('left', 0, 40), region('right', 0, 40), region('bare', 0, 60)]
+      expect(emptyNodeMarks(hollow, clickMap, 0)).toEqual([
+         { nodeId: 'left', kind: 'cell', choosesFile: false, opensEditor: false, region: clickMap[1] },
+         { nodeId: 'right', kind: 'cell', choosesFile: false, opensEditor: false, region: clickMap[2] },
+         { nodeId: 'bare', kind: 'grid-row', choosesFile: false, opensEditor: false, region: clickMap[3] },
+      ])
+   })
+
    it('asks an image with no file for a file', () => {
       expect(emptyNodeMarks(document, [region('picture', 0, 40)], 0)).toMatchObject([{ nodeId: 'picture', kind: 'image', choosesFile: true }])
    })

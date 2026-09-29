@@ -106,7 +106,7 @@ Mark 21
 
 #grid(
   columns: (1fr, 1fr),
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-28>]],
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-29>]],
   [Hg],
 )
 
@@ -127,3 +127,15 @@ Mark 25
 #block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[Hg] <place-cleared-35>]]
 
 Mark 26
+
+#grid(
+  columns: (1fr, 1fr),
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-38>]],
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-39>]],
+)
+
+Mark 27
+
+#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]] <place-cleared-40>]]
+
+Mark 28

@@ -750,13 +750,15 @@ describe('a Documint document emitted through its promotion', () => {
       ...fixture.sections,
    ])), { ...TEST_ENVELOPE, title: meta.title }).main
 
-   it('prints the fields around the title as paragraphs and each titled section as a numbered heading', () => {
-      const above = out.indexOf('#text(fill: rgb("#2dcea8"))[#strong[Module:]]')
+   it('prints the fields around the title as one row each, the rule under them, and each titled section as a numbered heading', () => {
+      const above = out.indexOf('#text(fill: rgb("#2dcea8"))[Module:\u00a0')
       const title = out.indexOf('tracking: -0.02em)[Report]]')
-      const below = out.indexOf('Author:')
+      const below = out.indexOf('Author:\u00a0Jane')
+      const rule = out.indexOf('#block(width: 100%, above: 1.5em, below: 3em)[#line(length: 100%')
       expect(above).toBeGreaterThan(-1)
       expect(title).toBeGreaterThan(above)
       expect(below).toBeGreaterThan(title)
+      expect(rule).toBeGreaterThan(below)
       expect(out).toContain('\n= Main Section\n')
       expect(out).not.toContain('#counter(heading).step()')
    })
@@ -767,5 +769,29 @@ describe('a Documint document emitted through its promotion', () => {
       expect(out).toContain('#raw(block: true, lang: "js", "console.log(\\"js\\")")')
       expect(out).toContain('plain #strong[bold] #emph[italic] #underline[underline] #strike[strike] #link("https://example.com/page")[link]')
       for (const border of ['#2563eb', '#16a34a', '#d97706', '#e11d48']) expect(out).toContain(`rgb("${border}")`)
+   })
+})
+
+// ###############
+// # EMPTY CELLS #
+// ###############
+
+describe('a grid cell holding nothing', () => {
+   const grid: GridNode = {
+      kind: 'grid', id: 'row', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
+      cells: [{ id: 'row-left', body: [] }, { id: 'row-right', body: [leaf('text', 'p', { richText: [{ text: 'Text' }] })] }],
+   }
+
+   it('keeps one hidden line under its own anchor in the preview, recorded under the cell, and the grid none', () => {
+      const bundle = emitTypstDocument(flowDocument([grid]), TEST_ENVELOPE, projectEmitOptions(() => null))
+      expect(bundle.main).toContain('[#hide[#block(width: 100%)[X#metadata(none)] <blk-row-left>]]')
+      const table = nodeTable(bundle.sourceMap)
+      expect(table.find(entry => entry.id === 'row-left')?.anchor).toBe('blk-row-left')
+      expect(table.find(entry => entry.id === 'row')?.anchor).toBeUndefined()
+      expect(bundle.sourceMap.nodes.find(span => span.nodeId === 'row-left')?.kind).toBe('cell')
+   })
+
+   it('keeps the same hidden line without a label in the export', () => {
+      expect(typstDocumentSource(flowDocument([grid]), TEST_ENVELOPE)).toContain('[#hide[#block(width: 100%)[X]]]')
    })
 })

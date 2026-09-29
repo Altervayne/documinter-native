@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, useEffect, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -14,9 +14,14 @@ import type { TypstHeldMarks } from './useTypstHeldMarks'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { BlockNode, NodeId, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
+import type { LiftedPixels } from '../lib/typst/pageLift'
 
 // A placed stamp before a right-aligned total on an A4 page drawn at one pixel per point, over a stand-in editing
-// seam that applies each commit. The native lift is absent here, so every gesture falls back to its outline.
+// seam that applies each commit. The native lift answers nothing unless a test gives it pixels, so a gesture falls
+// back to its outline.
+
+const lifting = vi.hoisted(() => ({ answer: null as LiftedPixels | null }))
+vi.mock('../lib/typst/pageLift', () => ({ liftPlacedItem: () => Promise.resolve(lifting.answer) }))
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -33,6 +38,8 @@ let commits: Commit[]
 let holds: { key: string; shape: HeldMarkShape | null }[]
 
 const A4: TypstPageDescriptor = { hash: 'a', widthPt: 595.2756, heightPt: 841.8898 }
+// One array for every render, as a compile result holds it, so the lift is asked for once per page image.
+const PAGES: readonly TypstPageDescriptor[] = [A4]
 const REGIONS: ClickRegion[] = [
    { id: 'intro', page: 0, x: 57, y: 57, width: 481, height: 40 },
    { id: 'seal', page: 0, x: 440, y: 110, width: 80, height: 30 },
@@ -80,7 +87,7 @@ function applyCommit(
    return result.touched
 }
 
-const noHolds: Omit<TypstHeldMarks, 'hold'> = { shapesOn: () => [], screenLines: [], noteShown: () => {}, holds: () => false }
+const noHolds: Omit<TypstHeldMarks, 'hold'> = { shapesOn: () => [], noteShown: () => {}, holds: () => false }
 
 function Harness({ drawn }: { drawn: TypstDocument }) {
    const [document, setDocument] = useState(drawn)
@@ -101,7 +108,7 @@ function Probe({ document, drawn }: { document: TypstDocument; drawn: TypstDocum
    const placed = useTypstPlacedGesture({
       document,
       drawnDocument: drawn,
-      pages:         [A4],
+      pages:         PAGES,
       regions:       REGIONS,
       canvasRef,
       snapping:      true,
@@ -130,20 +137,25 @@ beforeEach(() => {
    canvas.appendChild(page)
    container.appendChild(canvas)
    canvasRef.current = canvas
-   const mount = document.createElement('div')
-   container.appendChild(mount)
-   root = createRoot(mount)
    commits = []
    holds = []
-   scene.document = invoice()
-   const harness = createElement(ToastProvider, { children: createElement(Harness, { drawn: scene.document }) })
-   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: harness })))
+   lifting.answer = null
+   mountProbe()
 })
 
 afterEach(() => {
    act(() => root.unmount())
    container.remove()
 })
+
+function mountProbe(): void {
+   const mount = document.createElement('div')
+   container.appendChild(mount)
+   root = createRoot(mount)
+   scene.document = invoice()
+   const harness = createElement(ToastProvider, { children: createElement(Harness, { drawn: scene.document }) })
+   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: harness })))
+}
 
 function reactPointer(clientX: number, clientY: number): ReactPointerEvent<HTMLElement> {
    return { button: 0, clientX, clientY, stopPropagation: () => {}, preventDefault: () => {} } as unknown as ReactPointerEvent<HTMLElement>
@@ -174,6 +186,20 @@ describe('moving a placed item on the page', () => {
       expect(holds.map(hold => hold.shape?.kind)).toEqual(['outline'])
       expect(gesture().isActive).toBe(false)
       expect(gesture().takeClick()).toBe(true)
+   })
+
+   it('carries the frame\'s ring with the lifted pixels, and holds the frame with them on release', async () => {
+      act(() => root.unmount())
+      lifting.answer = { baseUrl: 'base', layerUrl: 'layer', layer: { x: 438, y: 108, width: 84, height: 34 } }
+      mountProbe()
+      await act(async () => {})
+      act(() => gesture().beginPress('seal-text', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 480, 125, true)
+      const view = gesture().viewOn(0)
+      expect(view?.lifted?.layer).toEqual({ x: 458, y: 113, width: 84, height: 34 })
+      expect(view?.ring).toEqual({ centerX: 500, centerY: 130, width: 80, height: 30, rotation: 0 })
+      windowPointer('pointerup', 480, 125, true)
+      expect(holds.map(hold => [hold.key, hold.shape?.kind])).toEqual([['placed:seal', 'lifted'], ['placed:seal:frame', 'outline']])
    })
 
    it('re-anchors to the block under its top edge', () => {

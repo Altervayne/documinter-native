@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readJsonObject, readJsonText, renameJsonKeys, setJsonValue } from './jsonText'
+import { readJsonObject, readJsonText, removeJsonMember, renameJsonKeys, setJsonValue } from './jsonText'
 import { FRENCH_NOTE, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
 
 const E_ACUTE = String.fromCodePoint(0x00E9)
@@ -63,5 +63,21 @@ describe('setJsonValue', () => {
       expect(setJsonValue('{"a": 1}', ['b', 'c'], '1')).toBeNull()
       expect(setJsonValue('{"a": [1]}', ['a', 3], '1')).toBeNull()
       expect(setJsonValue('{"a": 1}', [], '1')).toBeNull()
+   })
+})
+
+describe('removeJsonMember', () => {
+   it('removes a member with the comma that separated it, keeping the layout around it', () => {
+      const multiline = '{\n  "a": 1,\n  "b": { "x": 2, "y": 3 },\n  "c": 4\n}'
+      expect(removeJsonMember(multiline, [], 'a')).toBe('{\n  "b": { "x": 2, "y": 3 },\n  "c": 4\n}')
+      expect(removeJsonMember(multiline, [], 'c')).toBe('{\n  "a": 1,\n  "b": { "x": 2, "y": 3 }\n}')
+      expect(removeJsonMember(multiline, ['b'], 'y')).toBe('{\n  "a": 1,\n  "b": { "x": 2 },\n  "c": 4\n}')
+      expect(removeJsonMember('{"list":[{"only":true}]}', ['list', 0], 'only')).toBe('{"list":[{}]}')
+   })
+
+   it('returns null for a missing member, a path that reaches no object, or text that is not JSON', () => {
+      expect(removeJsonMember('{"a": 1}', [], 'b')).toBeNull()
+      expect(removeJsonMember('{"a": 1}', ['a'], 'x')).toBeNull()
+      expect(removeJsonMember('{"a": ', [], 'a')).toBeNull()
    })
 })

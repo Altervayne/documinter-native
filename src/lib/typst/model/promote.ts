@@ -9,6 +9,9 @@
 
 // -- Utils Imports --
 import { DEFAULT_A4_MARGINS } from '../../format'
+import { millimetresToPx } from '../../pageModel'
+import { BODY_TEXT_SIZE_PT } from '../documintStyle'
+import { imageDataUrlDimensions } from '../imageDimensions'
 import { assetRecordFor } from './assetKeys'
 import { walkDocument } from './nodeIndex'
 
@@ -18,7 +21,7 @@ import type { BandItem, BandPosition, DocFormat, PageBand, PageBreak } from '../
 import type { DocPresentationExtras, Header } from '../../presentation'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, LeafType, NodeId, PageMaster, TitleNode,
-   TypstAsset, TypstDocument,
+   TrackSize, TypstAsset, TypstDocument,
 } from './types'
 
 // #########
@@ -56,6 +59,8 @@ export type DroppedFeature =
    | { kind: 'tableLook' }
    /** Containers whose width, alignment, spacing, keep options or anchor had no grid equivalent. */
    | { kind: 'containerLayout'; nodeIds: NodeId[] }
+   /** The small monospace face of the meta fields: they print in the body face and size. */
+   | { kind: 'metaFieldLook' }
 
 export interface PromotionReport {
    dropped:             DroppedFeature[]
@@ -82,6 +87,33 @@ const MUTED_FIELD_COLOR: Record<'light' | 'dark', string> = { light: '#6b7280', 
 
 // A band logo renders at the band image's 1.6rem cap in the paged editor.
 const BAND_IMAGE_HEIGHT_PX = 26
+
+// The page header of the HTML export, its rem read as em: the gap between its rows, between the logo and the
+// title of a 'beside' row, and the space above and under its bottom rule.
+const TITLE_AREA_ROW_GAP_EM = 0.6
+const LOGO_TITLE_GAP_EM = 0.75
+const TITLE_RULE_ABOVE_EM = 1.5
+const TITLE_RULE_BELOW_EM = 3
+
+const NO_BREAK_SPACE = '\u00a0'
+
+// Between two meta fields: two no-break spaces glued to an em space, about the 1.5rem gap of the meta row. The
+// line breaks only after the em space, so a wrapped row starts on a field, the way the row wraps in the export.
+const FIELD_SEPARATOR = `${NO_BREAK_SPACE}${NO_BREAK_SPACE}\u2003`
+
+// Between a field's label and its value: a no-break space keeps the label on the value's line.
+const LABEL_SEPARATOR = `:${NO_BREAK_SPACE}`
+
+const PX_TO_PT = 0.75
+
+// A 'beside' logo takes at most this share of the row, so the title keeps the rest.
+const BESIDE_LOGO_WIDTH_SHARE = 0.5
+
+const A4_WIDTH_MM = 210
+const A4_HEIGHT_MM = 297
+
+const TITLE_AREA_SEED = 'title-area'
+const TITLE_ROW_SEED = 'title-row'
 
 const BAND_POSITIONS: readonly BandPosition[] = ['left', 'center', 'right']
 
@@ -142,9 +174,9 @@ function toFlowNode(block: Block, context: PromotionContext): FlowNode {
    return block.type === 'container' ? toGrid(block, context) : toLeaf(block, context)
 }
 
-// ####################
-// # TITLE AND FIELDS #
-// ####################
+// ##############
+// # TITLE AREA #
+// ##############
 
 /** The printed title as its own node, holding its own copy of the text. */
 function titleNode(meta: DocMeta, context: PromotionContext): TitleNode | null {
@@ -152,17 +184,128 @@ function titleNode(meta: DocMeta, context: PromotionContext): TitleNode | null {
    return { kind: 'title', id: context.options.idFor('title'), richText: [{ text: meta.title }] }
 }
 
-/** A meta field as a paragraph: the bold `label:` then the value, in the field's resolved color. */
-function fieldParagraph(field: MetaField, source: DocumintSource, context: PromotionContext): BlockNode | null {
-   const color = field.color === 'accent'
-      ? source.docAccent
-      : field.color?.startsWith('#') ? field.color : MUTED_FIELD_COLOR[source.docTheme]
-   const showLabel = field.showLabel !== false && field.label.trim() !== ''
+/** A field as the export prints it: `label: value`, the label alone, or the value alone. A field of at most
+ *  `gluedLength` characters takes no-break spaces, so the row wraps it whole like the export's row does; a
+ *  longer one keeps its spaces and may break at them rather than run past the line. */
+function fieldText(field: MetaField, gluedLength: number): string {
+   const label = field.label.trim()
+   const value = field.value.trim()
+   let text = value
+   if (field.showLabel !== false && label !== '') text = value === '' ? label : `${label}${LABEL_SEPARATOR}${value}`
+   return text.length <= gluedLength ? text.replaceAll(' ', NO_BREAK_SPACE) : text
+}
+
+function fieldColor(field: MetaField, source: DocumintSource): string {
+   if (field.color === 'accent') return source.docAccent
+   return field.color?.startsWith('#') ? field.color : MUTED_FIELD_COLOR[source.docTheme]
+}
+
+/** The meta fields on one side of the title as one paragraph, each in its resolved color, wrapping between
+ *  fields like the export's row. Null when no field there prints anything. */
+function fieldsParagraph(position: MetaField['position'], source: DocumintSource, master: PageMaster, context: PromotionContext): BlockNode | null {
+   // No glyph of the body face is wider than one em, so a glued field this long still fits the line.
+   const gluedLength = Math.floor((contentWidthPx(master) * PX_TO_PT) / BODY_TEXT_SIZE_PT)
    const runs: InlineRun[] = []
-   if (showLabel) runs.push({ text: `${field.label}:`, bold: true, color })
-   if (field.value !== '') runs.push({ text: showLabel ? ` ${field.value}` : field.value, color })
+   for (const field of source.meta.fields) {
+      const text = field.position === position ? fieldText(field, gluedLength) : ''
+      if (text === '') continue
+      if (runs.length > 0) runs.push({ text: FIELD_SEPARATOR })
+      runs.push({ text, color: fieldColor(field, source) })
+   }
    if (runs.length === 0) return null
-   return { kind: 'block', id: context.options.idFor(`field-${field.id}`), type: 'p', richText: runs }
+   return { kind: 'block', id: context.options.idFor(`fields-${position}`), type: 'p', richText: runs }
+}
+
+/** The width of the master's text area in CSS px, the unit of a Documint logo cap. */
+function contentWidthPx(master: PageMaster): number {
+   const paperWidth = master.landscape ? A4_HEIGHT_MM : A4_WIDTH_MM
+   return millimetresToPx(paperWidth - master.margins.left - master.margins.right)
+}
+
+/** The logo height in px the way the export sizes it: its natural height under the `maxHeight` cap, scaled down
+ *  further when that leaves it wider than `maxWidthPx`. A logo whose size cannot be read gets the cap. */
+function logoHeightPx(header: Header, maxWidthPx: number): number {
+   const natural = imageDataUrlDimensions(header.src)
+   if (natural === null) return header.maxHeight
+   const height = Math.min(header.maxHeight, natural.height)
+   const width = (height * natural.width) / natural.height
+   const fitted = width > maxWidthPx ? (maxWidthPx * natural.height) / natural.width : height
+   return Math.max(1, Math.floor(fitted))
+}
+
+function logoLeaf(header: Header, align: BandPosition, maxWidthPx: number, context: PromotionContext): BlockNode {
+   const asset = addImage(context, header.src)
+   return { kind: 'block', id: context.options.idFor('header-logo'), type: 'image', asset, align, imageHeight: logoHeightPx(header, maxWidthPx) }
+}
+
+/** One row of the title area, and where its cell aligns it when the area is a grid. */
+interface TitleAreaRow {
+   seed:   string
+   node:   FlowNode
+   align?: GridCell['align']
+}
+
+/** The logo and the title side by side, centered on each other. With the logo on the right the title takes the
+ *  row and the logo ends it; with the logo on the left both keep their own width and the row's cell aligns the
+ *  pair. */
+function besideRow(header: Header, title: TitleNode, master: PageMaster, context: PromotionContext): TitleAreaRow {
+   const { idFor } = context.options
+   const logoOnRight = header.logoSide === 'right'
+   const logo = logoLeaf(header, logoOnRight ? 'right' : 'left', contentWidthPx(master) * BESIDE_LOGO_WIDTH_SHARE, context)
+   const logoCell: GridCell = { id: idFor(`${TITLE_ROW_SEED}-logo`), body: [logo] }
+   const titleCell: GridCell = { id: idFor(`${TITLE_ROW_SEED}-title`), body: [title] }
+   const columns: TrackSize[] = logoOnRight ? [{ kind: 'fr', value: 1 }, { kind: 'auto' }] : [{ kind: 'auto' }, { kind: 'auto' }]
+   const grid: GridNode = {
+      kind:          'grid',
+      id:            idFor(TITLE_ROW_SEED),
+      columns,
+      columnGap:     { unit: 'em', value: LOGO_TITLE_GAP_EM },
+      verticalAlign: 'horizon',
+      cells:         logoOnRight ? [titleCell, logoCell] : [logoCell, titleCell],
+   }
+   const row: TitleAreaRow = { seed: 'title', node: grid }
+   if (!logoOnRight && header.align !== 'left') row.align = header.align
+   return row
+}
+
+/**
+ * The Documint page header at the top of the flow: the fields above the title, the logo, the title, the fields
+ * below it, then the rule under them. Several rows, or one that needs aligning, sit in the cells of a one-column
+ * grid whose row gap stands for the header's small gaps (a flow puts its full block spacing between leaves). An
+ * empty title area writes nothing, the rule included.
+ */
+function titleArea(source: DocumintSource, master: PageMaster, context: PromotionContext, dropped: DroppedFeature[]): FlowNode[] {
+   const { idFor } = context.options
+   const header = source.presentation?.header
+   const title = titleNode(source.meta, context)
+   const above = fieldsParagraph('above', source, master, context)
+   const below = fieldsParagraph('below', source, master, context)
+   const rows: TitleAreaRow[] = []
+   if (above) rows.push({ seed: 'fields-above', node: above })
+   if (header && (header.placement === 'above' || title === null)) {
+      const align = header.placement === 'beside' && header.logoSide === 'right' ? 'right' : header.align
+      rows.push({ seed: 'logo', node: logoLeaf(header, align, contentWidthPx(master), context) })
+   }
+   if (title) rows.push(header?.placement === 'beside' ? besideRow(header, title, master, context) : { seed: 'title', node: title })
+   if (below) rows.push({ seed: 'fields-below', node: below })
+   if (rows.length === 0) return []
+   if (above || below) dropped.push({ kind: 'metaFieldLook' })
+
+   const area: FlowNode = rows.length === 1 && rows[0].align === undefined ? rows[0].node : {
+      kind:    'grid',
+      id:      idFor(TITLE_AREA_SEED),
+      columns: [{ kind: 'fr', value: 1 }],
+      rowGap:  { unit: 'em', value: TITLE_AREA_ROW_GAP_EM },
+      cells:   rows.map(row => {
+         const cell: GridCell = { id: idFor(`${TITLE_AREA_SEED}-${row.seed}`), body: [row.node] }
+         if (row.align !== undefined) cell.align = row.align
+         return cell
+      }),
+   }
+   const rule: BlockNode = {
+      kind: 'block', id: idFor('title-rule'), type: 'hr', spaceAbove: TITLE_RULE_ABOVE_EM, spaceBelow: TITLE_RULE_BELOW_EM,
+   }
+   return [area, rule]
 }
 
 // ##########
@@ -184,24 +327,12 @@ function bandItemNodes(item: BandItem | undefined, cellSeed: string, position: B
    return nodes
 }
 
-/** The header logo, in the header cell its alignment names. */
-function logoLeaf(header: Header, context: PromotionContext): { position: BandPosition; leaf: BlockNode } {
-   const position: BandPosition = header.placement === 'beside' && header.logoSide === 'right' ? 'right' : header.align
-   const asset = addImage(context, header.src)
-   const leaf: BlockNode = {
-      kind: 'block', id: context.options.idFor('header-logo'), type: 'image', asset, align: position, imageHeight: header.maxHeight,
-   }
-   return { position, leaf }
-}
-
 /** A band as one three-column grid (left, center, right), or null when no cell holds anything. */
-function bandGrid(band: PageBand, seed: string, context: PromotionContext, logo?: { position: BandPosition; leaf: BlockNode }): GridNode | null {
+function bandGrid(band: PageBand, seed: string, context: PromotionContext): GridNode | null {
    const { idFor } = context.options
    const cells: GridCell[] = BAND_POSITIONS.map(position => {
       const cellSeed = `${seed}-${position}`
-      const body = bandItemNodes(band[position], cellSeed, position, context)
-      if (logo?.position === position) body.unshift(logo.leaf)
-      return { id: idFor(cellSeed), body, align: position }
+      return { id: idFor(cellSeed), body: bandItemNodes(band[position], cellSeed, position, context), align: position }
    })
    if (cells.every(cell => cell.body.length === 0)) return null
    return { kind: 'grid', id: idFor(seed), columns: BAND_POSITIONS.map(() => ({ kind: 'fr', value: 1 })), cells }
@@ -223,8 +354,7 @@ function defaultMaster(source: DocumintSource, context: PromotionContext, droppe
    if (!isPaged) dropped.push({ kind: 'infinitePage' })
 
    // Bands print on paged documents only; an infinite document keeps no band on screen or in its export.
-   const logo = source.presentation?.header ? logoLeaf(source.presentation.header, context) : undefined
-   const header = bandGrid(isPaged ? format.header ?? {} : {}, `${MASTER_SEED}-header`, context, logo)
+   const header = isPaged ? bandGrid(format.header ?? {}, `${MASTER_SEED}-header`, context) : null
    const footer = isPaged ? bandGrid(format.footer ?? {}, `${MASTER_SEED}-footer`, context) : null
    if (header) master.header = [header]
    if (footer) master.footer = [footer]
@@ -295,15 +425,7 @@ export function promoteToTypst(source: DocumintSource, options: PromotionOptions
    const dropped: DroppedFeature[] = []
    const master = defaultMaster(source, context, dropped)
 
-   const flow: FlowNode[] = []
-   const pushField = (field: MetaField): void => {
-      const paragraph = fieldParagraph(field, source, context)
-      if (paragraph) flow.push(paragraph)
-   }
-   for (const field of source.meta.fields) if (field.position === 'above') pushField(field)
-   const title = titleNode(source.meta, context)
-   if (title) flow.push(title)
-   for (const field of source.meta.fields) if (field.position !== 'above') pushField(field)
+   const flow: FlowNode[] = titleArea(source, master, context, dropped)
 
    const breaks = breaksByAnchor(source.format)
    let pageBreakCount = 0

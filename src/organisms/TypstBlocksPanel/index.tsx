@@ -59,7 +59,7 @@ function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
    switch (target.kind) {
       case 'flow':     return { kind: 'flowIndex', index: target.gap.index }
       case 'placed':   return { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
-      case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.line === null ? target.body.replaces : null }
+      case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.replaces }
       case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
       case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
    }

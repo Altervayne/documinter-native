@@ -4,9 +4,9 @@ import { fieldAt } from './dataPath'
 import { buildPressFixture, buildTypstFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
 import {
-   addField, addInferredFields, fieldUsages, moveField, planInferredFields, removeField, renameField, renameFieldProblem,
-   updateField,
+   addField, addInferredFields, fieldUsages, planInferredFields, removeField, renameField, renameFieldProblem, updateField,
 } from './pressFieldOperations'
+import { moveField } from './pressFieldMoves'
 import { isRuleComplete } from './ruleChecks'
 import { serializeTypstDocument } from './serialize'
 import type { BlockNode, FlowNode, TypstDocument } from './types'
@@ -67,13 +67,13 @@ describe('updateField', () => {
       expect(fieldAt(document.press!.fields, 'items[].amount')).toEqual({ key: 'amount', type: 'string', note: 'Quantity times unit price.' })
    })
 
-   it('refuses to turn an object or an array into a value while it has fields or is read', () => {
+   it('applies a change of shape with its cascade, in one step', () => {
       const document = buildPressFixture()
-      expect(updateField(document, 'client', { type: 'string' }).document).toBe(document)
-      expect(updateField(document, 'total', { type: 'object' }).document).toBe(document)
+      const result = updateField(document, 'client', { type: 'string' })
+      expect(fieldAt(result.document.press!.fields, 'client')).toEqual({ key: 'client', type: 'string' })
+      expect(result.touched).toEqual(['bill-to'])
       const unused = addField(document, null, 0, { key: 'notes', type: 'string' }).document
       expect(fieldAt(updateField(unused, 'notes', { type: 'array' }).document.press!.fields, 'notes')).toEqual({ key: 'notes', type: 'array', itemType: 'object', fields: [] })
-      expect(updateField(document, 'items', { itemType: 'string' }).document).toBe(document)
    })
 
    it('changes the item type of an array of plain values freely, dropping a format it cannot print', () => {

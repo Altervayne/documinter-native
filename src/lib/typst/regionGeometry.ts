@@ -15,7 +15,7 @@ import type { FlowNode, GridNode, NodeId, TrackSize, TypstDocument } from './mod
 
 // -- Utils Imports --
 import { FIGURE_TYPES } from './emitBlock'
-import { findNode } from './model/nodeIndex'
+import { findCell, findNode } from './model/nodeIndex'
 import { contentAreasOfPages } from './pageBreakMarkers'
 import { lengthToPt } from './pageContentArea'
 
@@ -89,6 +89,16 @@ function containerSpan(document: TypstDocument, node: FlowNode, page: Span): Spa
    return gridSpan === null ? null : cellSpan(grid.node, parent.cellId, gridSpan)
 }
 
+/** The extent of an empty grid cell's box: the cell's own extent in its grid, or null when the grid's is only the
+ *  compiler's to know. */
+function emptyCellSpan(document: TypstDocument, cellId: NodeId, page: Span): Span | null {
+   const location = findCell(document, cellId)
+   const grid = location === null ? null : findNode(document, location.gridId)
+   if (location === null || grid === null || grid.node.kind !== 'grid') return null
+   const gridSpan = containerSpan(document, grid.node, page)
+   return gridSpan === null ? null : cellSpan(grid.node, cellId, gridSpan)
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -100,13 +110,17 @@ export function containerWidthOf(region: Pick<ClickRegion, 'width' | 'containerW
 }
 
 /** Every node's box spanning the extent the node occupies across, its height kept, with `containerWidth` set to
- *  the width it was laid out in. A region whose id names no node, whose page is unknown, or whose container
- *  only the compiler knows is left as it is. */
+ *  the width it was laid out in; an empty grid cell's box spans the cell. A region whose id names neither a node
+ *  nor a cell, whose page is unknown, or whose container only the compiler knows is left as it is. */
 export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDescriptor[], document: TypstDocument): ClickRegion[] {
    const areas = contentAreasOfPages(document, clickMap, pages)
    return clickMap.map(region => {
       const location = findNode(document, region.id)
       const area = areas[region.page]
+      if (location === null && area !== undefined) {
+         const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width })
+         return cell === null ? region : { ...region, x: cell.x, width: cell.width, containerWidth: cell.width }
+      }
       // A placed item sits where it was put, as wide as its own frame.
       if (location === null || area === undefined || location.node.kind === 'placed') return region
       const container = containerSpan(document, location.node, { x: area.x, width: area.width })

@@ -39,8 +39,6 @@ interface HeldState {
 export interface TypstHeldMarks {
    /** The shapes held on a page. */
    shapesOn:  (page: number) => HeldMarkShape[]
-   /** The reorder lines held over the canvas. */
-   screenLines: Extract<HeldMarkShape, { kind: 'screenLine' }>[]
    /** Holds a mark on `page` for an edit committed on `before`. */
    hold:      (key: string, page: number, shape: HeldMarkShape | null, before: TypstDocument) => void
    /** A page's image with this hash is now on screen. */
@@ -112,8 +110,7 @@ export function useTypstHeldMarks(
    }, [marks])
 
    return {
-      shapesOn:    page => marks.flatMap(mark => (mark.page === page && mark.shape !== null && mark.shape.kind !== 'screenLine' ? [mark.shape] : [])),
-      screenLines: marks.flatMap(mark => (mark.shape?.kind === 'screenLine' ? [mark.shape] : [])),
+      shapesOn:    page => marks.flatMap(mark => (mark.page === page && mark.shape !== null ? [mark.shape] : [])),
       hold:        (key, page, shape, before) => {
          const mark: CanvasHeldMark = { ...holdMark(key, page, shape, before, performance.now()), insert: null }
          setState(current => ({ ...current, marks: withMark(current.marks, mark) }))

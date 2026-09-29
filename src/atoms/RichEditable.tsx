@@ -6,7 +6,7 @@ import {
    isEmptyContent,
    renderInlineContent,
 } from '../lib/inline'
-import { useFieldChips } from '../contexts/FieldChipContext'
+import { listenForFieldDrop, useFieldChips } from '../contexts/FieldChipContext'
 import { useFieldChipEditing } from '../hooks/useFieldChipEditing'
 import { FieldPickerMenu } from '../molecules/FieldPickerMenu'
 import type { CursorPosition, InlineContent } from '../types'
@@ -91,6 +91,17 @@ export function RichEditable({
       if (fieldPickerRef !== undefined) fieldPickerRef.current = chipEditing.openAtCaret
    })
 
+   // A field row released over this text from the Data panel.
+   useEffect(() => {
+      const element = ref.current
+      if (element === null || readOnly) return
+      return listenForFieldDrop(element, detail => {
+         const dropped = chipEditing.handleFieldDrop(detail)
+         // A drop into a text that is not being edited commits at once; one being edited commits on blur.
+         if (dropped !== null && !editing.current && !inlineContentEquals(dropped, content)) onCommit(dropped)
+      })
+   }, [chipEditing, content, onCommit, readOnly])
+
    useEffect(() => {
       if (!onCursorChange || !ref.current) return
       const element = ref.current
@@ -167,12 +178,6 @@ export function RichEditable({
          }}
          onCopy={(event: React.ClipboardEvent<HTMLElement>) => chipEditing.handleCopy(event, false)}
          onCut={(event: React.ClipboardEvent<HTMLElement>) => chipEditing.handleCopy(event, true)}
-         onDragOver={chipEditing.handleDragOver}
-         onDrop={(event: React.DragEvent<HTMLElement>) => {
-            const dropped = chipEditing.handleDrop(event)
-            // A drop into a text that is not being edited commits at once; one being edited commits on blur.
-            if (dropped !== null && !editing.current && !inlineContentEquals(dropped, content)) onCommit(dropped)
-         }}
          onBlur={(event: React.FocusEvent<HTMLElement>) => {
             chipEditing.handleBlur()
             editing.current = false

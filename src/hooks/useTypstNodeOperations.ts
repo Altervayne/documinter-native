@@ -5,8 +5,9 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { findNode, type NodeLocation } from '../lib/typst/model/nodeIndex'
-import { duplicateNode, moveNode, moveNodeStep, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
+import { duplicateNode, moveNodeStep, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
 import { anchoredRunOf, siblingList } from '../lib/typst/model/placedAnchors'
+import { moveNodeInto } from '../lib/typst/nodeMoves'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Type Imports --
@@ -16,13 +17,13 @@ import type { FlowNodeKind, NodeId, ParentRef } from '../lib/typst/model/types'
  *  record their own undo step; property and text edits coalesce per node and field. */
 export interface NodeOperations {
    location:  NodeLocation
-   /** The node's siblings, in order: the list it moves within. */
+   /** The node's siblings, in order: the list it sits in. */
    siblings:  readonly { id: NodeId }[]
    moveUp:    () => void
    moveDown:  () => void
-   /** Moves the node to `index` of `parent`, counted after it left its old place. Returns the ids it touched,
-    *  none when nothing moved. */
-   moveTo:    (parent: ParentRef, index: number) => readonly NodeId[]
+   /** Moves the node to `index` of `parent`, counted after it left its old place, in place of `replaces`, a lone
+    *  empty node there. Returns the ids it touched, none when nothing moved. */
+   moveInto:  (parent: ParentRef, index: number, replaces: NodeId | null) => readonly NodeId[]
    duplicate: () => void
    remove:    () => void
    /** Patches a leaf's fields; `property` names the undo coalescing key. Returns the ids it touched, none when
@@ -58,7 +59,7 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
       siblings,
       moveUp:    () => commitStructure(document => moveNodeStep(document, nodeId, 'up')),
       moveDown:  () => commitStructure(document => moveNodeStep(document, nodeId, 'down')),
-      moveTo:    (parent, index) => commitStructure(document => moveNode(document, nodeId, parent, index)),
+      moveInto:  (parent, index, replaces) => commitStructure(document => moveNodeInto(document, nodeId, parent, index, replaces)),
       duplicate: () => {
          // One id generator per commit: the operation runs again against the freshest state, and both runs
          // must mint the same copy ids.

@@ -28,7 +28,8 @@ export function TypstEmptyNodeMarks({ marks, scale }: TypstEmptyNodeMarksProps) 
          {marks.map((mark, index) => {
             const box = paddedRegionBox(mark.region, scale)
             const template = mark.opensEditor ? t.typstEmptyNode : t.typstEmptyNodePlain
-            const label = mark.choosesFile ? t.typstEmptyImage : template.replace('{kind}', () => blockKindLabel(mark.kind, t))
+            const kindLabel = mark.kind === 'cell' ? t.typstEmptyCell : blockKindLabel(mark.kind, t)
+            const label = mark.choosesFile ? t.typstEmptyImage : template.replace('{kind}', () => kindLabel)
             return (
                <div
                   key={`${mark.nodeId}:${index}`}

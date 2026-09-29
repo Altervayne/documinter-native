@@ -46,6 +46,8 @@ interface TypstWidthHandlesProps {
    snapping:     boolean
    /** Commits the new width and hands over the outline it ends on, in page points. */
    onCommit:     (percent: number, outline: PageRect) => void
+   /** Fades the handles out and off the pointer, while the block is carried elsewhere. */
+   stepsAside?:  boolean
 }
 
 /** An in-progress drag: the handle, the pointer's start x, the dragged edge's start and the container, in page
@@ -77,7 +79,7 @@ const GUIDE_OVERHANG_PX = 30
 // # COMPONENT #
 // #############
 
-export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, scale, snapBoxes, snapping, onCommit }: TypstWidthHandlesProps) {
+export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, scale, snapBoxes, snapping, onCommit, stepsAside = false }: TypstWidthHandlesProps) {
    const { t } = useLang()
    const [drag, setDrag] = useState<WidthDrag | null>(null)
    const isDragging = drag !== null
@@ -149,7 +151,9 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
                onPointerUp={endDrag}
                onPointerCancel={() => setDrag(null)}
                // A 12 px dot with a 20 px hit area around it.
-               className="absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent bg-canvas shadow-sm before:absolute before:-inset-1 before:rounded-full before:content-['']"
+               className={`absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent bg-canvas shadow-sm transition-opacity duration-150 before:absolute before:-inset-1 before:rounded-full before:content-[''] ${
+                  stepsAside ? 'pointer-events-none opacity-0' : ''
+               }`}
                style={{ left: handleX(handle), top: centerY }}
             />
          ))}

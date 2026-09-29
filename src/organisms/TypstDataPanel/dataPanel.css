@@ -1,0 +1,59 @@
+/* ############################################################
+   Data panel: moving a field
+   ############################################################
+   The cursor while a field row is held (grabbing, or not-allowed over a
+   drop that is refused), the insertion line's round end, and the tint a
+   moved row lands with. The rest of the look is in the components. */
+
+body.field-moving,
+body.field-moving * {
+   cursor: grabbing !important;
+}
+
+body.field-moving.field-move-refused,
+body.field-moving.field-move-refused * {
+   cursor: not-allowed !important;
+}
+
+/* The accent bar of the app's DropIndicator, with a round end at the target level's indent. */
+.field-drop-line {
+   position: absolute;
+   right: 4px;
+   height: 2px;
+   margin-top: -1px;
+   border-radius: 9999px;
+   background: var(--color-accent);
+   pointer-events: none;
+   z-index: 3;
+}
+
+.field-drop-line::before {
+   content: '';
+   position: absolute;
+   left: -4px;
+   top: -3px;
+   width: 8px;
+   height: 8px;
+   box-sizing: border-box;
+   border-radius: 50%;
+   border: 2px solid var(--color-accent);
+   background: var(--color-bg);
+}
+
+.field-drop-line.is-refused {
+   background: repeating-linear-gradient(90deg, var(--color-red) 0 5px, transparent 5px 9px);
+}
+
+.field-drop-line.is-refused::before {
+   border-color: var(--color-red);
+}
+
+/* Where a moved field landed: a short tint so the eye finds it. */
+@keyframes field-landed {
+   from { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+   to   { background: transparent; }
+}
+
+.field-row-landed {
+   animation: field-landed 1400ms ease-out both;
+}

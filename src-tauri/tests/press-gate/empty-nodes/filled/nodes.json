@@ -286,8 +286,14 @@
     "id": "cleared-28",
     "file": "/main.typ",
     "start": 2406,
-    "end": 2512,
-    "anchor": "blk-cleared-28"
+    "end": 2512
+  },
+  {
+    "id": "cleared-29",
+    "file": "/main.typ",
+    "start": 2439,
+    "end": 2500,
+    "anchor": "blk-cleared-29"
   },
   {
     "id": "cleared-31",
@@ -358,5 +364,44 @@
     "file": "/main.typ",
     "start": 2925,
     "end": 2932
+  },
+  {
+    "id": "cleared-37",
+    "file": "/main.typ",
+    "start": 2934,
+    "end": 3099
+  },
+  {
+    "id": "cleared-38",
+    "file": "/main.typ",
+    "start": 2967,
+    "end": 3028,
+    "anchor": "blk-cleared-38"
+  },
+  {
+    "id": "cleared-39",
+    "file": "/main.typ",
+    "start": 3034,
+    "end": 3095,
+    "anchor": "blk-cleared-39"
+  },
+  {
+    "id": "mark-27",
+    "file": "/main.typ",
+    "start": 3101,
+    "end": 3108
+  },
+  {
+    "id": "cleared-40",
+    "file": "/main.typ",
+    "start": 3110,
+    "end": 3230,
+    "anchor": "place-cleared-40"
+  },
+  {
+    "id": "mark-28",
+    "file": "/main.typ",
+    "start": 3232,
+    "end": 3239
   }
 ]

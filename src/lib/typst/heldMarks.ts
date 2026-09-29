@@ -28,16 +28,15 @@ export interface PageLine {
 }
 
 /** What a held mark draws: an insertion line; a cell outlined with the line in it; a body filled as the drop
- *  target; an outline (a width, a placed frame, turned by `rotation` degrees about its center); a placed item's
+ *  target; an outline (a width, a placed frame, turned by `rotation` degrees about its center); or a placed item's
  *  lifted pixels where it was released (its layer at `layer`, turned by `rotation` degrees about `pivot`, over the
- *  page without it); or the reorder line, which spans the canvas column in viewport pixels. */
+ *  page without it). */
 export type HeldMarkShape =
    | { kind: 'line';    line: PageLine }
    | { kind: 'cell';    box: PageRect; line: PageLine }
    | { kind: 'fill';    box: PageRect }
    | { kind: 'outline'; box: PageRect; rotation?: number }
    | { kind: 'lifted';  pixels: LiftedPixels; layer: PageRect; rotation: number; pivot: { x: number; y: number } }
-   | { kind: 'screenLine'; top: number; left: number; width: number }
 
 export interface HeldMark {
    /** One mark per key: a new mark under the same key replaces the old one. */

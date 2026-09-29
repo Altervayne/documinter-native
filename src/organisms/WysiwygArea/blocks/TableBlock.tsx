@@ -1,17 +1,19 @@
-import type { DragEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ContentEditable } from '../../../atoms/ContentEditable'
 import { useLang } from '../../../contexts/LangContext'
 import { graphDataFromTable } from '../../../lib/graphTableData'
 import type { Block, InlineContent } from '../../../types'
 
 /** What a surface hosting the table adds to one body row: a class, a gutter cell before the row's cells, the
- *  data scope its texts read (`data-field-scope`), drop handling, and a class per cell. */
+ *  data scope its texts read (`data-field-scope`), a drop target for something released over the row
+ *  (`data-array-drop`, wired by `rowRef`), and a class per cell. */
 export interface TableRowDecoration {
    className?:  string
    gutter?:     ReactNode
    fieldScope?: string
-   onDragOver?: (event: DragEvent<HTMLTableRowElement>) => void
-   onDrop?:     (event: DragEvent<HTMLTableRowElement>) => void
+   /** Marks the row as a drop target; `rowRef` receives it and returns its cleanup. */
+   acceptsDrop?: boolean
+   rowRef?:     (row: HTMLTableRowElement) => () => void
    cellClassName?: (columnIndex: number) => string | undefined
 }
 
@@ -79,8 +81,8 @@ export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onIn
                            key={rowIndex}
                            className={decoration?.className}
                            data-field-scope={decoration?.fieldScope}
-                           onDragOver={decoration?.onDragOver}
-                           onDrop={decoration?.onDrop}
+                           data-array-drop={decoration?.acceptsDrop ? '' : undefined}
+                           ref={decoration?.rowRef === undefined ? undefined : row => (row === null ? undefined : decoration.rowRef?.(row))}
                         >
                            {decoration !== undefined && <td className="table-row-gutter">{decoration.gutter}</td>}
                            {row.map((cellContent, columnIndex) => (

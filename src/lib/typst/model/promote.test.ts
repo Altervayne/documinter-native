@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { assetKeyLookup, computeAssetKey, prepareAssetKeys } from './assetKeys'
 import {
-   buildRichDocumintSource, FRENCH_SECTION, FRENCH_TITLE, GIF_DATA_URL, PNG_DATA_URL, PNG_KEY, sequentialIds, SVG_DATA_URL,
+   buildRichDocumintSource, FRENCH_SECTION, FRENCH_TITLE, GIF_DATA_URL, PNG_DATA_URL, PNG_KEY, sequentialIds, solidPngDataUrl, SVG_DATA_URL,
 } from './fixtures'
 import { findNode, walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
@@ -9,8 +9,9 @@ import { collectPromotionImageSources, freshIds, keepSourceIds, promoteToTypst }
 import type { DocumintSource, PromotionOptions } from './promote'
 import { promoteAsCopy, promotedCopyTitle, promoteForPreview } from './promotionModes'
 import { serializeTypstDocument } from './serialize'
-import type { Block } from '../../../types'
-import type { BlockNode, GridNode, TypstDocument } from './types'
+import type { Header } from '../../presentation'
+import type { Block, MetaField } from '../../../types'
+import type { BlockNode, GridNode, TitleNode, TypstDocument } from './types'
 
 const MASTER_NAME = 'Default page'
 
@@ -37,6 +38,23 @@ function grid(document: TypstDocument, id: string): GridNode {
    return node
 }
 
+function title(document: TypstDocument): TitleNode {
+   let found: TitleNode | undefined
+   walkDocument(document, ({ node }) => { if (node.kind === 'title') found = node })
+   if (found === undefined) throw new Error('no title')
+   return found
+}
+
+// Separators the promoted meta row prints: after a label, and between two fields.
+const NBSP = '\u00a0'
+const LABEL = `:${NBSP}`
+const GAP = '\u00a0\u00a0\u2003'
+
+/** A short field's text as promotion prints it, its spaces unbreakable. */
+function glued(text: string): string {
+   return text.replaceAll(' ', NBSP)
+}
+
 function infiniteSource(): DocumintSource {
    const source = buildRichDocumintSource()
    return { ...source, format: { ...source.format!, kind: 'infinite' } }
@@ -51,7 +69,7 @@ describe('promoteToTypst: the flow', () => {
       const source = buildRichDocumintSource()
       const { document } = promoteToTypst(source, await optionsFor(source))
       expect(document.flow.map(node => node.id)).toEqual([
-         'field-module', 'title', 'field-author', 'field-date', 'field-bare',
+         'title-area', 'title-rule',
          'break-page-leading',
          'intro',
          'section-presentation',
@@ -68,7 +86,7 @@ describe('promoteToTypst: the flow', () => {
    it('makes the title its own node and titled sections level-1 heading leaves', async () => {
       const source = buildRichDocumintSource()
       const { document, meta } = promoteToTypst(source, await optionsFor(source))
-      expect(document.flow[1]).toEqual({ kind: 'title', id: 'title', richText: [{ text: FRENCH_TITLE }] })
+      expect(title(document)).toEqual({ kind: 'title', id: 'title', richText: [{ text: FRENCH_TITLE }] })
       expect(leaf(document, 'section-presentation')).toEqual({ kind: 'block', id: 'section-presentation', type: 'h2', richText: [{ text: FRENCH_SECTION }] })
       expect(findNode(document, 'section-untitled')).toBeNull()
       expect(meta).toEqual({ title: FRENCH_TITLE, fields: [] })
@@ -76,16 +94,31 @@ describe('promoteToTypst: the flow', () => {
       expect(document.press).toBeUndefined()
    })
 
-   it('turns meta fields into colored paragraphs with a bold label', async () => {
+   it('prints the page header first: the fields above, the title beside its logo, the fields below, then a rule', async () => {
       const source = buildRichDocumintSource()
       const { document } = promoteToTypst(source, await optionsFor(source))
-      expect(leaf(document, 'field-module').richText).toEqual([{ text: 'Module:', bold: true, color: '#2dcea8' }, { text: ' Finances', color: '#2dcea8' }])
-      expect(leaf(document, 'field-author').richText).toEqual([{ text: 'Auteur:', bold: true, color: '#b91c1c' }, { text: ' Ren\u00e9e', color: '#b91c1c' }])
-      expect(leaf(document, 'field-date').richText?.[0].color).toBe('#6b7280')
-      expect(leaf(document, 'field-bare').richText).toEqual([{ text: 'Valeur seule', color: '#6b7280' }])
-      expect(findNode(document, 'field-empty')).toBeNull()
+      const area = grid(document, 'title-area')
+      expect(area.columns).toEqual([{ kind: 'fr', value: 1 }])
+      expect(area.rowGap).toEqual({ unit: 'em', value: 0.6 })
+      expect(area.cells.map(cell => [cell.id, cell.body.map(node => node.id)])).toEqual([
+         ['title-area-fields-above', ['fields-above']],
+         ['title-area-title', ['title-row']],
+         ['title-area-fields-below', ['fields-below']],
+      ])
+      expect(leaf(document, 'title-rule')).toEqual({ kind: 'block', id: 'title-rule', type: 'hr', spaceAbove: 1.5, spaceBelow: 3 })
+   })
+
+   it('lays out each side of meta fields as one row: label, colon and value in the export colors, never bold', async () => {
+      const source = buildRichDocumintSource()
+      const { document } = promoteToTypst(source, await optionsFor(source))
+      expect(leaf(document, 'fields-above').richText).toEqual([{ text: `Module${LABEL}Finances`, color: '#2dcea8' }])
+      expect(leaf(document, 'fields-below').richText).toEqual([
+         { text: `Auteur${LABEL}Ren\u00e9e`, color: '#b91c1c' }, { text: GAP },
+         { text: `Date${LABEL}2026-09-24`, color: '#6b7280' }, { text: GAP },
+         { text: `Valeur${NBSP}seule`, color: '#6b7280' },
+      ])
       const dark = promoteToTypst({ ...source, docTheme: 'dark' }, await optionsFor(source)).document
-      expect(leaf(dark, 'field-date').richText?.[0].color).toBe('#8b949e')
+      expect(leaf(dark, 'fields-below').richText?.[2].color).toBe('#8b949e')
    })
 
    it('carries every non-container block verbatim, the image src swapped for an asset key', async () => {
@@ -134,6 +167,121 @@ describe('promoteToTypst: the flow', () => {
    })
 })
 
+// ##############
+// # TITLE AREA #
+// ##############
+
+describe('promoteToTypst: the title area', () => {
+   // 20 mm margins leave a text area 642 px wide, half of it 321 px.
+   const format = { kind: 'a4-portrait' as const, margins: { top: 20, right: 20, bottom: 20, left: 20 } }
+
+   function titled(header?: Header, fields: MetaField[] = []): DocumintSource {
+      return {
+         meta: { title: 'Rapport', fields }, sections: [], docTheme: 'light', docAccent: '#0f766e', format,
+         ...(header === undefined ? {} : { presentation: { header } }),
+      }
+   }
+
+   function logo(src: string, overrides: Partial<Header> = {}): Header {
+      return { src, placement: 'above', align: 'left', maxHeight: 64, logoSide: 'left', ...overrides }
+   }
+
+   async function promoted(source: DocumintSource): Promise<TypstDocument> {
+      return promoteToTypst(source, await optionsFor(source)).document
+   }
+
+   function field(id: string, position: MetaField['position'], overrides: Partial<MetaField> = {}): MetaField {
+      return { id, label: `Label ${id}`, value: `Value ${id}`, position, ...overrides }
+   }
+
+   it.each(['left', 'center', 'right'] as const)('puts a logo above the title on its own row, aligned %s', async align => {
+      const document = await promoted(titled(logo(await solidPngDataUrl(300, 90), { align })))
+      expect(document.flow.map(node => node.id)).toEqual(['title-area', 'title-rule'])
+      expect(grid(document, 'title-area').cells.map(cell => cell.body.map(node => node.id))).toEqual([['header-logo'], ['title']])
+      expect(leaf(document, 'header-logo')).toMatchObject({ type: 'image', align, imageHeight: 64 })
+      expect(document.masters[0].header).toBeUndefined()
+   })
+
+   it('sizes the logo as the export does: its natural height under the cap, narrowed to the text area', async () => {
+      const short = await promoted(titled(logo(await solidPngDataUrl(300, 40))))
+      expect(leaf(short, 'header-logo').imageHeight).toBe(40)
+      const wide = await promoted(titled(logo(await solidPngDataUrl(1600, 100), { maxHeight: 240 })))
+      expect(leaf(wide, 'header-logo').imageHeight).toBe(40)
+      const beside = await promoted(titled(logo(await solidPngDataUrl(1600, 100), { maxHeight: 240, placement: 'beside' })))
+      expect(leaf(beside, 'header-logo').imageHeight).toBe(20)
+      const unreadable = await promoted(titled(logo(SVG_DATA_URL)))
+      expect(leaf(unreadable, 'header-logo').imageHeight).toBe(64)
+   })
+
+   it('ends a beside row with a logo on the right, the title taking the row', async () => {
+      const document = await promoted(titled(logo(await solidPngDataUrl(300, 90), { placement: 'beside', logoSide: 'right', align: 'center' })))
+      expect(document.flow.map(node => node.id)).toEqual(['title-row', 'title-rule'])
+      const row = grid(document, 'title-row')
+      expect(row).toMatchObject({ columns: [{ kind: 'fr', value: 1 }, { kind: 'auto' }], columnGap: { unit: 'em', value: 0.75 }, verticalAlign: 'horizon' })
+      expect(row.cells.map(cell => cell.body.map(node => node.id))).toEqual([['title'], ['header-logo']])
+      expect(leaf(document, 'header-logo').align).toBe('right')
+   })
+
+   it('opens a beside row with a logo on the left, the pair aligned by the header', async () => {
+      const png = await solidPngDataUrl(300, 90)
+      const left = await promoted(titled(logo(png, { placement: 'beside' })))
+      expect(left.flow.map(node => node.id)).toEqual(['title-row', 'title-rule'])
+      const row = grid(left, 'title-row')
+      expect(row.columns).toEqual([{ kind: 'auto' }, { kind: 'auto' }])
+      expect(row.cells.map(cell => cell.body.map(node => node.id))).toEqual([['header-logo'], ['title']])
+      for (const align of ['center', 'right'] as const) {
+         const aligned = await promoted(titled(logo(png, { placement: 'beside', align })))
+         const area = grid(aligned, 'title-area')
+         expect(area.cells).toEqual([{ id: 'title-area-title', body: [grid(aligned, 'title-row')], align }])
+      }
+   })
+
+   it('keeps a beside logo on its own row when there is no title to sit beside', async () => {
+      const source = { ...titled(logo(await solidPngDataUrl(300, 90), { placement: 'beside', logoSide: 'right' })), meta: { title: ' ', fields: [] } }
+      const document = await promoted(source)
+      expect(document.flow.map(node => node.id)).toEqual(['header-logo', 'title-rule'])
+      expect(leaf(document, 'header-logo').align).toBe('right')
+   })
+
+   it('prints the fields as the export does: a label alone, a value alone, blank fields left out', async () => {
+      const fields = [
+         field('one', 'above'), field('label-only', 'above', { value: ' ' }), field('hidden-label', 'above', { showLabel: false }),
+         field('blank', 'above', { label: ' ', value: '' }), field('custom', 'below', { color: '#123456' }),
+      ]
+      const document = await promoted(titled(undefined, fields))
+      expect(document.flow.map(node => node.id)).toEqual(['title-area', 'title-rule'])
+      expect(leaf(document, 'fields-above').richText).toEqual([
+         { text: glued(`Label one${LABEL}Value one`), color: '#6b7280' }, { text: GAP },
+         { text: glued('Label label-only'), color: '#6b7280' }, { text: GAP },
+         { text: glued('Value hidden-label'), color: '#6b7280' },
+      ])
+      expect(leaf(document, 'fields-below').richText).toEqual([{ text: glued(`Label custom${LABEL}Value custom`), color: '#123456' }])
+   })
+
+   it('glues a field that fits the line and lets a longer one break at its own spaces', async () => {
+      // 43 characters of at most one em each fit the 20 mm margin text area; 44 may not.
+      const fits = field('fits', 'below', { label: 'Label', value: 'x'.repeat(30) + ' ' + 'y'.repeat(5) })
+      const long = field('long', 'below', { label: 'Label', value: 'x'.repeat(30) + ' ' + 'y'.repeat(6) })
+      const document = await promoted(titled(undefined, [fits, long]))
+      expect(leaf(document, 'fields-below').richText?.map(run => run.text)).toEqual([
+         `Label${LABEL}${'x'.repeat(30)}${NBSP}yyyyy`, GAP, `Label${LABEL}${'x'.repeat(30)} yyyyyy`,
+      ])
+   })
+
+   it('reports the meta field look only when a field prints', async () => {
+      const bare = promoteToTypst(titled(), await optionsFor(titled())).report.dropped
+      expect(bare).not.toContainEqual({ kind: 'metaFieldLook' })
+      const source = titled(undefined, [field('one', 'below')])
+      expect(promoteToTypst(source, await optionsFor(source)).report.dropped).toContainEqual({ kind: 'metaFieldLook' })
+   })
+
+   it('prints a lone title then the rule, and nothing at all for an empty title area', async () => {
+      const document = await promoted(titled())
+      expect(document.flow.map(node => node.id)).toEqual(['title', 'title-rule'])
+      expect((await promoted({ ...titled(), meta: { title: '', fields: [] } })).flow).toEqual([])
+   })
+})
+
 // ##########
 // # MASTER #
 // ##########
@@ -150,7 +298,7 @@ describe('promoteToTypst: the default master', () => {
       expect(landscape.document.masters[0].landscape).toBe(true)
    })
 
-   it('moves the header band and the logo into one three-cell header grid', async () => {
+   it('moves the header band into one three-cell header grid and keeps the title logo out of it', async () => {
       const source = buildRichDocumintSource()
       const { document } = promoteToTypst(source, await optionsFor(source))
       const gifKey = await computeAssetKey(GIF_DATA_URL)
@@ -163,10 +311,7 @@ describe('promoteToTypst: the default master', () => {
          { kind: 'block', id: 'master-default-header-left-text', type: 'p', richText: [{ text: 'Soci\u00e9t\u00e9' }], align: 'left' },
       ])
       expect(header.cells[1].body).toEqual([])
-      expect(header.cells[2].body).toEqual([
-         { kind: 'block', id: 'header-logo', type: 'image', asset: PNG_KEY, align: 'right', imageHeight: 48 },
-         { kind: 'pageNumber', id: 'master-default-header-right-page-number', style: 'pageOf' },
-      ])
+      expect(header.cells[2].body).toEqual([{ kind: 'pageNumber', id: 'master-default-header-right-page-number', style: 'pageOf' }])
    })
 
    it('keeps the footer page number and leaves the credit out', async () => {
@@ -183,7 +328,8 @@ describe('promoteToTypst: the default master', () => {
       const [master] = paged.document.masters
       expect(master).toMatchObject({ paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 } })
       expect(master.footer).toBeUndefined()
-      expect((master.header?.[0] as GridNode).cells[2].body.map(node => node.id)).toEqual(['header-logo'])
+      expect(master.header).toBeUndefined()
+      expect(findNode(paged.document, 'header-logo')?.ancestors).toContain('title-row')
       expect(paged.document.flow.some(node => node.kind === 'break')).toBe(false)
       expect(paged.report.dropped).toContainEqual({ kind: 'infinitePage' })
       expect(paged.report.dropped).not.toContainEqual({ kind: 'credit' })
@@ -208,6 +354,7 @@ describe('promoteToTypst: the report', () => {
       const { report } = promoteToTypst(source, await optionsFor(source))
       expect(report.dropped).toEqual([
          { kind: 'credit' },
+         { kind: 'metaFieldLook' },
          { kind: 'containerLayout', nodeIds: ['container-narrow'] },
          { kind: 'watermark' },
          { kind: 'navigation' },
@@ -266,7 +413,7 @@ describe('promoteAsCopy', () => {
       const result = promoteAsCopy(source, { assetKeyFor: assetKeyLookup(keys), defaultMasterName: MASTER_NAME, generateId: sequentialIds('copy') })
       expect(result.meta.title).toBe(promotedCopyTitle(FRENCH_TITLE))
       expect(result.meta.title.endsWith(' (Typst)')).toBe(true)
-      expect(result.document.flow.find(node => node.kind === 'title')).toMatchObject({ richText: [{ text: FRENCH_TITLE }] })
+      expect(title(result.document)).toMatchObject({ richText: [{ text: FRENCH_TITLE }] })
       const ids = allIds(result.document)
       expect(ids.every(id => id.startsWith('copy-'))).toBe(true)
       expect(new Set(ids).size).toBe(ids.length)

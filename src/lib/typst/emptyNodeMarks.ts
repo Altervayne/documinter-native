@@ -1,7 +1,9 @@
 /*
  * Where the canvas draws the placeholder of an empty node: over each box the compile gave it on a page. The box
  * exists because the emitter keeps a blank line or a blank box for every empty node, and both read emptiness
- * from the same predicate, so a placeholder never lands on a node that prints something.
+ * from the same predicate, so a placeholder never lands on a node that prints something. A grid cell holding
+ * nothing is an empty node too, boxed under its own id; a grid whose cells all hold nothing shows theirs, not its
+ * own.
  */
 
 // -- Type Imports --
@@ -12,16 +14,16 @@ import type { NodeId, TypstDocument } from './model/types'
 // -- Utils Imports --
 import { kindOfNode } from './blockKinds'
 import { isEmptyNode } from './emptyNodes'
-import { findNode } from './model/nodeIndex'
+import { findCell, findNode } from './model/nodeIndex'
 
 // #########
 // # TYPES #
 // #########
 
-/** One empty node's box on a page and what its placeholder says. */
+/** One empty node's box on a page and what its placeholder says. `nodeId` is a grid cell's id for an empty cell. */
 export interface EmptyNodeMark {
    nodeId:      NodeId
-   kind:        TypstBlockKind
+   kind:        TypstBlockKind | 'cell'
    /** An image with no file: its placeholder asks for a file rather than for text. */
    choosesFile: boolean
    /** Whether a double-click opens an editor for it, so the placeholder may promise one. */
@@ -39,7 +41,13 @@ export function emptyNodeMarks(document: TypstDocument, clickMap: readonly Click
    for (const region of clickMap) {
       if (region.page !== page) continue
       const node = findNode(document, region.id)?.node
-      if (node === undefined || !isEmptyNode(node)) continue
+      if (node === undefined) {
+         if (findCell(document, region.id)?.cell.body.length === 0) {
+            marks.push({ nodeId: region.id, kind: 'cell', choosesFile: false, opensEditor: false, region })
+         }
+         continue
+      }
+      if (!isEmptyNode(node) || (node.kind === 'grid' && node.cells.length > 0)) continue
       marks.push({
          nodeId:      node.id,
          kind:        kindOfNode(node),

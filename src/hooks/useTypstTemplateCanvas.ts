@@ -19,7 +19,7 @@ import { useTypstFirstTopDrag, type TypstFirstTopDrag } from './useTypstFirstTop
 import { useTypstPositionSwitch } from './useTypstPositionSwitch'
 
 // -- Utils Imports --
-import { findNode } from '../lib/typst/model/nodeIndex'
+import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
 import { canvasModeOf, clickSelection, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
 
@@ -93,7 +93,8 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
       noteCanvasFacts({ pageMasterIds: pageMasterKey === '' ? [] : pageMasterKey.split(' '), warnOverflowCount })
    }, [pageMasterKey, warnOverflowCount, noteCanvasFacts])
 
-   const regionOf = (regionId: NodeId) => findNode(document, regionId)
+   // An empty grid cell's region stands for its grid.
+   const regionOf = (regionId: NodeId) => findNode(document, regionNodeId(document, regionId))
    const selectedLocation = selectedId === null ? null : findNode(document, selectedId)
 
    return {

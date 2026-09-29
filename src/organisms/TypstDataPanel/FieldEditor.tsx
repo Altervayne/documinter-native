@@ -14,6 +14,7 @@ import { childPath, parentOf } from '../../lib/typst/model/dataPath'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { renameFieldProblem } from '../../lib/typst/model/pressFieldOperations'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_TYPES, effectiveFormat, printedType } from '../../lib/typst/model/pressFields'
+import { retypeConsequences } from '../../lib/typst/model/pressFieldRetype'
 import { dataTypeLabel, placeName } from '../../lib/typst/press/dataLabels'
 import { fieldUses } from '../../lib/typst/press/fieldUses'
 
@@ -25,8 +26,10 @@ import { Button } from '../../atoms/Button'
 import { DataTypeIcon } from '../../atoms/DataTypeIcon'
 import { NumberField } from '../../atoms/NumberField'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { RetypeDialog } from './RetypeDialog'
 
 // -- Type Imports --
+import type { FieldPropertiesPatch, RetypeConsequences } from '../../lib/typst/model/pressFieldRetype'
 import type { ArrayItemType, DataField, DataFieldFormat, DataFieldType, DataPath, NodeId } from '../../lib/typst/model/types'
 import type { T } from '../../lib/i18n'
 
@@ -37,6 +40,13 @@ import type { T } from '../../lib/i18n'
 type NumberStyle = 'plain' | 'currency' | 'percent'
 
 type DateFormat = Extract<DataFieldFormat, 'date' | 'shortDate' | 'isoDate'>
+
+/** A change of type waiting for its confirm: the toggle keeps the current type meanwhile. */
+interface PendingRetype {
+   patch:        FieldPropertiesPatch
+   type:         DataFieldType
+   consequences: RetypeConsequences
+}
 
 interface FieldEditorProps {
    path:       DataPath
@@ -92,6 +102,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
    const [refused, setRefused] = useState(false)
    const [noteDraft, setNoteDraft] = useState<string | null>(null)
    const [currencyDraft, setCurrencyDraft] = useState<string | null>(null)
+   const [pendingRetype, setPendingRetype] = useState<PendingRetype | null>(null)
 
    const name = nameDraft ?? field.key
    const problem = nameDraft === null || nameDraft === field.key ? null : renameFieldProblem(editing.document, path, nameDraft)
@@ -121,8 +132,31 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
       else actions.updateField(path, { format: 'number', digits: field.digits ?? (format === 'amount' ? 2 : undefined) }, 'format')
    }
 
-   const typeOptions = DATA_FIELD_TYPES.map(type => ({ value: type, label: dataTypeLabel(type, t), icon: <DataTypeIcon type={type} /> }))
-   const itemOptions = ARRAY_ITEM_TYPES.map(type => ({ value: type, label: dataTypeLabel(type, t), icon: <DataTypeIcon type={type} /> }))
+   /** A type change that takes something with it asks first; a change of shape is one structural step. */
+   function changeType(patch: FieldPropertiesPatch, property: 'type' | 'itemType'): void {
+      const consequences = retypeConsequences(editing.document, path, patch)
+      if (consequences === null) return
+      if (consequences.asks) setPendingRetype({ patch, type: patch.type ?? field.type, consequences })
+      else if (consequences.before !== consequences.after) actions.retypeField(path, patch)
+      else actions.updateField(path, patch, property)
+   }
+
+   function optionTitle(label: string, patch: FieldPropertiesPatch): string {
+      return retypeConsequences(editing.document, path, patch)?.asks ? `${label} ${t.typstDataTypeAsksFirst}` : label
+   }
+
+   const typeOptions = DATA_FIELD_TYPES.map(type => ({
+      value: type,
+      label: dataTypeLabel(type, t),
+      icon:  <DataTypeIcon type={type} />,
+      title: type === field.type ? undefined : optionTitle(dataTypeLabel(type, t), { type }),
+   }))
+   const itemOptions = ARRAY_ITEM_TYPES.map(type => ({
+      value: type,
+      label: dataTypeLabel(type, t),
+      icon:  <DataTypeIcon type={type} />,
+      title: type === field.itemType ? undefined : optionTitle(dataTypeLabel(type, t), { itemType: type }),
+   }))
 
    return (
       <div className="mb-1.5 flex flex-col gap-3 rounded-b-md border border-t-0 border-data/30 bg-[color-mix(in_srgb,var(--color-data)_5%,var(--color-bg))] px-2.5 pb-3 pt-2.5">
@@ -152,7 +186,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
             <SegmentedIconToggle<DataFieldType>
                options={typeOptions}
                value={field.type}
-               onChange={type => actions.updateField(path, { type }, 'type')}
+               onChange={type => changeType({ type }, 'type')}
                ariaLabel={t.typstDataFieldType}
             />
          </Field>
@@ -162,7 +196,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
                <SegmentedIconToggle<ArrayItemType>
                   options={itemOptions}
                   value={field.itemType ?? 'object'}
-                  onChange={itemType => actions.updateField(path, { itemType }, 'itemType')}
+                  onChange={itemType => changeType({ itemType }, 'itemType')}
                   ariaLabel={t.typstDataArrayItems}
                />
             </Field>
@@ -271,6 +305,19 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
          <div className="flex justify-start">
             <Button variant="danger" size="sm" onClick={onDelete}><Trash2 size={13} />{t.typstDataDeleteField}</Button>
          </div>
+
+         {pendingRetype !== null && (
+            <RetypeDialog
+               path={path}
+               type={pendingRetype.type}
+               consequences={pendingRetype.consequences}
+               onConfirm={() => {
+                  actions.retypeField(path, pendingRetype.patch)
+                  setPendingRetype(null)
+               }}
+               onCancel={() => setPendingRetype(null)}
+            />
+         )}
       </div>
    )
 }

@@ -1,29 +1,29 @@
 // -- React Imports --
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
 import { Magnet, RefreshCw, ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta } from '../types'
-import type { NodeId, ParentRef, TypstDocument } from '../lib/typst/model/types'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { ServedCompile } from '../lib/typst/heldMarks'
-import type { SelectedWidth } from '../molecules/TypstCanvasPage'
+import type { SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
 import type { TableLineStyle } from '../lib/typst/model/types'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
-import { findNode } from '../lib/typst/model/nodeIndex'
+import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { mastersOfPages, pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
-import { useTypstNodeOperations, type NodeOperations } from '../hooks/useTypstNodeOperations'
+import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { usePressActions } from '../hooks/usePressActions'
 import { useSampleWindow } from '../contexts/SampleWindowContext'
@@ -34,12 +34,13 @@ import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/
 import { emptyNodeMarks } from '../lib/typst/emptyNodeMarks'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useTypstHeldMarks } from '../hooks/useTypstHeldMarks'
+import { useTypstBlockMove } from '../hooks/useTypstBlockMove'
+import { dropMarkLook } from './TypstBlocksPanel/dropMarkLook'
 import { FIGURE_TYPES } from '../lib/typst/emitBlock'
 import { sideOfNode } from '../lib/typst/model/placedAnchors'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { canEditContent, canResize, movableTargetOf } from '../lib/typst/editPermissions'
 import { stackRegions } from '../lib/typst/placedGeometry'
-import { pageAtY } from '../lib/typst/canvasPages'
 import { useTypstPlacedGesture } from '../hooks/useTypstPlacedGesture'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { useTypstColumnDividers } from '../hooks/useTypstColumnDividers'
@@ -55,6 +56,7 @@ import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { veilRect } from '../lib/typst/templateVeil'
 import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
+import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -73,6 +75,8 @@ import { TypstLinesBanner } from '../molecules/TypstLinesBanner'
 import { TypstTableLinesChrome } from '../molecules/TypstTableLinesChrome'
 import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
+import { TypstPageMark } from '../molecules/TypstPageMark'
+import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
 
 // #############
 // # CONSTANTS #
@@ -91,28 +95,6 @@ interface TypstCanvasEditorProps {
    meta:        DocMeta
    docTheme:    'light' | 'dark'
    docAccent:   string
-}
-
-/** A candidate drop position while reordering: a sibling of the dragged node and its on-screen vertical
- *  extent, in viewport coordinates captured at drag start. */
-interface DropTarget {
-   nodeId:     NodeId
-   midY:       number
-   rectTop:    number
-   rectBottom: number
-}
-
-/** An in-progress reorder: the dragged node, its parent list, the drop candidates, the canvas column's
- *  horizontal extent (for the drop line), the live indicator y, and the resolved landing spot (the sibling
- *  it lands before, null for the end of the list). */
-interface ReorderDrag {
-   nodeId:      NodeId
-   parent:      ParentRef
-   targets:     DropTarget[]
-   canvasLeft:  number
-   canvasWidth: number
-   indicatorY:  number | null
-   drop:        { beforeId: NodeId | null } | null
 }
 
 // #############
@@ -159,9 +141,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       else if (result !== null) sampleWindow.open(result, { problemsOpen: true })
    }
 
-   // The scrolling canvas column (for the reorder drop line's horizontal extent) and the active reorder.
+   // The scrolling canvas column, where the page's regions are read.
    const scrollRef = useRef<HTMLDivElement>(null)
-   const [reorder, setReorder] = useState<ReorderDrag | null>(null)
 
    const [snapping, setSnapping] = useState(true)
 
@@ -233,6 +214,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       ? { document: resultDocument, ok: result.ok, pageHashes: result.pages.map(page => page.hash) }
       : null
    const held = useTypstHeldMarks(documentKey, typst, served, editing, regionRect)
+   const blockMove = useTypstBlockMove({ operations, canvasRef: scrollRef, mode, held })
    const placed = useTypstPlacedGesture({
       document:       typst,
       drawnDocument:  lastGoodDocument,
@@ -303,56 +285,6 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       runGoToError(goToErrorRequest.nodeId)
    }, [goToErrorRequest])
 
-   // Drag-to-reorder from the toolbar grip: snapshot the siblings' on-screen positions at grab time, track a
-   // drop line between them as the pointer moves, and move once on release (the render recompiles then, not
-   // per frame). A node moves within its own list: the flow, a cell, or a body.
-   function beginReorder(event: PointerEvent): void {
-      if (operations === null) return
-      event.stopPropagation()
-      event.preventDefault()
-      event.currentTarget.setPointerCapture(event.pointerId)
-      const canvas = scrollRef.current?.getBoundingClientRect()
-      setReorder({
-         nodeId:      operations.location.node.id,
-         parent:      operations.location.parent,
-         targets:     buildDropTargets(operations),
-         canvasLeft:  canvas?.left ?? 0,
-         canvasWidth: canvas?.width ?? 0,
-         indicatorY:  null,
-         drop:        null,
-      })
-   }
-
-   function moveReorder(event: PointerEvent): void {
-      const pointerY = event.clientY
-      setReorder(current => {
-         if (current === null) return current
-         const index = current.targets.findIndex(target => pointerY < target.midY)
-         if (index === -1) {
-            const last = current.targets[current.targets.length - 1]
-            return { ...current, indicatorY: last?.rectBottom ?? null, drop: last ? { beforeId: null } : null }
-         }
-         const target = current.targets[index]
-         return { ...current, indicatorY: target.rectTop, drop: { beforeId: target.nodeId } }
-      })
-   }
-
-   // The drop line stays where it was released until the moved node shows in its new place.
-   function endReorder(event: PointerEvent): void {
-      event.currentTarget.releasePointerCapture?.(event.pointerId)
-      if (reorder !== null && reorder.drop !== null && operations !== null) {
-         const remaining = operations.siblings.filter(sibling => sibling.id !== reorder.nodeId)
-         const beforeIndex = reorder.drop.beforeId === null ? -1 : remaining.findIndex(sibling => sibling.id === reorder.drop?.beforeId)
-         const before = typst
-         const touched = operations.moveTo(reorder.parent, beforeIndex === -1 ? remaining.length : beforeIndex)
-         const page = reorder.indicatorY === null ? null : pageAtY(scrollRef.current, reorder.indicatorY)
-         if (touched.length > 0 && reorder.indicatorY !== null && page !== null) {
-            held.hold('reorder', page, { kind: 'screenLine', top: reorder.indicatorY, left: reorder.canvasLeft, width: reorder.canvasWidth }, before)
-         }
-      }
-      setReorder(null)
-   }
-
    // A table's lines changed and the page does not print them yet.
    const selectedTable = selectedId === null ? null : tableAt(typst, selectedId)
    const drawnTable = selectedId === null || lastGoodDocument === null ? null : tableAt(lastGoodDocument, selectedId)
@@ -417,11 +349,14 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
             imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image' && movableTargetOf(typst, selectedNode.id) === null
                ? { value: selectedNode.align ?? 'center', onChange: align => operations.patchLeaf({ align }, 'align') }
                : undefined}
-            reorder={isPlacedSelected ? undefined : { onPointerDown: beginReorder, onPointerMove: moveReorder, onPointerUp: endReorder }}
+            reorder={isPlacedSelected ? undefined : blockMove}
          />
       )
       : null
    const toolbarClearance = placed.target !== null && placed.target.id === selectedId ? ROTATION_HANDLE_CLEARANCE_PX : 0
+   // A block carried by its grip travels as the puck: its selection steps aside until its move lands.
+   const selectionChrome: SelectionChrome = blockMove.lift !== null ? 'moving' : blockMove.isLanding ? 'landing' : 'shown'
+   const liftedNode = blockMove.lift === null ? undefined : findNode(typst, blockMove.lift.nodeId)?.node
 
    // What the width handles start from; null disables them for a node that is not a leaf, and inside a placed item,
    // whose frame has its own handles.
@@ -526,10 +461,16 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                               regions={template.regionsOf(pageRegions)}
                               toneOf={template.toneOf}
                               refusedId={template.refusal.refusal?.itemId ?? null}
+                              selectionChrome={selectionChrome}
+                              pageFill={documentColors.pageFill}
                               breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                               selectedId={selectedId}
-                              onSelect={nodeId => selectOnPage(nodeId, pageIndex)}
-                              onEdit={(nodeId, anchorRect) => { if (!template.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect) }}
+                              // An empty grid cell's region stands for its grid.
+                              onSelect={regionId => selectOnPage(regionNodeId(typst, regionId), pageIndex)}
+                              onEdit={(regionId, anchorRect) => {
+                                 const nodeId = regionNodeId(typst, regionId)
+                                 if (!template.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
+                              }}
                               underlay={mode === 'template'
                                  ? scale => (
                                     <TypstTemplateVeil
@@ -540,7 +481,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                                     />
                                  )
                                  : undefined}
-                              onRegionPointerDown={(nodeId, event) => placed.beginPress(nodeId, pageIndex, event)}
+                              onRegionPointerDown={(regionId, event) => placed.beginPress(regionNodeId(typst, regionId), pageIndex, event)}
                               toolbar={toolbar}
                               toolbarClearance={toolbarClearance}
                               selectedWidth={selectedWidth}
@@ -613,7 +554,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                                        )}
                                        <TypstEmptyNodeMarks
                                           // The flow is veiled while its page template is open: only the template's empty nodes say so.
-                                          marks={emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex).filter(mark => mode === 'content' || findNode(typst, mark.nodeId)?.region !== 'flow')}
+                                          marks={emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex).filter(mark => mode === 'content' || findNode(typst, regionNodeId(typst, mark.nodeId))?.region !== 'flow')}
                                           scale={scale}
                                        />
                                        <TypstRuleChrome
@@ -653,27 +594,11 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
             </div>
          </div>
 
-         {/* Reorder drop line, spanning the canvas column at the landing gap (viewport coordinates), live or held. */}
-         {reorder !== null && reorder.indicatorY !== null && (
-            <ReorderLine top={reorder.indicatorY} left={reorder.canvasLeft} width={reorder.canvasWidth} />
+         {/* Where the block held by its grip lands: a line in the flow, a cell outlined around its line, or a filled body. */}
+         {blockMove.drop !== null && <TypstPageMark look={dropMarkLook(blockMove.drop)} position="fixed" />}
+         {blockMove.lift !== null && liftedNode !== undefined && (
+            <TypstBlockPuck label={nodePuckLabel(liftedNode, t)} isShown startX={blockMove.lift.x} startY={blockMove.lift.y} />
          )}
-         {held.screenLines.map((line, index) => (
-            <ReorderLine key={`held-${index}`} top={line.top} left={line.left} width={line.width} />
-         ))}
-      </div>
-   )
-}
-
-interface ReorderLineProps {
-   top:   number
-   left:  number
-   width: number
-}
-
-function ReorderLine({ top, left, width }: ReorderLineProps) {
-   return (
-      <div className="pointer-events-none fixed z-50 h-0.5 bg-accent" style={{ top, left, width }}>
-         <span className="absolute left-0 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" />
       </div>
    )
 }
@@ -690,24 +615,4 @@ function EmptyNote({ icon, text }: EmptyNoteProps) {
          <span className="text-xs font-medium text-muted/60">{text}</span>
       </div>
    )
-}
-
-// ###########
-// # HELPERS #
-// ###########
-
-/** The reorder drop candidates: every sibling of the dragged node, paired with its on-screen rect read from
- *  its region overlay in the DOM. A sibling that draws nothing has no region and is skipped. Viewport
- *  coordinates, captured once at drag start (the render does not change mid-drag). */
-function buildDropTargets(operations: NodeOperations): DropTarget[] {
-   const draggedId = operations.location.node.id
-   const targets: DropTarget[] = []
-   for (const sibling of operations.siblings) {
-      if (sibling.id === draggedId) continue
-      const element = document.querySelector(`[data-region-id="${sibling.id}"]`)
-      if (element === null) continue
-      const rect = element.getBoundingClientRect()
-      targets.push({ nodeId: sibling.id, midY: rect.top + rect.height / 2, rectTop: rect.top, rectBottom: rect.bottom })
-   }
-   return targets
 }

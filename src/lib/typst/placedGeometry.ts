@@ -15,7 +15,7 @@ import type { PageRect, PageSize } from './pageContentArea'
 // -- Utils Imports --
 import { FIGURE_TYPES } from './emitBlock'
 import { BODY_TEXT_SIZE_PT } from './documintStyle'
-import { findNode } from './model/nodeIndex'
+import { findNode, regionNodeId } from './model/nodeIndex'
 import { anchorOf, canAnchor, flowItemSide, sideOfNode } from './model/placedAnchors'
 import { lengthToPt, ptToMm } from './pageContentArea'
 
@@ -366,7 +366,7 @@ export function stackRegions(document: TypstDocument, regions: readonly ClickReg
    const bandRank = (nodeId: string): number => {
       const known = rank.get(nodeId)
       if (known !== undefined) return known
-      const computed = STACK_BANDS.indexOf(stackBandOf(document, nodeId))
+      const computed = STACK_BANDS.indexOf(stackBandOf(document, regionNodeId(document, nodeId)))
       rank.set(nodeId, computed)
       return computed
    }

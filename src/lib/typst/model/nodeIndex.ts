@@ -185,6 +185,13 @@ export function findCell(document: TypstDocument, id: NodeId): CellLocation | nu
    return indexOf(document).cells.get(id) ?? null
 }
 
+/** The node a region of the page stands for: the node it names, or for an empty grid cell's region (boxed under
+ *  the cell's id) its grid. */
+export function regionNodeId(document: TypstDocument, regionId: NodeId): NodeId {
+   if (findNode(document, regionId) !== null) return regionId
+   return findCell(document, regionId)?.gridId ?? regionId
+}
+
 export function findMaster(document: TypstDocument, id: NodeId): PageMaster | null {
    const masterIndex = indexOf(document).masters.get(id)
    return masterIndex === undefined ? null : document.masters[masterIndex]

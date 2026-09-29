@@ -57,7 +57,8 @@ function isValidIndex(index: number, length: number): boolean {
    return Number.isInteger(index) && index >= 0 && index <= length
 }
 
-function sameParent(first: ParentRef, second: ParentRef): boolean {
+/** Whether two parent references name the same list. */
+export function sameParent(first: ParentRef, second: ParentRef): boolean {
    switch (first.kind) {
       case 'flow':
          return second.kind === 'flow'

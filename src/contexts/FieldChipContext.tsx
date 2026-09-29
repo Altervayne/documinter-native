@@ -54,14 +54,29 @@ export interface FieldChipSupport {
    createField: (key: string, scope: DataPath | null, firstValue: string | null) => DataPath
 }
 
-/** The drag data type a Data panel row carries: a field that prints as a chip. */
-export const FIELD_CHIP_DRAG_TYPE = 'application/x-documinter-field'
+/** The event a field row dragged from the Data panel sends to what it is released on: an editable text takes a
+ *  chip at the pointer, a table row marked `data-array-drop` repeats over an array. The drag is pointer-driven,
+ *  so it works where the webview keeps native drag and drop for files. */
+export const FIELD_DROP_EVENT = 'documinter:field-drop'
 
-/** The drag data type of a Data panel row that cannot be a chip (an object, an array). */
-export const FIELD_CONTAINER_DRAG_TYPE = 'application/x-documinter-field-container'
+export interface FieldDropDetail {
+   path:    DataPath
+   clientX: number
+   clientY: number
+}
 
-/** The drag data type of an array row, which a table row accepts to repeat over it. */
-export const FIELD_ARRAY_DRAG_TYPE = 'application/x-documinter-array'
+/** Calls `onDrop` for every field row released on `element`; returns the cleanup. */
+export function listenForFieldDrop(element: HTMLElement, onDrop: (detail: FieldDropDetail) => void): () => void {
+   const listener = (event: Event): void => {
+      if (event instanceof CustomEvent) onDrop(event.detail as FieldDropDetail)
+   }
+   element.addEventListener(FIELD_DROP_EVENT, listener)
+   return () => element.removeEventListener(FIELD_DROP_EVENT, listener)
+}
+
+export function dispatchFieldDrop(element: Element, detail: FieldDropDetail): void {
+   element.dispatchEvent(new CustomEvent<FieldDropDetail>(FIELD_DROP_EVENT, { detail }))
+}
 
 const FieldChipContext = createContext<FieldChipSupport | null>(null)
 

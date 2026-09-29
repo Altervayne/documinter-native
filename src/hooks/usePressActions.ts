@@ -1,6 +1,6 @@
 /*
  * The Press edits of the active Typst document, each bound to the one commit path with its undo shape: fields
- * (add with their sample values, set properties, rename, move, delete), samples (new, duplicate, import,
+ * (add with their sample values, set properties, change shape, rename, move, delete), samples (new, duplicate, import,
  * rename, delete, a value or the whole text), and the active sample, which is a view choice outside the
  * history. Reading a file is the only asynchronous step; the document changes in one commit after it.
  */
@@ -13,7 +13,8 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { openTextFile, saveTextFile } from '../lib/platform/fileTransfer'
 import { slugify } from '../lib/text'
 import { todayIso } from '../lib/today'
-import { addInferredFields, moveField, removeField, renameField, updateField } from '../lib/typst/model/pressFieldOperations'
+import { addInferredFields, removeField, renameField, updateField } from '../lib/typst/model/pressFieldOperations'
+import { reparentField } from '../lib/typst/model/pressFieldMoves'
 import { addSeededField, uniqueFieldKey } from '../lib/typst/model/pressFieldSeeding'
 import { withDocumentLanguage } from '../lib/typst/model/documentLanguage'
 import { readJsonObject } from '../lib/typst/model/jsonText'
@@ -34,8 +35,11 @@ export interface PressActions {
    /** Adds a string field under `parentPath` (the root for null) and returns its key. */
    addField:          (parentPath: DataPath | null) => string
    updateField:       (path: DataPath, patch: FieldPropertiesPatch, property: string) => void
+   /** A change of shape with its cascade (retypeConsequences), in one structural step. */
+   retypeField:       (path: DataPath, patch: FieldPropertiesPatch) => void
    renameField:       (path: DataPath, key: string) => void
-   moveField:         (path: DataPath, index: number) => void
+   /** Moves a field to `index` among the children of `parentPath` (null: the root), as planFieldMove counts it. */
+   moveField:         (path: DataPath, parentPath: DataPath | null, index: number) => void
    deleteField:       (path: DataPath) => void
    /** Makes a sample the one the page shows; not an undo step. */
    showSample:        (sampleId: SampleId) => void
@@ -114,8 +118,9 @@ export function usePressActions(): PressActions {
    return {
       addField:        addFieldAction,
       updateField:     (path, patch, property) => editing.commit(typstPressFieldUndoKind(path, property), current => updateField(current, path, patch)),
+      retypeField:     (path, patch) => commitStructure(current => updateField(current, path, patch)),
       renameField:     (path, key) => commitStructure(current => renameField(current, path, key)),
-      moveField:       (path, index) => commitStructure(current => moveField(current, path, index)),
+      moveField:       (path, parentPath, index) => commitStructure(current => reparentField(current, path, parentPath, index)),
       deleteField:     path => commitStructure(current => removeField(current, path)),
       showSample:      sampleId => editing.applyView(current => setActiveSample(current, sampleId)),
       newSample,

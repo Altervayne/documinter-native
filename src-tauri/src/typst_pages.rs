@@ -80,10 +80,11 @@ struct PageStore {
 
 impl PageStore {
   /// Adds one compile's pages, under their visual hashes, and drops every page no retained compile references
-  /// any more.
+  /// any more. A hash already known takes the newest page: the visual hash ignores labels, and the lift finds an
+  /// item on the page the frontend shows by its label, which an older look-alike page may not carry.
   fn remember(&mut self, pages: &[Page], hashes: &[u128]) -> Vec<PageDescriptor> {
     for (page, hash) in pages.iter().zip(hashes) {
-      self.pages.entry(*hash).or_insert_with(|| page.clone());
+      self.pages.insert(*hash, page.clone());
     }
     self.recent_compiles.push_back(hashes.to_vec());
     if self.recent_compiles.len() > RETAINED_COMPILES {
@@ -334,6 +335,22 @@ mod tests {
     assert!(store.page(first_hash).is_none(), "the oldest compile's page is dropped");
     assert!(store.page(last_hash).is_some(), "the newest compile's page is kept");
     assert_eq!(store.pages.len(), RETAINED_COMPILES, "one page per retained compile");
+  }
+
+  #[test]
+  fn keeps_the_newest_of_two_look_alike_pages_so_its_labels_are_found() {
+    let mut store = PageStore::default();
+    let older = compiled("#set page(width: 100pt, height: 100pt)
+#box[Same.] <place-old>");
+    let newer = compiled("#set page(width: 100pt, height: 100pt)
+#box[Same.] <place-new>");
+    let hashes = hashes_of(&newer);
+    assert_eq!(hashes_of(&older), hashes, "a label changes nothing drawn");
+    store.remember(older.pages(), &hashes);
+    store.remember(newer.pages(), &hashes);
+    let kept = store.page(hashes[0]).expect("the page is retained");
+    let label = typst::foundations::Label::construct("place-new".into()).expect("a valid label");
+    assert!(crate::typst_lift::lifted_page(&kept, label, crate::typst_lift::LiftPart::Base, 1.0).is_some(), "the newest page's label is found");
   }
 
   #[test]

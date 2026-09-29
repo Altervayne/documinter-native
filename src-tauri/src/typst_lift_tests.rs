@@ -180,6 +180,40 @@ fn answers_a_lift_request_with_its_paths_and_serves_both_images() {
   assert!(json["basePath"].is_string() && json["layerPath"].is_string() && json["layer"]["width"].is_number(), "camelCase keys: {json}");
 }
 
+/// JavaScript's `encodeURIComponent`, which Tauri's `convertFileSrc` applies to the whole scheme path.
+fn encode_uri_component(text: &str) -> String {
+  text
+    .bytes()
+    .map(|byte| match byte {
+      b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => char::from(byte).to_string(),
+      _ => format!("%{byte:02X}"),
+    })
+    .collect()
+}
+
+// The frontend (pageLift.ts) wraps both paths with `convertFileSrc(path, 'typstpage')`: on Windows
+// `http://typstpage.localhost/<encoded>`, elsewhere `typstpage://localhost/<encoded>`. The scheme handler in lib.rs
+// hands `request.uri().path()` to `serve_page`, so the images must be served from exactly that path, for a label
+// written from a real node id.
+#[test]
+fn serves_both_images_at_the_urls_the_webview_asks_for() {
+  let name = "place-3f2a9c1e-7b4d-4e8a-9f10-2c3d4e5f6a7b";
+  let stamp = STAMP.replace("<place-stamp>", &format!("<{name}>"));
+  let document = compiled(&format!("#set page(width: 300pt, height: 300pt, margin: 20pt, fill: white)\n#set text(font: \"Inter\")\nThe webview asks.\n\n{stamp}"));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let descriptors = remember_hashed_pages(&document, &hashes);
+  let lift = lift(&descriptors[0].hash, name, 1.875).expect("the retained page carries the item");
+  for path in [&lift.base_path, &lift.layer_path] {
+    for url in [format!("http://typstpage.localhost/{}", encode_uri_component(path)), format!("typstpage://localhost/{}", encode_uri_component(path))] {
+      let uri: tauri::http::Uri = url.parse().expect("the webview's URL is a valid URI");
+      let response = serve_page(uri.path());
+      assert_eq!(response.status(), tauri::http::StatusCode::OK, "{url}");
+      assert_eq!(response.headers()[tauri::http::header::CONTENT_TYPE], "image/png", "{url}");
+      assert!(response.body().starts_with(b"\x89PNG"), "{url} is a PNG");
+    }
+  }
+}
+
 #[test]
 fn refuses_a_lift_of_an_unknown_label_page_or_density() {
   let document = compiled("#set page(width: 200pt, height: 200pt)\nNothing placed.");

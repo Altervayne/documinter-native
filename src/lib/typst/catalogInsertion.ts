@@ -144,13 +144,19 @@ function isSameParent(first: ParentRef, second: ParentRef): boolean {
    return false
 }
 
+/** Whether `nodeId` is the only node of `parent`, a cell or a body, and holds nothing: the node a block landing
+ *  there takes the place of. */
+export function isLoneEmptyNode(document: TypstDocument, nodeId: NodeId, parent: ParentRef): boolean {
+   const location = findNode(document, nodeId)
+   return location !== null && isSameParent(location.parent, parent) && isEmptyNode(location.node)
+      && resolveParent(document, parent)?.list.length === 1
+}
+
 /** Puts a node in place of the lone empty node of `parent`, as one change. Inserts at `index` instead when that
  *  node is gone, holds something by now, or no longer stands alone in the list. */
 function replaceEmpty(document: TypstDocument, node: FlowNode, parent: ParentRef, index: number, replacedId: NodeId): OperationResult {
    const replaced = findNode(document, replacedId)
-   const isLoneEmpty = replaced !== null && isSameParent(replaced.parent, parent) && isEmptyNode(replaced.node)
-      && resolveParent(document, parent)?.list.length === 1
-   if (replaced === null || !isLoneEmpty) {
+   if (replaced === null || !isLoneEmptyNode(document, replacedId, parent)) {
       return insertNodes(document, parent, index, [node])
    }
    const removal = removeNodes(document, [replacedId])

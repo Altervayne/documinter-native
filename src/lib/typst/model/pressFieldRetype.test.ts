@@ -1,0 +1,127 @@
+import { describe, it, expect } from 'vitest'
+import { fieldAt } from './dataPath'
+import { buildPressFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
+import { findNode } from './nodeIndex'
+import { addField, updateField } from './pressFieldOperations'
+import { retypeConsequences } from './pressFieldRetype'
+import type { RetypeConsequences } from './pressFieldRetype'
+import type { BlockNode, TypstDocument } from './types'
+
+function block(document: TypstDocument, id: string): BlockNode {
+   return findNode(document, id)!.node as BlockNode
+}
+
+/** The consequences as counts and places, the way the confirm reads them. */
+function summary(consequences: RetypeConsequences | null) {
+   if (consequences === null) return null
+   return {
+      shapes:   `${consequences.before} -> ${consequences.after}`,
+      removed:  consequences.removedFields,
+      kept:     consequences.keptFields,
+      chips:    consequences.removedChips.map(usage => `${usage.nodeId}:${usage.path}`),
+      repeats:  consequences.removedRepeats.map(usage => `${usage.nodeId}:${usage.path}`),
+      rules:    consequences.flaggedRules.map(target => target.nodeId),
+      samples:  consequences.samples,
+      asks:     consequences.asks,
+   }
+}
+
+function samplesOf(document: TypstDocument): { long: Record<string, unknown>; short: Record<string, unknown> } {
+   const [long, short] = document.press!.samples
+   return { long: JSON.parse(long.json), short: JSON.parse(short.json) }
+}
+
+// ########################
+// # OBJECT <-> OBJECTS   #
+// ########################
+
+describe('an object and a list of objects turned into each other', () => {
+   it('object to objects: keeps the fields as each item\'s, removes the chips reading them, flags the rules, wraps the samples', () => {
+      const document = buildPressFixture()
+      expect(summary(retypeConsequences(document, 'payment', { type: 'array' }))).toEqual({
+         shapes: 'object -> objects', removed: 0, kept: 2, chips: ['paid:payment.date'], repeats: [], rules: ['paid'], samples: 'wrap', asks: true,
+      })
+      const result = updateField(document, 'payment', { type: 'array' })
+      expect(fieldAt(result.document.press!.fields, 'payment')).toEqual({ key: 'payment', type: 'array', itemType: 'object', fields: document.press!.fields[4].fields })
+      expect(block(result.document, 'paid').richText).toEqual([{ text: 'Pay' + String.fromCodePoint(0x00E9) + ' le ' }])
+      expect(result.document.press!.samples[0].json).toBe(LONG_SAMPLE_JSON.replace('{ "date": "2026-10-09", "amount": 3700 }', '[{ "date": "2026-10-09", "amount": 3700 }]'))
+      expect(result.document.press!.samples[1].json).toBe(SHORT_SAMPLE_JSON)
+   })
+
+   it('objects to object: keeps the fields, stops the repeat, reads the row\'s chips once, keeps each sample\'s first item', () => {
+      const document = buildPressFixture()
+      expect(summary(retypeConsequences(document, 'items', { type: 'object' }))).toEqual({
+         shapes: 'objects -> object', removed: 0, kept: 4, chips: ['items-table:items[].#'], repeats: ['items-table:items'], rules: [], samples: 'firstItem', asks: true,
+      })
+      const result = updateField(document, 'items', { type: 'object' })
+      const table = block(result.document, 'items-table')
+      expect(table.rowBindings).toBeUndefined()
+      expect(table.richRows?.[0].map(cell => cell[0]?.field)).toEqual([undefined, 'items.description', 'items.amount'])
+      const samples = samplesOf(result.document)
+      expect(samples.long.items).toEqual({ description: 'Label design', quantity: 1, unitPrice: 1400, amount: 1400 })
+      expect(samples.short.items).toEqual({ description: 'Affiche *mat* #P_12 [v2]', quantity: 2.5, unitPrice: 65, amount: 162.5 })
+   })
+})
+
+// ##################
+// # OTHER RESHAPES #
+// ##################
+
+describe('any other change of shape', () => {
+   it('object to value: its fields, the chips reading them, samples cleared', () => {
+      const document = buildPressFixture()
+      expect(summary(retypeConsequences(document, 'client', { type: 'string' }))).toEqual({
+         shapes: 'object -> value', removed: 3, kept: 0, chips: ['bill-to:client.name', 'bill-to:client.city'], repeats: [], rules: [], samples: 'clear', asks: true,
+      })
+      const result = updateField(document, 'client', { type: 'string' })
+      expect(fieldAt(result.document.press!.fields, 'client')).toEqual({ key: 'client', type: 'string' })
+      expect(block(result.document, 'bill-to').richText?.some(run => run.field !== undefined)).toBe(false)
+      expect(samplesOf(result.document).long).not.toHaveProperty('client')
+      expect(samplesOf(result.document).short).not.toHaveProperty('client')
+   })
+
+   it('objects to values: its fields, the item chips and the repeat', () => {
+      expect(summary(retypeConsequences(buildPressFixture(), 'items', { itemType: 'string' }))).toEqual({
+         shapes: 'objects -> values', removed: 4, kept: 0,
+         chips: ['items-table:items[].#', 'items-table:items[].description', 'items-table:items[].amount'], repeats: ['items-table:items'], rules: [],
+         samples: 'clear', asks: true,
+      })
+   })
+
+   it('value to object: the chips reading it, a rule flagged, samples cleared', () => {
+      const document = buildPressFixture()
+      expect(summary(retypeConsequences(document, 'total', { type: 'object' }))).toEqual({
+         shapes: 'value -> object', removed: 0, kept: 0, chips: ['items-table:total'], repeats: [], rules: [], samples: 'clear', asks: true,
+      })
+      expect(summary(retypeConsequences(document, 'payment.date', { type: 'array' }))?.rules).toEqual([])
+      const result = updateField(document, 'total', { type: 'object' })
+      expect(fieldAt(result.document.press!.fields, 'total')).toEqual({ key: 'total', type: 'object', fields: [] })
+      expect(block(result.document, 'items-table').richRows?.[1][2]).toEqual([])
+   })
+
+   it('flags a rule whose comparison reads the field at a type the change alters', () => {
+      expect(summary(retypeConsequences(buildPressFixture(), 'payment', { type: 'string' }))?.rules).toEqual(['paid'])
+   })
+
+   it('a plain value and a list of values: a chip naming the value goes, the samples stay', () => {
+      const document = buildPressFixture()
+      expect(summary(retypeConsequences(document, 'invoice.number', { type: 'array', itemType: 'string' }))).toEqual({
+         shapes: 'value -> values', removed: 0, kept: 0, chips: ['footer-text:invoice.number', 'title:invoice.number'], repeats: [], rules: [], samples: null, asks: true,
+      })
+      const tagged = addField(document, null, 5, { key: 'tags', type: 'array', itemType: 'string' }).document
+      expect(summary(retypeConsequences(tagged, 'tags', { type: 'string' }))).toMatchObject({ shapes: 'values -> value', asks: false, samples: null })
+   })
+
+   it('asks nothing for an unused field with nothing under it, and leaves its samples', () => {
+      const document = addField(buildPressFixture(), null, 0, { key: 'notes', type: 'string' }).document
+      expect(summary(retypeConsequences(document, 'notes', { type: 'array' }))).toMatchObject({ shapes: 'value -> objects', asks: false, samples: null })
+      const result = updateField(document, 'notes', { type: 'array' })
+      expect(fieldAt(result.document.press!.fields, 'notes')).toEqual({ key: 'notes', type: 'array', itemType: 'object', fields: [] })
+      expect(result.document.press!.samples).toBe(document.press!.samples)
+   })
+
+   it('a change within one shape is no change of shape', () => {
+      expect(summary(retypeConsequences(buildPressFixture(), 'total', { type: 'string' }))).toMatchObject({ shapes: 'value -> value', asks: false, chips: [] })
+      expect(retypeConsequences(buildPressFixture(), 'ghost', { type: 'string' })).toBeNull()
+   })
+})

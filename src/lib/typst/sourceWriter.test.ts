@@ -243,6 +243,18 @@ describe('source map resolution', () => {
       expect(leafAt(sourceMap, 'cell', '/main.typ', 9)).toBeNull()
    })
 
+   it('passes over an empty grid cell for the grid holding it: the cell is boxed but is no node', () => {
+      const grid = new SourceWriter()
+      grid.node('grid', 'grid', node => {
+         node.syntax('#grid([')
+         node.node('grid-cell', 'cell', cell => cell.syntax('#hide[x] <blk-grid-cell>'), { anchor: 'blk-grid-cell' })
+         node.syntax('])')
+      })
+      const written = grid.finish().sourceMap
+      expect(innermostNodeSpan(written, '/main.typ', 10)?.nodeId).toBe('grid')
+      expect(nodeTable(written).map(entry => entry.id)).toEqual(['grid', 'grid-cell'])
+   })
+
    it('places a compiler diagnostic in its node with a node-relative line', () => {
       expect(locateInSourceMap(sourceMap, '/math/eq.typ', 6, 2)).toEqual({ blockId: 'eq', blockLine: 2 })
       expect(locateInSourceMap(sourceMap, '/math/eq.typ', 9, 2)).toEqual({ blockId: 'eq', blockLine: 2 })

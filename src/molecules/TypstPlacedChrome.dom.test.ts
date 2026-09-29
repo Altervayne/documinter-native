@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { TypstPlacedChrome } from './TypstPlacedChrome'
 import { IMAGE_FRAME_HANDLES, TEXT_FRAME_HANDLES, type FrameHandle } from '../lib/typst/placedTransform'
 import type { PlacedChromeView } from '../lib/typst/placedChromeView'
+import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
 // The chrome of a stamp 80 x 30 pt turned by -10 degrees, drawn at one pixel per point.
 
@@ -38,7 +39,7 @@ afterEach(() => {
 const FRAME = { centerX: 480, centerY: 125, width: 80, height: 30, rotation: -10 }
 
 function view(extra: Partial<PlacedChromeView>): PlacedChromeView {
-   return { lifted: null, handles: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [], ...extra }
+   return { lifted: null, handles: null, ring: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [], ...extra }
 }
 
 function render(shown: PlacedChromeView): void {
@@ -96,4 +97,24 @@ describe('the chrome of a placed item', () => {
       expect(layer.style.transformOrigin).toBe('44px 25px')
       expect(container.textContent).toContain('-15 deg')
    })
+
+   it('draws the carried frame as the selection ring, padded like a region and turned with the frame, over the lifted base', () => {
+      render(view({
+         lifted: { baseUrl: 'base.png', layerUrl: 'layer.png', layer: { x: 436, y: 100, width: 88, height: 50 }, rotation: 0, pivot: { x: 480, y: 125 } },
+         ring:   FRAME,
+      }))
+      const ring = container.querySelector('[data-placed-ring]') as HTMLElement
+      expect(ring).not.toBeNull()
+      expect(ring.style.transform).toBe('rotate(-10deg)')
+      expect(ring.style.width).toBe(`${80 + 2 * REGION_PADDING_PX}px`)
+      expect(ring.style.left).toBe(`${440 - REGION_PADDING_PX}px`)
+      const base = container.querySelector('[data-lifted-part="base"]') as HTMLElement
+      expect(zIndexOf(ring)).toBeGreaterThan(zIndexOf(base))
+   })
 })
+
+/** The z-index a Tailwind arbitrary class gives an element. */
+function zIndexOf(element: HTMLElement): number {
+   const match = /(?:^|\s)z-\[(\d+)\]/.exec(element.className)
+   return match === null ? 0 : Number(match[1])
+}

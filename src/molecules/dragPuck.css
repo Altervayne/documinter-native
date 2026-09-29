@@ -1,0 +1,95 @@
+/* ############################################################
+   Drag puck: what a drag travels as over the page or a text
+   ############################################################
+   The Binder's cursor puck in the app tokens: a 14 px dot centered on
+   the pointer and a 22 px pill naming what is dragged. The element is a
+   zero-size point at the pointer; data-shown fades it in and springs the
+   dot, data-flipped hangs the pill off the pointer's left near the
+   window's right edge. A lifted copy (a catalog card, a Data panel row)
+   collapses into the dot with .drag-funnel.                              */
+
+.drag-puck {
+   --puck-hue: var(--color-accent);
+   position: fixed;
+   left: 0;
+   top: 0;
+   width: 0;
+   height: 0;
+   z-index: 10002;
+   pointer-events: none;
+   opacity: 0;
+   transition: opacity 150ms ease;
+}
+.drag-puck[data-tone='data']    { --puck-hue: var(--color-data); }
+.drag-puck[data-tone='refused'] { --puck-hue: var(--color-muted); }
+.drag-puck[data-shown='true'] { opacity: 1; }
+
+.drag-puck-dot {
+   position: absolute;
+   left: 0;
+   top: 0;
+   width: 14px;
+   height: 14px;
+   border-radius: 9999px;
+   background: var(--puck-hue);
+   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+   transform: translate(-50%, -50%) scale(0.3);
+   transition: transform 170ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 120ms ease, box-shadow 120ms ease;
+}
+.drag-puck[data-shown='true'] .drag-puck-dot { transform: translate(-50%, -50%) scale(1); }
+/* Over a text that takes a caret the dot hollows to a ring, so the caret under the pointer shows through it. */
+.drag-puck[data-dot='ring'] .drag-puck-dot {
+   background: transparent;
+   box-shadow: inset 0 0 0 2px var(--puck-hue), 0 0 0 1px rgba(255, 255, 255, 0.85), 0 1px 5px rgba(0, 0, 0, 0.3);
+}
+
+/* Above: off the dot's top-right. */
+.drag-puck-pill {
+   position: absolute;
+   left: 11px;
+   top: -11px;
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   max-width: 280px;
+   height: 22px;
+   padding: 0 8px;
+   border-radius: 6px;
+   border: 1px solid color-mix(in srgb, var(--puck-hue) 28%, transparent);
+   background: var(--color-raised);
+   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+   color: var(--color-text);
+   font: 400 12px/1 var(--font-sans);
+   white-space: nowrap;
+   opacity: 0;
+   transform: translateY(-100%) scale(0.9);
+   transform-origin: bottom left;
+   transition: opacity 150ms ease, transform 150ms ease;
+}
+.drag-puck[data-shown='true'] .drag-puck-pill { opacity: 1; transform: translateY(-100%) scale(1); }
+.drag-puck[data-flipped='true'] .drag-puck-pill { left: auto; right: 11px; transform-origin: bottom right; }
+/* Beside: on the pointer's own row, right of the dot, so it covers a stretch of a drop line and never the blocks
+   above and below it. */
+.drag-puck[data-place='beside'] .drag-puck-pill { left: 13px; top: 0; transform: translateY(-50%) scale(0.9); transform-origin: left center; }
+.drag-puck[data-place='beside'][data-shown='true'] .drag-puck-pill { transform: translateY(-50%) scale(1); }
+.drag-puck[data-place='beside'][data-flipped='true'] .drag-puck-pill { left: auto; right: 13px; transform-origin: right center; }
+
+.drag-puck-icon { flex: none; color: var(--puck-hue); }
+.drag-puck-kind { flex: none; font-weight: 500; }
+.drag-puck-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-muted); }
+
+/* A field's pill is the chip it will insert, at pill size. */
+.drag-puck-pill[data-look='chip'] {
+   gap: 0;
+   padding: 0 7px;
+   border-color: color-mix(in srgb, var(--color-data) 45%, transparent);
+   background: color-mix(in srgb, var(--color-data) 16%, var(--color-raised));
+   font: 400 11.5px/1 var(--font-mono);
+}
+.drag-puck-chip-prefix { color: var(--color-muted); }
+.drag-puck-pill[data-look='row'] { font: 400 11.5px/1 var(--font-mono); }
+.drag-puck-pill[data-look='row'] .drag-puck-icon { color: var(--color-muted); }
+.drag-puck-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* A lifted copy collapses toward the pointer, its transform-origin set on it to the grab point. */
+.drag-funnel { transition: opacity 160ms ease, transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }

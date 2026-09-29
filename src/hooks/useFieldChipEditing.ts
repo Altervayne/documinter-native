@@ -10,17 +10,17 @@
 
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { ClipboardEvent, DragEvent, KeyboardEvent, RefObject } from 'react'
+import type { ClipboardEvent, KeyboardEvent, RefObject } from 'react'
 
 // -- Lib / Context Imports --
 import { domToInlineContent, fieldChipRun, renderInlineContent } from '../lib/inline'
 import { choosableEntries, fieldPickerModel, findExactEntry, matchRank } from '../lib/typst/press/fieldPicker'
 import { clipboardTextOf, contentFromPastedText } from '../lib/typst/press/chipText'
-import { FIELD_CHIP_DRAG_TYPE, FIELD_CONTAINER_DRAG_TYPE, fieldScopeOf } from '../contexts/FieldChipContext'
+import { fieldScopeOf } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 
 // -- Type Imports --
-import type { FieldChipSupport } from '../contexts/FieldChipContext'
+import type { FieldChipSupport, FieldDropDetail } from '../contexts/FieldChipContext'
 import type { FieldPickerEntry, FieldPickerModel } from '../lib/typst/press/fieldPicker'
 import type { InlineContent } from '../types'
 
@@ -57,9 +57,9 @@ export interface FieldChipEditing {
    /** True when it took the paste. */
    handlePaste:   (event: ClipboardEvent<HTMLElement>) => boolean
    handleCopy:    (event: ClipboardEvent<HTMLElement>, isCut: boolean) => void
-   handleDragOver: (event: DragEvent<HTMLElement>) => void
-   /** Returns the content after a drop inserted a chip, or null when it took nothing. */
-   handleDrop:    (event: DragEvent<HTMLElement>) => InlineContent | null
+   /** Inserts the chip of a field row dropped at the pointer; returns the content after, or null when it took
+    *  nothing. */
+   handleFieldDrop: (detail: FieldDropDetail) => InlineContent | null
    /** Opens the picker at the caret, as the Field button does. */
    openAtCaret:   () => void
 }
@@ -292,24 +292,11 @@ export function useFieldChipEditing(elementRef: RefObject<HTMLElement | null>, s
       if (isCut) document.execCommand('delete')
    }
 
-   function handleDragOver(event: DragEvent<HTMLElement>): void {
-      if (support === null) return
-      const types = event.dataTransfer.types
-      if (types.includes(FIELD_CONTAINER_DRAG_TYPE)) {
-         event.dataTransfer.dropEffect = 'none'
-         return
-      }
-      if (!types.includes(FIELD_CHIP_DRAG_TYPE)) return
-      event.preventDefault()
-      event.dataTransfer.dropEffect = 'copy'
-   }
-
-   function handleDrop(event: DragEvent<HTMLElement>): InlineContent | null {
+   function handleFieldDrop(detail: FieldDropDetail): InlineContent | null {
       const host = elementRef.current
-      const path = event.dataTransfer.getData(FIELD_CHIP_DRAG_TYPE)
-      if (support === null || host === null || path === '' || !support.canChip(path, fieldScopeOf(host))) return null
-      event.preventDefault()
-      const point = document.caretRangeFromPoint?.(event.clientX, event.clientY) ?? null
+      const { path } = detail
+      if (support === null || host === null || !support.canChip(path, fieldScopeOf(host))) return null
+      const point = document.caretRangeFromPoint?.(detail.clientX, detail.clientY) ?? null
       const range = point !== null && host.contains(point.startContainer) ? point : null
       const holder = document.createElement('span')
       holder.innerHTML = renderInlineContent([fieldChipRun(path)], support.chipView)
@@ -348,8 +335,7 @@ export function useFieldChipEditing(elementRef: RefObject<HTMLElement | null>, s
       handleBlur:  () => { if (picker !== null) close() },
       handlePaste,
       handleCopy,
-      handleDragOver,
-      handleDrop,
+      handleFieldDrop,
       openAtCaret,
    }
 }

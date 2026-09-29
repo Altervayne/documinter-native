@@ -18,6 +18,8 @@ import { isTauri } from '../platform'
 
 // -- Utils Imports --
 import { placedLabel } from './emitNode'
+import { nowMs } from './perfTrace'
+import { msSince, traceLift } from './liftTrace'
 
 // #########
 // # TYPES #
@@ -51,22 +53,33 @@ const PAGE_IMAGE_SCHEME = 'typstpage'
  *  both images have decoded, so they show at once. Null when there is no native side, or the lift fails. */
 export async function liftPlacedItem(pageHash: string, placedId: NodeId, pixelsPerPt: number): Promise<LiftedPixels | null> {
    if (!isTauri()) return null
+   const label = placedLabel(placedId)
+   const startedAtMs = nowMs()
+   traceLift('request', { pageHash, label, pixelsPerPt })
    try {
-      const lift = await invoke<NativeLift>('typst_lift', { pageHash, label: placedLabel(placedId), pixelsPerPt })
+      const lift = await invoke<NativeLift>('typst_lift', { pageHash, label, pixelsPerPt })
       const pixels: LiftedPixels = {
          baseUrl:  convertFileSrc(lift.basePath, PAGE_IMAGE_SCHEME),
          layerUrl: convertFileSrc(lift.layerPath, PAGE_IMAGE_SCHEME),
          layer:    lift.layer,
       }
-      await Promise.all([decodeImage(pixels.baseUrl), decodeImage(pixels.layerUrl)])
+      traceLift('answer', { label, ms: msSince(startedAtMs), baseUrl: pixels.baseUrl, layerUrl: pixels.layerUrl, layer: pixels.layer })
+      await Promise.all([decodeImage('base', pixels.baseUrl, startedAtMs), decodeImage('layer', pixels.layerUrl, startedAtMs)])
       return pixels
-   } catch {
+   } catch (error) {
+      traceLift('failed, the item stays drawn in place', { label, ms: msSince(startedAtMs), error: String(error) })
       return null
    }
 }
 
-async function decodeImage(url: string): Promise<void> {
+async function decodeImage(part: 'base' | 'layer', url: string, startedAtMs: number): Promise<void> {
    const image = new Image()
    image.src = url
-   await image.decode()
+   try {
+      await image.decode()
+   } catch (error) {
+      traceLift(`${part} did not decode`, { url, ms: msSince(startedAtMs), error: String(error) })
+      throw error
+   }
+   traceLift(`${part} decoded`, { url, ms: msSince(startedAtMs), width: image.naturalWidth, height: image.naturalHeight })
 }

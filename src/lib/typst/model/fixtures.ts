@@ -365,3 +365,51 @@ export function buildPressFixture(): TypstDocument {
       },
    }
 }
+
+// #######
+// # PNG #
+// #######
+
+const CRC_TABLE = Array.from({ length: 256 }, (_unused, index) => {
+   let crc = index
+   for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
+   return crc >>> 0
+})
+
+function crc32(bytes: Uint8Array): number {
+   let crc = 0xffffffff
+   for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+   return (crc ^ 0xffffffff) >>> 0
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+   const chunk = new Uint8Array(12 + data.length)
+   const view = new DataView(chunk.buffer)
+   view.setUint32(0, data.length)
+   chunk.set(Array.from(type, character => character.charCodeAt(0)), 4)
+   chunk.set(data, 8)
+   view.setUint32(8 + data.length, crc32(chunk.subarray(4, 8 + data.length)))
+   return chunk
+}
+
+/** A valid PNG of one gray level, `width` x `height` pixels, as a data URL. Its rows are deflated by the platform,
+ *  so a large image stays a few hundred bytes. */
+export async function solidPngDataUrl(width: number, height: number, gray = 0x80): Promise<string> {
+   const header = new Uint8Array(13)
+   const headerView = new DataView(header.buffer)
+   headerView.setUint32(0, width)
+   headerView.setUint32(4, height)
+   // 8-bit grayscale, deflate, adaptive filtering, no interlace.
+   header.set([8, 0, 0, 0, 0], 8)
+   const rows = new Uint8Array(height * (width + 1))
+   for (let row = 0; row < height; row += 1) rows.fill(gray, row * (width + 1) + 1, (row + 1) * (width + 1))
+   const deflated = new Uint8Array(await new Response(new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+   const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', header), pngChunk('IDAT', deflated), pngChunk('IEND', new Uint8Array())]
+   const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+   let offset = 0
+   for (const part of parts) {
+      bytes.set(part, offset)
+      offset += part.length
+   }
+   return `data:image/png;base64,${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))}`
+}

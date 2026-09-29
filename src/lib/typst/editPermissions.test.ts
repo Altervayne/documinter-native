@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   canDelete, canEditContent, canMove, canReplaceImage, canResize, canRotate, effectiveLock, insertionTarget,
+   canDelete, canEditContent, canMove, canMoveInto, canReplaceImage, canResize, canRotate, effectiveLock, insertionTarget,
    isBandContent, movableTargetOf, type CanvasMode,
 } from './editPermissions'
 import { buildTypstFixture, PNG_KEY } from './model/fixtures'
@@ -173,5 +173,28 @@ describe('the frame a node moves with and the lock that holds it', () => {
       expect(insertionTarget('template', 'master-main')).toEqual({ kind: 'template', masterId: 'master-main' })
       expect(insertionTarget('content', 'master-main')).toEqual({ kind: 'flow' })
       expect(insertionTarget('template', null)).toEqual({ kind: 'flow' })
+   })
+})
+
+describe('the lists a block may be moved into by its grip', () => {
+   const document = buildTypstFixture()
+   const flowCell = { kind: 'cell', gridId: 'grid', cellId: 'cell-right' } as const
+   const headerCell = { kind: 'cell', gridId: 'header-grid', cellId: 'header-cell-right' } as const
+   const wideHeader = { kind: 'masterRegion', masterId: 'master-wide', region: 'header', pages: 'first' } as const
+
+   it('keeps a flow block to the flow in content mode, cells and bodies included', () => {
+      expect(canMoveInto(document, 'paragraph', flowCell, 'content')).toBe(true)
+      expect(canMoveInto(document, 'cell-text', { kind: 'flow' }, 'content')).toBe(true)
+      expect(canMoveInto(document, 'paragraph', { kind: 'body', nodeId: 'placed' }, 'content')).toBe(true)
+      expect(canMoveInto(document, 'paragraph', headerCell, 'content')).toBe(false)
+      expect(canMoveInto(document, 'header-text', { kind: 'flow' }, 'content')).toBe(false)
+   })
+
+   it('keeps a template block to its own template in template mode', () => {
+      expect(canMoveInto(document, 'header-text', headerCell, 'template')).toBe(true)
+      expect(canMoveInto(document, 'footer-text', { kind: 'body', nodeId: 'stamp' }, 'template')).toBe(true)
+      expect(canMoveInto(document, 'header-text', wideHeader, 'template')).toBe(false)
+      expect(canMoveInto(document, 'header-text', flowCell, 'template')).toBe(false)
+      expect(canMoveInto(document, 'paragraph', flowCell, 'template')).toBe(false)
    })
 })

@@ -105,11 +105,12 @@ export function nodeTable(map: SourceMap): NodeTableEntry[] {
    }))
 }
 
-/** The innermost node span holding a byte of a file, or null outside every node. */
+/** The innermost node span holding a byte of a file, or null outside every node. An empty grid cell's span is
+ *  passed over for its grid's: the cell is boxed on the page but is no node of the model. */
 export function innermostNodeSpan(map: SourceMap, file: string, byte: number): NodeSpan | null {
    let innermost: NodeSpan | null = null
    for (const span of map.nodes) {
-      if (span.file !== file || byte < span.start || byte >= span.end) continue
+      if (span.kind === 'cell' || span.file !== file || byte < span.start || byte >= span.end) continue
       if (innermost === null || span.end - span.start < innermost.end - innermost.start) innermost = span
    }
    return innermost

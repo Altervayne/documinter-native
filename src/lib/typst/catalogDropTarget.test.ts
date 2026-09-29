@@ -101,9 +101,40 @@ describe('where a card dropped on the page lands', () => {
       expect(target?.kind === 'body' ? target.body : null).toBe(inner)
    })
 
-   it('fills a body holding only an empty paragraph, or nothing', () => {
-      expect(resolveCatalogDrop('image', 200, 150, FLOW_GAP, [body({ replaces: 'empty', listLength: 1 })])).toMatchObject({ kind: 'body', index: 0, line: null })
-      expect(resolveCatalogDrop('image', 200, 150, FLOW_GAP, [body({ children: [], listLength: 0 })])).toMatchObject({ kind: 'body', index: 0, line: null })
+   it('fills a placed item holding only an empty paragraph, or nothing', () => {
+      const placed = { kind: 'body', nodeId: 'placed' } as const
+      expect(resolveCatalogDrop('image', 200, 150, FLOW_GAP, [body({ parent: placed, replaces: 'empty', listLength: 1 })]))
+         .toMatchObject({ kind: 'body', index: 0, line: null, replaces: 'empty' })
+      expect(resolveCatalogDrop('image', 200, 150, FLOW_GAP, [body({ parent: placed, children: [], listLength: 0 })]))
+         .toMatchObject({ kind: 'body', index: 0, line: null, replaces: null })
+   })
+
+   it('draws the line across a cell holding only an empty paragraph, after it, and replaces the paragraph', () => {
+      const lone = body({ children: [{ index: 0, boxes: [box(110, 120, 100, 300)] }], listLength: 1, replaces: 'empty' })
+      expect(resolveCatalogDrop('image', 200, 112, FLOW_GAP, [lone]))
+         .toMatchObject({ kind: 'body', index: 0, replaces: 'empty', line: { index: 1, y: 125, left: 100, right: 300 } })
+   })
+
+   it('makes the block the content of a cell holding nothing, the line across the middle of the cell', () => {
+      const hollow = body({ children: [], listLength: 0 })
+      expect(resolveCatalogDrop('image', 200, 104, FLOW_GAP, [hollow]))
+         .toMatchObject({ kind: 'body', index: 0, replaces: null, line: { index: 0, y: 150, left: 100, right: 300 } })
+   })
+
+   it('enters a body the pointer comes near, where the page draws its ring and a ghost hangs below the pointer', () => {
+      const thin = body({ box: { left: 100, top: 100, right: 300, bottom: 110 } })
+      expect(resolveCatalogDrop('paragraph', 97, 95, FLOW_GAP, [thin])?.kind).toBe('body')
+      expect(resolveCatalogDrop('paragraph', 200, 119, FLOW_GAP, [thin])?.kind).toBe('body')
+      expect(resolveCatalogDrop('paragraph', 200, 92, FLOW_GAP, [thin])?.kind).toBe('flow')
+      expect(resolveCatalogDrop('paragraph', 200, 122, FLOW_GAP, [thin])?.kind).toBe('flow')
+      expect(resolveCatalogDrop('paragraph', 94, 105, FLOW_GAP, [thin])?.kind).toBe('flow')
+   })
+
+   it('prefers a body the pointer is inside to one it only comes near', () => {
+      const upper = body({ parent: { kind: 'cell', gridId: 'grid', cellId: 'upper' }, box: { left: 100, top: 100, right: 300, bottom: 110 } })
+      const lower = body({ parent: { kind: 'cell', gridId: 'grid', cellId: 'lower' }, box: { left: 100, top: 112, right: 300, bottom: 400 } })
+      const target = resolveCatalogDrop('paragraph', 200, 115, FLOW_GAP, [upper, lower])
+      expect(target?.kind === 'body' ? target.body : null).toBe(lower)
    })
 
    it('keeps a page break and a placed item card in the flow over a body', () => {

@@ -193,20 +193,26 @@ function writeBody(writer: SourceWriter, body: readonly FlowNode[], context: Flo
    else writeFlowSequence(writer, body, context)
 }
 
-/** One grid cell. A cell's own alignment replaces the grid's, so it carries the grid's vertical alignment too. */
-function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext, anchor: string | null): void {
+/** One grid cell. A cell's own alignment replaces the grid's, so it carries the grid's vertical alignment too. A
+ *  cell holding nothing is an empty node of its own: it keeps one hidden line under its own anchor, recorded under
+ *  the cell's id, so the page boxes the cell, draws its placeholder and takes a drop into it; nothing prints. */
+function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
    if (cell.rowSpan !== undefined && cell.rowSpan > 1) settings.push(`rowspan: ${cell.rowSpan}`)
    if (cell.fill !== undefined) settings.push(`fill: ${typstRgb(cell.fill)}`)
    if (cell.align !== undefined) settings.push(`align: ${cell.align}${verticalAlign === undefined ? '' : ` + ${verticalAlign}`}`)
    writer.syntax(settings.length > 0 ? `grid.cell(${settings.join(', ')})[` : '[')
-   writeBody(writer, cell.body, context, anchor)
+   if (cell.body.length === 0) {
+      const anchor = blankAnchor(context, cell.id)
+      writer.node(cell.id, 'cell', target => target.syntax(`#hide[${blankLine(context, anchor)}]`), anchor === null ? {} : { anchor })
+   } else {
+      writeFlowSequence(writer, cell.body, context)
+   }
    writer.syntax(']')
 }
 
-/** A grid, or the blank line a grid with no cell keeps. An empty cell keeps a blank line under the grid's
- *  anchor. */
+/** A grid, or the blank line a grid with no cell keeps under its anchor. */
 function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContext, anchor: string | null): void {
    if (grid.cells.length === 0) {
       writer.syntax(`#hide[${blankLine(context, anchor)}]`)
@@ -220,7 +226,7 @@ function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContex
    writer.syntax(`#grid(\n  ${settings.join(',\n  ')}`)
    for (const cell of grid.cells) {
       writer.syntax(',\n  ')
-      writeCell(writer, cell, grid.verticalAlign, context, anchor)
+      writeCell(writer, cell, grid.verticalAlign, context)
    }
    writer.syntax(',\n)')
 }
@@ -302,10 +308,10 @@ function writeSlot(writer: SourceWriter, nodeId: NodeId, richText: InlineContent
    else writeLeafText(writer, context, nodeId, { kind: 'body' }, leafRunsAt(context, null, richText))
 }
 
-/** Whether a structured node writes a blank line or box of its own: an empty node, or a grid with an empty
- *  cell. */
+/** Whether a structured node writes a blank line or box of its own: an empty node, but a grid only with no cell
+ *  (an empty cell writes its own). */
 function writesBlank(node: FlowNode): boolean {
-   return isEmptyNode(node) || (node.kind === 'grid' && node.cells.some(cell => cell.body.length === 0))
+   return node.kind === 'grid' ? node.cells.length === 0 : isEmptyNode(node)
 }
 
 /** Writes what `build` writes inside the outset block of a node's background, or as it is without one. */

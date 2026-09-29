@@ -45,7 +45,8 @@ interface TypstFloatingToolbarProps {
    lock?:       ToolbarLockAction
    /** An image leaf's alignment, with its setter; absent for any other node. */
    imageAlign?: { value: 'left' | 'center' | 'right'; onChange: (align: 'left' | 'center' | 'right') => void }
-   /** Pointer handlers for the drag grip that reorders the node among its siblings; absent for a placed item. */
+   /** Pointer handlers for the drag grip that moves the node: within its list, into a grid cell or a placed item's
+    *  body, or out of one; absent for a placed item. */
    reorder?: {
       onPointerDown: (event: PointerEvent) => void
       onPointerMove: (event: PointerEvent) => void
@@ -57,7 +58,7 @@ interface TypstFloatingToolbarProps {
 // # COMPONENT #
 // #############
 
-/** The contextual toolbar that floats above the selected node: a drag grip to reorder, move up/down (neither for
+/** The contextual toolbar that floats above the selected node: a drag grip to move it, move up/down (neither for
  *  a placed item, which is dragged on the page, and shows its Position switch instead), the edit window, (for an
  *  image) alignment, (for a page template item) its lock, duplicate and delete.
  *  Actions run against the live model through node operations, so the render recompiles a beat later and the

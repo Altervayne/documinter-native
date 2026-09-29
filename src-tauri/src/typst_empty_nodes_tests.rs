@@ -145,6 +145,6 @@ fn an_empty_heading_is_kept_out_of_the_outline_and_the_numbering() {
 fn an_empty_leaf_takes_the_space_one_line_of_its_style_takes() {
   let cleared = markers(&document(&bundle("cleared")));
   let filled = markers(&document(&bundle("filled")));
-  assert_eq!(cleared.len(), 26, "every marker of the cleared document prints");
+  assert_eq!(cleared.len(), 28, "every marker of the cleared document prints");
   assert_same_markers(&filled, &cleared, "the cleared document against its filled twin");
 }

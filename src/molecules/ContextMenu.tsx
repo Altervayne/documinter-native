@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 // -- Library Imports --
 import { createPortal } from 'react-dom'
@@ -18,10 +18,18 @@ import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOptio
 
 export interface ContextMenuItem {
    label:     string
+   /** Drawn in place of the label text (a path in mono); the label stays the item's name. */
+   labelContent?: ReactNode
    icon?:     ReactElement
    onSelect:  () => void
    danger?:   boolean
    disabled?: boolean
+   /** A short muted note after the label, such as why a disabled item is off. */
+   hint?:     string
+   /** The keys that run the item, shown at the end of the row. */
+   shortcut?: string
+   /** The tooltip: the full reason behind a hint. */
+   title?:    string
 }
 
 /** A labelled row holding a small segmented choice (the document language), which the menu keeps open. */
@@ -194,11 +202,17 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                            ? isFocused ? 'text-red bg-red/10'    : 'text-red/80 hover:text-red hover:bg-red/10'
                            : isFocused ? 'text-text bg-accent/10' : 'text-text/75 hover:text-text hover:bg-accent/10',
                   ].join(' ')}
+                  title={entry.title}
+                  aria-label={entry.labelContent === undefined ? undefined : entry.label}
                   onPointerEnter={() => !entry.disabled && setFocusedIndex(currentItemIndex)}
                   onClick={entry.disabled ? undefined : () => selectItem(entry)}
                >
                   {entry.icon && <span className="shrink-0">{entry.icon}</span>}
-                  <span>{entry.label}</span>
+                  <span>{entry.labelContent ?? entry.label}</span>
+                  {entry.hint !== undefined && entry.hint !== '' && <span className="ml-auto shrink-0 pl-3 text-[11px] text-muted">{entry.hint}</span>}
+                  {entry.shortcut !== undefined && (
+                     <span className={`${entry.hint ? '' : 'ml-auto '}shrink-0 pl-3 text-[11px] text-muted/70`}>{entry.shortcut}</span>
+                  )}
                </button>
             )
          })}

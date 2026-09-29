@@ -1,11 +1,11 @@
 /*
  * Moving, resizing, turning and nudging a placed item on the Typst page. A press on the item (or on anything in
  * it) becomes a move past a few pixels; the handles resize and turn it. While a gesture runs nothing compiles: the
- * item's own pixels, lifted off the page when it was selected, follow the pointer over the page drawn without it
- * (a dashed frame stands in when the lift is not there), snapped to the boxes around it. The release commits once,
- * and the item's pixels stay where they were released until the page carrying the edit is on screen. Escape
- * cancels, and an undo during a gesture ends it. Boxes and pixels are taken when the gesture starts, so a compile
- * landing in between moves nothing under the pointer.
+ * item's own pixels, lifted off the page when it was selected, follow the pointer over the page drawn without it,
+ * with its frame's ring (the ring alone, the item staying drawn in place, when the lift is not there), snapped to
+ * the boxes around it. The release commits once, and the item's pixels stay where they were released until the
+ * page carrying the edit is on screen. Escape cancels, and an undo during a gesture ends it. Boxes and pixels are
+ * taken when the gesture starts, so a compile landing in between moves nothing under the pointer.
  */
 
 // -- React Imports --
@@ -243,8 +243,26 @@ export function useTypstPlacedGesture({
       window.addEventListener('keydown', handleEscape, true)
    }
 
-   /** Commits a released gesture as one undo step and holds what it ended on until the page carrying it lands:
-    *  the lifted pixels when there are any, else `outline`. */
+   /** Holds what an edit of the item ended on until the page carrying it lands: its frame's outline, and the lifted
+    *  pixels when there are any. The lifted base hides the page's own marks, so the frame is held with the pixels
+    *  too: an item with no ink of its own (an empty one) would show nothing else. */
+   function holdReleased(
+      item:    PlacedCanvasTarget,
+      lifted:  Extract<HeldMarkShape, { kind: 'lifted' }> | null,
+      outline: { page: number; box: PageRect; rotation: number },
+      before:  TypstDocument,
+   ): void {
+      const key = `placed:${item.id}`
+      const frame: HeldMarkShape = { kind: 'outline', box: outline.box, rotation: outline.rotation }
+      if (lifted === null) {
+         held.hold(key, outline.page, frame, before)
+         return
+      }
+      held.hold(key, item.page, lifted, before)
+      held.hold(`${key}:frame`, outline.page, frame, before)
+   }
+
+   /** Commits a released gesture as one undo step and holds what it ended on until the page carrying it lands. */
    function commitReleased(
       item:     PlacedCanvasTarget,
       undoKind: string,
@@ -255,10 +273,7 @@ export function useTypstPlacedGesture({
       const before = documentRef.current
       const touched = editing.commit(undoKind, edit, { coalesce: false })
       setActive(null)
-      if (touched.length === 0) return
-      const key = `placed:${item.id}`
-      if (lifted !== null) held.hold(key, item.page, lifted, before)
-      else held.hold(key, outline.page, { kind: 'outline', box: outline.box, rotation: outline.rotation }, before)
+      if (touched.length > 0) holdReleased(item, lifted, outline, before)
    }
 
    // ==== Move ====
@@ -488,10 +503,10 @@ export function useTypstPlacedGesture({
       const shift = shiftFromDrawn(target.drawn, offsets)
       const pixels = pixelsFor(lift, target)
       const rect = unrotatedRect(translatedFrame(target.box, shift.x, shift.y))
-      held.hold(`placed:${id}`, target.page, pixels === null
-         ? { kind: 'outline', box: rect, rotation: target.box.rotation }
+      holdReleased(target, pixels === null
+         ? null
          : { kind: 'lifted', pixels, layer: { ...pixels.layer, x: pixels.layer.x + shift.x, y: pixels.layer.y + shift.y }, rotation: 0, pivot: { x: target.box.centerX, y: target.box.centerY } },
-      before)
+      { page: target.page, box: rect, rotation: target.box.rotation }, before)
       return true
    }
 

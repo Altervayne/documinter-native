@@ -1,0 +1,146 @@
+{
+  "pages": [
+    {
+      "widthPt": 595.276,
+      "heightPt": 841.89
+    }
+  ],
+  "clickMap": [
+    {
+      "id": "intro",
+      "page": 0,
+      "x": 56.693,
+      "y": 54.04,
+      "width": 147.7,
+      "height": 13.31
+    },
+    {
+      "id": "row",
+      "page": 0,
+      "x": 56.693,
+      "y": 77.896,
+      "width": 481.89,
+      "height": 8.003
+    },
+    {
+      "id": "row-left-text",
+      "page": 0,
+      "x": 56.693,
+      "y": 77.896,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "row-right-text",
+      "page": 0,
+      "x": 303.307,
+      "y": 77.896,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "pair",
+      "page": 0,
+      "x": 56.693,
+      "y": 96.445,
+      "width": 481.89,
+      "height": 34.512
+    },
+    {
+      "id": "pair-left-text",
+      "page": 0,
+      "x": 56.693,
+      "y": 96.445,
+      "width": 154.344,
+      "height": 13.31
+    },
+    {
+      "id": "pair-left-more",
+      "page": 0,
+      "x": 56.693,
+      "y": 117.648,
+      "width": 58.314,
+      "height": 13.31
+    },
+    {
+      "id": "pair-right-text",
+      "page": 0,
+      "x": 303.307,
+      "y": 99.099,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "hollow",
+      "page": 0,
+      "x": 56.693,
+      "y": 141.505,
+      "width": 481.89,
+      "height": 8.003
+    },
+    {
+      "id": "hollow-left",
+      "page": 0,
+      "x": 56.693,
+      "y": 141.505,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "hollow-right",
+      "page": 0,
+      "x": 303.307,
+      "y": 141.505,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "half",
+      "page": 0,
+      "x": 56.693,
+      "y": 160.054,
+      "width": 481.89,
+      "height": 13.31
+    },
+    {
+      "id": "half-left-text",
+      "page": 0,
+      "x": 56.693,
+      "y": 160.054,
+      "width": 92.512,
+      "height": 13.31
+    },
+    {
+      "id": "half-right",
+      "page": 0,
+      "x": 303.307,
+      "y": 162.708,
+      "width": 235.276,
+      "height": 8.003
+    },
+    {
+      "id": "stamp",
+      "page": 0,
+      "x": 311.811,
+      "y": 217.926,
+      "width": 170.079,
+      "height": 8.003
+    },
+    {
+      "id": "stamp-text",
+      "page": 0,
+      "x": 311.811,
+      "y": 217.926,
+      "width": 170.079,
+      "height": 8.003
+    },
+    {
+      "id": "closing",
+      "page": 0,
+      "x": 56.693,
+      "y": 181.257,
+      "width": 95.799,
+      "height": 13.31
+    }
+  ]
+}

@@ -6,52 +6,44 @@ import { LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
 import type { CatalogCardDrag } from './useCatalogCardDrag'
-import type {
-   CatalogDropTarget, PlacedCardDrop, ScreenBox, ScreenGuide, TemplateBandBoxes,
-} from '../../lib/typst/catalogDropTarget'
+import type { PlacedCardDrop, ScreenBox, ScreenGuide, TemplateBandBoxes } from '../../lib/typst/catalogDropTarget'
 import type { TemplateBand } from '../../lib/typst/templateDropTarget'
-import type { MarkBox, PageMarkLook } from '../../molecules/TypstPageMark'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { nodeDisplayName } from '../../lib/typst/blockKinds'
+import { cardPuckLabel } from '../../lib/typst/dragPuckLabel'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { sideOfNode } from '../../lib/typst/model/placedAnchors'
+import { dropMarkLook, markBoxOf } from './dropMarkLook'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
 import { TypstAnchorPin } from '../../molecules/TypstAnchorPin'
 import { TypstPageMark } from '../../molecules/TypstPageMark'
+import { TypstBlockPuck } from '../../molecules/TypstBlockPuck'
 
 // Where the ghost hangs from the pointer: just below it, so the insertion line under the pointer stays visible.
 const GHOST_OFFSET_X = 24
 const GHOST_OFFSET_Y = 12
 
+// The ghost's tilt, as it hangs and as it collapses into the puck's dot.
+const GHOST_TRANSFORM = 'rotate(-2deg) scale(1.02)'
+const FUNNELED_TRANSFORM = 'rotate(-2deg) scale(0.04)'
+const GHOST_OPACITY = 0.86
+
 const ANCHOR_NAME_LENGTH = 32
 
-function markBoxOf(box: ScreenBox): MarkBox {
-   return { left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top }
-}
-
-/** What a drop target shows over the viewport: a line in the flow or across a placed item, a cell outlined
- *  around its line, or the whole body a drop fills. A placed item's frame and the template's drops are drawn
- *  apart. */
-function lookOf(target: Extract<CatalogDropTarget, { kind: 'flow' | 'body' }>): PageMarkLook {
-   if (target.kind === 'flow') return { kind: 'line', left: target.gap.left, top: target.gap.y, width: target.gap.right - target.gap.left }
-   const { body, line } = target
-   if (line === null) return { kind: 'fill', box: markBoxOf(body.box) }
-   const lineLook = { left: line.left, top: line.y, width: line.right - line.left }
-   return body.parent.kind === 'cell' ? { kind: 'cell', box: markBoxOf(body.box), line: lineLook } : { kind: 'line', ...lineLook }
-}
-
 /** What a card drag draws over the app: a lifted copy of the card under the pointer and, over the page, where
- *  the block would land. Portaled to the body so a docked or floating panel never clips it. */
+ *  the block would land. Over the canvas the card collapses into the puck, so it never hides what it lands on.
+ *  Portaled to the body so a docked or floating panel never clips it. */
 export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
-   const { target } = drag
+   const { t } = useLang()
+   const { target, isOverCanvas } = drag
    return createPortal(
       <>
-         {target !== null && (target.kind === 'flow' || target.kind === 'body') && <TypstPageMark look={lookOf(target)} position="fixed" />}
+         {target !== null && (target.kind === 'flow' || target.kind === 'body') && <TypstPageMark look={dropMarkLook(target)} position="fixed" />}
          {target !== null && target.kind === 'placed' && <PlacedDropMarks drop={target.drop} />}
          {target !== null && target.kind === 'band' && (
             <>
@@ -78,10 +70,20 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
             className="@container pointer-events-none fixed z-[9999]"
             style={{ left: drag.pointerX - GHOST_OFFSET_X, top: drag.pointerY + GHOST_OFFSET_Y, width: drag.catalogWidth }}
          >
-            <div className="opacity-[0.86]" style={{ width: drag.cardWidth, transform: 'rotate(-2deg) scale(1.02)' }}>
+            <div
+               className="drag-funnel"
+               style={{
+                  width:           drag.cardWidth,
+                  // The collapse heads for the pointer, which sits this far right of and above the ghost's corner.
+                  transformOrigin: `${GHOST_OFFSET_X}px ${-GHOST_OFFSET_Y}px`,
+                  transform:       isOverCanvas ? FUNNELED_TRANSFORM : GHOST_TRANSFORM,
+                  opacity:         isOverCanvas ? 0 : GHOST_OPACITY,
+               }}
+            >
                <BlockCard kind={drag.kind} variant="ghost" />
             </div>
          </div>
+         <TypstBlockPuck label={cardPuckLabel(drag.kind, t)} isShown={isOverCanvas} startX={drag.pointerX} startY={drag.pointerY} />
       </>,
       document.body,
    )

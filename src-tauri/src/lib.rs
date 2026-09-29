@@ -37,6 +37,14 @@ mod typst_master_forms_tests;
 #[cfg(test)]
 mod typst_table_lines_tests;
 
+// The Documint page header promoted into the flow: logos, the title and the meta fields inside the text area.
+#[cfg(test)]
+mod typst_title_area_tests;
+
+// Drops into grid cells and placed bodies: the real boxes the canvas resolves them against.
+#[cfg(test)]
+mod typst_cell_drops_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

@@ -1,8 +1,8 @@
 /*
- * What the Blocks panel reads off the Typst page while it inserts: the boxes of the node regions drawn over the
- * pages, each page's content area, the grid cells and placed bodies a drop can enter, where a Placed item card held
- * at a point lands, and the page point under a screen point. Read live from the DOM at the moment they are needed,
- * so a scroll or a compile landing during a drag is followed.
+ * What a drop on the Typst page reads off it, a catalog card's or a block's moved by its grip: the boxes of the node
+ * regions drawn over the pages, each page's content area, the grid cells and bodies a drop can enter, the gaps of a
+ * list, where a Placed item card held at a point lands, and the page point under a screen point. Read live from the
+ * DOM at the moment they are needed, so a scroll or a compile landing during a drag is followed.
  */
 
 // -- Type Imports --
@@ -13,8 +13,8 @@ import type {
 import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
 import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
-import type { FlowNodeBoxes, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
-import type { Length, NodeId, TypstDocument } from '../../lib/typst/model/types'
+import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
+import type { FlowNode, Length, NodeId, ParentRef, TypstDocument } from '../../lib/typst/model/types'
 import type { PageLine } from '../../lib/typst/heldMarks'
 import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
@@ -22,6 +22,7 @@ import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
+import { resolveParent } from '../../lib/typst/model/treeUpdate'
 import { pageItemAtViewCenter, pageItemDrop, templateBandRects, templateZoneAt } from '../../lib/typst/templateDropTarget'
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
@@ -162,6 +163,48 @@ export function readPageAreas(typstDocument: TypstDocument, canvas: Element): Pa
    return areas
 }
 
+/** The lists of one container node a drop can enter, on each page it is drawn on: a grid's cells, a placed item's
+ *  or a columns node's body. Nothing for any other node. */
+export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
+   if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns') return []
+   const bodies: DropBody[] = []
+   canvas.querySelectorAll(regionSelector(node.id)).forEach(element => {
+      const page = pageIndexOf(element)
+      const pageElement = element.closest('[data-page-index]')
+      const frame = pageFrameOf(canvas, page)
+      if (pageElement === null || frame === null) return
+      const boxesOn = (nodeId: NodeId): NodeBox[] => {
+         const boxes: NodeBox[] = []
+         pageElement.querySelectorAll(regionSelector(nodeId)).forEach(child => boxes.push(nodeBoxOf(child)))
+         return boxes
+      }
+      if (node.kind !== 'grid') {
+         bodies.push({
+            parent:     { kind: 'body', nodeId: node.id },
+            page,
+            box:        unpaddedBoxOf(element),
+            children:   node.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
+            listLength: node.body.length,
+            replaces:   loneEmptyParagraph(node.body),
+         })
+         return
+      }
+      // A cell holding nothing is boxed under its own id.
+      const cells = gridCellBoxes(node, unpaddedBoxOf(element), frame.pxPerPt, cell => (cell.body.length === 0 ? boxesOn(cell.id) : cell.body.flatMap(child => boxesOn(child.id))))
+      for (const { cell, box } of cells) {
+         bodies.push({
+            parent:     { kind: 'cell', gridId: node.id, cellId: cell.id },
+            page,
+            box,
+            children:   cell.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
+            listLength: cell.body.length,
+            replaces:   loneEmptyParagraph(cell.body),
+         })
+      }
+   })
+   return bodies
+}
+
 /** Every grid cell and placed item's body of the main flow (or, `of` 'template', of the page templates), at any
  *  depth, on each page it is drawn on. */
 export function readDropBodies(typstDocument: TypstDocument, canvas: Element, of: 'flow' | 'template' = 'flow'): DropBody[] {
@@ -169,41 +212,23 @@ export function readDropBodies(typstDocument: TypstDocument, canvas: Element, of
    walkDocument(typstDocument, location => {
       const { node } = location
       if ((location.region === 'flow') !== (of === 'flow') || (node.kind !== 'grid' && node.kind !== 'placed')) return
-      canvas.querySelectorAll(regionSelector(node.id)).forEach(element => {
-         const page = pageIndexOf(element)
-         const pageElement = element.closest('[data-page-index]')
-         const frame = pageFrameOf(canvas, page)
-         if (pageElement === null || frame === null) return
-         const boxesOn = (nodeId: NodeId): NodeBox[] => {
-            const boxes: NodeBox[] = []
-            pageElement.querySelectorAll(regionSelector(nodeId)).forEach(child => boxes.push(nodeBoxOf(child)))
-            return boxes
-         }
-         if (node.kind === 'placed') {
-            bodies.push({
-               parent:     { kind: 'body', nodeId: node.id },
-               page,
-               box:        unpaddedBoxOf(element),
-               children:   node.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
-               listLength: node.body.length,
-               replaces:   loneEmptyParagraph(node.body),
-            })
-            return
-         }
-         const cells = gridCellBoxes(node, unpaddedBoxOf(element), frame.pxPerPt, cell => cell.body.flatMap(child => boxesOn(child.id)))
-         for (const { cell, box } of cells) {
-            bodies.push({
-               parent:     { kind: 'cell', gridId: node.id, cellId: cell.id },
-               page,
-               box,
-               children:   cell.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
-               listLength: cell.body.length,
-               replaces:   loneEmptyParagraph(cell.body),
-            })
-         }
-      })
+      bodies.push(...readBodiesOf(canvas, node))
    })
    return bodies
+}
+
+/** The gap of `parent`'s list nearest `pointerY` on page `page`, its line across the page's content area, from the
+ *  boxes its nodes draw on that page. Null when the page is not drawn or the list is gone. */
+export function readListGap(typstDocument: TypstDocument, canvas: Element, parent: ParentRef, page: number, pointerY: number): InsertionGap | null {
+   const list = resolveParent(typstDocument, parent)?.list
+   const pageElement = canvas.querySelector(`[data-page-index="${page}"]`)
+   if (list === undefined || pageElement === null) return null
+   const children = list.map((node, index) => {
+      const boxes: NodeBox[] = []
+      pageElement.querySelectorAll(regionSelector(node.id)).forEach(element => boxes.push(nodeBoxOf(element)))
+      return { index, boxes }
+   })
+   return nearestInsertionGap(insertionGaps(children, list.length, readPageAreas(typstDocument, canvas), page), pointerY)
 }
 
 /** What the page holds after a drop, in page points, until it shows the new block: the insertion line, the cell

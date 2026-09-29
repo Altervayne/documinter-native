@@ -12,14 +12,14 @@ import { bundleFiles } from './sourceWriter'
 import { translations, type T } from '../i18n'
 import type { BlockNode, FlowNode, NodeId, TypstDocument } from './model/types'
 
-// The empty-node pass test, first half: no node ever compiles to a zero-size box. Three documents are written to
-// a checked-in folder that the native suite (typst_empty_nodes_tests.rs) compiles with the app's own compile and
-// region walk: every catalog kind as a card inserts it, every catalog kind with its content cleared (plus the
-// title, every heading level, and grid cells, columns and placed items with nothing in them), and the cleared
-// document's twin with one line of text in each text leaf. A marker paragraph follows every node, so the native
-// suite can hold the cleared layout to the filled one line for line. Each folder holds the preview bundle, its
-// node table and the ids that must get a box. Run with UPDATE_PRESS_GATE=1 to write the folder again after a
-// deliberate change.
+// The empty-node pass test, first half: no node and no empty grid cell ever compiles to a zero-size box. Three
+// documents are written to a checked-in folder that the native suite (typst_empty_nodes_tests.rs) compiles with the
+// app's own compile and region walk: every catalog kind as a card inserts it, every catalog kind with its content
+// cleared (plus the title, every heading level, grid cells, columns and placed items with nothing in them, a grid
+// whose cells all hold nothing, and a placed item sized by its empty content), and the cleared document's twin
+// with one line of text in each text leaf. A marker paragraph follows every node, so the native suite can hold the
+// cleared layout to the filled one line for line. Each folder holds the preview bundle, its node table and the ids
+// that must get a box. Run with UPDATE_PRESS_GATE=1 to write the folder again after a deliberate change.
 
 const EMPTY_NODES_FOLDER = new URL('empty-nodes/', GATE_FOLDER)
 
@@ -133,14 +133,18 @@ function clearedNodes(): FlowNode[] {
       { kind: 'columns', id: newId(), count: 2, body: [] },
       { kind: 'placed', id: newId(), dx: zero, dy: zero, width: { unit: 'mm', value: 60 }, body: [] },
       { kind: 'placed', id: newId(), dx: zero, dy: zero, body: [emptyParagraph()] },
+      { kind: 'grid', id: newId(), columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], cells: [{ id: newId(), body: [] }, { id: newId(), body: [] }] },
+      { kind: 'placed', id: newId(), dx: zero, dy: zero, body: [] },
    ]
 }
 
-/** Every node of a document with the kind it reads as, in document order. */
+/** Every node of a document with the kind it reads as, and every grid cell holding nothing, in document order. */
 function expectedBoxes(document: TypstDocument): { id: NodeId; kind: string }[] {
    const boxes: { id: NodeId; kind: string }[] = []
    walkDocument(document, ({ node, region }) => {
       if (region === 'flow') boxes.push({ id: node.id, kind: kindOfNode(node) })
+   }, ({ cell, region }) => {
+      if (region === 'flow' && cell.body.length === 0) boxes.push({ id: cell.id, kind: 'cell' })
    })
    return boxes
 }
@@ -178,7 +182,7 @@ describe('the empty-node pass test', () => {
          if (isEmptyNode(node) && node.kind !== 'block' && node.kind !== 'raw') leftEmpty.push(kindOfNode(node))
          if (node.kind === 'block' && isEmptyNode(node) && ['p', 'h2', 'h3', 'h4', 'callout', 'list', 'checklist', 'code'].includes(node.type)) leftEmpty.push(node.type)
       })
-      expect(leftEmpty.sort()).toEqual(['columns', 'grid-row', 'placed'])
+      expect(leftEmpty.sort()).toEqual(['columns', 'grid-row', 'grid-row', 'placed', 'placed'])
    })
 
    it('writes the inserted, cleared and filled documents to the checked-in golden folder', () => {
@@ -189,11 +193,15 @@ describe('the empty-node pass test', () => {
       expectGolden(new URL('filled/', EMPTY_NODES_FOLDER), previewFolder(filledDocument, false))
    })
 
-   it('gives every empty node an anchor label in the preview and none in the export', () => {
+   it('gives every empty node and every empty grid cell an anchor label in the preview and none in the export', () => {
       const bundle = emitTypstDocument(clearedDocument, TEST_ENVELOPE, projectEmitOptions(() => null))
       const anchored = new Set(bundle.sourceMap.nodes.flatMap(span => span.anchor === undefined ? [] : [span.nodeId]))
       walkDocument(clearedDocument, ({ node }) => {
-         if (isEmptyNode(node)) expect(anchored.has(node.id), `${kindOfNode(node)} ${node.id}`).toBe(true)
+         // A grid holding cells is boxed through them.
+         const isBoxedThroughCells = node.kind === 'grid' && node.cells.length > 0
+         if (isEmptyNode(node) && !isBoxedThroughCells) expect(anchored.has(node.id), `${kindOfNode(node)} ${node.id}`).toBe(true)
+      }, ({ cell }) => {
+         if (cell.body.length === 0) expect(anchored.has(cell.id), `cell ${cell.id}`).toBe(true)
       })
       expect(typstDocumentSource(clearedDocument, TEST_ENVELOPE)).not.toMatch(/<blk-|<place-|metadata\(none\)/)
    })

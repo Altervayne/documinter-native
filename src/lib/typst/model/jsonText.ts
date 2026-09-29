@@ -318,3 +318,40 @@ export function setJsonValue(text: string, steps: readonly JsonStep[], valueText
    }
    return null
 }
+
+export type JsonObjectNode = Extract<JsonNode, { kind: 'object' }>
+
+/** The node at a concrete location (keys and array indices from the root), or null. */
+export function jsonNodeAt(tree: JsonNode, steps: readonly JsonStep[]): JsonNode | null {
+   let node: JsonNode = tree
+   for (const step of steps) {
+      if (typeof step === 'number') {
+         if (node.kind !== 'array' || step < 0 || step >= node.items.length) return null
+         node = node.items[step]
+         continue
+      }
+      if (node.kind !== 'object') return null
+      const member: JsonMember | undefined = node.members.find(candidate => candidate.key === step)
+      if (member === undefined) return null
+      node = member.value
+   }
+   return node
+}
+
+/** Removes the member `key` of the object at `objectSteps` with the comma that separated it, so the members
+ *  around it keep their layout. Null when the text is not JSON or the member is not there. */
+export function removeJsonMember(text: string, objectSteps: readonly JsonStep[], key: string): string | null {
+   const result = readJsonText(text)
+   if (!result.ok) return null
+   const object = jsonNodeAt(result.tree, objectSteps)
+   if (object === null || object.kind !== 'object') return null
+   const index = object.members.findIndex(candidate => candidate.key === key)
+   if (index === -1) return null
+   const member = object.members[index]
+   if (object.members.length === 1) return applyReplacements(text, [{ start: object.start + 1, end: object.end - 1, text: '' }])
+   // The comma before it goes with it; the first member takes the comma after it instead.
+   const replacement = index > 0
+      ? { start: object.members[index - 1].value.end, end: member.value.end, text: '' }
+      : { start: member.keyStart, end: object.members[1].keyStart, text: '' }
+   return applyReplacements(text, [replacement])
+}

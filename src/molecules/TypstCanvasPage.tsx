@@ -80,7 +80,19 @@ interface TypstCanvasPageProps {
    toneOf?:          (regionId: string) => RegionTone
    /** The region a refused drag is being refused on, which shows a not-allowed cursor. */
    refusedId?:       string | null
+   /** How the selection's ring, width handles and toolbar show while its block is moved by its grip. */
+   selectionChrome?: SelectionChrome
+   /** The page's fill, which veils the carried block in place. */
+   pageFill?:        string
 }
+
+/**
+ * How the selection's chrome shows. 'moving' while the block is carried by its grip: the ring, the width handles
+ * and the toolbar faded out (the toolbar stays mounted, its grip holding the pointer) and the block veiled in place.
+ * 'landing' after the drop until the page carrying it is on screen: the chrome stays out, so it never comes back at
+ * the old place first.
+ */
+export type SelectionChrome = 'shown' | 'moving' | 'landing'
 
 /**
  * How a region answers the pointer. 'flow' is content. 'filled' is page template content outside template mode,
@@ -126,6 +138,10 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
 
 const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent)]'
 
+// The veil over a carried block: the page's fill at this share, so its text reads faint and nothing opaque covers
+// the blocks around it.
+const MOVE_VEIL_PERCENT = 55
+
 /** The classes of a region button for its tone, selected or not. */
 function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: boolean, isRefused: boolean): string {
    const cursor = isRefused ? 'cursor-not-allowed' : tone === 'filled' ? 'cursor-default' : tone === 'filledSlot' ? 'cursor-text' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
@@ -142,16 +158,14 @@ function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: bool
    }
 }
 
-/** A held mark's look at the page's pt->px scale; the reorder line is drawn over the canvas, not the page, and
- *  lifted pixels are drawn as themselves. */
+/** A held mark's look at the page's pt->px scale; lifted pixels are drawn as themselves. */
 function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
    switch (shape.kind) {
       case 'line':       return { kind: 'line', ...markLineAt(shape.line, scale) }
       case 'cell':       return { kind: 'cell', box: markBoxAt(shape.box, scale), line: markLineAt(shape.line, scale) }
       case 'fill':       return { kind: 'fill', box: markBoxAt(shape.box, scale) }
       case 'outline':    return { kind: 'outline', box: markBoxAt(shape.box, scale), rotation: shape.rotation }
-      case 'lifted':
-      case 'screenLine': return null
+      case 'lifted':     return null
    }
 }
 
@@ -169,7 +183,7 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
 export function TypstCanvasPage({
    pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
-   refusedId = null,
+   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent',
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
@@ -201,6 +215,7 @@ export function TypstCanvasPage({
    // A selected page break has no region: its toolbar floats over its marker.
    const selectedMarker = scale > 0 && selectedId !== null ? breakMarkers.find(marker => marker.nodeId === selectedId) ?? null : null
    const toolbarBox = box ?? (selectedMarker === null ? null : breakMarkerBox(selectedMarker, scale))
+   const isChromeAside = selectionChrome !== 'shown'
 
    return (
       <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
@@ -208,6 +223,7 @@ export function TypstCanvasPage({
          {scale > 0 && underlay?.(scale)}
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
+            const isAside = isSelected && isChromeAside
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
             const isErrorPanel = quarantine.get(region.id)?.state === 'error'
             return (
@@ -221,9 +237,9 @@ export function TypstCanvasPage({
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.
-                  className={`absolute rounded-[2px] transition-[background-color,box-shadow] ${
+                  className={`absolute rounded-[2px] transition-[background-color,box-shadow,opacity] ${
                      regionClasses(toneOf?.(region.id) ?? 'flow', isSelected, isErrorPanel, refusedId === region.id)
-                  }`}
+                  } ${isAside ? 'pointer-events-none opacity-0' : ''}`}
                   style={regionButtonStyle(region, scale)}
                />
             )
@@ -233,7 +249,7 @@ export function TypstCanvasPage({
                key={`break-${marker.nodeId}`}
                nodeId={marker.nodeId}
                box={breakMarkerBox(marker, scale)}
-               isSelected={selectedId === marker.nodeId}
+               isSelected={selectedId === marker.nodeId && !isChromeAside}
                onSelect={onSelect}
             />
          ))}
@@ -254,8 +270,22 @@ export function TypstCanvasPage({
                />
             )
          })}
+         {selectionChrome === 'moving' && box !== null && (
+            <div
+               aria-hidden="true"
+               data-move-veil=""
+               className="pointer-events-none absolute rounded-[2px]"
+               style={{ ...box, background: `color-mix(in srgb, ${pageFill} ${MOVE_VEIL_PERCENT}%, transparent)`, animation: 'sidebar-fadein 150ms ease both' }}
+            />
+         )}
          {toolbarBox !== null && toolbar !== null && !isSelectedQuarantined && (
-            <div className="absolute z-20 -translate-y-full" style={{ left: toolbarBox.left, top: toolbarBox.top - 6 - toolbarClearance }}>
+            <div
+               data-selection-toolbar={selectionChrome}
+               className={`absolute z-20 -translate-y-full transition-opacity duration-150 ${
+                  selectionChrome === 'moving' ? 'opacity-0' : selectionChrome === 'landing' ? 'pointer-events-none opacity-0' : ''
+               }`}
+               style={{ left: toolbarBox.left, top: toolbarBox.top - 6 - toolbarClearance }}
+            >
                {toolbar}
             </div>
          )}
@@ -270,6 +300,7 @@ export function TypstCanvasPage({
                snapBoxes={regions.filter(region => region.id !== selectedRegion.id).map(region => ({ x: region.x, width: region.width }))}
                snapping={snapping}
                onCommit={onResizeWidth}
+               stepsAside={isChromeAside}
             />
          )}
          {scale > 0 && heldMarks.map((shape, index) => {

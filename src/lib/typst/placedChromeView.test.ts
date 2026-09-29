@@ -103,16 +103,31 @@ describe('placedChromeViews', () => {
       const views = placedChromeViews(input(gesture))
       expect(views.get(0)?.lifted?.layer).toEqual({ x: 438, y: 808, width: 84, height: 34 })
       expect(views.get(0)?.handles).toBeNull()
+      expect(views.get(0)?.ring).toBeNull()
+      expect(views.get(1)?.ring).toEqual({ centerX: 480, centerY: 75, width: 80, height: 30, rotation: 0 })
       expect(views.get(1)?.guides).toEqual(gesture.guides)
       expect(views.get(1)?.pin?.label).toBe('Anchor: rest')
       expect(views.get(1)?.measure).toMatchObject({ axis: 'y', start: 90, end: 170, text: '28.2 mm' })
    })
 
-   it('shows a dashed frame instead when there are no lifted pixels', () => {
+   it('carries the frame\'s ring with the lifted pixels, so an item with no ink of its own still shows where it goes', () => {
+      const gesture: PlacedGestureState = { kind: 'move', shift: { x: 10, y: 0 }, dropPage: 0, dropRect: { x: 450, y: 110, width: 80, height: 30 }, guides: [], wouldAnchor: 'totals' }
+      const view = placedChromeViews(input(gesture)).get(0)
+      expect(view?.lifted?.layer).toEqual({ x: 448, y: 108, width: 84, height: 34 })
+      expect(view?.ring).toEqual({ centerX: 490, centerY: 125, width: 80, height: 30, rotation: 0 })
+   })
+
+   it('carries the ring alone when there are no lifted pixels, the item left drawn in place', () => {
       const gesture: PlacedGestureState = { kind: 'move', shift: { x: 10, y: 0 }, dropPage: 0, dropRect: { x: 450, y: 110, width: 80, height: 30 }, guides: [], wouldAnchor: 'totals' }
       const view = placedChromeViews(input(gesture, null)).get(0)
       expect(view?.lifted).toBeNull()
-      expect(view?.outline).toEqual({ centerX: 490, centerY: 125, width: 80, height: 30, rotation: 0 })
+      expect(view?.ring).toEqual({ centerX: 490, centerY: 125, width: 80, height: 30, rotation: 0 })
+   })
+
+   it('turns the ring of a turned item with its frame', () => {
+      const base = input({ kind: 'move', shift: { x: 0, y: 20 }, dropPage: 0, dropRect: { x: 440, y: 130, width: 80, height: 30 }, guides: [], wouldAnchor: 'totals' })
+      const turned = { ...base, target: { ...base.target, box: { ...base.target.box, rotation: -10 } } }
+      expect(placedChromeViews(turned).get(0)?.ring).toEqual({ centerX: 480, centerY: 145, width: 80, height: 30, rotation: -10 })
    })
 
    it('turns the lifted pixels about the frame\'s center, with the angle beside it', () => {
@@ -120,6 +135,8 @@ describe('placedChromeViews', () => {
       expect(view?.lifted?.rotation).toBe(-10)
       expect(view?.lifted?.pivot).toEqual({ x: 480, y: 125 })
       expect(view?.handles?.frame.rotation).toBe(-10)
+      expect(view?.ring).toEqual({ centerX: 480, centerY: 125, width: 80, height: 30, rotation: -10 })
+      expect(placedChromeViews(input({ kind: 'rotate', rotation: -10 }, null)).get(0)?.ring?.rotation).toBe(-10)
       expect(view?.readout?.text).toBe('-10 deg')
    })
 
