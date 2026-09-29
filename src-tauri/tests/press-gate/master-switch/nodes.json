@@ -1,0 +1,67 @@
+[
+  {
+    "id": "opening",
+    "file": "/main.typ",
+    "start": 1127,
+    "end": 1161
+  },
+  {
+    "id": "switch",
+    "file": "/main.typ",
+    "start": 1163,
+    "end": 1427
+  },
+  {
+    "id": "late",
+    "file": "/main.typ",
+    "start": 1429,
+    "end": 1551,
+    "anchor": "place-late",
+    "measuresOverflow": true
+  },
+  {
+    "id": "late-text",
+    "file": "/main.typ",
+    "start": 1531,
+    "end": 1535
+  },
+  {
+    "id": "late-anchor",
+    "file": "/main.typ",
+    "start": 1553,
+    "end": 2132
+  },
+  {
+    "id": "under",
+    "file": "/main.typ",
+    "start": 2134,
+    "end": 2275,
+    "anchor": "place-under",
+    "measuresOverflow": true
+  },
+  {
+    "id": "under-text",
+    "file": "/main.typ",
+    "start": 2253,
+    "end": 2258
+  },
+  {
+    "id": "under-anchor",
+    "file": "/main.typ",
+    "start": 2277,
+    "end": 2837
+  },
+  {
+    "id": "badge",
+    "file": "/master/landscape/every/foreground.typ",
+    "start": 0,
+    "end": 65,
+    "anchor": "place-badge"
+  },
+  {
+    "id": "badge-text",
+    "file": "/master/landscape/every/foreground.typ",
+    "start": 44,
+    "end": 49
+  }
+]

@@ -1,6 +1,7 @@
 /*
  * The template module of a Typst document: the accent binding, the table line colors, and the helpers the page
- * template and the flow call (the accent bar, the shrink-to-fit frame of a slot). The project layout writes it to its
+ * template and the flow call (the accent bar, the shrink-to-fit frame of a slot, the marker a flow item leaves at
+ * its anchor and the page layer drawing it). The project layout writes it to its
  * own file, which the main source and every master side file import: an included file never sees the main source's
  * bindings. The standalone layout writes the same lines at the head of its preamble. Only what the document uses is
  * written.
@@ -25,6 +26,15 @@ export const ACCENT_BAR = 'accent-bar'
 
 /** The name of the helper fitting a slot's text to its frame. */
 export const SHRINK_FIT = 'shrink-fit'
+
+/** The name of the helper a flow item of the main flow is written through: a marker at its anchor. */
+export const FLOW_ITEM_MARKER = 'flow-item-marker'
+
+/** The statement a page rule's background ends with: the flow items of the page behind the text. */
+export const FLOW_ITEMS_BEHIND = 'flow-items("behind")'
+
+/** The statement a page rule's foreground ends with: the flow items of the page in front of the text. */
+export const FLOW_ITEMS_FRONT = 'flow-items("front")'
 
 /** The color of a table's rules: the text color mixed 20% into the page fill. */
 export const TABLE_RULE = 'table-rule'
@@ -54,6 +64,24 @@ const SHRINK_FIT_BINDING = String.raw`// The body in a box of the given size, at
   box(width: width, height: height, inset: inset, clip: true, ..frame, text(size: size, body))
 }`
 
+// Written as a raw string: the Typst below is the helpers' text, verbatim.
+const FLOW_ITEM_BINDINGS = String.raw`// Typst paints in the order it lays out, so an item placed in the flow lies under the text after it. A flow item
+// leaves only a marker at its anchor, sticky and of no height: the item, the width and alignment of the container
+// it sits in, and its layer. The page draws it on that layer from the marker's position.
+#let flow-item-marker(side, dx: 0pt, dy: 0pt, layer: "front", body) = block(sticky: true, below: 0pt, layout(size => [#metadata((layer: layer, width: size.width, align: align.alignment, side: side, dx: dx, dy: dy, body: body)) <flow-item>]))
+// The flow items of this page on one layer, each in a block as wide as its container at its marker. A page region
+// is laid out centered, so the container's alignment is set again.
+#let flow-items(layer) = context {
+  let page = here().page()
+  for marker in query(<flow-item>) {
+    let at = marker.location().position()
+    let item = marker.value
+    if at.page == page and item.layer == layer {
+      place(top + left, dx: at.x, dy: at.y, block(width: item.width, { set align(item.align); place(item.side, dx: item.dx, dy: item.dy, item.body) }))
+    }
+  }
+}`
+
 // #########
 // # TYPES #
 // #########
@@ -63,6 +91,7 @@ const SHRINK_FIT_BINDING = String.raw`// The body in a box of the given size, at
 export interface TemplateUses {
    accentBar:  boolean
    shrinkFit:  boolean
+   flowItems:  boolean
    tableLines: { text: string; pageFill: string } | null
 }
 
@@ -82,5 +111,6 @@ export function templateModuleLines(accent: string, uses: TemplateUses): string[
       ]),
       ...(uses.accentBar ? [ACCENT_BAR_BINDING] : []),
       ...(uses.shrinkFit ? [SHRINK_FIT_BINDING] : []),
+      ...(uses.flowItems ? [FLOW_ITEM_BINDINGS] : []),
    ]
 }

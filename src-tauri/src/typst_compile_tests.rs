@@ -1167,3 +1167,134 @@ fn sets_emphasis_in_the_bundled_italic_face() {
   let upright = styles.iter().find(|(text, _)| text.contains("Upright")).expect("the upright run is laid out");
   assert_eq!(upright.1, typst::text::FontStyle::Normal, "plain text stays upright: {styles:?}");
 }
+
+// ####################
+// # IMAGE FRAMES
+// ####################
+
+/// A placed item 120 x 50 pt holding one picture `aspect` times as wide as it is tall, filling the frame by `fit`,
+/// written as the emitter writes an image frame: a clipping box of the frame's size around the image.
+fn image_frame_source(aspect: f64, fit: &str) -> String {
+  let (width, height) = (100.0 * aspect, 100.0);
+  format!(
+    "#set page(paper: \"a4\", margin: 20mm)\nBefore.\n\n#place(top + left, dx: 30mm, dy: 30mm)[#box[#box(width: 120pt, height: 50pt, clip: true, stroke: 1pt + rgb(\"#000000\"))[#image(bytes(\"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {width} {height}'><rect width='{width}' height='{height}' fill='blue'/></svg>\"), format: \"svg\", width: 100%, height: 100%, fit: \"{fit}\")]] <place-item>]"
+  )
+}
+
+/// Page-space bounds as (min x, min y, max x, max y).
+type PageBounds = (f64, f64, f64, f64);
+
+fn page_bounds(ts: typst::layout::Transform, size: typst::layout::Size) -> PageBounds {
+  use typst::layout::Point;
+  let corners = [Point::zero(), Point::new(size.x, typst::layout::Abs::zero()), Point::new(typst::layout::Abs::zero(), size.y), Point::new(size.x, size.y)]
+    .map(|corner| corner.transform(ts));
+  corners.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |bounds, corner| {
+    (bounds.0.min(corner.x.to_pt()), bounds.1.min(corner.y.to_pt()), bounds.2.max(corner.x.to_pt()), bounds.3.max(corner.y.to_pt()))
+  })
+}
+
+fn overlap(first: PageBounds, second: PageBounds) -> PageBounds {
+  (first.0.max(second.0), first.1.max(second.1), first.2.min(second.2), first.3.min(second.3))
+}
+
+/// Every picture the page draws, as its full bounds and the part of it every clip around it lets show.
+fn drawn_images(frame: &Frame, ts: typst::layout::Transform, clip: Option<PageBounds>, out: &mut Vec<(PageBounds, PageBounds)>) {
+  use typst::layout::Transform;
+  for (position, item) in frame.items() {
+    let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
+    match item {
+      FrameItem::Group(group) => {
+        let group_ts = item_ts.pre_concat(group.transform);
+        let inner_clip = group.clip.as_ref().map(|curve| {
+          let rect = curve.bbox(None);
+          let own = page_bounds(group_ts.pre_concat(Transform::translate(rect.min.x, rect.min.y)), rect.size());
+          clip.map_or(own, |outer| overlap(outer, own))
+        });
+        drawn_images(&group.frame, group_ts, inner_clip.or(clip), out);
+      }
+      FrameItem::Image(_, size, _) => {
+        let full = page_bounds(item_ts, *size);
+        out.push((full, clip.map_or(full, |clip| overlap(clip, full))));
+      }
+      _ => {}
+    }
+  }
+}
+
+fn within(inner: PageBounds, outer: PageBounds) -> bool {
+  const SLACK: f64 = 0.01;
+  inner.0 >= outer.0 - SLACK && inner.1 >= outer.1 - SLACK && inner.2 <= outer.2 + SLACK && inner.3 <= outer.3 + SLACK
+}
+
+#[test]
+fn keeps_an_image_frame_and_its_picture_inside_the_frame_box_for_every_fit() {
+  for fit in ["cover", "contain", "stretch"] {
+    for aspect in [0.5, 1.0, 3.0] {
+      let source = image_frame_source(aspect, fit);
+      let start = source.find("#place").expect("the item is in the source");
+      let image_start = source.find("#image").expect("the image is in the source");
+      let image_end = source.find(")]] <place-item>").expect("the image ends before the frame") + 1;
+      let item = anchored(entry("item", MAIN_PATH, start, source.len()), "place-item");
+      let result = preview(&source, vec![item, entry("image", MAIN_PATH, image_start, image_end)]);
+      assert!(result.ok, "{fit} {aspect}: compiles: {:?}", result.errors);
+
+      let frame_box = region(&result, "item");
+      let (left, top) = (50.0 * 72.0 / 25.4, 50.0 * 72.0 / 25.4);
+      let expected = (left, top, left + 120.0, top + 50.0);
+      // The region also holds the outer half of the 1 pt border, which the canvas takes off (placedLayoutBox).
+      let bordered = (expected.0 - 0.5, expected.1 - 0.5, expected.2 + 0.5, expected.3 + 0.5);
+      let item_bounds = (frame_box.x, frame_box.y, frame_box.x + frame_box.width, frame_box.y + frame_box.height);
+      assert!(within(item_bounds, bordered) && within(bordered, item_bounds), "{fit} {aspect}: the item's region is its frame: {frame_box:?}");
+      let image_box = region(&result, "image");
+      assert!(within((image_box.x, image_box.y, image_box.x + image_box.width, image_box.y + image_box.height), expected), "{fit} {aspect}: {image_box:?}");
+
+      let (document, _) = compiled(&main_only(&source));
+      let mut images = Vec::new();
+      drawn_images(&document.pages()[0].frame, typst::layout::Transform::identity(), None, &mut images);
+      assert_eq!(images.len(), 1, "{fit} {aspect}: one picture");
+      let (full, shown) = images[0];
+      assert!(within(shown, expected), "{fit} {aspect}: nothing shows outside the frame: {shown:?}");
+      match fit {
+        "cover" => assert!(within(expected, full), "{aspect}: Cover fills the frame and crops the rest: {full:?}"),
+        "stretch" => assert!(within(full, expected) && within(expected, full), "{aspect}: Stretch is the frame: {full:?}"),
+        _ => {
+          assert!(within(full, expected), "{aspect}: Contain fits inside: {full:?}");
+          let (width, height) = (full.2 - full.0, full.3 - full.1);
+          assert!((width / height - aspect).abs() < 0.01, "{aspect}: Contain keeps the picture's aspect: {full:?}");
+          assert!((width - 120.0).abs() < 0.01 || (height - 50.0).abs() < 0.01, "{aspect}: Contain touches two sides: {full:?}");
+        }
+      }
+    }
+  }
+}
+
+#[test]
+fn boxes_only_what_a_clip_lets_show() {
+  let source = "#set page(width: 300pt, height: 300pt, margin: 20pt)\n#box(width: 100pt, height: 20pt, clip: true)[#block(width: 200pt, height: 200pt, fill: red)]";
+  let result = preview(source, vec![node_over(source, "#block(width: 200pt, height: 200pt, fill: red)", "inner")]);
+  let inner = region(&result, "inner");
+  assert!((inner.width - 100.0).abs() < 0.01 && (inner.height - 20.0).abs() < 0.01, "the block is boxed as far as it shows: {inner:?}");
+}
+
+/// An image frame with no file yet, as the emitter writes it: one following its image keeps the fallback 16 : 10
+/// shape inside its padding, one with a height keeps the frame.
+#[test]
+fn boxes_an_image_frame_with_no_file_by_its_fallback_shape() {
+  let cases = [
+    ("#box(width: 60mm, inset: 2mm)[#block(width: 100%, height: (60mm - 2 * 2mm) * 0.625)[] <blk-img>]", 60.0, 56.0 * 0.625 + 4.0),
+    ("#box(width: 60mm, height: 15mm, clip: true)[#block(width: 100%, height: 100%)[] <blk-img>]", 60.0, 15.0),
+    ("#box(height: 15mm)[#block(width: 15mm * 1.6, height: 100%)[] <blk-img>]", 24.0, 15.0),
+  ];
+  for (frame, width_mm, height_mm) in cases {
+    let source = format!("#set page(paper: \"a4\", margin: 20mm)\nBefore.\n\n#place(top + left, dx: 30mm, dy: 30mm)[#box[{frame}] <place-item>]");
+    let start = source.find("#place").expect("the item is in the source");
+    let blank = source.find("#block(width: 100%").or_else(|| source.find("#block(width: 15mm")).expect("the blank box is in the source");
+    let item = anchored(entry("item", MAIN_PATH, start, source.len()), "place-item");
+    let image = anchored(entry("img", MAIN_PATH, blank, source.find(" <blk-img>").expect("the blank box is labeled") + " <blk-img>".len()), "blk-img");
+    let result = preview(&source, vec![item, image]);
+    assert!(result.ok, "{frame}: compiles: {:?}", result.errors);
+    let item = region(&result, "item");
+    let to_mm = |points: f64| points * 25.4 / 72.0;
+    assert!((to_mm(item.width) - width_mm).abs() < 0.01 && (to_mm(item.height) - height_mm).abs() < 0.01, "{frame}: {item:?}");
+  }
+}

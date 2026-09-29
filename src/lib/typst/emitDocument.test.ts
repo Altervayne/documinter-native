@@ -342,6 +342,43 @@ describe('figure leaves', () => {
    })
 })
 
+describe('image frames', () => {
+   const path = `/assets/${testAssetKey(PNG_1X1)}.png`
+   const table = { assetMode: 'table', assetPathFor: (source: string) => (source === PNG_1X1 ? path : null) } as const
+   const at = { dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 } } as const
+   const size = { width: { unit: 'mm', value: 60 }, height: { unit: 'mm', value: 15 } } as const
+   const frame = (image: FlowNode, sides: Partial<PlacedNode> = size): FlowNode => ({ kind: 'placed', id: 'frame', ...at, ...sides, body: [image] })
+
+   it('fills a frame of a set size by each fit, the frame clipping it, whatever the image own size and alignment', () => {
+      const own = { blockWidth: 40, align: 'right', imageHeight: 90, spaceAbove: 1 } as const
+      expect(emit([frame(imageLeaf('img', PNG_1X1, own))], table))
+         .toContain(`#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm, height: 15mm, clip: true)[#image("${path}", width: 100%, height: 100%, fit: "cover")]]]`)
+      expect(emit([frame(imageLeaf('img', PNG_1X1, { ...own, fit: 'contain' }))], table))
+         .toContain(`#box(width: 60mm, height: 15mm, clip: true)[#image("${path}", width: 100%, height: 100%, fit: "contain")]`)
+      expect(emit([frame(imageLeaf('img', PNG_1X1, { fit: 'stretch' }))], table))
+         .toContain(`#box(width: 60mm, height: 15mm, clip: true)[#image("${path}", width: 100%, height: 100%, fit: "stretch")]`)
+   })
+
+   it('writes a frame that follows its image as before, fills a frame with a height alone, and an image outside a frame as before', () => {
+      expect(emit([frame(imageLeaf('img', PNG_1X1, { fit: 'contain' }), { width: size.width })], table))
+         .toContain(`#box(width: 60mm)[#align(center)[#image("${path}", width: 100%)]]`)
+      expect(emit([frame(imageLeaf('img', PNG_1X1), { height: size.height })], table))
+         .toContain(`#box(height: 15mm)[#image("${path}", height: 100%)]`)
+      expect(emit([imageLeaf('img', PNG_1X1, { blockWidth: 74, align: 'left', fit: 'stretch' })], table)).toContain(`#align(left)[#image("${path}", width: 74%)]`)
+      const shared: FlowNode = { kind: 'placed', id: 'frame', ...at, ...size, body: [imageLeaf('img', PNG_1X1, { blockWidth: 50 }), text('t', 'T')] }
+      expect(emit([shared], table)).toContain(`#box(width: 60mm, height: 15mm)[#align(center)[#image("${path}", width: 50%)]`)
+   })
+
+   it('keeps a blank box under its anchor for an image with no file: the frame, or the fallback shape inside its padding', () => {
+      const written = (sides: Partial<PlacedNode>): string =>
+         emitTypstDocument(flowDocument([frame(leaf('img', 'image'), sides)]), TEST_ENVELOPE, { layout: 'project' }).main
+      expect(written(size)).toContain('#box(width: 60mm, height: 15mm, clip: true)[#block(width: 100%, height: 100%)[] <blk-img>]')
+      expect(written({ width: size.width, frame: { inset: { unit: 'mm', value: 2 } } }))
+         .toContain('#box(width: 60mm, inset: 2mm)[#block(width: 100%, height: (60mm - 2 * 2mm) * 0.625)[] <blk-img>]')
+      expect(written({ height: size.height })).toContain('#box(height: 15mm)[#block(width: 15mm * 1.6, height: 100%)[] <blk-img>]')
+   })
+})
+
 describe('leaf layout (width / align / spacing)', () => {
    it('wraps, aligns and spaces a non-figure leaf, nesting width inside align inside spacing', () => {
       expect(blockSource({ id: '1', type: 'p', richText: [{ text: 'narrow' }], blockWidth: 60 })).toBe('#block(width: 60%)[narrow]')
@@ -414,9 +451,41 @@ describe('structured nodes', () => {
          item('right'), { kind: 'block', id: 'totals', type: 'p', align: 'right', richText: [{ text: 'Totals' }] },
          item('loose'),
       ])
-      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(left, dx: 2mm, dy: 1mm)[#box[left]]]\n\nPlain\n')
-      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(right, dx: 2mm, dy: 1mm)[#box[right]]]\n\n#align(right)[Totals]\n')
-      expect(out).toContain('\n#block(sticky: true, below: 0pt)[#place(left, dx: 2mm, dy: 1mm)[#box[loose]]]\n')
+      expect(out).toContain('\n#flow-item-marker(left, dx: 2mm, dy: 1mm)[#box[left]]\n\nPlain\n')
+      expect(out).toContain('\n#flow-item-marker(right, dx: 2mm, dy: 1mm)[#box[right]]\n\n#align(right)[Totals]\n')
+      expect(out).toContain('\n#flow-item-marker(left, dx: 2mm, dy: 1mm)[#box[loose]]\n')
+   })
+
+   it('writes a flow item behind the text through its marker\'s layer', () => {
+      const out = emit([{ kind: 'placed', id: 'mark', layer: 'background', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('m', 'M')] }, text('a', 'A')])
+      expect(out).toContain('\n#flow-item-marker(left, dx: 0mm, dy: 0mm, layer: "behind")[#box[M]]\n')
+   })
+
+   it('places a flow item inside a placed body or a page template in the flow, as wide as its container', () => {
+      const at = { dx: { unit: 'mm', value: 1 }, dy: { unit: 'mm', value: 0 } } as const
+      const inner: FlowNode = { kind: 'placed', id: 'inner', ...at, body: [text('i', 'I')] }
+      const out = emit([{ kind: 'placed', id: 'outer', ...at, body: [inner, text('o', 'O')] }, text('a', 'A')])
+      expect(out).toContain('#flow-item-marker(left, dx: 1mm, dy: 0mm)[#box[#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 1mm, dy: 0mm)[#box[I]]]\n\nO]]')
+      const header = emit([text('a', 'A')], {}, {}, undefined, [testMaster({ header: [{ ...inner, id: 'in-header' }, text('h', 'H')] })])
+      expect(header).toContain('#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 1mm, dy: 0mm)[#box[I]]]\n\nH')
+      expect(header).not.toContain('flow-item')
+   })
+
+   it('ends every page rule with the flow items of its page, behind the text and in front of it, in a document holding one', () => {
+      const logo: FlowNode = { kind: 'placed', id: 'logo', align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('l', 'LOGO')] }
+      const wide = testMaster({ id: 'wide', paper: 'a5', landscape: true, items: [logo] })
+      const flow: FlowNode[] = [
+         { kind: 'placed', id: 'stamp', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [text('s', 'S')] },
+         text('a', 'A'), { kind: 'break', id: 'switch', break: 'page', master: 'wide' }, text('b', 'B'),
+      ]
+      const out = emit(flow, {}, {}, PLAIN, [testMaster(), wide])
+      const rules = out.split('\n').filter(line => line.startsWith('#set page('))
+      expect(rules).toHaveLength(2)
+      expect(rules[0]).toMatch(/, background: flow-items\("behind"\), foreground: flow-items\("front"\)\)$/)
+      expect(rules[1]).toMatch(/, background: flow-items\("behind"\), foreground: \{ \[#place\(top \+ left, .*LOGO.*\]; flow-items\("front"\) \}\)$/)
+      expect(out).toContain('\n#let flow-items(layer) = context {\n')
+      const plain = emit(flow.slice(1), {}, {}, PLAIN, [testMaster(), wide])
+      expect(plain).not.toContain('flow-item')
    })
 
    it('labels a placed item\'s outer box in the preview only, its node measuring the frame when it has a height', () => {
@@ -427,8 +496,8 @@ describe('structured nodes', () => {
          text('anchor', 'Anchor'),
       ]
       const written = emitTypstDocument(flowDocument(items), TEST_ENVELOPE, { layout: 'project' })
-      expect(written.main).toContain('#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[A] <place-loose>]]')
-      expect(written.main).toContain('[#box[#box(width: 40mm, height: 10mm)[B]] <place-sized>]]')
+      expect(written.main).toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[A] <place-loose>]')
+      expect(written.main).toContain('[#box[#box(width: 40mm, height: 10mm)[B]] <place-sized>]\n')
       const rows = nodeTable(written.sourceMap).filter(row => row.id === 'loose' || row.id === 'sized')
       expect(rows.map(({ id, anchor, measuresOverflow }) => ({ id, anchor, measuresOverflow }))).toEqual([
          { id: 'loose', anchor: 'place-loose', measuresOverflow: undefined },
@@ -444,8 +513,8 @@ describe('structured nodes', () => {
          frame: { stroke: { widthPt: 2, color: '#c0392b' }, radius: { unit: 'mm', value: 3 }, fill: '#fde8e6', inset: { unit: 'mm', value: 2 } },
          body: [text('paid', 'PAID')],
       }, text('totals', 'Totals')])
-      expect(out).toContain('#block(sticky: true, below: 0pt)[#place(left, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)['
-         + '#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm, fill: rgb("#fde8e6"), inset: 2mm)[PAID]]]]]')
+      expect(out).toContain('#flow-item-marker(left, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)['
+         + '#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm, fill: rgb("#fde8e6"), inset: 2mm)[PAID]]]]\n')
    })
 
    it('fits a slot\'s frame by its overflow rule once the frame has a height', () => {

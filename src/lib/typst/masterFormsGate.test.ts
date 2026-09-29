@@ -12,10 +12,12 @@ import type { BlockNode, FlowNode, PageMaster, PlacedNode, SlotNode } from './mo
 // content start, and a turned, framed stamp anchored in the flow before a right-aligned table. Its preview bundle,
 // node table and standalone .typ are written to a checked-in folder the native suite (typst_master_forms_tests.rs)
 // compiles: the side-file masters against the same lists written in place, the page scopes, the content start,
-// the stamp across a page end, and the overflow of each window. Run with UPDATE_PRESS_GATE=1 to write the folder
-// again after a deliberate change.
+// the stamp across a page end, and the overflow of each window. A second document switches to a landscape master
+// mid-flow, with a flow item in front of the text and one behind it on the new master's page, so every page rule
+// is shown to draw them. Run with UPDATE_PRESS_GATE=1 to write the folders again after a deliberate change.
 
 const MASTERS_FOLDER = new URL('masters/', GATE_FOLDER)
+const SWITCH_FOLDER = new URL('master-switch/', GATE_FOLDER)
 
 const encoder = new TextEncoder()
 
@@ -104,6 +106,37 @@ function letterFlow(): FlowNode[] {
    ]
 }
 
+/** A portrait master, then a landscape one with a badge in front of the text. */
+function switchMasters(): PageMaster[] {
+   const margins = { top: 20, right: 20, bottom: 20, left: 20 }
+   return [
+      { id: 'portrait', name: 'Portrait', paper: 'a4', margins, items: [] },
+      {
+         id: 'landscape', name: 'Landscape', paper: 'a4', landscape: true, margins,
+         items: [{ kind: 'placed', id: 'badge', align: 'top-left', dx: millimetres(60), dy: millimetres(28), body: [paragraph('badge-text', 'BADGE')] }],
+      },
+   ]
+}
+
+/** A framed flow item over the paragraph it is anchored to. */
+function coveringItem(id: string, text: string, fields: Partial<PlacedNode> = {}): PlacedNode {
+   return {
+      kind: 'placed', id, dx: millimetres(10), dy: millimetres(0), width: millimetres(90), height: millimetres(24),
+      frame: { fill: '#ff0000' }, body: [paragraph(`${id}-text`, text)], ...fields,
+   }
+}
+
+function switchFlow(): FlowNode[] {
+   return [
+      paragraph('opening', 'Opening line on the portrait page.'),
+      { kind: 'break', id: 'switch', break: 'page', master: 'landscape' },
+      coveringItem('late', 'LATE'),
+      paragraph('late-anchor', words(40, 90)),
+      coveringItem('under', 'UNDER', { layer: 'background' }),
+      paragraph('under-anchor', words(41, 90)),
+   ]
+}
+
 // #########
 // # TESTS #
 // #########
@@ -129,5 +162,16 @@ describe('the page template pass test', () => {
       ])
       const measured = nodeTable(bundle.sourceMap).filter(row => row.measuresOverflow === true).map(row => row.id)
       expect(measured).toEqual(['stamp', 'window-clip', 'window-warn', 'window-shrink', 'window-floor', 'window-fits'])
+   })
+
+   it('writes a document switching masters mid-flow to the checked-in golden folder, each page rule drawing the flow items', () => {
+      const switched = flowDocument(switchFlow(), { masters: switchMasters() })
+      const bundle = emitTypstDocument(switched, TEST_ENVELOPE, projectEmitOptions(() => null))
+      const rules = bundle.main.split('\n').filter(line => line.includes('#set page('))
+      expect(rules).toHaveLength(2)
+      for (const rule of rules) expect(rule).toMatch(/flow-items\("behind"\).*flow-items\("front"\) ?\}?\)$/)
+      const files = new Map<string, Uint8Array>(bundleFiles(bundle).map(file => [`bundle${file.path}`, encoder.encode(file.text)]))
+      files.set('nodes.json', encoder.encode(`${JSON.stringify(nodeTable(bundle.sourceMap), null, 2)}\n`))
+      expectGolden(SWITCH_FOLDER, files)
    })
 })

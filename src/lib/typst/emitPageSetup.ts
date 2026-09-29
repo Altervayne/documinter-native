@@ -5,7 +5,10 @@
  * side file, `/master/<master>/<scope>/<region>.typ`, and each region argument is a `context` closure including
  * them: the rule's arguments stay byte-identical across any edit inside a region, so such an edit lays out only
  * that region again, not every page of the flow. The standalone layout writes the lists in place, in one source.
- * A side file sees none of the main source's bindings, so it imports the modules its content calls.
+ * A side file sees none of the main source's bindings, so it imports the modules its content calls. In a document
+ * holding a flow item of the main flow, every page rule ends its background with the flow items behind the text
+ * and its foreground with those in front of it, above the master's own items: a switch to another master draws
+ * them too.
  */
 
 // -- Type Imports --
@@ -18,7 +21,7 @@ import { pageGeometryArguments } from './documintStyle'
 import { typstStringLiteral } from './inlineTypst'
 import { pathSegmentOf, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { PRESS_IMPORT } from './pressEmit'
-import { ACCENT_BAR, TEMPLATE_IMPORT } from './templateModule'
+import { ACCENT_BAR, FLOW_ITEMS_BEHIND, FLOW_ITEMS_FRONT, TEMPLATE_IMPORT } from './templateModule'
 
 // #############
 // # CONSTANTS #
@@ -136,18 +139,33 @@ function scopedStatement(first: RegionStatement | null, following: RegionStateme
    }
 }
 
-/** One region argument of the page rule, or nothing when the region prints nothing. A single statement stands
- *  alone, several join in one code block; the region is a `context` closure when a statement reads its page. */
-function writeRegion(writer: SourceWriter, master: PageMaster, region: PageRegion, lists: RegionLists, context: FlowEmitContext, accentBar: boolean): void {
+/** A statement written as it is, which reads nothing of its page itself. */
+function fixedStatement(code: string): RegionStatement {
+   return { write: writer => writer.syntax(code), needsContext: false }
+}
+
+/** One region argument of the page rule, or nothing when the region prints nothing: `opening` then the master's
+ *  lists then `closing`. A single statement stands alone, several join in one code block; the region is a
+ *  `context` closure when a statement reads its page. */
+function writeRegion(
+   writer:  SourceWriter,
+   master:  PageMaster,
+   region:  PageRegion,
+   lists:   RegionLists,
+   context: FlowEmitContext,
+   opening: string | null,
+   closing: string | null,
+): void {
    const statement = (scope: MasterScope, nodes: readonly FlowNode[] | undefined): RegionStatement | null => (
       isWritten(nodes) ? listStatement(master, scope, region, nodes, context) : null
    )
    const every = statement('every', lists.every)
    const scoped = scopedStatement(statement('first', lists.first), statement('following', lists.following))
    const statements: RegionStatement[] = [
-      ...(accentBar ? [{ write: (target: SourceWriter) => target.syntax(ACCENT_BAR), needsContext: false }] : []),
+      ...(opening === null ? [] : [fixedStatement(opening)]),
       ...(every === null ? [] : [every]),
       ...(scoped === null ? [] : [scoped]),
+      ...(closing === null ? [] : [fixedStatement(closing)]),
    ]
    if (statements.length === 0) return
    writer.syntax(`, ${region}: `)
@@ -168,22 +186,23 @@ function writeRegion(writer: SourceWriter, master: PageMaster, region: PageRegio
 // # PUBLIC API #
 // ##############
 
-/** A master's `#set page` rule: its geometry, then its header, footer and page items as page content. The
- *  Documint look draws its accent bar behind every page. */
+/** A master's `#set page` rule: its geometry, then its header, footer and page items as page content, then the
+ *  flow items of the page on their layers. The Documint look draws its accent bar behind every page. */
 export function writePageSetup(writer: SourceWriter, master: PageMaster, context: FlowEmitContext): void {
    const { first, following } = master
+   const flowItems = context.pageFlowItems === true
    writer.syntax(`#set page(${pageGeometryArguments(master, context.colors.pageFill)}`)
-   writeRegion(writer, master, 'header', { every: master.header, first: first?.header, following: following?.header }, context, false)
-   writeRegion(writer, master, 'footer', { every: master.footer, first: first?.footer, following: following?.footer }, context, false)
+   writeRegion(writer, master, 'header', { every: master.header, first: first?.header, following: following?.header }, context, null, null)
+   writeRegion(writer, master, 'footer', { every: master.footer, first: first?.footer, following: following?.footer }, context, null, null)
    writeRegion(writer, master, 'background', {
       every:     onLayer(master.items, true),
       first:     onLayer(first?.items, true),
       following: onLayer(following?.items, true),
-   }, context, context.styles.base === 'documint')
+   }, context, context.styles.base === 'documint' ? ACCENT_BAR : null, flowItems ? FLOW_ITEMS_BEHIND : null)
    writeRegion(writer, master, 'foreground', {
       every:     onLayer(master.items, false),
       first:     onLayer(first?.items, false),
       following: onLayer(following?.items, false),
-   }, context, false)
+   }, context, null, flowItems ? FLOW_ITEMS_FRONT : null)
    writer.syntax(')')
 }

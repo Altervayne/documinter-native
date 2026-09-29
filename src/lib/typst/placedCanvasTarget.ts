@@ -7,14 +7,14 @@
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from './compilePreview'
-import type { NodeId, PlacedNode, TypstDocument } from './model/types'
+import type { BlockNode, ImageFit, NodeId, PlacedNode, TypstDocument } from './model/types'
 import type { PlacedReference } from './placedGeometry'
 
 // -- Utils Imports --
 import { canMove, movableTargetOf, type CanvasMode } from './editPermissions'
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
-import { isImageFrame } from './model/placedOperations'
+import { imageFrameAspect, isImageFrame } from './model/placedOperations'
 import { drawnReference, placedLayoutBox } from './placedGeometry'
 
 // #########
@@ -33,8 +33,11 @@ export interface PlacedCanvasTarget {
    reference: PlacedReference
    /** The node it moves with, null for a page item or an item anchored to nothing. */
    anchorId:  NodeId | null
-   /** An image frame keeps its aspect and resizes by its corners only. */
-   isImage:   boolean
+   /** An image frame: its corners keep its shape unless Shift is held. */
+   isImage:     boolean
+   /** How its image fills it, and its picture's width over height when known; for an image frame only. */
+   imageFit:    ImageFit
+   imageAspect: number | null
 }
 
 // ##############
@@ -62,5 +65,10 @@ export function placedCanvasTarget(
    const box = placedLayoutBox(drawn, region)
    const reference = drawnReference(drawnDocument, id, box)
    if (reference === null) return null
-   return { id, drawn, page: region.page, region, box, reference, anchorId: anchorOf(drawnDocument, id), isImage: isImageFrame(drawn) }
+   const isImage = isImageFrame(drawn)
+   const imageFit = isImage ? (drawn.body[0] as BlockNode).fit ?? 'cover' : 'cover'
+   return {
+      id, drawn, page: region.page, region, box, reference, anchorId: anchorOf(drawnDocument, id),
+      isImage, imageFit, imageAspect: imageFrameAspect(drawnDocument, drawn),
+   }
 }

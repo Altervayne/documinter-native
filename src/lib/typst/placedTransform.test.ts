@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   MIN_FRAME_SIDE_PT, handleCursor, localDelta, millimetresText, moveMeasure, nudgedOffsets, resizedFrame, rotationToward,
-   sizeReadout, snapMove, snapResize,
+   FRAME_HANDLES, MIN_FRAME_SIDE_PT, handleCursor, keepsAspect, localDelta, millimetresText, moveMeasure, nudgedOffsets, resizeStep, resizedFrame,
+   rotationToward, sizeReadout, snapMove, snapResize, snapToPictureShape, type FrameHandle,
 } from './placedTransform'
 import { rotatedBounds, unrotatedRect } from './placedGeometry'
 import { PT_PER_MM } from './pageContentArea'
@@ -95,6 +95,67 @@ describe('resizedFrame', () => {
       const tiny = resizedFrame(start, 'w', 500, 0, false)
       expect(tiny.width).toBe(MIN_FRAME_SIDE_PT)
       expect(round(tiny.centerX + tiny.width / 2)).toBe(140)
+   })
+})
+
+describe('image frame handles', () => {
+   const start = frame(100, 100, 80, 40)
+   const drag = (handle: FrameHandle, shiftKey: boolean, localDx: number, localDy: number): OrientedFrame =>
+      resizedFrame(start, handle, localDx, localDy, keepsAspect(true, shiftKey))
+
+   it('offers every frame its eight handles', () => {
+      expect([...FRAME_HANDLES].sort()).toEqual(['e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w'])
+   })
+
+   it('keeps an image frame\'s aspect on each corner, and frees it with Shift', () => {
+      for (const handle of ['nw', 'ne', 'se', 'sw'] as const) {
+         const even = drag(handle, false, handle.includes('e') ? 40 : -40, 0)
+         expect(even.width / even.height).toBeCloseTo(2)
+         expect(even.width).toBe(120)
+         const free = drag(handle, true, handle.includes('e') ? 40 : -40, 0)
+         expect(free).toMatchObject({ width: 120, height: 40 })
+      }
+   })
+
+   it('changes an image frame\'s shape on each side, with or without Shift', () => {
+      expect(drag('e', false, 20, 0)).toMatchObject({ width: 100, height: 40 })
+      expect(drag('w', false, -20, 0)).toMatchObject({ width: 100, height: 40 })
+      expect(drag('n', false, 0, -20)).toMatchObject({ width: 80, height: 60 })
+      expect(drag('s', true, 0, 20)).toMatchObject({ width: 80, height: 60 })
+   })
+
+   it('catches a side on the picture shape within the threshold, its padding counted, and follows the picture', () => {
+      // A picture twice as wide as tall, 2 pt of padding: at 40 pt tall the frame follows it at (40 - 4) x 2 + 4 = 76 pt.
+      const picture = { aspect: 2, insetPt: 2, follows: false }
+      const caught = resizeStep(start, 'w', 3, 0, false, picture, [], 6, false)
+      expect(caught.followsPicture).toBe(true)
+      expect(caught.frame.width).toBeCloseTo(76)
+      expect(round(caught.frame.centerX + caught.frame.width / 2)).toBe(140)
+      expect(resizeStep(start, 'w', 3, 0, false, picture, [], 6, true)).toMatchObject({ followsPicture: false, frame: { width: 77 } })
+      expect(resizeStep(start, 'w', 20, 0, false, picture, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 60 } })
+      const southward = resizeStep(frame(100, 100, 76, 60), 's', 0, -18, false, picture, [], 6, false)
+      expect(southward.followsPicture).toBe(true)
+      expect(southward.frame.height).toBeCloseTo(40)
+      expect(resizeStep(start, 'w', 3, 0, false, { ...picture, aspect: null }, [], 6, false).followsPicture).toBe(false)
+   })
+
+   it('keeps a following frame following on a corner that keeps its shape, and stops with Shift', () => {
+      const following = { aspect: 2, insetPt: 0, follows: true }
+      expect(resizeStep(start, 'se', 40, 0, false, following, [], 6, false)).toMatchObject({ followsPicture: true, frame: { width: 120, height: 60 } })
+      expect(resizeStep(start, 'se', 40, 0, true, following, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
+      expect(resizeStep(start, 'se', 40, 0, false, { ...following, follows: false }, [], 6, false).followsPicture).toBe(false)
+      expect(resizeStep(start, 'se', 40, 0, false, null, [], 6, false)).toMatchObject({ followsPicture: false, frame: { width: 120, height: 40 } })
+   })
+
+   it('never catches a corner on the picture shape', () => {
+      expect(snapToPictureShape(start, 'ne', start, 2, 0, 100)).toBeNull()
+   })
+
+   it('frees a text frame\'s corners unless Shift is held', () => {
+      expect(keepsAspect(false, false)).toBe(false)
+      expect(keepsAspect(false, true)).toBe(true)
+      expect(keepsAspect(true, false)).toBe(true)
+      expect(keepsAspect(true, true)).toBe(false)
    })
 })
 

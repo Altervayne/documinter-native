@@ -4,7 +4,7 @@
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
 #import "/press.typ": *
-#set page(paper: "a4", margin: (top: 24mm, right: 18mm, bottom: 28mm, left: 18mm), fill: rgb("#ffffff"), header: context if here().page() > 1 { include "/master/invoice-master/following/header.typ" }, footer: context include "/master/invoice-master/every/footer.typ", background: context if here().page() == 1 { include "/master/invoice-master/first/background.typ" })
+#set page(paper: "a4", margin: (top: 24mm, right: 18mm, bottom: 28mm, left: 18mm), fill: rgb("#ffffff"), header: context if here().page() > 1 { include "/master/invoice-master/following/header.typ" }, footer: context include "/master/invoice-master/every/footer.typ", background: context { if here().page() == 1 { include "/master/invoice-master/first/background.typ" }; flow-items("behind") }, foreground: flow-items("front"))
 
 #grid(
   columns: (1fr, 1fr),
@@ -14,7 +14,7 @@
 
 #block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Facture N° #field("invoice.number")]]
 
-#if overdue [#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]] <place-overdue-stamp>]]]
+#if overdue [#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]] <place-overdue-stamp>]]
 
 #grid(
   columns: (1fr, 1fr),

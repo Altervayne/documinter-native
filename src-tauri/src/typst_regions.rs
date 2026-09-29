@@ -12,7 +12,9 @@
 // oriented frame, since its box is the axis-aligned hull of the turned shape and much larger than it. A node that
 // draws vertical grid lines itself (a stroked table) reports their x, the one exact source for the boundaries of
 // its `auto` columns. A node whose row asks for it (a placed item with a fixed height) reports how far the content
-// of its labeled frame runs past the frame's bottom edge, measured in the frame's own upright coordinates.
+// of its labeled frame runs past the frame's bottom edge, measured in the frame's own upright coordinates. What a
+// clipping group hides grows no box: content is boxed only as far as it shows inside every clip around it, so a
+// picture a frame crops is boxed as the frame.
 
 use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
@@ -398,6 +400,7 @@ pub fn node_regions(
     column_lines: HashMap::new(),
     row_lines: HashMap::new(),
     overflows: HashMap::new(),
+    clip: None,
   };
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
@@ -463,6 +466,20 @@ impl Bounds {
       max_y: self.max_y.max(other.max_y),
     }
   }
+
+  /// The overlap of two boxes; its min passes its max on an axis where they do not meet.
+  fn intersection(self, other: Self) -> Self {
+    Self {
+      min_x: self.min_x.max(other.min_x),
+      min_y: self.min_y.max(other.min_y),
+      max_x: self.max_x.min(other.max_x),
+      max_y: self.max_y.min(other.max_y),
+    }
+  }
+
+  fn is_empty(&self) -> bool {
+    self.min_x > self.max_x || self.min_y > self.max_y
+  }
 }
 
 struct Walk<'a> {
@@ -482,6 +499,8 @@ struct Walk<'a> {
   row_lines: HashMap<usize, Vec<f64>>,
   /// The overflow of the page being walked, per node measuring its frame whose content runs past it.
   overflows: HashMap<usize, FrameOverflow>,
+  /// The page-space bounds of every clip around the frame being walked, intersected; `None` outside any clip.
+  clip: Option<Bounds>,
 }
 
 impl Walk<'_> {
@@ -492,6 +511,7 @@ impl Walk<'_> {
     self.column_lines.clear();
     self.row_lines.clear();
     self.overflows.clear();
+    self.clip = None;
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
     nodes.sort_unstable();
@@ -541,10 +561,16 @@ impl Walk<'_> {
       touched.insert(node);
     }
     if !self.table.atoms.is_empty() {
-      if let Some(atom) = self.atom_of(span) {
-        self.atom_boxes.push((atom, bounds));
+      if let (Some(atom), Some(shown)) = (self.atom_of(span), self.shown(bounds)) {
+        self.atom_boxes.push((atom, shown));
       }
     }
+  }
+
+  /// The part of `bounds` inside the clips around the frame being walked, or `None` when they hide all of it.
+  fn shown(&self, bounds: Bounds) -> Option<Bounds> {
+    let shown = self.clip.map_or(bounds, |clip| clip.intersection(bounds));
+    (!shown.is_empty()).then_some(shown)
   }
 
   /// The innermost node of the source a span points at. The node offset is enough: a span always lies inside
@@ -562,6 +588,9 @@ impl Walk<'_> {
   }
 
   fn grow(&self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
+    let Some(bounds) = self.shown(bounds) else {
+      return;
+    };
     for &member in &self.table.lineage[node] {
       boxes.entry(member).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
     }
@@ -569,6 +598,9 @@ impl Walk<'_> {
 
   /// Grows the boxes' vertical extent only; a node with no box yet takes the bounds whole.
   fn grow_vertically(&self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
+    let Some(bounds) = self.shown(bounds) else {
+      return;
+    };
     for &member in &self.table.lineage[node] {
       boxes
         .entry(member)
@@ -588,7 +620,14 @@ impl Walk<'_> {
       match item {
         FrameItem::Group(group) => {
           let group_ts = item_ts.pre_concat(group.transform);
+          let outer_clip = self.clip;
+          if let Some(curve) = &group.clip {
+            let rect = curve.bbox(None);
+            let own = Bounds::of(group_ts, rect.min, rect.max);
+            self.clip = Some(outer_clip.map_or(own, |outer| outer.intersection(own)));
+          }
           let inner = self.frame(&group.frame, group_ts, boxes);
+          self.clip = outer_clip;
           let size = group.frame.size();
           let bounds = Bounds::of(group_ts, Point::zero(), Point::new(size.x, size.y));
           if let Some(node) = group.label.and_then(|label| self.table.anchors.get(&label).copied()) {

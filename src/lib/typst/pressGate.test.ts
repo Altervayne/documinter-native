@@ -101,7 +101,8 @@ describe.each(INVOICE_LANGUAGES)('the invoice Folder export (%s)', language => {
       for (const file of folder.dataFiles) expect(decoder.decode(file.bytes), file.path).not.toMatch(/documinter/i)
       expect(source).not.toMatch(/documinter/i)
       expect(source).not.toContain('blk-')
-      expect(codeLines(source)).not.toMatch(/<[\p{L}\p{N}_:.-]+>/u)
+      // The flow item helpers carry the one label an export keeps: none of a node's.
+      expect(codeLines(source).replaceAll('<flow-item>', '')).not.toMatch(/<[\p{L}\p{N}_:.-]+>/u)
       expect(source).not.toMatch(/"\//)
       expect(source).not.toContain('@preview')
       expect(source).not.toMatch(/#(import|include)\b/)

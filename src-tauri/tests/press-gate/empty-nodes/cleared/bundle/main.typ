@@ -7,7 +7,7 @@
 #show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: rgb("#6b7280"), tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), background: accent-bar)
+#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), background: { accent-bar; flow-items("behind") }, foreground: flow-items("front"))
 
 #hide[#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb("#111827"), tracking: -0.02em)[#block(width: 100%)[X#metadata(none)] <blk-cleared-25>]]]
 
@@ -54,7 +54,7 @@ Mark 9
 
 Mark 10
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-14>]]] <place-cleared-13>]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-14>]]] <place-cleared-13>]
 
 Mark 11
 
@@ -120,11 +120,11 @@ Mark 23
 
 Mark 24
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]] <place-cleared-34>]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]] <place-cleared-34>]
 
 Mark 25
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-36>]] <place-cleared-35>]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X#metadata(none)] <blk-cleared-36>]] <place-cleared-35>]
 
 Mark 26
 
@@ -136,6 +136,6 @@ Mark 26
 
 Mark 27
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]] <place-cleared-40>]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]] <place-cleared-40>]
 
 Mark 28

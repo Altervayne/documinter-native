@@ -2,7 +2,7 @@
 import type { PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Anchor, ArrowUp, ArrowDown, Code, Copy, Lock, LockOpen, Pencil, Pin, Trash2, AlignLeft, AlignCenter, AlignRight, GripVertical } from 'lucide-react'
+import { Anchor, ArrowUp, ArrowDown, Code, Copy, Lock, LockOpen, Pencil, Pin, Ratio, Trash2, AlignLeft, AlignCenter, AlignRight, GripVertical } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -24,6 +24,12 @@ export interface ToolbarPositionAction {
    onToggle: () => void
 }
 
+/** An image frame's Fit frame to image: `refusal` says why it does nothing, and disables it, or is null. */
+export interface ToolbarFitFrameAction {
+   refusal: string | null
+   onFit:   () => void
+}
+
 /** A page template item's lock: shown as locked or open, and a click steps to the next lock. */
 export interface ToolbarLockAction {
    isLocked: boolean
@@ -43,6 +49,8 @@ interface TypstFloatingToolbarProps {
    position?:   ToolbarPositionAction
    /** A page template item's lock, in template mode. */
    lock?:       ToolbarLockAction
+   /** An image frame's Fit frame to image, right after its Position switch. */
+   fitFrame?:   ToolbarFitFrameAction
    /** An image leaf's alignment, with its setter; absent for any other node. */
    imageAlign?: { value: 'left' | 'center' | 'right'; onChange: (align: 'left' | 'center' | 'right') => void }
    /** Pointer handlers for the drag grip that moves the node: within its list, into a grid cell or a placed item's
@@ -59,14 +67,15 @@ interface TypstFloatingToolbarProps {
 // #############
 
 /** The contextual toolbar that floats above the selected node: a drag grip to move it, move up/down (neither for
- *  a placed item, which is dragged on the page, and shows its Position switch instead), the edit window, (for an
- *  image) alignment, (for a page template item) its lock, duplicate and delete.
+ *  a placed item, which is dragged on the page, and shows its Position switch instead, then for an image frame Fit
+ *  frame to image), the edit window, (for an image) alignment, (for a page template item) its lock, duplicate and
+ *  delete.
  *  Actions run against the live model through node operations, so the render recompiles a beat later and the
  *  selection ring lands on the node's new position. */
-export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDelete, edit, position, lock, imageAlign, reorder }: TypstFloatingToolbarProps) {
+export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDelete, edit, position, lock, fitFrame, imageAlign, reorder }: TypstFloatingToolbarProps) {
    const { t } = useLang()
    const hasLeadingTools = reorder !== undefined || onMoveUp !== undefined || onMoveDown !== undefined || edit !== undefined
-      || imageAlign !== undefined || position !== undefined || lock !== undefined
+      || imageAlign !== undefined || position !== undefined || lock !== undefined || fitFrame !== undefined
 
    return (
       <div
@@ -91,6 +100,18 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
          )}
          {position !== undefined && (
             <ToolbarButton icon={position.isOnPage ? <Pin size={14} /> : <Anchor size={14} />} label={position.title} active onClick={position.onToggle} />
+         )}
+         {fitFrame !== undefined && (
+            <>
+               <span className="mx-0.5 h-4 w-px bg-border" />
+               <ToolbarButton
+                  icon={<Ratio size={14} />}
+                  label={t.typstImageFitFrame}
+                  title={fitFrame.refusal === null ? t.typstImageFitFrame : `${t.typstImageFitFrame}. ${fitFrame.refusal}`}
+                  disabled={fitFrame.refusal !== null}
+                  onClick={fitFrame.onFit}
+               />
+            </>
          )}
          {onMoveUp !== undefined && <ToolbarButton icon={<ArrowUp size={14} />} label={t.typstCanvasMoveUp} onClick={onMoveUp} />}
          {onMoveDown !== undefined && <ToolbarButton icon={<ArrowDown size={14} />} label={t.typstCanvasMoveDown} onClick={onMoveDown} />}
@@ -126,26 +147,32 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
 }
 
 interface ToolbarButtonProps {
-   icon:    ReactNode
-   label:   string
-   onClick: () => void
-   active?: boolean
-   danger?: boolean
+   icon:      ReactNode
+   label:     string
+   onClick:   () => void
+   active?:   boolean
+   danger?:   boolean
+   /** The tooltip, when it says more than the label (a disabled button's reason). */
+   title?:    string
+   disabled?: boolean
 }
 
-function ToolbarButton({ icon, label, onClick, active = false, danger = false }: ToolbarButtonProps) {
-   const tone = danger
-      ? 'text-muted hover:text-red hover:bg-red/10'
-      : active
-         ? 'text-accent bg-accent/12'
-         : 'text-muted hover:text-accent hover:bg-accent/10'
+function ToolbarButton({ icon, label, onClick, active = false, danger = false, title, disabled = false }: ToolbarButtonProps) {
+   const tone = disabled
+      ? 'text-muted/40 cursor-default'
+      : danger
+         ? 'text-muted hover:text-red hover:bg-red/10 cursor-pointer'
+         : active
+            ? 'text-accent bg-accent/12 cursor-pointer'
+            : 'text-muted hover:text-accent hover:bg-accent/10 cursor-pointer'
    return (
       <button
          type="button"
          onClick={onClick}
-         title={label}
+         title={title ?? label}
          aria-label={label}
-         className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer ${tone}`}
+         disabled={disabled}
+         className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${tone}`}
       >
          {icon}
       </button>

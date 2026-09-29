@@ -26,7 +26,7 @@ import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import type { CellRules, Condition, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
-import type { DataPath, FlowNode, NodeId, TableRowBinding, TrackSize } from './model/types'
+import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 
@@ -40,7 +40,7 @@ import { imageBlockToMarkupSpec } from '../imageMarkupBlock'
 import { resolveGraphSpec } from '../graphTableData'
 import { CODE_LANG_TO_TYPST } from './typstLang'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
-import { imageDataUrlDimensions } from './imageDimensions'
+import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb, typstTrackList } from './documintStyle'
 import { rowNumberArray } from './model/dataPath'
 import { rowBindingAt } from './model/pressScope'
@@ -56,11 +56,6 @@ import { tableLinesForm } from './tableLinesEmit'
 
 // A CSS pixel is 1/96 inch and a Typst point is 1/72 inch, so a px length in pt is px * 72 / 96.
 const PX_TO_PT = 0.75
-
-// A plain raster with no readable header falls back to this aspect at the requested height, or full
-// width when no height is set, so a figure never collapses to nothing.
-const DEFAULT_IMAGE_WIDTH = 16
-const DEFAULT_IMAGE_HEIGHT = 10
 
 const EMPTY_TABLE_CATALOG: GraphTableCatalog = new Map()
 
@@ -142,6 +137,15 @@ const PATH_SAFE_ID = /^[A-Za-z0-9-]+$/
 
 export type TypstAssetMode = 'inline' | 'table'
 
+/** A placed frame holding one image alone, as the image inside it sees it. `sides` are the frame's sides of a set
+ *  size: both (the image fills the frame by its fit, and the frame clips), the height alone (the image fills it,
+ *  its width following), or the width alone (the frame follows the image, written as anywhere else). `blank` is the
+ *  box an image with no file keeps there: the fallback shape at the frame's free side. */
+export interface ImageFrameContext {
+   sides: 'both' | 'height' | 'width'
+   blank: { width: string; height: string }
+}
+
 /** 'project' writes each Typst equation to its own side file, included from the main source (the preview and
  *  the PDF); 'standalone' writes one self-contained source (the .typ export). */
 export type TypstSourceLayout = 'project' | 'standalone'
@@ -195,14 +199,18 @@ export interface BlockEmitContext {
    fitsContent?:  boolean
    /** The preview only: tables add transparent strokes where their lines print none (tableLinesEmit.ts). */
    lineProbes?:   boolean
+   /** Inside a placed frame holding one image alone. */
+   imageFrame?:   ImageFrameContext
 }
 
-/** Sizing and placement for an embedded image. `heightPt` wins over `widthPercent` when both are given (a raster
- *  with an explicit display height); `align` wraps the image in an `#align(...)`. */
+/** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
+ *  in an `#align(...)`. */
 interface TypstImageOptions {
-   align?:        'left' | 'center' | 'right'
-   widthPercent?: number
-   heightPt?:     number
+   align?:         'left' | 'center' | 'right'
+   widthPercent?:  number
+   heightPercent?: number
+   heightPt?:      number
+   fit?:           ImageFit
 }
 
 // ###########
@@ -321,9 +329,12 @@ function handleLabel(block: Block): string {
 }
 
 function imageSizeArgument(options?: TypstImageOptions): string {
-   if (options?.heightPt !== undefined)     return `, height: ${options.heightPt}pt`
-   if (options?.widthPercent !== undefined) return `, width: ${options.widthPercent}%`
-   return ''
+   const settings: string[] = []
+   if (options?.widthPercent !== undefined)  settings.push(`width: ${options.widthPercent}%`)
+   if (options?.heightPercent !== undefined) settings.push(`height: ${options.heightPercent}%`)
+   if (options?.heightPt !== undefined)      settings.push(`height: ${options.heightPt}pt`)
+   if (options?.fit !== undefined)           settings.push(`fit: "${options.fit}"`)
+   return settings.map(setting => `, ${setting}`).join('')
 }
 
 function alignedImage(image: string, options?: TypstImageOptions): string {
@@ -352,8 +363,9 @@ function typstFigure(svg: string, context: BlockEmitContext, options?: TypstImag
 /** A base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds through the same
  *  path as the SVG-native blocks (Typst has no base64 decoder). */
 function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: number } | null): string {
-   const width  = dimensions?.width  ?? DEFAULT_IMAGE_WIDTH
-   const height = dimensions?.height ?? DEFAULT_IMAGE_HEIGHT
+   // A plain raster with no readable header takes the fallback shape at its requested size.
+   const width  = dimensions?.width  ?? FALLBACK_IMAGE_SIZE.width
+   const height = dimensions?.height ?? FALLBACK_IMAGE_SIZE.height
    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><image href="${dataUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
 }
 
@@ -718,7 +730,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
       }
 
       case 'image':
-         writeImage(writer, block, context)
+         writeImage(writer, block, context, bindings.fit)
          return
    }
 }
@@ -746,19 +758,33 @@ function writeMath(writer: SourceWriter, block: Block, context: BlockEmitContext
    writer.syntax(scale === null ? `#block(${include})` : `#block(text(size: ${scale}em, ${include}))`)
 }
 
-function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext): void {
+/** How an image fills a placed frame with a height it is alone in: both sides by its fit, or the height alone, its
+ *  width following. Null for a frame that follows the image, where it is written as anywhere else. */
+function frameFillSizing(frame: ImageFrameContext | undefined, fit: ImageFit | undefined): TypstImageOptions | null {
+   switch (frame?.sides) {
+      case 'both':   return { widthPercent: 100, heightPercent: 100, fit: fit ?? 'cover' }
+      case 'height': return { heightPercent: 100 }
+      default:       return null
+   }
+}
+
+function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext, fit: ImageFit | undefined): void {
    const align = block.align ?? 'center'
+   const filling = frameFillSizing(context.imageFrame, fit)
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-      writer.syntax(typstFigure(svg, context, { align, widthPercent: block.blockWidth ?? 100 }))
+      writer.syntax(typstFigure(svg, context, filling ?? { align, widthPercent: block.blockWidth ?? 100 }))
       return
    }
    // A .mint reopen drops the base64 pixels; there is nothing to embed.
    if (!block.src) return
-   // An explicit width wins; else a display height maps to a Typst image height; else the image fills the width.
+   // Filling a frame; else an explicit width wins, then a display height maps to a Typst image height, else the
+   // image fills the width.
    let sizing: TypstImageOptions
-   if (block.blockWidth !== undefined) {
+   if (filling !== null) {
+      sizing = filling
+   } else if (block.blockWidth !== undefined) {
       sizing = { align, widthPercent: block.blockWidth }
    } else if (block.imageHeight !== undefined) {
       sizing = { align, heightPt: block.imageHeight * PX_TO_PT }
@@ -822,6 +848,12 @@ function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitCo
          writer.syntax(`#hide[${blankLine(context, anchor, withLooks(context, codeRaw(block, HIDDEN_GLYPH)))}]`)
          return
       case 'image':
+         if (context.imageFrame !== undefined) {
+            writer.syntax(blankBox(anchor, context.imageFrame.blank.height, context.imageFrame.blank.width))
+            return
+         }
+         writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, EMPTY_FIGURE_HEIGHT, `${block.blockWidth ?? 100}%`)}]`)
+         return
       case 'graph':
       case 'diagram':
          writer.syntax(`#align(${block.align ?? 'center'})[${blankBox(anchor, EMPTY_FIGURE_HEIGHT, `${block.blockWidth ?? 100}%`)}]`)
@@ -892,7 +924,10 @@ export function writeBlockNode(
    }
    const emitted = quarantined?.kind === 'lastGood' && lastGood !== undefined ? lastGood : { block, bindings }
    const rules = emitted.bindings.rules
-   const { open, close } = layoutWrapper(emitted.block, fillSpreads(context.press, rules?.styles, testScope(null)))
+   // An image filling a frame with a height takes no spacing: there is nothing around it to space it from.
+   const fills = context.imageFrame !== undefined && context.imageFrame.sides !== 'width'
+   const spaced = fills ? { ...emitted.block, spaceAbove: undefined, spaceBelow: undefined } : emitted.block
+   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, testScope(null)))
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
    const isEmpty = isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null

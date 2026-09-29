@@ -5,16 +5,17 @@
  * selectable as a top-level one. A raw node's source lives in its own side file in the project layout, so an
  * unclosed bracket cannot swallow the rest of the document. A structured node's text looks reach the leaves of
  * the nodes inside it; its background is an outset block around it (inside a placed item, around its body, so
- * the placement stays the page's).
+ * the placement stays the page's). A flow item of the main flow leaves a marker at its anchor, and the page rule
+ * draws it on its layer, behind the text or in front of it; anywhere else it is placed in the flow at its anchor.
  */
 
 // -- Type Imports --
 import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
-import type { BlockEmitContext } from './emitBlock'
+import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
-   AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, NodeId, PageMaster, PlaceAlign, PlacedFrame, PlacedNode,
-   SlotNode, TypstAsset, TypstStyles,
+   AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
+   PlacedNode, SlotNode, TypstAsset, TypstStyles,
 } from './model/types'
 import type { PageNumberStyle } from '../format'
 
@@ -24,13 +25,15 @@ import {
    writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
 } from './emitBlock'
 import { isBlankText, isEmptyNode } from './emptyNodes'
+import { FALLBACK_IMAGE_ASPECT } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { leafAsBlock, leafBindings } from './model/leafBlock'
+import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { testScope } from './pressEmit'
 import { frameOpening } from './ruleEmit'
-import { SHRINK_FIT } from './templateModule'
+import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
 // # CONSTANTS #
@@ -74,6 +77,11 @@ export interface FlowEmitContext extends BlockEmitContext {
    pageWords:       PageNumberWords
    missingImage:    string
    writePageSetup:  (writer: SourceWriter, master: PageMaster) => void
+   /** A flow item in this list leaves a marker at its anchor for its page's layer to draw: the main flow, outside
+    *  any placed item. */
+   flowItemMarkers?: boolean
+   /** Every page rule draws the flow items of its page: the document holds one that leaves a marker. */
+   pageFlowItems?:  boolean
 }
 
 // ###########
@@ -132,6 +140,19 @@ export function usesShrinkFit(nodes: readonly FlowNode[]): boolean {
    })
 }
 
+/** Whether a flow item sits among the nodes of the main flow, in a grid cell or columns at any depth, outside any
+ *  placed item: one that leaves a marker. */
+export function holdsFlowItem(nodes: readonly FlowNode[]): boolean {
+   return nodes.some(node => {
+      switch (node.kind) {
+         case 'placed':  return true
+         case 'columns': return holdsFlowItem(node.body)
+         case 'grid':    return node.cells.some(cell => holdsFlowItem(cell.body))
+         default:        return false
+      }
+   })
+}
+
 /** The look of a placed item's frame as box arguments. */
 function frameStyleArguments(frame: PlacedFrame | undefined): string[] {
    if (frame === undefined) return []
@@ -143,8 +164,29 @@ function frameStyleArguments(frame: PlacedFrame | undefined): string[] {
    return settings
 }
 
+/** A side of a frame less its padding on both ends, times `factor`, as a Typst length expression. */
+function innerSide(side: Length, inset: Length | undefined, factor: number): string {
+   const inner = inset === undefined ? typstLength(side) : `(${typstLength(side)} - 2 * ${typstLength(inset)})`
+   return `${inner} * ${Number(factor.toFixed(4))}`
+}
+
+/** What the image of a placed item holding one image alone sees of its frame; undefined for any other item, and for
+ *  an image frame with no size. */
+export function imageFrameOf(placed: PlacedNode): ImageFrameContext | undefined {
+   if (!isImageFrame(placed)) return undefined
+   const inset = placed.frame?.inset
+   if (placed.height !== undefined) {
+      return placed.width !== undefined
+         ? { sides: 'both', blank: { width: '100%', height: '100%' } }
+         : { sides: 'height', blank: { width: innerSide(placed.height, inset, FALLBACK_IMAGE_ASPECT), height: '100%' } }
+   }
+   if (placed.width === undefined) return undefined
+   return { sides: 'width', blank: { width: '100%', height: innerSide(placed.width, inset, 1 / FALLBACK_IMAGE_ASPECT) } }
+}
+
 /** The opening of a placed item's sized frame, or null for an item with no size, clip or look: a box, or the
- *  shrink helper taking the size first. */
+ *  shrink helper taking the size first. A frame an image fills on both sides clips it, so a cropped picture and
+ *  the item's box end at the frame. */
 function frameOpeningOf(placed: PlacedNode, fit: FrameFit): string | null {
    const style = frameStyleArguments(placed.frame)
    if (fit === 'shrink' && placed.width !== undefined && placed.height !== undefined) {
@@ -153,7 +195,7 @@ function frameOpeningOf(placed: PlacedNode, fit: FrameFit): string | null {
    const settings: string[] = []
    if (placed.width !== undefined) settings.push(`width: ${typstLength(placed.width)}`)
    if (placed.height !== undefined) settings.push(`height: ${typstLength(placed.height)}`)
-   if (fit === 'clip') settings.push('clip: true')
+   if (fit === 'clip' || imageFrameOf(placed)?.sides === 'both') settings.push('clip: true')
    settings.push(...style)
    return settings.length === 0 ? null : `#box(${settings.join(', ')})[`
 }
@@ -231,28 +273,38 @@ function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContex
    writer.syntax(',\n)')
 }
 
-/** A placed item, its outer box carrying its label. A page item sits at its alignment on the page. A flow item is a
- *  sticky block of no height right before its anchor, which keeps it on its anchor's page and moves nothing, and it
- *  sits at the flow position on its anchor's side. Rotation turns the frame about its center and leaves its layout
- *  box where `dx` and `dy` put it. */
-function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
+/** The opening of a placed item, up to its outer box. A page item sits at its alignment on the page. A flow item
+ *  sits right before its anchor in a sticky block of no height, which keeps it on its anchor's page and moves
+ *  nothing, at the flow position on its anchor's side. In the main flow that block is the marker its page's layer
+ *  draws it from; elsewhere it is as wide as its container, so a right or centered side counts from the
+ *  container's edge or center. */
+function placedOpening(placed: PlacedNode, context: FlowEmitContext, side: HorizontalSide): string {
    const offsets = `dx: ${typstLength(placed.dx)}, dy: ${typstLength(placed.dy)}`
-   const onPage = placed.align !== undefined
-   writer.syntax(placed.align === undefined
-      ? `#block(sticky: true, below: 0pt)[#place(${side}, ${offsets})[`
-      : `#place(${PLACE_ALIGNMENTS[placed.align]}, ${offsets})[`)
+   if (placed.align !== undefined) return `#place(${PLACE_ALIGNMENTS[placed.align]}, ${offsets})[`
+   if (context.flowItemMarkers !== true) return `#block(sticky: true, below: 0pt, width: 100%)[#place(${side}, ${offsets})[`
+   const layer = placed.layer === 'background' ? ', layer: "behind"' : ''
+   return `#${FLOW_ITEM_MARKER}(${side}, ${offsets}${layer})[`
+}
+
+/** A placed item, its outer box carrying its label. Rotation turns the frame about its center and leaves its
+ *  layout box where `dx` and `dy` put it. A flow item inside it is placed in the flow of its body. */
+function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
+   const inFlowBlock = placed.align === undefined && context.flowItemMarkers !== true
+   writer.syntax(placedOpening(placed, context, side))
    writer.syntax('#box[')
    const rotated = placed.rotation !== undefined && placed.rotation !== 0
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
    const frame = frameOpeningOf(placed, frameFitOf(placed))
    if (frame !== null) writer.syntax(frame)
    if (fills.length > 0) writer.syntax(frameOpening(fills, false))
-   writeBody(writer, placed.body, { ...context, fitsContent: placed.width === undefined }, null)
+   const imageFrame = imageFrameOf(placed)
+   const bodyContext: FlowEmitContext = { ...context, flowItemMarkers: false, fitsContent: placed.width === undefined, ...(imageFrame === undefined ? {} : { imageFrame }) }
+   writeBody(writer, placed.body, bodyContext, null)
    if (fills.length > 0) writer.syntax(']')
    if (frame !== null) writer.syntax(']')
    if (rotated) writer.syntax(']')
    writer.syntax(label === null ? ']]' : `] <${label}>]`)
-   if (!onPage) writer.syntax(']')
+   if (inFlowBlock) writer.syntax(']')
 }
 
 /** A page break, or a switch to another master from the next page on: a page setup rule starts a new page

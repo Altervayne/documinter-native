@@ -1,21 +1,28 @@
 /*
  * Operations on placed items: their geometry (offsets, frame size, rotation, a page item's alignment), the look
  * of their frame, their layer and lock, where they live (on the page or anchored to a node, moved in one step
- * with the geometry that keeps them where they are drawn), and a new page item made from nodes dropped on a
- * template. Like every node operation they return the input document when nothing changes or when the change
- * would break an invariant, and each is one undo step.
+ * with the geometry that keeps them where they are drawn), a new page item made from nodes dropped on a
+ * template, and an image frame's shape: with no height it follows its picture's shape, with one the picture fills
+ * it by its fit, and it goes back to following when a picture first lands in it or on Fit frame to image. Like
+ * every node operation they return the input document when nothing changes or when the change would break an
+ * invariant, and each is one undo step.
  */
 
 // -- Utils Imports --
-import { findMaster, findNode, masterRegionParent } from './nodeIndex'
+import { FALLBACK_IMAGE_ASPECT, imageDataUrlDimensions } from '../imageDimensions'
+import { lengthToPt, PT_PER_MM } from '../pageContentArea'
+import { placedFractions } from '../placedGeometry'
+import { BODY_TEXT_SIZE_PT } from '../documintStyle'
+import { findMaster, findNode, masterRegionParent, walkDocument } from './nodeIndex'
 import { unchanged } from './pressLayer'
 import { canAnchor } from './placedAnchors'
+import { placedTakesLayer } from './placedLayer'
 import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
 import type {
-   BlockNode, FlowNode, Length, MasterPages, NodeId, OperationResult, ParentRef, PlaceAlign, PlacedFrame, PlacedLock,
-   PlacedNode, TypstDocument,
+   BlockNode, FlowNode, ImageFit, Length, MasterPages, NodeId, OperationResult, ParentRef, PlaceAlign, PlacedFrame,
+   PlacedLock, PlacedNode, TypstDocument,
 } from './types'
 
 // #########
@@ -91,10 +98,46 @@ export function normalizedRotation(degrees: number): number {
    return turned > 180 ? turned - 360 : turned
 }
 
-/** Whether a placed item holds one image and nothing else: its frame is sized by its width only, and the image
- *  keeps no size of its own. */
+/** Whether a placed item holds one image and nothing else. With no height it follows its picture's shape at its
+ *  width; with one the picture fills it by its fit. */
 export function isImageFrame(node: PlacedNode): boolean {
    return node.body.length === 1 && node.body[0].kind === 'block' && node.body[0].type === 'image'
+}
+
+/** The image frame a node is, or holds alone as its image, or null. */
+export function imageFrameHolding(document: TypstDocument, nodeId: NodeId): PlacedNode | null {
+   const location = findNode(document, nodeId)
+   if (location === null) return null
+   if (location.node.kind === 'placed') return isImageFrame(location.node) ? location.node : null
+   if (location.parent.kind !== 'body') return null
+   const holder = findNode(document, location.parent.nodeId)?.node
+   return holder?.kind === 'placed' && isImageFrame(holder) ? holder : null
+}
+
+/** An image frame's picture's width over its height, from its asset's pixel size, or null when the frame holds no
+ *  picture whose size is known. */
+export function imageFrameAspect(document: TypstDocument, node: PlacedNode): number | null {
+   if (!isImageFrame(node)) return null
+   const key = (node.body[0] as BlockNode).asset
+   const asset = key === undefined ? undefined : document.assets[key]
+   if (asset === undefined) return null
+   const dimensions = asset.widthPx !== undefined && asset.heightPx !== undefined
+      ? { width: asset.widthPx, height: asset.heightPx }
+      : imageDataUrlDimensions(asset.src)
+   if (dimensions === null || !(dimensions.width > 0) || !(dimensions.height > 0)) return null
+   return dimensions.width / dimensions.height
+}
+
+/** The shape an image frame with no height takes: its picture's, or the fallback shape while it has no file or its
+ *  file gives no size. */
+function followedAspect(document: TypstDocument, node: PlacedNode): number {
+   return imageFrameAspect(document, node) ?? FALLBACK_IMAGE_ASPECT
+}
+
+/** A length moved by `points`, in its own unit, to the hundredth. */
+function shiftedLength(length: Length, points: number): Length {
+   const perUnit = length.unit === 'mm' ? PT_PER_MM : length.unit === 'em' ? BODY_TEXT_SIZE_PT : 1
+   return { unit: length.unit, value: Math.round((length.value + points / perUnit) * 100) / 100 }
 }
 
 function replacePlaced(document: TypstDocument, current: PlacedNode, next: PlacedNode, touched: NodeId[] = [current.id]): OperationResult {
@@ -106,8 +149,9 @@ function replacePlaced(document: TypstDocument, current: PlacedNode, next: Place
 // # GEOMETRY #
 // ############
 
-/** Moves, resizes or rotates a placed item. A rotation of 0 clears it; a frame size must be positive. An image
- *  frame takes a width only, and a new width clears its image's own size in the same step. */
+/** Moves, resizes or rotates a placed item. A rotation of 0 clears it; a frame size must be positive. A new width
+ *  on an image frame clears its image's own size in the same step: a frame following its picture draws the picture
+ *  at the frame's width. */
 export function setPlacedGeometry(document: TypstDocument, id: NodeId, geometry: PlacedGeometry): OperationResult {
    const found = placedAt(document, id)
    if (found === null) return unchanged(document)
@@ -117,7 +161,6 @@ export function setPlacedGeometry(document: TypstDocument, id: NodeId, geometry:
    if (geometry.dy !== undefined && !isFiniteLength(geometry.dy)) return unchanged(document)
    if (geometry.width != null && !isPositiveLength(geometry.width)) return unchanged(document)
    if (geometry.height != null && !isPositiveLength(geometry.height)) return unchanged(document)
-   if (geometry.height != null && isImageFrame(node)) return unchanged(document)
    if (geometry.rotation != null && !Number.isFinite(geometry.rotation)) return unchanged(document)
 
    let next = node
@@ -168,11 +211,11 @@ export function setPlacedFrame(document: TypstDocument, id: NodeId, patch: Place
    return replacePlaced(document, found.node, next)
 }
 
-/** Puts a page item behind the text or in front of it (the default, stored absent). A flow item always prints
- *  in front and is refused. */
+/** Puts a placed item behind the text or in front of it (the default, stored absent). Refused where its layer
+ *  takes no effect: inside a placed body, in a header or a footer. */
 export function setPlacedLayer(document: TypstDocument, id: NodeId, layer: 'background' | 'foreground'): OperationResult {
    const found = placedAt(document, id)
-   if (found === null || !found.isPageItem) return unchanged(document)
+   if (found === null || !placedTakesLayer(document, id)) return unchanged(document)
    const stored = layer === 'background' ? 'background' : undefined
    if (stored === found.node.layer) return unchanged(document)
    return replacePlaced(document, found.node, withField(found.node, 'layer', stored))
@@ -196,7 +239,7 @@ export function setPlacedLock(document: TypstDocument, id: NodeId, lock: PlacedL
  * one step (Stay on page, Move with text, a drop that re-anchors it, a change of the pages it shows on). On the
  * page it goes last on the named list with its alignment; an item new to the template starts position locked.
  * Anchored, it goes right before its anchor, which must be a node that can anchor outside the item, and leaves
- * its alignment and layer behind (and its lock, in the main flow).
+ * its alignment behind (and its lock, in the main flow). It keeps its layer either way.
  */
 export function repositionPlaced(document: TypstDocument, id: NodeId, target: PlacedTarget, position: PlacedPosition): OperationResult {
    const location = findNode(document, id)
@@ -217,7 +260,7 @@ export function repositionPlaced(document: TypstDocument, id: NodeId, target: Pl
    const anchor = findNode(withoutNode, target.anchorId)
    if (anchor === null || !canAnchor(anchor.node) || anchor.ancestors.includes(id)) return unchanged(document)
    if (anchor.parent.kind === 'masterRegion' && anchor.parent.region === 'items') return unchanged(document)
-   moved = withField(withField(moved, 'align', undefined), 'layer', undefined)
+   moved = withField(moved, 'align', undefined)
    if (anchor.region === 'flow') moved = withField(moved, 'lock', undefined)
    return placeInto(document, withoutNode, anchor.parent, anchor.index, moved)
 }
@@ -250,8 +293,92 @@ export function insertMasterItem(
       kind: 'placed', id, align: at.align ?? 'top-left', dx: { ...at.dx }, dy: { ...at.dy }, lock: 'position', body: [...body],
    }
    if (at.width !== undefined) item = { ...item, width: { ...at.width } }
-   if (at.height !== undefined && !isImageFrame(item)) item = { ...item, height: { ...at.height } }
+   if (at.height !== undefined) item = { ...item, height: { ...at.height } }
    if (!idsAreFresh(document, [item])) return unchanged(document)
    const parent = masterRegionParent(masterId, 'items', pages)
    return placeInto(document, document, parent, null, item)
+}
+
+// ################
+// # IMAGE FRAMES #
+// ################
+
+/** Why Fit frame to image does nothing on an image frame, or null when it reshapes it: `noFile` while its image has
+ *  no file, `follows` while it has no height and so already has its picture's shape. */
+export function frameFitRefusal(node: PlacedNode): 'noFile' | 'follows' | null {
+   if (!isImageFrame(node) || (node.body[0] as BlockNode).asset === undefined) return 'noFile'
+   return node.height === undefined ? 'follows' : null
+}
+
+/**
+ * An image frame made to follow its picture's shape: its height cleared, its layout box's top-left corner kept. The
+ * height it will take is the picture's shape at the width inside its padding, plus the padding (a border takes no
+ * room in Typst), and a page item aligned by its middle or bottom moves by the difference. A frame with no width
+ * takes the width its height gives it.
+ */
+function followPicture(document: TypstDocument, node: PlacedNode): OperationResult {
+   if (node.height === undefined) return unchanged(document)
+   const aspect = followedAspect(document, node)
+   const insetPt = node.frame?.inset === undefined ? 0 : lengthToPt(node.frame.inset)
+   const heightPt = lengthToPt(node.height)
+   if (node.width === undefined) {
+      const widthPt = Math.max(0, heightPt - 2 * insetPt) * aspect + 2 * insetPt
+      return setPlacedGeometry(document, node.id, { width: { unit: 'mm', value: Math.round(widthPt / PT_PER_MM * 100) / 100 }, height: null })
+   }
+   const followedPt = Math.max(0, lengthToPt(node.width) - 2 * insetPt) / aspect + 2 * insetPt
+   const fractionY = placedFractions(document, node.id)?.[1] ?? 0
+   const moveY = fractionY * (followedPt - heightPt)
+   return setPlacedGeometry(document, node.id, moveY === 0 ? { height: null } : { height: null, dy: shiftedLength(node.dy, moveY) })
+}
+
+/** Fit frame to image: the frame takes its picture's shape again and follows it, keeping its width and top-left
+ *  corner. Unchanged for a frame whose image has no file, or that follows its picture already. */
+export function fitFrameToImage(document: TypstDocument, id: NodeId): OperationResult {
+   const found = placedAt(document, id)
+   if (found === null || frameFitRefusal(found.node) !== null) return unchanged(document)
+   return followPicture(document, found.node)
+}
+
+/** Sets how an image fills the placed frame it is alone in. Cover, the default, is stored absent. */
+export function setImageFit(document: TypstDocument, id: NodeId, fit: ImageFit): OperationResult {
+   const location = findNode(document, id)
+   if (location === null || location.node.kind !== 'block' || location.node.type !== 'image') return unchanged(document)
+   const image = location.node
+   const stored = fit === 'cover' ? undefined : fit
+   if (stored === image.fit) return unchanged(document)
+   return { document: updateNodeById(document, id, () => withField(image, 'fit', stored)), touched: [id] }
+}
+
+/** Whether a picture has just landed in `after`, an image frame that was `before`: it held something else (an image
+ *  dropped or moved into it), or its image had no file and has one now (the first file chosen). */
+function pictureLanded(before: PlacedNode, after: PlacedNode): boolean {
+   if (!isImageFrame(before)) return true
+   return (before.body[0] as BlockNode).asset === undefined && (after.body[0] as BlockNode).asset !== undefined
+}
+
+/**
+ * An edit's result with every placed item a picture has just landed in made to follow the picture's shape, in the
+ * same step: an item already in `before` that now holds one image alone where it held something else, or whose
+ * image gets its first file. It keeps its width and top-left corner and loses its height. A frame that follows its
+ * picture takes a replaced picture's shape by itself, and one given a height keeps it when its file is replaced; an
+ * item new to the document keeps the size it came with, so a duplicate or a paste keeps its shape.
+ */
+export function settleImageFrames(before: TypstDocument, result: OperationResult): OperationResult {
+   if (result.document === before) return result
+   const landed: NodeId[] = []
+   walkDocument(result.document, ({ node }) => {
+      if (node.kind !== 'placed' || !isImageFrame(node) || node.height === undefined) return
+      const previous = findNode(before, node.id)?.node
+      if (previous?.kind === 'placed' && pictureLanded(previous, node)) landed.push(node.id)
+   })
+   let document = result.document
+   const touched = [...result.touched]
+   for (const id of landed) {
+      const found = placedAt(document, id)
+      const followed = found === null ? unchanged(document) : followPicture(document, found.node)
+      if (followed.document === document) continue
+      document = followed.document
+      if (!touched.includes(id)) touched.push(id)
+   }
+   return document === result.document ? result : { document, touched }
 }

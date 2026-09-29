@@ -5,6 +5,22 @@
 #let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
 #let table-ink = rgb("#374151")
 #let accent-bar = place(top + left, rect(width: 100%, height: 3pt, fill: accent, stroke: none))
+// Typst paints in the order it lays out, so an item placed in the flow lies under the text after it. A flow item
+// leaves only a marker at its anchor, sticky and of no height: the item, the width and alignment of the container
+// it sits in, and its layer. The page draws it on that layer from the marker's position.
+#let flow-item-marker(side, dx: 0pt, dy: 0pt, layer: "front", body) = block(sticky: true, below: 0pt, layout(size => [#metadata((layer: layer, width: size.width, align: align.alignment, side: side, dx: dx, dy: dy, body: body)) <flow-item>]))
+// The flow items of this page on one layer, each in a block as wide as its container at its marker. A page region
+// is laid out centered, so the container's alignment is set again.
+#let flow-items(layer) = context {
+  let page = here().page()
+  for marker in query(<flow-item>) {
+    let at = marker.location().position()
+    let item = marker.value
+    if at.page == page and item.layer == layer {
+      place(top + left, dx: at.x, dy: at.y, block(width: item.width, { set align(item.align); place(item.side, dx: item.dx, dy: item.dy, item.body) }))
+    }
+  }
+}
 #set text(font: "Inter", fill: rgb("#374151"))
 #set document(title: "Doc")
 #set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })
@@ -13,7 +29,7 @@
 #show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: rgb("#6b7280"), tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), background: accent-bar)
+#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), background: { accent-bar; flow-items("behind") }, foreground: flow-items("front"))
 
 #hide[#block(below: 0.6em)[#text(size: 1.9em, weight: 700, fill: rgb("#111827"), tracking: -0.02em)[#block(width: 100%)[X]]]]
 
@@ -60,7 +76,7 @@ Mark 9
 
 Mark 10
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]]]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]]]
 
 Mark 11
 
@@ -126,11 +142,11 @@ Mark 23
 
 Mark 24
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]]]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]]]
 
 Mark 25
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]
 
 Mark 26
 
@@ -142,6 +158,6 @@ Mark 26
 
 Mark 27
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]]
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#hide[#block(width: 100%)[X]]]]
 
 Mark 28

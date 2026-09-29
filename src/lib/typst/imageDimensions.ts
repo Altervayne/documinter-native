@@ -9,6 +9,11 @@
 // # CONSTANTS #
 // #############
 
+/** The shape an image takes when its size is unknown (no file yet, or a header that does not read): 16 wide for 10
+ *  tall, so a figure never collapses to nothing. */
+export const FALLBACK_IMAGE_SIZE = { width: 16, height: 10 } as const
+export const FALLBACK_IMAGE_ASPECT = FALLBACK_IMAGE_SIZE.width / FALLBACK_IMAGE_SIZE.height
+
 // The JPEG start-of-frame markers that carry the frame size. The other FFxx markers in this range
 // are not SOF (DHT is C4, JPG is C8, DAC is CC), so they are skipped like any length-prefixed segment.
 const JPEG_SOF_MARKERS = new Set([

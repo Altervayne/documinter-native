@@ -5,13 +5,15 @@
  * on two pages when the pointer leaves the item's page: the lifted pixels stay with the page they were lifted off,
  * the frame's ring, the guides, the pin to the would-be anchor and the readout go to the page under the pointer.
  * A move or a turn always draws the frame's ring where the item goes: the lifted base hides the page's own ring
- * and marks, and an item with little or no ink of its own (an empty one) would show nothing else. Pure: the view
- * follows from the gesture's state and the last compile's boxes.
+ * and marks, and an item with little or no ink of its own (an empty one) would show nothing else. A resize that
+ * changes an image frame's shape draws the picture itself in the new frame by its fit, over the page without the
+ * item, since the lifted pixels only scale. Pure: the view follows from the gesture's state and the last compile's
+ * boxes.
  */
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from './compilePreview'
-import type { NodeId, TypstDocument } from './model/types'
+import type { BlockNode, ImageFit, NodeId, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { LiftedPixels } from './pageLift'
 import type { PlacedCanvasTarget } from './placedCanvasTarget'
@@ -22,11 +24,12 @@ import type { HorizontalSide } from './model/placedAnchors'
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { sideOfNode } from './model/placedAnchors'
+import { placedPaintLayer } from './model/placedLayer'
 import { lengthToPt } from './pageContentArea'
 import {
    anchorReference, orientedFrameOf, overlappedTextRegions, rotatedBounds, snapTargets, unrotatedRect,
 } from './placedGeometry'
-import { IMAGE_FRAME_HANDLES, TEXT_FRAME_HANDLES, millimetresText, moveMeasure, sizeReadout } from './placedTransform'
+import { FRAME_HANDLES, millimetresText, moveMeasure, sizeReadout } from './placedTransform'
 
 // #########
 // # TYPES #
@@ -37,21 +40,25 @@ interface Point {
    y: number
 }
 
-/** The lifted pixels as they are drawn now: the page without the item, and the item's layer. */
+/** The lifted pixels as they are drawn now: the page without the item, and the item's layer; or, with `fit`, an
+ *  image frame's picture filling `layer` (the frame inside its padding) by that fit. */
 export interface LiftedView {
    baseUrl:  string
    layerUrl: string
    layer:    PageRect
    rotation: number
    pivot:    Point
+   fit?:     ImageFit
 }
 
-/** The handles on the frame; `dashed` draws the frame's line too, for a selection inside the item. */
+/** The handles on the frame; `dashed` draws the frame's line too, for a selection inside the item. An image frame's
+ *  handles say what its corners and its sides do. */
 export interface HandlesView {
    frame:     OrientedFrame
    handles:   readonly FrameHandle[]
    canRotate: boolean
    dashed:    boolean
+   titles:    { corner: string; side: string } | null
 }
 
 /** A readout pill at a page point, on one side of it. */
@@ -102,20 +109,25 @@ export interface PlacedChromeView {
 }
 
 /** A gesture on the selected item, as far as it has gone: a move (its shift on the item's own page, and its
- *  unrotated frame on the page under the pointer), a resize (the new frame) or a turn (the new angle). */
+ *  unrotated frame on the page under the pointer), a resize (the new frame, and whether an image frame ends up
+ *  following its picture's shape) or a turn (the new angle). */
 export type PlacedGestureState =
    | { kind: 'move'; shift: { x: number; y: number }; dropPage: number; dropRect: PageRect; guides: readonly SnapGuide[]; wouldAnchor: NodeId | null }
-   | { kind: 'resize'; handle: FrameHandle; frame: OrientedFrame; guides: readonly SnapGuide[] }
+   | { kind: 'resize'; handle: FrameHandle; frame: OrientedFrame; guides: readonly SnapGuide[]; followsPicture: boolean }
    | { kind: 'rotate'; rotation: number }
 
 /** The words the chrome prints, in the interface language. */
 export interface PlacedChromeWords {
-   anchorChip:       string
-   offsetsReadout:   string
-   gapReadout:       string
-   sizeReadout:      string
-   angleReadout:     string
-   decimalSeparator: string
+   anchorChip:        string
+   offsetsReadout:    string
+   gapReadout:        string
+   sizeReadout:       string
+   /** The size readout of an image frame taking its picture's shape. */
+   pictureReadout:    string
+   angleReadout:      string
+   imageCornerHandle: string
+   imageSideHandle:   string
+   decimalSeparator:  string
 }
 
 export interface PlacedChromeInput {
@@ -135,6 +147,13 @@ export interface PlacedChromeInput {
    words:         PlacedChromeWords
    nameOf:        (nodeId: NodeId) => string
 }
+
+// #############
+// # CONSTANTS #
+// #############
+
+// Two scales closer than this keep a frame's shape.
+const SAME_SCALE = 0.001
 
 // ###########
 // # HELPERS #
@@ -173,10 +192,10 @@ function pinTo(input: PlacedChromeInput, anchorId: NodeId | null, page: number, 
    }
 }
 
-/** The hatch over each text block a frame covers on one page. A page item behind the text is meant to lie under
- *  it, so it covers nothing. */
+/** The hatch over each text block a frame covers on one page. An item behind the text is meant to lie under it,
+ *  so it covers nothing. */
 function overlapsOf(input: PlacedChromeInput, frame: OrientedFrame, page: number): OverlapView[] {
-   if (input.target.drawn.layer === 'background') return []
+   if (placedPaintLayer(input.drawnDocument, input.target.id) === 'background') return []
    const radius = input.target.drawn.frame?.radius
    const radiusPt = radius === undefined ? 0 : lengthToPt(radius)
    return overlappedTextRegions(input.drawnDocument, input.target.id, boundsOf(frame), page, input.regions).map(region => ({
@@ -187,24 +206,40 @@ function overlapsOf(input: PlacedChromeInput, frame: OrientedFrame, page: number
 }
 
 function handlesOn(input: PlacedChromeInput, frame: OrientedFrame): HandlesView {
-   const handles = input.canResize ? (input.target.isImage ? IMAGE_FRAME_HANDLES : TEXT_FRAME_HANDLES) : []
-   return { frame, handles, canRotate: input.canRotate, dashed: input.isInner }
+   const { words } = input
+   return {
+      frame,
+      handles:   input.canResize ? FRAME_HANDLES : [],
+      canRotate: input.canRotate,
+      dashed:    input.isInner,
+      titles:    input.target.isImage ? { corner: words.imageCornerHandle, side: words.imageSideHandle } : null,
+   }
+}
+
+/** An image frame's picture drawn in `frame` by its fit, inside the frame's padding, turned with it; null without
+ *  the lifted page to draw it over, or without a file. */
+function pictureIn(input: PlacedChromeInput, frame: OrientedFrame): LiftedView | null {
+   const { target, pixels } = input
+   const asset = target.isImage ? (target.drawn.body[0] as BlockNode).asset : undefined
+   const src = asset === undefined ? undefined : input.drawnDocument.assets[asset]?.src
+   if (pixels === null || src === undefined) return null
+   const inset = target.drawn.frame?.inset
+   const insetPt = Math.min(inset === undefined ? 0 : lengthToPt(inset), frame.width / 2, frame.height / 2)
+   const rect = unrotatedRect(frame)
+   return {
+      baseUrl:  pixels.baseUrl,
+      layerUrl: src,
+      layer:    { x: rect.x + insetPt, y: rect.y + insetPt, width: rect.width - 2 * insetPt, height: rect.height - 2 * insetPt },
+      rotation: frame.rotation,
+      pivot:    centerOf(frame),
+      fit:      target.imageFit,
+   }
 }
 
 function liftedAt(pixels: LiftedPixels, layer: PageRect, rotation: number, pivot: { x: number; y: number }): LiftedView {
    return { baseUrl: pixels.baseUrl, layerUrl: pixels.layerUrl, layer, rotation, pivot }
 }
 
-/** The lifted layer of an image frame scaled from `start` to `frame` about their centers. */
-function scaledLayer(layer: PageRect, start: OrientedFrame, frame: OrientedFrame): PageRect {
-   const scale = start.width > 0 ? frame.width / start.width : 1
-   return {
-      x:      frame.centerX + (layer.x - start.centerX) * scale,
-      y:      frame.centerY + (layer.y - start.centerY) * scale,
-      width:  layer.width * scale,
-      height: layer.height * scale,
-   }
-}
 
 /** The readout a move shows: the gap to the nearest box beside, above or below the frame, else its offsets from
  *  the reference it would count from. */
@@ -227,6 +262,21 @@ function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, re
 // ##############
 // # PUBLIC API #
 // ##############
+
+/** An image frame's lifted layer resized from `start` to `frame`, scaled about their centers; null when its pixels
+ *  cannot show the result: a text frame rewraps, and an image frame of a new shape crops, letterboxes or stretches
+ *  its picture anew. */
+export function resizedLayer(layer: PageRect, start: OrientedFrame, frame: OrientedFrame, isImage: boolean): PageRect | null {
+   if (!isImage || start.width <= 0 || start.height <= 0) return null
+   const scale = frame.width / start.width
+   if (Math.abs(scale - frame.height / start.height) > SAME_SCALE) return null
+   return {
+      x:      frame.centerX + (layer.x - start.centerX) * scale,
+      y:      frame.centerY + (layer.y - start.centerY) * scale,
+      width:  layer.width * scale,
+      height: layer.height * scale,
+   }
+}
 
 /** The chrome of the selected placed item on each page it shows on, by page index. */
 export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedChromeView> {
@@ -264,12 +314,14 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
 
    if (gesture.kind === 'resize') {
       const { frame } = gesture
-      if (target.isImage && pixels !== null) source.lifted = liftedAt(pixels, scaledLayer(pixels.layer, box, frame), 0, center)
+      const layer = pixels === null ? null : resizedLayer(pixels.layer, box, frame, target.isImage)
+      if (pixels !== null && layer !== null) source.lifted = liftedAt(pixels, layer, 0, center)
+      else if (target.isImage) source.lifted = pictureIn(input, frame)
       source.outline = frame
       source.guides = gesture.guides
       const bounds = boundsOf(frame)
       source.readout = {
-         text:      sizeReadout(words.sizeReadout, frame.width, frame.height, words.decimalSeparator),
+         text:      sizeReadout(gesture.followsPicture ? words.pictureReadout : words.sizeReadout, frame.width, frame.height, words.decimalSeparator),
          at:        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height },
          placement: 'below',
       }

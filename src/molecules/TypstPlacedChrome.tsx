@@ -38,7 +38,7 @@ interface TypstPlacedChromeProps {
    rotateTitle:   string
    onResizeStart: (handle: FrameHandle, event: PointerEvent<HTMLElement>) => void
    onRotateStart: (event: PointerEvent<HTMLElement>) => void
-   /** A double-click on a handle: that axis goes back to fitting the content. */
+   /** A double-click on a handle: that axis goes back to fitting the content, or an image frame fits its picture. */
    onHandleReset: (handle: FrameHandle) => void
 }
 
@@ -101,6 +101,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                layer={lifted.layer}
                rotation={lifted.rotation}
                pivot={lifted.pivot}
+               fit={lifted.fit}
                scale={scale}
             />
          )}
@@ -176,6 +177,7 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                      <div
                         key={handle}
                         data-placed-handle={handle}
+                        title={handles.titles === null ? undefined : handle.length === 2 ? handles.titles.corner : handles.titles.side}
                         onPointerDown={event => onResizeStart(handle, event)}
                         onDoubleClick={event => { event.stopPropagation(); onHandleReset(handle) }}
                         // A 12 px dot with a 20 px hit area around it.

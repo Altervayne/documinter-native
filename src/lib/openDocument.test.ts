@@ -10,7 +10,7 @@ import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } f
 import { buildTypstFixture, PNG_KEY, sequentialIds } from './typst/model/fixtures'
 import { applyTemplateChrome } from './documentTemplate'
 import type { OpenDocument } from '../types'
-import type { OperationResult, TypstDocument } from './typst/model/types'
+import type { OperationResult, PlacedNode, TypstDocument } from './typst/model/types'
 
 // ###########
 // # HELPERS #
@@ -158,6 +158,23 @@ describe('node operations through the edit path', () => {
       expect(copy).toMatchObject({ index: 1, parent: { kind: 'cell', cellId: 'cell-left' } })
       expect(copy?.node).toMatchObject({ kind: 'block', asset: PNG_KEY })
       expect(findNode(typstOf(undo(session).session.tab), 'copy-1')).toBeNull()
+   })
+
+   it('makes a frame follow the first file chosen for its image in the same undo step', () => {
+      const fixture = buildTypstFixture()
+      const frame: PlacedNode = {
+         kind: 'placed', id: 'logo-frame', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
+         width: { unit: 'mm', value: 60 }, height: { unit: 'mm', value: 30 }, body: [{ kind: 'block', id: 'logo', type: 'image' }],
+      }
+      const start: Session = { tab: typstTab({ ...fixture, flow: [frame, ...fixture.flow] }), history: emptyHistory(), now: 1000 }
+      const chosen = commit(start, typstPropertyUndoKind('logo', 'src'), document => updateLeaf(document, 'logo', { asset: PNG_KEY }))
+      const landed = findNode(typstOf(chosen.tab), 'logo-frame')?.node
+      expect(landed).toMatchObject({ width: { unit: 'mm', value: 60 } })
+      expect(landed).not.toHaveProperty('height')
+      expect(chosen.history.undo).toHaveLength(1)
+      const undone = undo(chosen)
+      expect(findNode(typstOf(undone.session.tab), 'logo-frame')?.node).toEqual(frame)
+      expect(undone.touched).toEqual(expect.arrayContaining(['logo', 'logo-frame']))
    })
 
    it('coalesces a width drag on one leaf into one step, and keeps layout edits on a nested leaf', () => {

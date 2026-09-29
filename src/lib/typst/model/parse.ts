@@ -85,6 +85,7 @@ const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
+const IMAGE_FITS:      ReadonlySet<string> = new Set(['cover', 'contain', 'stretch'])
 const LINE_WEIGHTS:    ReadonlySet<string> = new Set(['thin', 'medium', 'thick'])
 const LINE_COLORS:     ReadonlySet<string> = new Set(['rule', 'text', 'accent', 'custom'])
 const NAMED_BOUNDARIES: ReadonlySet<string> = new Set(['top', 'head', 'between'])
@@ -459,6 +460,8 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'columnWidths', path, (widths, widthsPath) => checkColumnWidths(widths, widthsPath, node))
    optional(node, 'cellRules', path, checkCellRules)
    optional(node, 'ranges', path, checkRanges)
+   if ('fit' in node && type !== 'image') fail(`${path}.fit`, 'an image only')
+   optional(node, 'fit', path, (value, valuePath) => expectOneOf(value, valuePath, IMAGE_FITS))
 }
 
 /** A custom edge list: at least one edge, one per position. Whether each position lies on the table is repaired,

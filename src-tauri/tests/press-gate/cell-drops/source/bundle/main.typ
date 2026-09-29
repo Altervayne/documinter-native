@@ -3,7 +3,7 @@
 #set document(title: "Doc")
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"))
+#set page(paper: "a4", margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm), fill: rgb("#ffffff"), background: flow-items("behind"), foreground: flow-items("front"))
 
 Quarterly letter to the board.
 
@@ -37,6 +37,6 @@ Costs held.],
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-half-right>]],
 )
 
-#block(sticky: true, below: 0pt)[#place(left, dx: 90mm, dy: 12mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-stamp-text>]]] <place-stamp>]]
+#flow-item-marker(left, dx: 90mm, dy: 12mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-stamp-text>]]] <place-stamp>]
 
 The figures follow.

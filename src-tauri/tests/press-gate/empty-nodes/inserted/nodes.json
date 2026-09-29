@@ -2,254 +2,254 @@
   {
     "id": "inserted-1",
     "file": "/main.typ",
-    "start": 1068,
-    "end": 1129,
+    "start": 1127,
+    "end": 1188,
     "anchor": "blk-inserted-1"
   },
   {
     "id": "mark-1",
     "file": "/main.typ",
-    "start": 1131,
-    "end": 1137
+    "start": 1190,
+    "end": 1196
   },
   {
     "id": "inserted-2",
     "file": "/main.typ",
-    "start": 1139,
-    "end": 1273,
+    "start": 1198,
+    "end": 1332,
     "anchor": "blk-inserted-2"
   },
   {
     "id": "mark-2",
     "file": "/main.typ",
-    "start": 1275,
-    "end": 1281
+    "start": 1334,
+    "end": 1340
   },
   {
     "id": "inserted-3",
     "file": "/main.typ",
-    "start": 1283,
-    "end": 1466,
+    "start": 1342,
+    "end": 1525,
     "anchor": "blk-inserted-3"
   },
   {
     "id": "mark-3",
     "file": "/main.typ",
-    "start": 1468,
-    "end": 1474
-  },
-  {
-    "id": "inserted-4",
-    "file": "/main.typ",
-    "start": 1476,
-    "end": 1525
-  },
-  {
-    "id": "mark-4",
-    "file": "/main.typ",
     "start": 1527,
     "end": 1533
   },
   {
-    "id": "inserted-5",
+    "id": "inserted-4",
     "file": "/main.typ",
     "start": 1535,
-    "end": 1589
+    "end": 1584
+  },
+  {
+    "id": "mark-4",
+    "file": "/main.typ",
+    "start": 1586,
+    "end": 1592
+  },
+  {
+    "id": "inserted-5",
+    "file": "/main.typ",
+    "start": 1594,
+    "end": 1648
   },
   {
     "id": "mark-5",
     "file": "/main.typ",
-    "start": 1591,
-    "end": 1597
+    "start": 1650,
+    "end": 1656
   },
   {
     "id": "inserted-6",
     "file": "/main.typ",
-    "start": 1599,
-    "end": 1787
+    "start": 1658,
+    "end": 1846
   },
   {
     "id": "inserted-8",
     "file": "/main.typ",
-    "start": 1654,
-    "end": 1715,
+    "start": 1713,
+    "end": 1774,
     "anchor": "blk-inserted-8"
   },
   {
     "id": "inserted-10",
     "file": "/main.typ",
-    "start": 1721,
-    "end": 1783,
+    "start": 1780,
+    "end": 1842,
     "anchor": "blk-inserted-10"
   },
   {
     "id": "mark-6",
     "file": "/main.typ",
-    "start": 1789,
-    "end": 1795
+    "start": 1848,
+    "end": 1854
   },
   {
     "id": "inserted-11",
     "file": "/main.typ",
-    "start": 1797,
-    "end": 1872
+    "start": 1856,
+    "end": 1931
   },
   {
     "id": "inserted-12",
     "file": "/main.typ",
-    "start": 1809,
-    "end": 1871,
+    "start": 1868,
+    "end": 1930,
     "anchor": "blk-inserted-12"
   },
   {
     "id": "mark-7",
     "file": "/main.typ",
-    "start": 1874,
-    "end": 1880
+    "start": 1933,
+    "end": 1939
   },
   {
     "id": "inserted-13",
     "file": "/main.typ",
-    "start": 1882,
-    "end": 2055,
+    "start": 1941,
+    "end": 2091,
     "anchor": "place-inserted-13"
   },
   {
     "id": "inserted-14",
     "file": "/main.typ",
-    "start": 1969,
-    "end": 2031,
+    "start": 2006,
+    "end": 2068,
     "anchor": "blk-inserted-14"
   },
   {
     "id": "mark-8",
     "file": "/main.typ",
-    "start": 2057,
-    "end": 2063
+    "start": 2093,
+    "end": 2099
   },
   {
     "id": "inserted-15",
     "file": "/main.typ",
-    "start": 2065,
-    "end": 2116
+    "start": 2101,
+    "end": 2152
   },
   {
     "id": "mark-9",
     "file": "/main.typ",
-    "start": 2118,
-    "end": 2124
+    "start": 2154,
+    "end": 2160
   },
   {
     "id": "inserted-16",
     "file": "/main.typ",
-    "start": 2126,
-    "end": 2188,
+    "start": 2162,
+    "end": 2224,
     "anchor": "blk-inserted-16"
   },
   {
     "id": "mark-10",
     "file": "/main.typ",
-    "start": 2190,
-    "end": 2197
+    "start": 2226,
+    "end": 2233
   },
   {
     "id": "inserted-17",
     "file": "/main.typ",
-    "start": 2199,
-    "end": 2267,
+    "start": 2235,
+    "end": 2303,
     "anchor": "blk-inserted-17"
   },
   {
     "id": "mark-11",
     "file": "/main.typ",
-    "start": 2269,
-    "end": 2276
+    "start": 2305,
+    "end": 2312
   },
   {
     "id": "inserted-18",
     "file": "/main.typ",
-    "start": 2278,
-    "end": 2346,
+    "start": 2314,
+    "end": 2382,
     "anchor": "blk-inserted-18"
   },
   {
     "id": "mark-12",
     "file": "/main.typ",
-    "start": 2348,
-    "end": 2355
+    "start": 2384,
+    "end": 2391
   },
   {
     "id": "inserted-19",
     "file": "/main.typ",
-    "start": 2357,
-    "end": 2539
+    "start": 2393,
+    "end": 2575
   },
   {
     "id": "mark-13",
     "file": "/main.typ",
-    "start": 2541,
-    "end": 2548
+    "start": 2577,
+    "end": 2584
   },
   {
     "id": "inserted-20",
     "file": "/main.typ",
-    "start": 2550,
-    "end": 4924
+    "start": 2586,
+    "end": 4960
   },
   {
     "id": "mark-14",
     "file": "/main.typ",
-    "start": 4926,
-    "end": 4933
+    "start": 4962,
+    "end": 4969
   },
   {
     "id": "inserted-21",
     "file": "/main.typ",
-    "start": 4935,
-    "end": 5963
+    "start": 4971,
+    "end": 5999
   },
   {
     "id": "mark-15",
     "file": "/main.typ",
-    "start": 5965,
-    "end": 5972
+    "start": 6001,
+    "end": 6008
   },
   {
     "id": "inserted-22",
     "file": "/main.typ",
-    "start": 5974,
-    "end": 6028,
+    "start": 6010,
+    "end": 6064,
     "anchor": "blk-inserted-22"
   },
   {
     "id": "mark-16",
     "file": "/main.typ",
-    "start": 6030,
-    "end": 6037
+    "start": 6066,
+    "end": 6073
   },
   {
     "id": "inserted-23",
     "file": "/main.typ",
-    "start": 6039,
-    "end": 6084
+    "start": 6075,
+    "end": 6120
   },
   {
     "id": "mark-17",
     "file": "/main.typ",
-    "start": 6086,
-    "end": 6093
+    "start": 6122,
+    "end": 6129
   },
   {
     "id": "inserted-24",
     "file": "/main.typ",
-    "start": 6095,
-    "end": 6149,
+    "start": 6131,
+    "end": 6185,
     "anchor": "blk-inserted-24"
   },
   {
     "id": "mark-18",
     "file": "/main.typ",
-    "start": 6151,
-    "end": 6158
+    "start": 6187,
+    "end": 6194
   }
 ]

@@ -13,6 +13,9 @@ use crate::typst_pages::{remember_hashed_pages, render_page_png, serve_page, vis
 /// The PAID stamp as a flow item: a sticky sibling right before its anchor, turned in place.
 const STAMP: &str = r##"#block(sticky: true, below: 0pt)[#place(left, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm)[#align(center + horizon)[#text(fill: rgb("#c0392b"), size: 20pt, weight: 800)[PAID]]]]] <place-stamp>]]"##;
 
+/// A framed stamp's outer box, filled so the text under it does not show.
+const COVERING_STAMP: &str = r##"#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm, fill: rgb("#fde8e6"))[#align(center + horizon)[#text(fill: rgb("#c0392b"), size: 20pt, weight: 800)[PAID]]]]] <place-stamp>"##;
+
 fn label(name: &str) -> Label {
   Label::construct(Str::from(name)).expect("a valid label")
 }
@@ -21,13 +24,13 @@ fn compiled(source: &str) -> PagedDocument {
   compile_document_for_tests(source).expect("the test source compiles")
 }
 
-/// The Press invoice's preview bundle with the stamp written before the totals, compiled by the app.
-fn invoice_with_stamp() -> PagedDocument {
+/// The Press invoice's preview bundle with `item` written before the totals, compiled by the app.
+fn invoice_with(item: &str) -> PagedDocument {
   let data = std::fs::read_to_string(gate_folder("en").join("samples").join("long.json")).expect("the sample is readable");
   let mut files = preview_bundle("en", data);
   let main = files.iter_mut().find(|file| file.path == "/main.typ").expect("the bundle has its main file");
   assert!(main.text.contains("#align(right)[#table("), "the invoice has its right-aligned totals");
-  main.text = main.text.replacen("#align(right)[#table(", &format!("{STAMP}\n\n#align(right)[#table("), 1);
+  main.text = main.text.replacen("#align(right)[#table(", &format!("{item}\n\n#align(right)[#table("), 1);
   compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the invoice compiles: {errors:?}"))
 }
 
@@ -116,11 +119,23 @@ fn refuses_a_malformed_lift_path() {
 
 #[test]
 fn lifts_the_invoice_stamp_and_composes_the_page_back() {
-  let document = invoice_with_stamp();
+  let document = invoice_with(STAMP);
   let page = page_with(&document, "place-stamp");
   let (worst, differing, layer) = composite_difference(&page, "place-stamp", 2.0);
   assert!(worst <= 1, "the layer over the base is the page to rounding: worst {worst}/255, {differing} pixels");
   assert!(layer.width < 150.0 && layer.height < 100.0, "the layer is the stamp's size, not the page's: {layer:?}");
+}
+
+#[test]
+fn lifts_a_flow_item_in_front_where_it_covers_text_and_composes_the_page_back() {
+  let front = invoice_with(&format!("#flow-item-marker(right, dx: -10mm, dy: 2mm)[{COVERING_STAMP}]"));
+  let (worst, differing, _) = composite_difference(&page_with(&front, "place-stamp"), "place-stamp", 2.0);
+  // The frame's antialiased edge is stored with straight 8-bit alpha, so where it falls on text it comes back up
+  // to 2/255 off; its opaque pixels are exact to rounding.
+  assert!(worst <= 2, "the layer over the base is the page to rounding: worst {worst}/255, {differing} pixels");
+  let in_flow = invoice_with(&format!("#block(sticky: true, below: 0pt, width: 100%)[#place(right, dx: -10mm, dy: 2mm)[{COVERING_STAMP}]]"));
+  let (worst, differing, _) = composite_difference(&page_with(&in_flow, "place-stamp"), "place-stamp", 2.0);
+  assert!(worst > 64, "placed in the flow, the text after its anchor paints over the stamp, which the layer hides: worst {worst}/255, {differing} pixels");
 }
 
 #[test]
@@ -148,6 +163,20 @@ fn removes_the_item_from_the_base_as_a_compile_without_it_would() {
   let reference = compiled(without).pages()[0].clone();
   assert_eq!(render_page_png(&base, 2.0), render_page_png(&reference, 2.0), "the base is the page compiled without the item");
   assert!(!holds_label(&base.frame, label("place-item")) && holds_label(&page.frame, label("place-item")), "only the copy loses the item");
+}
+
+#[test]
+fn removes_a_flow_item_in_front_from_the_base_as_a_compile_without_it_would() {
+  let helpers = std::fs::read_to_string(gate_folder("masters").join("bundle").join("template.typ")).expect("the letter's template module is readable");
+  let head = format!("{helpers}\n#set page(width: 300pt, height: 200pt, margin: 20pt, fill: white, background: flow-items(\"behind\"), foreground: flow-items(\"front\"))\n#set text(font: \"Inter\")\nBefore.\n\n");
+  let with = format!("{head}#flow-item-marker(left, dx: 30pt, dy: -6pt)[#box[#box(width: 60pt, height: 20pt, fill: red)] <place-item>]\n\nAfter the item, under it.");
+  let without = format!("{head}After the item, under it.");
+  let page = compiled(&with).pages()[0].clone();
+  let base = lifted_page(&page, label("place-item"), LiftPart::Base, 2.0).expect("the page carries the label");
+  let reference = compiled(&without).pages()[0].clone();
+  assert_eq!(render_page_png(&base, 2.0), render_page_png(&reference, 2.0), "the base is the page compiled without the item");
+  let (worst, differing, _) = composite_difference(&page, "place-item", 2.0);
+  assert!(worst <= 1, "the layer over the base is the page to rounding: worst {worst}/255, {differing} pixels");
 }
 
 #[test]
@@ -240,7 +269,7 @@ fn refuses_a_lift_of_an_unknown_label_page_or_density() {
 #[test]
 #[ignore]
 fn times_a_lift_on_the_invoice() {
-  let document = invoice_with_stamp();
+  let document = invoice_with(STAMP);
   let page = page_with(&document, "place-stamp");
   let label = label("place-stamp");
   let median = |mut samples: Vec<f64>| {

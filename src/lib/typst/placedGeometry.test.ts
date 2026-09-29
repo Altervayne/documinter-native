@@ -161,7 +161,7 @@ describe('the drawn frame and its reference', () => {
 })
 
 describe('stackRegions', () => {
-   it('stacks page items behind the text, then the flow, the bands, flow placed items and page items in front', () => {
+   it('stacks page items behind the text, then the flow, the bands, page items in front and flow items in front', () => {
       const base = invoice()
       const back: PlacedNode = { kind: 'placed', id: 'watermark', align: 'center', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, layer: 'background', body: [paragraph('watermark-text')] }
       const document: TypstDocument = {
@@ -172,7 +172,17 @@ describe('stackRegions', () => {
          region('logo', 0, 0, 0, 1, 1), region('logo-image', 0, 0, 0, 1, 1), region('seal', 0, 0, 0, 1, 1), region('seal-text', 0, 0, 0, 1, 1),
          region('totals', 0, 0, 0, 1, 1), region('head', 0, 0, 0, 1, 1), region('watermark-text', 0, 0, 0, 1, 1), region('intro', 0, 0, 0, 1, 1),
       ]).map(entry => entry.id)
-      expect(order).toEqual(['watermark-text', 'totals', 'intro', 'head', 'seal', 'seal-text', 'logo', 'logo-image'])
+      expect(order).toEqual(['watermark-text', 'totals', 'intro', 'head', 'logo', 'logo-image', 'seal', 'seal-text'])
+   })
+
+   it('stacks a flow item behind the text under the flow, and in front while it or its content is selected', () => {
+      const base = invoice()
+      const document: TypstDocument = { ...base, flow: base.flow.map(node => node.id === 'seal' ? { ...node, layer: 'background' } as PlacedNode : node) }
+      const regions = [region('seal', 0, 0, 0, 1, 1), region('seal-text', 0, 0, 0, 1, 1), region('totals', 0, 0, 0, 1, 1), region('logo', 0, 0, 0, 1, 1)]
+      expect(stackRegions(document, regions).map(entry => entry.id)).toEqual(['seal', 'seal-text', 'totals', 'logo'])
+      expect(stackRegions(document, regions, 'seal').map(entry => entry.id)).toEqual(['totals', 'logo', 'seal', 'seal-text'])
+      expect(stackRegions(document, regions, 'seal-text').map(entry => entry.id)).toEqual(['totals', 'logo', 'seal', 'seal-text'])
+      expect(stackRegions(document, regions, 'totals').map(entry => entry.id)).toEqual(['seal', 'seal-text', 'totals', 'logo'])
    })
 })
 

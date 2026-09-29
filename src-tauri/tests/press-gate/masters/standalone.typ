@@ -23,6 +23,22 @@
   }
   box(width: width, height: height, inset: inset, clip: true, ..frame, text(size: size, body))
 }
+// Typst paints in the order it lays out, so an item placed in the flow lies under the text after it. A flow item
+// leaves only a marker at its anchor, sticky and of no height: the item, the width and alignment of the container
+// it sits in, and its layer. The page draws it on that layer from the marker's position.
+#let flow-item-marker(side, dx: 0pt, dy: 0pt, layer: "front", body) = block(sticky: true, below: 0pt, layout(size => [#metadata((layer: layer, width: size.width, align: align.alignment, side: side, dx: dx, dy: dy, body: body)) <flow-item>]))
+// The flow items of this page on one layer, each in a block as wide as its container at its marker. A page region
+// is laid out centered, so the container's alignment is set again.
+#let flow-items(layer) = context {
+  let page = here().page()
+  for marker in query(<flow-item>) {
+    let at = marker.location().position()
+    let item = marker.value
+    if at.page == page and item.layer == layer {
+      place(top + left, dx: at.x, dy: at.y, block(width: item.width, { set align(item.align); place(item.side, dx: item.dx, dy: item.dy, item.body) }))
+    }
+  }
+}
 #set text(font: "Inter", fill: rgb("#374151"))
 #set document(title: "Doc")
 #set heading(numbering: (..nums) => if nums.pos().len() == 1 { numbering("1.", ..nums) })
@@ -31,7 +47,7 @@
 #show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: rgb("#6b7280"), tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 29mm, right: 20mm, bottom: 25mm, left: 25mm), fill: rgb("#ffffff"), header: context { [Atelier Moreau, running header]; if here().page() == 1 [First page header] else [Following pages header] }, footer: [#context { "Page " + str(counter(page).get().first()) + " of " + str(counter(page).final().first()) }], background: context { accent-bar; [#place(top + left, dx: 18mm, dy: 8mm)[#box[#box(width: 30mm)[LOGO]]]]; if here().page() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[#rotate(-30deg, reflow: false)[WATERMARK]]]] }, foreground: context { [#place(bottom + right, dx: -10mm, dy: -8mm)[#box[#context { str(counter(page).get().first()) + " / " + str(counter(page).final().first()) }]]]; if here().page() == 1 [#place(top + left, dx: 110mm, dy: 45mm)[#box[#box(width: 85mm, height: 12mm, clip: true)[Domaine des Aubiers \ Claire Vasseur \ 12 chemin des Aubiers \ 69430 Beaujeu, France]]]
+#set page(paper: "a4", margin: (top: 29mm, right: 20mm, bottom: 25mm, left: 25mm), fill: rgb("#ffffff"), header: context { [Atelier Moreau, running header]; if here().page() == 1 [First page header] else [Following pages header] }, footer: [#context { "Page " + str(counter(page).get().first()) + " of " + str(counter(page).final().first()) }], background: context { accent-bar; [#place(top + left, dx: 18mm, dy: 8mm)[#box[#box(width: 30mm)[LOGO]]]]; if here().page() == 1 [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[#rotate(-30deg, reflow: false)[WATERMARK]]]]; flow-items("behind") }, foreground: context { [#place(bottom + right, dx: -10mm, dy: -8mm)[#box[#context { str(counter(page).get().first()) + " / " + str(counter(page).final().first()) }]]]; if here().page() == 1 [#place(top + left, dx: 110mm, dy: 45mm)[#box[#box(width: 85mm, height: 12mm, clip: true)[Domaine des Aubiers \ Claire Vasseur \ 12 chemin des Aubiers \ 69430 Beaujeu, France]]]
 
 #place(top + left, dx: 110mm, dy: 60mm)[#box[#box(width: 85mm, height: 12mm)[Domaine des Aubiers \ Claire Vasseur \ 12 chemin des Aubiers \ 69430 Beaujeu, France]]]
 
@@ -39,7 +55,7 @@
 
 #place(top + left, dx: 110mm, dy: 90mm)[#box[#shrink-fit(85mm, 12mm)[Domaine des Aubiers \ Claire Vasseur \ 12 chemin des Aubiers \ 69430 Beaujeu, France \ Domaine des Aubiers \ Claire Vasseur \ 12 chemin des Aubiers \ 69430 Beaujeu, France]]]
 
-#place(top + left, dx: 110mm, dy: 105mm)[#box[#box(width: 85mm, height: 12mm)[Claire Vasseur]]]] else [#place(top + right, dx: -20mm, dy: 12mm)[#box[COPY]]] })
+#place(top + left, dx: 110mm, dy: 105mm)[#box[#box(width: 85mm, height: 12mm)[Claire Vasseur]]]] else [#place(top + right, dx: -20mm, dy: 12mm)[#box[COPY]]]; flow-items("front") })
 #v(51mm - 29mm)
 
 First line of the flow.
@@ -66,7 +82,7 @@ Bottle margin colour invoice paper panel label letter estate label label label g
 
 Foil label design vintage letter paper estate panel embossed run press layout embossed embossed bottle design harvest foil order harvest colour run layout cellar design print press layout layout colour embossed paper client gold bottle colour ink cellar order print embossed vintage client bottle order harvest colour letter ink harvest invoice layout cellar foil colour gold colour invoice harvest embossed.
 
-#block(sticky: true, below: 0pt)[#place(right, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm)[#align(center)[#text(fill: rgb("#c0392b"))[#strong[PAID]]]]]]]]
+#flow-item-marker(right, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm)[#align(center)[#text(fill: rgb("#c0392b"))[#strong[PAID]]]]]]]
 
 #align(right)[#table(
   columns: (auto, auto),

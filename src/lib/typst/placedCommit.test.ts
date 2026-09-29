@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { planPlacedDrop, planPlacedMove, placedDropFrame } from './placedCommit'
+import { planPlacedDrop, planPlacedMove, planPlacedResize, placedDropFrame } from './placedCommit'
 import { PT_PER_MM, ptToMm } from './pageContentArea'
 import type { ClickRegion } from './compilePreview'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
@@ -132,5 +132,28 @@ describe('planPlacedDrop', () => {
 
    it('finds nothing to anchor on a page no block starts on', () => {
       expect(planPlacedDrop(invoice(), 1, placedDropFrame({ x: 300, y: 80 }), REGIONS.filter(entry => entry.id !== 'rest'))).toBeNull()
+   })
+})
+
+describe('planPlacedResize', () => {
+   const reference: PlacedReference = { x: 100, y: 100, fractionX: 0, fractionY: 0 }
+   const frame = { centerX: 100 + 30 * PT_PER_MM, centerY: 100 + 10 * PT_PER_MM, width: 60 * PT_PER_MM, height: 20 * PT_PER_MM, rotation: 0 }
+   const item = (isImage: boolean, drawn: Partial<PlacedNode> = {}): Parameters<typeof planPlacedResize>[0] => ({
+      reference, isImage, drawn: { kind: 'placed', id: 'item', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [], ...drawn },
+   })
+
+   it('writes the whole shape of an image frame from any handle, or no height when it ends up following its picture', () => {
+      for (const handle of ['e', 'n', 'se'] as const) {
+         expect(planPlacedResize(item(true), handle, frame, false)).toMatchObject({ width: { unit: 'mm', value: 60 }, height: { unit: 'mm', value: 20 } })
+         expect(planPlacedResize(item(true), handle, frame, true)).toMatchObject({ width: { unit: 'mm', value: 60 }, height: null })
+      }
+   })
+
+   it('leaves the height of a text frame fitting its content on a side drag, unless it already had one', () => {
+      expect(planPlacedResize(item(false), 'e', frame, false)).not.toHaveProperty('height')
+      expect(planPlacedResize(item(false), 's', frame, false)).toHaveProperty('height', { unit: 'mm', value: 20 })
+      expect(planPlacedResize(item(false, { height: { unit: 'mm', value: 5 } }), 'e', frame, false)).toHaveProperty('height', { unit: 'mm', value: 20 })
+      const { dx, dy } = planPlacedResize(item(false), 'e', frame, false)
+      expect([dx?.value, dy?.value].map(value => Math.abs(value ?? 1))).toEqual([0, 0])
    })
 })

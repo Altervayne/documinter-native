@@ -8,17 +8,18 @@
  */
 
 // -- Type Imports --
-import type { ClickRegion } from './compilePreview'
-import type { Length, NodeId, TypstDocument } from './model/types'
+import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { Length, NodeId, PlacedNode, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { PlacedGeometry, PlacedPosition, PlacedTarget } from './model/placedOperations'
 import type { PlacedReference } from './placedGeometry'
+import type { FrameHandle } from './placedTransform'
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
-import { anchorReference, offsetsForRect, reanchorTarget } from './placedGeometry'
-import { lengthToPt, PT_PER_MM } from './pageContentArea'
+import { anchorReference, offsetsForRect, reanchorTarget, unrotatedRect } from './placedGeometry'
+import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
 import { PLACED_DEFAULT_WIDTH } from './catalogInsertion'
 
 // #############
@@ -110,4 +111,22 @@ export function placedDropFrame(point: { x: number; y: number }): PageRect {
       width:  PLACED_DROP_WIDTH_PT,
       height: PLACED_DROP_HEIGHT_PT,
    }
+}
+
+/** What a resize to `frame` writes: the frame's size in millimetres, and the offsets that keep the resized frame
+ *  where it was drawn. A text frame whose height fits its content keeps doing so unless the drag set it. An image
+ *  frame takes the shape it was dragged to, or, when it ends up with its picture's shape (`followsPicture`), no
+ *  height: it follows the picture. */
+export function planPlacedResize(
+   item:           { reference: PlacedReference; isImage: boolean; drawn: PlacedNode },
+   handle:         FrameHandle,
+   frame:          OrientedFrame,
+   followsPicture: boolean,
+): PlacedGeometry {
+   const offsets = offsetsForRect(item.reference, unrotatedRect(frame))
+   const width: Length = { unit: 'mm', value: ptToMm(frame.width) }
+   const height: Length = { unit: 'mm', value: ptToMm(frame.height) }
+   if (item.isImage) return { ...offsets, width, height: followsPicture ? null : height }
+   const setsHeight = handle.includes('n') || handle.includes('s') || item.drawn.height !== undefined
+   return { ...offsets, width, ...(setsHeight ? { height } : {}) }
 }

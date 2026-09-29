@@ -51,7 +51,8 @@ import { sameTableLines } from '../lib/typst/model/tableLines'
 import { columnTracksOf } from '../lib/typst/columnDividers'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
-import { setPlacedLock } from '../lib/typst/model/placedOperations'
+import { fitFrameToImage, imageFrameHolding, setPlacedLock } from '../lib/typst/model/placedOperations'
+import { frameFitRefusalText } from '../lib/typst/imageFrameWords'
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { veilRect } from '../lib/typst/templateVeil'
 import { masterOfNode } from '../lib/typst/templateMode'
@@ -62,7 +63,9 @@ import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
-import { TypstFloatingToolbar, type ToolbarEditAction, type ToolbarLockAction, type ToolbarPositionAction } from '../molecules/TypstFloatingToolbar'
+import {
+   TypstFloatingToolbar, type ToolbarEditAction, type ToolbarFitFrameAction, type ToolbarLockAction, type ToolbarPositionAction,
+} from '../molecules/TypstFloatingToolbar'
 import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
@@ -299,8 +302,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
    const quarantine   = quarantineById(lastGoodResult)
    const breakMarkers = lastGoodResult === null || mode === 'template' ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
-   // A placed item is drawn over the block after it, so its region is stacked above that block's to take the click.
-   const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap)
+   // Regions stack in the page's paint order, so the one drawn on top takes the click.
+   const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap, selectedId)
 
    const selectedNode = operations?.location.node ?? null
    const editedNode = selectedNode?.kind === 'placed' && selectedNode.body.length === 1 ? selectedNode.body[0] : selectedNode
@@ -336,6 +339,16 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
          editing.commit(typstPropertyUndoKind(itemId, 'lock'), document => setPlacedLock(document, itemId, next === 'free' ? null : next))
       },
    }
+   // An image frame, selected by itself or by its image, offers Fit frame to image, disabled with its reason while
+   // it has nothing to do.
+   const imageFrame = selectedNode === null ? null : imageFrameHolding(typst, selectedNode.id)
+   const fitFrameAction: ToolbarFitFrameAction | undefined = imageFrame === null || !canResize(typst, imageFrame.id, mode) ? undefined : {
+      refusal: frameFitRefusalText(imageFrame, t),
+      onFit:   () => {
+         const frameId = imageFrame.id
+         editing.commit(typstPropertyUndoKind(frameId, 'fit-frame'), document => fitFrameToImage(document, frameId), { coalesce: false })
+      },
+   }
    const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode
       ? (
          <TypstFloatingToolbar
@@ -346,6 +359,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
             edit={editAction}
             position={positionAction}
             lock={lockAction}
+            fitFrame={fitFrameAction}
             imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image' && movableTargetOf(typst, selectedNode.id) === null
                ? { value: selectedNode.align ?? 'center', onChange: align => operations.patchLeaf({ align }, 'align') }
                : undefined}

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
 import { placedCanvasTarget } from './placedCanvasTarget'
-import { placedChromeViews, type PlacedChromeInput, type PlacedGestureState } from './placedChromeView'
-import { IMAGE_FRAME_HANDLES, TEXT_FRAME_HANDLES } from './placedTransform'
+import { placedChromeViews, resizedLayer, type PlacedChromeInput, type PlacedGestureState } from './placedChromeView'
+import { FRAME_HANDLES } from './placedTransform'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
 import type { LiftedPixels } from './pageLift'
@@ -59,7 +59,11 @@ function input(gesture: PlacedGestureState | null, pixels: LiftedPixels | null =
       canResize:     true,
       canRotate:     true,
       isInner:       false,
-      words:         { anchorChip: 'Anchor: {name}', offsetsReadout: 'X {x}  Y {y} mm', gapReadout: '{mm} mm', sizeReadout: '{width} x {height} mm', angleReadout: '{angle} deg', decimalSeparator: '.' },
+      words:         {
+         anchorChip: 'Anchor: {name}', offsetsReadout: 'X {x}  Y {y} mm', gapReadout: '{mm} mm', sizeReadout: '{width} x {height} mm',
+         pictureReadout: '{width} x {height} mm, picture', angleReadout: '{angle} deg', imageCornerHandle: 'Corner', imageSideHandle: 'Side',
+         decimalSeparator: '.',
+      },
       nameOf:        nodeId => nodeId,
    }
 }
@@ -86,7 +90,7 @@ describe('placedCanvasTarget', () => {
 describe('placedChromeViews', () => {
    it('draws the handles and the pin to the anchor\'s line top while selected, and the hatch over the text it covers', () => {
       const view = placedChromeViews(input(null)).get(0)
-      expect(view?.handles?.handles).toEqual(TEXT_FRAME_HANDLES)
+      expect(view?.handles?.handles).toEqual(FRAME_HANDLES)
       expect(view?.handles?.canRotate).toBe(true)
       expect(view?.pin?.label).toBe('Anchor: totals')
       expect(view?.pin?.side).toBe('right')
@@ -140,20 +144,58 @@ describe('placedChromeViews', () => {
       expect(view?.readout?.text).toBe('-10 deg')
    })
 
-   it('draws a resized text frame dashed with its size, and scales an image frame\'s pixels', () => {
+   it('draws a resized text frame dashed with its size, and scales an image frame\'s pixels while its shape holds', () => {
       const frame = { centerX: 490, centerY: 125, width: 100, height: 30, rotation: 0 }
-      const text = placedChromeViews(input({ kind: 'resize', handle: 'e', frame, guides: [] })).get(0)
+      const text = placedChromeViews(input({ kind: 'resize', handle: 'e', frame, guides: [], followsPicture: false })).get(0)
       expect(text?.outline).toEqual(frame)
       expect(text?.lifted).toBeNull()
       expect(text?.readout?.text).toBe('35.3 x 10.6 mm')
 
-      const base = input({ kind: 'resize', handle: 'se', frame, guides: [] })
+      const even = { ...frame, height: 37.5 }
+      const base = input({ kind: 'resize', handle: 'se', frame: even, guides: [], followsPicture: true })
       const image = placedChromeViews({ ...base, target: { ...base.target, isImage: true } }).get(0)
       expect(image?.lifted?.layer.width).toBeCloseTo(84 * 100 / 80)
+      expect(image?.lifted?.layer.height).toBeCloseTo(34 * 100 / 80)
+      expect(image?.lifted?.fit).toBeUndefined()
+      expect(image?.outline).toEqual(even)
+      expect(image?.readout?.text).toBe('35.3 x 13.2 mm, picture')
    })
 
-   it('offers an image frame its four corners only', () => {
+   it('draws the picture by its fit inside the padding while a side reshapes an image frame, turned with it', () => {
+      const document = invoice()
+      const picture: PlacedNode = {
+         kind: 'placed', id: 'seal', dx: { unit: 'mm', value: -5 }, dy: { unit: 'mm', value: 2 }, height: { unit: 'pt', value: 30 },
+         frame: { inset: { unit: 'pt', value: 4 } }, body: [{ kind: 'block', id: 'seal-picture', type: 'image', asset: 'k'.repeat(32) }],
+      }
+      const drawnDocument = { ...document, assets: { ['k'.repeat(32)]: { src: 'data:image/png;base64,AA' } }, flow: document.flow.map(node => (node.id === 'seal' ? picture : node)) }
+      const frame = { centerX: 490, centerY: 125, width: 100, height: 30, rotation: 12 }
+      const base = input({ kind: 'resize', handle: 'e', frame, guides: [], followsPicture: false })
+      for (const imageFit of ['cover', 'contain', 'stretch'] as const) {
+         const view = placedChromeViews({ ...base, drawnDocument, target: { ...base.target, drawn: picture, isImage: true, imageFit } }).get(0)
+         expect(view?.lifted).toMatchObject({
+            baseUrl: 'base', layerUrl: 'data:image/png;base64,AA', fit: imageFit, rotation: 12, pivot: { x: 490, y: 125 },
+            layer: { x: 444, y: 114, width: 92, height: 22 },
+         })
+         expect(view?.outline).toEqual(frame)
+      }
+      const noFile = { ...picture, body: [{ kind: 'block', id: 'seal-picture', type: 'image' } as const] }
+      expect(placedChromeViews({ ...base, drawnDocument, target: { ...base.target, drawn: noFile, isImage: true } }).get(0)?.lifted).toBeNull()
+   })
+
+   it('scales pixels only while the shape holds, and never for a text frame', () => {
+      const start = { centerX: 480, centerY: 125, width: 80, height: 30, rotation: 20 }
+      const layer = { x: 430, y: 100, width: 100, height: 50 }
+      const wider = { ...start, width: 100 }
+      expect(resizedLayer(layer, start, wider, true)).toBeNull()
+      expect(resizedLayer(layer, start, { ...wider, height: 37.5 }, true)?.width).toBeCloseTo(125)
+      expect(resizedLayer(layer, start, { ...wider, height: 37.5 }, false)).toBeNull()
+   })
+
+   it('offers an image frame all eight handles, saying what its corners and its sides do', () => {
       const base = input(null)
-      expect(placedChromeViews({ ...base, target: { ...base.target, isImage: true } }).get(0)?.handles?.handles).toEqual(IMAGE_FRAME_HANDLES)
+      const handles = placedChromeViews({ ...base, target: { ...base.target, isImage: true } }).get(0)?.handles
+      expect(handles?.handles).toEqual(FRAME_HANDLES)
+      expect(handles?.titles).toEqual({ corner: 'Corner', side: 'Side' })
+      expect(placedChromeViews(base).get(0)?.handles?.titles).toBeNull()
    })
 })

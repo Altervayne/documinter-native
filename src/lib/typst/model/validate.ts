@@ -4,7 +4,7 @@
  * not exist loses the switch, and an image leaf naming an absent asset is kept and reported, never dropped:
  * the emitter prints it as a missing image. Structural faults are the parser's to refuse. A page break opening
  * the main flow is dropped (page one would be blank). A placed node keeps only the fields its place allows: a
- * flow item loses its alignment and layer, and a lock outside the page templates is dropped.
+ * flow item loses its alignment, and a lock outside the page templates is dropped.
  *
  * On the Press: a row binding past the table's last row, overlapping an earlier one, or repeating a second
  * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
@@ -47,7 +47,7 @@ export type ValidationNotice =
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
    | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
    | { kind: 'leadingBreakDropped'; nodeId: NodeId }
-   | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'layer' | 'lock' }
+   | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
 
 export interface ValidationResult {
    /** The input itself when nothing needed repair. */
@@ -118,11 +118,6 @@ function repairPlaced(node: PlacedNode, isPageItem: boolean, region: RegionKind,
    if (!isPageItem && next.align !== undefined) {
       notices.push({ kind: 'placedFieldDropped', nodeId: node.id, field: 'align' })
       const { align: _align, ...rest } = next
-      next = rest
-   }
-   if (!isPageItem && next.layer !== undefined) {
-      notices.push({ kind: 'placedFieldDropped', nodeId: node.id, field: 'layer' })
-      const { layer: _layer, ...rest } = next
       next = rest
    }
    if (region === 'flow' && next.lock !== undefined) {

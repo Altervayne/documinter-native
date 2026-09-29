@@ -45,6 +45,10 @@ mod typst_title_area_tests;
 #[cfg(test)]
 mod typst_cell_drops_tests;
 
+// Flow placed items drawn on the page's layers, in front of the text or behind it.
+#[cfg(test)]
+mod typst_flow_items_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

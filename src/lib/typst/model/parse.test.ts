@@ -223,7 +223,6 @@ describe('page templates and placed items in a payload', () => {
       const raw = edited(
          [['flow'], [{ kind: 'break', id: 'opening', break: 'page' }, ...(throughJson(buildTypstFixture()).flow as unknown[])]],
          [['flow', 6, 'align'], 'top-right'],
-         [['flow', 6, 'layer'], 'background'],
          [['flow', 6, 'lock'], 'locked'],
       )
       const result = parseTypstDocument(raw)
@@ -231,9 +230,15 @@ describe('page templates and placed items in a payload', () => {
       expect(result.notices).toEqual([
          { kind: 'leadingBreakDropped', nodeId: 'opening' },
          { kind: 'placedFieldDropped', nodeId: 'placed', field: 'align' },
-         { kind: 'placedFieldDropped', nodeId: 'placed', field: 'layer' },
          { kind: 'placedFieldDropped', nodeId: 'placed', field: 'lock' },
       ])
       expect(result.document).toEqual(buildTypstFixture())
+   })
+
+   it('keeps a flow item\'s layer', () => {
+      const result = parseTypstDocument(edited([['flow', 5, 'layer'], 'background']))
+      if (result.status !== 'ok') throw new Error(result.status)
+      expect(result.notices).toEqual([])
+      expect(result.document.flow[5]).toMatchObject({ kind: 'placed', layer: 'background' })
    })
 })

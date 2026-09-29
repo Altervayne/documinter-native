@@ -2,142 +2,142 @@
   {
     "id": "intro",
     "file": "/main.typ",
-    "start": 1665,
-    "end": 1688
+    "start": 1708,
+    "end": 1731
   },
   {
     "id": "filler-1",
     "file": "/main.typ",
-    "start": 1690,
-    "end": 2087
+    "start": 1733,
+    "end": 2130
   },
   {
     "id": "filler-2",
     "file": "/main.typ",
-    "start": 2089,
-    "end": 2467
+    "start": 2132,
+    "end": 2510
   },
   {
     "id": "filler-3",
     "file": "/main.typ",
-    "start": 2469,
-    "end": 2871
+    "start": 2512,
+    "end": 2914
   },
   {
     "id": "filler-4",
     "file": "/main.typ",
-    "start": 2873,
-    "end": 3263
+    "start": 2916,
+    "end": 3306
   },
   {
     "id": "filler-5",
     "file": "/main.typ",
-    "start": 3265,
-    "end": 3666
+    "start": 3308,
+    "end": 3709
   },
   {
     "id": "filler-6",
     "file": "/main.typ",
-    "start": 3668,
-    "end": 4056
+    "start": 3711,
+    "end": 4099
   },
   {
     "id": "filler-7",
     "file": "/main.typ",
-    "start": 4058,
-    "end": 4441
+    "start": 4101,
+    "end": 4484
   },
   {
     "id": "filler-8",
     "file": "/main.typ",
-    "start": 4443,
-    "end": 4834
+    "start": 4486,
+    "end": 4877
   },
   {
     "id": "filler-9",
     "file": "/main.typ",
-    "start": 4836,
-    "end": 5208
+    "start": 4879,
+    "end": 5251
   },
   {
     "id": "filler-10",
     "file": "/main.typ",
-    "start": 5210,
-    "end": 5600
+    "start": 5253,
+    "end": 5643
   },
   {
     "id": "filler-11",
     "file": "/main.typ",
-    "start": 5602,
-    "end": 6010
+    "start": 5645,
+    "end": 6053
   },
   {
     "id": "stamp",
     "file": "/main.typ",
-    "start": 6012,
-    "end": 6266,
+    "start": 6055,
+    "end": 6286,
     "anchor": "place-stamp",
     "measuresOverflow": true
   },
   {
     "id": "stamp-text",
     "file": "/main.typ",
-    "start": 6189,
-    "end": 6247
+    "start": 6210,
+    "end": 6268
   },
   {
     "id": "totals",
     "file": "/main.typ",
-    "start": 6268,
-    "end": 6424
+    "start": 6288,
+    "end": 6444
   },
   {
     "id": "filler-12",
     "file": "/main.typ",
-    "start": 6426,
-    "end": 6812
+    "start": 6446,
+    "end": 6832
   },
   {
     "id": "filler-13",
     "file": "/main.typ",
-    "start": 6814,
-    "end": 7213
+    "start": 6834,
+    "end": 7233
   },
   {
     "id": "filler-14",
     "file": "/main.typ",
-    "start": 7215,
-    "end": 7607
+    "start": 7235,
+    "end": 7627
   },
   {
     "id": "filler-15",
     "file": "/main.typ",
-    "start": 7609,
-    "end": 8009
+    "start": 7629,
+    "end": 8029
   },
   {
     "id": "filler-16",
     "file": "/main.typ",
-    "start": 8011,
-    "end": 8397
+    "start": 8031,
+    "end": 8417
   },
   {
     "id": "filler-17",
     "file": "/main.typ",
-    "start": 8399,
-    "end": 8800
+    "start": 8419,
+    "end": 8820
   },
   {
     "id": "filler-18",
     "file": "/main.typ",
-    "start": 8802,
-    "end": 9190
+    "start": 8822,
+    "end": 9210
   },
   {
     "id": "filler-19",
     "file": "/main.typ",
-    "start": 9192,
-    "end": 9588
+    "start": 9212,
+    "end": 9608
   },
   {
     "id": "logo",

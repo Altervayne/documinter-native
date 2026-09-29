@@ -3,11 +3,12 @@
 // and its standalone .typ. Compiled here the way the preview compiles it, the side files must print the pixels of
 // the same lists written in place in the page rule; the first-page lists print on page one only and the
 // following-pages lists on every page after it; page one's text starts where the master says, measured from the
-// paper edge; the stamp anchored before the totals stays on the totals' page wherever the page ends; and each
+// paper edge; the stamp anchored before the totals stays on the totals' page, at the same place against them,
+// wherever the page ends; and each
 // fixed-height address window reports how far its text runs past it, per overflow rule.
 
 use typst::foundations::{Label, Str};
-use typst::layout::{Frame, FrameItem};
+use typst::layout::{Frame, FrameItem, Point, Transform};
 use typst_layout::PagedDocument;
 
 use crate::typst_compile::{compile_bundle_for_tests, compile_files_to_preview, SourceFile};
@@ -68,6 +69,25 @@ fn page_of_label(document: &PagedDocument, name: &str) -> Option<usize> {
     frame.items().any(|(_, item)| matches!(item, FrameItem::Group(group) if group.label == Some(wanted) || holds(&group.frame, wanted)))
   }
   document.pages().iter().position(|page| holds(&page.frame, label(name)))
+}
+
+/// The page-space origin of the first group carrying a label on a page.
+fn labeled_origin(document: &PagedDocument, page: usize, name: &str) -> (f64, f64) {
+  fn find(frame: &Frame, ts: Transform, wanted: Label) -> Option<(f64, f64)> {
+    frame.items().find_map(|(position, item)| match item {
+      FrameItem::Group(group) => {
+        let group_ts = ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(group.transform);
+        if group.label == Some(wanted) {
+          let origin = Point::zero().transform(group_ts);
+          Some((origin.x.to_pt(), origin.y.to_pt()))
+        } else {
+          find(&group.frame, group_ts, wanted)
+        }
+      }
+      _ => None,
+    })
+  }
+  find(&document.pages()[page].frame, Transform::identity(), label(name)).unwrap_or_else(|| panic!("page {page} carries {name}"))
 }
 
 /// The page and baseline of the first run of glyphs starting with `text`.
@@ -206,16 +226,22 @@ fn starts_page_one_text_where_the_master_says_measured_from_the_paper_edge() {
 fn keeps_a_flow_item_on_its_anchor_page_wherever_the_page_ends() {
   let files = bundle();
   let main = main_text(&files);
-  let item = main.find("#block(sticky: true, below: 0pt)[#place(right,").expect("the stamp is a sticky block before the totals, on their side");
+  let item = main.find("#flow-item-marker(right,").expect("the stamp leaves its marker before the totals, on their side");
   let mut pages = std::collections::BTreeSet::new();
+  let mut offsets: Vec<(f64, f64)> = Vec::new();
   for step in 0..=40 {
     let pushed = format!("{}#v({}pt)\n\n{}", &main[..item], step * 20, &main[item..]);
     let letter = document(&with_main(&files, pushed));
-    let (totals_page, _) = run_starting(&letter, "Subtotal");
+    let (totals_page, totals_baseline) = run_starting(&letter, "Subtotal");
     assert_eq!(page_of_label(&letter, "place-stamp"), Some(totals_page), "pushed {} pt: the stamp prints on the totals' page", step * 20);
+    let origin = labeled_origin(&letter, totals_page, "place-stamp");
+    offsets.push((origin.0, origin.1 - totals_baseline));
     pages.insert(totals_page);
   }
   assert!(pages.len() >= 2, "the sweep moves the totals across a page end: {pages:?}");
+  let (first_x, first_y) = offsets[0];
+  let drift = offsets.iter().map(|(x, y)| (x - first_x).abs().max((y - first_y).abs())).fold(0.0, f64::max);
+  assert!(drift < 0.0001, "the stamp keeps its place against the totals wherever the page ends: {drift} pt at most");
 }
 
 #[test]
@@ -264,9 +290,10 @@ fn invoice_with_logo() -> Vec<SourceFile> {
   let mut files = preview_bundle("en", data);
   let first = "if here().page() == 1 { include \"/master/invoice-master/first/background.typ\" }";
   let main = main_text(&files);
-  assert!(main.contains(&format!("background: context {first})")), "the invoice's background holds its first-page list alone");
-  let every = format!("background: context {{ include \"/master/invoice-master/every/background.typ\"; {first} }})");
-  files = with_main(&files, main.replacen(&format!("background: context {first})"), &every, 1));
+  let background = format!("background: context {{ {first}; flow-items(\"behind\") }}");
+  assert!(main.contains(&background), "the invoice's background holds its first-page list, then the flow items behind the text");
+  let every = format!("background: context {{ include \"/master/invoice-master/every/background.typ\"; {first}; flow-items(\"behind\") }}");
+  files = with_main(&files, main.replacen(&background, &every, 1));
   files.push(SourceFile { path: "/master/invoice-master/every/background.typ".to_string(), text: logo_item(18) });
   files
 }

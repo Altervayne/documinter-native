@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstPlacedChrome } from './TypstPlacedChrome'
-import { IMAGE_FRAME_HANDLES, TEXT_FRAME_HANDLES, type FrameHandle } from '../lib/typst/placedTransform'
+import { FRAME_HANDLES, type FrameHandle } from '../lib/typst/placedTransform'
 import type { PlacedChromeView } from '../lib/typst/placedChromeView'
 import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
@@ -60,21 +60,36 @@ function handlesShown(): (string | null)[] {
 }
 
 describe('the chrome of a placed item', () => {
-   it('gives a text frame eight handles and a rotation handle, turned with the frame', () => {
-      render(view({ handles: { frame: FRAME, handles: TEXT_FRAME_HANDLES, canRotate: true, dashed: false } }))
-      expect(handlesShown()).toEqual(['rotate', ...TEXT_FRAME_HANDLES])
+   it('gives a frame eight handles and a rotation handle, turned with the frame', () => {
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null } }))
+      expect(handlesShown()).toEqual(['rotate', ...FRAME_HANDLES])
       const box = container.querySelector('[data-placed-handle="e"]')?.parentElement as HTMLElement
       expect(box.style.transform).toBe('rotate(-10deg)')
       expect(container.querySelector('[data-placed-handle="rotate"]')?.getAttribute('title')).toBe('Drag to rotate. Shift: 15 deg steps.')
    })
 
-   it('gives an image frame its four corners only', () => {
-      render(view({ handles: { frame: FRAME, handles: IMAGE_FRAME_HANDLES, canRotate: false, dashed: false } }))
-      expect(handlesShown()).toEqual([...IMAGE_FRAME_HANDLES])
+   it('leaves the rotation handle out of a frame that cannot turn', () => {
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: false, dashed: false, titles: null } }))
+      expect(handlesShown()).toEqual([...FRAME_HANDLES])
+   })
+
+   it('says on an image frame what its corners and its sides do', () => {
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: { corner: 'Corner', side: 'Side' } } }))
+      const titleOf = (handle: string): string | null | undefined => container.querySelector(`[data-placed-handle="${handle}"]`)?.getAttribute('title')
+      expect(['nw', 'ne', 'se', 'sw'].map(titleOf)).toEqual(['Corner', 'Corner', 'Corner', 'Corner'])
+      expect(['n', 'e', 's', 'w'].map(titleOf)).toEqual(['Side', 'Side', 'Side', 'Side'])
+   })
+
+   it('draws a picture in a frame of a new shape by its fit', () => {
+      render(view({
+         lifted: { baseUrl: 'base.png', layerUrl: 'data:image/png;base64,AA', layer: { x: 436, y: 100, width: 88, height: 50 }, rotation: 0, pivot: { x: 480, y: 125 }, fit: 'contain' },
+      }))
+      const picture = container.querySelector('[data-lifted-part="layer"]') as HTMLElement
+      expect(picture.style.objectFit).toBe('contain')
    })
 
    it('hands a press on a handle to the resize, a double-click to the reset, and the rotation handle to the turn', () => {
-      render(view({ handles: { frame: FRAME, handles: TEXT_FRAME_HANDLES, canRotate: true, dashed: false } }))
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null } }))
       const east = container.querySelector('[data-placed-handle="e"]') as HTMLElement
       act(() => { east.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
       act(() => { east.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })

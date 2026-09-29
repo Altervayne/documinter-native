@@ -59,9 +59,8 @@ export type MoveMeasure =
 /** The smallest side a frame resizes to. */
 export const MIN_FRAME_SIDE_PT = 5 * PT_PER_MM
 
-/** Handles a text frame shows, and the four corners an image frame keeps (its height follows its width). */
-export const TEXT_FRAME_HANDLES: readonly FrameHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
-export const IMAGE_FRAME_HANDLES: readonly FrameHandle[] = ['nw', 'ne', 'se', 'sw']
+/** The handles every frame shows: its corners and the middles of its sides. */
+export const FRAME_HANDLES: readonly FrameHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 // Angles a free turn settles on when it comes this close, in degrees.
 const SQUARE_ANGLES: readonly number[] = [0, 90, 180, -90, -180]
@@ -158,10 +157,16 @@ export function moveMeasure(rect: PageRect, neighbors: readonly PageRect[], refe
 // # RESIZE #
 // ##########
 
+/** Whether a corner drag keeps the frame's aspect: an image frame's does, a text frame's does not, and Shift
+ *  turns either the other way. A side handle always changes the frame's shape. */
+export function keepsAspect(isImage: boolean, shiftKey: boolean): boolean {
+   return isImage !== shiftKey
+}
+
 /**
  * The frame after `handle` moved by (`localDx`, `localDy`) in the frame's own turned axes. The edges the handle
- * does not touch stay where they are on the page. `keepAspect` scales a corner drag evenly (an image frame, or
- * Shift on a text frame). No side goes under `minimumPt`.
+ * does not touch stay where they are on the page. `keepAspect` scales a corner drag evenly (see keepsAspect). No
+ * side goes under `minimumPt`.
  */
 export function resizedFrame(start: OrientedFrame, handle: FrameHandle, localDx: number, localDy: number, keepAspect: boolean, minimumPt = MIN_FRAME_SIDE_PT): OrientedFrame {
    let width = start.width
@@ -256,6 +261,62 @@ export function snapResize(
       if (yLines.some(line => Math.abs(line - edge) <= SAME_LINE_PT * 10)) guides.push({ orientation: 'horizontal', position: edge })
    }
    return { frame, guides }
+}
+
+/** A side drag of an image frame caught on the shape its picture gives it, when the dragged side comes within
+ *  `thresholdPt` of it: the frame then follows its picture. The shape counts the frame's padding, `insetPt` on each
+ *  side. Null for a corner, or past the threshold. */
+export function snapToPictureShape(
+   start:       OrientedFrame,
+   handle:      FrameHandle,
+   frame:       OrientedFrame,
+   aspect:      number,
+   insetPt:     number,
+   thresholdPt: number,
+): OrientedFrame | null {
+   if (handle.length === 2) return null
+   if (handle === 'e' || handle === 'w') {
+      const width = Math.max(0, frame.height - 2 * insetPt) * aspect + 2 * insetPt
+      if (Math.abs(frame.width - width) > thresholdPt) return null
+      return resizedFrame(start, handle, handle === 'e' ? width - start.width : start.width - width, 0, false)
+   }
+   const height = Math.max(0, frame.width - 2 * insetPt) / aspect + 2 * insetPt
+   if (Math.abs(frame.height - height) > thresholdPt) return null
+   return resizedFrame(start, handle, 0, handle === 's' ? height - start.height : start.height - height, false)
+}
+
+/** What a resize needs to know of an image frame: its picture's width over height (null when unknown), its padding
+ *  on each side, and whether it follows its picture's shape now. */
+export interface ResizedPicture {
+   aspect:  number | null
+   insetPt: number
+   follows: boolean
+}
+
+/**
+ * One step of a resize: the frame `handle` drags to, snapped to `targets`. An image frame (`picture`) keeps its shape
+ * on a corner unless Shift is held, and a following one keeps following; a side changes its shape and is caught on
+ * the picture's own shape within `thresholdPt`, following it again. `free` (Alt, or snapping off) catches nothing.
+ */
+export function resizeStep(
+   start:       OrientedFrame,
+   handle:      FrameHandle,
+   localDx:     number,
+   localDy:     number,
+   shiftKey:    boolean,
+   picture:     ResizedPicture | null,
+   targets:     readonly PageRect[],
+   thresholdPt: number,
+   free:        boolean,
+): SnappedFrame & { followsPicture: boolean } {
+   const keepAspect = keepsAspect(picture !== null, shiftKey)
+   const snapped = snapResize(start, handle, localDx, localDy, keepAspect, targets, thresholdPt, free)
+   if (picture === null) return { ...snapped, followsPicture: false }
+   if (handle.length === 2) return { ...snapped, followsPicture: keepAspect && picture.follows }
+   const shaped = free || picture.aspect === null
+      ? null
+      : snapToPictureShape(start, handle, snapped.frame, picture.aspect, picture.insetPt, thresholdPt)
+   return shaped === null ? { ...snapped, followsPicture: false } : { frame: shaped, guides: [], followsPicture: true }
 }
 
 /** The CSS cursor of a handle on a frame turned by `rotation` degrees: the nearest of the four resize cursors. */

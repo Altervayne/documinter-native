@@ -1,7 +1,8 @@
 /*
  * A placed item's own pixels lifted off its page: the page drawn again without the item, and the item's layer on
  * top of it where it is being moved, turned or scaled to. Laid over the page image, so the page under a drag shows
- * without the item and the item follows the pointer as itself, not as a copy. Never takes the pointer.
+ * without the item and the item follows the pointer as itself, not as a copy. With a fit, the layer is an image
+ * frame's picture filling a frame of a new shape the way Typst fills it. Never takes the pointer.
  *
  * The two images show together or not at all: until both have loaded the page under them stays as it was, the
  * item drawn in place, so the base never hides the item before its layer is there. One that fails to load, or a
@@ -13,6 +14,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 // -- Type Imports --
+import type { ImageFit } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 
 // -- Utils Imports --
@@ -31,6 +33,8 @@ interface TypstLiftedPixelsProps {
    /** Degrees the layer turns about `pivot`, in page points. */
    rotation: number
    pivot:    { x: number; y: number }
+   /** How the layer fills its box, for a picture drawn in a frame of a new shape; absent for lifted pixels. */
+   fit?:     ImageFit
    /** The page's pt->px scale. */
    scale:    number
 }
@@ -51,6 +55,9 @@ interface LiftShowing {
 export const LIFT_SHOW_TIMEOUT_MS = 300
 
 const LOADING: LiftShowing = { loaded: new Set(), phase: 'loading' }
+
+// Typst centers a fitted picture in its frame, as the CSS object-fit does.
+const OBJECT_FITS: Record<ImageFit, 'cover' | 'contain' | 'fill'> = { cover: 'cover', contain: 'contain', stretch: 'fill' }
 
 // ###########
 // # HELPERS #
@@ -75,7 +82,7 @@ export function TypstLiftedPixels(props: TypstLiftedPixelsProps) {
    return <LiftedPair key={`${props.baseUrl}\n${props.layerUrl}`} {...props} />
 }
 
-function LiftedPair({ baseUrl, layerUrl, layer, rotation, pivot, scale }: TypstLiftedPixelsProps) {
+function LiftedPair({ baseUrl, layerUrl, layer, rotation, pivot, fit, scale }: TypstLiftedPixelsProps) {
    const mountedAtMs = useRef<number | null>(null)
    const [showing, setShowing] = useState<LiftShowing>(LOADING)
 
@@ -145,6 +152,7 @@ function LiftedPair({ baseUrl, layerUrl, layer, rotation, pivot, scale }: TypstL
                height:          layer.height * scale,
                transformOrigin: `${(pivot.x - layer.x) * scale}px ${(pivot.y - layer.y) * scale}px`,
                transform:       rotation === 0 ? undefined : `rotate(${rotation}deg)`,
+               objectFit:       fit === undefined ? undefined : OBJECT_FITS[fit],
             }}
          />
       </>

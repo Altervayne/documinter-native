@@ -35,19 +35,19 @@ import type { CanvasMode } from '../lib/typst/editPermissions'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
 import { canMove, canResize, canRotate, effectiveLock, movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
-import { repositionPlaced, setPlacedGeometry } from '../lib/typst/model/placedOperations'
+import { fitFrameToImage, repositionPlaced, setPlacedGeometry } from '../lib/typst/model/placedOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPlacedFrameUndoKind } from '../lib/typst/model/undoKinds'
 import { contentAreasOfPages } from '../lib/typst/pageBreakMarkers'
 import { pageAtY, pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
-import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
+import { lengthToPt } from '../lib/typst/pageContentArea'
 import { pagePixelsPerPt } from '../lib/typst/pageImage'
 import { liftPlacedItem } from '../lib/typst/pageLift'
-import { planPlacedMove } from '../lib/typst/placedCommit'
+import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
 import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
-import { placedChromeViews } from '../lib/typst/placedChromeView'
-import { offsetsForRect, reanchorTarget, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
+import { placedChromeViews, resizedLayer } from '../lib/typst/placedChromeView'
+import { reanchorTarget, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
 import {
-   localDelta, nudgedOffsets, rotationToward, snapMove, snapResize, translatedFrame,
+   localDelta, nudgedOffsets, resizeStep, rotationToward, snapMove, translatedFrame,
 } from '../lib/typst/placedTransform'
 
 // #########
@@ -82,7 +82,8 @@ export interface TypstPlacedGesture {
    beginPress:  (regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>) => void
    beginResize: (handle: FrameHandle, event: ReactPointerEvent<HTMLElement>) => void
    beginRotate: (event: ReactPointerEvent<HTMLElement>) => void
-   /** A double-click on a handle: the axis it drags goes back to fitting the content. */
+   /** A double-click on a handle: the axis it drags goes back to fitting the content, or an image frame fits its
+    *  picture. */
    resetAxis:   (handle: FrameHandle) => void
    /** Arrow keys nudge the item; returns true when it took the key. */
    handleKey:   (event: KeyboardEvent<HTMLElement>) => boolean
@@ -130,10 +131,6 @@ function rectOnPage(rect: PageRect, from: PageFrame, to: PageFrame): PageRect {
    }
 }
 
-function millimetres(points: number): { unit: 'mm'; value: number } {
-   return { unit: 'mm', value: ptToMm(points) }
-}
-
 /** Stops the page's text from being selected while a gesture drags over it. */
 function setTextSelectable(isSelectable: boolean): void {
    window.document.body.style.userSelect = isSelectable ? '' : 'none'
@@ -142,19 +139,6 @@ function setTextSelectable(isSelectable: boolean): void {
 function isTypingTarget(target: EventTarget | null): boolean {
    if (!(target instanceof Element)) return false
    return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null
-}
-
-/** The geometry a resize to `frame` writes: the frame's size (an image frame, its width alone), and the offsets
- *  that keep the resized frame where it was drawn. A text frame whose height fits its content keeps doing so
- *  unless the drag set it. */
-function resizeGeometry(target: PlacedCanvasTarget, handle: FrameHandle, frame: OrientedFrame): PlacedGeometry {
-   const offsets = offsetsForRect(target.reference, unrotatedRect(frame))
-   const setsHeight = !target.isImage && (handle.includes('n') || handle.includes('s') || target.drawn.height !== undefined)
-   return {
-      ...offsets,
-      width: millimetres(frame.width),
-      ...(setsHeight ? { height: millimetres(frame.height) } : {}),
-   }
 }
 
 // ########
@@ -395,18 +379,21 @@ export function useTypstPlacedGesture({
       const snapBoxes = size === undefined || area === undefined || snapshot.drawnDocument === null
          ? []
          : snapTargets(snapshot.drawnDocument, item.id, item.page, size, area, snapshot.regions)
-      let last: OrientedFrame | null = null
+      const inset = item.drawn.frame?.inset
+      const picture = item.isImage
+         ? { aspect: item.imageAspect, insetPt: inset === undefined ? 0 : lengthToPt(inset), follows: item.drawn.height === undefined }
+         : null
+      let last: { frame: OrientedFrame; followsPicture: boolean } | null = null
 
       function onMove(moveEvent: PointerEvent): void {
          const live = canvas === null ? null : pageFrameOf(canvas, item.page)
          if (live === null) return
          const pointer = pagePointOf(live, moveEvent.clientX, moveEvent.clientY)
          const local = localDelta(item.box.rotation, pointer.x - startPoint.x, pointer.y - startPoint.y)
-         const keepAspect = item.isImage || moveEvent.shiftKey
          const free = moveEvent.altKey || !snapshot.snapping
-         const snapped = snapResize(item.box, handle, local.x, local.y, keepAspect, snapBoxes, SNAP_THRESHOLD_PX / live.pxPerPt, free)
-         last = snapped.frame
-         setActive({ target: item, state: { kind: 'resize', handle, frame: snapped.frame, guides: snapped.guides } })
+         const step = resizeStep(item.box, handle, local.x, local.y, moveEvent.shiftKey, picture, snapBoxes, SNAP_THRESHOLD_PX / live.pxPerPt, free)
+         last = { frame: step.frame, followsPicture: step.followsPicture }
+         setActive({ target: item, state: { kind: 'resize', handle, frame: step.frame, guides: step.guides, followsPicture: step.followsPicture } })
       }
 
       function onRelease(): void {
@@ -414,23 +401,19 @@ export function useTypstPlacedGesture({
             setActive(null)
             return
          }
-         const resized = last
+         const resized = last.frame
          const resizedItem = item
-         const pixels = resizedItem.isImage ? pixelsFor(liftRef.current, resizedItem) : null
-         const scale = resizedItem.box.width > 0 ? resized.width / resizedItem.box.width : 1
-         const lifted: Extract<HeldMarkShape, { kind: 'lifted' }> | null = pixels === null ? null : {
+         const pixels = pixelsFor(liftRef.current, resizedItem)
+         // Pixels that cannot show the new shape leave the dashed frame alone until the compile lands.
+         const layer = pixels === null ? null : resizedLayer(pixels.layer, resizedItem.box, resized, resizedItem.isImage)
+         const lifted: Extract<HeldMarkShape, { kind: 'lifted' }> | null = pixels === null || layer === null ? null : {
             kind:     'lifted',
             pixels,
-            layer:    {
-               x:      resized.centerX + (pixels.layer.x - resizedItem.box.centerX) * scale,
-               y:      resized.centerY + (pixels.layer.y - resizedItem.box.centerY) * scale,
-               width:  pixels.layer.width * scale,
-               height: pixels.layer.height * scale,
-            },
+            layer,
             rotation: 0,
             pivot:    { x: resized.centerX, y: resized.centerY },
          }
-         const geometry = resizeGeometry(resizedItem, handle, resized)
+         const geometry = planPlacedResize(resizedItem, handle, resized, last.followsPicture)
          commitReleased(resizedItem, typstPlacedFrameUndoKind(resizedItem.id), current => setPlacedGeometry(current, resizedItem.id, geometry), lifted,
             { page: resizedItem.page, box: unrotatedRect(resized), rotation: resized.rotation })
       }
@@ -480,8 +463,13 @@ export function useTypstPlacedGesture({
 
    function resetAxis(handle: FrameHandle): void {
       if (target === null || !canResize(document, target.id, mode)) return
+      if (target.isImage) {
+         const frameId = target.id
+         editing.commit(typstPlacedFrameUndoKind(frameId), current => fitFrameToImage(current, frameId), { coalesce: false })
+         return
+      }
       const clearsWidth = handle.includes('e') || handle.includes('w')
-      const clearsHeight = !target.isImage && (handle.includes('n') || handle.includes('s'))
+      const clearsHeight = handle.includes('n') || handle.includes('s')
       const geometry: PlacedGeometry = { ...(clearsWidth ? { width: null } : {}), ...(clearsHeight ? { height: null } : {}) }
       const id = target.id
       editing.commit(typstPlacedFrameUndoKind(id), current => setPlacedGeometry(current, id, geometry), { coalesce: false })
@@ -536,12 +524,15 @@ export function useTypstPlacedGesture({
          canRotate:    canRotate(document, shownTarget.id, mode),
          isInner:      editing.selectedId !== shownTarget.id,
          words:        {
-            anchorChip:       t.typstPlacedAnchorChip,
-            offsetsReadout:   t.typstPlacedOffsetsReadout,
-            gapReadout:       t.typstPlacedGapReadout,
-            sizeReadout:      t.typstPlacedSizeReadout,
-            angleReadout:     t.typstPlacedAngleReadout,
-            decimalSeparator: t.decimalSeparator,
+            anchorChip:        t.typstPlacedAnchorChip,
+            offsetsReadout:    t.typstPlacedOffsetsReadout,
+            gapReadout:        t.typstPlacedGapReadout,
+            sizeReadout:       t.typstPlacedSizeReadout,
+            pictureReadout:    t.typstImageShapeReadout,
+            angleReadout:      t.typstPlacedAngleReadout,
+            imageCornerHandle: t.typstImageCornerHandle,
+            imageSideHandle:   t.typstImageSideHandle,
+            decimalSeparator:  t.decimalSeparator,
          },
          nameOf:       nodeId => {
             const node = findNode(drawnDocument, nodeId)?.node

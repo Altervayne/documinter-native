@@ -25,6 +25,7 @@ import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
+import { imageFrameHolding } from '../lib/typst/model/placedOperations'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { canvasModeOf, templateEntryOf } from '../lib/typst/templateMode'
 
@@ -34,9 +35,11 @@ import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { NumberField } from '../atoms/NumberField'
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 import { RuleIndicator } from '../molecules/RuleIndicator'
+import { TypstAnchoredItemsField } from './TypstAnchoredItemsField'
 import { TypstColumnAlignField } from './TypstColumnAlignField'
 import { TypstColumnWidthsField } from './TypstColumnWidthsField'
 import { TypstGridInspector } from './TypstGridInspector'
+import { TypstImageFitField } from './TypstImageFitField'
 import { TypstTableHeaderField } from './TypstTableHeaderField'
 import { TypstTableLinesField } from './TypstTableLinesField'
 import { TypstContentField } from './TypstContentField'
@@ -86,7 +89,9 @@ const TITLE_LENGTH = 60
 /** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
  *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
  *  spacing, an image's size and caption, a table's column widths, header row and lines, and its anchor; the title
- *  its text; a grid its columns, gap and vertical alignment; a placed item its Position, geometry and frame. Page
+ *  its text; a grid its columns, gap and vertical alignment; a placed item its Position, layer, geometry and frame;
+ *  a node with anchored items one entry per item; an image
+ *  alone in a placed frame how it fills the frame, in place of its own size and alignment. Page
  *  template content shows, in template mode, the fields that build the template (lock, the pages it prints on,
  *  layer, a slot's rules) and, outside it, only what filling it allows; with nothing selected in template mode the
  *  panel shows the template's own settings. On a document filled from data, every node also shows its visibility,
@@ -173,6 +178,7 @@ export function TypstBlockPanel() {
                {node.kind === 'grid' && <TypstGridInspector key={node.id} grid={node} operations={operations} />}
                {node.kind === 'pageNumber' && <PageNumberField node={node} operations={operations} />}
                {node.kind === 'placed' && (isFlowItem || isPageItem) && <TypstPlacedInspector key={node.id} node={node} />}
+               <TypstAnchoredItemsField nodeId={node.id} />
                {backToFlow !== null && backAnchor !== undefined && (
                   <TypstPanelNote icon={<Anchor size={13} />}>
                      {t.typstPlacedBackToFlow.replace('{page}', String(backToFlow.page + 1)).replace('{name}', () => nodeDisplayName(backAnchor, t, TITLE_LENGTH))}
@@ -256,8 +262,11 @@ interface LeafInspectorProps {
 
 function LeafInspector({ leaf, operations }: LeafInspectorProps) {
    const { t } = useLang()
+   const editing = useTypstEditing()
    const width = leaf.blockWidth ?? 100
    const align = leaf.align ?? (leaf.type === 'image' ? 'center' : 'left')
+   // An image alone in a placed frame fills it: its own size, alignment and spacing do nothing there.
+   const frame = leaf.type === 'image' ? imageFrameHolding(editing.document, leaf.id) : null
 
    return (
       <>
@@ -277,75 +286,82 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
          {leaf.type === 'table' && <TypstTableHeaderField table={leaf} />}
          {leaf.type === 'table' && <TypstTableLinesField table={leaf} />}
          <NodeRulesFields node={leaf} />
-         <InspectorField label={t.typstCanvasWidth}>
-            <NumberField
-               value={width}
-               min={10}
-               max={100}
-               unit="%"
-               ariaLabel={t.typstCanvasWidth}
-               invalidHint={t.fieldNotANumber}
-               onCommit={next => { if (next !== null) operations.patchLeaf({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
-               className="w-full"
-            />
-            <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
-         </InspectorField>
-         <InspectorField label={t.typstCanvasImageAlign}>
-            <SegmentedIconToggle
-               options={[
-                  { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
-                  { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
-                  { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
-               ]}
-               value={align}
-               onChange={value => operations.patchLeaf({ align: value }, 'align')}
-               ariaLabel={t.typstCanvasImageAlign}
-            />
-         </InspectorField>
-         <InspectorField label={t.typstCanvasSpaceAbove}>
-            <NumberField
-               value={leaf.spaceAbove ?? null}
-               min={0}
-               step={0.25}
-               allowEmpty
-               liveCommit
-               placeholder={t.typstCanvasImageHeightAuto}
-               ariaLabel={t.typstCanvasSpaceAbove}
-               invalidHint={t.fieldNotANumber}
-               onCommit={next => operations.patchLeaf({ spaceAbove: next ?? undefined }, 'spaceAbove')}
-               className="w-full"
-            />
-         </InspectorField>
-         <InspectorField label={t.typstCanvasSpaceBelow}>
-            <NumberField
-               value={leaf.spaceBelow ?? null}
-               min={0}
-               step={0.25}
-               allowEmpty
-               liveCommit
-               placeholder={t.typstCanvasImageHeightAuto}
-               ariaLabel={t.typstCanvasSpaceBelow}
-               invalidHint={t.fieldNotANumber}
-               onCommit={next => operations.patchLeaf({ spaceBelow: next ?? undefined }, 'spaceBelow')}
-               className="w-full"
-            />
-         </InspectorField>
-         {leaf.type === 'image' && (
+         {frame !== null && <TypstImageFitField frame={frame} />}
+         {frame === null && (
             <>
-               <InspectorField label={t.typstCanvasImageHeight}>
+               <InspectorField label={t.typstCanvasWidth}>
                   <NumberField
-                     value={leaf.imageHeight ?? null}
+                     value={width}
+                     min={10}
+                     max={100}
+                     unit="%"
+                     ariaLabel={t.typstCanvasWidth}
+                     invalidHint={t.fieldNotANumber}
+                     onCommit={next => { if (next !== null) operations.patchLeaf({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
+                     className="w-full"
+                  />
+                  <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
+               </InspectorField>
+               <InspectorField label={t.typstCanvasImageAlign}>
+                  <SegmentedIconToggle
+                     options={[
+                        { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
+                        { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
+                        { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
+                     ]}
+                     value={align}
+                     onChange={value => operations.patchLeaf({ align: value }, 'align')}
+                     ariaLabel={t.typstCanvasImageAlign}
+                  />
+               </InspectorField>
+               <InspectorField label={t.typstCanvasSpaceAbove}>
+                  <NumberField
+                     value={leaf.spaceAbove ?? null}
                      min={0}
-                     integer
+                     step={0.25}
                      allowEmpty
                      liveCommit
                      placeholder={t.typstCanvasImageHeightAuto}
-                     ariaLabel={t.typstCanvasImageHeight}
+                     ariaLabel={t.typstCanvasSpaceAbove}
                      invalidHint={t.fieldNotANumber}
-                     onCommit={next => operations.patchLeaf({ imageHeight: next !== null && next > 0 ? next : undefined }, 'imageHeight')}
+                     onCommit={next => operations.patchLeaf({ spaceAbove: next ?? undefined }, 'spaceAbove')}
                      className="w-full"
                   />
                </InspectorField>
+               <InspectorField label={t.typstCanvasSpaceBelow}>
+                  <NumberField
+                     value={leaf.spaceBelow ?? null}
+                     min={0}
+                     step={0.25}
+                     allowEmpty
+                     liveCommit
+                     placeholder={t.typstCanvasImageHeightAuto}
+                     ariaLabel={t.typstCanvasSpaceBelow}
+                     invalidHint={t.fieldNotANumber}
+                     onCommit={next => operations.patchLeaf({ spaceBelow: next ?? undefined }, 'spaceBelow')}
+                     className="w-full"
+                  />
+               </InspectorField>
+            </>
+         )}
+         {leaf.type === 'image' && (
+            <>
+               {frame === null && (
+                  <InspectorField label={t.typstCanvasImageHeight}>
+                     <NumberField
+                        value={leaf.imageHeight ?? null}
+                        min={0}
+                        integer
+                        allowEmpty
+                        liveCommit
+                        placeholder={t.typstCanvasImageHeightAuto}
+                        ariaLabel={t.typstCanvasImageHeight}
+                        invalidHint={t.fieldNotANumber}
+                        onCommit={next => operations.patchLeaf({ imageHeight: next !== null && next > 0 ? next : undefined }, 'imageHeight')}
+                        className="w-full"
+                     />
+                  </InspectorField>
+               )}
                <InspectorField label={t.typstCanvasImageCaption}>
                   <input
                      type="text"

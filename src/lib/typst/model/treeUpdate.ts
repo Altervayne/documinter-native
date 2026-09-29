@@ -167,10 +167,9 @@ export function mapEveryNode(document: TypstDocument, map: (node: FlowNode) => F
 // ###################
 
 /** Whether a placed node carries only the fields its place allows: a page item (directly in a master's items)
- *  has its alignment and may have a layer; a flow item has neither; a lock sits on page template content only. */
+ *  has its alignment and a flow item none; a lock sits on page template content only. Either may have a layer. */
 export function placedFitsPlace(node: PlacedNode, isPageItem: boolean, region: RegionKind): boolean {
    if (isPageItem !== (node.align !== undefined)) return false
-   if (!isPageItem && node.layer !== undefined) return false
    return region !== 'flow' || node.lock === undefined
 }
 

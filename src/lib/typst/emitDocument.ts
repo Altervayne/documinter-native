@@ -19,7 +19,7 @@ import type { RuleSite } from './model/ruleSites'
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { DEFAULT_ACCENT, documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
-import { usesShrinkFit, writeFlowSequence } from './emitNode'
+import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { leafAsBlock } from './model/leafBlock'
@@ -100,14 +100,23 @@ function masterLists(master: PageMaster): (readonly FlowNode[])[] {
 }
 
 /** The template helpers a document calls: the accent bar in the Documint look, the shrink helper when a placed
- *  item fits its text to its frame, and the table line colors when the document holds a table. */
-function templateUses(document: TypstDocument, leaves: readonly BlockNode[], colors: DocumintColors): TemplateUses {
+ *  item fits its text to its frame, the flow item helpers when `flowItems`, and the table line colors when the
+ *  document holds a table. */
+function templateUses(document: TypstDocument, leaves: readonly BlockNode[], colors: DocumintColors, flowItems: boolean): TemplateUses {
    const hasTable = leaves.some(leaf => leaf.type === 'table')
    return {
       accentBar:  document.styles.base === 'documint',
       shrinkFit:  [...document.masters.flatMap(masterLists), document.flow].some(usesShrinkFit),
+      flowItems,
       tableLines: hasTable ? { text: document.styles.text?.color ?? colors.text, pageFill: colors.pageFill } : null,
    }
+}
+
+/** Whether the main flow holds a flow item that leaves a marker, in the document or in a last good version
+ *  written in place of a quarantined node. */
+function drawsFlowItems(document: TypstDocument, quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefined): boolean {
+   if (holdsFlowItem(document.flow)) return true
+   return [...quarantine?.values() ?? []].some(quarantined => quarantined.kind === 'lastGood' && holdsFlowItem([quarantined.node]))
 }
 
 /** The template module: its own file imported by the main source in the project layout, its lines at the head of
@@ -170,6 +179,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const layout = options.layout ?? 'standalone'
    const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine))
    const press: PressEmitter | undefined = emission?.emitter
+   const flowItems = drawsFlowItems(document, options.quarantine)
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
@@ -187,11 +197,12 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       pageWords:      envelope.pageWords ?? DEFAULT_PAGE_WORDS,
       missingImage:   envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
       writePageSetup: (target, master) => writePageSetup(target, master, context),
+      pageFlowItems:  flowItems,
    }
    const writer = new SourceWriter()
 
    writer.owned('template', preamble => {
-      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document, leaves, colors)), layout)
+      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')
@@ -207,7 +218,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const contentStart = firstContentStart(document.masters[0])
    if (contentStart !== null) writer.owned('template', start => start.syntax(`${contentStart}\n`))
 
-   writeFlowSequence(writer, document.flow, context, '\n')
+   writeFlowSequence(writer, document.flow, { ...context, flowItemMarkers: true }, '\n')
    writer.syntax('\n')
    return writer.finish()
 }

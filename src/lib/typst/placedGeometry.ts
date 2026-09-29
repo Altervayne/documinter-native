@@ -17,6 +17,7 @@ import { FIGURE_TYPES } from './emitBlock'
 import { BODY_TEXT_SIZE_PT } from './documintStyle'
 import { findNode, regionNodeId } from './model/nodeIndex'
 import { anchorOf, canAnchor, flowItemSide, sideOfNode } from './model/placedAnchors'
+import { outermostPlacedOf, placedPaintLayer } from './model/placedLayer'
 import { lengthToPt, ptToMm } from './pageContentArea'
 
 // #########
@@ -57,8 +58,9 @@ const LINE_TOP_BELOW_GLYPHS_EM = 0.242
 // The leaves whose box opens with a line of text rather than a fill, a rule or a picture.
 const TEXT_FIRST_TYPES: ReadonlySet<string> = new Set(['p', 'list', 'checklist'])
 
-// The bands a page's regions stack in, bottom first: what is drawn later wins a click.
-const STACK_BANDS = ['background', 'flow', 'bands', 'placed', 'foreground'] as const
+// The bands a page's regions stack in, bottom first: what is drawn later wins a click. Flow items behind the text
+// are drawn at the end of the page background, and those in front after the page items in front.
+const STACK_BANDS = ['background', 'behind', 'flow', 'bands', 'foreground', 'placed'] as const
 type StackBand = typeof STACK_BANDS[number]
 
 // ###########
@@ -344,29 +346,32 @@ export function reanchorTarget(document: TypstDocument, pageIndex: number, topY:
 // # STACKING #
 // ############
 
-/** The band a node's region stacks in: a page item behind the text, the flow, a header or footer, a flow placed
- *  item and what it holds, a page item in front. */
-function stackBandOf(document: TypstDocument, nodeId: NodeId): StackBand {
+/** The band a node's region stacks in: a page item behind the text, a flow item behind it and what it holds, the
+ *  flow, a header or footer, a page item in front, a flow item in front and what it holds. A flow item behind
+ *  the text stacks in front while it or a node inside it is selected, so its handles take the pointer. */
+function stackBandOf(document: TypstDocument, nodeId: NodeId, selectedId: NodeId | null): StackBand {
    const location = findNode(document, nodeId)
    if (location === null) return 'flow'
    if (location.region === 'header' || location.region === 'footer') return 'bands'
-   if (location.region === 'items') {
-      const itemId = location.parent.kind === 'masterRegion' ? nodeId : location.ancestors[1]
-      const item = itemId === undefined ? undefined : findNode(document, itemId)?.node
-      return item?.kind === 'placed' && item.layer === 'background' ? 'background' : 'foreground'
-   }
-   return isInsidePlaced(document, nodeId) ? 'placed' : 'flow'
+   const behind = placedPaintLayer(document, nodeId) === 'background'
+   if (location.region === 'items') return behind ? 'background' : 'foreground'
+   if (!isInsidePlaced(document, nodeId)) return 'flow'
+   if (!behind) return 'placed'
+   const itemId = outermostPlacedOf(document, nodeId)?.id
+   const isSelected = selectedId !== null && itemId !== undefined && isWithin(document, selectedId, itemId)
+   return isSelected ? 'placed' : 'behind'
 }
 
 /** The regions in the order they stack on the page, so the one drawn on top takes the click: page items behind
- *  the text, the flow, headers and footers, flow placed items with their content, page items in front. Within a
- *  band the compile's order holds, which puts a node above the node holding it. */
-export function stackRegions(document: TypstDocument, regions: readonly ClickRegion[]): ClickRegion[] {
+ *  the text, flow items behind it, the flow, headers and footers, page items in front, flow items in front, each
+ *  item with its content. So a click on text picks the text over an item behind it, until that item is selected.
+ *  Within a band the compile's order holds, which puts a node above the node holding it. */
+export function stackRegions(document: TypstDocument, regions: readonly ClickRegion[], selectedId: NodeId | null = null): ClickRegion[] {
    const rank = new Map<string, number>()
    const bandRank = (nodeId: string): number => {
       const known = rank.get(nodeId)
       if (known !== undefined) return known
-      const computed = STACK_BANDS.indexOf(stackBandOf(document, regionNodeId(document, nodeId)))
+      const computed = STACK_BANDS.indexOf(stackBandOf(document, regionNodeId(document, nodeId), selectedId))
       rank.set(nodeId, computed)
       return computed
    }

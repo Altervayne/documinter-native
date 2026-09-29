@@ -5,6 +5,22 @@
 #let accent = rgb("#2dcea8")
 #let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
 #let table-ink = rgb("#374151")
+// Typst paints in the order it lays out, so an item placed in the flow lies under the text after it. A flow item
+// leaves only a marker at its anchor, sticky and of no height: the item, the width and alignment of the container
+// it sits in, and its layer. The page draws it on that layer from the marker's position.
+#let flow-item-marker(side, dx: 0pt, dy: 0pt, layer: "front", body) = block(sticky: true, below: 0pt, layout(size => [#metadata((layer: layer, width: size.width, align: align.alignment, side: side, dx: dx, dy: dy, body: body)) <flow-item>]))
+// The flow items of this page on one layer, each in a block as wide as its container at its marker. A page region
+// is laid out centered, so the container's alignment is set again.
+#let flow-items(layer) = context {
+  let page = here().page()
+  for marker in query(<flow-item>) {
+    let at = marker.location().position()
+    let item = marker.value
+    if at.page == page and item.layer == layer {
+      place(top + left, dx: at.x, dy: at.y, block(width: item.width, { set align(item.align); place(item.side, dx: item.dx, dy: item.dy, item.body) }))
+    }
+  }
+}
 #set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "fr")
 #set document(title: "Facture")
 #show link: set text(fill: accent)
@@ -180,7 +196,7 @@
 #let reverse-charge = present("client.vatNumber") and text-at("client.countryCode") != "FR" and value-at("client.isEU") == true
 #set page(paper: "a4", margin: (top: 24mm, right: 18mm, bottom: 28mm, left: 18mm), fill: rgb("#ffffff"), header: context if here().page() > 1 [Facture #field("invoice.number"), suite], footer: [Atelier Moreau SARL, capital 10 000 EUR, SIRET 812 345 678 00021, TVA FR42 812345678 \ IBAN FR76 3000 4000 0312 3456 7890 143, BIC BNPAFRPP
 
-#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }], background: context if here().page() == 1 [#if draft [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[#rotate(-30deg, reflow: false)[#text(fill: rgb("#d9d9d9"))[#strong[BROUILLON]]]]]]])
+#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }], background: context { if here().page() == 1 [#if draft [#place(horizon + center, dx: 0mm, dy: 0mm)[#box[#rotate(-30deg, reflow: false)[#text(fill: rgb("#d9d9d9"))[#strong[BROUILLON]]]]]]]; flow-items("behind") }, foreground: flow-items("front"))
 
 #grid(
   columns: (1fr, 1fr),
@@ -190,7 +206,7 @@
 
 #block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Facture N° #field("invoice.number")]]
 
-#if overdue [#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]]]]]
+#if overdue [#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#text(fill: rgb("#b3261e"))[#strong[EN RETARD]]]]]
 
 #grid(
   columns: (1fr, 1fr),

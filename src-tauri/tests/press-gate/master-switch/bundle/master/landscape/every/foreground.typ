@@ -1,0 +1,1 @@
+#place(top + left, dx: 60mm, dy: 28mm)[#box[BADGE] <place-badge>]

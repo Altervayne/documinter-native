@@ -7,7 +7,7 @@
 #show heading.where(level: 3): it => [#v(1.25em, weak: true)#block[#text(size: 0.72em, weight: 600, fill: rgb("#6b7280"), tracking: 0.08em)[#upper(it.body)]]#v(0.4em, weak: true)]
 #show link: set text(fill: accent)
 #show raw: set text(font: "JetBrains Mono")
-#set page(paper: "a4", margin: (top: 29mm, right: 20mm, bottom: 25mm, left: 25mm), fill: rgb("#ffffff"), header: context { include "/master/letter/every/header.typ"; if here().page() == 1 { include "/master/letter/first/header.typ" } else { include "/master/letter/following/header.typ" } }, footer: context include "/master/letter/every/footer.typ", background: context { accent-bar; include "/master/letter/every/background.typ"; if here().page() == 1 { include "/master/letter/first/background.typ" } }, foreground: context { include "/master/letter/every/foreground.typ"; if here().page() == 1 { include "/master/letter/first/foreground.typ" } else { include "/master/letter/following/foreground.typ" } })
+#set page(paper: "a4", margin: (top: 29mm, right: 20mm, bottom: 25mm, left: 25mm), fill: rgb("#ffffff"), header: context { include "/master/letter/every/header.typ"; if here().page() == 1 { include "/master/letter/first/header.typ" } else { include "/master/letter/following/header.typ" } }, footer: context include "/master/letter/every/footer.typ", background: context { accent-bar; include "/master/letter/every/background.typ"; if here().page() == 1 { include "/master/letter/first/background.typ" }; flow-items("behind") }, foreground: context { include "/master/letter/every/foreground.typ"; if here().page() == 1 { include "/master/letter/first/foreground.typ" } else { include "/master/letter/following/foreground.typ" }; flow-items("front") })
 #v(51mm - 29mm)
 
 First line of the flow.
@@ -34,7 +34,7 @@ Bottle margin colour invoice paper panel label letter estate label label label g
 
 Foil label design vintage letter paper estate panel embossed run press layout embossed embossed bottle design harvest foil order harvest colour run layout cellar design print press layout layout colour embossed paper client gold bottle colour ink cellar order print embossed vintage client bottle order harvest colour letter ink harvest invoice layout cellar foil colour gold colour invoice harvest embossed.
 
-#block(sticky: true, below: 0pt)[#place(right, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm)[#align(center)[#text(fill: rgb("#c0392b"))[#strong[PAID]]]]]] <place-stamp>]]
+#flow-item-marker(right, dx: 20mm, dy: 4mm)[#box[#rotate(-10deg, reflow: false)[#box(width: 44mm, height: 20mm, stroke: 2pt + rgb("#c0392b"), radius: 3mm)[#align(center)[#text(fill: rgb("#c0392b"))[#strong[PAID]]]]]] <place-stamp>]
 
 #align(right)[#table(
   columns: (auto, auto),

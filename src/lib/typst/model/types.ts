@@ -115,6 +115,10 @@ export interface TableRowBinding {
 
 export type ColumnAlign = 'left' | 'center' | 'right'
 
+/** How an image fills a placed frame of a set size it is alone in: cropped to cover it, fitted inside it whole,
+ *  or stretched to it. */
+export type ImageFit = 'cover' | 'contain' | 'stretch'
+
 /** A node whose visibility and looks follow the data. Every node kind carries it except a break and a page
  *  number. */
 export interface Ruled {
@@ -260,6 +264,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    lineEdges?:    TableLineEdge[]
    /** Table only: body cells only, sorted by row then column, one entry per cell. */
    cellRules?:    CellRules[]
+   /** Image only: how it fills a placed frame it is alone in. Absent = cover. */
+   fit?:          ImageFit
 }
 
 export interface BlockNode extends LeafBlock {
@@ -334,7 +340,8 @@ export interface PlacedNode extends Ruled {
    clip?:     true
    /** Degrees, in (-180, 180], never 0. */
    rotation?: number
-   /** Page items only; absent = foreground. A flow item always prints in front of the text. */
+   /** Behind the text or in front of it; absent = foreground. It takes effect on a page item and on a flow item
+    *  of the main flow outside any placed item (placedLayer.ts); elsewhere the item paints with what holds it. */
    layer?:    'background' | 'foreground'
    /** Page template content only (any master region), the whole subtree under it included. */
    lock?:     PlacedLock

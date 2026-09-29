@@ -6,7 +6,7 @@
  */
 
 // -- Icon Imports --
-import { BringToFront, Copy, File, FileText, Image as ImageIcon, Lock, LockOpen, Minimize2, Scissors, SendToBack, TextCursorInput, TriangleAlert } from 'lucide-react'
+import { Copy, File, FileText, Image as ImageIcon, Lock, LockOpen, Minimize2, Scissors, TextCursorInput, TriangleAlert } from 'lucide-react'
 
 // -- Type Imports --
 import type { NodeId, SlotNode, TypstDocument } from '../lib/typst/model/types'
@@ -19,7 +19,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
-import { isImageFrame, setPlacedLayer, setPlacedLock } from '../lib/typst/model/placedOperations'
+import { isImageFrame, setPlacedLock } from '../lib/typst/model/placedOperations'
 import { setShowsOn } from '../lib/typst/model/templateOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { templateEntryOf } from '../lib/typst/templateMode'
@@ -29,6 +29,7 @@ import { lockHelp, scopeChipText } from '../lib/typst/templateWords'
 import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
+import { TypstLayerField } from './TypstLayerField'
 import { TypstPositionField } from './TypstPositionField'
 
 // #############
@@ -175,19 +176,7 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateI
             </TypstInspectorField>
          )}
 
-         {isPageItem && placed !== null && itemId !== null && (
-            <TypstInspectorField label={t.typstTemplateLayer} help={t.typstTemplateLayerHelp}>
-               <SegmentedIconToggle<'background' | 'foreground'>
-                  options={[
-                     { value: 'background', label: t.typstTemplateLayerBehind, icon: <SendToBack size={13} /> },
-                     { value: 'foreground', label: t.typstTemplateLayerFront,  icon: <BringToFront size={13} /> },
-                  ]}
-                  value={placed.layer ?? 'foreground'}
-                  onChange={layer => editing.commit(typstPropertyUndoKind(itemId, 'layer'), current => setPlacedLayer(current, itemId, layer))}
-                  ariaLabel={t.typstTemplateLayer}
-               />
-            </TypstInspectorField>
-         )}
+         {isPageItem && placed !== null && itemId !== null && <TypstLayerField itemId={itemId} layer={placed.layer} />}
       </>
    )
 }

@@ -4,8 +4,11 @@
  * document. One place reads the kind union, so a Typst tab never gains Documint chrome by accident.
  */
 
-// -- Type Imports --
+// -- Utils Imports --
 import { keepActiveSample } from './typst/model/pressSampleOperations'
+import { settleImageFrames } from './typst/model/placedOperations'
+
+// -- Type Imports --
 import type { DocState, OpenDocument } from '../types'
 import type { NodeId, OperationResult, TypstDocument } from './typst/model/types'
 import type { DocPresentation, LoadedDocument } from './documentRecord'
@@ -42,13 +45,14 @@ export function withRestoredSnapshot(document: OpenDocument, snapshot: DocSnapsh
 }
 
 /** A node operation applied to a Typst tab: the tab holding the new document and the ids the operation
- *  touched, or null when the tab is not a Typst tab or the operation changes nothing. */
+ *  touched, or null when the tab is not a Typst tab or the operation changes nothing. A placed item a picture has
+ *  just landed in takes the picture's aspect in the same step, whichever operation put it there. */
 export function applyTypstOperation(
    tab:       OpenDocument,
    operation: (document: TypstDocument) => OperationResult,
 ): { tab: OpenDocument; touched: readonly NodeId[] } | null {
    if (tab.kind !== 'typst') return null
-   const result = operation(tab.typst)
+   const result = settleImageFrames(tab.typst, operation(tab.typst))
    if (result.document === tab.typst) return null
    return { tab: { ...tab, typst: result.document }, touched: result.touched }
 }
