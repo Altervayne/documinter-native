@@ -43,9 +43,9 @@ import { TypstLayerField } from './TypstLayerField'
 
 const ANCHOR_NAME_LENGTH = 40
 
-// The slider covers the angles a stamp is set at by eye; the field beside it takes any angle.
-const ROTATION_SLIDER_MIN = -45
-const ROTATION_SLIDER_MAX = 45
+// The slider covers every angle an item can take, as the rotation handle does (the model keeps (-180, 180]).
+const ROTATION_SLIDER_MIN = -180
+const ROTATION_SLIDER_MAX = 180
 
 // A border drawn from a color alone starts this wide, and one given a width alone starts in this color.
 const DEFAULT_BORDER_WIDTH_PT = 1

@@ -23,7 +23,7 @@ import { isImageFrame, setPlacedLock } from '../lib/typst/model/placedOperations
 import { setShowsOn } from '../lib/typst/model/templateOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { templateEntryOf } from '../lib/typst/templateMode'
-import { lockHelp, scopeChipText } from '../lib/typst/templateWords'
+import { lockHelp } from '../lib/typst/templateWords'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -167,12 +167,6 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateI
                   onChange={showsOn => editing.commit(TYPST_STRUCTURE_UNDO_KIND, current => setShowsOn(current, entry.nodeId, showsOn), { coalesce: false })}
                   ariaLabel={t.typstTemplateShowsOn}
                />
-               {isPageItem && (
-                  <span className="inline-flex items-start gap-1.5 self-start rounded-md border border-template/50 bg-template/12 px-2 py-[3px] text-xs font-medium leading-4 text-template">
-                     <Copy size={12} className="mt-0.5 shrink-0" />
-                     {scopeChipText(entry.showsOn, t)}
-                  </span>
-               )}
             </TypstInspectorField>
          )}
 
