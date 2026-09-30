@@ -115,10 +115,10 @@ export function placedDropFrame(point: { x: number; y: number }): PageRect {
 
 /** What a resize to `frame` writes: the frame's size in millimetres, and the offsets that keep the resized frame
  *  where it was drawn. A text frame whose height fits its content keeps doing so unless the drag set it. An image
- *  frame takes the shape it was dragged to, or, when it ends up with its picture's shape (`followsPicture`), no
- *  height: it follows the picture. */
+ *  frame with a file takes the shape it was dragged to, or, when it ends up with its picture's shape
+ *  (`followsPicture`), no height: it follows the picture. */
 export function planPlacedResize(
-   item:           { reference: PlacedReference; isImage: boolean; drawn: PlacedNode },
+   item:           { reference: PlacedReference; isImage: boolean; holdsEmptyImage: boolean; drawn: PlacedNode },
    handle:         FrameHandle,
    frame:          OrientedFrame,
    followsPicture: boolean,
@@ -127,6 +127,7 @@ export function planPlacedResize(
    const width: Length = { unit: 'mm', value: ptToMm(frame.width) }
    const height: Length = { unit: 'mm', value: ptToMm(frame.height) }
    if (item.isImage) return { ...offsets, width, height: followsPicture ? null : height }
-   const setsHeight = handle.includes('n') || handle.includes('s') || item.drawn.height !== undefined
+   // A frame whose image has no file keeps the height it is drawn at: left out, it would take the fallback shape.
+   const setsHeight = handle.includes('n') || handle.includes('s') || item.drawn.height !== undefined || item.holdsEmptyImage
    return { ...offsets, width, ...(setsHeight ? { height } : {}) }
 }

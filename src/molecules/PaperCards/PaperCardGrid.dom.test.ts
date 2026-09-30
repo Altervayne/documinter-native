@@ -88,7 +88,7 @@ describe('PaperCardGrid', () => {
       expect(container.querySelectorAll('[role="option"]')).toHaveLength(15)
       expect(card('custom').className).toContain('is-custom')
       expect(card('custom').textContent).toContain('Any width and height, from 20 to 5000 mm')
-      expect(card('us-letter').textContent).toBe('US Letter215.9 x 279.4 mm')
+      expect(card('us-letter').textContent).toBe('Letter215.9 x 279.4 mm')
    })
 
    it('is one Tab stop, the chosen card, which alone wears the choice', () => {
@@ -180,7 +180,7 @@ describe('PaperCardGrid', () => {
 
    it('names the papers and writes sizes the French way', () => {
       render({ paper: 'us-letter', landscape: false }, { lang: 'fr' })
-      expect(card('us-letter').textContent).toBe('Lettre US215,9 x 279,4 mm')
+      expect(card('us-letter').textContent).toBe('Letter215,9 x 279,4 mm')
       expect([...container.querySelectorAll('.paper-group-header')].map(header => header.textContent)).toEqual(['ISO', 'US', 'Présentation', 'Enveloppes et cartes'])
       expect(card('custom').textContent).toContain('Personnalisé')
    })

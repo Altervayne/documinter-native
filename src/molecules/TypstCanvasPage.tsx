@@ -13,8 +13,12 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
 
 // -- Lib Imports --
-import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
+import { toolbarTop } from '../lib/typst/toolbarPlacement'
+
+// -- Hook Imports --
+import { useTypstToolbarSide } from '../hooks/useTypstToolbarSide'
 
 // -- Component Imports --
 import { TypstPageImage } from './TypstPageImage'
@@ -47,7 +51,8 @@ interface TypstCanvasPageProps {
    /** A press on a region, which may start moving the placed item it belongs to. */
    onRegionPointerDown?: (regionId: string, event: PointerEvent<HTMLElement>) => void
    /** The floating toolbar for the currently selected node, positioned above its region or its break marker
-    *  when that is on this page. Null when nothing is selected. */
+    *  when that is on this page, or below it when the room above is out of the visible canvas. Null when nothing
+    *  is selected. */
    toolbar:    ReactNode
    /** The selected leaf's width as the handles need it; null when the selection is not width-editable (nothing
     *  selected, or not a leaf). Enables the handles. */
@@ -58,6 +63,8 @@ interface TypstCanvasPageProps {
    snapping:         boolean
    /** Extra room the toolbar keeps above the selection, clear of a rotation handle. */
    toolbarClearance: number
+   /** Extra room the toolbar keeps below the selection when it sits there, clear of the frame's handles. */
+   toolbarClearanceBelow?: number
    /** The selected placed item's chrome on this page, drawn at the page's pt->px scale. */
    placedChrome?:    (scale: number) => ReactNode
    /** The selected grid's or table's column dividers on this page, drawn at the page's pt->px scale. */
@@ -118,11 +125,11 @@ function markBoxAt(rect: PageRect, scale: number): MarkBox {
    return { left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }
 }
 
-/** A region button's box: padded like its ring, and turned about its center with a turned placed item, so the
- *  button is hit where the item is drawn. */
-function regionButtonStyle(region: ClickRegion, scale: number): CSSProperties {
+/** A region button's box: padded like its ring and cut to the page, so a ring never shows past the paper's edge,
+ *  or turned about its center with a turned placed item, so the button is hit where the item is drawn. */
+function regionButtonStyle(region: ClickRegion, scale: number, page: TypstPageDescriptor): CSSProperties {
    const { frame } = region
-   if (frame === undefined) return paddedRegionBox(region, scale)
+   if (frame === undefined) return boxOnPage(paddedRegionBox(region, scale), page.widthPt * scale, page.heightPt * scale)
    return {
       left:      (frame.centerX - frame.width / 2) * scale - REGION_PADDING_PX,
       top:       (frame.centerY - frame.height / 2) * scale - REGION_PADDING_PX,
@@ -182,10 +189,11 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent',
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
+   const toolbarRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [hoveredId, setHoveredId] = useState<string | null>(null)
 
@@ -216,6 +224,8 @@ export function TypstCanvasPage({
    const selectedMarker = scale > 0 && selectedId !== null ? breakMarkers.find(marker => marker.nodeId === selectedId) ?? null : null
    const toolbarBox = box ?? (selectedMarker === null ? null : breakMarkerBox(selectedMarker, scale))
    const isChromeAside = selectionChrome !== 'shown'
+   const showsToolbar = toolbarBox !== null && toolbar !== null && !isSelectedQuarantined
+   const toolbarSide = useTypstToolbarSide(wrapperRef, toolbarRef, showsToolbar ? toolbarBox.top : null, toolbarClearance)
 
    return (
       <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
@@ -240,7 +250,7 @@ export function TypstCanvasPage({
                   className={`absolute rounded-[2px] transition-[background-color,box-shadow,opacity] ${
                      regionClasses(toneOf?.(region.id) ?? 'flow', isSelected, isErrorPanel, refusedId === region.id)
                   } ${isAside ? 'pointer-events-none opacity-0' : ''}`}
-                  style={regionButtonStyle(region, scale)}
+                  style={regionButtonStyle(region, scale, page)}
                />
             )
          })}
@@ -275,16 +285,19 @@ export function TypstCanvasPage({
                aria-hidden="true"
                data-move-veil=""
                className="pointer-events-none absolute rounded-[2px]"
-               style={{ ...box, background: `color-mix(in srgb, ${pageFill} ${MOVE_VEIL_PERCENT}%, transparent)`, animation: 'sidebar-fadein 150ms ease both' }}
+               style={{ ...boxOnPage(box, page.widthPt * scale, page.heightPt * scale), background: `color-mix(in srgb, ${pageFill} ${MOVE_VEIL_PERCENT}%, transparent)`, animation: 'sidebar-fadein 150ms ease both' }}
             />
          )}
-         {toolbarBox !== null && toolbar !== null && !isSelectedQuarantined && (
+         {showsToolbar && (
+            // Over every piece of page chrome, which tops out at z-40, and under menus and popovers.
             <div
+               ref={toolbarRef}
                data-selection-toolbar={selectionChrome}
-               className={`absolute z-20 -translate-y-full transition-opacity duration-150 ${
+               data-toolbar-side={toolbarSide}
+               className={`absolute z-[45] transition-opacity duration-150 ${toolbarSide === 'above' ? '-translate-y-full' : ''} ${
                   selectionChrome === 'moving' ? 'opacity-0' : selectionChrome === 'landing' ? 'pointer-events-none opacity-0' : ''
                }`}
-               style={{ left: toolbarBox.left, top: toolbarBox.top - 6 - toolbarClearance }}
+               style={{ left: toolbarBox.left, top: toolbarTop(toolbarBox, toolbarSide, { above: toolbarClearance, below: toolbarClearanceBelow }) }}
             >
                {toolbar}
             </div>

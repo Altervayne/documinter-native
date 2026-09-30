@@ -42,3 +42,17 @@ export function paddedRegionBox(region: ClickRegion, scale: number): { left: num
       height: region.height * scale + REGION_PADDING_PX * 2,
    }
 }
+
+/** `box` cut to the page, `pageWidthPx` by `pageHeightPx` from its top-left corner, so chrome around a box at the
+ *  paper's edge is never drawn past it. */
+export function boxOnPage(
+   box:          { left: number; top: number; width: number; height: number },
+   pageWidthPx:  number,
+   pageHeightPx: number,
+): { left: number; top: number; width: number; height: number } {
+   const left = Math.max(0, box.left)
+   const top = Math.max(0, box.top)
+   const right = Math.min(pageWidthPx, box.left + box.width)
+   const bottom = Math.min(pageHeightPx, box.top + box.height)
+   return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+}

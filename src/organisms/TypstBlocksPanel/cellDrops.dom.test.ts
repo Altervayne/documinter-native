@@ -246,7 +246,7 @@ describe('a catalog card over the cells and the placed item of the real page', (
       const mount = document.createElement('div')
       container.appendChild(mount)
       const marksRoot = createRoot(mount)
-      const shown = createElement(TypstEmptyNodeMarks, { marks, scale })
+      const shown = createElement(TypstEmptyNodeMarks, { marks, scale, pageWidthPt: pages[0].widthPt, pageHeightPt: pages[0].heightPt })
       act(() => marksRoot.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: shown })))
       expect(mount.querySelector('[data-empty-node="hollow-left"]')?.textContent).toBe('Cell - empty')
       act(() => marksRoot.render(createElement(LangProvider, { lang: 'fr', setLang: () => {}, children: shown })))

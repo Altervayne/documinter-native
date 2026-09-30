@@ -148,11 +148,11 @@ afterEach(() => {
    container.remove()
 })
 
-function mountProbe(): void {
+function mountProbe(start: TypstDocument = invoice()): void {
    const mount = document.createElement('div')
    container.appendChild(mount)
    root = createRoot(mount)
-   scene.document = invoice()
+   scene.document = start
    const harness = createElement(ToastProvider, { children: createElement(Harness, { drawn: scene.document }) })
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: harness })))
 }
@@ -248,6 +248,21 @@ describe('turning, resizing and nudging', () => {
       expect(seal().width).toEqual({ unit: 'mm', value: 35.3 })
       expect(seal().height).toBeUndefined()
       expect(seal().dx).toEqual({ unit: 'mm', value: 2.1 })
+   })
+
+   it('resizes a frame whose image has no file like a text frame: a free corner, no picture shape, its height written', () => {
+      act(() => root.unmount())
+      const empty = invoice()
+      mountProbe({ ...empty, flow: empty.flow.map(node => (node.id === 'seal' ? { ...node, body: [{ kind: 'block', id: 'seal-text', type: 'image' }] } : node)) })
+      act(() => gesture().beginResize('se', reactPointer(520, 140)))
+      windowPointer('pointermove', 560, 150)
+      const readout = gesture().viewOn(0)?.readout?.text ?? ''
+      expect(readout).not.toContain('shape')
+      expect(gesture().viewOn(0)?.handles?.titles ?? null).toBeNull()
+      windowPointer('pointerup', 560, 150)
+      // 80 x 30 pt dragged by 40 x 10 pt: 120 x 40 pt, not the 3 : 1 it started as, nor 16 : 10.
+      expect(seal().width).toEqual({ unit: 'mm', value: 42.3 })
+      expect(seal().height).toEqual({ unit: 'mm', value: 14.1 })
    })
 
    it('nudges by a millimetre with an arrow key, coalescing a burst', () => {

@@ -466,7 +466,7 @@ export function useTypstPlacedGesture({
 
    function resetAxis(handle: FrameHandle): void {
       if (target === null || !canResize(document, target.id, mode)) return
-      if (target.isImage) {
+      if (target.isImage || target.holdsEmptyImage) {
          const frameId = target.id
          editing.commit(typstPlacedFrameUndoKind(frameId), current => fitFrameToImage(current, frameId), { coalesce: false })
          return

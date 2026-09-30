@@ -33,8 +33,11 @@ export interface PlacedCanvasTarget {
    reference: PlacedReference
    /** The node it moves with, null for a page item or an item anchored to nothing. */
    anchorId:  NodeId | null
-   /** An image frame: its corners keep its shape unless Shift is held. */
+   /** An image frame whose image has a file: its corners keep its shape unless Shift is held. */
    isImage:     boolean
+   /** An image frame whose image has no file yet: it resizes like a text frame, its shape its own, until one is
+    *  chosen. */
+   holdsEmptyImage: boolean
    /** How its image fills it, and its picture's width over height when known; for an image frame only. */
    imageFit:    ImageFit
    imageAspect: number | null
@@ -65,10 +68,10 @@ export function placedCanvasTarget(
    const box = placedLayoutBox(drawn, region)
    const reference = drawnReference(drawnDocument, id, box)
    if (reference === null) return null
-   const isImage = isImageFrame(drawn)
-   const imageFit = isImage ? (drawn.body[0] as BlockNode).fit ?? 'cover' : 'cover'
+   const image = isImageFrame(drawn) ? drawn.body[0] as BlockNode : null
+   const isImage = image !== null && image.asset !== undefined
    return {
       id, drawn, page: region.page, region, box, reference, anchorId: anchorOf(drawnDocument, id),
-      isImage, imageFit, imageAspect: imageFrameAspect(drawnDocument, drawn),
+      isImage, holdsEmptyImage: image !== null && !isImage, imageFit: image?.fit ?? 'cover', imageAspect: imageFrameAspect(drawnDocument, drawn),
    }
 }

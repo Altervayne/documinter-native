@@ -1,6 +1,6 @@
 /*
  * The orientation rule of the paper picker. The Orientation toggle is the page's shape. Picking a paper whose usual
- * orientation differs from the chosen page's gives the new paper its own (A4 to Slide 16:9 turns landscape, back to
+ * orientation differs from the chosen page's gives the new paper its own (A4 to 16:9 turns landscape, back to
  * A4 turns portrait); any other paper keeps the page's shape (A4 landscape to A5 stays landscape). A custom paper
  * counts as the shape its sides have, and picking Custom starts from the page as it prints, so it is never empty.
  */

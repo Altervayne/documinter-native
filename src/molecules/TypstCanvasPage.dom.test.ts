@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
 import { TypstCanvasPage, type SelectionChrome } from './TypstCanvasPage'
+import type { ComponentProps } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
@@ -54,9 +55,10 @@ beforeEach(() => {
 afterEach(() => {
    act(() => root.unmount())
    container.remove()
+   vi.restoreAllMocks()
 })
 
-function renderPage(selectionChrome: SelectionChrome): void {
+function renderPage(selectionChrome: SelectionChrome, overrides: Partial<ComponentProps<typeof TypstCanvasPage>> = {}): void {
    const page = createElement(TypstCanvasPage, {
       pageIndex:        0,
       masterId:         'master',
@@ -79,6 +81,7 @@ function renderPage(selectionChrome: SelectionChrome): void {
       onGoToError:      () => {},
       selectionChrome,
       pageFill:         '#ffffff',
+      ...overrides,
    })
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: page })))
 }
@@ -121,5 +124,71 @@ describe('the selection while its block is moved by its grip', () => {
       expect(container.querySelector('[data-move-veil]')).toBeNull()
       renderPage('shown')
       expect(classesOf('[data-selection-toolbar]')).not.toContain('opacity-0')
+   })
+})
+
+// The canvas scrolls under the strips above it: its visible top is at 100 px on screen. The page's top sits at
+// `pageTop` on screen; a box 10 pt from the page's top has its padded top at 6 px on the page.
+describe('the toolbar near the top of the visible canvas', () => {
+   const NEAR_TOP: ClickRegion = { ...REGION, y: 10 }
+   let pageTop = 0
+
+   beforeEach(() => {
+      container.style.overflowY = 'auto'
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+         const top = this === container ? 100 : this.dataset.pageIndex !== undefined ? pageTop : 0
+         return new DOMRect(0, top, 600, 0)
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+         return this.dataset.selectionToolbar !== undefined ? 38 : 0
+      })
+   })
+
+   function toolbar(): HTMLElement | null {
+      return container.querySelector<HTMLElement>('[data-selection-toolbar]')
+   }
+
+   it('sits above a box with room above it', () => {
+      pageTop = 200
+      renderPage('shown', { regions: [NEAR_TOP] })
+      expect(toolbar()?.dataset.toolbarSide).toBe('above')
+      expect(toolbar()?.classList).toContain('-translate-y-full')
+      expect(toolbar()?.style.top).toBe('0px')
+   })
+
+   it('sits below a box whose room above is under the strips over the canvas, clear of its handles', () => {
+      pageTop = 120
+      renderPage('shown', { regions: [NEAR_TOP], toolbarClearance: 26, toolbarClearanceBelow: 6 })
+      expect(toolbar()?.dataset.toolbarSide).toBe('below')
+      expect(toolbar()?.classList).not.toContain('-translate-y-full')
+      // The padded box runs from 6 px to 54 px on the page; the toolbar hangs 6 px under it, and 6 more.
+      expect(toolbar()?.style.top).toBe('66px')
+   })
+
+   it('goes back above once the canvas scrolls the box down into room', () => {
+      pageTop = 120
+      renderPage('shown', { regions: [NEAR_TOP] })
+      expect(toolbar()?.dataset.toolbarSide).toBe('below')
+      pageTop = 200
+      act(() => { container.dispatchEvent(new Event('scroll')) })
+      expect(toolbar()?.dataset.toolbarSide).toBe('above')
+   })
+
+   it('stands over every piece of page chrome', () => {
+      pageTop = 200
+      renderPage('shown', { regions: [NEAR_TOP] })
+      expect(toolbar()?.classList).toContain('z-[45]')
+   })
+})
+
+describe('the ring of a box at the paper edge', () => {
+   it('is cut to the page, never drawn past its top or its bottom', () => {
+      const header: ClickRegion = { ...REGION, id: 'header', y: 0.005 }
+      const footer: ClickRegion = { ...REGION, id: 'footer', y: PAGE.heightPt - 0.005 - REGION.height }
+      renderPage('shown', { regions: [header, footer], selectedId: 'header' })
+      const ring = (id: string): CSSStyleDeclaration | undefined => container.querySelector<HTMLElement>(`[data-region-id="${id}"]`)?.style
+      expect(Number.parseFloat(ring('header')?.top ?? 'NaN')).toBeGreaterThanOrEqual(0)
+      const footerRing = ring('footer')
+      expect(Number.parseFloat(footerRing?.top ?? 'NaN') + Number.parseFloat(footerRing?.height ?? 'NaN')).toBeLessThanOrEqual(PAGE.heightPt)
    })
 })

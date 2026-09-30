@@ -29,7 +29,10 @@ export interface PaperEntry extends PaperDimensions {
    group:        PaperGroup
    typstName:    string | null
    typstTurned?: true
-   label:        keyof T
+   /** The format's name, the same in every language: the group already says US, Presentation or Envelopes. */
+   name:         string
+   /** A description rather than a format name, which reads in the interface language instead. */
+   localizedName?: keyof T
 }
 
 /** What a card of the paper grid stands for: a catalog paper, or a size of one's own. */
@@ -50,20 +53,20 @@ export const CUSTOM_PAPER_MIN_MM = 20
 export const CUSTOM_PAPER_MAX_MM = 5000
 
 export const PAPER_CATALOG: Readonly<Record<NamedPaper, PaperEntry>> = {
-   'a3':                { id: 'a3',                group: 'iso',          typstName: 'a3',                width: 297,    height: 420,      label: 'typstPaperA3' },
-   'a4':                { id: 'a4',                group: 'iso',          typstName: 'a4',                width: 210,    height: 297,      label: 'typstPaperA4' },
-   'a5':                { id: 'a5',                group: 'iso',          typstName: 'a5',                width: 148,    height: 210,      label: 'typstPaperA5' },
-   'a6':                { id: 'a6',                group: 'iso',          typstName: 'a6',                width: 105,    height: 148,      label: 'typstPaperA6' },
-   'iso-b5':            { id: 'iso-b5',            group: 'iso',          typstName: 'iso-b5',            width: 176,    height: 250,      label: 'typstPaperB5' },
-   'us-letter':         { id: 'us-letter',         group: 'us',           typstName: 'us-letter',         width: 215.9,  height: 279.4,    label: 'typstPaperUsLetter' },
-   'us-legal':          { id: 'us-legal',          group: 'us',           typstName: 'us-legal',          width: 215.9,  height: 355.6,    label: 'typstPaperUsLegal' },
-   'us-tabloid':        { id: 'us-tabloid',        group: 'us',           typstName: 'us-tabloid',        width: 279.4,  height: 431.8,    label: 'typstPaperTabloid' },
-   'us-executive':      { id: 'us-executive',      group: 'us',           typstName: 'us-executive',      width: 184.15, height: 266.7,    label: 'typstPaperExecutive' },
-   'presentation-16-9': { id: 'presentation-16-9', group: 'presentation', typstName: 'presentation-16-9', width: 297,    height: 167.0625, label: 'typstPaperSlide169' },
-   'presentation-4-3':  { id: 'presentation-4-3',  group: 'presentation', typstName: 'presentation-4-3',  width: 280,    height: 210,      label: 'typstPaperSlide43' },
-   'dl':                { id: 'dl',                group: 'envelopes',    typstName: null,                width: 220,    height: 110,      label: 'typstPaperEnvelopeDl' },
-   'iso-c5':            { id: 'iso-c5',            group: 'envelopes',    typstName: 'iso-c5',            width: 229,    height: 162,      label: 'typstPaperEnvelopeC5', typstTurned: true },
-   'eu-business-card':  { id: 'eu-business-card',  group: 'envelopes',    typstName: 'eu-business-card',  width: 85,     height: 55,       label: 'typstPaperBusinessCard' },
+   'a3':                { id: 'a3',                group: 'iso',          typstName: 'a3',                width: 297,    height: 420,      name: 'A3' },
+   'a4':                { id: 'a4',                group: 'iso',          typstName: 'a4',                width: 210,    height: 297,      name: 'A4' },
+   'a5':                { id: 'a5',                group: 'iso',          typstName: 'a5',                width: 148,    height: 210,      name: 'A5' },
+   'a6':                { id: 'a6',                group: 'iso',          typstName: 'a6',                width: 105,    height: 148,      name: 'A6' },
+   'iso-b5':            { id: 'iso-b5',            group: 'iso',          typstName: 'iso-b5',            width: 176,    height: 250,      name: 'B5' },
+   'us-letter':         { id: 'us-letter',         group: 'us',           typstName: 'us-letter',         width: 215.9,  height: 279.4,    name: 'Letter' },
+   'us-legal':          { id: 'us-legal',          group: 'us',           typstName: 'us-legal',          width: 215.9,  height: 355.6,    name: 'Legal' },
+   'us-tabloid':        { id: 'us-tabloid',        group: 'us',           typstName: 'us-tabloid',        width: 279.4,  height: 431.8,    name: 'Tabloid' },
+   'us-executive':      { id: 'us-executive',      group: 'us',           typstName: 'us-executive',      width: 184.15, height: 266.7,    name: 'Executive' },
+   'presentation-16-9': { id: 'presentation-16-9', group: 'presentation', typstName: 'presentation-16-9', width: 297,    height: 167.0625, name: '16:9' },
+   'presentation-4-3':  { id: 'presentation-4-3',  group: 'presentation', typstName: 'presentation-4-3',  width: 280,    height: 210,      name: '4:3' },
+   'dl':                { id: 'dl',                group: 'envelopes',    typstName: null,                width: 220,    height: 110,      name: 'DL' },
+   'iso-c5':            { id: 'iso-c5',            group: 'envelopes',    typstName: 'iso-c5',            width: 229,    height: 162,      name: 'C5', typstTurned: true },
+   'eu-business-card':  { id: 'eu-business-card',  group: 'envelopes',    typstName: 'eu-business-card',  width: 85,     height: 55,       name: 'Business card', localizedName: 'typstPaperBusinessCard' },
 }
 
 export const NAMED_PAPERS: readonly NamedPaper[] = Object.keys(PAPER_CATALOG) as NamedPaper[]
@@ -135,5 +138,7 @@ export function paperSizeText(size: PaperDimensions, lang: Lang): string {
 
 /** A choice's name: the catalog paper's, or Custom. */
 export function paperChoiceName(id: PaperChoiceId, t: T): string {
-   return id === 'custom' ? t.typstPaperCustom : t[PAPER_CATALOG[id].label]
+   if (id === 'custom') return t.typstPaperCustom
+   const entry = PAPER_CATALOG[id]
+   return entry.localizedName === undefined ? entry.name : t[entry.localizedName]
 }

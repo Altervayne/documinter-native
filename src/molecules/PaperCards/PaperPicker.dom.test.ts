@@ -118,7 +118,7 @@ describe('PaperPicker', () => {
       expect(current).toEqual({ paper: 'presentation-4-3', landscape: true })
       expect(popover()).toBeNull()
       expect(document.activeElement).toBe(trigger())
-      expect(trigger().textContent).toBe('Slide 4:3280 x 210 mm')
+      expect(trigger().textContent).toBe('4:3280 x 210 mm')
    })
 
    it('closes on Escape without it reaching template mode, the focus back on the trigger', () => {

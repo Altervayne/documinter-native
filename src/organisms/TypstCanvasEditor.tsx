@@ -88,6 +88,9 @@ import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
 // How much higher the toolbar floats over a selected placed item, clear of its rotation handle.
 const ROTATION_HANDLE_CLEARANCE_PX = 26
 
+// How much lower the toolbar floats under a selected placed item when it sits below, clear of its bottom handles.
+const FRAME_HANDLE_CLEARANCE_PX = 6
+
 // #########
 // # TYPES #
 // #########
@@ -367,7 +370,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
          />
       )
       : null
-   const toolbarClearance = placed.target !== null && placed.target.id === selectedId ? ROTATION_HANDLE_CLEARANCE_PX : 0
+   const isPlacedTargetSelected = placed.target !== null && placed.target.id === selectedId
+   const toolbarClearance = isPlacedTargetSelected ? ROTATION_HANDLE_CLEARANCE_PX : 0
    // A block carried by its grip travels as the puck: its selection steps aside until its move lands.
    const selectionChrome: SelectionChrome = blockMove.lift !== null ? 'moving' : blockMove.isLanding ? 'landing' : 'shown'
    const liftedNode = blockMove.lift === null ? undefined : findNode(typst, blockMove.lift.nodeId)?.node
@@ -498,6 +502,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                               onRegionPointerDown={(regionId, event) => placed.beginPress(regionNodeId(typst, regionId), pageIndex, event)}
                               toolbar={toolbar}
                               toolbarClearance={toolbarClearance}
+                              toolbarClearanceBelow={isPlacedTargetSelected ? FRAME_HANDLE_CLEARANCE_PX : 0}
                               selectedWidth={selectedWidth}
                               onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
                               snapping={snapping}
@@ -570,6 +575,8 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                                           // The flow is veiled while its page template is open: only the template's empty nodes say so.
                                           marks={emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex).filter(mark => mode === 'content' || findNode(typst, regionNodeId(typst, mark.nodeId))?.region !== 'flow')}
                                           scale={scale}
+                                          pageWidthPt={page.widthPt}
+                                          pageHeightPt={page.heightPt}
                                        />
                                        <TypstRuleChrome
                                           page={pageIndex}

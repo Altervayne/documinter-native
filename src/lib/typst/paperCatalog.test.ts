@@ -30,15 +30,26 @@ describe('the paper catalog', () => {
       expect(NAMED_PAPERS.filter(id => PAPER_CATALOG[id].typstTurned)).toEqual(['iso-c5'])
    })
 
+   it('prints a format name the same in every language, without its group', () => {
+      for (const [id, name] of [['us-letter', 'Letter'], ['us-executive', 'Executive'], ['presentation-16-9', '16:9'], ['dl', 'DL'], ['iso-c5', 'C5']] as const) {
+         expect(paperChoiceName(id, translations.en)).toBe(name)
+         expect(paperChoiceName(id, translations.fr)).toBe(name)
+      }
+      expect(paperChoiceName('eu-business-card', translations.fr)).toBe(translations.fr.typstPaperBusinessCard)
+   })
+
    it('names every paper and group in both languages, French with its accents', () => {
       for (const lang of ['en', 'fr'] as const) {
-         for (const id of NAMED_PAPERS) expect(translations[lang][PAPER_CATALOG[id].label]).toBeTruthy()
+         for (const id of NAMED_PAPERS) {
+            const { localizedName } = PAPER_CATALOG[id]
+            if (localizedName !== undefined) expect(translations[lang][localizedName]).toBeTruthy()
+         }
          for (const label of Object.values(PAPER_GROUP_LABELS)) expect(translations[lang][label]).toBeTruthy()
       }
       const french = translations.fr
-      const accented: NamedPaper[] = ['us-legal', 'us-tabloid', 'us-executive', 'presentation-16-9', 'dl', 'eu-business-card']
-      expect(accented.map(id => paperChoiceName(id, french)))
-         .toEqual(['Légal US', 'Tabloïd', 'Exécutive', 'Diapositive 16:9', 'Enveloppe DL', 'Carte de visite'])
+      const papers: NamedPaper[] = ['us-legal', 'us-tabloid', 'us-executive', 'presentation-16-9', 'dl', 'eu-business-card']
+      expect(papers.map(id => paperChoiceName(id, french)))
+         .toEqual(['Legal', 'Tabloid', 'Executive', '16:9', 'DL', 'Carte de visite'])
       expect(paperChoiceName('custom', french)).toBe('Personnalisé')
       expect(french[PAPER_GROUP_LABELS.presentation]).toBe('Présentation')
    })
