@@ -12,7 +12,8 @@ import {
 // -- Molecule / Lib / Hook / Context Imports --
 import { ContextMenu, type ContextMenuEntry } from '../molecules/ContextMenu'
 import { PANEL_REGISTRY } from '../lib/panelRegistry'
-import type { DockLayout, DockColumn, DockGroup, DockSide, PanelId } from '../lib/dockLayout'
+import { shownGroups, type DockColumnView, type DockGroupView, type DockView } from '../lib/dockView'
+import type { DockGroup, DockSide, PanelId } from '../lib/dockLayout'
 import type { DockStateResult } from '../hooks/useDockState'
 import { useLang } from '../contexts/LangContext'
 import type { T } from '../lib/i18n'
@@ -53,7 +54,8 @@ export interface DockDragApi {
 
 interface DockHostProps {
    side:        DockSide
-   layout:      DockLayout
+   /** What the docks show for the current document (the saved layout without inapplicable panels). */
+   view:        DockView
    /** Rendered panel bodies keyed by id, supplied by App (mirrors WorkspaceLayout's `panels` record). */
    panelBodies: Record<PanelId, ReactNode>
    actions:     DockStateResult
@@ -71,55 +73,55 @@ function clampFraction(value: number): number {
    return Math.max(CLAMP_MIN_FRACTION, Math.min(value, CLAMP_MAX_FRACTION))
 }
 
-/** Every group across both docks, so the config menu can offer "merge into" the other groups. */
-function allGroups(layout: DockLayout): DockGroup[] {
-   return [...(layout.left?.groups ?? []), ...(layout.right?.groups ?? [])]
-}
-
 // #############
 // # COMPONENT #
 // #############
 
 /** One side's dock: a resizable column of groups, each a tabbed container of panel bodies, with
  *  per-group and whole-dock collapse and a config menu. App supplies the bodies; this owns only the
- *  dock chrome. Drag-and-drop and the config menu are the two ways to reconfigure the layout. */
-export function DockHost({ side, layout, panelBodies, actions, drag }: DockHostProps) {
-   const column = layout[side]
-   if (!column) return null
+ *  dock chrome. Drag-and-drop and the config menu are the two ways to reconfigure the layout. It draws
+ *  the view: a panel that does not apply to the document, a group left with no shown tab and a column
+ *  left with no shown group are not drawn, and keep their saved slot, weight and width. */
+export function DockHost({ side, view, panelBodies, actions, drag }: DockHostProps) {
+   const columnView = view[side]
+   if (!columnView) return null
+   const { column, groups } = columnView
 
    if (column.collapsed) {
-      return <CollapsedDockRail side={side} column={column} actions={actions} drag={drag} />
+      return <CollapsedDockRail side={side} columnView={columnView} actions={actions} drag={drag} />
    }
 
    const borderClass = side === 'left' ? 'border-r' : 'border-l'
 
-   const rail = <DockRail side={side} column={column} actions={actions} drag={drag} />
+   const rail = <DockRail side={side} columnView={columnView} actions={actions} drag={drag} />
    const content = (
       <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
-         {column.groups.map((group, groupIndex) => {
-            // A resize handle only exists between two EXPANDED neighbours (the only case where dragging
-            // changes anything); otherwise a static top border marks the boundary.
-            const showDivider = groupIndex > 0 && !group.collapsed && !column.groups[groupIndex - 1].collapsed
+         {groups.map((groupView, shownIndex) => {
+            const { group } = groupView
+            const above = shownIndex > 0 ? groups[shownIndex - 1].group : null
+            // A resize handle only exists between two shown EXPANDED neighbours (the only case where
+            // dragging changes anything); otherwise a static top border marks the boundary.
+            const showDivider = above !== null && !group.collapsed && !above.collapsed
             return (
             <div
                key={group.id}
-               className={`flex flex-col overflow-hidden${groupIndex > 0 && !showDivider ? ' border-t border-border' : ''}`}
+               data-dock-group={group.id}
+               className={`flex flex-col overflow-hidden${above !== null && !showDivider ? ' border-t border-border' : ''}`}
                style={groupFlexStyle(group)}
             >
                {showDivider && (
                   <GroupDivider
                      onResize={(upperFraction) => {
-                        actions.setGroupFlex(column.groups[groupIndex - 1].id, upperFraction)
+                        actions.setGroupFlex(above.id, upperFraction)
                         actions.setGroupFlex(group.id, 1 - upperFraction)
                      }}
                   />
                )}
                <DockGroupContent
-                  group={group}
+                  groupView={groupView}
                   side={side}
-                  layout={layout}
-                  groupIndex={groupIndex}
-                  body={panelBodies[group.activePanel]}
+                  view={view}
+                  body={panelBodies[groupView.activePanel]}
                   actions={actions}
                   drag={drag}
                />
@@ -164,7 +166,7 @@ function DockDropOverlay({ side, drag }: { side: DockSide; drag: DockDragApi }) 
 /** The dock's persistent icon rail on its inner edge: whole-dock collapse at the top, then every panel's
  *  icon (active highlighted). Always present, so tab icons stay switchable even when a body is collapsed.
  *  Each icon is a tab selector (click) and a drag handle (drag past the threshold to reconfigure). */
-function DockRail({ side, column, actions, drag }: { side: DockSide; column: DockColumn; actions: DockStateResult; drag: DockDragApi }) {
+function DockRail({ side, columnView, actions, drag }: { side: DockSide; columnView: DockColumnView; actions: DockStateResult; drag: DockDragApi }) {
    const { t } = useLang()
    const CollapseDockIcon = side === 'left' ? PanelLeftClose : PanelRightClose
    // The rail's border faces the content column: left dock -> border-l, right dock -> border-r.
@@ -184,12 +186,12 @@ function DockRail({ side, column, actions, drag }: { side: DockSide; column: Doc
          <div className="w-5 h-px bg-border shrink-0" />
 
          <div role="tablist" className="flex flex-col items-center gap-1">
-            {column.groups.map((group, groupIndex) => (
-               <Fragment key={group.id}>
-                  {groupIndex > 0 && <div className="w-4 h-px bg-border/50 my-0.5 shrink-0" />}
-                  {group.panels.map((panelId) => {
+            {columnView.groups.map((groupView, shownIndex) => (
+               <Fragment key={groupView.group.id}>
+                  {shownIndex > 0 && <div className="w-4 h-px bg-border/50 my-0.5 shrink-0" />}
+                  {groupView.panels.map((panelId) => {
                      const descriptor = PANEL_REGISTRY[panelId]
-                     const isActive   = panelId === group.activePanel
+                     const isActive   = panelId === groupView.activePanel
                      return (
                         <button
                            key={panelId}
@@ -197,7 +199,7 @@ function DockRail({ side, column, actions, drag }: { side: DockSide; column: Doc
                            aria-selected={isActive}
                            title={descriptor.title(t)}
                            aria-label={descriptor.title(t)}
-                           onPointerDown={(event) => drag.onTabPointerDown(panelId, group.id, event)}
+                           onPointerDown={(event) => drag.onTabPointerDown(panelId, groupView.group.id, event)}
                            className={[
                               'w-7 h-7 flex items-center justify-center rounded-md cursor-grab border-0 transition-colors touch-none select-none shrink-0',
                               isActive ? 'text-accent bg-accent/10' : 'text-muted/60 hover:text-text hover:bg-accent/8 bg-transparent',
@@ -230,23 +232,23 @@ function groupFlexStyle(group: DockGroup): CSSProperties {
 // #################
 
 interface DockGroupContentProps {
-   group:      DockGroup
-   side:       DockSide
-   layout:     DockLayout
-   groupIndex: number
-   body:       ReactNode
-   actions:    DockStateResult
-   drag:       DockDragApi
+   groupView: DockGroupView
+   side:      DockSide
+   view:      DockView
+   body:      ReactNode
+   actions:   DockStateResult
+   drag:      DockDragApi
 }
 
 /** One group's content column: a header (active tab identity as drag handle, collapse button, config
  *  menu) plus the active panel's body when expanded. Tab icons live in the dock-level DockRail, not
  *  here. This element registers with the drag hit-test, so its rect defines the group's drop bands. */
-function DockGroupContent({ group, side, layout, groupIndex, body, actions, drag }: DockGroupContentProps) {
+function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGroupContentProps) {
    const { t } = useLang()
    const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
 
-   const activeDescriptor = PANEL_REGISTRY[group.activePanel]
+   const { group, activePanel } = groupView
+   const activeDescriptor = PANEL_REGISTRY[activePanel]
 
    function openConfigMenu(event: ReactMouseEvent<HTMLButtonElement>) {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -262,7 +264,7 @@ function DockGroupContent({ group, side, layout, groupIndex, body, actions, drag
              handle. Same height for every group, so headers never mismatch. */}
          <div className="flex items-center h-9 pl-2 pr-1 border-b border-border shrink-0 gap-1">
             <button
-               onPointerDown={(event) => drag.onTabPointerDown(group.activePanel, group.id, event)}
+               onPointerDown={(event) => drag.onTabPointerDown(activePanel, group.id, event)}
                title={activeDescriptor.title(t)}
                className="flex-1 flex items-center gap-1.5 min-w-0 text-left cursor-grab border-0 bg-transparent touch-none select-none"
             >
@@ -301,7 +303,7 @@ function DockGroupContent({ group, side, layout, groupIndex, body, actions, drag
          {menuPosition && (
             <ContextMenu
                position={menuPosition}
-               entries={buildConfigEntries(group, side, groupIndex, layout, actions, t)}
+               entries={buildConfigEntries(groupView, side, view, actions, t)}
                onClose={() => setMenuPosition(null)}
             />
          )}
@@ -341,16 +343,15 @@ function GroupDropOverlay({ groupId, drag }: { groupId: string; drag: DockDragAp
 // # CONFIG-MENU ENTRIES    #
 // ##########################
 
-/** The reconfiguration options for a group, acting on its active tab. */
+/** The reconfiguration options for a group, acting on its shown front tab. */
 function buildConfigEntries(
-   group:      DockGroup,
-   side:       DockSide,
-   groupIndex: number,
-   layout:     DockLayout,
-   actions:    DockStateResult,
-   t:          T,
+   groupView: DockGroupView,
+   side:      DockSide,
+   view:      DockView,
+   actions:   DockStateResult,
+   t:         T,
 ): ContextMenuEntry[] {
-   const activePanel = group.activePanel
+   const { group, activePanel } = groupView
    const otherSide: DockSide = side === 'left' ? 'right' : 'left'
    const entries: ContextMenuEntry[] = []
 
@@ -361,22 +362,22 @@ function buildConfigEntries(
       onSelect: () => actions.movePanelToSide(activePanel, otherSide),
    })
 
-   // ===== Split a tabbed panel into its own group (only meaningful when the group has tabs) =====
-   if (group.panels.length > 1) {
+   // ===== Split a tabbed panel into its own group (only meaningful when the group shows tabs) =====
+   if (groupView.panels.length > 1) {
       entries.push({
          label:    t.dockSplitToNewGroup,
          icon:     <Rows2 size={13} />,
-         onSelect: () => actions.splitPanelToNewGroup(activePanel, side, groupIndex + 1),
+         onSelect: () => actions.splitPanelToNewGroup(activePanel, side, groupView.index + 1),
       })
    }
 
-   // ===== Merge into any other group (tabbing) =====
-   for (const target of allGroups(layout)) {
-      if (target.id === group.id) continue
+   // ===== Merge into any other shown group (tabbing) =====
+   for (const target of shownGroups(view)) {
+      if (target.group.id === group.id) continue
       entries.push({
          label:    `${t.dockMergeIntoPrefix} ${PANEL_REGISTRY[target.activePanel].title(t)}`,
          icon:     <Combine size={13} />,
-         onSelect: () => actions.mergePanelIntoGroup(activePanel, target.id, target.panels.length),
+         onSelect: () => actions.mergePanelIntoGroup(activePanel, target.group.id, target.group.panels.length),
       })
    }
 
@@ -419,17 +420,17 @@ function buildConfigEntries(
 // ##########################
 
 interface CollapsedDockRailProps {
-   side:    DockSide
-   column:  DockColumn
-   actions: DockStateResult
-   drag:    DockDragApi
+   side:       DockSide
+   columnView: DockColumnView
+   actions:    DockStateResult
+   drag:       DockDragApi
 }
 
-function CollapsedDockRail({ side, column, actions, drag }: CollapsedDockRailProps) {
+function CollapsedDockRail({ side, columnView, actions, drag }: CollapsedDockRailProps) {
    const { t } = useLang()
    const ExpandIcon  = side === 'left' ? PanelLeftOpen : PanelRightOpen
    const borderClass = side === 'left' ? 'border-r' : 'border-l'
-   const panels      = column.groups.flatMap((group) => group.panels)
+   const panels      = columnView.groups.flatMap((groupView) => groupView.panels.map((panelId) => ({ panelId, groupId: groupView.group.id })))
 
    return (
       <aside
@@ -447,15 +448,14 @@ function CollapsedDockRail({ side, column, actions, drag }: CollapsedDockRailPro
             <ExpandIcon size={18} />
          </button>
 
-         {/* One icon per docked panel; clicking expands the dock onto that panel. */}
-         {panels.map((panelId) => {
+         {/* One icon per shown panel; clicking expands the dock onto that panel. */}
+         {panels.map(({ panelId, groupId }) => {
             const descriptor = PANEL_REGISTRY[panelId]
-            const groupId    = column.groups.find((group) => group.panels.includes(panelId))?.id
             return (
                <button
                   key={panelId}
                   onClick={() => {
-                     if (groupId) actions.setActiveTab(groupId, panelId)
+                     actions.setActiveTab(groupId, panelId)
                      actions.toggleColumnCollapsed(side)
                   }}
                   title={descriptor.title(t)}

@@ -58,6 +58,7 @@ function input(gesture: PlacedGestureState | null, pixels: LiftedPixels | null =
       contentAreas:  [{ x: 57, y: 57, width: 481, height: 728 }, { x: 57, y: 57, width: 481, height: 728 }],
       canResize:     true,
       canRotate:     true,
+      mode:          'content',
       isInner:       false,
       words:         {
          anchorChip: 'Anchor: {name}', offsetsReadout: 'X {x}  Y {y} mm', gapReadout: '{mm} mm', sizeReadout: '{width} x {height} mm',

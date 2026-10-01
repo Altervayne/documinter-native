@@ -13,6 +13,7 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 import type { TypstHeldMarks } from './useTypstHeldMarks'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
+import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { BlockNode, NodeId, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
 import type { LiftedPixels } from '../lib/typst/pageLift'
 
@@ -64,6 +65,9 @@ function invoice(): TypstDocument {
 // The document as the last commit left it, and the gesture API of the last render.
 const scene: { document: TypstDocument; gesture: TypstPlacedGesture | null } = { document: invoice(), gesture: null }
 
+// What the probe mounts with: the page's boxes, the canvas mode and the item selected first.
+const setup: { regions: ClickRegion[]; mode: CanvasMode; selectedId: NodeId } = { regions: REGIONS, mode: 'content', selectedId: 'seal' }
+
 // The page column, built outside the probe: one page at one pixel per point.
 const canvasRef: RefObject<HTMLDivElement | null> = { current: null }
 
@@ -91,7 +95,7 @@ const noHolds: Omit<TypstHeldMarks, 'hold'> = { shapesOn: () => [], noteShown: (
 
 function Harness({ drawn }: { drawn: TypstDocument }) {
    const [document, setDocument] = useState(drawn)
-   const [selectedId, setSelectedId] = useState<NodeId | null>('seal')
+   const [selectedId, setSelectedId] = useState<NodeId | null>(setup.selectedId)
    const editing = {
       document,
       commit: (undoKind: string, operation: (current: TypstDocument) => OperationResult, options?: { coalesce?: boolean }) =>
@@ -109,11 +113,11 @@ function Probe({ document, drawn }: { document: TypstDocument; drawn: TypstDocum
       document,
       drawnDocument: drawn,
       pages:         PAGES,
-      regions:       REGIONS,
+      regions:       setup.regions,
       canvasRef,
       snapping:      true,
       held:          { ...noHolds, hold: (key, _page, shape) => holds.push({ key, shape }) },
-      mode:          'content',
+      mode:          setup.mode,
       onRefusedPress: () => {},
    })
    useEffect(() => { scene.gesture = placed })
@@ -140,6 +144,9 @@ beforeEach(() => {
    commits = []
    holds = []
    lifting.answer = null
+   setup.regions = REGIONS
+   setup.mode = 'content'
+   setup.selectedId = 'seal'
    mountProbe()
 })
 
@@ -228,6 +235,53 @@ describe('moving a placed item on the page', () => {
       windowPointer('pointermove', 450, 150)
       windowPointer('pointerup', 450, 150)
       expect(commits).toEqual([])
+   })
+})
+
+// A letterhead in template mode: a centered footer line and a page number frame below it, a page template item
+// whose offsets count from the page's top-left corner.
+const FOOTER_REGIONS: ClickRegion[] = [
+   { id: 'legal', page: 0, x: 57, y: 790, width: 481, height: 13, containerWidth: 481, drawnSpan: { x: 200, width: 195 }, baseline: 800 },
+   { id: 'number', page: 0, x: 100, y: 815, width: 60, height: 13, baseline: 825 },
+   { id: 'number-value', page: 0, x: 100, y: 815, width: 60, height: 13, baseline: 825 },
+]
+
+function letterhead(): TypstDocument {
+   const number: PlacedNode = {
+      kind: 'placed', id: 'number', align: 'top-left', dx: { unit: 'pt', value: 100 }, dy: { unit: 'pt', value: 815 },
+      body: [{ kind: 'pageNumber', id: 'number-value', style: 'pageOf' }],
+   }
+   return {
+      styles:  { base: 'plain' },
+      masters: [{
+         id: 'master', name: 'Letter', paper: 'a4', margins: { top: 20, right: 20, bottom: 20, left: 20 },
+         footer: [paragraph('legal', { align: 'center' })], items: [number],
+      }],
+      flow:    [paragraph('intro')],
+      assets:  {},
+   }
+}
+
+describe('snapping a page template item to the footer', () => {
+   it('catches the footer line\'s left edge and vertical middle', () => {
+      act(() => root.unmount())
+      setup.regions = FOOTER_REGIONS
+      setup.mode = 'template'
+      setup.selectedId = 'number'
+      mountProbe(letterhead())
+      // The frame's left edge from 100 to 203, its top from 815 to 791: 3 pt right of the line's text, its middle
+      // 1 pt below the line's.
+      act(() => gesture().beginPress('number-value', 0, reactPointer(120, 820)))
+      windowPointer('pointermove', 223, 796)
+      const guides = gesture().viewOn(0)?.guides ?? []
+      expect(guides).toContainEqual({ orientation: 'vertical', position: 200 })
+      expect(guides).toContainEqual({ orientation: 'horizontal', position: 796.5 })
+      windowPointer('pointerup', 223, 796)
+      const number = findNode(scene.document, 'number')?.node
+      if (number === undefined || number.kind !== 'placed') throw new Error('the number is gone')
+      // 200 pt and 790 pt from the corner, in millimetres to the tenth.
+      expect(number.dx).toEqual({ unit: 'mm', value: 70.6 })
+      expect(number.dy).toEqual({ unit: 'mm', value: 278.7 })
    })
 })
 

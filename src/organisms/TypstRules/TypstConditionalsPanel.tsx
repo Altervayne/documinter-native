@@ -15,6 +15,7 @@ import { Database, EyeOff, MousePointerClick, Paintbrush, TriangleAlert } from '
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useRuleActions } from '../../hooks/useRuleActions'
+import { useStoredChoice } from '../../hooks/useStoredChoice'
 
 // -- Lib Imports --
 import { clsx } from '../../lib/clsx'
@@ -26,6 +27,7 @@ import { activeOutcome, isRuleFlagged, verdictOf } from '../../lib/typst/rules/r
 import { documentRuleEntries, groupRuleEntries, nodeLabel, targetLabel } from '../../lib/typst/rules/ruleTargets'
 import { ruleSentence } from '../../lib/typst/rules/ruleText'
 import { verdictTitle } from '../../lib/typst/rules/ruleVerdictText'
+import { CONDITIONALS_GROUPING_CHOICE, type ConditionalsGrouping } from '../../lib/panelSettings'
 
 // -- Component Imports --
 import { DataTypeIcon } from '../../atoms/DataTypeIcon'
@@ -36,8 +38,6 @@ import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
 import type { ReactNode } from 'react'
 import type { RuleEntry, RuleGroup } from '../../lib/typst/rules/ruleTargets'
 
-type Grouping = 'target' | 'field'
-
 function entryKey(entry: RuleEntry): string {
    return JSON.stringify([entry.site.target, entry.part])
 }
@@ -46,7 +46,7 @@ export function TypstConditionalsPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const actions = useRuleActions()
-   const [grouping, setGrouping] = useState<Grouping>('target')
+   const [grouping, setGrouping] = useStoredChoice(CONDITIONALS_GROUPING_CHOICE)
    const [selectedKey, setSelectedKey] = useState<string | null>(null)
    const { document } = editing
    const fields = document.press?.fields ?? []
@@ -76,7 +76,7 @@ export function TypstConditionalsPanel() {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
          <div className="cond-panel">
             <div className="cond-panel-head">
-               <SegmentedIconToggle<Grouping>
+               <SegmentedIconToggle<ConditionalsGrouping>
                   options={[
                      { value: 'target', label: t.typstCondByTarget, icon: <MousePointerClick size={13} /> },
                      { value: 'field', label: t.typstCondByField, icon: <Database size={13} /> },

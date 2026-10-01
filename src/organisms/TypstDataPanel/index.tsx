@@ -29,9 +29,11 @@ import { itemCountLabel, placeName } from '../../lib/typst/press/dataLabels'
 import { fieldUses } from '../../lib/typst/press/fieldUses'
 import { countedArrayOf, itemCountAt, missingValueCount } from '../../lib/typst/press/sampleValues'
 import { findNode } from '../../lib/typst/model/nodeIndex'
+import { DATA_FOLDS_CHOICE } from '../../lib/panelSettings'
 
 // -- Hook Imports --
 import { usePressActions } from '../../hooks/usePressActions'
+import { useStoredChoice } from '../../hooks/useStoredChoice'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
@@ -76,7 +78,7 @@ export function TypstDataPanel() {
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
    const [expanded, setExpanded] = useState<DataPath | null>(null)
-   const [collapsed, setCollapsed] = useState<ReadonlySet<DataPath>>(new Set())
+   const [collapsed, setCollapsed] = useStoredChoice(DATA_FOLDS_CHOICE)
    const [search, setSearch] = useState('')
    const [pendingDelete, setPendingDelete] = useState<DataPath | null>(null)
    const [isReading, setIsReading] = useState(false)

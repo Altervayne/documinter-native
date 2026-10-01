@@ -8,6 +8,7 @@
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { CanvasMode } from './editPermissions'
 import type { HorizontalSide } from './model/placedAnchors'
 import type { FlowNode, Length, NodeId, PlaceAlign, PlacedNode, TypstDocument } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
@@ -227,10 +228,84 @@ export function rotatedBounds(rect: PageRect, degrees: number): PageRect {
 // # SNAPPING #
 // ###########
 
+/** What a placed item snaps to on one page, apart from the content area and the page: boxes and baselines. */
+interface NodeSnapLines {
+   boxes:     PageRect[]
+   baselines: number[]
+   /** The full target lists built on these boxes, per content area and page size. */
+   framed:    Map<string, readonly PageRect[]>
+}
+
+// Snap lines per drawn document, per compile's regions, per item, page and mode: a gesture and the chrome drawn
+// for it on every pointer move share one walk of the regions.
+const snapLinesCache = new WeakMap<TypstDocument, WeakMap<readonly ClickRegion[], Map<string, NodeSnapLines>>>()
+
+/** Whether a node's box is a line of text, which it snaps by: a text leaf, a title, a slot or a page number. */
+function isTextLine(node: FlowNode): boolean {
+   if (node.kind === 'title' || node.kind === 'slot' || node.kind === 'pageNumber') return true
+   return node.kind === 'block' && !FIGURE_TYPES.has(node.type) && node.type !== 'hr'
+}
+
+function rectKey(rect: PageRect): string {
+   return `${rect.x.toFixed(2)},${rect.y.toFixed(2)},${rect.width.toFixed(2)},${rect.height.toFixed(2)}`
+}
+
+/** The boxes and baselines on one page a placed item snaps to, each once: every node drawn there at any depth
+ *  (band content, grid cells, other placed items and what they hold), a line of text by its glyphs as well as by
+ *  the box it is laid out in, and the first baseline of every line of text. The item and what it holds are left
+ *  out, and so is the flow in template mode: a page template item is drawn on pages whose flow differs. */
+function nodeSnapLines(document: TypstDocument, placedId: NodeId, pageIndex: number, regions: readonly ClickRegion[], mode: CanvasMode): NodeSnapLines {
+   const boxes: PageRect[] = []
+   const baselines: number[] = []
+   const seenBoxes = new Set<string>()
+   const seenBaselines = new Set<string>()
+   const addBox = (rect: PageRect): void => {
+      const key = rectKey(rect)
+      if (seenBoxes.has(key)) return
+      seenBoxes.add(key)
+      boxes.push(rect)
+   }
+   for (const region of regions) {
+      if (region.page !== pageIndex) continue
+      const nodeId = regionNodeId(document, region.id)
+      const location = findNode(document, nodeId)
+      if (location === null || isWithin(document, nodeId, placedId)) continue
+      if (mode === 'template' && location.region === 'flow') continue
+      addBox(rectOf(region))
+      if (nodeId !== region.id || !isTextLine(location.node)) continue
+      if (region.drawnSpan !== undefined) addBox({ ...rectOf(region), x: region.drawnSpan.x, width: region.drawnSpan.width })
+      if (region.baseline !== undefined && !seenBaselines.has(region.baseline.toFixed(2))) {
+         seenBaselines.add(region.baseline.toFixed(2))
+         baselines.push(region.baseline)
+      }
+   }
+   return { boxes, baselines, framed: new Map() }
+}
+
+function cachedSnapLines(document: TypstDocument, placedId: NodeId, pageIndex: number, regions: readonly ClickRegion[], mode: CanvasMode): NodeSnapLines {
+   let byRegions = snapLinesCache.get(document)
+   if (byRegions === undefined) {
+      byRegions = new WeakMap()
+      snapLinesCache.set(document, byRegions)
+   }
+   let byKey = byRegions.get(regions)
+   if (byKey === undefined) {
+      byKey = new Map()
+      byRegions.set(regions, byKey)
+   }
+   const key = `${placedId}:${pageIndex}:${mode}`
+   let lines = byKey.get(key)
+   if (lines === undefined) {
+      lines = nodeSnapLines(document, placedId, pageIndex, regions, mode)
+      byKey.set(key, lines)
+   }
+   return lines
+}
+
 /**
- * The boxes a placed item snaps to on one page: the content area, the page itself (for its center lines), its
- * anchor, the other placed items and the top-level flow blocks. Its own box and anything inside it are left out.
- * The boxes are page points, the shape the diagram editor's snap math takes.
+ * The boxes a placed item snaps to on one page: the content area, the page itself (for its center lines), then
+ * every node drawn on the page (see nodeSnapLines), each box once. The boxes are page points, the shape the
+ * diagram editor's snap math takes.
  */
 export function snapTargets(
    document:    TypstDocument,
@@ -239,17 +314,29 @@ export function snapTargets(
    page:        PageSize,
    contentArea: PageRect,
    regions:     readonly ClickRegion[],
-): PageRect[] {
-   const targets: PageRect[] = [contentArea, { x: 0, y: 0, width: page.widthPt, height: page.heightPt }]
-   for (const region of regions) {
-      if (region.page !== pageIndex || isWithin(document, region.id, placedId)) continue
-      const location = findNode(document, region.id)
-      if (location === null) continue
-      const isPlaced = location.node.kind === 'placed'
-      const isTopOfFlow = location.region === 'flow' && location.ancestors.length === 0
-      if (isPlaced || isTopOfFlow) targets.push(rectOf(region))
-   }
+   mode:        CanvasMode = 'content',
+): readonly PageRect[] {
+   const pageRect = { x: 0, y: 0, width: page.widthPt, height: page.heightPt }
+   const lines = cachedSnapLines(document, placedId, pageIndex, regions, mode)
+   const key = `${rectKey(contentArea)}:${rectKey(pageRect)}`
+   const known = lines.framed.get(key)
+   if (known !== undefined) return known
+   const framing = new Set([rectKey(contentArea), rectKey(pageRect)])
+   const targets = [contentArea, pageRect, ...lines.boxes.filter(box => !framing.has(rectKey(box)))]
+   lines.framed.set(key, targets)
    return targets
+}
+
+/** The first baselines of the lines of text on one page a placed item's own first baseline snaps to. */
+export function snapBaselines(document: TypstDocument, placedId: NodeId, pageIndex: number, regions: readonly ClickRegion[], mode: CanvasMode = 'content'): readonly number[] {
+   return cachedSnapLines(document, placedId, pageIndex, regions, mode).baselines
+}
+
+/** How far below the top of its frame a placed item's first line of text sits on its baseline, or null for an
+ *  item printing no upright text or turned. */
+export function firstBaselineOffset(region: ClickRegion, box: OrientedFrame): number | null {
+   if (region.baseline === undefined || region.frame !== undefined || box.rotation !== 0) return null
+   return region.baseline - unrotatedRect(box).y
 }
 
 // ###########

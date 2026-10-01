@@ -49,6 +49,10 @@ mod typst_cell_drops_tests;
 #[cfg(test)]
 mod typst_flow_items_tests;
 
+// Content aligned inside a placed frame, and a frame fitting its content grown from its pinned side.
+#[cfg(test)]
+mod typst_content_align_tests;
+
 // Header and footer band blocks kept inside the page, whatever the band's room.
 #[cfg(test)]
 mod typst_band_overflow_tests;

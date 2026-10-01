@@ -110,7 +110,8 @@ export function containerWidthOf(region: Pick<ClickRegion, 'width' | 'containerW
 }
 
 /** Every node's box spanning the extent the node occupies across, its height kept, with `containerWidth` set to
- *  the width it was laid out in; an empty grid cell's box spans the cell. A region whose id names neither a node
+ *  the width it was laid out in and `drawnSpan` to the extent it was measured at; an empty grid cell's box spans
+ *  the cell. A region whose id names neither a node
  *  nor a cell, whose page is unknown, or whose container only the compiler knows is left as it is. */
 export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDescriptor[], document: TypstDocument): ClickRegion[] {
    const areas = contentAreasOfPages(document, clickMap, pages)
@@ -127,6 +128,6 @@ export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDes
       if (container === null) return region
       const own = location.node.kind === 'block' ? ownSpan(location.node, container) : container
       const span = own ?? { x: region.x, width: region.width }
-      return { ...region, x: span.x, width: span.width, containerWidth: container.width }
+      return { ...region, x: span.x, width: span.width, containerWidth: container.width, drawnSpan: { x: region.x, width: region.width } }
    })
 }

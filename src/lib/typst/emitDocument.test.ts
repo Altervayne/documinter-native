@@ -377,6 +377,71 @@ describe('image frames', () => {
          .toContain('#box(width: 60mm, inset: 2mm)[#block(width: 100%, height: (60mm - 2 * 2mm) * 0.625)[] <blk-img>]')
       expect(written({ height: size.height })).toContain('#box(height: 15mm)[#block(width: 15mm * 1.6, height: 100%)[] <blk-img>]')
    })
+
+   it('places an image frame\'s picture by its fit alone, whatever content alignment the frame carries', () => {
+      const aligned = { ...size, contentAlign: { horizontal: 'right', vertical: 'bottom' } } as const
+      expect(emit([frame(imageLeaf('img', PNG_1X1, { fit: 'contain' }), aligned)], table))
+         .toContain(`#box(width: 60mm, height: 15mm, clip: true)[#image("${path}", width: 100%, height: 100%, fit: "contain")]`)
+      expect(emit([frame(imageLeaf('img', PNG_1X1), aligned)], table)).not.toContain('#align(right')
+   })
+})
+
+describe('content alignment in a placed frame', () => {
+   const at = { dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 } } as const
+   const wide = { width: { unit: 'mm', value: 60 } } as const
+   const sized = { width: { unit: 'mm', value: 60 }, height: { unit: 'mm', value: 15 } } as const
+
+   it('aligns a flow item\'s content inside its frame through its marker, down only in a frame with a height', () => {
+      const item = (extra: Partial<PlacedNode>): FlowNode => ({ kind: 'placed', id: 'box', ...at, body: [text('x', 'X')], ...extra })
+      expect(emit([item({ ...sized, contentAlign: { horizontal: 'right', vertical: 'bottom' } }), text('a', 'A')]))
+         .toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm, height: 15mm)[#align(right + bottom)[X]]]]')
+      expect(emit([item({ ...sized, contentAlign: { horizontal: 'left', vertical: 'horizon' } }), text('a', 'A')]))
+         .toContain('[#box(width: 60mm, height: 15mm)[#align(horizon)[X]]]')
+      expect(emit([item({ ...wide, contentAlign: { horizontal: 'center', vertical: 'bottom' } }), text('a', 'A')]))
+         .toContain('[#box(width: 60mm)[#align(center)[X]]]')
+      expect(emit([item({ contentAlign: { horizontal: 'right', vertical: 'top' } }), text('a', 'A')]))
+         .toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#align(right)[X]]]')
+      expect(emit([item({ ...wide, contentAlign: { horizontal: 'left', vertical: 'bottom' } }), text('a', 'A')]))
+         .toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[X]]]')
+   })
+
+   it('leaves a paragraph with an alignment of its own where it is, and the defaults written as nothing', () => {
+      const body = [leaf('own', 'p', { align: 'left', richText: [{ text: 'Own' }] }), text('free', 'Free')]
+      expect(emit([{ kind: 'placed', id: 'box', ...at, ...sized, contentAlign: { horizontal: 'right', vertical: 'bottom' }, body }, text('a', 'A')]))
+         .toContain('[#box(width: 60mm, height: 15mm)[#align(right + bottom)[#align(left)[Own]\n\nFree]]]')
+      expect(emit([{ kind: 'placed', id: 'box', ...at, ...sized, contentAlign: { horizontal: 'left', vertical: 'top' }, body: [text('x', 'X')] }, text('a', 'A')]))
+         .toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm, height: 15mm)[X]]]')
+   })
+
+   it('aligns a page item\'s page number to the right of its frame', () => {
+      const corner = testMaster({ items: [{
+         kind: 'placed', id: 'corner', align: 'bottom-right', dx: { unit: 'mm', value: -18 }, dy: { unit: 'mm', value: -12 }, ...wide,
+         contentAlign: { horizontal: 'right', vertical: 'top' }, body: [{ kind: 'pageNumber', id: 'n', style: 'page' }],
+      }] })
+      expect(emit([], {}, {}, PLAIN, [corner])).toContain(
+         ', foreground: [#place(bottom + right, dx: -18mm, dy: -12mm)[#box[#box(width: 60mm)[#align(right)[#context { "Page " + str(counter(page).get().first()) }]]]]])',
+      )
+   })
+
+   it('aligns a flow item nested in a placed body, in its in-flow form', () => {
+      const inner: FlowNode = { kind: 'placed', id: 'inner', dx: { unit: 'mm', value: 1 }, dy: { unit: 'mm', value: 0 }, contentAlign: { horizontal: 'center', vertical: 'top' }, body: [text('i', 'I')] }
+      const out = emit([{ kind: 'placed', id: 'outer', ...at, ...wide, contentAlign: { horizontal: 'right', vertical: 'top' }, body: [inner, text('o', 'O')] }, text('a', 'A')])
+      expect(out).toContain('#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#align(right)['
+         + '#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 1mm, dy: 0mm)[#box[#align(center)[I]]]]\n\nO]]]]')
+   })
+
+   it('aligns inside a shrinking frame, a turned frame, and a frame with padding and a background', () => {
+      const slot: FlowNode = { kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], overflow: 'shrink' }
+      const window = testMaster({ items: [{
+         kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 }, ...sized,
+         frame: { inset: { unit: 'mm', value: 1 } }, contentAlign: { horizontal: 'right', vertical: 'horizon' }, body: [slot],
+      }] })
+      expect(emit([], {}, {}, PLAIN, [window])).toContain('#box[#shrink-fit(60mm, 15mm, inset: 1mm)[#align(right + horizon)[Claire]]]')
+      expect(emit([{ kind: 'placed', id: 'stamp', ...at, ...sized, rotation: -10, contentAlign: { horizontal: 'center', vertical: 'horizon' }, body: [text('p', 'PAID')] }, text('a', 'A')]))
+         .toContain('[#box[#rotate(-10deg, reflow: false)[#box(width: 60mm, height: 15mm)[#align(center + horizon)[PAID]]]]]')
+      expect(emit([{ kind: 'placed', id: 'note', ...at, ...sized, frame: { fill: '#fde8e6', inset: { unit: 'mm', value: 2 } }, contentAlign: { horizontal: 'right', vertical: 'bottom' }, body: [text('n', 'Note')] }, text('a', 'A')]))
+         .toContain('[#box(width: 60mm, height: 15mm, fill: rgb("#fde8e6"), inset: 2mm)[#align(right + bottom)[Note]]]')
+   })
 })
 
 describe('leaf layout (width / align / spacing)', () => {

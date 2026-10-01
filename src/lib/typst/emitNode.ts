@@ -30,6 +30,7 @@ import { FALLBACK_IMAGE_ASPECT } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { leafAsBlock, leafBindings } from './model/leafBlock'
+import { contentAlignReach } from './model/placedContentAlign'
 import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { testScope } from './pressEmit'
@@ -171,6 +172,16 @@ function innerSide(side: Length, inset: Length | undefined, factor: number): str
    return `${inner} * ${Number(factor.toFixed(4))}`
 }
 
+/** Where a placed item's content sits in its frame as a Typst alignment, or null where it sits at the top left: the
+ *  vertical part only in a frame with a height. An image frame's picture is placed by its fit. */
+function contentAlignment(placed: PlacedNode): string | null {
+   const reach = contentAlignReach(placed)
+   if (reach === 'none' || placed.contentAlign === undefined) return null
+   const { horizontal, vertical } = placed.contentAlign
+   const parts = [...(horizontal === 'left' ? [] : [horizontal]), ...(reach === 'both' && vertical !== 'top' ? [vertical] : [])]
+   return parts.length === 0 ? null : parts.join(' + ')
+}
+
 /** What the image of a placed item holding one image alone sees of its frame; undefined for any other item, and for
  *  an image frame with no size. */
 export function imageFrameOf(placed: PlacedNode): ImageFrameContext | undefined {
@@ -288,7 +299,8 @@ function placedOpening(placed: PlacedNode, context: FlowEmitContext, side: Horiz
 }
 
 /** A placed item, its outer box carrying its label. Rotation turns the frame about its center and leaves its
- *  layout box where `dx` and `dy` put it. A flow item inside it is placed in the flow of its body. */
+ *  layout box where `dx` and `dy` put it. Its content sits at its alignment inside the frame, its background
+ *  around the content with it. A flow item inside it is placed in the flow of its body. */
 function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
    const inFlowBlock = placed.align === undefined && context.flowItemMarkers !== true
    writer.syntax(placedOpening(placed, context, side))
@@ -297,11 +309,14 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
    const frame = frameOpeningOf(placed, frameFitOf(placed))
    if (frame !== null) writer.syntax(frame)
+   const alignment = contentAlignment(placed)
+   if (alignment !== null) writer.syntax(`#align(${alignment})[`)
    if (fills.length > 0) writer.syntax(frameOpening(fills, false))
    const imageFrame = imageFrameOf(placed)
    const bodyContext: FlowEmitContext = { ...context, flowItemMarkers: false, fitsContent: placed.width === undefined, ...(imageFrame === undefined ? {} : { imageFrame }) }
    writeBody(writer, placed.body, bodyContext, null)
    if (fills.length > 0) writer.syntax(']')
+   if (alignment !== null) writer.syntax(']')
    if (frame !== null) writer.syntax(']')
    if (rotated) writer.syntax(']')
    writer.syntax(label === null ? ']]' : `] <${label}>]`)

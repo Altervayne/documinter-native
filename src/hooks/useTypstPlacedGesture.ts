@@ -28,7 +28,7 @@ import type { PageFrame } from '../lib/typst/canvasPages'
 import type { PlacedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import type { PlacedChromeView, PlacedGestureState } from '../lib/typst/placedChromeView'
 import type { PlacedGeometry } from '../lib/typst/model/placedOperations'
-import type { FrameHandle } from '../lib/typst/placedTransform'
+import type { BaselineSnap, FrameHandle } from '../lib/typst/placedTransform'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 
 // -- Utils Imports --
@@ -45,7 +45,7 @@ import { liftPlacedItem } from '../lib/typst/pageLift'
 import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
 import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import { placedChromeViews, resizedLayer } from '../lib/typst/placedChromeView'
-import { reanchorTarget, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
+import { firstBaselineOffset, reanchorTarget, snapBaselines, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
 import {
    heldNudgeShift, keptOnPaper, localDelta, nudgedOffsets, paperLimitOf, resizeStep, rotationToward, snapMove, translatedFrame,
 } from '../lib/typst/placedTransform'
@@ -277,17 +277,23 @@ export function useTypstPlacedGesture({
       const startNode = findNode(document, itemId)?.node
       const snapshot = { drawnDocument, regions, pages, snapping }
       const contentAreas = contentAreasOfPages(drawnDocument, regions, pages)
-      const targetsByPage = new Map<number, PageRect[]>()
+      const targetsByPage = new Map<number, { boxes: readonly PageRect[]; baselines: readonly number[] }>()
       let item: PlacedCanvasTarget | null = null
+      let baselineOffset: number | null = null
       let startPoint = { x: 0, y: 0 }
       let last: { dropPage: number; rect: PageRect; shift: { x: number; y: number } } | null = null
 
-      const targetsOn = (dropPage: number, id: NodeId): PageRect[] => {
+      const targetsOn = (dropPage: number, id: NodeId): { boxes: readonly PageRect[]; baselines: readonly number[] } => {
          const known = targetsByPage.get(dropPage)
          if (known !== undefined) return known
          const size = snapshot.pages[dropPage]
          const area = contentAreas[dropPage]
-         const computed = size === undefined || area === undefined ? [] : snapTargets(snapshot.drawnDocument, id, dropPage, size, area, snapshot.regions)
+         const computed = size === undefined || area === undefined
+            ? { boxes: [], baselines: [] }
+            : {
+               boxes:     snapTargets(snapshot.drawnDocument, id, dropPage, size, area, snapshot.regions, mode),
+               baselines: snapBaselines(snapshot.drawnDocument, id, dropPage, snapshot.regions, mode),
+            }
          targetsByPage.set(dropPage, computed)
          return computed
       }
@@ -299,6 +305,7 @@ export function useTypstPlacedGesture({
             const frame = canvas === null ? null : pageFrameOf(canvas, page)
             if (found === null || frame === null) return
             item = found
+            baselineOffset = firstBaselineOffset(found.region, found.box)
             startPoint = pagePointOf(frame, startX, startY)
             clickTaken.current = true
             // The click that would focus the canvas is taken by the move, so arrow keys reach it from here.
@@ -314,7 +321,11 @@ export function useTypstPlacedGesture({
          const dropFrame = pageFrameOf(canvas, dropPage) ?? sourceFrame
          const onDrop = rectOnPage(movedOnSource, sourceFrame, dropFrame)
          const free = moveEvent.altKey || !snapshot.snapping
-         const caught = snapMove(onDrop, targetsOn(dropPage, item.id), SNAP_THRESHOLD_PX / dropFrame.pxPerPt, free)
+         const targets = targetsOn(dropPage, item.id)
+         const baselines: BaselineSnap | null = baselineOffset === null
+            ? null
+            : { offset: baselineOffset * sourceFrame.pxPerPt / dropFrame.pxPerPt, lines: targets.baselines }
+         const caught = snapMove(onDrop, targets.boxes, SNAP_THRESHOLD_PX / dropFrame.pxPerPt, free, baselines)
          const dropSize = snapshot.pages[dropPage]
          const snapped = dropSize === undefined ? caught : keptOnPaper(caught, item.box.rotation, dropSize)
          const backOnSource = rectOnPage(snapped.rect, dropFrame, sourceFrame)
@@ -380,7 +391,7 @@ export function useTypstPlacedGesture({
       const area = drawnDocument === null ? undefined : contentAreasOfPages(drawnDocument, regions, pages)[item.page]
       const snapBoxes = size === undefined || area === undefined || snapshot.drawnDocument === null
          ? []
-         : snapTargets(snapshot.drawnDocument, item.id, item.page, size, area, snapshot.regions)
+         : snapTargets(snapshot.drawnDocument, item.id, item.page, size, area, snapshot.regions, mode)
       const inset = item.drawn.frame?.inset
       const picture = item.isImage
          ? { aspect: item.imageAspect, insetPt: inset === undefined ? 0 : lengthToPt(inset), follows: item.drawn.height === undefined }
@@ -527,6 +538,7 @@ export function useTypstPlacedGesture({
          contentAreas: contentAreasOfPages(drawnDocument, regions, pages),
          canResize:    canResize(document, shownTarget.id, mode),
          canRotate:    canRotate(document, shownTarget.id, mode),
+         mode,
          isInner:      editing.selectedId !== shownTarget.id,
          words:        {
             anchorChip:        t.typstPlacedAnchorChip,

@@ -210,7 +210,7 @@ impl NodeTable {
 /// points (the page size is in the same unit, so the frontend scales these straight into rendered pixels).
 /// `frame` is set for a rotated anchored node only; `column_lines` and `row_lines` for a node drawing vertical and
 /// horizontal grid lines only; `overflow` for a node measuring its frame's overflow, while its content runs past the
-/// frame.
+/// frame; `baseline` for a node printing upright text on the page, the page y of its first line's baseline.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClickRegion {
@@ -230,6 +230,9 @@ pub struct ClickRegion {
   pub row_lines: Option<Vec<f64>>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub overflow: Option<FrameOverflow>,
+  /// The page y of the baseline of the topmost upright line of text the node (or a node inside it) prints here.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub baseline: Option<f64>,
 }
 
 /// How far the content of a fixed-height frame runs past the frame's bottom edge: from that edge to the lowest
@@ -256,6 +259,9 @@ pub struct OrientedFrame {
 
 /// Below this many degrees a frame counts as upright.
 const UPRIGHT_DEGREES: f64 = 1e-6;
+
+/// Below this shear a line of text counts as upright.
+const UPRIGHT_SHEAR: f64 = 1e-9;
 
 /// Two grid lines closer than this many pt are the same line drawn in several segments.
 const SAME_LINE_PT: f64 = 0.01;
@@ -400,6 +406,7 @@ pub fn node_regions(
     column_lines: HashMap::new(),
     row_lines: HashMap::new(),
     overflows: HashMap::new(),
+    baselines: HashMap::new(),
     clip: None,
   };
   let mut regions = Vec::new();
@@ -499,6 +506,9 @@ struct Walk<'a> {
   row_lines: HashMap<usize, Vec<f64>>,
   /// The overflow of the page being walked, per node measuring its frame whose content runs past it.
   overflows: HashMap<usize, FrameOverflow>,
+  /// The topmost baseline of upright text on the page being walked, per node printing it or holding a node that
+  /// does.
+  baselines: HashMap<usize, f64>,
   /// The page-space bounds of every clip around the frame being walked, intersected; `None` outside any clip.
   clip: Option<Bounds>,
 }
@@ -511,6 +521,7 @@ impl Walk<'_> {
     self.column_lines.clear();
     self.row_lines.clear();
     self.overflows.clear();
+    self.baselines.clear();
     self.clip = None;
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
@@ -526,6 +537,7 @@ impl Walk<'_> {
       column_lines: None,
       row_lines: None,
       overflow: None,
+      baseline: None,
     };
     let mut regions: Vec<ClickRegion> = nodes
       .into_iter()
@@ -534,6 +546,7 @@ impl Walk<'_> {
         column_lines: self.column_lines.remove(&node).map(distinct_ascending),
         row_lines: self.row_lines.remove(&node).map(distinct_ascending),
         overflow: self.overflows.remove(&node),
+        baseline: self.baselines.remove(&node),
         ..region(self.table.node_ids[node].clone(), boxes[&node])
       })
       .collect();
@@ -554,11 +567,23 @@ impl Walk<'_> {
     resolved
   }
 
-  /// Ends a run of glyphs sharing a span: grows its node's box, and gives its atom a box of its own.
-  fn close_run(&mut self, boxes: &mut HashMap<usize, Bounds>, touched: &mut HashSet<usize>, span: Span, node: Option<usize>, bounds: Bounds) {
+  /// Ends a run of glyphs sharing a span: grows its node's box, notes its baseline (None for turned text), and
+  /// gives its atom a box of its own.
+  fn close_run(
+    &mut self,
+    boxes: &mut HashMap<usize, Bounds>,
+    touched: &mut HashSet<usize>,
+    span: Span,
+    node: Option<usize>,
+    bounds: Bounds,
+    baseline: Option<f64>,
+  ) {
     if let Some(node) = node {
       self.grow(boxes, node, bounds);
       touched.insert(node);
+      if let (Some(baseline), Some(_)) = (baseline, self.shown(bounds)) {
+        self.note_baseline(node, baseline);
+      }
     }
     if !self.table.atoms.is_empty() {
       if let (Some(atom), Some(shown)) = (self.atom_of(span), self.shown(bounds)) {
@@ -593,6 +618,13 @@ impl Walk<'_> {
     };
     for &member in &self.table.lineage[node] {
       boxes.entry(member).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
+    }
+  }
+
+  /// Keeps the topmost baseline for a node and every node holding it.
+  fn note_baseline(&mut self, node: usize, baseline: f64) {
+    for &member in &self.table.lineage[node] {
+      self.baselines.entry(member).and_modify(|existing| *existing = existing.min(baseline)).or_insert(baseline);
     }
   }
 
@@ -662,6 +694,9 @@ impl Walk<'_> {
           let metrics = text.font.metrics();
           let top = -metrics.ascender.at(text.size);
           let bottom = -metrics.descender.at(text.size);
+          // A turned line has no page-wide baseline.
+          let is_upright = item_ts.ky.get().abs() < UPRIGHT_SHEAR && item_ts.kx.get().abs() < UPRIGHT_SHEAR && item_ts.sy.get() > 0.0;
+          let baseline = is_upright.then(|| Point::zero().transform(item_ts).y.to_pt());
           // Glyphs sharing a span sit side by side, so one box per run of them.
           let mut x = Abs::zero();
           let mut run: Option<(Span, Option<usize>, Abs)> = None;
@@ -670,14 +705,14 @@ impl Walk<'_> {
             let continues_run = matches!(run, Some((run_span, _, _)) if run_span == span);
             if !continues_run {
               if let Some((run_span, node, start)) = run {
-                self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
+                self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)), baseline);
               }
               run = Some((span, self.node_of(span), x));
             }
             x += glyph.x_advance.at(text.size);
           }
           if let Some((run_span, node, start)) = run {
-            self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)));
+            self.close_run(boxes, &mut touched, run_span, node, Bounds::of(item_ts, Point::new(start, top), Point::new(x, bottom)), baseline);
           }
         }
         FrameItem::Shape(shape, span) => {

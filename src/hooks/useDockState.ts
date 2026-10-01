@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 // -- Lib Imports --
 import {
    createDefaultDockLayout,
-   dockedPanels,
    addPanel as addPanelTransform,
    removePanel as removePanelTransform,
    movePanelToSide as movePanelToSideTransform,
@@ -23,9 +22,11 @@ import {
    type FloatingPanels,
    type WindowPlacement,
 } from '../lib/dockLayout'
-import { togglePanelVisibility as togglePanelVisibilityPure, reconcileDock, reconcileFloating, isPanelVisible, type ClosedPanels } from '../lib/dockPolicy'
+import { togglePanelVisibility as togglePanelVisibilityPure, dockNeverPlacedPanels, isPanelVisible, type ClosedPanels } from '../lib/dockPolicy'
+import { dockView, shownFloatingPanels, type DockView } from '../lib/dockView'
+import { normalizeDockStorage } from '../lib/dockStorage'
 import {
-   ALL_PANEL_IDS, applicablePanels, DEFAULT_PANEL_SIDES, DEFAULT_PANEL_TAB_HOSTS, PANELS_DEFAULT_AT_TOP, PANELS_DEFAULT_OPEN, type PanelContext,
+   ALL_PANEL_IDS, applicablePanels, DEFAULT_PANEL_SIDES, DEFAULT_PANEL_TAB_HOSTS, PANEL_PLACEMENT_RULES, PANELS_DEFAULT_AT_TOP, type PanelContext,
 } from '../lib/panelRegistry'
 
 // ##################
@@ -34,7 +35,7 @@ import {
 
 interface DockStorage {
    activeLayout: DockLayout
-   /** Panels not currently docked, with where they last lived + whether the user closed them. */
+   /** Panels the user closed, with where they last lived. */
    closedPanels: ClosedPanels
    /** Panels currently floating as windows, with their geometry. */
    floatingPanels: FloatingPanels
@@ -81,52 +82,31 @@ function migrateFromLegacy(): DockStorage {
    return { activeLayout: layout, closedPanels: {}, floatingPanels: {} }
 }
 
+/** The stored dock through the normalization boundary; the legacy single-panel state when there is
+ *  none or it is unreadable. */
 function loadStorage(): DockStorage {
    try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-         const parsed = JSON.parse(raw)
-         if (parsed && typeof parsed === 'object' && parsed.activeLayout) {
-            return {
-               activeLayout:   parsed.activeLayout,
-               closedPanels:   parsed.closedPanels ?? {},
-               floatingPanels: parsed.floatingPanels ?? {},
-            }
-         }
+      const normalized = raw === null ? null : normalizeDockStorage(JSON.parse(raw), ALL_PANEL_IDS, PANEL_PLACEMENT_RULES, newGroupId)
+      if (normalized !== null) {
+         return { activeLayout: normalized.layout, closedPanels: normalized.hidden, floatingPanels: normalized.floating }
       }
    } catch {
       // Malformed or unreadable storage: fall through to the legacy migration below.
    }
-   return migrateFromLegacy()
-}
-
-function sameStorage(a: DockStorage, b: DockStorage): boolean {
-   return JSON.stringify(a) === JSON.stringify(b)
-}
-
-// Drop any persisted panel id the current registry no longer defines. A saved layout from an older build
-// can name a panel that has since been removed or renamed; the dock's first render happens before the
-// applicability reconcile can prune it, and the panel descriptor lookup would be undefined, so sanitizing
-// the loaded storage up front keeps a stale id from crashing the dock.
-function sanitizeStorage(storage: DockStorage): DockStorage {
-   const known = new Set<string>(ALL_PANEL_IDS)
-
-   let activeLayout = storage.activeLayout
-   for (const panelId of dockedPanels(activeLayout)) {
-      if (!known.has(panelId)) {
-         activeLayout = removePanelTransform(activeLayout, panelId)
-      }
+   try {
+      return migrateFromLegacy()
+   } catch {
+      return { activeLayout: createDefaultDockLayout(newGroupId()), closedPanels: {}, floatingPanels: {} }
    }
+}
 
-   const closedPanels = Object.fromEntries(
-      Object.entries(storage.closedPanels).filter(([panelId]) => known.has(panelId)),
-   ) as ClosedPanels
-
-   const floatingPanels = Object.fromEntries(
-      Object.entries(storage.floatingPanels).filter(([panelId]) => known.has(panelId)),
-   ) as FloatingPanels
-
-   return { activeLayout, closedPanels, floatingPanels }
+function saveStorage(storage: DockStorage): void {
+   try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(storage))
+   } catch {
+      // Storage unavailable or full: the dock keeps working for this session.
+   }
 }
 
 // ########
@@ -134,13 +114,20 @@ function sanitizeStorage(storage: DockStorage): DockStorage {
 // ########
 
 export interface DockStateResult {
+   /** The saved layout, every placed panel in its slot whatever the document. */
    layout: DockLayout
-   /** Panels currently floating as windows, with their geometry. */
+   /** Panels currently floating as windows, with their geometry, applicable or not. */
    floatingPanels: FloatingPanels
+   /** What the docks show for the current document: the saved layout without the inapplicable panels. */
+   view: DockView
+   /** The floating windows to show for the current document. */
+   shownFloatingPanels: FloatingPanels
    /** Show or hide a panel, remembering how it was shown (docked-where or floating-at-geometry) so a
-    *  later show restores it exactly. Drives the View-menu panel toggles and the panel close controls. */
+    *  later show restores it exactly. Drives the View-menu panel toggles and the panel close controls.
+    *  A no-op for a panel that does not apply to the current document. */
    togglePanelVisibility: (panelId: PanelId) => void
-   /** Show a panel if it is hidden; never hides an already-visible one (safe for a reveal-only menu entry). */
+   /** Show a panel if it is hidden; never hides an already-visible one (safe for a reveal-only menu entry).
+    *  A no-op for a panel that does not apply to the current document. */
    revealPanel:           (panelId: PanelId) => void
    /** Pop a panel out of the dock into a floating window. */
    floatPanel:            (panelId: PanelId) => void
@@ -161,38 +148,35 @@ export interface DockStateResult {
 }
 
 /**
- * Owns the side-panel dock layout: loads + persists it, generates group ids, migrates the legacy
- * single-panel state, and reconciles applicability whenever the document context changes (for
- * example Pages appearing when the document turns paged, or leaving when it turns infinite). The pure
- * work lives in lib/dockLayout + lib/dockPolicy; this hook is the thin React shell around them.
+ * Owns the side-panel dock: loads it through the normalization boundary, saves every change at once,
+ * generates group ids, and docks a default-open panel the first time it applies. The saved layout is
+ * one for every document: switching documents only changes which panels are shown (the view), never
+ * the layout, so hidden panels come back where they were. The pure work lives in lib/dockLayout,
+ * lib/dockPolicy and lib/dockView; this hook is the thin React shell around them.
  */
 export function useDockState(context: PanelContext): DockStateResult {
-   const [storage, setStorage] = useState<DockStorage>(() => sanitizeStorage(loadStorage()))
+   const [storage, setStorage] = useState<DockStorage>(loadStorage)
 
    useEffect(() => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(storage))
+      saveStorage(storage)
    }, [storage])
 
-   // Reconcile whenever the applicable-panel set changes. The key is a stable primitive so the effect
-   // fires only on a real change; the closure reads the fresh `applicable` computed alongside it.
    const applicable    = applicablePanels(context)
    const applicableKey = applicable.join(',')
-   useEffect(() => {
-      setStorage(current => {
-         // Close floating windows that stopped being applicable first, then reconcile the dock over the
-         // panels that are neither floating nor already placed (a floating panel must not also auto-dock).
-         const floated = reconcileFloating(current.floatingPanels, current.closedPanels, applicable, DEFAULT_PANEL_SIDES)
-         const dockApplicable = applicable.filter(panelId => !(panelId in floated.floating))
-         const docked = reconcileDock(
-            current.activeLayout, floated.closed, dockApplicable, DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, newGroupId, PANELS_DEFAULT_AT_TOP,
-            DEFAULT_PANEL_TAB_HOSTS,
-         )
-         const next: DockStorage = { activeLayout: docked.layout, closedPanels: docked.closed, floatingPanels: floated.floating }
-         return sameStorage(current, next) ? current : next
-      })
-      // applicable is derived from applicableKey; depending on the key keeps this to real changes.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [applicableKey])
+   const isShown       = (panelId: PanelId): boolean => applicable.includes(panelId)
+
+   // First placement whenever the applicable set changes, adjusted during render so a newly applicable panel is
+   // docked before the first paint. It only adds panels that have no place yet and leaves the state as it is
+   // when there is none, so a document switch never rewrites the saved layout.
+   const [placedForKey, setPlacedForKey] = useState<string | null>(null)
+   if (placedForKey !== applicableKey) {
+      setPlacedForKey(applicableKey)
+      const layout = dockNeverPlacedPanels(
+         { layout: storage.activeLayout, floating: storage.floatingPanels, hidden: storage.closedPanels },
+         applicable, PANEL_PLACEMENT_RULES, newGroupId,
+      )
+      if (layout !== storage.activeLayout) setStorage({ ...storage, activeLayout: layout })
+   }
 
    function updateLayout(transform: (layout: DockLayout) => DockLayout): void {
       setStorage(current => ({ ...current, activeLayout: transform(current.activeLayout) }))
@@ -211,8 +195,11 @@ export function useDockState(context: PanelContext): DockStateResult {
    return {
       layout: storage.activeLayout,
       floatingPanels: storage.floatingPanels,
+      view: dockView(storage.activeLayout, isShown),
+      shownFloatingPanels: shownFloatingPanels(storage.floatingPanels, isShown),
 
       togglePanelVisibility: panelId => setStorage(current => {
+         if (!isShown(panelId)) return current
          const result = togglePanelVisibilityPure(
             { layout: current.activeLayout, floating: current.floatingPanels, hidden: current.closedPanels },
             panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId, PANELS_DEFAULT_AT_TOP.has(panelId), DEFAULT_PANEL_TAB_HOSTS[panelId],
@@ -223,7 +210,7 @@ export function useDockState(context: PanelContext): DockStateResult {
       revealPanel: panelId => setStorage(current => {
          // Only act when hidden; reuse the toggle's show path, which restores how it was last hidden
          // (floating at its geometry, or docked at its side) or first-time docks to the default side.
-         if (isPanelVisible(current.activeLayout, current.floatingPanels, panelId)) return current
+         if (!isShown(panelId) || isPanelVisible(current.activeLayout, current.floatingPanels, panelId)) return current
          const result = togglePanelVisibilityPure(
             { layout: current.activeLayout, floating: current.floatingPanels, hidden: current.closedPanels },
             panelId, DEFAULT_PANEL_SIDES[panelId], newGroupId, PANELS_DEFAULT_AT_TOP.has(panelId), DEFAULT_PANEL_TAB_HOSTS[panelId],

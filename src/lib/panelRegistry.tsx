@@ -19,6 +19,7 @@ import type { ReactNode } from 'react'
 
 // -- Type Imports --
 import type { PanelId, DockSide } from './dockLayout'
+import type { FirstPlacementRules } from './dockPolicy'
 import type { PageKind } from './format'
 import type { T } from './i18n'
 import type { DocumentKind } from '../types'
@@ -44,8 +45,8 @@ export interface PanelDescriptor {
    icon:  ReactNode
    /** Localized panel title. */
    title: (t: T) => string
-   /** Whether the panel can be shown for the current document. An inapplicable panel is force-undocked
-    *  (and remembered) by the dock policy, and hidden from the panel toggles. */
+   /** Whether the panel can be shown for the current document. An inapplicable panel keeps its place in
+    *  the dock (or its floating window) and is only hidden, and it is left out of the panel toggles. */
    isApplicable: (context: PanelContext) => boolean
    /** Side the panel first docks to when it has never been placed (Structure left, Pages right). */
    defaultSide: DockSide
@@ -235,3 +236,11 @@ export const DEFAULT_PANEL_TAB_HOSTS: Partial<Record<PanelId, PanelId>> = Object
       return host === undefined ? [] : [[panelId, host]]
    }),
 )
+
+/** The first-placement defaults of every panel, in the shape the dock policy reads. */
+export const PANEL_PLACEMENT_RULES: FirstPlacementRules = {
+   defaultSides:    DEFAULT_PANEL_SIDES,
+   defaultOpen:     PANELS_DEFAULT_OPEN,
+   defaultAtTop:    PANELS_DEFAULT_AT_TOP,
+   defaultTabHosts: DEFAULT_PANEL_TAB_HOSTS,
+}

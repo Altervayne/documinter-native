@@ -1,15 +1,16 @@
 // ###############################################################################################
 // # DOCK POLICY                                                                                 #
 // #                                                                                             #
-// # Pure policy over the structural dock model (lib/dockLayout.ts): which panels are docked now,#
-// # and where a panel returns when it comes back. Split from the structural transforms so it is #
-// # testable with no React and no registry coupling (inputs injected by useDockState).          #
+// # Pure policy over the structural dock model (lib/dockLayout.ts): where a panel goes the      #
+// # first time it applies, and where it returns when the user shows it again. Split from the    #
+// # structural transforms so it is testable with no React and no registry coupling (inputs      #
+// # injected by useDockState).                                                                  #
 // #                                                                                             #
-// # Two rules:                                                                                  #
-// #  - Applicability: a panel not applicable to the current document (e.g. Pages in an infinite #
-// #    doc) is force-undocked and remembered, then auto-restored when it applies again.         #
-// #  - Deliberate close: a panel the user closed by hand stays closed until reopened, over      #
-// #    auto-restore.                                                                            #
+// # Three rules:                                                                                #
+// #  - Applicability never edits the layout: a panel that does not apply to the current         #
+// #    document keeps its slot and is only hidden at render (lib/dockView.ts).                  #
+// #  - First placement: a default-open panel with no place yet docks the first time it applies. #
+// #  - Deliberate close: a panel the user closed stays closed until the user shows it again.    #
 // ###############################################################################################
 
 // -- Type Imports --
@@ -17,7 +18,7 @@ import type { DockLayout, DockSide, PanelId, FloatingPanels, WindowPlacement } f
 
 // -- Lib Imports --
 import {
-   addPanel, removePanel, isPanelDocked, locatePanel, dockedPanels, toggleGroupCollapsed, groupExists, mergePanelIntoGroup,
+   addPanel, removePanel, isPanelDocked, locatePanel, toggleGroupCollapsed, groupExists, mergePanelIntoGroup,
    splitPanelToNewGroup, setActiveTab,
 } from './dockLayout'
 
@@ -26,10 +27,10 @@ import {
 // #########
 
 /**
- * Why a panel is currently not docked, and where it last lived.
- *  - `auto: true`  the system undocked it because it stopped being applicable; restore it when it
- *                  applies again.
- *  - `auto: false` the user closed it on purpose; leave it closed until the user reopens it.
+ * Where a panel the user closed last lived, so showing it again puts it back there.
+ *  - `auto: false` the user closed it on purpose; it stays closed until the user shows it again.
+ *  - `auto: true`  written only by older builds, which undocked a panel that stopped applying.
+ *                  `migrateAutoClosedPanels` docks those back once on load.
  */
 export interface PanelMemory {
    side: DockSide
@@ -60,6 +61,17 @@ export type ClosedPanels = Partial<Record<PanelId, PanelMemory>>
 /** A monotonic source of fresh group ids. Injected so the policy stays pure and deterministic in
  *  tests (pass a counter); the hook passes a real unique-id generator. */
 export type GroupIdFactory = () => string
+
+/** The registry's first-placement defaults, in the shape the policy reads. */
+export interface FirstPlacementRules {
+   defaultSides:    Record<PanelId, DockSide>
+   /** Panels that dock by themselves the first time they apply; the others wait for a reveal. */
+   defaultOpen:     ReadonlySet<PanelId>
+   /** Panels that first dock above the groups already in their column. */
+   defaultAtTop:    ReadonlySet<PanelId>
+   /** Panels that first join their host's group as a background tab, when the host is docked. */
+   defaultTabHosts: Partial<Record<PanelId, PanelId>>
+}
 
 // ####################
 // # INTERNAL HELPERS #
@@ -120,15 +132,16 @@ function dockRemembered(
 // # VISIBILITY (show / hide)  #
 // #############################
 
-/** The full visibility state of the side panels: docked (in `layout`), floating (in `floating`), or
- *  hidden (remembered in `hidden`). Every panel is in at most one of the three. */
+/** Where every placed panel is: docked (in `layout`), floating (in `floating`), or closed by the user
+ *  (remembered in `hidden`). Every panel is in at most one of the three; a panel in none has never been
+ *  placed. Applicability is not part of it: a docked or floating panel that does not apply stays put. */
 export interface VisibilityState {
    layout:   DockLayout
    floating: FloatingPanels
    hidden:   ClosedPanels
 }
 
-/** A panel is visible when it is docked or floating. */
+/** A panel is visible when it is docked or floating (and, at render, applicable). */
 export function isPanelVisible(layout: DockLayout, floating: FloatingPanels, panelId: PanelId): boolean {
    return isPanelDocked(layout, panelId) || panelId in floating
 }
@@ -136,8 +149,8 @@ export function isPanelVisible(layout: DockLayout, floating: FloatingPanels, pan
 /**
  * Toggles a panel between visible and hidden, remembering enough to restore it exactly. Showing
  * restores it the way it was hidden (floating at its geometry, or docked at its side), or docks it at
- * its default side the first time. All hides are deliberate (auto: false), so the applicability
- * reconcile leaves them alone until the user shows them again. `defaultAtTop` docks a never-placed panel
+ * its default side the first time. All hides are deliberate (auto: false), so first placement leaves
+ * them alone until the user shows them again. `defaultAtTop` docks a never-placed panel
  * above the column's groups rather than below them; `defaultTabHost` tabs it in with that panel instead.
  */
 export function togglePanelVisibility(
@@ -179,95 +192,63 @@ export function togglePanelVisibility(
    }
 }
 
+
 // #####################
-// # RECONCILE (apply) #
+// # FIRST PLACEMENT   #
 // #####################
 
-/**
- * Brings the layout in line with what is applicable to the current document:
- *  1. A docked panel that is no longer applicable is undocked and remembered (auto).
- *  2. An applicable panel that is not docked is auto-restored (if auto-undocked), left closed (if the
- *     user closed it), or first-time docked to its default side (default-open panels only); a
- *     default-closed panel never placed stays hidden until revealed. A first-time panel in
- *     `defaultAtTop` docks above the column's groups; one in `defaultTabHosts` tabs in with its host.
- * Deliberate closes are never overridden. Returns the reconciled layout + updated memory map.
- */
-export function reconcileDock(
-   layout:          DockLayout,
-   closed:          ClosedPanels,
-   applicable:      PanelId[],
-   defaultSides:    Record<PanelId, DockSide>,
-   defaultOpen:     Set<PanelId>,
-   nextGroupId:     GroupIdFactory,
-   defaultAtTop:    ReadonlySet<PanelId> = new Set(),
-   defaultTabHosts: Partial<Record<PanelId, PanelId>> = {},
-): { layout: DockLayout; closed: ClosedPanels } {
-   let nextLayout = layout
-   const nextClosed: ClosedPanels = { ...closed }
-
-   // ===== 1. Undock panels that are docked but no longer applicable =====
-   for (const panelId of dockedPanels(layout)) {
-      if (applicable.includes(panelId)) continue
-      const location = locatePanel(nextLayout, panelId)
-      if (!location) continue
-      // Remember the collapsed state and group / tab so re-docking rejoins that group, not a new one.
-      const group = nextLayout[location.side]?.groups[location.groupIndex]
-      nextClosed[panelId] = {
-         side: location.side,
-         auto: true,
-         groupId: location.groupId,
-         tabIndex: location.tabIndex,
-         groupIndex: location.groupIndex,
-         ...(group?.collapsed ? { collapsed: true } : {}),
-         ...(group !== undefined && group.activePanel !== panelId ? { background: true } : {}),
-      }
-      nextLayout = removePanel(nextLayout, panelId)
-   }
-
-   // ===== 2. Restore or first-time-dock applicable panels that are not docked =====
-   for (const panelId of applicable) {
-      if (isPanelDocked(nextLayout, panelId)) {
-         delete nextClosed[panelId]   // it is shown, so drop any stale memory
-         continue
-      }
-      const memory = nextClosed[panelId]
-      if (memory && !memory.auto) continue   // user closed it deliberately, respect that
-
-      // A default-closed panel with no memory has never been placed: it waits for a deliberate reveal.
-      // A panel with an AUTO memory still restores below, regardless of defaultOpen.
-      if (!memory && !defaultOpen.has(panelId)) continue
-
-      const side = memory?.side ?? defaultSides[panelId]
-      nextLayout = dockRemembered(nextLayout, panelId, memory, side, nextGroupId, defaultAtTop.has(panelId), defaultTabHosts[panelId])
-      delete nextClosed[panelId]
-   }
-
-   return { layout: nextLayout, closed: nextClosed }
+/** Whether a panel already has a place: docked, floating, or closed by the user with where it was. */
+export function isPanelPlaced(state: VisibilityState, panelId: PanelId): boolean {
+   return isPanelDocked(state.layout, panelId) || panelId in state.floating || panelId in state.hidden
 }
 
-// #####################
-// # FLOATING WINDOWS  #
-// #####################
+/**
+ * Docks the applicable default-open panels that have no place yet, following the first-placement
+ * defaults (top of the column, or a background tab of a host). This only ever adds: a panel that is
+ * placed, inapplicable or closed by the user is left as it is. Returns the same layout object when
+ * nothing was placed, so a document switch that places nothing writes nothing.
+ */
+export function dockNeverPlacedPanels(
+   state:       VisibilityState,
+   applicable:  readonly PanelId[],
+   rules:       FirstPlacementRules,
+   nextGroupId: GroupIdFactory,
+): DockLayout {
+   let layout = state.layout
+   for (const panelId of applicable) {
+      if (!rules.defaultOpen.has(panelId)) continue
+      if (isPanelPlaced({ ...state, layout }, panelId)) continue
+      layout = dockRemembered(
+         layout, panelId, undefined, rules.defaultSides[panelId], nextGroupId, rules.defaultAtTop.has(panelId), rules.defaultTabHosts[panelId],
+      )
+   }
+   return layout
+}
 
 /**
- * Closes any floating panel no longer applicable to the current document, remembering it as
- * auto-closed so the dock reconcile can bring it back later. Floating position is not preserved across
- * an applicability cycle; the panel returns docked instead. Applicable floating panels are untouched.
+ * Brings back the panels an older build undocked because they stopped applying (the `auto: true`
+ * memories), in `order`, each to its remembered group and tab when that group is still there, else to
+ * its remembered position, exactly as that build would have restored it. Deliberate closes stay closed.
+ * A panel that is already docked or floating only loses its stale memory.
  */
-export function reconcileFloating(
-   floating:     FloatingPanels,
-   closed:       ClosedPanels,
-   applicable:   PanelId[],
-   defaultSides: Record<PanelId, DockSide>,
-): { floating: FloatingPanels; closed: ClosedPanels } {
-   const nextFloating: FloatingPanels = { ...floating }
-   const nextClosed: ClosedPanels     = { ...closed }
-
-   for (const panelId of Object.keys(floating) as PanelId[]) {
-      if (applicable.includes(panelId)) continue
-      delete nextFloating[panelId]
-      nextClosed[panelId] = { side: defaultSides[panelId], auto: true }
+export function migrateAutoClosedPanels(
+   state:       VisibilityState,
+   order:       readonly PanelId[],
+   rules:       FirstPlacementRules,
+   nextGroupId: GroupIdFactory,
+): VisibilityState {
+   let { layout, floating } = state
+   const hidden: ClosedPanels = { ...state.hidden }
+   for (const panelId of order) {
+      const memory = hidden[panelId]
+      if (memory === undefined || !memory.auto) continue
+      delete hidden[panelId]
+      if (isPanelDocked(layout, panelId) || panelId in floating) continue
+      if (memory.placement) {
+         floating = { ...floating, [panelId]: memory.placement }
+         continue
+      }
+      layout = dockRemembered(layout, panelId, memory, memory.side, nextGroupId, rules.defaultAtTop.has(panelId), rules.defaultTabHosts[panelId])
    }
-
-   return { floating: nextFloating, closed: nextClosed }
+   return { layout, floating, hidden }
 }

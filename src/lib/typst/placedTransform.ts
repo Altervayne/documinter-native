@@ -29,6 +29,12 @@ export interface SnapGuide {
    position:    number
 }
 
+/** A frame's first baseline, `offset` below its top, and the baselines on the page it snaps to. */
+export interface BaselineSnap {
+   offset: number
+   lines:  readonly number[]
+}
+
 export interface SnappedRect {
    rect:   PageRect
    guides: SnapGuide[]
@@ -146,19 +152,40 @@ function boundsOfFrame(frame: OrientedFrame): PageRect {
 // ########
 
 /** A frame moved to `rect`, snapped to the lines of `targets` (their edges and middles) within `thresholdPt`,
- *  each axis on its own. `free` (Alt, or snapping off) keeps the rect as it is. */
-export function snapMove(rect: PageRect, targets: readonly PageRect[], thresholdPt: number, free: boolean): SnappedRect {
+ *  each axis on its own. With `baselines`, the frame's first baseline also snaps to theirs, the nearer catch
+ *  winning the vertical axis. `free` (Alt, or snapping off) keeps the rect as it is. */
+export function snapMove(rect: PageRect, targets: readonly PageRect[], thresholdPt: number, free: boolean, baselines: BaselineSnap | null = null): SnappedRect {
    if (free || targets.length === 0) return { rect, guides: [] }
    const snap = computeAlignmentSnaps(rect, [...targets], thresholdPt)
-   const snapped = { ...rect, x: snap.snapX ?? rect.x, y: snap.snapY ?? rect.y }
+   let snapY = snap.snapY
+   let baselineGuide: number | null = null
+   if (baselines !== null) {
+      const ownBaseline = rect.y + baselines.offset
+      const baseline = nearestLine(ownBaseline, baselines.lines, thresholdPt)
+      if (baseline !== null) {
+         // The vertical catch nearer the pointer wins; a tie keeps the boxes'.
+         const baselineShift = baseline - ownBaseline
+         const boxShift = snapY === undefined ? Infinity : snapY - rect.y
+         const isNearer = Math.abs(baselineShift) < Math.abs(boxShift)
+         if (isNearer) snapY = rect.y + baselineShift
+         if (isNearer || Math.abs(baselineShift - boxShift) <= SAME_LINE_PT) baselineGuide = baseline
+      }
+   }
+   const snapped = { ...rect, x: snap.snapX ?? rect.x, y: snapY ?? rect.y }
    const guides: SnapGuide[] = []
    const seen = new Set<string>()
-   for (const guide of snap.guides) {
+   const addGuide = (guide: SnapGuide): void => {
       const key = `${guide.orientation}:${guide.position.toFixed(2)}`
-      if (seen.has(key)) continue
+      if (seen.has(key)) return
       seen.add(key)
       guides.push({ orientation: guide.orientation, position: guide.position })
    }
+   // A baseline catch that beat the boxes leaves their horizontal guides behind: they belong to a y not taken.
+   const tookBoxY = snapY === snap.snapY
+   for (const guide of snap.guides) {
+      if (guide.orientation === 'vertical' || tookBoxY) addGuide(guide)
+   }
+   if (baselineGuide !== null) addGuide({ orientation: 'horizontal', position: baselineGuide })
    return { rect: snapped, guides }
 }
 

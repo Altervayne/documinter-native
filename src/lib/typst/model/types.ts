@@ -334,6 +334,12 @@ export interface PlacedFrame {
    inset?:  Length
 }
 
+/** Where what a placed frame holds sits inside it. The vertical part takes effect in a frame with a height. */
+export interface PlacedContentAlign {
+   horizontal: 'left' | 'center' | 'right'
+   vertical:   'top' | 'horizon' | 'bottom'
+}
+
 /**
  * A non-floating placed item. A page item (directly in a master's items list) is anchored to the page by its
  * nine-way `align`. Anywhere else it is a flow item, anchored to the flow node after it (placedAnchors.ts): it
@@ -361,6 +367,8 @@ export interface PlacedNode extends Ruled {
    /** Page template content only (any master region), the whole subtree under it included. */
    lock?:     PlacedLock
    frame?:    PlacedFrame
+   /** Absent = the top left. An image frame has none: its fit places its picture (placedContentAlign.ts). */
+   contentAlign?: PlacedContentAlign
    body:      FlowNode[]
 }
 

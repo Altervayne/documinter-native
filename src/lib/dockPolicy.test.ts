@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 
-import { createDefaultDockLayout, isPanelDocked, locatePanel, toggleGroupCollapsed, addPanel, mergePanelIntoGroup, groupExists, type DockLayout, type DockGroup, type PanelId, type DockSide } from './dockLayout'
-import { togglePanelVisibility, isPanelVisible, reconcileDock, reconcileFloating, type ClosedPanels } from './dockPolicy'
-import type { FloatingPanels } from './dockLayout'
+import { createDefaultDockLayout, isPanelDocked, locatePanel, addPanel, mergePanelIntoGroup, type DockLayout, type DockGroup, type PanelId, type DockSide } from './dockLayout'
+import {
+   togglePanelVisibility, isPanelVisible, isPanelPlaced, dockNeverPlacedPanels, migrateAutoClosedPanels, type ClosedPanels, type FirstPlacementRules,
+} from './dockPolicy'
 
 // A deterministic id factory for tests: group-0, group-1, ...
 function makeIdFactory() {
@@ -19,6 +20,8 @@ const DEFAULT_SIDES: Record<PanelId, DockSide> = {
 // settings-editor panels (pagesetup / presentation / documentnav / templates) are default-closed, so they
 // are absent.
 const DEFAULT_OPEN = new Set<PanelId>(['structure', 'pages', 'anchors'])
+
+const RULES: FirstPlacementRules = { defaultSides: DEFAULT_SIDES, defaultOpen: DEFAULT_OPEN, defaultAtTop: new Set(), defaultTabHosts: {} }
 
 function base(): DockLayout {
    return createDefaultDockLayout('group-structure')
@@ -83,154 +86,104 @@ describe('isPanelVisible', () => {
    })
 })
 
-describe('reconcileDock', () => {
+describe('dockNeverPlacedPanels', () => {
    it('first-time-docks an applicable panel to its default side', () => {
       // Pages becomes applicable (paged mode); it has never been placed
-      const { layout } = reconcileDock(base(), {}, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
+      const layout = dockNeverPlacedPanels({ layout: base(), floating: {}, hidden: {} }, ['structure', 'pages'], RULES, makeIdFactory())
       expect(locatePanel(layout, 'pages')?.side).toBe('right')
       expect(isPanelDocked(layout, 'structure')).toBe(true)
    })
 
    it('does not auto-dock a default-closed panel that has never been placed, but does dock a default-open one', () => {
-      // pagesetup is applicable (edit mode) but default-closed with no memory: it must stay hidden.
-      // anchors is applicable AND default-open with no memory: it first-time-docks.
-      const { layout } = reconcileDock(base(), {}, ['structure', 'anchors', 'pagesetup'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
+      const layout = dockNeverPlacedPanels({ layout: base(), floating: {}, hidden: {} }, ['structure', 'anchors', 'pagesetup'], RULES, makeIdFactory())
       expect(isPanelDocked(layout, 'pagesetup')).toBe(false)
       expect(isPanelDocked(layout, 'anchors')).toBe(true)
    })
 
-   it('still auto-restores a default-closed panel that was auto-undocked (it has an auto memory)', () => {
-      // A default-closed panel that WAS docked and went inapplicable keeps its auto memory, so coming back
-      // applicable restores it regardless of defaultOpen (defaultOpen only gates the never-placed case).
-      const closed: ClosedPanels = { pagesetup: { side: 'right', auto: true } }
-      const { layout, closed: next } = reconcileDock(base(), closed, ['structure', 'pagesetup'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
-      expect(locatePanel(layout, 'pagesetup')?.side).toBe('right')
-      expect(next.pagesetup).toBeUndefined()
-   })
-
-   it('undocks a panel that stops being applicable and remembers its side, group and tab (auto)', () => {
-      // start with pages docked, then reconcile with pages no longer applicable (infinite mode)
-      const paged = reconcileDock(base(), {}, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory()).layout
-      const pagesGroupId = locatePanel(paged, 'pages')!.groupId
-      const { layout, closed } = reconcileDock(paged, {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
-      expect(isPanelDocked(layout, 'pages')).toBe(false)
-      expect(closed.pages).toEqual({ side: 'right', auto: true, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
-   })
-
-   it('auto-restores an auto-undocked panel when it applies again', () => {
-      const closed: ClosedPanels = { pages: { side: 'right', auto: true } }
-      const { layout, closed: next } = reconcileDock(base(), closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
-      expect(locatePanel(layout, 'pages')?.side).toBe('right')
-      expect(next.pages).toBeUndefined()
-   })
-
    it('leaves a deliberately-closed panel closed even while applicable', () => {
-      const closed: ClosedPanels = { pages: { side: 'right', auto: false } }
-      const { layout, closed: next } = reconcileDock(base(), closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
-      expect(isPanelDocked(layout, 'pages')).toBe(false)
-      expect(next.pages).toEqual({ side: 'right', auto: false })
-   })
-
-   it('does not touch panels that are floating (they are reconciled separately)', () => {
-      // pages is floating (not docked); reconcileDock should leave the dock alone for it
-      const { layout } = reconcileDock(base(), {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, makeIdFactory())
+      const hidden: ClosedPanels = { pages: { side: 'right', auto: false } }
+      const layout = dockNeverPlacedPanels({ layout: base(), floating: {}, hidden }, ['structure', 'pages'], RULES, makeIdFactory())
       expect(isPanelDocked(layout, 'pages')).toBe(false)
    })
 
-   it('restores a collapsed group across an undock→redock applicability cycle', () => {
-      const idFactory = makeIdFactory()
-      const groupOf = (layout: DockLayout, panelId: PanelId): DockGroup | undefined => {
-         const location = locatePanel(layout, panelId)
-         return location ? layout[location.side]?.groups[location.groupIndex] : undefined
+   it('does not dock a panel that is floating', () => {
+      const floating = { pages: { top: 0, left: 0, width: 300, height: 300 } }
+      const layout = dockNeverPlacedPanels({ layout: base(), floating, hidden: {} }, ['structure', 'pages'], RULES, makeIdFactory())
+      expect(isPanelDocked(layout, 'pages')).toBe(false)
+   })
+
+   it('never removes a panel that stopped applying, and returns the same layout when nothing is placed', () => {
+      const paged = dockNeverPlacedPanels({ layout: base(), floating: {}, hidden: {} }, ['structure', 'pages'], RULES, makeIdFactory())
+      const infinite = dockNeverPlacedPanels({ layout: paged, floating: {}, hidden: {} }, ['structure'], RULES, makeIdFactory())
+      expect(infinite).toBe(paged)
+      expect(isPanelDocked(infinite, 'pages')).toBe(true)
+      const pagedAgain = dockNeverPlacedPanels({ layout: infinite, floating: {}, hidden: {} }, ['structure', 'pages'], RULES, makeIdFactory())
+      expect(pagedAgain).toBe(paged)
+   })
+
+   it('keeps a collapsed group, its weight and its tabs through any number of applicability cycles', () => {
+      let layout: DockLayout = addPanel(base(), 'documentnav', 'right', 'group-nav')
+      layout = mergePanelIntoGroup(layout, 'pages', 'group-nav', 0)
+      layout = { ...layout, right: { ...layout.right!, groups: layout.right!.groups.map(group => ({ ...group, collapsed: true, flex: 0.3 })) } }
+      const saved = JSON.stringify(layout)
+      let current = layout
+      for (let cycle = 0; cycle < 5; cycle++) {
+         current = dockNeverPlacedPanels({ layout: current, floating: {}, hidden: {} }, ['structure'], RULES, makeIdFactory())
+         current = dockNeverPlacedPanels({ layout: current, floating: {}, hidden: {} }, ['structure', 'pages', 'documentnav'], RULES, makeIdFactory())
       }
-      // Paged: Pages auto-docks as its own group; the user collapses it.
-      let layout = reconcileDock(base(), {}, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory).layout
-      const pagesGroupId = locatePanel(layout, 'pages')!.groupId
-      layout = toggleGroupCollapsed(layout, pagesGroupId)
-      expect(groupOf(layout, 'pages')?.collapsed).toBe(true)
-      // Switch to infinite (Pages undocks, remembering it was collapsed)...
-      const undocked = reconcileDock(layout, {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(undocked.closed.pages).toEqual({ side: 'right', auto: true, collapsed: true, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
-      // Pages was alone in its group, so the group was dropped when it left: the remembered groupId no
-      // longer exists, and restoring correctly falls back to a new group (still collapsed, per memory).
-      expect(groupExists(undocked.layout, pagesGroupId)).toBe(false)
-      // ...then back to paged: Pages re-docks AND is collapsed again (not silently re-expanded).
-      const redocked = reconcileDock(undocked.layout, undocked.closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(isPanelDocked(redocked.layout, 'pages')).toBe(true)
-      expect(groupOf(redocked.layout, 'pages')?.collapsed).toBe(true)
-   })
-
-   it('rejoins the same group after an applicability cycle when it shared that group with an applicable sibling', () => {
-      const idFactory = makeIdFactory()
-      // Pages tabbed into Document nav's group (mirrors the real bug: Pages tabbed with Document nav).
-      let layout = addPanel(base(), 'documentnav', 'right', 'group-nav')
-      layout = mergePanelIntoGroup(layout, 'pages', 'group-nav', 1)
-      expect(locatePanel(layout, 'pages')?.groupId).toBe('group-nav')
-
-      // Infinite-canvas doc: Pages is no longer applicable and auto-undocks. Document nav stays applicable
-      // and docked, so its group survives with one panel in it.
-      const undocked = reconcileDock(layout, {}, ['structure', 'documentnav'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(isPanelDocked(undocked.layout, 'pages')).toBe(false)
-      expect(locatePanel(undocked.layout, 'documentnav')?.groupId).toBe('group-nav')
-      expect(groupExists(undocked.layout, 'group-nav')).toBe(true)   // the sibling kept it alive
-
-      // Back to a paged doc: Pages must rejoin group-nav, not spin up a fresh standalone group.
-      const redocked = reconcileDock(undocked.layout, undocked.closed, ['structure', 'pages', 'documentnav'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      const pagesLocation = locatePanel(redocked.layout, 'pages')
-      const documentnavLocation = locatePanel(redocked.layout, 'documentnav')
-      expect(pagesLocation?.groupId).toBe('group-nav')
-      expect(pagesLocation?.groupId).toBe(documentnavLocation?.groupId)
-      expect(redocked.layout.right?.groups.filter(group => group.id === 'group-nav')).toHaveLength(1)
-   })
-
-   it('falls back to a new group when the remembered group no longer exists (panel was alone in it)', () => {
-      const idFactory = makeIdFactory()
-      const docked = reconcileDock(base(), {}, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory).layout
-      const originalGroupId = locatePanel(docked, 'pages')!.groupId
-
-      // Infinite: Pages was alone in its group, so the group is dropped along with it.
-      const undocked = reconcileDock(docked, {}, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(groupExists(undocked.layout, originalGroupId)).toBe(false)
-
-      // Paged again: no group to rejoin, so Pages comes back as its own new group, same as before this fix.
-      const redocked = reconcileDock(undocked.layout, undocked.closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      expect(isPanelDocked(redocked.layout, 'pages')).toBe(true)
-      const newGroupId = locatePanel(redocked.layout, 'pages')!.groupId
-      expect(newGroupId).not.toBe(originalGroupId)
-      expect(redocked.layout.right?.groups.find(group => group.id === newGroupId)?.panels).toEqual(['pages'])
+      expect(JSON.stringify(current)).toBe(saved)
    })
 
    it('round-trips: user hides Pages in paged mode, and it stays hidden across a format switch', () => {
       const idFactory = makeIdFactory()
-      // paged: Pages auto-docks
-      const layout = reconcileDock(base(), {}, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory).layout
-      expect(isPanelDocked(layout, 'pages')).toBe(true)
-      const pagesGroupId = locatePanel(layout, 'pages')!.groupId
-      // user hides Pages by hand
+      const layout = dockNeverPlacedPanels({ layout: base(), floating: {}, hidden: {} }, ['structure', 'pages'], RULES, idFactory)
       const hiddenState = togglePanelVisibility({ layout, floating: {}, hidden: {} }, 'pages', 'right', idFactory)
-      expect(hiddenState.hidden.pages).toEqual({ side: 'right', auto: false, groupId: pagesGroupId, tabIndex: 0, groupIndex: 0 })
-      // switch to infinite (pages not applicable), then back to paged
-      let reconciled = reconcileDock(hiddenState.layout, hiddenState.hidden, ['structure'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      reconciled = reconcileDock(reconciled.layout, reconciled.closed, ['structure', 'pages'], DEFAULT_SIDES, DEFAULT_OPEN, idFactory)
-      // still hidden, because the user hid it on purpose
-      expect(isPanelDocked(reconciled.layout, 'pages')).toBe(false)
+      let current = dockNeverPlacedPanels(hiddenState, ['structure'], RULES, idFactory)
+      current = dockNeverPlacedPanels({ ...hiddenState, layout: current }, ['structure', 'pages'], RULES, idFactory)
+      expect(isPanelDocked(current, 'pages')).toBe(false)
+      expect(isPanelPlaced({ ...hiddenState, layout: current }, 'pages')).toBe(true)
    })
 })
 
-describe('reconcileFloating', () => {
-   const placement = { top: 90, left: 120, width: 320, height: 440 }
+describe('migrateAutoClosedPanels', () => {
+   const groupOf = (layout: DockLayout, panelId: PanelId): DockGroup | undefined => {
+      const location = locatePanel(layout, panelId)
+      return location ? layout[location.side]?.groups[location.groupIndex] : undefined
+   }
 
-   it('leaves an applicable floating panel untouched', () => {
-      const floating: FloatingPanels = { pages: placement }
-      const result = reconcileFloating(floating, {}, ['structure', 'pages'], DEFAULT_SIDES)
-      expect(result.floating.pages).toEqual(placement)
-      expect(result.closed.pages).toBeUndefined()
+   it('rejoins a panel the old reconciler undocked into its remembered group, tab and background state', () => {
+      // Stored by an older build: Pages was the background second tab of Document nav's group.
+      const layout = addPanel(base(), 'documentnav', 'right', 'group-nav')
+      const hidden: ClosedPanels = { pages: { side: 'right', auto: true, groupId: 'group-nav', tabIndex: 1, groupIndex: 0, background: true } }
+      const migrated = migrateAutoClosedPanels({ layout, floating: {}, hidden }, ['structure', 'pages', 'documentnav'], RULES, makeIdFactory())
+      expect(groupOf(migrated.layout, 'pages')?.panels).toEqual(['documentnav', 'pages'])
+      expect(groupOf(migrated.layout, 'pages')?.activePanel).toBe('documentnav')
+      expect(migrated.hidden).toEqual({})
    })
 
-   it('closes a floating panel that stops being applicable, remembering it as auto', () => {
-      const floating: FloatingPanels = { pages: placement }
-      const result = reconcileFloating(floating, {}, ['structure'], DEFAULT_SIDES)
-      expect(result.floating.pages).toBeUndefined()
-      expect(result.closed.pages).toEqual({ side: 'right', auto: true })
+   it('brings back a panel that took its group with it at its position, collapsed as it was', () => {
+      const layout = addPanel(base(), 'documentnav', 'right', 'group-nav')
+      const hidden: ClosedPanels = { pages: { side: 'right', auto: true, groupId: 'group-gone', tabIndex: 0, groupIndex: 0, collapsed: true } }
+      const migrated = migrateAutoClosedPanels({ layout, floating: {}, hidden }, ['structure', 'pages', 'documentnav'], RULES, makeIdFactory())
+      expect(migrated.layout.right?.groups.map(group => group.panels)).toEqual([['pages'], ['documentnav']])
+      expect(groupOf(migrated.layout, 'pages')?.collapsed).toBe(true)
+   })
+
+   it('leaves deliberate closes closed and drops the stale memory of a panel already placed', () => {
+      const hidden: ClosedPanels = {
+         pages:     { side: 'right', auto: false },
+         structure: { side: 'left', auto: true },
+      }
+      const migrated = migrateAutoClosedPanels({ layout: base(), floating: {}, hidden }, ['structure', 'pages'], RULES, makeIdFactory())
+      expect(migrated.hidden).toEqual({ pages: { side: 'right', auto: false } })
+      expect(migrated.layout).toEqual(base())
+   })
+
+   it('returns a panel remembered with a window geometry to its floating window', () => {
+      const placement = { top: 90, left: 120, width: 320, height: 440 }
+      const hidden: ClosedPanels = { pages: { side: 'right', auto: true, placement } }
+      const migrated = migrateAutoClosedPanels({ layout: base(), floating: {}, hidden }, ['structure', 'pages'], RULES, makeIdFactory())
+      expect(migrated.floating.pages).toEqual(placement)
+      expect(isPanelDocked(migrated.layout, 'pages')).toBe(false)
    })
 })

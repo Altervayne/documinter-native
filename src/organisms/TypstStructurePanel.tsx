@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 // -- Icon Imports --
 import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus } from 'lucide-react'
@@ -21,6 +21,8 @@ import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
+import { useStoredChoice } from '../hooks/useStoredChoice'
+import { STRUCTURE_FOLDS_CHOICE } from '../lib/panelSettings'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
@@ -77,7 +79,7 @@ export function TypstStructurePanel() {
       const node = findNode(editing.document, nodeId)?.node
       return node === undefined ? [] : nodeRuleEntries(node)
    }
-   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(new Set())
+   const [collapsedSections, setCollapsedSections] = useStoredChoice(STRUCTURE_FOLDS_CHOICE)
    const scrollRef = useRef<HTMLDivElement>(null)
 
    // The panel holds focus once a row is clicked, so Delete reaches its key handler: a clicked row button does

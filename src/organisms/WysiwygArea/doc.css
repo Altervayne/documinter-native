@@ -1553,6 +1553,11 @@
 .segmented-icon-toggle-icon { display: inline-flex; }
 .segmented-icon-toggle-label { white-space: nowrap; }
 
+/* A placed frame's Align content: two icon toggles of three on one row of the Block panel, drawn a little tighter. */
+.content-align-row { display: flex; flex-wrap: nowrap; gap: 6px; }
+.content-align-row .segmented-icon-toggle { flex-wrap: nowrap; gap: 0.25rem; }
+.content-align-row .segmented-icon-toggle-option { padding: 0.3rem 0.45rem; }
+
 /* Property-panel text-content field for the selected text / callout label. */
 .image-markup-text-field {
   width: 100%; box-sizing: border-box; padding: 0.35rem 0.45rem;

@@ -269,7 +269,7 @@ fn reports_how_far_a_fixed_height_frame_overflows_by_its_rule() {
 
   let upright = serde_json::to_value(region(map, "intro")).expect("a region serializes");
   let keys: Vec<&String> = upright.as_object().expect("an object").keys().collect();
-  assert_eq!(keys, ["height", "id", "page", "width", "x", "y"], "an upright region without extras serializes as before");
+  assert_eq!(keys, ["baseline", "height", "id", "page", "width", "x", "y"], "an upright line of text carries its baseline and no other extra");
 }
 
 // ####################

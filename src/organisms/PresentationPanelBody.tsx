@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 
 // -- Library Imports --
 import { Trash2, Upload, PanelTop, Columns2, AlignLeft, AlignCenter, AlignRight, ArrowLeftToLine, ArrowRightToLine } from 'lucide-react'
@@ -10,9 +10,11 @@ import { Checkbox } from '../atoms/Checkbox'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { SelectMenu } from '../molecules/SelectMenu'
 import { useLang } from '../contexts/LangContext'
+import { useStoredChoice } from '../hooks/useStoredChoice'
 
 // -- Lib Imports --
 import { downscaleImageToDataUrl } from '../lib/imageDownscale'
+import { PRESENTATION_SPACING_LINKED_CHOICE } from '../lib/panelSettings'
 import {
    makeWatermark,
    makeHeader,
@@ -111,8 +113,8 @@ function WatermarkSection({ watermark, onChange }: WatermarkSectionProps) {
    const { t } = useLang()
    const inputRef = useRef<HTMLInputElement>(null)
    // Whether the spacing sliders are linked (one "density" knob driving spacingX === spacingY) or
-   // unlinked. UI-only; the model always stores spacingX / spacingY independently.
-   const [spacingLinked, setSpacingLinked] = useState(true)
+   // unlinked. A UI choice kept across sessions; the model always stores spacingX / spacingY independently.
+   const [spacingLinked, setSpacingLinked] = useStoredChoice(PRESENTATION_SPACING_LINKED_CHOICE)
 
    async function handleFile(file: File | undefined): Promise<void> {
       if (!file || !file.type.startsWith('image/')) return

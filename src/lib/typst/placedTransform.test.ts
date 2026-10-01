@@ -43,6 +43,19 @@ describe('snapMove', () => {
       const moved = snapMove({ x: 245, y: 300, width: 100, height: 40 }, [{ x: 0, y: 0, width: 595, height: 842 }], 6, false)
       expect(moved.rect.x + moved.rect.width / 2).toBe(297.5)
    })
+
+   it('catches a first baseline on a baseline when it is nearer than any box line', () => {
+      const rect = { x: 100, y: 95, width: 50, height: 20 }
+      const line = { x: 300, y: 100, width: 40, height: 13 }
+      // Box lines: the middle 105 is 1.5 from the line's middle 106.5; the baseline 110 is 1 from the line's 111.
+      const moved = snapMove(rect, [line], 6, false, { offset: 15, lines: [111] })
+      expect(moved.rect.y).toBe(96)
+      expect(moved.guides).toContainEqual({ orientation: 'horizontal', position: 111 })
+      expect(moved.guides).not.toContainEqual({ orientation: 'horizontal', position: 106.5 })
+      const boxWins = snapMove(rect, [line], 6, false, { offset: 15, lines: [130] })
+      expect(boxWins.rect.y).toBe(96.5)
+      expect(boxWins.guides.some(guide => guide.position === 130)).toBe(false)
+   })
 })
 
 describe('moveMeasure', () => {

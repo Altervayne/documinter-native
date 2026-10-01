@@ -1,10 +1,10 @@
 /*
  * The Block panel's fields for a placed item: for one that moves with the text, which block it is anchored to and
  * from which corner, and its layer; its offsets from that corner (a page item's, from its corner of the page) in millimetres; its
- * frame's size, its rotation, how an image alone in it fills it, and the Frame group that styles the frame whatever
- * it holds (border, corner radius, padding, fill). While it is selected and in front it warns when it covers text,
- * since Typst never wraps text around it. Every
- * field edits through the placed operations, each change one undo step.
+ * frame's size, with the edge that stays put on a side fitting the content, its rotation, how an image alone in it
+ * fills it, and the Frame group: where its content sits in it, and the look of the frame whatever it holds (border,
+ * corner radius, padding, fill). While it is selected and in front it warns when it covers text, since Typst never
+ * wraps text around it. Every field edits through the placed operations, each change one undo step.
  */
 
 // -- React Imports --
@@ -29,11 +29,14 @@ import { placedTakesLayer } from '../lib/typst/model/placedLayer'
 import { isImageFrame, setPlacedFrame, setPlacedGeometry } from '../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
+import { placedFractions } from '../lib/typst/placedGeometry'
+import { fromPageText, growthHint } from '../lib/typst/placedFrameWords'
 
 // -- Component Imports --
 import { NumberField } from '../atoms/NumberField'
 import { Slider } from '../atoms/Slider'
 import { ColorSwatchField } from '../molecules/ColorSwatchField'
+import { TypstContentAlignField } from './TypstContentAlignField'
 import { TypstImageFitField } from './TypstImageFitField'
 import { TypstLayerField } from './TypstLayerField'
 
@@ -94,6 +97,7 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
    const rotation = node.rotation ?? 0
    const stroke = node.frame?.stroke
    const [beforeCorner, afterCorner = ''] = t.typstPlacedAnchorValue.split('{corner}')
+   const growth = growthHint(node, placedFractions(editing.document, node.id) ?? [0, 0], t)
 
    const setGeometry = (geometry: PlacedGeometry, property: string): void => {
       editing.commit(typstPropertyUndoKind(node.id, property), document => setPlacedGeometry(document, node.id, geometry))
@@ -140,16 +144,19 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
                {lengthField(t.typstPlacedOffsetY, node.dy, 'mm', value => { if (value !== null) setGeometry({ dy: millimetres(value) }, 'dy') })}
             </div>
             {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{fromCornerText(anchor.side, anchor.name, t)}</span>}
-            {anchor === null && isPageItem && (node.align ?? 'top-left') === 'top-left' && (
-               <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstPlacedFromPage}</span>
+            {anchor === null && isPageItem && (
+               <span className="text-[0.68rem] leading-snug text-muted/70">{fromPageText(node.align ?? 'top-left', t)}</span>
             )}
          </div>
 
-         <div className="flex gap-2">
-            {lengthField(t.typstPlacedWidth, node.width, 'mm', value => setGeometry({ width: value === null ? null : millimetres(value) }, 'width'),
-               { allowEmpty: true, min: 5, placeholder: t.typstPlacedFitsContent })}
-            {lengthField(t.typstPlacedHeight, node.height, 'mm', value => setGeometry({ height: value === null ? null : millimetres(value) }, 'height'),
-               { allowEmpty: true, min: 5, placeholder: isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent })}
+         <div className="flex flex-col gap-1">
+            <div className="flex gap-2">
+               {lengthField(t.typstPlacedWidth, node.width, 'mm', value => setGeometry({ width: value === null ? null : millimetres(value) }, 'width'),
+                  { allowEmpty: true, min: 5, placeholder: t.typstPlacedFitsContent })}
+               {lengthField(t.typstPlacedHeight, node.height, 'mm', value => setGeometry({ height: value === null ? null : millimetres(value) }, 'height'),
+                  { allowEmpty: true, min: 5, placeholder: isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent })}
+            </div>
+            {growth !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{growth}</span>}
          </div>
 
          {isImage && <TypstImageFitField frame={node} />}
@@ -177,6 +184,7 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
 
          <div className="flex flex-col gap-3 border-t border-border pt-2.5">
             <span className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted">{t.typstPlacedFrame}</span>
+            <TypstContentAlignField node={node} />
             <div className="flex gap-2">
                <InspectorField label={t.typstPlacedBorder}>
                   <ColorField

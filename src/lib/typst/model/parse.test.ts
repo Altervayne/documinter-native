@@ -263,4 +263,15 @@ describe('page templates and placed items in a payload', () => {
       expect(result.notices).toEqual([])
       expect(result.document.flow[5]).toMatchObject({ kind: 'placed', layer: 'background' })
    })
+
+   it('keeps a placed item\'s content alignment and refuses one out of its values', () => {
+      const result = parseTypstDocument(edited([['flow', 5, 'contentAlign'], { horizontal: 'right', vertical: 'bottom' }]))
+      if (result.status !== 'ok') throw new Error(result.status)
+      expect(result.notices).toEqual([])
+      expect(result.document.flow[5]).toMatchObject({ kind: 'placed', contentAlign: { horizontal: 'right', vertical: 'bottom' } })
+      expect(malformedPath(edited([['flow', 5, 'contentAlign'], { horizontal: 'start', vertical: 'top' }]))).toBe('typst.flow[5].contentAlign.horizontal')
+      expect(malformedPath(edited([['flow', 5, 'contentAlign'], { horizontal: 'left', vertical: 'middle' }]))).toBe('typst.flow[5].contentAlign.vertical')
+      expect(malformedPath(edited([['flow', 5, 'contentAlign'], { horizontal: 'left' }]))).toBe('typst.flow[5].contentAlign.vertical')
+      expect(malformedPath(edited([['flow', 5, 'contentAlign'], { horizontal: 'left', vertical: 'top', depth: 1 }]))).toBe('typst.flow[5].contentAlign.depth')
+   })
 })

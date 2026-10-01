@@ -461,6 +461,35 @@ fn boxes_a_node_by_what_it_draws_and_the_height_of_its_own_block() {
   assert!((figure.width - 50.0).abs() < 0.01 && (figure.x - 125.0).abs() < 0.01, "a figure keeps its own size inside a spacing block: {figure:?}");
 }
 
+#[test]
+fn gives_a_node_printing_upright_text_its_first_baseline() {
+  let source = "#set page(width: 300pt, height: 400pt, margin: 20pt)
+#set text(font: \"Inter\", size: 10pt)
+First line of a long paragraph that wraps onto a second line of text.
+
+#grid(columns: (50%, 50%), [#text(size: 20pt)[Big]], [Small])
+
+#rotate(30deg)[Turned.]";
+  let result = preview(source, vec![
+    node_over(source, "First line of a long paragraph that wraps onto a second line of text.", "paragraph"),
+    node_over(source, "#grid(columns: (50%, 50%), [#text(size: 20pt)[Big]], [Small])", "grid"),
+    node_over(source, "Big", "big"),
+    node_over(source, "Small", "small"),
+    node_over(source, "#rotate(30deg)[Turned.]", "turned"),
+  ]);
+  assert!(result.ok, "a clean compile: {:?}", result.errors);
+  let paragraph = region(&result, "paragraph");
+  let baseline = paragraph.baseline.expect("a paragraph has a baseline");
+  // Inter's ascender is 0.969 em: the first baseline sits that far below the top of the glyph box.
+  assert!((baseline - paragraph.y - 9.69).abs() < 0.05, "the first line's baseline: {paragraph:?}");
+  assert!(paragraph.height > 20.0, "the paragraph wraps onto a second line: {paragraph:?}");
+  let (grid, big, small) = (region(&result, "grid"), region(&result, "big"), region(&result, "small"));
+  let (big_baseline, small_baseline) = (big.baseline.expect("big has a baseline"), small.baseline.expect("small has a baseline"));
+  assert!(small_baseline < big_baseline - 5.0, "top-aligned cells of different sizes: {big:?} {small:?}");
+  assert_eq!(grid.baseline, Some(big_baseline.min(small_baseline)), "a node holding text takes its topmost baseline");
+  assert_eq!(region(&result, "turned").baseline, None, "turned text has no page baseline");
+}
+
 // ####################
 // # LAYOUT GEOMETRY
 // ####################

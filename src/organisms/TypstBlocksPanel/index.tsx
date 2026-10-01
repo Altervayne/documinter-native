@@ -21,6 +21,8 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
 import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
+import { useStoredChoice } from '../../hooks/useStoredChoice'
+import { BLOCKS_CATEGORY_CHOICE } from '../../lib/panelSettings'
 import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readTemplateClickDrop } from './canvasGeometry'
 
 // -- Component Imports --
@@ -77,7 +79,7 @@ export function TypstBlocksPanel() {
    const editing = useTypstEditing()
    const insert = useTypstInsertion()
    const [search, setSearch] = useState('')
-   const [category, setCategory] = useState<CatalogCategory | 'all'>('all')
+   const [category, setCategory] = useStoredChoice(BLOCKS_CATEGORY_CHOICE)
    const [lastInserted, setLastInserted] = useState<CatalogBlockKind | null>(null)
 
    const templateMasterId = editing.templateMode

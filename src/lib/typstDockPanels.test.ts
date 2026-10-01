@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
 import { createDefaultDockLayout, setActiveTab, type DockLayout, type PanelId } from './dockLayout'
-import { reconcileDock, togglePanelVisibility, type ClosedPanels } from './dockPolicy'
+import { dockNeverPlacedPanels, togglePanelVisibility, type ClosedPanels } from './dockPolicy'
+import { dockView } from './dockView'
 import {
-   applicablePanels, DEFAULT_PANEL_SIDES, DEFAULT_PANEL_TAB_HOSTS, PANEL_REGISTRY, PANELS_DEFAULT_AT_TOP, PANELS_DEFAULT_OPEN,
-   type PanelContext,
+   applicablePanels, DEFAULT_PANEL_TAB_HOSTS, PANEL_PLACEMENT_RULES, PANEL_REGISTRY, PANELS_DEFAULT_OPEN, type PanelContext,
 } from './panelRegistry'
 
 function makeIdFactory() {
@@ -14,20 +14,27 @@ function makeIdFactory() {
 
 const TYPST: PanelContext = { documentKind: 'typst', formatKind: 'a4-portrait', readOnly: false }
 const DOCUMINT: PanelContext = { documentKind: 'documint', formatKind: 'a4-portrait', readOnly: false }
+const DOCUMINT_INFINITE: PanelContext = { documentKind: 'documint', formatKind: 'infinite', readOnly: false }
 
-function reconcile(layout: DockLayout, closed: ClosedPanels, context: PanelContext, idFactory: () => string) {
-   return reconcileDock(
-      layout, closed, applicablePanels(context), DEFAULT_PANEL_SIDES, PANELS_DEFAULT_OPEN, idFactory, PANELS_DEFAULT_AT_TOP,
-      DEFAULT_PANEL_TAB_HOSTS,
-   )
+function place(layout: DockLayout, closed: ClosedPanels, context: PanelContext, idFactory: () => string): DockLayout {
+   return dockNeverPlacedPanels({ layout, floating: {}, hidden: closed }, applicablePanels(context), PANEL_PLACEMENT_RULES, idFactory)
+}
+
+function shown(layout: DockLayout, context: PanelContext) {
+   const applicable = applicablePanels(context)
+   return dockView(layout, panelId => applicable.includes(panelId))
 }
 
 function columnPanels(layout: DockLayout, side: 'left' | 'right'): PanelId[][] {
    return layout[side]?.groups.map(group => group.panels) ?? []
 }
 
-function activeTabs(layout: DockLayout, side: 'left' | 'right'): PanelId[] {
-   return layout[side]?.groups.map(group => group.activePanel) ?? []
+function shownPanels(layout: DockLayout, context: PanelContext, side: 'left' | 'right'): PanelId[][] {
+   return shown(layout, context)[side]?.groups.map(groupView => groupView.panels) ?? []
+}
+
+function shownFronts(layout: DockLayout, context: PanelContext, side: 'left' | 'right'): PanelId[] {
+   return shown(layout, context)[side]?.groups.map(groupView => groupView.activePanel) ?? []
 }
 
 describe('the dock panels of a Typst document', () => {
@@ -54,55 +61,69 @@ describe('the dock panels of a Typst document', () => {
    })
 
    it('first docks Blocks above Structure with Data behind it, the Outline as a background tab of Structure, the Block panel on the right', () => {
-      const { layout } = reconcile(createDefaultDockLayout('group-structure'), {}, TYPST, makeIdFactory())
+      const layout = place(createDefaultDockLayout('group-structure'), {}, TYPST, makeIdFactory())
       expect(columnPanels(layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
-      expect(activeTabs(layout, 'left')).toEqual(['blocks', 'structure'])
+      expect(shownFronts(layout, TYPST, 'left')).toEqual(['blocks', 'structure'])
       expect(columnPanels(layout, 'right')).toEqual([['block']])
    })
 
    it('docks the Outline alone at the bottom of the left dock when Structure is hidden', () => {
       const hidden: ClosedPanels = { structure: { side: 'left', auto: false } }
-      const { layout } = reconcile({ left: null, right: null }, hidden, TYPST, makeIdFactory())
+      const layout = place({ left: null, right: null }, hidden, TYPST, makeIdFactory())
       expect(columnPanels(layout, 'left')).toEqual([['blocks', 'data'], ['outline'], ['conditionals']])
    })
 
-   it('keeps Blocks above Structure and the Outline behind Structure across a Documint tab and back', () => {
+   it('shows only the Documint panels on a Documint tab and brings every Typst panel back exactly where it was', () => {
       const idFactory = makeIdFactory()
-      const typst = reconcile(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
-      const documint = reconcile(typst.layout, typst.closed, DOCUMINT, idFactory)
-      expect(columnPanels(documint.layout, 'left')).toEqual([['structure'], ['anchors']])
-      expect(columnPanels(documint.layout, 'right')).toEqual([['pages']])
-      const back = reconcile(documint.layout, documint.closed, TYPST, idFactory)
-      expect(columnPanels(back.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'conditionals', 'outline']])
-      expect(activeTabs(back.layout, 'left')).toEqual(['blocks', 'structure'])
-      expect(columnPanels(back.layout, 'right')).toEqual([['block']])
+      const typst = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
+      const documint = place(typst, {}, DOCUMINT, idFactory)
+      expect(shownPanels(documint, DOCUMINT, 'left')).toEqual([['structure'], ['anchors']])
+      expect(shownPanels(documint, DOCUMINT, 'right')).toEqual([['pages']])
+      // Back on Typst: the saved Typst groups never moved, so the view is the one it was.
+      const back = place(documint, {}, TYPST, idFactory)
+      expect(back).toBe(documint)
+      expect(shownPanels(back, TYPST, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
+      expect(shownFronts(back, TYPST, 'left')).toEqual(['blocks', 'structure'])
+      expect(shownPanels(back, TYPST, 'right')).toEqual([['block']])
    })
 
-   it('brings the Outline back as the front tab when it was the front tab', () => {
+   it('never changes the saved layout while switching Documint and Typst tabs back and forth', () => {
       const idFactory = makeIdFactory()
-      const typst = reconcile(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
-      const outlineInFront = setActiveTab(typst.layout, 'group-structure', 'outline')
-      const documint = reconcile(outlineInFront, typst.closed, DOCUMINT, idFactory)
-      const back = reconcile(documint.layout, documint.closed, TYPST, idFactory)
-      expect(activeTabs(back.layout, 'left')).toEqual(['blocks', 'outline'])
+      // The first visit of each kind places its default panels; from then on nothing is left to place.
+      let layout = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
+      layout = place(layout, {}, DOCUMINT, idFactory)
+      layout = setActiveTab(layout, 'group-structure', 'outline')
+      const saved = JSON.stringify(layout)
+      for (const context of [TYPST, DOCUMINT, DOCUMINT_INFINITE, { ...TYPST, readOnly: true }, TYPST, DOCUMINT, TYPST]) {
+         layout = place(layout, {}, context, idFactory)
+      }
+      expect(JSON.stringify(layout)).toBe(saved)
+   })
+
+   it('shows Structure in front on a Documint tab without forgetting that the Outline is the saved front tab', () => {
+      const idFactory = makeIdFactory()
+      const typst = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
+      const outlineInFront = setActiveTab(typst, 'group-structure', 'outline')
+      expect(shownFronts(outlineInFront, DOCUMINT, 'left')[0]).toBe('structure')
+      expect(shownFronts(outlineInFront, TYPST, 'left')).toEqual(['blocks', 'outline'])
    })
 
    it('shows a hidden panel again where it was, not at the bottom of its column', () => {
       const idFactory = makeIdFactory()
-      const { layout } = reconcile(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
+      const layout = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
       const hidden = togglePanelVisibility({ layout, floating: {}, hidden: {} }, 'structure', 'left', idFactory, false)
       expect(columnPanels(hidden.layout, 'left')).toEqual([['blocks', 'data'], ['outline', 'conditionals']])
-      const shown = togglePanelVisibility(hidden, 'structure', 'left', idFactory, false)
-      expect(columnPanels(shown.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
+      const shownAgain = togglePanelVisibility(hidden, 'structure', 'left', idFactory, false)
+      expect(columnPanels(shownAgain.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
    })
 
    it('shows the Outline, hidden by hand, back in the Structure group and in front', () => {
       const idFactory = makeIdFactory()
-      const { layout } = reconcile(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
+      const layout = place(createDefaultDockLayout('group-structure'), {}, TYPST, idFactory)
       const hidden = togglePanelVisibility({ layout, floating: {}, hidden: {} }, 'outline', 'left', idFactory, false, 'structure')
       expect(columnPanels(hidden.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'conditionals']])
-      const shown = togglePanelVisibility(hidden, 'outline', 'left', idFactory, false, 'structure')
-      expect(columnPanels(shown.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
-      expect(activeTabs(shown.layout, 'left')).toEqual(['blocks', 'outline'])
+      const shownAgain = togglePanelVisibility(hidden, 'outline', 'left', idFactory, false, 'structure')
+      expect(columnPanels(shownAgain.layout, 'left')).toEqual([['blocks', 'data'], ['structure', 'outline', 'conditionals']])
+      expect(shownFronts(shownAgain.layout, TYPST, 'left')).toEqual(['blocks', 'outline'])
    })
 })

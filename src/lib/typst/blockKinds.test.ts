@@ -32,7 +32,9 @@ describe('the block catalog', () => {
    })
 
    it('searches names and descriptions, case and accents aside, the leading slash dropped', () => {
-      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'SIDE' }, en))).toEqual(['grid-row', 'columns'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'SIDE' }, en))).toEqual(['grid-row'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'flows' }, en))).toEqual(['columns'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'colonnes de texte' }, fr))).toEqual(['columns'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: '/table' }, en))).toEqual(['table'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'encadre' }, fr))).toEqual(['callout'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'media', query: 'paragraph' }, en))).toEqual([])

@@ -6,6 +6,7 @@ import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react'
 import { DockHost, DROP_BEFORE_MAX, DROP_AFTER_MIN, type DockDragApi, type DockDropTarget } from './DockHost'
 import { PanelWindow } from './PanelWindow'
 import { PANEL_REGISTRY } from '../lib/panelRegistry'
+import { shownGroups } from '../lib/dockView'
 import type { DockLayout, DockSide, PanelId } from '../lib/dockLayout'
 import type { DockStateResult } from '../hooks/useDockState'
 import { useLang } from '../contexts/LangContext'
@@ -114,8 +115,8 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
 
       const region = regionRef.current?.getBoundingClientRect()
       if (!region) return null
-      if (!dock.layout.left  && pointerX <= region.left  + EDGE_RAIL_PX) return { kind: 'emptySide', side: 'left' }
-      if (!dock.layout.right && pointerX >= region.right - EDGE_RAIL_PX) return { kind: 'emptySide', side: 'right' }
+      if (!dock.view.left  && pointerX <= region.left  + EDGE_RAIL_PX) return { kind: 'emptySide', side: 'left' }
+      if (!dock.view.right && pointerX >= region.right - EDGE_RAIL_PX) return { kind: 'emptySide', side: 'right' }
       if (pointerInside(region, pointerX, pointerY)) return { kind: 'float' }
       return null
    }
@@ -148,7 +149,7 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
       sourceGroupId.current    = source.kind === 'tab' ? source.groupId : null
       sourceIsFloating.current = source.kind === 'floating'
       if (source.kind === 'tab') {
-         const sourceGroup = [...(dock.layout.left?.groups ?? []), ...(dock.layout.right?.groups ?? [])].find(group => group.id === source.groupId)
+         const sourceGroup = shownGroups(dock.view).find(groupView => groupView.group.id === source.groupId)
          sourceMultiTab.current = (sourceGroup?.panels.length ?? 1) > 1
       } else {
          sourceMultiTab.current = false
@@ -199,7 +200,7 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
 
    return (
       <div ref={regionRef} className="relative flex flex-1 min-h-0 overflow-hidden">
-         <DockHost side="left"  layout={dock.layout} panelBodies={panelBodies} actions={dock} drag={drag} />
+         <DockHost side="left"  view={dock.view} panelBodies={panelBodies} actions={dock} drag={drag} />
 
          {/* Center: the editor, plus the float drop zone shown while dragging (drop here to pop out). */}
          <div className="relative flex-1 min-w-0 min-h-0 flex">
@@ -207,21 +208,22 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
             {isDragging && <CenterFloatOverlay active={dropTarget?.kind === 'float'} />}
          </div>
 
-         <DockHost side="right" layout={dock.layout} panelBodies={panelBodies} actions={dock} drag={drag} />
+         <DockHost side="right" view={dock.view} panelBodies={panelBodies} actions={dock} drag={drag} />
 
-         {/* Edge rails: only shown on a currently empty side while dragging, as a target to start a dock. */}
-         {isDragging && !dock.layout.left && (
+         {/* Edge rails: only shown on a side that shows no dock while dragging, as a target to start one. */}
+         {isDragging && !dock.view.left && (
             <EdgeRail side="left"  active={dropTarget?.kind === 'emptySide' && dropTarget.side === 'left'} />
          )}
-         {isDragging && !dock.layout.right && (
+         {isDragging && !dock.view.right && (
             <EdgeRail side="right" active={dropTarget?.kind === 'emptySide' && dropTarget.side === 'right'} />
          )}
 
          {isDragging && pointer && <DragGhost panelId={draggingPanelId} pointer={pointer} />}
 
-         {/* Floating panel windows, portaled to the body from within PanelWindow. */}
-         {(Object.keys(dock.floatingPanels) as PanelId[]).map((panelId) => {
-            const placement = dock.floatingPanels[panelId]
+         {/* Floating panel windows, portaled to the body from within PanelWindow. A window of a panel that
+             does not apply to the document is not drawn and keeps its geometry. */}
+         {(Object.keys(dock.shownFloatingPanels) as PanelId[]).map((panelId) => {
+            const placement = dock.shownFloatingPanels[panelId]
             if (!placement) return null
             return (
                <PanelWindow

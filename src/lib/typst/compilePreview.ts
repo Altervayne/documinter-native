@@ -55,10 +55,11 @@ export interface FrameOverflow {
 /** One node's box on one page: the node id, the 0-based page index (aligned with `pages`), and the box in Typst
  *  points (the page size uses the same unit, so a page's pt->px scale maps these straight to screen). The height
  *  comes from the compiler's glyph walk, the horizontal extent from the block's container (regionGeometry.ts),
- *  whose width is `containerWidth`. A node split across pages has one region per page. A turned placed item
- *  carries its `frame`; a table drawing its own lines, the page x of its vertical ones in `columnLines` and the page y
- *  of its horizontal ones in `rowLines`; a placed item with a fixed height, its `overflow` while its content runs
- *  past the frame. */
+ *  whose width is `containerWidth`, the extent the compiler measured (what the node draws, a line of text's glyphs)
+ *  kept as `drawnSpan`. A node split across pages has one region per page. A turned placed item carries its
+ *  `frame`; a table drawing its own lines, the page x of its vertical ones in `columnLines` and the page y of its
+ *  horizontal ones in `rowLines`; a placed item with a fixed height, its `overflow` while its content runs past the
+ *  frame; a node printing upright text, the page y of its first line's baseline in `baseline`. */
 export interface ClickRegion {
    id:     string
    page:   number
@@ -71,6 +72,8 @@ export interface ClickRegion {
    columnLines?:    number[]
    rowLines?:       number[]
    overflow?:       FrameOverflow
+   drawnSpan?:      { x: number; width: number }
+   baseline?:       number
 }
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math

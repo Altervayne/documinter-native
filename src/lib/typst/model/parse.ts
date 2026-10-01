@@ -83,6 +83,7 @@ const LOCKS:           ReadonlySet<string> = new Set(['locked', 'position'])
 const BREAK_KINDS:     ReadonlySet<string> = new Set(['page', 'column'])
 const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
+const CONTENT_VERTICALS: ReadonlySet<string> = new Set(['top', 'horizon', 'bottom'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
 const IMAGE_FITS:      ReadonlySet<string> = new Set(['cover', 'contain', 'stretch'])
@@ -214,6 +215,13 @@ function checkPlacedFrame(value: unknown, path: string): void {
    optional(frame, 'radius', path, checkNonNegativeLength)
    optional(frame, 'fill', path, checkColor)
    optional(frame, 'inset', path, checkNonNegativeLength)
+}
+
+function checkContentAlign(value: unknown, path: string): void {
+   const align = expectObject(value, path)
+   expectKeys(align, path, ['horizontal', 'vertical'])
+   expectOneOf(align.horizontal, `${path}.horizontal`, ALIGNS)
+   expectOneOf(align.vertical, `${path}.vertical`, CONTENT_VERTICALS)
 }
 
 function checkTrackSize(value: unknown, path: string): void {
@@ -546,7 +554,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'body'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version))
          optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
          checkLength(node.dy, `${path}.dy`)
@@ -557,6 +565,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          optional(node, 'layer', path, (layer, layerPath) => expectOneOf(layer, layerPath, LAYERS))
          optional(node, 'lock', path, (lock, lockPath) => expectOneOf(lock, lockPath, LOCKS))
          optional(node, 'frame', path, checkPlacedFrame)
+         optional(node, 'contentAlign', path, checkContentAlign)
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'break':

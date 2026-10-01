@@ -13,6 +13,7 @@
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from './compilePreview'
+import type { CanvasMode } from './editPermissions'
 import type { BlockNode, ImageFit, NodeId, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { LiftedPixels } from './pageLift'
@@ -142,6 +143,8 @@ export interface PlacedChromeInput {
    /** Whether the frame may be resized and turned here. */
    canResize:     boolean
    canRotate:     boolean
+   /** The canvas mode, which decides what the item measures its gaps to. */
+   mode:          CanvasMode
    /** The selection is a node inside the item, not the item itself. */
    isInner:       boolean
    words:         PlacedChromeWords
@@ -246,7 +249,7 @@ function liftedAt(pixels: LiftedPixels, layer: PageRect, rotation: number, pivot
 function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, reference: PlacedReference | null): { measure: MeasureView | null; readout: ReadoutView | null } {
    const size = input.pages[page]
    const area = input.contentAreas[page]
-   const neighbors = size === undefined || area === undefined ? [] : snapTargets(input.drawnDocument, input.target.id, page, size, area, input.regions).slice(2)
+   const neighbors = size === undefined || area === undefined ? [] : snapTargets(input.drawnDocument, input.target.id, page, size, area, input.regions, input.mode).slice(2)
    const measured = moveMeasure(rect, neighbors, reference)
    const { words } = input
    if (measured.kind === 'gap') {
