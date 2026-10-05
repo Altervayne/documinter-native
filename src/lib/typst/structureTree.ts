@@ -10,11 +10,12 @@
 import { kindOfNode, nodeTextPreview, type TypstBlockKind } from './blockKinds'
 import { findCell, MASTER_SCOPES, walkMaster, walkNodes } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
+import { loneSlotOf, placedOwnName } from './model/placedName'
 import { isSlot, slotOf } from './model/slotSetting'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
-import type { NodeId, PaperSize, SlotSetting, TypstDocument } from './model/types'
+import type { NodeId, PaperSize, TypstDocument } from './model/types'
 import type { ShowsOn } from './templateMode'
 
 // #########
@@ -29,10 +30,11 @@ export interface StructureRow {
    kind:    TypstBlockKind
    /** Steps in from the row's list: 0 for a node straight in the flow or a template region. */
    depth:   number
-   /** The node's text, '' when it shows none (the panel names it by its slot label or its kind then). */
+   /** The node's text, '' when it shows none (the panel names it by its name or its kind then). */
    preview: string
-   /** A slot block's label, or the label of a placed item's lone slot block; '' for any other node. */
-   slotLabel: string
+   /** A slot block's label, or a placed item's name (its lone slot block's label, else its own label); '' for any
+    *  other node. */
+   name:    string
    /** True for a text node whose text is empty: it prints nothing yet. */
    isEmpty: boolean
    tag:     StructureTag | null
@@ -71,11 +73,6 @@ const PREVIEW_LENGTH = 60
 // # HELPERS #
 // ###########
 
-/** The slot setting of a placed item's lone block: while it is on, its label names the item too. */
-function loneSlotOf(node: NodeLocation['node']): SlotSetting | null {
-   return node.kind === 'placed' && node.body.length === 1 ? slotOf(node.body[0]) ?? null : null
-}
-
 function tagOf(kind: TypstBlockKind, node: NodeLocation['node']): StructureTag | null {
    if (node.kind === 'block' && node.rowBindings?.some(binding => binding.repeat !== undefined)) return 'repeats'
    if (isSlot(node) || loneSlotOf(node) !== null) return 'slot'
@@ -93,7 +90,7 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       kind,
       depth:   nesting,
       preview,
-      slotLabel: (slotOf(location.node) ?? loneSlotOf(location.node))?.label.trim() ?? '',
+      name:    slotOf(location.node)?.label.trim() ?? placedOwnName(location.node),
       isEmpty: isEmptyNode(location.node),
       tag:     tagOf(kind, location.node),
       hasEditorWindow: location.node.kind === 'block' || location.node.kind === 'raw',

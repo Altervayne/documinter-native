@@ -5,6 +5,7 @@
 
 // -- Utils Imports --
 import { blockKindLabel, kindOfNode, nodeTextPreview } from '../blockKinds'
+import { placedOwnName } from '../model/placedName'
 
 // -- Type Imports --
 import type { T } from '../../i18n'
@@ -28,10 +29,12 @@ export function itemCountLabel(count: number, t: T): string {
    return count === 1 ? t.typstDataItemCountOne : t.typstDataItemCount.replace('{count}', String(count))
 }
 
-/** A node named in a list of places: the start of its text, else its kind. */
+/** A node named in a list of places: the start of its text, a placed item's name, else its kind. */
 export function placeName(node: FlowNode, t: T): string {
    const preview = nodeTextPreview(node, PLACE_NAME_LENGTH)
-   return preview !== '' ? preview : blockKindLabel(kindOfNode(node), t)
+   if (preview !== '') return preview
+   const ownName = placedOwnName(node)
+   return ownName !== '' ? ownName.slice(0, PLACE_NAME_LENGTH) : blockKindLabel(kindOfNode(node), t)
 }
 
 /** A body row as a person counts it in the table: the header row is row 1 when there is one. */

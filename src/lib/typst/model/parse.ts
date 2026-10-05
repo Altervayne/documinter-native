@@ -174,6 +174,12 @@ function expectTrue(value: unknown, path: string): void {
    if (value !== true) fail(path, 'expected true')
 }
 
+/** A name in the chrome as the operations store it: trimmed and never empty. */
+function expectTrimmedName(value: unknown, path: string): void {
+   const text = expectString(value, path)
+   if (text === '' || text !== text.trim()) fail(path, 'expected a trimmed, non-empty name')
+}
+
 /** Runs `check` on the field when the object has it. */
 function optional(object: JsonObject, key: string, path: string, check: (value: unknown, path: string) => unknown): void {
    if (key in object) check(object[key], `${path}.${key}`)
@@ -566,7 +572,8 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version))
+         optional(node, 'label', path, expectTrimmedName)
          optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
          checkLength(node.dy, `${path}.dy`)

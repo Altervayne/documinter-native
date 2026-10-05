@@ -233,3 +233,93 @@ describe('the Block panel sections', () => {
       expect(sections()).toEqual(['Paragraphe', 'Élément de page', 'Cadre'])
    })
 })
+
+describe('a placed item\'s Label', () => {
+   function labelInputs(): HTMLInputElement[] {
+      return Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-label="Label"]'))
+   }
+
+   function placed(): PlacedNode {
+      return findNode(scene.document, 'box')?.node as PlacedNode
+   }
+
+   function typeInto(field: HTMLInputElement, value: string, commitWith: 'blur' | 'Enter' = 'blur'): void {
+      act(() => {
+         field.focus()
+         field.value = value
+         if (commitWith === 'Enter') field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+         else field.blur()
+      })
+   }
+
+   it('opens the Page item section, shows the derived name until set, and names the header once set, one step each', () => {
+      scene.document = pageItemDocument(paragraph())
+      scene.selectedId = 'box'
+      scene.templateMode = 'master'
+      render()
+      expect(fieldLabels(section('Page item'))[0]).toBe('Label')
+      const [field] = labelInputs()
+      expect(section('Page item').contains(field)).toBe(true)
+      expect([field.value, field.placeholder]).toEqual(['', 'Claire Vasseur'])
+      expect(header()).toBe('ParagraphClaire Vasseur')
+
+      typeInto(field, '  Recipient address ')
+      expect(placed().label).toBe('Recipient address')
+      expect(header()).toBe('ParagraphRecipient address')
+      expect(labelInputs()[0].value).toBe('Recipient address')
+
+      typeInto(labelInputs()[0], 'Address window', 'Enter')
+      expect(placed().label).toBe('Address window')
+
+      typeInto(labelInputs()[0], '   ')
+      expect('label' in placed()).toBe(false)
+      expect(header()).toBe('ParagraphClaire Vasseur')
+      expect(commits).toEqual(['typst-prop:box:label', 'typst-prop:box:label', 'typst-prop:box:label'])
+   })
+
+   it('names an item holding no lone text block Placed item until it has a label', () => {
+      scene.document = flowDocument([frame(paragraph(), { body: [paragraph(), leaf('second', 'p')] }), leaf('anchor', 'p')])
+      scene.selectedId = 'box'
+      scene.templateMode = null
+      render()
+      expect(labelInputs()[0].placeholder).toBe('Placed item')
+      expect(header()).toBe('Placed itemPlaced item')
+      typeInto(labelInputs()[0], 'Notes')
+      expect(header()).toBe('Placed itemNotes')
+   })
+
+   it('keeps one Label while the lone block is a slot, and carries the name across the Fill-in slot switch', () => {
+      scene.document = pageItemDocument(paragraph())
+      scene.selectedId = 'box'
+      scene.templateMode = 'master'
+      render()
+      typeInto(labelInputs()[0], 'Recipient address')
+      const slotSwitch = container.querySelector<HTMLButtonElement>('[data-slot-fields] [role="checkbox"]') as HTMLButtonElement
+
+      act(() => slotSwitch.click())
+      expect(labelInputs()).toHaveLength(1)
+      expect(container.querySelector('[data-slot-fields]')?.contains(labelInputs()[0])).toBe(true)
+      expect(labelInputs()[0].value).toBe('Recipient address')
+      expect(fieldLabels(section('Page item'))).not.toContain('Label')
+      expect('label' in placed()).toBe(false)
+      expect(header()).toBe('ParagraphRecipient address')
+
+      typeInto(labelInputs()[0], 'Client address')
+      expect(header()).toBe('ParagraphClient address')
+
+      act(() => slotSwitch.click())
+      expect(labelInputs()).toHaveLength(1)
+      expect(section('Page item').contains(labelInputs()[0])).toBe(true)
+      expect(labelInputs()[0].value).toBe('Client address')
+      expect(placed().label).toBe('Client address')
+      expect(commits).toEqual(['typst-prop:box:label', 'typst-prop:text:slot', 'typst-prop:text:slotLabel', 'typst-prop:text:slot'])
+   })
+
+   it('speaks French', () => {
+      scene.document = pageItemDocument(paragraph())
+      scene.selectedId = 'box'
+      scene.templateMode = 'master'
+      render('fr')
+      expect(fieldLabels(section('Élément de page'))[0]).toBe('Libellé')
+   })
+})

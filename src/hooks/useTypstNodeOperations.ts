@@ -7,6 +7,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { findNode, type NodeLocation } from '../lib/typst/model/nodeIndex'
 import { duplicateNode, moveNodeStep, removeNodes, updateLeaf, updateNode, type LeafPatch, type NodePatch } from '../lib/typst/model/operations'
 import { anchoredRunOf, siblingList } from '../lib/typst/model/placedAnchors'
+import { placedOwnName } from '../lib/typst/model/placedName'
 import { moveNodeInto } from '../lib/typst/nodeMoves'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
 
@@ -76,11 +77,15 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
       },
       remove:    () => {
          // The placed items anchored to a node go with it; the toast says so, and one undo brings them all back.
-         const carried = location.region === 'flow' ? anchoredRunOf(editing.document, nodeId).length : 0
+         const carried = location.region === 'flow' ? anchoredRunOf(editing.document, nodeId) : []
+         const carriedNode = carried.length === 1 ? findNode(editing.document, carried[0])?.node : undefined
+         const carriedName = carriedNode === undefined ? '' : placedOwnName(carriedNode)
          const touched = commitStructure(document => removeNodes(document, [nodeId]))
-         if (touched.length === 0 || carried === 0) return
+         if (touched.length === 0 || carried.length === 0) return
          const { t } = lang
-         toast.showToast(carried === 1 ? t.typstPlacedDeletedOne : t.typstPlacedDeletedMany.replace('{count}', String(carried)))
+         toast.showToast(carried.length > 1
+            ? t.typstPlacedDeletedMany.replace('{count}', String(carried.length))
+            : carriedName === '' ? t.typstPlacedDeletedOne : t.typstPlacedDeletedOneNamed.replace('{name}', () => carriedName))
       },
       patchLeaf: (patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateLeaf(document, nodeId, patch)),
       patchText: patch => editing.commit(typstTextUndoKind(nodeId, { kind: 'richText' }), document => updateLeaf(document, nodeId, patch)),

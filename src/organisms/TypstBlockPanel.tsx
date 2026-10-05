@@ -30,6 +30,7 @@ import { anchoredRunOf, anchorOf } from '../lib/typst/model/placedAnchors'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isSlotEligible } from '../lib/typst/model/slotSetting'
+import { loneTextBlockOf, placedOwnName } from '../lib/typst/model/placedName'
 import { canvasModeOf, templateEntryOf } from '../lib/typst/templateMode'
 
 // -- Component Imports --
@@ -88,18 +89,12 @@ function aligningFrameOf(document: TypstDocument, nodeId: NodeId): PlacedNode | 
    return frame?.kind === 'placed' && contentAlignReach(frame) !== 'none' ? frame : null
 }
 
-/** The text block a placed item holds alone: the panel speaks for both, the block's sections above the item's. */
-function loneTextBlockOf(node: FlowNode): BlockNode | null {
-   if (node.kind !== 'placed' || node.body.length !== 1) return null
-   const lone = node.body[0]
-   return isSlotEligible(lone) ? lone : null
-}
-
-/** The header's name. One name for a page item holding a slot: the slot's label, as Structure shows it. */
+/** The header's name, as Structure shows it: a placed item's label (its lone slot's label while that block is a
+ *  slot), else the name of the text block it holds alone, else the node's own name. */
 function headerName(node: FlowNode, spoken: BlockNode | null, t: T): string {
-   if (spoken === null) return nodeDisplayName(node, t, TITLE_LENGTH)
-   const label = spoken.slot?.label.trim() ?? ''
-   return label !== '' ? label.slice(0, TITLE_LENGTH) : nodeDisplayName(spoken, t, TITLE_LENGTH)
+   const ownName = placedOwnName(node)
+   if (ownName !== '') return ownName.slice(0, TITLE_LENGTH)
+   return nodeDisplayName(spoken ?? node, t, TITLE_LENGTH)
 }
 
 /** The title's text, chips, chip rules and text ranges without marks: the title has a look of its own, and a

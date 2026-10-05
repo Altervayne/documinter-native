@@ -4,8 +4,9 @@
  * Structure), its placeholder (the page shows the label while it is empty) and its overflow rule while the block sits
  * in a fixed-size placed frame, the only place the rule does anything. The block's own fields follow it. Turning the
  * setting on or off is one undo step: on keeps the text and starts the label from the block's name, focused and
- * selected; off keeps the text and the formatting and drops the rest of the setting. The label and the placeholder
- * commit on leaving their field.
+ * selected; off keeps the text and the formatting and drops the rest of the setting. In a placed item it holds alone,
+ * the item's name carries across: on, the item's label becomes the slot's; off, the slot's label names the item. The
+ * label and the placeholder commit on leaving their field.
  */
 
 // -- Icon Imports --
@@ -19,7 +20,8 @@ import type { T } from '../lib/i18n'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
-import { setSlot, slotFrameOf } from '../lib/typst/model/slotSetting'
+import { setSlotKeepingName } from '../lib/typst/model/placedName'
+import { slotFrameOf } from '../lib/typst/model/slotSetting'
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Component Imports --
@@ -54,7 +56,7 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
    const slot = leaf.slot
    const frame = slotFrameOf(editing.document, leaf.id)
    const commitSlot = (next: SlotSetting | null, property: string): void => {
-      editing.commit(typstPropertyUndoKind(leaf.id, property), document => setSlot(document, leaf.id, next), { coalesce: false })
+      editing.commit(typstPropertyUndoKind(leaf.id, property), document => setSlotKeepingName(document, leaf.id, next), { coalesce: false })
    }
    const toggle = (checked: boolean): void => {
       if (!checked) {

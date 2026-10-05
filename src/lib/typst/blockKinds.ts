@@ -5,6 +5,7 @@
  */
 
 // -- Utils Imports --
+import { placedOwnName } from './model/placedName'
 import { slotOf } from './model/slotSetting'
 
 // -- Type Imports --
@@ -158,10 +159,13 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
    }
 }
 
-/** The name a node goes by in the chrome: its text, a slot's label, an image's caption, else its kind. */
+/** The name a node goes by in the chrome: its text, a placed item's name, a slot's label, an image's caption, else
+ *  its kind. */
 export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
    const preview = nodeTextPreview(node, maxLength)
    if (preview !== '') return preview
+   const ownName = placedOwnName(node)
+   if (ownName !== '') return ownName.slice(0, maxLength)
    const slot = slotOf(node)
    if (slot !== undefined && slot.label.trim() !== '') return slot.label.slice(0, maxLength)
    if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return (node.caption ?? '').slice(0, maxLength)

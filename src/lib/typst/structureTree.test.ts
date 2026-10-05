@@ -50,8 +50,8 @@ describe('the Structure tree of a Typst document', () => {
       expect(row('paragraph').preview).toBe('Bonjour monde')
       expect(row('columns-list').preview).toBe('A')
       expect(row('raw').preview).toBe('#lorem(5)')
-      expect(row('slot')).toMatchObject({ preview: '', slotLabel: 'Client', isEmpty: true, tag: 'slot', hasEditorWindow: true })
-      expect(row('paragraph')).toMatchObject({ slotLabel: '', tag: null })
+      expect(row('slot')).toMatchObject({ preview: '', name: 'Client', isEmpty: true, tag: 'slot', hasEditorWindow: true })
+      expect(row('paragraph')).toMatchObject({ name: '', tag: null })
       expect(row('grid')).toMatchObject({ preview: '', isEmpty: false, hasEditorWindow: false })
       expect(row('table').hasEditorWindow).toBe(true)
       expect(row('raw').hasEditorWindow).toBe(true)
@@ -87,12 +87,30 @@ describe('a slot in the Structure tree', () => {
       if (stampText.kind !== 'block') throw new Error('the stamp holds a paragraph')
       stamp.body = [{ ...stampText, richText: [], slot: { label: 'Recipient address', placeholder: '' } }]
       const rowsOf = (tree: ReturnType<typeof buildStructureTree>) => tree.templates[0].sections[0].rows.filter(row => row.nodeId.startsWith('stamp'))
-      expect(rowsOf(buildStructureTree(document)).map(row => [row.nodeId, row.kind, row.slotLabel, row.tag])).toEqual([
+      expect(rowsOf(buildStructureTree(document)).map(row => [row.nodeId, row.kind, row.name, row.tag])).toEqual([
          ['stamp', 'placed', 'Recipient address', 'slot'],
          ['stamp-text', 'paragraph', 'Recipient address', 'slot'],
       ])
       stamp.body = [stampText]
-      expect(rowsOf(buildStructureTree(document)).map(row => [row.slotLabel, row.tag])).toEqual([['', 'placed'], ['', null]])
+      expect(rowsOf(buildStructureTree(document)).map(row => [row.name, row.tag])).toEqual([['', 'placed'], ['', null]])
+   })
+})
+
+describe('a labelled placed item in the Structure tree', () => {
+   it('names the row by its label, in the flow and on a page template, and by its slot label while its lone block is a slot', () => {
+      const document = buildTypstFixture()
+      const stamp = document.masters[0].items[0]
+      stamp.label = 'Stamp'
+      const flowItem = document.flow.find(node => node.id === 'placed')
+      if (flowItem?.kind !== 'placed') throw new Error('the fixture has a flow item')
+      flowItem.label = 'Margin note'
+      const tree = buildStructureTree(document)
+      expect(tree.templates[0].sections[0].rows.find(row => row.nodeId === 'stamp')?.name).toBe('Stamp')
+      expect(tree.flow.find(row => row.nodeId === 'placed')).toMatchObject({ name: 'Margin note', tag: 'placed' })
+      const stampText = stamp.body[0]
+      if (stampText.kind !== 'block') throw new Error('the stamp holds a paragraph')
+      stamp.body = [{ ...stampText, slot: { label: 'Recipient address', placeholder: '' } }]
+      expect(buildStructureTree(document).templates[0].sections[0].rows.find(row => row.nodeId === 'stamp')?.name).toBe('Recipient address')
    })
 })
 

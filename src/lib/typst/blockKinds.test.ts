@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
-import { CATALOG_ENTRIES, filterCatalog, kindOfNode, normalizedCatalogQuery } from './blockKinds'
+import { CATALOG_ENTRIES, filterCatalog, kindOfNode, nodeDisplayName, normalizedCatalogQuery } from './blockKinds'
 import { buildTypstFixture } from './model/fixtures'
 import { findNode } from './model/nodeIndex'
+import { placeName } from './press/dataLabels'
+import { nodeLabel } from './rules/ruleTargets'
 
 const en = translations.en
 const fr = translations.fr
@@ -59,5 +61,20 @@ describe('the kind a node reads as', () => {
       expect(kindOf('raw')).toBe('raw')
       expect(kindOf('slot')).toBe('paragraph')
       expect(kindOf('header-page-number')).toBe('page-number')
+   })
+})
+
+describe('a labelled placed item in the chrome', () => {
+   it('goes by its label wherever a node is named: display name, place lists and rule targets', () => {
+      const document = buildTypstFixture()
+      const item = findNode(document, 'placed')?.node
+      if (item?.kind !== 'placed') throw new Error('the fixture has a flow item')
+      expect(nodeDisplayName(item, en, 40)).toBe('Placed item')
+      expect(nodeLabel(item, en)).toBe('Placed item')
+      const named = { ...item, label: 'Margin note' }
+      expect(nodeDisplayName(named, en, 40)).toBe('Margin note')
+      expect(nodeDisplayName(named, en, 6)).toBe('Margin')
+      expect(placeName(named, fr)).toBe('Margin note')
+      expect(nodeLabel(named, en)).toBe('Placed item "Margin note"')
    })
 })

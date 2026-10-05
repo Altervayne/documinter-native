@@ -1,6 +1,7 @@
 /*
  * The Block panel's sections for a placed item. Its own section (Page item for a page template item, Placed item for
- * one that moves with the text) opens with the fields its caller passes (Position, Lock, Shows on, Layer), then, for
+ * one that moves with the text) opens with its Label, left out while its lone text block is a slot (the slot's Label
+ * is the item's name then), and the fields its caller passes (Position, Lock, Shows on, Layer), then, for
  * one that moves with the text, which block it is anchored to and from which corner, and its layer; its offsets from
  * that corner (a page item's, from its corner of the page) in millimetres; its frame's size, with the edge that stays
  * put on a side fitting the content, its rotation, how an image alone in it fills it, and its rules. The Frame
@@ -24,10 +25,11 @@ import type { T } from '../lib/i18n'
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
-import { nodeDisplayName } from '../lib/typst/blockKinds'
+import { blockKindLabel, nodeDisplayName } from '../lib/typst/blockKinds'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { anchorOf, sideOfNode } from '../lib/typst/model/placedAnchors'
 import { placedTakesLayer } from '../lib/typst/model/placedLayer'
+import { loneSlotOf, loneTextBlockOf } from '../lib/typst/model/placedName'
 import { isImageFrame, setPlacedFrame, setPlacedGeometry } from '../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
@@ -42,6 +44,7 @@ import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { TypstContentAlignField } from './TypstContentAlignField'
 import { TypstImageFitField } from './TypstImageFitField'
 import { TypstLayerField } from './TypstLayerField'
+import { TypstPlacedLabelField } from './TypstPlacedLabelField'
 import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
 // #############
@@ -49,6 +52,8 @@ import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 // #############
 
 const ANCHOR_NAME_LENGTH = 40
+
+const LABEL_PLACEHOLDER_LENGTH = 60
 
 // The slider covers every angle an item can take, as the rotation handle does (the model keeps (-180, 180]).
 const ROTATION_SLIDER_MIN = -180
@@ -108,6 +113,8 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
    const stroke = node.frame?.stroke
    const [beforeCorner, afterCorner = ''] = t.typstPlacedAnchorValue.split('{corner}')
    const growth = growthHint(node, placedFractions(editing.document, node.id) ?? [0, 0], t)
+   const loneText = loneTextBlockOf(node)
+   const labelPlaceholder = loneText === null ? blockKindLabel('placed', t) : nodeDisplayName(loneText, t, LABEL_PLACEHOLDER_LENGTH)
 
    const setGeometry = (geometry: PlacedGeometry, property: string): void => {
       editing.commit(typstPropertyUndoKind(node.id, property), document => setPlacedGeometry(document, node.id, geometry))
@@ -134,6 +141,7 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
    return (
       <>
          <TypstPanelSection title={isPageItem ? t.typstPanelPageItem : t.typstCatalogPlaced}>
+            {loneSlotOf(node) === null && <TypstPlacedLabelField node={node} placeholder={labelPlaceholder} />}
             {children}
             {anchor !== null && (
                <div className="flex flex-col gap-1">

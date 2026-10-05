@@ -368,6 +368,9 @@ export interface PlacedContentAlign {
 export interface PlacedNode extends Ruled {
    kind:      'placed'
    id:        NodeId
+   /** The item's name in the chrome, trimmed and never empty. Editor only, never emitted. While the item's lone
+    *  block is a slot, the slot's label names it instead (placedName.ts). */
+   label?:    string
    /** Page items only, where it is required. */
    align?:    PlaceAlign
    dx:        Length
