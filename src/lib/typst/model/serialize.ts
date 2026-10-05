@@ -97,7 +97,7 @@ function storedRules(node: FlowNode): FlowNode {
       if (next.rowBindings !== undefined) next = { ...next, rowBindings: next.rowBindings.map(storedBinding) }
       if (next.cellRules !== undefined) next = { ...next, cellRules: next.cellRules.map(canonicalCellRules) }
    }
-   if ((next.kind === 'block' || next.kind === 'slot' || next.kind === 'title') && next.ranges !== undefined) {
+   if ((next.kind === 'block' || next.kind === 'title') && next.ranges !== undefined) {
       const named = new Set(referencedRanges(next))
       const ranges = next.ranges.filter(range => named.has(range.id)).map(canonicalTextRange)
       const { ranges: _all, ...rest } = next
@@ -113,7 +113,7 @@ function hasRules(document: TypstDocument): boolean {
       if (found || node.kind === 'break' || node.kind === 'pageNumber') return
       if (node.rules !== undefined) found = true
       else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
-      else if ((node.kind === 'slot' || node.kind === 'title') && node.ranges !== undefined) found = true
+      else if (node.kind === 'title' && node.ranges !== undefined) found = true
       else mapInlineContents(node, content => {
          if (content.some(run => run.rules !== undefined || run.range !== undefined)) found = true
          return content

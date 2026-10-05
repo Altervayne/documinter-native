@@ -8,6 +8,7 @@
 // -- Utils Imports --
 import { findMaster, findNode } from './model/nodeIndex'
 import { canEditContent, movableTargetOf, type CanvasMode } from './editPermissions'
+import { isSlot } from './model/slotSetting'
 
 // -- Type Imports --
 import type { MasterPages, MasterRegion, NodeId, TypstDocument } from './model/types'
@@ -91,7 +92,7 @@ export function clickSelection(document: TypstDocument, nodeId: NodeId, mode: Ca
    if (mode === 'template' && isFlow) return null
    const item = movableTargetOf(document, nodeId)
    if (item === null) return nodeId
-   if (mode === 'content' && !isFlow) return location.node.kind === 'slot' ? nodeId : item
+   if (mode === 'content' && !isFlow) return isSlot(location.node) ? nodeId : item
    const isInsideItem = selectedId !== null && movableTargetOf(document, selectedId) === item
    return isInsideItem ? nodeId : item
 }
@@ -102,7 +103,7 @@ export function doubleClickAction(document: TypstDocument, nodeId: NodeId, mode:
    const masterId = masterOfNode(document, nodeId)
    if (mode === 'content' && masterId !== null) {
       const node = findNode(document, nodeId)?.node
-      const selectId = node?.kind === 'slot' ? nodeId : movableTargetOf(document, nodeId) ?? nodeId
+      const selectId = node !== undefined && isSlot(node) ? nodeId : movableTargetOf(document, nodeId) ?? nodeId
       return { kind: 'enterTemplate', masterId, selectId }
    }
    return { kind: 'edit', nodeId }

@@ -18,8 +18,8 @@ import type { AssetHash, BlockNode, LeafBlock, TypstAsset } from './types'
 export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges'] as const satisfies readonly (keyof LeafBlock)[]
 
 /** The keys of a leaf no block editor knows: its data keys, the table's column alignment and widths, its header
- *  repeat and its lines, and an image's fit. */
-export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'lines', 'lineEdges', 'fit'] as const satisfies readonly (keyof LeafBlock)[]
+ *  repeat and its lines, an image's fit, and a text leaf's slot setting. */
+export const MODEL_LEAF_KEYS = [...DATA_LEAF_KEYS, 'columnAlign', 'columnWidths', 'headerRepeat', 'lines', 'lineEdges', 'fit', 'slot'] as const satisfies readonly (keyof LeafBlock)[]
 
 export type LeafModelKey = typeof MODEL_LEAF_KEYS[number]
 

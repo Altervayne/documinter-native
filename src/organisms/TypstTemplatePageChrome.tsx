@@ -1,7 +1,7 @@
 /*
  * The page template's chrome over one Typst page. In content mode: the hint beside a hovered template node (what
  * a double-click does), the empty margins of a template that holds nothing yet, and the label of a refused drag.
- * In template mode: the handle on page one's veil that drags where the text starts, the Slot tag on each slot, and
+ * In template mode: the handle on page one's veil that drags where the text starts, the Slot tag on each slot block, and
  * after a Stay on page switch the pin and the chip naming the pages the item now prints on, and the cue on a header
  * or footer band whose content runs past the paper. In both, the cue under a frame whose text runs past it. Drawn over the regions at the page's scale; only the handle and the margins take
  * the pointer.
@@ -22,6 +22,7 @@ import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { overflowCueOf } from '../lib/typst/slotOverflowCue'
 import { bandLayoutRect, overflowingBands } from '../lib/typst/bandRoom'
 import { isEmptyTemplate, templateEntryOf } from '../lib/typst/templateMode'
@@ -77,11 +78,15 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
    const isTemplate = template.mode === 'template'
    const selectedItem = selectedId === null ? null : movableTargetOf(document, selectedId)
    const regionOf = (nodeId: string): ClickRegion | undefined => regions.find(region => region.id === nodeId)
+   const isSlotId = (nodeId: string): boolean => {
+      const node = findNode(document, nodeId)?.node
+      return node !== undefined && isSlot(node)
+   }
 
    // The hovered template node's hint sits by the box of the node its template list holds.
    const hoveredEntry = !isTemplate && hoveredId !== null ? templateEntryOf(document, hoveredId) : null
    const hoveredBox = hoveredEntry === null ? undefined : regionOf(hoveredEntry.nodeId) ?? regionOf(hoveredId ?? '')
-   const hoveredIsSlot = hoveredId !== null && findNode(document, hoveredId)?.node.kind === 'slot'
+   const hoveredIsSlot = hoveredId !== null && isSlotId(hoveredId)
 
    const refusal = template.refusal.refusal
    const note = editing.positionNote
@@ -140,7 +145,7 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
                lineSide={band === 'header' ? 'below' : 'above'}
             />
          ))}
-         {isTemplate && regions.map(region => findNode(document, region.id)?.node.kind === 'slot' && (
+         {isTemplate && regions.map(region => isSlotId(region.id) && (
             <span
                key={`slot-${region.id}`}
                className="pointer-events-none absolute z-20 flex -translate-x-full -translate-y-full items-center gap-1 whitespace-nowrap rounded bg-template px-1.5 text-[10px] font-semibold leading-4 text-on-template"

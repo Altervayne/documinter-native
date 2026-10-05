@@ -64,7 +64,7 @@ const MARKER_GAP = 3
 /** The text field a compiled leaf stands for in its node, or null for a list item (no chip rule is placed there). */
 function textFieldOf(node: FlowNode, field: LeafField): TextFieldRef | null {
    switch (field.kind) {
-      case 'body': return node.kind === 'title' ? { kind: 'title' } : node.kind === 'slot' ? { kind: 'slot' } : { kind: 'richText' }
+      case 'body': return node.kind === 'title' ? { kind: 'title' } : { kind: 'richText' }
       case 'cell': return field.header ? { kind: 'tableHeader', column: field.column } : { kind: 'tableCell', row: field.row, column: field.column }
       case 'item': return null
    }

@@ -4,7 +4,7 @@
  * operations themselves stay lock-agnostic.
  *
  * Template content (anything in a master) is built in template mode, where locks do not apply and the flow is
- * inert. In content mode the page template is filled, not built: nothing of it is deleted, a slot is always
+ * inert. In content mode the page template is filled, not built: nothing of it is deleted, a slot block is always
  * typeable, header and footer content outside a placed frame is read-only, and the lock of the placed frame
  * around a node is a guard rail. Locked selects only; Position locked lets its text be typed and its image
  * replaced but not the frame moved; Free also moves, resizes and rotates it.
@@ -12,6 +12,7 @@
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
+import { isSlot } from './model/slotSetting'
 
 // -- Type Imports --
 import type { NodeId, ParentRef, PlacedLock, TypstDocument } from './model/types'
@@ -88,7 +89,7 @@ export function effectiveLock(document: TypstDocument, nodeId: NodeId): PlacedLo
  *  reads as part of the page and is typed in template mode only. */
 export function isBandContent(document: TypstDocument, nodeId: NodeId): boolean {
    const location = findNode(document, nodeId)
-   if (location === null || location.region === 'flow' || location.node.kind === 'slot') return false
+   if (location === null || location.region === 'flow' || isSlot(location.node)) return false
    return movableTargetOf(document, nodeId) === null
 }
 
@@ -122,7 +123,7 @@ export function canEditContent(document: TypstDocument, nodeId: NodeId, mode: Ca
    const location = findNode(document, nodeId)
    if (location === null) return false
    if (mode === 'template') return location.region !== 'flow'
-   if (location.region === 'flow' || location.node.kind === 'slot') return true
+   if (location.region === 'flow' || isSlot(location.node)) return true
    return !isBandContent(document, nodeId) && effectiveLock(document, nodeId) !== 'locked'
 }
 

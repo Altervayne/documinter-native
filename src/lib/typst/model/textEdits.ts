@@ -27,7 +27,6 @@ import type { DataPath, FlowNode, NodeId, OperationResult, TypstDocument } from 
 export type TextFieldRef =
    | { kind: 'richText' }
    | { kind: 'caption' }
-   | { kind: 'slot' }
    | { kind: 'title' }
    | { kind: 'listItem'; itemId: string }
    | { kind: 'tableHeader'; column: number }
@@ -157,11 +156,6 @@ function updateListItem(items: readonly ListItem[], itemId: string, update: (ite
 function editNodeField(node: FlowNode, field: TextFieldRef, editContent: ContentEdit, editString: StringEdit): FlowNode | null {
    if (field.kind === 'title') {
       if (node.kind !== 'title') return null
-      const richText = editContent(node.richText)
-      return richText === null ? null : richText === node.richText ? node : { ...node, richText }
-   }
-   if (field.kind === 'slot') {
-      if (node.kind !== 'slot') return null
       const richText = editContent(node.richText)
       return richText === null ? null : richText === node.richText ? node : { ...node, richText }
    }

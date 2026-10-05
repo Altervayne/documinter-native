@@ -1,25 +1,27 @@
 /*
- * The Block panel fields a page template node has in template mode, above the fields of its kind: a page item's
- * Position switch, a slot's label, overflow rule and placeholder, the lock of the frame around it, the pages its
- * template list prints on (with the chip naming them), and a page item's layer. Every field is one undo step; the
- * lock is written on the placed frame, whatever node inside it is selected.
+ * The Block panel fields a page template node has in template mode: a page item's Position switch, the lock of the
+ * frame around it, the pages its template list prints on (with the chip naming them), and a page item's layer. They
+ * open the page item's own section when the page item is selected; for a node inside it, or in a band, they make a
+ * section of their own after the node's (Page item, or Page template in a band), and nothing when no field applies.
+ * Every field is one undo step; the lock is written on the placed frame, whatever node inside it is selected. A slot
+ * block's own settings sit at the top of the panel (TypstSlotFields).
  */
 
 // -- Icon Imports --
-import { Copy, File, FileText, Image as ImageIcon, Lock, LockOpen, Minimize2, Scissors, TextCursorInput, TriangleAlert } from 'lucide-react'
+import { Copy, File, FileText, Image as ImageIcon, Lock, LockOpen, TextCursorInput } from 'lucide-react'
 
 // -- Type Imports --
-import type { NodeId, SlotNode, TypstDocument } from '../lib/typst/model/types'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { ShowsOn } from '../lib/typst/templateMode'
 import type { LockChoice, LockedContent } from '../lib/typst/templateWords'
 
 // -- Lib / Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
-import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isImageFrame, setPlacedLock } from '../lib/typst/model/placedOperations'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { setShowsOn } from '../lib/typst/model/templateOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { templateEntryOf } from '../lib/typst/templateMode'
@@ -29,17 +31,9 @@ import { lockHelp } from '../lib/typst/templateWords'
 import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
+import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { TypstLayerField } from './TypstLayerField'
 import { TypstPositionField } from './TypstPositionField'
-
-// #############
-// # CONSTANTS #
-// #############
-
-// Shrink's smallest size; the emitted helper stops there.
-const SHRINK_FLOOR_PT = 8
-
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
 
 // #############
 // # COMPONENT #
@@ -49,9 +43,12 @@ interface TypstTemplateItemFieldsProps {
    nodeId: NodeId
    /** Opens a node's editor window beside the panel (an image's, to replace its picture). */
    onOpenEditor: (nodeId: NodeId, anchor: HTMLElement) => void
+   /** Wraps the fields in a section of their own (a node inside a page item or a band); else they open the page
+    *  item's section. */
+   asSection?:   boolean
 }
 
-export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateItemFieldsProps) {
+export function TypstTemplateItemFields({ nodeId, onOpenEditor, asSection = false }: TypstTemplateItemFieldsProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document } = editing
@@ -61,38 +58,22 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateI
    const item = itemId === null ? null : findNode(document, itemId)
    const placed = item?.node.kind === 'placed' ? item.node : null
    const isPageItem = item !== null && item.parent.kind === 'masterRegion'
-   const slot = slotOf(document, nodeId)
-   const slotOperations = useTypstNodeOperations(slot?.id ?? null)
    if (location === null || entry === null) return null
 
    const image = placed !== null && isImageFrame(placed) ? placed.body[0] : null
-   const content: LockedContent = slot !== null ? 'slot' : image !== null ? 'image' : 'other'
+   const content: LockedContent = speaksForSlot(document, nodeId) ? 'slot' : image !== null ? 'image' : 'other'
    const lock: LockChoice = placed?.lock ?? 'free'
    const isTopNode = entry.nodeId === nodeId || entry.nodeId === itemId
    const justStayed = editing.positionNote?.kind === 'page' && editing.positionNote.itemId === itemId
+   const isItem = itemId === nodeId
+   const hasFields = (isPageItem && isItem) || (image !== null && isItem) || (placed !== null && itemId !== null) || isTopNode
+   if (asSection && !hasFields) return null
 
-   return (
+   const fields = (
       <>
-         {isPageItem && itemId === nodeId && <TypstPositionField itemId={nodeId} isOnPage />}
+         {isPageItem && isItem && <TypstPositionField itemId={nodeId} isOnPage />}
 
-         {slot !== null && slotOperations !== null && (
-            <TypstInspectorField label={t.typstSlotLabel}>
-               <input
-                  key={`${slot.id}:${slot.label}`}
-                  type="text"
-                  defaultValue={slot.label}
-                  aria-label={t.typstSlotLabel}
-                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                  onBlur={event => {
-                     const label = event.currentTarget.value.trim()
-                     if (label !== '' && label !== slot.label) slotOperations.patchNode('slot', { label }, 'label')
-                  }}
-                  className={INPUT_CLASS}
-               />
-            </TypstInspectorField>
-         )}
-
-         {image !== null && itemId === nodeId && (
+         {image !== null && isItem && (
             <TypstInspectorField label={t.typstTemplateImage}>
                <div className="flex items-center gap-2">
                   <ImageIcon size={13} className="shrink-0 text-muted" />
@@ -118,43 +99,6 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateI
             </TypstInspectorField>
          )}
 
-         {slot !== null && slotOperations !== null && placed !== null && (
-            <TypstInspectorField label={t.typstSlotOverflow} help={slot.overflow === 'shrink' ? t.typstSlotShrinkHelp : slot.overflow === 'clip' ? t.typstSlotClipHelp : t.typstSlotWarnHelp}>
-               <SegmentedIconToggle<NonNullable<SlotNode['overflow']>>
-                  options={[
-                     { value: 'shrink', label: t.typstSlotShrink, icon: <Minimize2 size={13} /> },
-                     { value: 'clip',   label: t.typstSlotClip,   icon: <Scissors size={13} /> },
-                     { value: 'warn',   label: t.typstSlotWarn,   icon: <TriangleAlert size={13} /> },
-                  ]}
-                  value={slot.overflow ?? 'warn'}
-                  onChange={overflow => slotOperations.patchNode('slot', { overflow }, 'overflow')}
-                  ariaLabel={t.typstSlotOverflow}
-               />
-            </TypstInspectorField>
-         )}
-         {slot !== null && placed !== null && slot.overflow === 'shrink' && (
-            <TypstInspectorField label={t.typstSlotSmallestSize}>
-               <span className="py-1 text-xs text-muted">{`${SHRINK_FLOOR_PT} pt`}</span>
-            </TypstInspectorField>
-         )}
-
-         {slot !== null && slotOperations !== null && (
-            <TypstInspectorField label={t.typstSlotPlaceholder} help={t.typstSlotPlaceholderHelp}>
-               <input
-                  key={`${slot.id}:${slot.placeholder}`}
-                  type="text"
-                  defaultValue={slot.placeholder}
-                  aria-label={t.typstSlotPlaceholder}
-                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                  onBlur={event => {
-                     const placeholder = event.currentTarget.value
-                     if (placeholder !== slot.placeholder) slotOperations.patchNode('slot', { placeholder }, 'placeholder')
-                  }}
-                  className={INPUT_CLASS}
-               />
-            </TypstInspectorField>
-         )}
-
          {isTopNode && (
             <TypstInspectorField label={t.typstTemplateShowsOn}>
                <SegmentedIconToggle<ShowsOn>
@@ -173,16 +117,17 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor }: TypstTemplateI
          {isPageItem && placed !== null && itemId !== null && <TypstLayerField itemId={itemId} layer={placed.layer} />}
       </>
    )
+   return asSection ? <TypstPanelSection title={isPageItem ? t.typstPanelPageItem : t.typstModeTemplate}>{fields}</TypstPanelSection> : fields
 }
 
 // ###########
 // # HELPERS #
 // ###########
 
-/** The slot a panel speaks for: the selected slot, or the lone slot of the selected placed item. */
-function slotOf(document: TypstDocument, nodeId: NodeId): SlotNode | null {
+/** Whether the panel speaks for a slot block: the selected one, or the lone node of the selected placed item. */
+function speaksForSlot(document: TypstDocument, nodeId: NodeId): boolean {
    const node = findNode(document, nodeId)?.node
-   if (node?.kind === 'slot') return node
-   if (node?.kind === 'placed' && node.body.length === 1 && node.body[0].kind === 'slot') return node.body[0]
-   return null
+   if (node === undefined) return false
+   if (isSlot(node)) return true
+   return node.kind === 'placed' && node.body.length === 1 && isSlot(node.body[0])
 }

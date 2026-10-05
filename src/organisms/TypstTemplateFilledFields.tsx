@@ -1,6 +1,6 @@
 /*
  * The Block panel of page template content outside template mode, where the template is filled, not built: a
- * slot's text (always typeable), a page item's text and an image's Replace when the frame's lock allows them, what
+ * slot block's text (always typeable), a page item's text and an image's Replace when the frame's lock allows them, what
  * the lock holds, that header and footer content is read-only here, and, after a refused Delete, where template
  * content is edited.
  */
@@ -18,6 +18,7 @@ import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { canEditContent, canReplaceImage, effectiveLock, isBandContent, movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isImageFrame } from '../lib/typst/model/placedOperations'
+import { isSlotEligible } from '../lib/typst/model/slotSetting'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -28,9 +29,6 @@ import { TypstContentField } from './TypstContentField'
 // #############
 // # CONSTANTS #
 // #############
-
-// The leaf types whose single rich text is typed here.
-const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout'])
 
 const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60'
 
@@ -56,25 +54,14 @@ export function TypstTemplateFilledFields({ nodeId, onOpenEditor }: TypstTemplat
 
    return (
       <>
-         {inner.kind === 'slot' && (
-            <TypstContentField
-               key={inner.id}
-               nodeId={inner.id}
-               field={{ kind: 'slot' }}
-               content={inner.richText}
-               onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
-               placeholder={inner.placeholder}
-               className={CONTENT_CLASS}
-            />
-         )}
-         {inner.kind === 'block' && TEXT_LEAF_TYPES.has(inner.type) && canEditContent(document, inner.id, 'content') && (
+         {isSlotEligible(inner) && canEditContent(document, inner.id, 'content') && (
             <TypstContentField
                key={inner.id}
                nodeId={inner.id}
                field={{ kind: 'richText' }}
                content={inner.richText ?? []}
                onCommit={richText => operations.patchText({ richText })}
-               placeholder={t.typstCanvasContentPlaceholder}
+               placeholder={inner.slot !== undefined && inner.slot.placeholder.trim() !== '' ? inner.slot.placeholder : t.typstCanvasContentPlaceholder}
                className={CONTENT_CLASS}
             />
          )}

@@ -63,6 +63,10 @@ Mark 7
 
 Mark 8
 
+#hide[#block(width: 100%)[X]]
+
+Mark 9
+
 #grid(
   columns: (1fr, 1fr),
   column-gutter: 4mm,
@@ -70,21 +74,17 @@ Mark 8
   [#hide[#block(width: 100%)[X]]],
 )
 
-Mark 9
+Mark 10
 
 #columns(2)[#hide[#block(width: 100%)[X]]]
 
-Mark 10
+Mark 11
 
 #flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X]]]]]
 
-Mark 11
-
-#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
-
 Mark 12
 
-#hide[#block(width: 100%)[X]]
+#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
 Mark 13
 

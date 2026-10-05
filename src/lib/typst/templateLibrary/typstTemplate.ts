@@ -14,6 +14,7 @@
 import { cloneTypstWithFreshIds } from '../model/clone'
 import { parseTypstDocument } from '../model/parse'
 import { referencedAssetKeys, serializeTypstDocument } from '../model/serialize'
+import { isSlot } from '../model/slotSetting'
 import { mapEveryNode } from '../model/treeUpdate'
 import { pageTemplatePress } from './pageTemplateFields'
 
@@ -76,12 +77,13 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
 // # CONTENT #
 // ###########
 
-/** A slot comes back empty, with its placeholder; a title keeps its text only when it prints data. */
+/** A slot block comes back empty, with its placeholder and its formatting; a title keeps its text only when it
+ *  prints data. */
 function emptiedNode(node: FlowNode): FlowNode {
-   if (node.kind === 'slot') {
-      if (node.richText.length === 0 && node.ranges === undefined) return node
-      const { ranges: _ranges, ...slot } = node
-      return { ...slot, richText: [] }
+   if (isSlot(node)) {
+      if ((node.richText ?? []).length === 0 && node.ranges === undefined) return node
+      const { ranges: _ranges, ...kept } = node
+      return { ...kept, richText: [] }
    }
    if (node.kind === 'title' && !node.richText.some(run => run.field !== undefined)) {
       if (node.richText.length === 0 && node.ranges === undefined) return node

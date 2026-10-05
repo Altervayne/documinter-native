@@ -112,7 +112,7 @@ export function nodeRuleSites(node: FlowNode): RuleSite[] {
          add({ kind: 'cell', nodeId: node.id, row: cell.row, column: cell.column }, cell.rules, scopeAt(array))
       }
    }
-   const ranges = node.kind === 'block' || node.kind === 'slot' || node.kind === 'title' ? node.ranges ?? [] : []
+   const ranges = node.kind === 'block' || node.kind === 'title' ? node.ranges ?? [] : []
    const listed = new Set<TextRangeId>()
    forEachInlineContent(node, (content, field) => {
       let offset = 0

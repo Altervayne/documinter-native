@@ -20,6 +20,7 @@ import { useTypstPositionSwitch } from './useTypstPositionSwitch'
 
 // -- Utils Imports --
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
 import { canvasModeOf, clickSelection, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
 
@@ -104,7 +105,7 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
       toneOf: regionId => {
          const location = regionOf(regionId)
          if (location === null || location.region === 'flow') return 'flow'
-         if (mode === 'content') return location.node.kind === 'slot' ? 'filledSlot' : 'filled'
+         if (mode === 'content') return isSlot(location.node) ? 'filledSlot' : 'filled'
          const entry = templateEntryOf(document, regionId)
          if (entry === null || entry.nodeId !== regionId) return 'flow'
          return location.node.kind === 'placed' ? 'builtItem' : 'built'

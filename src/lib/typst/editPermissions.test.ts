@@ -20,7 +20,7 @@ function permissionsDocument(): TypstDocument {
       const name = lock ?? 'free'
       const body: FlowNode[] = [
          { kind: 'block', id: `${name}-text`, type: 'p', richText: [{ text: name }] },
-         { kind: 'slot', id: `${name}-slot`, label: 'Slot', placeholder: '', richText: [] },
+         { kind: 'block', id: `${name}-slot`, type: 'p', richText: [], slot: { label: 'Slot', placeholder: '' } },
          { kind: 'block', id: `${name}-image`, type: 'image', asset: PNG_KEY },
       ]
       const node: PlacedNode = { kind: 'placed', id: name, align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body }
@@ -34,14 +34,14 @@ function permissionsDocument(): TypstDocument {
             kind: 'grid', id: 'header-grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }],
             cells: [
                { id: 'header-cell-text', body: [{ kind: 'block', id: 'header-text', type: 'p', richText: [{ text: 'Header' }] }] },
-               { id: 'header-cell-slot', body: [{ kind: 'slot', id: 'header-slot', label: 'Slot', placeholder: '', richText: [] }] },
+               { id: 'header-cell-slot', body: [{ kind: 'block', id: 'header-slot', type: 'h4', richText: [], slot: { label: 'Slot', placeholder: '' } }] },
                { id: 'header-cell-number', body: [{ kind: 'pageNumber', id: 'header-page-number', style: 'plain' }] },
             ],
          }],
          footer: [
             { kind: 'block', id: 'footer-text', type: 'p', richText: [{ text: 'Footer' }] },
             { kind: 'pageNumber', id: 'footer-page-number', style: 'pageOf' },
-            { kind: 'slot', id: 'footer-slot', label: 'Slot', placeholder: '', richText: [] },
+            { kind: 'block', id: 'footer-slot', type: 'callout', richText: [], slot: { label: 'Slot', placeholder: '' } },
             { kind: 'block', id: 'footer-image', type: 'image', asset: PNG_KEY },
          ],
          items: [item('locked'), item('position'), item(null)],

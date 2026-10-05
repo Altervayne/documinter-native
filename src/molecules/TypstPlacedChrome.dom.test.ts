@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { TypstPlacedChrome } from './TypstPlacedChrome'
 import { FRAME_HANDLES, type FrameHandle } from '../lib/typst/placedTransform'
 import type { PlacedChromeView } from '../lib/typst/placedChromeView'
-import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
 // The chrome of a stamp 80 x 30 pt turned by -10 degrees, drawn at one pixel per point.
 
@@ -125,6 +125,17 @@ describe('the chrome of a placed item', () => {
       expect(ring.style.left).toBe(`${440 - REGION_PADDING_PX}px`)
       const base = container.querySelector('[data-lifted-part="base"]') as HTMLElement
       expect(zIndexOf(ring)).toBeGreaterThan(zIndexOf(base))
+   })
+
+   it('draws the dashed frame of a resize on the box the selection ring takes once the page lands', () => {
+      // At rest the page rings a frame's box padded by REGION_PADDING_PX (paddedRegionBox); the outline of the frame a
+      // resize is about to commit takes that same box, so nothing jumps on release.
+      const upright = { centerX: 480, centerY: 125, width: 80, height: 30, rotation: 0 }
+      render(view({ outline: upright }))
+      const outline = container.querySelector('.border-dashed') as HTMLElement
+      const ring = paddedRegionBox({ id: 'seal', page: 0, x: 440, y: 110, width: 80, height: 30 }, 1)
+      expect([outline.style.left, outline.style.top, outline.style.width, outline.style.height])
+         .toEqual([ring.left, ring.top, ring.width, ring.height].map(value => `${value}px`))
    })
 })
 

@@ -129,6 +129,10 @@ export interface TypstEditing {
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null
    notePosition:     (note: TypstPositionNote | null) => void
+   /** The slot block whose Label field takes the focus the next time the Block panel shows it: a slot just made,
+    *  from the catalog or the Fill-in slot switch. */
+   slotLabelFocus:   NodeId | null
+   focusSlotLabel:   (nodeId: NodeId | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

@@ -2,13 +2,13 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigit, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
+import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigit, Frame, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../types'
 import type { NodeOperations } from '../hooks/useTypstNodeOperations'
 import type { NodeHome } from '../lib/typst/nodeHome'
-import type { BlockNode, NodeId, PageNumberNode } from '../lib/typst/model/types'
+import type { BlockNode, FlowNode, NodeId, PageNumberNode, PlacedNode, TypstDocument } from '../lib/typst/model/types'
 import type { PageNumberStyle } from '../lib/format'
 import type { T } from '../lib/i18n'
 
@@ -24,9 +24,12 @@ import { useTableRepeat } from '../hooks/useTableRepeat'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { useFieldChips } from '../contexts/FieldChipContext'
-import { anchorOf } from '../lib/typst/model/placedAnchors'
 import { imageFrameHolding } from '../lib/typst/model/placedOperations'
+import { contentAlignOf, contentAlignReach } from '../lib/typst/model/placedContentAlign'
+import { anchoredRunOf, anchorOf } from '../lib/typst/model/placedAnchors'
+import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { isSlotEligible } from '../lib/typst/model/slotSetting'
 import { canvasModeOf, templateEntryOf } from '../lib/typst/templateMode'
 
 // -- Component Imports --
@@ -45,10 +48,13 @@ import { TypstTableLinesField } from './TypstTableLinesField'
 import { TypstContentField } from './TypstContentField'
 import { TypstPlacedInspector } from './TypstPlacedInspector'
 import { TypstPositionField } from './TypstPositionField'
+import { TypstSlotFields } from './TypstSlotFields'
 import { TypstTemplateFilledFields } from './TypstTemplateFilledFields'
 import { TypstTemplateItemFields } from './TypstTemplateItemFields'
 import { TypstTemplateSettings } from './TypstTemplateSettings'
+import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../molecules/TypstPanelNote'
+import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { HiddenInSampleLine } from './TypstRules/HiddenInSampleLine'
 import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
@@ -56,16 +62,45 @@ import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 // # CONSTANTS #
 // #############
 
-// The leaf types whose single rich text is edited here; structured leaves are edited in their window.
-const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout'])
-
 const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
 
 const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60'
 
+const TITLE_LENGTH = 60
+
 // ###########
 // # HELPERS #
 // ###########
+
+/** A leaf's alignment in the panel. */
+type LeafAlign = NonNullable<BlockNode['align']>
+
+/** A slot block's placeholder for its content field, null when it sets none. */
+function slotPlaceholderOf(leaf: BlockNode): string | null {
+   const placeholder = leaf.slot?.placeholder.trim() ?? ''
+   return placeholder === '' ? null : placeholder
+}
+
+/** The placed frame whose Align content places a node's lines, null outside one (or in an image frame). */
+function aligningFrameOf(document: TypstDocument, nodeId: NodeId): PlacedNode | null {
+   const frameId = movableTargetOf(document, nodeId)
+   const frame = frameId === null ? undefined : findNode(document, frameId)?.node
+   return frame?.kind === 'placed' && contentAlignReach(frame) !== 'none' ? frame : null
+}
+
+/** The text block a placed item holds alone: the panel speaks for both, the block's sections above the item's. */
+function loneTextBlockOf(node: FlowNode): BlockNode | null {
+   if (node.kind !== 'placed' || node.body.length !== 1) return null
+   const lone = node.body[0]
+   return isSlotEligible(lone) ? lone : null
+}
+
+/** The header's name. One name for a page item holding a slot: the slot's label, as Structure shows it. */
+function headerName(node: FlowNode, spoken: BlockNode | null, t: T): string {
+   if (spoken === null) return nodeDisplayName(node, t, TITLE_LENGTH)
+   const label = spoken.slot?.label.trim() ?? ''
+   return label !== '' ? label.slice(0, TITLE_LENGTH) : nodeDisplayName(spoken, t, TITLE_LENGTH)
+}
 
 /** The title's text, chips, chip rules and text ranges without marks: the title has a look of its own, and a
  *  document without data stores its title as a plain string, so a mark typed with a shortcut would be lost on
@@ -84,19 +119,18 @@ function titleText(content: InlineContent): InlineContent {
 // # COMPONENT #
 // #############
 
-const TITLE_LENGTH = 60
-
-/** The Block dock panel of a Typst document: the selected node's editable properties. The header names the
- *  node's kind, the node itself and where it lives. A leaf shows its text (for the text types), its layout and
- *  spacing, an image's size and caption, a table's column widths, header row and lines, and its anchor; the title
- *  its text; a grid its columns, gap and vertical alignment; a placed item its Position, layer, geometry and frame;
- *  a node with anchored items one entry per item; an image
- *  alone in a placed frame how it fills the frame, in place of its own size and alignment. Page
- *  template content shows, in template mode, the fields that build the template (lock, the pages it prints on,
- *  layer, a slot's rules) and, outside it, only what filling it allows; with nothing selected in template mode the
- *  panel shows the template's own settings. On a document filled from data, every node also shows its visibility,
- *  its style rules and the rules inside it, the header carries its indicator chip, and a line says when the active
- *  sample hides it. Everything else a leaf holds is edited in its editor window. */
+/** The Block dock panel of a Typst document: the selected node's editable properties, in sections. The header names
+ *  the node's kind and the node itself. A text block opens with its Fill-in slot section; then comes the node's own
+ *  section, titled by its kind: a text leaf's text (the structured leaves are edited in their window), a leaf's
+ *  layout and spacing, an image's size and caption, a table's column widths, header row and lines, and its anchor;
+ *  the title its text; a grid its columns, gap and vertical alignment; a page number its style; then the items
+ *  anchored to it and its rules. A placed item has its Page item (or Placed item) section: Position, lock, pages,
+ *  layer, geometry and rules, then its Frame section; one holding a single text block speaks for both, the block's
+ *  section above the item's. A node inside a page item or a band shows the page template fields after its own
+ *  section. Lives on and the notes close the panel. Outside template mode, page template content shows only what
+ *  filling it allows; with nothing selected in template mode the panel shows the template's own settings. On a
+ *  document filled from data, every node also shows its visibility, its style rules and the rules inside it, the
+ *  header carries its indicator chip, and a line says when the active sample hides it. */
 export function TypstBlockPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -114,7 +148,6 @@ export function TypstBlockPanel() {
    }
 
    const { node } = operations.location
-   const kind = kindOfNode(node)
    const isFlowItem = node.kind === 'placed' && operations.location.region === 'flow'
    const isPageItem = node.kind === 'placed' && operations.location.parent.kind === 'masterRegion'
    const isTemplateContent = operations.location.region !== 'flow'
@@ -126,20 +159,29 @@ export function TypstBlockPanel() {
    const backToFlow = isFlowItem && editing.positionNote?.kind === 'flow' && editing.positionNote.itemId === node.id ? editing.positionNote : null
    const backAnchorId = backToFlow === null ? null : anchorOf(editing.document, node.id)
    const backAnchor = backAnchorId === null ? undefined : findNode(editing.document, backAnchorId)?.node
+   // The panel speaks for the node, or for a placed item and the one text block it holds.
+   const spoken = loneTextBlockOf(node)
+   const kind = kindOfNode(spoken ?? node)
+   const kindLabel = blockKindLabel(kind, t)
+   const slotLeaf = spoken ?? (isSlotEligible(node) ? node : null)
+   const hasRules = chips?.hasFields === true
+   // A page break, text columns or a raw block has no fields of its own: its section shows only when it has some.
+   const hasBareSection = (node.kind === 'columns' || node.kind === 'raw' || node.kind === 'break')
+      && (anchoredRunOf(editing.document, node.id).length > 0 || (hasRules && node.kind !== 'break'))
 
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
          <div className="shrink-0 border-b border-border px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">
                <TypstBlockIcon kind={kind} size={12} className="shrink-0 text-accent" />
-               <span className="truncate">{blockKindLabel(kind, t)}</span>
+               <span className="truncate">{kindLabel}</span>
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-               <span className="min-w-0 truncate text-sm font-semibold text-text">{nodeDisplayName(node, t, TITLE_LENGTH)}</span>
-               {chips?.hasFields === true && <RuleIndicator entries={nodeRuleEntries(node)} />}
+               <span className="min-w-0 truncate text-sm font-semibold text-text">{headerName(node, spoken, t)}</span>
+               {hasRules && <RuleIndicator entries={nodeRuleEntries(node)} />}
             </div>
          </div>
-         {chips?.hasFields === true && <HiddenInSampleLine nodeId={node.id} />}
+         {hasRules && <HiddenInSampleLine nodeId={node.id} />}
 
          {isFilled ? (
             <div className="flex flex-col gap-4 px-3 py-3">
@@ -148,44 +190,69 @@ export function TypstBlockPanel() {
             </div>
          ) : (
             <div className="flex flex-col gap-4 px-3 py-3">
-               {!isTemplateContent && home !== null && <LivesOnField home={home} />}
-               {isFlowItem && <TypstPositionField itemId={node.id} isOnPage={false} />}
-               {isTemplateContent && <TypstTemplateItemFields nodeId={node.id} onOpenEditor={openEditorBeside} />}
-               {node.kind === 'block' && <LeafInspector key={node.id} leaf={node} operations={operations} />}
+               {slotLeaf !== null && <TypstSlotFields key={slotLeaf.id} leaf={slotLeaf} />}
+
+               {spoken !== null && (
+                  <TypstPanelSection title={kindLabel}>
+                     <LeafInspector key={spoken.id} leaf={spoken} />
+                  </TypstPanelSection>
+               )}
+               {node.kind === 'block' && (
+                  <TypstPanelSection title={kindLabel}>
+                     <LeafInspector key={node.id} leaf={node} />
+                     <TypstAnchoredItemsField nodeId={node.id} />
+                  </TypstPanelSection>
+               )}
                {node.kind === 'title' && (
-                  <TypstContentField
-                     key={node.id}
-                     nodeId={node.id}
-                     field={{ kind: 'title' }}
-                     content={node.richText}
-                     onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
-                     placeholder={t.typstCanvasContentPlaceholder}
-                     singleLine
-                     className="w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60"
-                  />
+                  <TypstPanelSection title={kindLabel}>
+                     <TypstContentField
+                        key={node.id}
+                        nodeId={node.id}
+                        field={{ kind: 'title' }}
+                        content={node.richText}
+                        onCommit={richText => operations.patchNode('title', { richText: titleText(richText) }, 'richText')}
+                        placeholder={t.typstCanvasContentPlaceholder}
+                        singleLine
+                        className={INPUT_CLASS}
+                     />
+                     <TypstAnchoredItemsField nodeId={node.id} />
+                     <NodeRulesFields node={node} />
+                  </TypstPanelSection>
                )}
-               {node.kind === 'slot' && (
-                  <TypstContentField
-                     key={node.id}
-                     nodeId={node.id}
-                     field={{ kind: 'slot' }}
-                     content={node.richText}
-                     onCommit={richText => operations.patchNode('slot', { richText }, 'richText')}
-                     placeholder={node.placeholder}
-                     className={CONTENT_CLASS}
-                  />
+               {node.kind === 'grid' && (
+                  <TypstPanelSection title={kindLabel}>
+                     <TypstGridInspector key={node.id} grid={node} operations={operations} />
+                     <TypstAnchoredItemsField nodeId={node.id} />
+                     <NodeRulesFields node={node} />
+                  </TypstPanelSection>
                )}
-               {node.kind === 'grid' && <TypstGridInspector key={node.id} grid={node} operations={operations} />}
-               {node.kind === 'pageNumber' && <PageNumberField node={node} operations={operations} />}
-               {node.kind === 'placed' && (isFlowItem || isPageItem) && <TypstPlacedInspector key={node.id} node={node} />}
-               <TypstAnchoredItemsField nodeId={node.id} />
+               {node.kind === 'pageNumber' && (
+                  <TypstPanelSection title={kindLabel}>
+                     <PageNumberField node={node} operations={operations} />
+                  </TypstPanelSection>
+               )}
+               {hasBareSection && (
+                  <TypstPanelSection title={kindLabel}>
+                     <TypstAnchoredItemsField nodeId={node.id} />
+                     <NodeRulesFields node={node} />
+                  </TypstPanelSection>
+               )}
+
+               {node.kind === 'placed' && (isFlowItem || isPageItem) && (
+                  <TypstPlacedInspector key={node.id} node={node}>
+                     {isFlowItem && <TypstPositionField itemId={node.id} isOnPage={false} />}
+                     {isPageItem && <TypstTemplateItemFields nodeId={node.id} onOpenEditor={openEditorBeside} />}
+                  </TypstPlacedInspector>
+               )}
+               {node.kind === 'placed' && !isFlowItem && !isPageItem && <NodeRulesFields node={node} />}
+               {isTemplateContent && !isPageItem && <TypstTemplateItemFields nodeId={node.id} onOpenEditor={openEditorBeside} asSection />}
+
                {backToFlow !== null && backAnchor !== undefined && (
                   <TypstPanelNote icon={<Anchor size={13} />}>
                      {t.typstPlacedBackToFlow.replace('{page}', String(backToFlow.page + 1)).replace('{name}', () => nodeDisplayName(backAnchor, t, TITLE_LENGTH))}
                   </TypstPanelNote>
                )}
-               {node.kind !== 'block' && node.kind !== 'pageNumber' && <NodeRulesFields node={node} />}
-               {isTemplateContent && home !== null && <LivesOnField home={home} />}
+               {home !== null && <LivesOnField home={home} />}
                {isPageItem && entry?.showsOn === 'following' && (
                   <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstPlacedFollowingNote}</TypstPanelNote>
                )}
@@ -255,28 +322,30 @@ function LivesOnField({ home }: { home: NodeHome }) {
 // # LEAVES #
 // ##########
 
-interface LeafInspectorProps {
-   leaf:       BlockNode
-   operations: NodeOperations
-}
-
-function LeafInspector({ leaf, operations }: LeafInspectorProps) {
+/** A leaf's own fields, in its section of the Block panel. A text block in a placed frame with no alignment of its
+ *  own follows the frame's Align content: the toggle shows the side its lines take and says so, and once it is set a
+ *  Follow the frame action unsets it again. */
+function LeafInspector({ leaf }: { leaf: BlockNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const operations = useTypstNodeOperations(leaf.id)
+   if (operations === null) return null
    const width = leaf.blockWidth ?? 100
-   const align = leaf.align ?? (leaf.type === 'image' ? 'center' : 'left')
+   const alignFrame = isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
+   const followsFrame = alignFrame !== null && leaf.align === undefined
+   const align = leaf.align ?? (leaf.type === 'image' ? 'center' : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left')
    // An image alone in a placed frame fills it: its own size, alignment and spacing do nothing there.
    const frame = leaf.type === 'image' ? imageFrameHolding(editing.document, leaf.id) : null
 
    return (
       <>
-         {TEXT_LEAF_TYPES.has(leaf.type) && (
+         {isSlotEligible(leaf) && (
             <TypstContentField
                nodeId={leaf.id}
                field={{ kind: 'richText' }}
                content={leaf.richText ?? []}
                onCommit={richText => operations.patchText({ richText })}
-               placeholder={t.typstCanvasContentPlaceholder}
+               placeholder={slotPlaceholderOf(leaf) ?? t.typstCanvasContentPlaceholder}
                className={CONTENT_CLASS}
             />
          )}
@@ -302,8 +371,8 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
                   />
                   <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
                </InspectorField>
-               <InspectorField label={t.typstCanvasImageAlign}>
-                  <SegmentedIconToggle
+               <TypstInspectorField label={t.typstCanvasImageAlign} help={followsFrame ? t.typstAlignFollowsFrame : undefined}>
+                  <SegmentedIconToggle<LeafAlign>
                      options={[
                         { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
                         { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
@@ -313,7 +382,14 @@ function LeafInspector({ leaf, operations }: LeafInspectorProps) {
                      onChange={value => operations.patchLeaf({ align: value }, 'align')}
                      ariaLabel={t.typstCanvasImageAlign}
                   />
-               </InspectorField>
+                  {alignFrame !== null && !followsFrame && (
+                     <div>
+                        <Button variant="ghost" size="sm" onClick={() => operations.patchLeaf({ align: undefined }, 'align')}>
+                           <Frame size={13} />{t.typstAlignFollowFrame}
+                        </Button>
+                     </div>
+                  )}
+               </TypstInspectorField>
                <InspectorField label={t.typstCanvasSpaceAbove}>
                   <NumberField
                      value={leaf.spaceAbove ?? null}

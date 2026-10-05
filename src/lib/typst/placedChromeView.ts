@@ -28,7 +28,7 @@ import { sideOfNode } from './model/placedAnchors'
 import { placedPaintLayer } from './model/placedLayer'
 import { lengthToPt } from './pageContentArea'
 import {
-   anchorReference, orientedFrameOf, overlappedTextRegions, rotatedBounds, snapTargets, unrotatedRect,
+   anchorReference, orientedFrameOf, overlappedTextRegions, placedRingFrame, rotatedBounds, snapTargets, unrotatedRect,
 } from './placedGeometry'
 import { FRAME_HANDLES, millimetresText, moveMeasure, sizeReadout } from './placedTransform'
 
@@ -98,7 +98,8 @@ export interface PlacedChromeView {
    lifted:   LiftedView | null
    handles:  HandlesView | null
    /** The frame carried or turned, drawn as the selection ring, over the lifted pixels or, without them, while the
-    *  item stays drawn in place. */
+    *  item stays drawn in place. Like the outline, the box the compile will give the item (see placedRingFrame), so
+    *  it is drawn where the page's own ring lands. */
    ring:     OrientedFrame | null
    /** The dashed frame of a resize. */
    outline:  OrientedFrame | null
@@ -306,7 +307,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    if (gesture.kind === 'rotate') {
       const frame = { ...box, rotation: gesture.rotation }
       source.handles = handlesOn(input, frame)
-      source.ring = frame
+      source.ring = placedRingFrame(target.drawn, frame)
       if (pixels !== null) source.lifted = liftedAt(pixels, pixels.layer, gesture.rotation - box.rotation, center)
       const bounds = boundsOf(frame)
       source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right' }
@@ -320,7 +321,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       const layer = pixels === null ? null : resizedLayer(pixels.layer, box, frame, target.isImage)
       if (pixels !== null && layer !== null) source.lifted = liftedAt(pixels, layer, 0, center)
       else if (target.isImage) source.lifted = pictureIn(input, frame)
-      source.outline = frame
+      source.outline = placedRingFrame(target.drawn, frame)
       source.guides = gesture.guides
       const bounds = boundsOf(frame)
       source.readout = {
@@ -336,7 +337,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    if (pixels !== null) source.lifted = liftedAt(pixels, translatedRect(pixels.layer, gesture.shift), 0, center)
    const drop = viewOn(gesture.dropPage)
    const dropFrame = orientedFrameOf(gesture.dropRect, box.rotation)
-   drop.ring = dropFrame
+   drop.ring = placedRingFrame(target.drawn, dropFrame)
    const keepsReference = gesture.dropPage === target.page && gesture.wouldAnchor === target.anchorId
    const anchorBox = gesture.wouldAnchor === null ? undefined : input.regions.find(region => region.id === gesture.wouldAnchor && region.page === gesture.dropPage)
    const reference = keepsReference

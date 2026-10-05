@@ -14,13 +14,13 @@ import { referencedRanges } from './ruleSites'
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TextRange, TextRangeId } from './ruleTypes'
-import type { BlockNode, FlowNode, SlotNode, TitleNode } from './types'
+import type { BlockNode, FlowNode, TitleNode } from './types'
 
 /** A node kind whose rich text can hold text ranges. */
-export type RangedNode = BlockNode | SlotNode | TitleNode
+export type RangedNode = BlockNode | TitleNode
 
 export function isRangedNode(node: FlowNode): node is RangedNode {
-   return node.kind === 'block' || node.kind === 'slot' || node.kind === 'title'
+   return node.kind === 'block' || node.kind === 'title'
 }
 
 export function textRangesOf(node: FlowNode): readonly TextRange[] {

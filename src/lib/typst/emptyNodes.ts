@@ -60,13 +60,12 @@ export function isEmptyLeaf(leaf: LeafContent, hasImageFile: boolean): boolean {
    }
 }
 
-/** True when a node prints nothing: a leaf with no content, a raw node with no source, a slot or title with no
- *  text, or a grid, columns or placed item with nothing in it. A page break and a page number never are. */
+/** True when a node prints nothing: a leaf with no content, a raw node with no source, a title with no text,
+ *  or a grid, columns or placed item with nothing in it. A page break and a page number never are. */
 export function isEmptyNode(node: FlowNode): boolean {
    switch (node.kind) {
       case 'block':      return isEmptyLeaf(node, node.asset !== undefined)
       case 'raw':        return node.source.trim() === ''
-      case 'slot':
       case 'title':      return isBlankText(node.richText)
       case 'grid':       return node.cells.every(cell => cell.body.length === 0)
       case 'columns':

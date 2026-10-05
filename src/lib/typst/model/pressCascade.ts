@@ -149,7 +149,7 @@ function mapCellRules(node: BlockNode, mapPath: PathMap): BlockNode {
 }
 
 function mapRanges(node: FlowNode, mapPath: PathMap): FlowNode {
-   if ((node.kind !== 'block' && node.kind !== 'slot' && node.kind !== 'title') || node.ranges === undefined) return node
+   if ((node.kind !== 'block' && node.kind !== 'title') || node.ranges === undefined) return node
    const current = node.ranges
    const ranges = current.map((range): TextRange => {
       const rules = mapTargetRules(range.rules, mapPath)

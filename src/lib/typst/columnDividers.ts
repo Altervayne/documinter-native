@@ -7,6 +7,7 @@
 // -- Type Imports --
 import type { ClickRegion } from './compilePreview'
 import type { ColumnLayout } from './columnLayout'
+import type { HorizontalSide } from './model/placedAnchors'
 import type { FlowNode, NodeId, OperationResult, TrackSize, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { Span } from './widthResize'
@@ -35,6 +36,10 @@ export interface ColumnPart {
    tracks:       TrackSize[]
    layout:       ColumnLayout
    drawnColumns: Span[]
+   /** What the layout was resolved from, so the tracks a drag writes resolve the same way. */
+   span:         Span
+   side:         HorizontalSide
+   lines:        readonly number[] | null
 }
 
 // #############
@@ -136,6 +141,9 @@ export function columnPartsOf(document: TypstDocument, drawnDocument: TypstDocum
          tracks,
          layout: columnLayout({ tracks, span, gutterPt, lines, isDrawn, side }),
          drawnColumns,
+         span,
+         side,
+         lines,
       })
    }
    return parts

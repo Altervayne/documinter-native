@@ -4,6 +4,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { insertCatalogNode, newCatalogNode, opensEditorOnInsert, type InsertionPlace } from '../lib/typst/catalogInsertion'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 
 // -- Type Imports --
@@ -18,9 +19,9 @@ export interface InsertionHold {
 }
 
 /** Inserts a catalog block into the active Typst document as one undo step, selects it and brings it into
- *  view. A block that prints nothing until filled in opens its editor window too, beside the block once the page
- *  shows it; until then the page holds `hold`'s mark. Without a page on screen the window opens beside
- *  `anchorRect` at once. */
+ *  view. A slot asks the Block panel to focus its Label. A block that prints nothing until filled in opens its
+ *  editor window too, beside the block once the page shows it; until then the page holds `hold`'s mark. Without a
+ *  page on screen the window opens beside `anchorRect` at once. */
 export function useTypstInsertion(): (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect, hold: InsertionHold | null) => void {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -31,6 +32,7 @@ export function useTypstInsertion(): (kind: CatalogBlockKind, place: InsertionPl
       const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => insertCatalogNode(document, node, place), { coalesce: false })
       if (touched.length === 0) return
       editing.reveal(node.id)
+      if (isSlot(node)) editing.focusSlotLabel(node.id)
       const opensEditor = opensEditorOnInsert(node)
       if (hold === null || window.document.querySelector('[data-typst-canvas]') === null) {
          if (opensEditor) editing.openEditor({ nodeId: node.id, anchorRect })

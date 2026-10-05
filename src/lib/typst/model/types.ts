@@ -281,6 +281,22 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    cellRules?:    CellRules[]
    /** Image only: how it fills a placed frame it is alone in. Absent = cover. */
    fit?:          ImageFit
+   /** Text leaves only (a paragraph, a heading, a callout): the leaf is a fill-in slot. */
+   slot?:         SlotSetting
+}
+
+/** How a slot treats text taller than the fixed-size placed frame around it: shrunk to fit, clipped, or printed
+ *  past it with a warning. */
+export type SlotOverflow = 'shrink' | 'clip' | 'warn'
+
+/** What makes a text leaf a fill-in slot: typeable wherever it lives, masters included, whatever the lock of the
+ *  frame around it, and saved empty in a template. Its overflow rule applies when its nearest placed ancestor has
+ *  a height. */
+export interface SlotSetting {
+   label:       string
+   /** Editor chrome only, never printed. */
+   placeholder: string
+   overflow?:   SlotOverflow
 }
 
 export interface BlockNode extends LeafBlock {
@@ -387,18 +403,6 @@ export interface RawNode extends Ruled {
    source: string
 }
 
-/** A fillable text leaf, typeable wherever it lives, masters included, whatever the lock of the frame around
- *  it. Its overflow rule applies when its nearest placed ancestor has a height. */
-export interface SlotNode extends Ruled, Ranged {
-   kind:        'slot'
-   id:          NodeId
-   label:       string
-   /** Editor chrome only, never printed. */
-   placeholder: string
-   richText:    InlineContent
-   overflow?:   'shrink' | 'clip' | 'warn'
-}
-
 /** Page template content only (a master's header, footer or items, at any depth). */
 export interface PageNumberNode {
    kind:  'pageNumber'
@@ -417,7 +421,7 @@ export interface TitleNode extends Ruled, Ranged {
 
 export type FlowNode =
    | BlockNode | GridNode | ColumnsNode | PlacedNode | BreakNode
-   | RawNode | SlotNode | PageNumberNode | TitleNode
+   | RawNode | PageNumberNode | TitleNode
 
 export type FlowNodeKind = FlowNode['kind']
 

@@ -5,7 +5,7 @@ import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
-import type { BlockNode, FlowNode, PageMaster, PlacedNode, SlotNode } from './model/types'
+import type { BlockNode, FlowNode, PageMaster, PlacedNode, SlotOverflow } from './model/types'
 
 // The page template pass test, first half: a three-page letter whose master fills every page, the first page and
 // the following pages, with page numbers in a page item, address windows of every overflow rule, a first-page
@@ -51,10 +51,10 @@ function millimetres(value: number): { unit: 'mm'; value: number } {
 }
 
 /** An address window on the first page: a slot of `text` in a 85 x 12 mm frame under its overflow rule. */
-function addressWindow(id: string, top: number, overflow: SlotNode['overflow'], text: string): PlacedNode {
+function addressWindow(id: string, top: number, overflow: SlotOverflow, text: string): PlacedNode {
    return {
       kind: 'placed', id, align: 'top-left', dx: millimetres(110), dy: millimetres(top), width: millimetres(85), height: millimetres(12),
-      body: [{ kind: 'slot', id: `${id}-slot`, label: 'Address', placeholder: '', richText: [{ text }], overflow }],
+      body: [{ kind: 'block', id: `${id}-slot`, type: 'p', richText: [{ text }], slot: { label: 'Address', placeholder: '', overflow } }],
    }
 }
 

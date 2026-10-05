@@ -15,6 +15,7 @@ import type { NodeId, TypstDocument } from './model/types'
 import { kindOfNode } from './blockKinds'
 import { isEmptyNode } from './emptyNodes'
 import { findCell, findNode } from './model/nodeIndex'
+import { slotOf } from './model/slotSetting'
 
 // #########
 // # TYPES #
@@ -28,6 +29,8 @@ export interface EmptyNodeMark {
    choosesFile: boolean
    /** Whether a double-click opens an editor for it, so the placeholder may promise one. */
    opensEditor: boolean
+   /** A slot block's placeholder, else its label, said in place of its kind. Absent when it has neither. */
+   placeholder?: string
    region:      ClickRegion
 }
 
@@ -48,12 +51,16 @@ export function emptyNodeMarks(document: TypstDocument, clickMap: readonly Click
          continue
       }
       if (!isEmptyNode(node) || (node.kind === 'grid' && node.cells.length > 0)) continue
+      const slot = slotOf(node)
+      // A slot is filled where it stands: its mark says its placeholder, else its label, and promises no editor.
+      const placeholder = slot === undefined ? '' : slot.placeholder.trim() === '' ? slot.label.trim() : slot.placeholder.trim()
       marks.push({
          nodeId:      node.id,
-         kind:        kindOfNode(node),
+         kind:        slot === undefined ? kindOfNode(node) : 'slot',
          choosesFile: node.kind === 'block' && node.type === 'image',
-         opensEditor: node.kind === 'block' || node.kind === 'raw',
+         opensEditor: slot === undefined && (node.kind === 'block' || node.kind === 'raw'),
          region,
+         ...placeholder === '' ? {} : { placeholder },
       })
    }
    return marks

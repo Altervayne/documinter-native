@@ -15,7 +15,7 @@ import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
-   PlacedNode, SlotNode, TypstAsset, TypstStyles,
+   PlacedNode, SlotOverflow, TypstAsset, TypstStyles,
 } from './model/types'
 import type { PageNumberStyle } from '../format'
 
@@ -107,11 +107,12 @@ export function placedLabel(nodeId: NodeId): string {
    return `place-${nodeId}`
 }
 
-/** The overflow rule of the first slot whose nearest placed ancestor is the item holding `body`, or undefined. */
-export function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] {
+/** The overflow rule of the first slot block whose nearest placed ancestor is the item holding `body`, or
+ *  undefined. */
+export function slotOverflowIn(body: readonly FlowNode[]): SlotOverflow | undefined {
    for (const node of body) {
-      let found: SlotNode['overflow']
-      if (node.kind === 'slot') found = node.overflow
+      let found: SlotOverflow | undefined
+      if (node.kind === 'block') found = node.slot?.overflow
       else if (node.kind === 'grid') found = node.cells.map(cell => slotOverflowIn(cell.body)).find(rule => rule !== undefined)
       else if (node.kind === 'columns') found = slotOverflowIn(node.body)
       if (found !== undefined) return found
@@ -119,9 +120,9 @@ export function slotOverflowIn(body: readonly FlowNode[]): SlotNode['overflow'] 
    return undefined
 }
 
-/** How a placed item's frame treats a body taller than it. A slot's overflow rule governs the frame of its nearest
- *  placed ancestor once that frame has a height; Shrink needs the width too, and clips without it. Otherwise the
- *  item's own clip switch decides. */
+/** How a placed item's frame treats a body taller than it. A slot block's overflow rule governs the frame of its
+ *  nearest placed ancestor once that frame has a height; Shrink needs the width too, and clips without it. Otherwise
+ *  the item's own clip switch decides. */
 export function frameFitOf(placed: PlacedNode): FrameFit {
    const rule = placed.height === undefined ? undefined : slotOverflowIn(placed.body)
    if (rule === 'shrink') return placed.width === undefined ? 'clip' : 'shrink'
@@ -370,12 +371,6 @@ function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineConten
    writer.syntax(closing)
 }
 
-/** A slot's text, or one hidden line while it holds no text and no chip. */
-function writeSlot(writer: SourceWriter, nodeId: NodeId, richText: InlineContent, context: FlowEmitContext, anchor: string | null): void {
-   if (isBlankText(richText)) writer.syntax(`#hide[${blankLine(context, anchor)}]`)
-   else writeLeafText(writer, context, nodeId, { kind: 'body' }, leafRunsAt(context, null, richText))
-}
-
 /** Whether a structured node writes a blank line or box of its own: an empty node, but a grid only with no cell
  *  (an empty cell writes its own). */
 function writesBlank(node: FlowNode): boolean {
@@ -404,7 +399,7 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
    }
    const emitted = quarantined?.kind === 'lastGood' && quarantined.node.kind === node.kind ? quarantined.node : node
    const rules = emitted.kind === 'break' || emitted.kind === 'pageNumber' ? undefined : emitted.rules
-   const ranges = emitted.kind === 'slot' || emitted.kind === 'title' ? emitted.ranges : undefined
+   const ranges = emitted.kind === 'title' ? emitted.ranges : undefined
    // A figure inside a container of a band no longer spans the band's width.
    const inner = { ...nodeContext(context, rules, ranges), band: nestedBandFit(context.band) }
    const fills = fillSpreads(context.press, rules?.styles, testScope(null))
@@ -425,7 +420,6 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
          case 'placed':     writePlaced(conditioned, emitted, inner, fills, side, anchor); return
          case 'break':      writeBreak(conditioned, emitted, context); return
          case 'raw':        framed(conditioned, fills, () => writeRaw(conditioned, emitted.id, emitted.source, inner, anchor)); return
-         case 'slot':       framed(conditioned, fills, () => writeSlot(conditioned, emitted.id, emitted.richText, inner, anchor)); return
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
          case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills, anchor); return
       }

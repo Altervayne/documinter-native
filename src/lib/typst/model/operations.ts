@@ -14,6 +14,7 @@
 import { cloneNodeWithFreshIds } from './clone'
 import { collectSubtreeIds, findNode } from './nodeIndex'
 import { anchorIndexIn, anchoredIndicesIn } from './placedAnchors'
+import { SLOT_LEAF_TYPES } from './slotSetting'
 import { flowOpensWithBreak, idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
@@ -150,7 +151,8 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
 // ##############
 
 /** Patches a leaf. The function form receives the current leaf, so list and table edits can reuse the
- *  existing pure item and table helpers against the freshest state. */
+ *  existing pure item and table helpers against the freshest state. A leaf whose type stops holding a single rich
+ *  text stops being a slot. */
 export function updateLeaf(
    document: TypstDocument,
    id: NodeId,
@@ -161,7 +163,9 @@ export function updateLeaf(
    const leaf = location.node
    const resolved = typeof patch === 'function' ? patch(leaf) : patch
    if (touchesIdentity(resolved) || !changesAnything(leaf, resolved)) return unchanged(document)
-   const next: BlockNode = { ...leaf, ...resolved }
+   const patched: BlockNode = { ...leaf, ...resolved }
+   const { slot: _slot, ...plain } = patched
+   const next = patched.slot !== undefined && !SLOT_LEAF_TYPES.has(patched.type) ? plain : patched
    return { document: updateNodeById(document, id, () => next), touched: [id] }
 }
 

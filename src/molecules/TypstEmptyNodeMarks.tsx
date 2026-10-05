@@ -1,9 +1,10 @@
 /*
  * Chrome over a page for the nodes that hold nothing yet: a dashed placeholder over the blank line or box each one
- * keeps, naming its kind and how to fill it. Never printed, and transparent to the pointer, so a click still
- * reaches the node's region under it. Typst boxes a line from its cap height to its baseline, tighter than a
- * screen line, so the placeholder fills the padded region less a small inset to keep its label legible, cut to the
- * page so a box at the paper's edge (a band's image) never shows past it.
+ * keeps, naming its kind and how to fill it, or showing the text a slot's builder set as its placeholder. Never
+ * printed, and transparent to the pointer, so a click still reaches the node's region under it. Typst boxes a line
+ * from its cap height to its baseline, tighter than a screen line, so the placeholder fills the padded region less a
+ * small inset to keep its label legible, cut to the page so a box at the paper's edge (a band's image) never shows
+ * past it.
  */
 
 // -- Type Imports --
@@ -38,7 +39,7 @@ export function TypstEmptyNodeMarks({ marks, scale, pageWidthPt, pageHeightPt }:
             }, pageWidthPt * scale, pageHeightPt * scale)
             const template = mark.opensEditor ? t.typstEmptyNode : t.typstEmptyNodePlain
             const kindLabel = mark.kind === 'cell' ? t.typstEmptyCell : blockKindLabel(mark.kind, t)
-            const label = mark.choosesFile ? t.typstEmptyImage : template.replace('{kind}', () => kindLabel)
+            const label = mark.placeholder ?? (mark.choosesFile ? t.typstEmptyImage : template.replace('{kind}', () => kindLabel))
             return (
                <div
                   key={`${mark.nodeId}:${index}`}

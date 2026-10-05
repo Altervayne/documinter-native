@@ -58,6 +58,14 @@ describe('the node a catalog card inserts', () => {
       expect(opens('list')).toBe(false)
       expect(opensEditorOnInsert({ kind: 'block', id: 'empty', type: 'p', richText: [] })).toBe(true)
    })
+
+   it('makes the Slot card an empty paragraph set as a slot, its overflow left to the frame it lands in', () => {
+      const slot = newCatalogNode('slot', t, sequentialIds('slot'))
+      expect(slot).toMatchObject({ kind: 'block', type: 'p', richText: [], slot: { label: 'Slot', placeholder: '' } })
+      expect(slot.kind === 'block' && slot.slot?.overflow).toBeUndefined()
+      const inFlow = insertCatalogNode(buildTypstFixture(), slot, { kind: 'end' })
+      expect(inFlow.document.flow.at(-1)).toBe(slot)
+   })
 })
 
 describe('where a catalog card lands', () => {
@@ -179,7 +187,7 @@ describe('a catalog card inserted while the page template is open', () => {
 
       const slot = newCatalogNode('slot', t, sequentialIds('slot'))
       const withSlot = insertCatalogNode(blank(), slot, { kind: 'pageItem', masterId: 'blank-1', itemId: 'window', ...at })
-      expect(withSlot.document.masters[0].items[0]).toMatchObject({ id: 'window', height: { unit: 'mm', value: 20 }, body: [{ kind: 'slot', overflow: 'warn' }] })
+      expect(withSlot.document.masters[0].items[0]).toMatchObject({ id: 'window', height: { unit: 'mm', value: 20 }, body: [{ kind: 'block', type: 'p', richText: [], slot: { label: 'Slot', placeholder: '', overflow: 'warn' } }] })
    })
 
    it('puts a page number anywhere in the template: in a page item or in the footer, never in the flow', () => {

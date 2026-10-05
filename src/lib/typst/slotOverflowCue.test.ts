@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 
 import { overflowCueOf, warnOverflowFrames } from './slotOverflowCue'
 import type { ClickRegion } from './compilePreview'
-import type { PlacedNode, SlotNode, TypstDocument } from './model/types'
+import type { PlacedNode, SlotOverflow, TypstDocument } from './model/types'
 
-function window(id: string, overflow: SlotNode['overflow'], extra: Partial<PlacedNode> = {}): PlacedNode {
+function window(id: string, overflow: SlotOverflow | undefined, extra: Partial<PlacedNode> = {}): PlacedNode {
    return {
       kind: 'placed', id, align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 50 },
       width: { unit: 'mm', value: 80 }, height: { unit: 'mm', value: 30 }, lock: 'position',
-      body: [{ kind: 'slot', id: `${id}-slot`, label: 'Address', placeholder: '', richText: [], ...(overflow === undefined ? {} : { overflow }) }],
+      body: [{ kind: 'block', id: `${id}-slot`, type: 'p', richText: [], slot: { label: 'Address', placeholder: '', ...(overflow === undefined ? {} : { overflow }) } }],
       ...extra,
    }
 }

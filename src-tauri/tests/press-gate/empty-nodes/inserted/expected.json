@@ -41,14 +41,6 @@
   },
   {
     "id": "inserted-6",
-    "kind": "grid-row"
-  },
-  {
-    "id": "inserted-8",
-    "kind": "paragraph"
-  },
-  {
-    "id": "inserted-10",
     "kind": "paragraph"
   },
   {
@@ -56,11 +48,15 @@
     "kind": "paragraph"
   },
   {
-    "id": "inserted-11",
-    "kind": "columns"
+    "id": "inserted-7",
+    "kind": "grid-row"
   },
   {
-    "id": "inserted-12",
+    "id": "inserted-9",
+    "kind": "paragraph"
+  },
+  {
+    "id": "inserted-11",
     "kind": "paragraph"
   },
   {
@@ -68,11 +64,11 @@
     "kind": "paragraph"
   },
   {
-    "id": "inserted-13",
-    "kind": "placed"
+    "id": "inserted-12",
+    "kind": "columns"
   },
   {
-    "id": "inserted-14",
+    "id": "inserted-13",
     "kind": "paragraph"
   },
   {
@@ -80,8 +76,12 @@
     "kind": "paragraph"
   },
   {
+    "id": "inserted-14",
+    "kind": "placed"
+  },
+  {
     "id": "inserted-15",
-    "kind": "divider"
+    "kind": "paragraph"
   },
   {
     "id": "mark-9",
@@ -89,7 +89,7 @@
   },
   {
     "id": "inserted-16",
-    "kind": "slot"
+    "kind": "divider"
   },
   {
     "id": "mark-10",

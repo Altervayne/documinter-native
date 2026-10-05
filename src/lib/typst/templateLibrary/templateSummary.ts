@@ -11,6 +11,7 @@ import { paperTag } from '../templateWords'
 import { documentLanguageOf } from '../model/documentLanguage'
 import { referencedAssetKeys } from '../model/serialize'
 import { MASTER_SCOPES, masterList, walkDocument } from '../model/nodeIndex'
+import { isSlot } from '../model/slotSetting'
 import { dataFieldCount, templateContent } from './typstTemplate'
 
 // -- Type Imports --
@@ -83,7 +84,7 @@ function keptPageTemplate(master: PageMaster): KeptPageTemplate {
 
 function slotCount(document: TypstDocument): number {
    let count = 0
-   walkDocument(document, ({ node }) => { if (node.kind === 'slot') count += 1 })
+   walkDocument(document, ({ node }) => { if (isSlot(node)) count += 1 })
    return count
 }
 

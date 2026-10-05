@@ -18,7 +18,6 @@ export function typstNodeLabel(node: FlowNode, t: T): string {
       case 'placed':     return t.typstNodePlaced
       case 'break':      return t.typstNodeBreak
       case 'raw':        return t.typstNodeRaw
-      case 'slot':       return t.typstNodeSlot
       case 'pageNumber': return t.typstNodePageNumber
       case 'title':      return t.typstNodeTitle
    }

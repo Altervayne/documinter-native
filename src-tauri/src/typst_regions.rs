@@ -235,9 +235,9 @@ pub struct ClickRegion {
   pub baseline: Option<f64>,
 }
 
-/// How far the content of a fixed-height frame runs past the frame's bottom edge: from that edge to the lowest
-/// descender, in pt, and the number of lines whose top (the baseline less the cap height) is at or past it, which
-/// the frame hides entirely when it clips.
+/// How far the content of a fixed-height frame runs past the frame's bottom edge: from that edge to the lowest ink,
+/// in pt, and the number of inked lines whose top (the baseline less the cap height) is at or past it, which the
+/// frame hides entirely when it clips.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameOverflow {
@@ -268,6 +268,10 @@ const SAME_LINE_PT: f64 = 0.01;
 
 /// Two lines of text whose tops are closer than this many pt are one line.
 const SAME_TEXT_LINE_PT: f64 = 0.5;
+
+/// Ink running past a frame's bottom edge by this many pt or less is not shown as running past it: a sliver of a
+/// stroke under a fraction of a pixel at any zoom the page is read at.
+const VISIBLE_OVERFLOW_PT: f64 = 0.5;
 
 impl OrientedFrame {
   /// The frame of a local rectangle of `size` at the origin under a transform, or `None` when it is upright.
@@ -312,7 +316,9 @@ impl OrientedFrame {
 impl FrameOverflow {
   /// The overflow of an anchored group's sized frame, or `None` while its content fits. The sized frame is the
   /// group's own, followed down while it draws nothing but one group of the same size (the upright frame inside a
-  /// `rotate`, the clipped frame inside a clipping box), so the measure is taken in its upright coordinates.
+  /// `rotate`, the clipped frame inside a clipping box), so the measure is taken in its upright coordinates. Fitting
+  /// is read off the ink: a last line set on the frame's bottom edge hangs its font's descender below it, which
+  /// prints nothing unless a glyph descends that far.
   fn of_group(group: &GroupItem) -> Option<Self> {
     let mut frame = &group.frame;
     loop {
@@ -331,7 +337,7 @@ impl FrameOverflow {
     text_lines(frame, Transform::identity(), &mut lines);
     let lowest = lines.iter().map(|line| line.1).fold(f64::NEG_INFINITY, f64::max);
     let overflow_pt = lowest - height;
-    if overflow_pt <= SAME_LINE_PT {
+    if overflow_pt <= VISIBLE_OVERFLOW_PT {
       return None;
     }
     Some(Self { overflow_pt, hidden_lines: lines.iter().filter(|line| line.0 >= height - SAME_LINE_PT).count() })
@@ -344,18 +350,23 @@ fn is_same_box(position: Point, child: &GroupItem, size: Size) -> bool {
   position.x.approx_empty() && position.y.approx_empty() && child.frame.size().x.approx_eq(size.x) && child.frame.size().y.approx_eq(size.y)
 }
 
-/// The lines of text a frame holds at any depth, each as its top (the baseline less the cap height) and its
-/// bottom (the baseline plus the descender), in the frame's coordinates.
+/// The inked lines of text a frame holds at any depth, each as its top (the baseline less the cap height) and the
+/// bottom of its ink, in the frame's coordinates. A run printing no ink (spaces alone) adds nothing.
 fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<(f64, f64)>) {
   for (position, item) in frame.items() {
     let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
     match item {
       FrameItem::Group(group) => text_lines(&group.frame, item_ts.pre_concat(group.transform), lines),
       FrameItem::Text(text) => {
+        // The run's ink about its baseline, y down; the box's corners come out of their y-up glyph boxes swapped.
+        let ink = text.bbox();
+        if !ink.min.x.to_pt().is_finite() {
+          continue;
+        }
+        let ink_below = ink.min.y.to_pt().max(ink.max.y.to_pt());
         let baseline = Point::zero().transform(item_ts).y.to_pt();
-        let metrics = text.font.metrics();
-        let top = baseline - metrics.cap_height.at(text.size).to_pt();
-        let bottom = baseline - metrics.descender.at(text.size).to_pt();
+        let top = baseline - text.font.metrics().cap_height.at(text.size).to_pt();
+        let bottom = baseline + ink_below;
         match lines.iter_mut().find(|line| (line.0 - top).abs() < SAME_TEXT_LINE_PT) {
           Some(line) => line.1 = line.1.max(bottom),
           None => lines.push((top, bottom)),
@@ -403,6 +414,7 @@ pub fn node_regions(
     atom_spans: HashMap::new(),
     atom_boxes: Vec::new(),
     frames: HashMap::new(),
+    own_boxes: HashMap::new(),
     column_lines: HashMap::new(),
     row_lines: HashMap::new(),
     overflows: HashMap::new(),
@@ -500,6 +512,8 @@ struct Walk<'a> {
   atom_boxes: Vec<(String, Bounds)>,
   /// The oriented frames of the page being walked, per rotated anchored node.
   frames: HashMap<usize, OrientedFrame>,
+  /// What each node draws itself on the page being walked, the nodes it holds left out.
+  own_boxes: HashMap<usize, Bounds>,
   /// The x of each vertical grid line of the page being walked, per node drawing it.
   column_lines: HashMap<usize, Vec<f64>>,
   /// The y of each horizontal grid line of the page being walked, per node drawing it.
@@ -518,6 +532,7 @@ impl Walk<'_> {
     let mut boxes: HashMap<usize, Bounds> = HashMap::new();
     self.atom_boxes.clear();
     self.frames.clear();
+    self.own_boxes.clear();
     self.column_lines.clear();
     self.row_lines.clear();
     self.overflows.clear();
@@ -526,6 +541,7 @@ impl Walk<'_> {
     self.frame(frame, Transform::identity(), &mut boxes);
     let mut nodes: Vec<usize> = boxes.keys().copied().collect();
     nodes.sort_unstable();
+    let anchored: HashSet<usize> = self.table.anchors.values().copied().collect();
     let region = |id: String, bounds: Bounds| ClickRegion {
       id,
       page: 0,
@@ -541,13 +557,20 @@ impl Walk<'_> {
     };
     let mut regions: Vec<ClickRegion> = nodes
       .into_iter()
-      .map(|node| ClickRegion {
-        frame: self.frames.remove(&node),
-        column_lines: self.column_lines.remove(&node).map(distinct_ascending),
-        row_lines: self.row_lines.remove(&node).map(distinct_ascending),
-        overflow: self.overflows.remove(&node),
-        baseline: self.baselines.remove(&node),
-        ..region(self.table.node_ids[node].clone(), boxes[&node])
+      .map(|node| {
+        let frame = self.frames.remove(&node);
+        // An upright anchored node (a placed item) is boxed by its labelled frame and what it draws itself, its
+        // border's outer half included. What it holds has boxes of its own: a line of text set in the frame reaches
+        // past it by its font's ascender and descender, which would put the box off the frame.
+        let own = self.own_boxes.get(&node).copied().filter(|_| frame.is_none() && anchored.contains(&node));
+        ClickRegion {
+          frame,
+          column_lines: self.column_lines.remove(&node).map(distinct_ascending),
+          row_lines: self.row_lines.remove(&node).map(distinct_ascending),
+          overflow: self.overflows.remove(&node),
+          baseline: self.baselines.remove(&node),
+          ..region(self.table.node_ids[node].clone(), own.unwrap_or(boxes[&node]))
+        }
       })
       .collect();
     regions.extend(self.atom_boxes.drain(..).map(|(id, bounds)| region(id, bounds)));
@@ -612,10 +635,11 @@ impl Walk<'_> {
     resolved
   }
 
-  fn grow(&self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
+  fn grow(&mut self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
     let Some(bounds) = self.shown(bounds) else {
       return;
     };
+    self.own_boxes.entry(node).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
     for &member in &self.table.lineage[node] {
       boxes.entry(member).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
     }

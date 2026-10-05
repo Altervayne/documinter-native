@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { LangProvider } from '../contexts/LangContext'
 import { emitTypstDocument } from '../lib/typst/emitDocument'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
+import { isSlot } from '../lib/typst/model/slotSetting'
 import { mapEveryNode } from '../lib/typst/model/treeUpdate'
 import { useTypstTemplateThumbnail, type TypstTemplateThumbnail } from './useTypstTemplateThumbnail'
 import type { TypstDocument } from '../lib/typst/model/types'
@@ -40,7 +41,7 @@ let root: Root
 let latest: TypstTemplateThumbnail
 
 function filledDocument(): TypstDocument {
-   return mapEveryNode(buildTypstFixture(), node => node.kind === 'slot' ? { ...node, richText: [{ text: ADDRESS }] } : node)
+   return mapEveryNode(buildTypstFixture(), node => isSlot(node) ? { ...node, richText: [{ text: ADDRESS }] } : node)
 }
 
 function Probe({ source, startsWith }: { source: TypstTemplateSource; startsWith: TypstTemplateStart }) {

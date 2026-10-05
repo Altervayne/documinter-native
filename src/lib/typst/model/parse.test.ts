@@ -223,7 +223,7 @@ describe('page templates and placed items in a payload', () => {
       expect(malformedPath(edited([['masters', 0, 'firstContentTop'], { unit: 'mm', value: -1 }]))).toBe('typst.masters[0].firstContentTop.value')
    })
 
-   it('refuses a malformed frame, a frame size of zero and a lock on a slot', () => {
+   it('refuses a malformed frame, a frame size of zero and a lock on a raw node', () => {
       const frame = ['masters', 0, 'items', 0, 'frame'] as const
       expect(malformedPath(edited([[...frame], {}]))).toBe('typst.masters[0].items[0].frame')
       expect(malformedPath(edited([[...frame, 'fill'], 'red']))).toBe('typst.masters[0].items[0].frame.fill')
@@ -231,8 +231,29 @@ describe('page templates and placed items in a payload', () => {
       expect(malformedPath(edited([[...frame, 'radius'], { unit: 'mm', value: -2 }]))).toBe('typst.masters[0].items[0].frame.radius.value')
       expect(malformedPath(edited([[...frame, 'shadow'], true]))).toBe('typst.masters[0].items[0].frame.shadow')
       expect(malformedPath(edited([['flow', 5, 'width'], { unit: 'mm', value: 0 }]))).toBe('typst.flow[5].width.value')
-      expect(malformedPath(edited([['flow', 9, 'lock'], 'locked']))).toBe('typst.flow[9].lock')
+      expect(malformedPath(edited([['flow', 8, 'lock'], 'locked']))).toBe('typst.flow[8].lock')
       expect(malformedPath(edited([['flow', 3, 'verticalAlign'], 'top']))).toBe('typst.flow[3].verticalAlign')
+   })
+
+   it('reads a slot setting on a text leaf, in a version 1 payload too', () => {
+      const raw = throughJson(buildTypstFixture())
+      expect(raw.version).toBe(1)
+      const parsed = parseTypstDocument(raw)
+      expect(parsed.status === 'ok' && parsed.document.flow[9]).toEqual({
+         kind: 'block', id: 'slot', type: 'p', richText: [], slot: { label: 'Client', placeholder: 'Nom du client' },
+      })
+      const heading = edited([['flow', 1, 'slot'], { label: 'Section', placeholder: '', overflow: 'shrink' }])
+      expect(parseTypstDocument(heading).status).toBe('ok')
+   })
+
+   it('refuses a slot setting off a text leaf, a malformed one, and a slot node of the old shape', () => {
+      expect(malformedPath(edited([['flow', 7, 'slot'], { label: 'Table', placeholder: '' }]))).toBe('typst.flow[7].slot')
+      expect(malformedPath(edited([['flow', 9, 'slot', 'lock'], true]))).toBe('typst.flow[9].slot.lock')
+      expect(malformedPath(edited([['flow', 9, 'slot', 'label'], REMOVE]))).toBe('typst.flow[9].slot.label')
+      expect(malformedPath(edited([['flow', 9, 'slot', 'overflow'], 'stretch']))).toBe('typst.flow[9].slot.overflow')
+      expect(malformedPath(edited([['flow', 9, 'slot'], 'Client']))).toBe('typst.flow[9].slot')
+      const oldSlot = { kind: 'slot', id: 'slot', label: 'Client', placeholder: 'Nom du client', richText: [] }
+      expect(malformedPath(edited([['flow', 9], oldSlot]))).toBe('typst.flow[9].kind')
    })
 
    it('reads a page number anywhere in a page template, and never in the flow', () => {

@@ -1,10 +1,12 @@
 /*
- * The Block panel's fields for a placed item: for one that moves with the text, which block it is anchored to and
- * from which corner, and its layer; its offsets from that corner (a page item's, from its corner of the page) in millimetres; its
- * frame's size, with the edge that stays put on a side fitting the content, its rotation, how an image alone in it
- * fills it, and the Frame group: where its content sits in it, and the look of the frame whatever it holds (border,
- * corner radius, padding, fill). While it is selected and in front it warns when it covers text, since Typst never
- * wraps text around it. Every field edits through the placed operations, each change one undo step.
+ * The Block panel's sections for a placed item. Its own section (Page item for a page template item, Placed item for
+ * one that moves with the text) opens with the fields its caller passes (Position, Lock, Shows on, Layer), then, for
+ * one that moves with the text, which block it is anchored to and from which corner, and its layer; its offsets from
+ * that corner (a page item's, from its corner of the page) in millimetres; its frame's size, with the edge that stays
+ * put on a side fitting the content, its rotation, how an image alone in it fills it, and its rules. The Frame
+ * section follows: where its content sits in it, and the look of the frame whatever it holds (border, corner radius,
+ * padding, fill). While it is selected and in front it warns when it covers text, since Typst never wraps text around
+ * it. Every field edits through the placed operations, each change one undo step.
  */
 
 // -- React Imports --
@@ -36,9 +38,11 @@ import { fromPageText, growthHint } from '../lib/typst/placedFrameWords'
 import { NumberField } from '../atoms/NumberField'
 import { Slider } from '../atoms/Slider'
 import { ColorSwatchField } from '../molecules/ColorSwatchField'
+import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { TypstContentAlignField } from './TypstContentAlignField'
 import { TypstImageFitField } from './TypstImageFitField'
 import { TypstLayerField } from './TypstLayerField'
+import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 
 // #############
 // # CONSTANTS #
@@ -87,7 +91,13 @@ function anchorInfo(document: TypstDocument, placedId: string, t: T): { name: st
 // # COMPONENT #
 // #############
 
-export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
+interface TypstPlacedInspectorProps {
+   node:      PlacedNode
+   /** The fields opening the item's section, above its anchor and geometry. */
+   children?: ReactNode
+}
+
+export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const anchor = anchorInfo(editing.document, node.id, t)
@@ -123,67 +133,70 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
 
    return (
       <>
-         {anchor !== null && (
-            <div className="flex flex-col gap-1">
-               <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstPlacedAnchor}</span>
-               <div className="flex min-w-0 items-center gap-1.5 text-xs text-text">
-                  <Anchor size={13} className="shrink-0 text-muted" />
-                  <span className="min-w-0 truncate">
-                     {beforeCorner.replace('{name}', () => anchor.name)}
-                     <span className="text-muted">{cornerText(anchor.side, t)}</span>
-                     {afterCorner.replace('{name}', () => anchor.name)}
-                  </span>
+         <TypstPanelSection title={isPageItem ? t.typstPanelPageItem : t.typstCatalogPlaced}>
+            {children}
+            {anchor !== null && (
+               <div className="flex flex-col gap-1">
+                  <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstPlacedAnchor}</span>
+                  <div className="flex min-w-0 items-center gap-1.5 text-xs text-text">
+                     <Anchor size={13} className="shrink-0 text-muted" />
+                     <span className="min-w-0 truncate">
+                        {beforeCorner.replace('{name}', () => anchor.name)}
+                        <span className="text-muted">{cornerText(anchor.side, t)}</span>
+                        {afterCorner.replace('{name}', () => anchor.name)}
+                     </span>
+                  </div>
                </div>
-            </div>
-         )}
-         {hasLayer && <TypstLayerField itemId={node.id} layer={node.layer} />}
-
-         <div className="flex flex-col gap-1">
-            <div className="flex gap-2">
-               {lengthField(t.typstPlacedOffsetX, node.dx, 'mm', value => { if (value !== null) setGeometry({ dx: millimetres(value) }, 'dx') })}
-               {lengthField(t.typstPlacedOffsetY, node.dy, 'mm', value => { if (value !== null) setGeometry({ dy: millimetres(value) }, 'dy') })}
-            </div>
-            {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{fromCornerText(anchor.side, anchor.name, t)}</span>}
-            {anchor === null && isPageItem && (
-               <span className="text-[0.68rem] leading-snug text-muted/70">{fromPageText(node.align ?? 'top-left', t)}</span>
             )}
-         </div>
+            {hasLayer && <TypstLayerField itemId={node.id} layer={node.layer} />}
 
-         <div className="flex flex-col gap-1">
-            <div className="flex gap-2">
-               {lengthField(t.typstPlacedWidth, node.width, 'mm', value => setGeometry({ width: value === null ? null : millimetres(value) }, 'width'),
-                  { allowEmpty: true, min: 5, placeholder: t.typstPlacedFitsContent })}
-               {lengthField(t.typstPlacedHeight, node.height, 'mm', value => setGeometry({ height: value === null ? null : millimetres(value) }, 'height'),
-                  { allowEmpty: true, min: 5, placeholder: isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent })}
+            <div className="flex flex-col gap-1">
+               <div className="flex gap-2">
+                  {lengthField(t.typstPlacedOffsetX, node.dx, 'mm', value => { if (value !== null) setGeometry({ dx: millimetres(value) }, 'dx') })}
+                  {lengthField(t.typstPlacedOffsetY, node.dy, 'mm', value => { if (value !== null) setGeometry({ dy: millimetres(value) }, 'dy') })}
+               </div>
+               {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{fromCornerText(anchor.side, anchor.name, t)}</span>}
+               {anchor === null && isPageItem && (
+                  <span className="text-[0.68rem] leading-snug text-muted/70">{fromPageText(node.align ?? 'top-left', t)}</span>
+               )}
             </div>
-            {growth !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{growth}</span>}
-         </div>
 
-         {isImage && <TypstImageFitField frame={node} />}
-
-         <InspectorField label={t.typstPlacedRotation}>
-            <div className="flex items-center gap-2">
-               <Slider
-                  value={Math.max(ROTATION_SLIDER_MIN, Math.min(ROTATION_SLIDER_MAX, rotation))}
-                  min={ROTATION_SLIDER_MIN}
-                  max={ROTATION_SLIDER_MAX}
-                  ariaLabel={t.typstPlacedRotation}
-                  onChange={value => setGeometry({ rotation: value }, 'rotation')}
-                  className="min-w-0 flex-1"
-               />
-               <NumberField
-                  value={rotation}
-                  unit="deg"
-                  ariaLabel={t.typstPlacedRotation}
-                  invalidHint={t.fieldNotANumber}
-                  onCommit={value => { if (value !== null) setGeometry({ rotation: value }, 'rotation') }}
-                  className="w-[84px] shrink-0"
-               />
+            <div className="flex flex-col gap-1">
+               <div className="flex gap-2">
+                  {lengthField(t.typstPlacedWidth, node.width, 'mm', value => setGeometry({ width: value === null ? null : millimetres(value) }, 'width'),
+                     { allowEmpty: true, min: 5, placeholder: t.typstPlacedFitsContent })}
+                  {lengthField(t.typstPlacedHeight, node.height, 'mm', value => setGeometry({ height: value === null ? null : millimetres(value) }, 'height'),
+                     { allowEmpty: true, min: 5, placeholder: isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent })}
+               </div>
+               {growth !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{growth}</span>}
             </div>
-         </InspectorField>
 
-         <div className="flex flex-col gap-3 border-t border-border pt-2.5">
-            <span className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted">{t.typstPlacedFrame}</span>
+            {isImage && <TypstImageFitField frame={node} />}
+
+            <InspectorField label={t.typstPlacedRotation}>
+               <div className="flex items-center gap-2">
+                  <Slider
+                     value={Math.max(ROTATION_SLIDER_MIN, Math.min(ROTATION_SLIDER_MAX, rotation))}
+                     min={ROTATION_SLIDER_MIN}
+                     max={ROTATION_SLIDER_MAX}
+                     ariaLabel={t.typstPlacedRotation}
+                     onChange={value => setGeometry({ rotation: value }, 'rotation')}
+                     className="min-w-0 flex-1"
+                  />
+                  <NumberField
+                     value={rotation}
+                     unit="deg"
+                     ariaLabel={t.typstPlacedRotation}
+                     invalidHint={t.fieldNotANumber}
+                     onCommit={value => { if (value !== null) setGeometry({ rotation: value }, 'rotation') }}
+                     className="w-[84px] shrink-0"
+                  />
+               </div>
+            </InspectorField>
+            <NodeRulesFields node={node} />
+         </TypstPanelSection>
+
+         <TypstPanelSection title={t.typstPlacedFrame}>
             <TypstContentAlignField node={node} />
             <div className="flex gap-2">
                <InspectorField label={t.typstPlacedBorder}>
@@ -226,7 +239,7 @@ export function TypstPlacedInspector({ node }: { node: PlacedNode }) {
                   onClear={() => setFrame({ fill: null }, 'fill')}
                />
             </InspectorField>
-         </div>
+         </TypstPanelSection>
 
          {editing.overlappingItem === node.id && (
             <div className="flex gap-2 rounded-md border border-yellow/40 bg-yellow/10 px-2.5 py-2 text-[0.7rem] leading-relaxed text-yellow">

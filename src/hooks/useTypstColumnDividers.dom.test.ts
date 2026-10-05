@@ -155,7 +155,9 @@ describe('useTypstColumnDividers', () => {
    it('drags a table boundary: the auto column becomes fixed, the share absorbs, one undo step on release', () => {
       press(0)
       pointer('pointermove', 70 + 10 * MM)
-      expect(dividers().viewOn(0)?.dividers[0]).toMatchObject({ isDragging: true, x: 70 + 10 * MM })
+      // Drawn where the column it writes, stored to the tenth of a millimetre, puts it.
+      expect(dividers().viewOn(0)?.dividers[0]?.isDragging).toBe(true)
+      expect(dividers().viewOn(0)?.dividers[0]?.x).toBeCloseTo(50 + 17.1 * MM, 6)
       expect(dividers().activity).toBe('Column widths changed, compiling page 1')
       pointer('pointerup', 70 + 10 * MM)
       expect(commits).toEqual([{ undoKind: 'typst-prop:items:columns', coalesce: false }])

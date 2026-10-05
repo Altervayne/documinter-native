@@ -102,8 +102,14 @@ export function resizeAdjacentTracks(
    const delta = Math.min(highest, Math.max(lowest, deltaPt))
    if (delta === 0 || !Number.isFinite(delta)) return [...tracks]
    const next = [...tracks]
-   next[index] = draggedTrack(leftTrack, left, (left ?? 0) + delta, isLoneShare(leftTrack))
+   const dragged = draggedTrack(leftTrack, left, (left ?? 0) + delta, isLoneShare(leftTrack))
+   next[index] = dragged
    next[index + 1] = draggedTrack(rightTrack, right, (right ?? 0) - delta, isLoneShare(rightTrack))
+   // Two shares trade share: the right one takes what the rounded left one leaves of their sum, so the rounding never
+   // moves the columns around them.
+   if (leftTrack.kind === 'fr' && rightTrack.kind === 'fr' && dragged.kind === 'fr') {
+      next[index + 1] = { kind: 'fr', value: roundTo(leftTrack.value + rightTrack.value - dragged.value, 2) }
+   }
    return next
 }
 

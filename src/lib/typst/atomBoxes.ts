@@ -163,7 +163,7 @@ function itemAt(items: readonly ListItem[], path: readonly number[]): ListItem |
 }
 
 function leafContent(node: FlowNode, field: LeafField): InlineContent | null {
-   if (node.kind === 'title' || node.kind === 'slot') return field.kind === 'body' ? node.richText : null
+   if (node.kind === 'title') return field.kind === 'body' ? node.richText : null
    if (node.kind !== 'block') return null
    switch (field.kind) {
       case 'body': return node.richText ?? null

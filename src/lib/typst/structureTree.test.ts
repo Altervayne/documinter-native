@@ -39,7 +39,7 @@ describe('the Structure tree of a Typst document', () => {
          ['break', 'page-break', 0],
          ['table', 'table', 0],
          ['raw', 'raw', 0],
-         ['slot', 'slot', 0],
+         ['slot', 'paragraph', 0],
       ])
    })
 
@@ -50,7 +50,8 @@ describe('the Structure tree of a Typst document', () => {
       expect(row('paragraph').preview).toBe('Bonjour monde')
       expect(row('columns-list').preview).toBe('A')
       expect(row('raw').preview).toBe('#lorem(5)')
-      expect(row('slot')).toMatchObject({ preview: '', isEmpty: true, tag: 'slot', hasEditorWindow: false })
+      expect(row('slot')).toMatchObject({ preview: '', slotLabel: 'Client', isEmpty: true, tag: 'slot', hasEditorWindow: true })
+      expect(row('paragraph')).toMatchObject({ slotLabel: '', tag: null })
       expect(row('grid')).toMatchObject({ preview: '', isEmpty: false, hasEditorWindow: false })
       expect(row('table').hasEditorWindow).toBe(true)
       expect(row('raw').hasEditorWindow).toBe(true)
@@ -75,6 +76,23 @@ describe('the outline of a Typst document', () => {
 
    it('leaves out an empty title', () => {
       expect(buildOutline(blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') }))).toEqual([])
+   })
+})
+
+describe('a slot in the Structure tree', () => {
+   it('names a page item holding one slot block by the slot label, both tagged Slot, and the item a frame again once the setting goes', () => {
+      const document = buildTypstFixture()
+      const stamp = document.masters[0].items[0]
+      const stampText = stamp.body[0]
+      if (stampText.kind !== 'block') throw new Error('the stamp holds a paragraph')
+      stamp.body = [{ ...stampText, richText: [], slot: { label: 'Recipient address', placeholder: '' } }]
+      const rowsOf = (tree: ReturnType<typeof buildStructureTree>) => tree.templates[0].sections[0].rows.filter(row => row.nodeId.startsWith('stamp'))
+      expect(rowsOf(buildStructureTree(document)).map(row => [row.nodeId, row.kind, row.slotLabel, row.tag])).toEqual([
+         ['stamp', 'placed', 'Recipient address', 'slot'],
+         ['stamp-text', 'paragraph', 'Recipient address', 'slot'],
+      ])
+      stamp.body = [stampText]
+      expect(rowsOf(buildStructureTree(document)).map(row => [row.slotLabel, row.tag])).toEqual([['', 'placed'], ['', null]])
    })
 })
 

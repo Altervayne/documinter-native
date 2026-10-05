@@ -1327,3 +1327,41 @@ fn boxes_an_image_frame_with_no_file_by_its_fallback_shape() {
     assert!((to_mm(item.width) - width_mm).abs() < 0.01 && (to_mm(item.height) - height_mm).abs() < 0.01, "{frame}: {item:?}");
   }
 }
+
+/// A sender's address: six right-aligned lines of 11 pt Inter, 83.8 pt tall from the first line's cap height to
+/// the last baseline, in a slot whose frame is `height` tall at 50 mm under the top margin, set to Warn. Its last
+/// line prints no descender.
+fn address_slot(height: &str, last_line: &str) -> (String, Vec<NodeEntry>) {
+  let address = format!("Atelier Brune #linebreak() 14 rue de la Forge #linebreak() Batiment B #linebreak() 69002 Lyon #linebreak() France #linebreak() {last_line}");
+  let source = format!(
+    "#set page(paper: \"a4\", margin: 20mm)\n#set text(font: \"Inter\", size: 11pt)\n#place(top + left, dx: 110mm, dy: 50mm)[#box[#box(width: 80mm, height: {height})[#align(right)[{address}]]] <place-item>]"
+  );
+  let item = NodeEntry { measures_overflow: true, ..anchored(entry("item", MAIN_PATH, 0, source.len()), "place-item") };
+  let slot = node_over(&source, &address, "slot");
+  (source, vec![item, slot])
+}
+
+#[test]
+fn never_reports_an_overflow_for_text_whose_ink_fits_its_frame() {
+  let (source, nodes) = address_slot("30mm", "04 72 00 00 00");
+  let fits = preview(&source, nodes);
+  assert!(fits.ok, "the address compiles: {:?}", fits.errors);
+  assert_eq!(region(&fits, "item").overflow, None, "six lines whose ink ends inside the frame do not run past it");
+
+  let (source, nodes) = address_slot("29.6mm", "Pay by 30 days");
+  let descends = region(&preview(&source, nodes), "item").overflow.expect("descenders printed past the frame run past it");
+  assert!(descends.overflow_pt > 0.5 && descends.hidden_lines == 0, "the last line is cut, not hidden: {descends:?}");
+}
+
+#[test]
+fn boxes_an_upright_placed_item_by_its_frame_not_by_the_text_it_holds() {
+  let (source, nodes) = address_slot("30mm", "04 72 00 00 00");
+  let result = preview(&source, nodes);
+  let item = region(&result, "item");
+  let frame_top = (20.0 + 50.0) * 72.0 / 25.4;
+  assert!((item.y - frame_top).abs() < 0.01, "the box starts at the frame's top, not at the first line's ascender: {item:?}");
+  assert!((item.height - 30.0 * 72.0 / 25.4).abs() < 0.01, "the box ends at the frame's bottom: {item:?}");
+  let slot = region(&result, "slot");
+  assert!(slot.y < item.y, "the text keeps its own box, reaching above the frame: {slot:?}");
+}
+

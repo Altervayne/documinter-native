@@ -1,6 +1,6 @@
 /*
  * One walker over every rich text a node holds (a leaf's body, its list items at any depth, its table
- * headers and cells, a slot's text, the title), with the field reference that addresses each, and a map form that
+ * headers and cells, the title), with the field reference that addresses each, and a map form that
  * rebuilds only what changed. The chip cascades (rename, delete, scope pruning) and the usage count all go
  * through it, so no rich text is ever missed by one of them.
  */
@@ -40,10 +40,6 @@ function mapListItems(items: readonly ListItem[], map: InlineContentMap): ListIt
 
 /** The node with `map` applied to each of its rich texts; the node itself when none changed. */
 export function mapInlineContents(node: FlowNode, map: InlineContentMap): FlowNode {
-   if (node.kind === 'slot') {
-      const richText = map(node.richText, { kind: 'slot' })
-      return richText === node.richText ? node : { ...node, richText }
-   }
    if (node.kind === 'title') {
       const richText = map(node.richText, { kind: 'title' })
       return richText === node.richText ? node : { ...node, richText }

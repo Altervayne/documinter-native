@@ -99,79 +99,79 @@
     "id": "cleared-6",
     "file": "/main.typ",
     "start": 1499,
-    "end": 1568
-  },
-  {
-    "id": "cleared-8",
-    "file": "/main.typ",
-    "start": 1554,
-    "end": 1556
-  },
-  {
-    "id": "cleared-10",
-    "file": "/main.typ",
-    "start": 1562,
-    "end": 1564
+    "end": 1501
   },
   {
     "id": "mark-9",
     "file": "/main.typ",
-    "start": 1570,
-    "end": 1576
+    "start": 1503,
+    "end": 1509
+  },
+  {
+    "id": "cleared-7",
+    "file": "/main.typ",
+    "start": 1511,
+    "end": 1580
+  },
+  {
+    "id": "cleared-9",
+    "file": "/main.typ",
+    "start": 1566,
+    "end": 1568
   },
   {
     "id": "cleared-11",
     "file": "/main.typ",
-    "start": 1578,
-    "end": 1593
-  },
-  {
-    "id": "cleared-12",
-    "file": "/main.typ",
-    "start": 1590,
-    "end": 1592
+    "start": 1574,
+    "end": 1576
   },
   {
     "id": "mark-10",
     "file": "/main.typ",
-    "start": 1595,
-    "end": 1602
+    "start": 1582,
+    "end": 1589
+  },
+  {
+    "id": "cleared-12",
+    "file": "/main.typ",
+    "start": 1591,
+    "end": 1606
   },
   {
     "id": "cleared-13",
     "file": "/main.typ",
-    "start": 1604,
-    "end": 1693,
-    "anchor": "place-cleared-13"
-  },
-  {
-    "id": "cleared-14",
-    "file": "/main.typ",
-    "start": 1669,
-    "end": 1671
+    "start": 1603,
+    "end": 1605
   },
   {
     "id": "mark-11",
     "file": "/main.typ",
-    "start": 1695,
-    "end": 1702
+    "start": 1608,
+    "end": 1615
+  },
+  {
+    "id": "cleared-14",
+    "file": "/main.typ",
+    "start": 1617,
+    "end": 1706,
+    "anchor": "place-cleared-14"
   },
   {
     "id": "cleared-15",
     "file": "/main.typ",
-    "start": 1704,
-    "end": 1755
+    "start": 1682,
+    "end": 1684
   },
   {
     "id": "mark-12",
     "file": "/main.typ",
-    "start": 1757,
-    "end": 1764
+    "start": 1708,
+    "end": 1715
   },
   {
     "id": "cleared-16",
     "file": "/main.typ",
-    "start": 1766,
+    "start": 1717,
     "end": 1768
   },
   {

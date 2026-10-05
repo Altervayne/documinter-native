@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { placedCanvasTarget } from './placedCanvasTarget'
 import { placedChromeViews, resizedLayer, type PlacedChromeInput, type PlacedGestureState } from './placedChromeView'
 import { FRAME_HANDLES } from './placedTransform'
+import { placedLayoutBox } from './placedGeometry'
 import type { ClickRegion, TypstPageDescriptor } from './compilePreview'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
 import type { LiftedPixels } from './pageLift'
@@ -160,6 +161,24 @@ describe('placedChromeViews', () => {
       expect(image?.lifted?.fit).toBeUndefined()
       expect(image?.outline).toEqual(even)
       expect(image?.readout?.text).toBe('35.3 x 13.2 mm, picture')
+   })
+
+   it('outlines a bordered frame on the box the compile will give it, the outer half of its border included', () => {
+      const base = input(null)
+      const bordered: PlacedNode = { ...base.target.drawn, width: { unit: 'pt', value: 80 }, frame: { stroke: { widthPt: 2, color: '#000000' } } }
+      const target = { ...base.target, drawn: bordered }
+      const frame = { centerX: 490, centerY: 125, width: 100, height: 30, rotation: 0 }
+      const resized = placedChromeViews({ ...base, target, gesture: { kind: 'resize', handle: 'e', frame, guides: [], followsPicture: false } }).get(0)
+      const ringBox = { centerX: 490, centerY: 125, width: 102, height: 32, rotation: 0 }
+      expect(resized?.outline).toEqual(ringBox)
+      // The compile boxes the committed frame with its border's outer half, and the layout frame is read back off it.
+      const committed: ClickRegion = { id: 'seal', page: 0, x: 439, y: 109, width: 102, height: 32 }
+      expect(placedLayoutBox({ ...bordered, width: { unit: 'pt', value: 100 }, height: { unit: 'pt', value: 30 } }, committed)).toEqual(frame)
+
+      const moved = placedChromeViews({ ...base, target, gesture: { kind: 'move', shift: { x: 0, y: 0 }, dropPage: 0, dropRect: { x: 440, y: 110, width: 100, height: 30 }, guides: [], wouldAnchor: 'totals' } }).get(0)
+      expect(moved?.ring).toEqual(ringBox)
+      const turned = { ...frame, rotation: 12 }
+      expect(placedChromeViews({ ...base, target, gesture: { kind: 'resize', handle: 'e', frame: turned, guides: [], followsPicture: false } }).get(0)?.outline).toEqual(turned)
    })
 
    it('draws the picture by its fit inside the padding while a side reshapes an image frame, turned with it', () => {

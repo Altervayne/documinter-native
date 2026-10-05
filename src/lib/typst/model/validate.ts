@@ -268,7 +268,7 @@ function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
 
 /** A node whose runs name only ranges it holds, and whose ranges some run names. */
 function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
-   const held = node.kind === 'block' || node.kind === 'slot' || node.kind === 'title' ? node.ranges ?? [] : []
+   const held = node.kind === 'block' || node.kind === 'title' ? node.ranges ?? [] : []
    const heldIds = new Set(held.map(range => range.id))
    const dangling = new Set<TextRangeId>()
    let next = mapInlineContents(node, content => {
@@ -281,7 +281,7 @@ function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
       })
    })
    for (const range of dangling) notices.push({ kind: 'textRangeDropped', nodeId: node.id, range })
-   if ((next.kind === 'block' || next.kind === 'slot' || next.kind === 'title') && next.ranges !== undefined) {
+   if ((next.kind === 'block' || next.kind === 'title') && next.ranges !== undefined) {
       const named = new Set(referencedRanges(next))
       const kept = next.ranges.filter(range => named.has(range.id))
       if (kept.length !== next.ranges.length) {

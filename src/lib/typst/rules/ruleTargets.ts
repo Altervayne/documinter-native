@@ -135,7 +135,7 @@ export function nodeLabel(node: FlowNode, t: T): string {
 
 /** The text of a range of a node, joined across the runs that name it. */
 function rangeText(node: FlowNode, target: Extract<RuleTarget, { kind: 'range' }>): string {
-   for (const field of [{ kind: 'richText' }, { kind: 'title' }, { kind: 'slot' }] as const) {
+   for (const field of [{ kind: 'richText' }, { kind: 'title' }] as const) {
       const content = contentAt(node, field)
       if (content !== null && content.some(run => run.range === target.range)) return plainText(content.filter(run => run.range === target.range))
    }

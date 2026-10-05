@@ -27,7 +27,9 @@ describe('the block catalog', () => {
 
    it('keeps one category, in catalog order', () => {
       expect(kinds(filterCatalog({ density: 'standard', category: 'layout', query: '' }, en)))
-         .toEqual(['grid-row', 'columns', 'placed', 'page-break', 'divider', 'slot', 'page-number'])
+         .toEqual(['grid-row', 'columns', 'placed', 'page-break', 'divider', 'page-number'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'text', query: '' }, en)))
+         .toEqual(['paragraph', 'heading', 'callout', 'list', 'checklist', 'slot'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'advanced', query: '' }, en))).toEqual(['math', 'code'])
    })
 
@@ -55,7 +57,7 @@ describe('the kind a node reads as', () => {
       expect(kindOf('placed')).toBe('placed')
       expect(kindOf('break')).toBe('page-break')
       expect(kindOf('raw')).toBe('raw')
-      expect(kindOf('slot')).toBe('slot')
+      expect(kindOf('slot')).toBe('paragraph')
       expect(kindOf('header-page-number')).toBe('page-number')
    })
 })

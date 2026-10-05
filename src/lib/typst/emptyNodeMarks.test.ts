@@ -26,7 +26,7 @@ describe('empty node marks', () => {
    })
 
    it('promises a double-click only where one opens an editor', () => {
-      const withTitle = flowDocument([{ kind: 'title', id: 'title', richText: [] }, { kind: 'slot', id: 'slot', label: 'Slot', placeholder: '', richText: [] }])
+      const withTitle = flowDocument([{ kind: 'title', id: 'title', richText: [] }, { kind: 'block', id: 'slot', type: 'p', richText: [], slot: { label: 'Slot', placeholder: '' } }])
       expect(emptyNodeMarks(withTitle, [region('title', 0, 40), region('slot', 0, 60)], 0).map(mark => mark.opensEditor)).toEqual([false, false])
    })
 
@@ -41,6 +41,20 @@ describe('empty node marks', () => {
          { nodeId: 'right', kind: 'cell', choosesFile: false, opensEditor: false, region: clickMap[2] },
          { nodeId: 'bare', kind: 'grid-row', choosesFile: false, opensEditor: false, region: clickMap[3] },
       ])
+   })
+
+   it('carries the placeholder of a slot, its label when it has none, and neither when both are blank', () => {
+      const slots = flowDocument([
+         { kind: 'block', id: 'address', type: 'p', richText: [], slot: { label: 'Recipient address', placeholder: 'Recipient name and address' } },
+         { kind: 'block', id: 'blank', type: 'h3', richText: [], slot: { label: 'Blank', placeholder: '  ' } },
+         { kind: 'block', id: 'filled', type: 'callout', richText: [{ text: 'Claire' }], slot: { label: 'Name', placeholder: 'Your name' } },
+         { kind: 'block', id: 'nameless', type: 'p', richText: [], slot: { label: ' ', placeholder: '' } },
+      ])
+      const marks = emptyNodeMarks(slots, [region('address', 0, 40), region('blank', 0, 60), region('filled', 0, 80), region('nameless', 0, 100)], 0)
+      expect(marks.map(mark => [mark.nodeId, mark.kind, mark.opensEditor])).toEqual([['address', 'slot', false], ['blank', 'slot', false], ['nameless', 'slot', false]])
+      expect(marks[0]?.placeholder).toBe('Recipient name and address')
+      expect(marks[1]?.placeholder).toBe('Blank')
+      expect(marks[2]).not.toHaveProperty('placeholder')
    })
 
    it('asks an image with no file for a file', () => {

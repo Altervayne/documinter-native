@@ -42,6 +42,8 @@ export interface TypstEditingState {
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null
    notePosition:     (note: TypstPositionNote | null) => void
+   slotLabelFocus:   NodeId | null
+   focusSlotLabel:   (nodeId: NodeId | null) => void
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null }
@@ -56,10 +58,10 @@ function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): bo
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
  *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
- *  their boxes) and a Position switch asked from a panel, of the active tab, cleared when the tab changes: node
- *  ids belong to one document. Template mode reads as off once its template is gone, and selecting a node of the
- *  main flow leaves it. The editor window shows only where the mode lets its node be typed. The Custom lines mode is on
- *  one table while that table stays selected and keeps custom lines. */
+ *  their boxes), a Position switch asked from a panel and the slot Label to focus, of the active tab, cleared when
+ *  the tab changes: node ids belong to one document. Template mode reads as off once its template is gone, and
+ *  selecting a node of the main flow leaves it. The editor window shows only where the mode lets its node be typed.
+ *  The Custom lines mode is on one table while that table stays selected and keeps custom lines. */
 export function useTypstEditingState(tabKey: string, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
@@ -75,6 +77,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
    const [canvasFacts, setCanvasFacts]           = useState<TypstCanvasFacts | null>(null)
    const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
    const [positionNote, setPositionNote]         = useState<TypstPositionNote | null>(null)
+   const [slotLabelFocus, setSlotLabelFocus]     = useState<NodeId | null>(null)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -92,6 +95,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
       setCanvasFacts(null)
       setPositionRequest(null)
       setPositionNote(null)
+      setSlotLabelFocus(null)
    }
 
    const isOwner = owner === tabKey
@@ -174,5 +178,7 @@ export function useTypstEditingState(tabKey: string, document: TypstDocument | n
       requestPosition:   (itemId, to) => setPositionRequest(current => ({ itemId, to, serial: (current?.serial ?? 0) + 1 })),
       positionNote:      isOwner ? positionNote : null,
       notePosition:      setPositionNote,
+      slotLabelFocus:    isOwner ? slotLabelFocus : null,
+      focusSlotLabel:    setSlotLabelFocus,
    }
 }

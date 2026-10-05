@@ -4,6 +4,9 @@
  * catalog lists the kinds that can be inserted, each in a category and at the lowest density that offers it.
  */
 
+// -- Utils Imports --
+import { slotOf } from './model/slotSetting'
+
 // -- Type Imports --
 import type { InlineContent } from '../../types'
 import type { FlowNode } from './model/types'
@@ -15,8 +18,8 @@ import type { T } from '../i18n'
 
 /** A kind the catalog can insert. */
 export type CatalogBlockKind =
-   | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist'
-   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'slot' | 'page-number'
+   | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist' | 'slot'
+   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
 
@@ -52,12 +55,12 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'callout',    category: 'text',     density: 'focused' },
    { kind: 'list',       category: 'text',     density: 'focused' },
    { kind: 'checklist',  category: 'text',     density: 'focused' },
+   { kind: 'slot',       category: 'text',     density: 'standard' },
    { kind: 'grid-row',   category: 'layout',   density: 'standard' },
    { kind: 'columns',    category: 'layout',   density: 'standard' },
    { kind: 'placed',     category: 'layout',   density: 'standard' },
    { kind: 'page-break', category: 'layout',   density: 'standard' },
    { kind: 'divider',    category: 'layout',   density: 'standard' },
-   { kind: 'slot',       category: 'layout',   density: 'standard' },
    { kind: 'page-number', category: 'layout',  density: 'standard' },
    { kind: 'image',      category: 'media',    density: 'focused' },
    { kind: 'figure',     category: 'media',    density: 'standard' },
@@ -77,7 +80,7 @@ const DENSITY_RANK: Record<CatalogDensity, number> = { focused: 0, standard: 1, 
 // # NODES #
 // #########
 
-/** The kind a node reads as. An image reads as an image whatever its caption. */
+/** The kind a node reads as. An image reads as an image whatever its caption, and a slot as the text leaf it is. */
 export function kindOfNode(node: FlowNode): TypstBlockKind {
    switch (node.kind) {
       case 'grid':       return 'grid-row'
@@ -85,7 +88,6 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
       case 'placed':     return 'placed'
       case 'break':      return 'page-break'
       case 'raw':        return 'raw'
-      case 'slot':       return 'slot'
       case 'pageNumber': return 'page-number'
       case 'title':      return 'title'
       case 'block':
@@ -108,19 +110,18 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
    }
 }
 
-/** The plain text a node shows, or '' when it holds none: a leaf's text (a list's first item), a title's text,
- *  a slot's text, a raw node's first line. */
 /** Runs as preview text: a chip shows as "{path}". */
 function previewOfRuns(runs: InlineContent): string {
    return runs.map(run => run.field !== undefined ? `{${run.field}}` : run.text).join('')
 }
 
+/** The plain text a node shows, or '' when it holds none: a leaf's text (a list's first item), a title's text,
+ *  a raw node's first line. */
 export function nodeTextPreview(node: FlowNode, maxLength: number): string {
    let text = ''
    switch (node.kind) {
       case 'block': text = previewOfRuns(node.richText ?? node.items?.[0]?.richText ?? []); break
-      case 'title':
-      case 'slot':  text = previewOfRuns(node.richText); break
+      case 'title': text = previewOfRuns(node.richText); break
       case 'raw':   text = node.source.split('\n')[0]; break
       default:      text = ''
    }
@@ -161,7 +162,8 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
 export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
    const preview = nodeTextPreview(node, maxLength)
    if (preview !== '') return preview
-   if (node.kind === 'slot' && node.label.trim() !== '') return node.label.slice(0, maxLength)
+   const slot = slotOf(node)
+   if (slot !== undefined && slot.label.trim() !== '') return slot.label.slice(0, maxLength)
    if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return (node.caption ?? '').slice(0, maxLength)
    return blockKindLabel(kindOfNode(node), t)
 }

@@ -62,7 +62,7 @@ describe('an empty node', () => {
    it('is a raw node, a slot or a title with nothing to print', () => {
       expect(isEmptyNode({ kind: 'raw', id: 'r', source: '  ' })).toBe(true)
       expect(isEmptyNode({ kind: 'raw', id: 'r', source: '#x' })).toBe(false)
-      expect(isEmptyNode({ kind: 'slot', id: 's', label: 'Slot', placeholder: 'Your name', richText: [] })).toBe(true)
+      expect(isEmptyNode({ kind: 'block', id: 's', type: 'p', richText: [], slot: { label: 'Slot', placeholder: 'Your name' } })).toBe(true)
       expect(isEmptyNode({ kind: 'title', id: 't', richText: [{ text: 'T' }] })).toBe(false)
    })
 

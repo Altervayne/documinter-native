@@ -29,28 +29,28 @@ Mark 4
 
 Mark 5
 
-#grid(
-  columns: (1fr, 1fr),
-  column-gutter: 4mm,
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-8>]],
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-10>]],
-)
+#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-6>]
 
 Mark 6
 
-#columns(2)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-12>]]
+#grid(
+  columns: (1fr, 1fr),
+  column-gutter: 4mm,
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-9>]],
+  [#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-11>]],
+)
 
 Mark 7
 
-#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-14>]]] <place-inserted-13>]
+#columns(2)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-13>]]
 
 Mark 8
 
-#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-15>]]] <place-inserted-14>]
 
 Mark 9
 
-#hide[#block(width: 100%)[X#metadata(none)] <blk-inserted-16>]
+#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
 Mark 10
 

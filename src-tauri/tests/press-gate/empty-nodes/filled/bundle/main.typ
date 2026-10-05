@@ -41,6 +41,10 @@ Mark 7
 
 Mark 8
 
+Hg
+
+Mark 9
+
 #grid(
   columns: (1fr, 1fr),
   column-gutter: 4mm,
@@ -48,21 +52,17 @@ Mark 8
   [Hg],
 )
 
-Mark 9
+Mark 10
 
 #columns(2)[Hg]
 
-Mark 10
-
-#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[Hg]] <place-cleared-13>]
-
 Mark 11
 
-#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
+#flow-item-marker(left, dx: 0mm, dy: 0mm)[#box[#box(width: 60mm)[Hg]] <place-cleared-14>]
 
 Mark 12
 
-Hg
+#line(length: 100%, stroke: 0.5pt + rgb("#e5e7eb"))
 
 Mark 13
 

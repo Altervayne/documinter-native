@@ -1,6 +1,6 @@
 /*
  * What the binder reads from a Typst document without opening it: the search text of every text it holds
- * (masters, cells, slots and the title included), the level-1 headings standing in for section titles, a
+ * (masters, cells and the title included), the level-1 headings standing in for section titles, a
  * card preview of the first leaves grouped under their headings, and whether the document holds anything
  * worth warning about before it is discarded. A data chip reads as its label in braces (its path when it
  * has none), never as the object replacement character it is stored as.
@@ -49,8 +49,7 @@ function leafWithoutBytes(leaf: BlockNode, press: PressLayer | undefined): Block
 function nodeText(node: FlowNode, press: PressLayer | undefined): string {
    switch (node.kind) {
       case 'block': return blockText(leafWithoutBytes(node, press))
-      case 'title':
-      case 'slot':  return inlineText((withReadableChips(node, press) as typeof node).richText)
+      case 'title': return inlineText((withReadableChips(node, press) as typeof node).richText)
       case 'raw':   return node.source
       default:      return ''
    }

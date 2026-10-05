@@ -3,7 +3,9 @@
  * where the page resolves it; on a grid, a dimmed line where it cannot), the chips a divider shows while hovered or
  * dragged, and a grid's width chips under the row and its cells' outlines. The dividers and chips follow the model:
  * while a divider is dragged only its boundary moves and only its two columns change width, as the drag rules have
- * it, the rest staying as the drag found it. The cell outlines trace the page as it was drawn, so they trail the drag.
+ * it, the rest staying as the drag found it. The dragged boundary sits where the tracks the drag writes put it, their
+ * widths rounded as they are stored, so it lands on release where it was drawn. The cell outlines trace the page as it
+ * was drawn, so they trail the drag.
  */
 
 // -- Type Imports --
@@ -14,7 +16,7 @@ import type { PageRect } from './pageContentArea'
 import type { Span } from './widthResize'
 
 // -- Utils Imports --
-import { columnChipText } from './columnLayout'
+import { columnChipText, columnLayout } from './columnLayout'
 
 // #########
 // # TYPES #
@@ -78,8 +80,10 @@ export function columnDividerViews(parts: readonly ColumnPart[], drag: ColumnDiv
       const estimates = [...layout.estimatesPt]
       const positions = layout.boundaries.map(boundary => boundary.x)
       if (drag !== null) {
-         const delta = drag.x - positions[drag.index]
-         positions[drag.index] = drag.x
+         const written = columnLayout({ tracks: drag.tracks, span: part.span, gutterPt, lines: part.lines, isDrawn: false, side: part.side })
+         const landing = written.boundaries[drag.index]?.x ?? drag.x
+         const delta = landing - positions[drag.index]
+         positions[drag.index] = landing
          for (const [column, sign] of [[drag.index, 1], [drag.index + 1, -1]] as const) {
             const width = widths[column]
             if (width !== null) widths[column] = width + sign * delta

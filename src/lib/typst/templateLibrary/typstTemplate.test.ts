@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildPressFixture, buildTypstFixture, PNG_DATA_URL, PNG_KEY, sequentialIds } from '../model/fixtures'
 import { walkDocument } from '../model/nodeIndex'
 import { serializeTypstDocument } from '../model/serialize'
+import { isSlot } from '../model/slotSetting'
 import {
    captureTypstTemplate, dataFieldCount, instantiateTypstTemplate, readTypstTemplateBody, storedTypstTemplateBody, templateContent,
    type TypstTemplate, type TypstTemplateStart,
@@ -28,12 +29,12 @@ function letterDocument(): TypstDocument {
       },
       {
          kind: 'placed', id: 'address', align: 'top-right', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 40 }, lock: 'position',
-         body: [{ kind: 'slot', id: 'address-slot', label: 'Address', placeholder: 'Recipient address', richText: [{ text: '12 rue des Lilas' }] }],
+         body: [{ kind: 'block', id: 'address-slot', type: 'p', richText: [{ text: '12 rue des Lilas', bold: true }], align: 'right', spaceBelow: 0.5, slot: { label: 'Address', placeholder: 'Recipient address' } }],
       },
    ]
    document.assets[LOGO_KEY] = { src: 'data:image/svg+xml;base64,PHN2Zy8+', widthPx: 10, heightPx: 10 }
    document.assets[UNUSED_KEY] = { src: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }
-   document.flow = document.flow.map(node => (node.kind === 'slot' ? { ...node, richText: [{ text: 'Mme Brune' }] } : node))
+   document.flow = document.flow.map(node => (isSlot(node) ? { ...node, richText: [{ text: 'Mme Brune' }] } : node))
    return document
 }
 
@@ -65,11 +66,11 @@ describe('templateContent', () => {
       expect(kept.masters[0].following?.items?.[0].id).toBe('folio')
       expect(kept.styles).toEqual(source.styles)
       expect(kept.preamble).toBe(source.preamble)
-      const slots = nodesOf(kept).filter(node => node.kind === 'slot')
+      const slots = nodesOf(kept).filter(isSlot)
       expect(slots.map(slot => slot.id)).toEqual(['address-slot', 'slot'])
-      for (const slot of slots) if (slot.kind === 'slot') expect(slot.richText).toEqual([])
+      for (const slot of slots) expect(slot.richText).toEqual([])
       const address = nodesOf(kept).find(node => node.id === 'address-slot')
-      expect(address).toMatchObject({ placeholder: 'Recipient address' })
+      expect(address).toMatchObject({ type: 'p', align: 'right', spaceBelow: 0.5, slot: { label: 'Address', placeholder: 'Recipient address' } })
       const logo = nodesOf(kept).find(node => node.id === 'logo')
       expect(logo).toMatchObject({ lock: 'locked', layer: 'background' })
    })
@@ -168,7 +169,7 @@ describe('instantiateTypstTemplate', () => {
       expect(made.typst.assets).not.toBe(template.typst.assets)
       expect(made).toMatchObject({ docTheme: 'light', docAccent: '#2dcea8' })
       const letter = instantiateTypstTemplate(capture(letterDocument(), 'pageTemplate'), sequentialIds('new'))
-      for (const node of nodesOf(letter.typst)) if (node.kind === 'slot') expect(node.richText).toEqual([])
+      for (const node of nodesOf(letter.typst).filter(isSlot)) expect(node.richText).toEqual([])
    })
 })
 

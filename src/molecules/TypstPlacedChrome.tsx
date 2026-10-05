@@ -2,8 +2,9 @@
  * The chrome of a selected placed item on one page: its resize handles and rotation handle on the frame itself
  * (turned with it, so a turned stamp is grabbed where it is drawn), the pin to its anchor, the hatch over the text
  * it covers, and while a gesture runs, the lifted pixels, the frame's ring where the item goes (or a resize's
- * dashed frame), the snapping guides, the gap measure and the readout. Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the page's
- * scale. Only the handles take the pointer.
+ * dashed frame, padded like the ring so it sits where the ring lands on release), the snapping guides, the gap
+ * measure and the readout. Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the
+ * page's scale. Only the handles take the pointer.
  */
 
 // -- React Imports --
@@ -148,8 +149,9 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
          {outline !== null && (
             <div
                aria-hidden="true"
+               data-placed-outline=""
                className="pointer-events-none absolute z-20 rounded-[2px] border-[1.5px] border-dashed border-accent"
-               style={frameStyle(outline, scale, 0)}
+               style={frameStyle(outline, scale, REGION_PADDING_PX)}
             />
          )}
          {ring !== null && <div aria-hidden="true" data-placed-ring="" className={RING_CLASS} style={frameStyle(ring, scale, REGION_PADDING_PX)} />}

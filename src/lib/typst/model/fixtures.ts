@@ -199,7 +199,7 @@ export function buildRichDocumintSource(): DocumintSource {
 /** A Typst document with every node kind: two masters (the first with a header grid holding a page number, a
  *  footer, a framed and locked placed item, a page number item on the following pages and a first-page content
  *  start, the second with a header added on its first page), and a flow holding a title, leaves, a grid, columns,
- *  a placed node, a break, raw source and a slot. */
+ *  a placed node, a break, raw source and a slot paragraph. */
 export function buildTypstFixture(): TypstDocument {
    return {
       styles: { base: 'plain' },
@@ -262,7 +262,7 @@ export function buildTypstFixture(): TypstDocument {
             richHeaders: [plain('H1'), plain('H2')], richRows: [[plain('a'), plain('b')]], caption: 'Tableau',
          },
          { kind: 'raw', id: 'raw', source: '#lorem(5)' },
-         { kind: 'slot', id: 'slot', label: 'Client', placeholder: 'Nom du client', richText: [] },
+         { kind: 'block', id: 'slot', type: 'p', richText: [], slot: { label: 'Client', placeholder: 'Nom du client' } },
       ],
       assets: { [PNG_KEY]: { src: PNG_DATA_URL, widthPx: 1, heightPx: 1 } },
    }

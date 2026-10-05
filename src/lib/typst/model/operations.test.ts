@@ -442,7 +442,7 @@ describe('a placed item\'s body', () => {
          { kind: 'block', id: 'body-callout', type: 'callout', richText: [{ text: 'Note' }] },
          { kind: 'grid', id: 'body-grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'body-cell', body: [] }] },
          { kind: 'placed', id: 'body-placed', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [] },
-         { kind: 'slot', id: 'body-slot', label: 'Slot', placeholder: '', richText: [] },
+         { kind: 'block', id: 'body-slot', type: 'p', richText: [], slot: { label: 'Slot', placeholder: '' } },
          { kind: 'raw', id: 'body-raw', source: '#lorem(3)' },
       ]
       let document = buildTypstFixture()

@@ -59,10 +59,10 @@ describe('editText', () => {
       expect((findNode(result.document, 'paragraph')?.node as BlockNode).richText).toEqual([{ text: 'Salut ' }, { text: 'monde', bold: true }])
    })
 
-   it('edits the title, a slot, a caption, a nested list item and table cells', () => {
+   it('edits the title, a slot paragraph, a caption, a nested list item and table cells', () => {
       let document = buildTypstFixture()
       document = editText(document, { nodeId: 'title', field: { kind: 'title' }, splice: { offset: 0, deleteLength: 7, insert: 'Bilan' } }).document
-      document = editText(document, { nodeId: 'slot', field: { kind: 'slot' }, splice: { offset: 0, deleteLength: 0, insert: 'ACME' } }).document
+      document = editText(document, { nodeId: 'slot', field: { kind: 'richText' }, splice: { offset: 0, deleteLength: 0, insert: 'ACME' } }).document
       document = editText(document, { nodeId: 'table', field: { kind: 'caption' }, splice: { offset: 7, deleteLength: 0, insert: ' 1' } }).document
       document = editText(document, { nodeId: 'columns-list', field: { kind: 'listItem', itemId: 'list-a-1' }, splice: { offset: 2, deleteLength: 0, insert: '.' } }).document
       document = editText(document, { nodeId: 'table', field: { kind: 'tableHeader', column: 1 }, splice: { offset: 1, deleteLength: 1, insert: 'Z' } }).document

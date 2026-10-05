@@ -18,7 +18,7 @@ function templateDocument(): TypstDocument {
       kind: 'placed', id, align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
       ...(lock === null ? {} : { lock }),
       body: withSlot
-         ? [{ kind: 'slot', id: `${id}-slot`, label: 'Address', placeholder: '', richText: [] }]
+         ? [{ kind: 'block', id: `${id}-slot`, type: 'p', richText: [], slot: { label: 'Address', placeholder: '' } }]
          : [{ kind: 'block', id: `${id}-text`, type: 'p', richText: [{ text: id }] }],
    })
    return {

@@ -45,7 +45,9 @@ import { liftPlacedItem } from '../lib/typst/pageLift'
 import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
 import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import { placedChromeViews, resizedLayer } from '../lib/typst/placedChromeView'
-import { firstBaselineOffset, reanchorTarget, snapBaselines, snapTargets, unrotatedRect } from '../lib/typst/placedGeometry'
+import {
+   firstBaselineOffset, orientedFrameOf, placedRingFrame, reanchorTarget, snapBaselines, snapTargets, unrotatedRect,
+} from '../lib/typst/placedGeometry'
 import {
    heldNudgeShift, keptOnPaper, localDelta, nudgedOffsets, paperLimitOf, resizeStep, rotationToward, snapMove, translatedFrame,
 } from '../lib/typst/placedTransform'
@@ -237,7 +239,9 @@ export function useTypstPlacedGesture({
       before:  TypstDocument,
    ): void {
       const key = `placed:${item.id}`
-      const frame: HeldMarkShape = { kind: 'outline', box: outline.box, rotation: outline.rotation }
+      // Held around the box the compile will give the frame, where the page's ring lands with it.
+      const ring = placedRingFrame(item.drawn, orientedFrameOf(outline.box, outline.rotation))
+      const frame: HeldMarkShape = { kind: 'outline', box: unrotatedRect(ring), rotation: outline.rotation }
       if (lifted === null) {
          held.hold(key, outline.page, frame, before)
          return

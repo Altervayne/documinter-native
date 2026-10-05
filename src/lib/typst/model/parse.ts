@@ -1,8 +1,9 @@
 /*
  * The one reader of a stored Typst payload. It checks the structure strictly and refuses anything malformed
  * instead of guessing (an unknown key, a wrong type, a page break inside a container, a page number outside
- * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields),
- * naming the path of the first fault.
+ * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields, a
+ * slot setting on a leaf that holds no single rich text, or a node kind it does not know), naming the path of the
+ * first fault.
  * A payload from a newer version is reported as such, so the app can say "made with a newer Documinter"
  * rather than hide the file. What is sound but inconsistent (a duplicate id, a dangling master switch) is
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
@@ -23,6 +24,7 @@ import { isCustomSide, isNamedPaper } from '../paperCatalog'
 import { arrayAncestors, isDataKey, isDataPath } from './dataPath'
 import { readJsonObject } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
+import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
@@ -32,7 +34,7 @@ import { validateTypstDocument } from './validate'
 
 // -- Type Imports --
 import type { ComparisonOperator } from './ruleTypes'
-import type { ArrayItemType, DataField, DataFieldType, FlowNode, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
+import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -470,6 +472,16 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'ranges', path, checkRanges)
    if ('fit' in node && type !== 'image') fail(`${path}.fit`, 'an image only')
    optional(node, 'fit', path, (value, valuePath) => expectOneOf(value, valuePath, IMAGE_FITS))
+   if ('slot' in node && !SLOT_LEAF_TYPES.has(type as LeafType)) fail(`${path}.slot`, 'a text leaf only')
+   optional(node, 'slot', path, checkSlot)
+}
+
+function checkSlot(value: unknown, path: string): void {
+   const slot = expectObject(value, path)
+   expectKeys(slot, path, ['label', 'placeholder', 'overflow'])
+   expectString(slot.label, `${path}.label`)
+   expectString(slot.placeholder, `${path}.placeholder`)
+   optional(slot, 'overflow', path, (overflow, overflowPath) => expectOneOf(overflow, overflowPath, OVERFLOWS))
 }
 
 /** A custom edge list: at least one edge, one per position. Whether each position lies on the table is repaired,
@@ -577,14 +589,6 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
       case 'raw':
          expectKeys(node, path, nodeKeys(['kind', 'id', 'source'], version))
          expectString(node.source, `${path}.source`)
-         return
-      case 'slot':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'placeholder', 'richText', 'overflow'], version, true))
-         optional(node, 'ranges', path, checkRanges)
-         expectString(node.label, `${path}.label`)
-         expectString(node.placeholder, `${path}.placeholder`)
-         checkInlineContent(node.richText, `${path}.richText`, version)
-         optional(node, 'overflow', path, (overflow, overflowPath) => expectOneOf(overflow, overflowPath, OVERFLOWS))
          return
       case 'pageNumber':
          if (context.region === 'flow') fail(path, 'a page number sits in a page template only')

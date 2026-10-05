@@ -157,7 +157,7 @@ export function drawnReference(document: TypstDocument, placedId: NodeId, box: O
 /** Where the flow starts a node, from its box: the box's top, or, for a node that opens with a line of text, that
  *  line's top, a little below the glyphs. */
 function flowTopOf(document: TypstDocument, node: FlowNode, box: PageRect): number {
-   const opensWithText = node.kind === 'title' || node.kind === 'slot' || (node.kind === 'block' && TEXT_FIRST_TYPES.has(node.type))
+   const opensWithText = node.kind === 'title' || (node.kind === 'block' && TEXT_FIRST_TYPES.has(node.type))
    if (!opensWithText) return box.y
    return box.y + LINE_TOP_BELOW_GLYPHS_EM * (document.styles.text?.sizePt ?? BODY_TEXT_SIZE_PT)
 }
@@ -181,8 +181,7 @@ export function orientedFrameOf(rect: PageRect, rotation: number): OrientedFrame
 }
 
 /** A placed item's layout frame from its box of the last compile. A turned item carries its frame. An upright
- *  one's box also holds the outer half of its border, and any text running past a fixed height, so a size the
- *  item sets is taken from the item. */
+ *  one's box is its frame with the outer half of its border, so a size the item sets is taken from the item. */
 export function placedLayoutBox(node: PlacedNode, region: ClickRegion): OrientedFrame {
    if (region.frame !== undefined) return region.frame
    const inset = Math.min((node.frame?.stroke?.widthPt ?? 0) / 2, region.width / 2, region.height / 2)
@@ -193,6 +192,14 @@ export function placedLayoutBox(node: PlacedNode, region: ClickRegion): Oriented
       height: node.height === undefined ? region.height - inset * 2 : lengthToPt(node.height),
    }
    return orientedFrameOf(rect, node.rotation ?? 0)
+}
+
+/** The box the compile gives a placed item laid out in `frame`, which its selection ring is drawn around: an upright
+ *  frame with the outer half of its border (the inverse of placedLayoutBox), a turned one as it is. */
+export function placedRingFrame(node: PlacedNode, frame: OrientedFrame): OrientedFrame {
+   const halfStroke = (node.frame?.stroke?.widthPt ?? 0) / 2
+   if (frame.rotation !== 0 || halfStroke === 0) return frame
+   return { ...frame, width: frame.width + halfStroke * 2, height: frame.height + halfStroke * 2 }
 }
 
 /** The unrotated frame of a placed item `widthPt` x `heightPt` at offsets `dxPt`, `dyPt` from its reference. */
@@ -240,9 +247,9 @@ interface NodeSnapLines {
 // for it on every pointer move share one walk of the regions.
 const snapLinesCache = new WeakMap<TypstDocument, WeakMap<readonly ClickRegion[], Map<string, NodeSnapLines>>>()
 
-/** Whether a node's box is a line of text, which it snaps by: a text leaf, a title, a slot or a page number. */
+/** Whether a node's box is a line of text, which it snaps by: a text leaf, a title or a page number. */
 function isTextLine(node: FlowNode): boolean {
-   if (node.kind === 'title' || node.kind === 'slot' || node.kind === 'pageNumber') return true
+   if (node.kind === 'title' || node.kind === 'pageNumber') return true
    return node.kind === 'block' && !FIGURE_TYPES.has(node.type) && node.type !== 'hr'
 }
 
@@ -343,12 +350,11 @@ export function firstBaselineOffset(region: ClickRegion, box: OrientedFrame): nu
 // # OVERLAP #
 // ###########
 
-/** Whether a node prints text: a text leaf, a title or a slot. An image, a figure, a divider and a container
- *  do not. */
+/** Whether a node prints text: a text leaf or a title. An image, a figure, a divider and a container do not. */
 function printsText(document: TypstDocument, nodeId: NodeId): boolean {
    const node = findNode(document, nodeId)?.node
    if (node === undefined) return false
-   if (node.kind === 'title' || node.kind === 'slot') return true
+   if (node.kind === 'title') return true
    return node.kind === 'block' && !FIGURE_TYPES.has(node.type) && node.type !== 'hr'
 }
 

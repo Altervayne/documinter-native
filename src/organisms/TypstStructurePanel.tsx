@@ -233,7 +233,7 @@ interface StructureRowButtonProps {
 
 function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen }: StructureRowButtonProps) {
    const { t } = useLang()
-   const label = row.preview === '' ? blockKindLabel(row.kind, t) : row.preview
+   const label = row.preview !== '' ? row.preview : row.slotLabel !== '' ? row.slotLabel : blockKindLabel(row.kind, t)
    return (
       <button
          type="button"

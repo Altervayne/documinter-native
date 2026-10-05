@@ -6,6 +6,7 @@ import {
 import { columnDividerViews } from './columnDividerView'
 import { flowDocument, leaf } from './emitTestDocuments'
 import { findNode } from './model/nodeIndex'
+import { resizeAdjacentTracks } from './model/trackSizing'
 import { translations } from '../i18n'
 import type { ClickRegion } from './compilePreview'
 import type { ColumnViewWords } from './columnDividerView'
@@ -119,12 +120,25 @@ describe('columnDividerViews', () => {
    it('moves only the dragged boundary and its two columns while a divider is dragged', () => {
       const parts = columnPartsOf(document, document, 'items', REGIONS)
       const tracks = [mm(10), fr(1), auto]
-      const views = columnDividerViews(parts, { parts, page: 0, index: 0, x: 70 + 10 * MM, y: 300, tracks }, ['#', 'Description', 'Qty'], WORDS)
+      const views = columnDividerViews(parts, { parts, page: 0, index: 0, x: 50 + 10 * MM, y: 300, tracks }, ['#', 'Description', 'Qty'], WORDS)
       const page = views.get(0)
       expect(page?.chipY).toBe(300)
       expect(views.get(1)?.chipY).toBeNull()
       expect(page?.dividers.map(divider => divider.isDragging)).toEqual([true, false])
       expect(page?.dividers[1].x).toBe(470)
-      expect(page?.dividers[0].leftChip).toBe('#: fixed, 17.1 mm')
+      expect(page?.dividers[0].leftChip).toBe('#: fixed, 10.0 mm')
+   })
+
+   it('draws the dragged divider where the tracks it writes put it, not a hair off under the pointer', () => {
+      const parts = columnPartsOf(document, document, 'parties', REGIONS)
+      const [part] = parts
+      const span = 480 - 10 * MM
+      // The one-third stop of the pair; the shares it writes are stored to the hundredth (0.67 and 1.33).
+      const x = 50 + span / 3 + 5 * MM
+      const tracks = resizeAdjacentTracks(part.tracks, 0, x - part.layout.boundaries[0].x, part.layout.widthsPt)
+      expect(tracks).toEqual([fr(0.67), fr(1.33)])
+      const views = columnDividerViews(parts, { parts, page: 0, index: 0, x, y: 130, tracks }, [], WORDS)
+      const landing = columnPartsOf(setColumnTracks(document, 'parties', tracks).document, null, 'parties', REGIONS)[0].layout.boundaries[0].x
+      expect(views.get(0)?.dividers[0].x).toBeCloseTo(landing, 6)
    })
 })

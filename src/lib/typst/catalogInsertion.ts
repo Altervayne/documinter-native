@@ -1,7 +1,7 @@
 /*
  * What inserting a catalog card does to a Typst document: the new node a card stands for (text blocks, and the
- * paragraphs a new grid, columns or placed item holds, start empty; the others take the Documint block picker's
- * defaults), and where it lands: in the flow, or in a grid cell or a placed item's body, where it takes the place of
+ * paragraphs a new grid, columns or placed item holds, start empty; the Slot card is an empty paragraph set as a
+ * slot; the others take the Documint block picker's defaults), and where it lands: in the flow, or in a grid cell or a placed item's body, where it takes the place of
  * a lone empty paragraph. A node is built once, outside the commit, so an operation that runs again against the
  * freshest state inserts the very same ids.
  */
@@ -12,6 +12,7 @@ import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
 import { insertMasterItem } from './model/placedOperations'
+import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
 
 // -- Type Imports --
@@ -43,7 +44,7 @@ export type InsertionPlace =
 // A new placed item is a frame this wide, one empty line tall until it is filled.
 export const PLACED_DEFAULT_WIDTH: Length = { unit: 'mm', value: 60 }
 
-// A slot made a page item gets a box this tall, so its overflow rule has a height to hold to.
+// A slot made a page item gets a frame this tall, so its overflow rule has a height to hold to.
 const SLOT_ITEM_HEIGHT: Length = { unit: 'mm', value: 20 }
 
 // A new page number reads "Page 1 of N".
@@ -107,15 +108,16 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
          }
       }
       case 'page-break': return { kind: 'break', id: newId(), break: 'page' }
-      case 'slot':       return { kind: 'slot', id: newId(), label: t.typstNodeSlot, placeholder: '', richText: [] }
+      case 'slot':       return { ...emptyTextLeaf('p', t, newId), slot: { label: t.typstNodeSlot, placeholder: '' } }
       case 'raw':        return { kind: 'raw', id: newId(), source: '' }
       case 'page-number': return { kind: 'pageNumber', id: newId(), style: NEW_PAGE_NUMBER_STYLE }
    }
 }
 
-/** True when a new node prints nothing until it is filled in, so its editor window opens on insert. */
+/** True when a new node prints nothing until it is filled in, so its editor window opens on insert. A slot is
+ *  left empty on purpose: it is filled later, from the page. */
 export function opensEditorOnInsert(node: FlowNode): boolean {
-   return (node.kind === 'block' || node.kind === 'raw') && isEmptyNode(node)
+   return (node.kind === 'block' || node.kind === 'raw') && !isSlot(node) && isEmptyNode(node)
 }
 
 // #############
@@ -123,15 +125,17 @@ export function opensEditorOnInsert(node: FlowNode): boolean {
 // #############
 
 /** The item of a page template a card makes: its body, its frame size, and the id it goes by. The Placed item card
- *  is the item itself; a slot's box gets a height, and its overflow starts at Warn, which never changes what prints.
- *  A page break has no place in a template. */
+ *  is the item itself; a slot's frame gets a height, and its overflow starts at Warn, which never changes what
+ *  prints. A page break has no place in a template. */
 function pageItemOf(node: FlowNode, itemId: NodeId): { id: NodeId; body: FlowNode[]; width: Length; height?: Length } | null {
    switch (node.kind) {
       case 'break':  return null
       case 'placed': return { id: node.id, body: node.body, width: node.width ?? PLACED_DEFAULT_WIDTH }
-      case 'slot':   return { id: itemId, body: [{ ...node, overflow: node.overflow ?? 'warn' }], width: PLACED_DEFAULT_WIDTH, height: SLOT_ITEM_HEIGHT }
-      default:       return { id: itemId, body: [node], width: PLACED_DEFAULT_WIDTH }
+      case 'block':
+         if (node.slot === undefined) break
+         return { id: itemId, body: [{ ...node, slot: { ...node.slot, overflow: node.slot.overflow ?? 'warn' } }], width: PLACED_DEFAULT_WIDTH, height: SLOT_ITEM_HEIGHT }
    }
+   return { id: itemId, body: [node], width: PLACED_DEFAULT_WIDTH }
 }
 
 function insertAtEnd(document: TypstDocument, node: FlowNode): OperationResult {

@@ -40,6 +40,11 @@ describe('resizeAdjacentTracks', () => {
       expect(resizeAdjacentTracks(tracks, index, deltaMm * MM, widths)).toEqual(expected)
    })
 
+   it('keeps the sum of two shares exact when the dragged one rounds', () => {
+      const [left, right] = resizeAdjacentTracks([fr(1), fr(1)], 0, 12.5, [100, 100])
+      expect(left.kind === 'fr' && right.kind === 'fr' ? left.value + right.value : null).toBeCloseTo(2, 9)
+   })
+
    it('keeps both columns at the minimum width, and ignores a boundary that does not exist', () => {
       expect(resizeAdjacentTracks([mm(30), mm(30)], 0, 50 * MM, [30 * MM, 30 * MM], 8 * MM)).toEqual([mm(52), mm(8)])
       expect(resizeAdjacentTracks([fr(1), fr(1)], 0, 500, [100, 100], 50)).toEqual([fr(1.5), fr(0.5)])

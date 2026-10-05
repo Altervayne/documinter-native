@@ -431,7 +431,7 @@ describe('content alignment in a placed frame', () => {
    })
 
    it('aligns inside a shrinking frame, a turned frame, and a frame with padding and a background', () => {
-      const slot: FlowNode = { kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], overflow: 'shrink' }
+      const slot: FlowNode = { kind: 'block', id: 'address', type: 'p', richText: [{ text: 'Claire' }], slot: { label: 'Address', placeholder: '', overflow: 'shrink' } }
       const window = testMaster({ items: [{
          kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 }, ...sized,
          frame: { inset: { unit: 'mm', value: 1 } }, contentAlign: { horizontal: 'right', vertical: 'horizon' }, body: [slot],
@@ -584,7 +584,7 @@ describe('structured nodes', () => {
 
    it('fits a slot\'s frame by its overflow rule once the frame has a height', () => {
       const slot = (overflow?: 'shrink' | 'clip' | 'warn'): FlowNode => ({
-         kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], ...overflow === undefined ? {} : { overflow },
+         kind: 'block', id: 'address', type: 'p', richText: [{ text: 'Claire' }], slot: { label: 'Address', placeholder: '', ...overflow === undefined ? {} : { overflow } },
       })
       const window = (body: FlowNode[], size: Partial<PlacedNode> = { width: { unit: 'mm', value: 85 }, height: { unit: 'mm', value: 22 } }): PageMaster => testMaster({
          items: [{ kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 }, frame: { inset: { unit: 'mm', value: 1 } }, body, ...size }],
@@ -599,6 +599,15 @@ describe('structured nodes', () => {
       expect(written(window([slot('shrink')], { width: undefined, height: { unit: 'mm', value: 22 } }))).toContain('[#box[#box(height: 22mm, clip: true, inset: 1mm)[Claire]]]')
       expect(written(window([slot('clip')], { width: { unit: 'mm', value: 85 } }))).toContain('[#box[#box(width: 85mm, inset: 1mm)[Claire]]]')
       expect(written(window([slot('warn')]))).not.toContain('shrink-fit')
+      const heading: FlowNode = { kind: 'block', id: 'address', type: 'h3', align: 'right', richText: [{ text: 'Claire' }], slot: { label: 'Address', placeholder: '', overflow: 'shrink' } }
+      expect(written(window([heading]))).toContain('[#box[#shrink-fit(85mm, 22mm, inset: 1mm)[#align(right)[== Claire]]]]')
+   })
+
+   it('writes an empty heading slot as a hidden line with no number, outline or bookmark entry', () => {
+      const subject: FlowNode = { kind: 'block', id: 'subject', type: 'h4', richText: [], slot: { label: 'Subject', placeholder: 'Subject of the letter' } }
+      const out = emit([subject])
+      expect(out).toContain('#hide[#heading(level: 3, outlined: false, bookmarked: false, numbering: none)[#block(width: 100%)[X')
+      expect(out).not.toContain('Subject')
    })
 
    it('breaks the page or column, and switches master from the next page on', () => {
@@ -621,8 +630,8 @@ describe('structured nodes', () => {
    })
 
    it('writes a slot as its text, and nothing while it is empty', () => {
-      expect(emit([{ kind: 'slot', id: 's', label: 'Client', placeholder: 'Name', richText: [{ text: 'ACME', bold: true }] }])).toContain('\n#strong[ACME]\n')
-      expect(emit([{ kind: 'slot', id: 's', label: 'Client', placeholder: 'Name', richText: [] }])).not.toContain('Name')
+      expect(emit([{ kind: 'block', id: 's', type: 'p', richText: [{ text: 'ACME', bold: true }], slot: { label: 'Client', placeholder: 'Name' } }])).toContain('\n#strong[ACME]\n')
+      expect(emit([{ kind: 'block', id: 's', type: 'p', richText: [], slot: { label: 'Client', placeholder: 'Name' } }])).not.toContain('Name')
    })
 })
 
@@ -718,7 +727,7 @@ describe('page masters', () => {
       const window: PlacedNode = {
          kind: 'placed', id: 'window', align: 'top-left', dx: { unit: 'mm', value: 110 }, dy: { unit: 'mm', value: 45 },
          width: { unit: 'mm', value: 85 }, height: { unit: 'mm', value: 22 },
-         body: [{ kind: 'slot', id: 'address', label: 'Address', placeholder: '', richText: [{ text: 'Claire' }], overflow: 'shrink' }],
+         body: [{ kind: 'block', id: 'address', type: 'p', richText: [{ text: 'Claire' }], slot: { label: 'Address', placeholder: '', overflow: 'shrink' } }],
       }
       const written = emitTypstDocument(flowDocument([], { masters: [testMaster({ items: [window] })], styles: PLAIN }), TEST_ENVELOPE, { layout: 'project' })
       expect(written.sideFiles.find(file => file.path === masterFilePath('master', 'every', 'foreground'))?.text)

@@ -54,3 +54,24 @@ describe('the placeholder of an empty image in a band', () => {
       expect(placeholderBox('footer-image').bottom).toBeLessThanOrEqual(PAGE.heightPt * SCALE)
    })
 })
+
+describe('the placeholder of an empty slot', () => {
+   const slotRegion = { id: 'address', page: 0, x: 311.8, y: 141.7, width: 226.8, height: 8 }
+
+   function labelIn(lang: 'en' | 'fr', placeholder?: string): string | null | undefined {
+      const mark: EmptyNodeMark = { nodeId: 'address', kind: 'slot', choosesFile: false, opensEditor: false, region: slotRegion, ...placeholder === undefined ? {} : { placeholder } }
+      const marks = createElement(TypstEmptyNodeMarks, { marks: [mark], scale: SCALE, pageWidthPt: PAGE.widthPt, pageHeightPt: PAGE.heightPt })
+      act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: marks })))
+      return container.querySelector('[data-empty-node="address"]')?.textContent
+   }
+
+   it('shows the text the builder set, in either language', () => {
+      expect(labelIn('en', 'Recipient name and address')).toBe('Recipient name and address')
+      expect(labelIn('fr', 'Nom et adresse du destinataire')).toBe('Nom et adresse du destinataire')
+   })
+
+   it('falls back to the kind when no placeholder is set', () => {
+      expect(labelIn('en')).toBe('Slot - empty')
+      expect(labelIn('fr')).toBe('Zone - vide')
+   })
+})

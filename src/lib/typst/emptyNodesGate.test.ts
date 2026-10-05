@@ -82,7 +82,6 @@ function cleared(node: FlowNode): FlowNode {
       case 'columns':
       case 'placed':  return { ...node, body: node.body.map(cleared) }
       case 'raw':     return { ...node, source: '' }
-      case 'slot':
       case 'title':   return { ...node, richText: [] }
       default:        return node
    }
@@ -107,7 +106,6 @@ function filled(node: FlowNode): FlowNode {
       case 'grid':    return { ...node, cells: node.cells.map(cell => ({ ...cell, body: cell.body.map(filled) })) }
       case 'columns':
       case 'placed':  return { ...node, body: node.body.map(filled) }
-      case 'slot':
       case 'title':   return { ...node, richText: [{ text: ONE_LINE }] }
       default:        return node
    }
