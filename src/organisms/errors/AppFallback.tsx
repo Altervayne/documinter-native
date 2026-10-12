@@ -31,7 +31,7 @@ import { LangProvider, useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
-import { LogoColor, LogoMono } from '../../atoms/Logo'
+import { LogoMono } from '../../atoms/Logo'
 import { CopyDetailsButton } from '../../molecules/errors/CopyDetailsButton'
 import { ErrorMessageBox } from '../../molecules/errors/ErrorMessageBox'
 import { WindowControls } from '../../molecules/WindowControls'
@@ -105,15 +105,12 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
    const lines = documentLines(documents, t)
    const anyKept = kept !== null && lines.some(line => kept.has(line.tabKey))
    const hasFolder = isTauri() && readBinderRegistry().activePath !== null
-   const lightTheme = document.documentElement.dataset.theme === 'light'
 
    return (
       <div className="flex h-full min-h-0 flex-col bg-frame text-text">
          <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
             <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
-               {lightTheme
-                  ? <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent-fill)' }} />
-                  : <LogoColor className="h-6 w-auto" />}
+               <LogoMono className="h-6 w-auto text-band-text" />
                <span className="font-mono text-lg font-bold text-band-text tracking-tight">Documinter</span>
             </div>
             <div data-tauri-drag-region className="flex-1 self-stretch" />

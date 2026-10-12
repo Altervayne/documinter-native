@@ -67,7 +67,6 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/DockedWorkspace.tsx':                          { uses: 4,  roles: ['active'] },
    'organisms/DocumentTitleBar.tsx':                         { uses: 1,  roles: ['focus'] },
    'organisms/ExportModal.tsx':                              { uses: 2,  roles: ['active'] },
-   'organisms/HeaderMenuBar.tsx':                            { uses: 1,  roles: ['brand'] },
    'organisms/NativeBinderHost.tsx':                         { uses: 4,  roles: ['active', 'focus', 'link', 'primary'] },
    'organisms/SampleDataWindow/SampleForm.tsx':              { uses: 2,  roles: ['focus'] },
    'organisms/SampleDataWindow/index.tsx':                   { uses: 1,  roles: ['focus'] },
@@ -96,7 +95,6 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstTemplateSettings.tsx':                    { uses: 1,  roles: ['focus'] },
    'organisms/WorkspaceLayout.tsx':                          { uses: 3,  roles: ['active'] },
    'organisms/WysiwygArea/index.tsx':                        { uses: 3,  roles: ['active'] },
-   'organisms/errors/AppFallback.tsx':                       { uses: 1,  roles: ['brand'] },
 }
 
 // The page regions outline on hover to show what a click selects (the accepted canvas look); no other hover
