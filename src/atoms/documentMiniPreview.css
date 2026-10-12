@@ -14,7 +14,7 @@
    overflow: hidden;
    pointer-events: none;
    background: var(--doc-canvas-bg);
-   border-top: 3px solid var(--doc-accent, var(--color-accent));
+   border-top: 3px solid var(--doc-accent, var(--color-accent-fill));
 }
 
 .doc-mini-preview .doc-mini-page {

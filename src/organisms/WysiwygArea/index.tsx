@@ -903,10 +903,10 @@ export function WysiwygArea({
             onClick={onAddSection}
             className="doc-empty-section w-full flex flex-col items-center gap-3 py-16 px-6 rounded-xl border border-dashed text-center mt-4 cursor-pointer select-none"
          >
-            <SquareDashed size={32} style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 30%, transparent)' }} />
+            <SquareDashed size={32} style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 30%, transparent)' }} />
             <div className="flex flex-col gap-1">
                <p className="text-sm font-medium opacity-60">{t.panelNoSections}</p>
-               <p className="text-xs font-medium" style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 60%, transparent)' }}>{t.panelNoSectionsHint}</p>
+               <p className="text-xs font-medium" style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 60%, transparent)' }}>{t.panelNoSectionsHint}</p>
             </div>
          </div>
       ) : (
@@ -1260,7 +1260,7 @@ export function WysiwygArea({
          {/* Pinned to the relative flex row (not the scroll area) so it stays centered in the visible
              canvas while a long document scrolls, instead of riding the content off the top. */}
          {isTemplateDragOver && (
-            <div className="absolute inset-3 z-20 pointer-events-none flex flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-accent/60 bg-accent/10 text-accent">
+            <div className="absolute inset-3 z-20 pointer-events-none flex flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-accent-fill/60 bg-accent-fill/10 text-accent-text">
                {/* White shadow so the accent-tinted text keeps contrast over the content below. */}
                <div
                   className="flex flex-col items-center gap-2.5"

@@ -135,7 +135,7 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
                         spellCheck={false}
                         onChange={event => setName(event.target.value)}
                         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save() } }}
-                        className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
+                        className="w-full rounded border border-border bg-control px-3 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors"
                      />
                   </label>
                   {replaces !== null ? (
@@ -186,7 +186,7 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
 function SummaryList({ title, children }: { title: string; children: ReactNode }) {
    return (
       <div>
-         <div className="mb-1.5 text-[0.6rem] leading-none font-semibold uppercase tracking-[0.05em] text-muted/75">{title}</div>
+         <div className="mb-1.5 text-[0.6rem] leading-none font-semibold uppercase tracking-[0.05em] text-muted">{title}</div>
          <ul className="flex flex-col gap-1.5">{children}</ul>
       </div>
    )
@@ -195,7 +195,7 @@ function SummaryList({ title, children }: { title: string; children: ReactNode }
 function SummaryItem({ icon, text, isLeftOut }: { icon: ReactNode; text: string; isLeftOut: boolean }) {
    return (
       <li className={clsx('flex items-start gap-2 text-xs leading-4', isLeftOut ? 'text-muted' : 'text-text')}>
-         <span className={clsx('mt-px flex shrink-0', isLeftOut ? 'text-muted' : 'text-accent')}>{icon}</span>
+         <span className={clsx('mt-px flex shrink-0', isLeftOut ? 'text-faint' : 'text-muted')}>{icon}</span>
          <span>{text}</span>
       </li>
    )

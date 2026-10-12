@@ -202,10 +202,10 @@ export function WysiwygSection({
                      }}
                      className="doc-empty-section w-full flex flex-col items-center gap-3 py-10 px-6 rounded-xl border border-dashed text-center my-2 cursor-pointer select-none"
                   >
-                     <SquareDashed size={32} style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 30%, transparent)' }} />
+                     <SquareDashed size={32} style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 30%, transparent)' }} />
                      <div className="flex flex-col gap-1">
                         <p className="text-sm font-medium opacity-60">{t.emptySection}</p>
-                        <p className="text-xs font-medium" style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 60%, transparent)' }}>{t.emptySectionHint}</p>
+                        <p className="text-xs font-medium" style={{ color: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 60%, transparent)' }}>{t.emptySectionHint}</p>
                      </div>
                   </div>
                   {emptyPickerOpen && emptyPickerRect && (

@@ -30,7 +30,7 @@ const RAIL_MODIFIERS: Modifier[] = [({ transform }) => ({ ...transform, y: 0 })]
 function tabChipClassName(isActive: boolean): string {
    return [
       'flex items-center h-7 pl-3 pr-1.5 gap-1.5 shrink-0 max-w-[14rem] rounded-t-md border border-b-0 cursor-pointer transition-colors touch-none',
-      isActive ? 'border-border bg-raised' : 'border-transparent bg-transparent hover:bg-raised/50',
+      isActive ? 'border-border bg-raised' : 'border-transparent bg-transparent hover:bg-hover',
    ].join(' ')
 }
 
@@ -81,7 +81,7 @@ function TabChipContent({
          {openDocument.kind === 'typst' && (
             <span
                title={dataFieldCount > 0 ? t.typstPillDataTitle.replace('{count}', String(dataFieldCount)) : undefined}
-               className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent"
+               className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted"
             >
                {t.newDocKindTypst}
                {dataFieldCount > 0 && <Database size={10} className="shrink-0" />}
@@ -99,7 +99,7 @@ function TabChipContent({
                onKeyDown={onTitleKeyDown}
                onClick={event => event.stopPropagation()}
                onPointerDown={event => event.stopPropagation()}   // don't start a drag from the input
-               className="font-mono text-sm bg-transparent border-0 border-b border-accent/60 outline-none w-40 text-text"
+               className="font-mono text-sm bg-transparent border-0 border-b border-accent-fill outline-none w-40 text-text"
             />
          ) : (
             <span className={`font-mono text-sm truncate select-none transition-colors ${isActive ? 'text-text/90' : 'text-text/50'}`}>
@@ -112,7 +112,7 @@ function TabChipContent({
             : isDirty && <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-yellow" />}
 
          {holdsCopy && (
-            <span title={t.recoveryTabMark} className="shrink-0 inline-flex text-accent">
+            <span title={t.recoveryTabMark} className="shrink-0 inline-flex text-muted">
                <History size={12} />
             </span>
          )}
@@ -122,7 +122,7 @@ function TabChipContent({
             aria-label={closeAriaLabel}
             onClick={event => { event.stopPropagation(); onClose() }}
             onPointerDown={event => event.stopPropagation()}   // don't start a drag from the close button
-            className="shrink-0 grid place-items-center w-4 h-4 rounded text-muted/60 hover:text-text hover:bg-border/60 transition-colors"
+            className="shrink-0 grid place-items-center w-4 h-4 rounded text-faint hover:text-text hover:bg-hover transition-colors"
          >
             <X size={12} />
          </button>
@@ -335,7 +335,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
 
    return (
       <>
-      <div className="shrink-0 flex items-end h-9 px-2 gap-1 bg-bg border-b border-border z-100">
+      <div className="shrink-0 flex items-end h-9 px-2 gap-1 bg-frame border-b border-border z-100">
          {/* Both arrow slots render together once the strip overflows, so disabling one (opacity-0)
              never shifts the tabs; no slots at all when there's room. */}
          {hasOverflow && (
@@ -344,7 +344,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                aria-label={t.scrollTabsLeft}
                disabled={!canScrollLeft}
                onClick={() => scrollByChunk(-1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted/70 hover:text-text bg-linear-to-r from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
+               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted hover:text-text bg-linear-to-r from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
             >
                <ChevronLeft size={16} />
             </button>
@@ -420,7 +420,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                aria-label={t.scrollTabsRight}
                disabled={!canScrollRight}
                onClick={() => scrollByChunk(1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted/70 hover:text-text bg-linear-to-l from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
+               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted hover:text-text bg-linear-to-l from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
             >
                <ChevronRight size={16} />
             </button>
@@ -431,7 +431,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
             aria-label={t.newDocumentTab}
             title={t.newDocumentTab}
             onClick={onNewDocument}
-            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-muted hover:text-text hover:bg-el transition-colors cursor-pointer"
+            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer"
          >
             <Plus size={15} />
          </button>

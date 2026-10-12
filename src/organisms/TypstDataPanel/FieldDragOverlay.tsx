@@ -42,7 +42,7 @@ export function FieldDragOverlay({ drag, name, type }: FieldDragOverlayProps) {
    return createPortal(
       <>
          {caret !== null && (
-            <div aria-hidden="true" className="pointer-events-none fixed z-[9999] w-0.5 rounded-full bg-accent" style={{ left: caret.left - 1, top: caret.top, height: caret.height }} />
+            <div aria-hidden="true" className="pointer-events-none fixed z-[9999] w-0.5 rounded-full bg-accent-fill" style={{ left: caret.left - 1, top: caret.top, height: caret.height }} />
          )}
          <div
             aria-hidden="true"

@@ -38,7 +38,7 @@ interface StartSurfaceProps {
    onOpenDocument: (documentId: string) => void
 }
 
-const CARD = 'rounded-lg bg-raised ring-1 ring-border transition-colors hover:bg-el cursor-pointer text-left'
+const CARD = 'rounded-lg bg-raised ring-1 ring-border transition-colors hover:bg-hover cursor-pointer text-left'
 
 export function StartSurface({ binderName, refreshToken, onNewDocument, onOpenBinder, onOpenDocument }: StartSurfaceProps) {
    const { t } = useLang()
@@ -69,7 +69,7 @@ export function StartSurface({ binderName, refreshToken, onNewDocument, onOpenBi
                      <button
                         type="button"
                         onClick={onOpenBinder}
-                        className="ml-auto shrink-0 text-xs font-medium normal-case tracking-normal text-accent hover:underline cursor-pointer"
+                        className="ml-auto shrink-0 text-xs font-medium normal-case tracking-normal text-accent-text hover:underline cursor-pointer"
                      >
                         {t.startShowAll}
                      </button>
@@ -99,7 +99,7 @@ export function StartSurface({ binderName, refreshToken, onNewDocument, onOpenBi
 
 function ShortcutKey({ keys }: { keys: string }) {
    return (
-      <kbd className="inline-flex h-[18px] items-center rounded border border-border bg-el px-[5px] font-mono text-[11px] leading-none text-muted">
+      <kbd className="inline-flex h-[18px] items-center rounded border border-border bg-control px-[5px] font-mono text-[11px] leading-none text-muted">
          {keys}
       </kbd>
    )
@@ -163,7 +163,7 @@ function RecentDocumentList({ documents, onOpen }: RecentDocumentListProps) {
             >
                <span className="flex w-[58px] shrink-0">
                   {recent.kind === 'typst'
-                     ? <span className="inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">{t.newDocKindTypst}</span>
+                     ? <span className="inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted">{t.newDocKindTypst}</span>
                      : <FileText size={14} className="text-muted" />}
                </span>
                <span className="max-w-[260px] shrink-0 truncate">{recent.title || t.untitledDoc}</span>

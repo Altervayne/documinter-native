@@ -27,7 +27,7 @@ export function TypstOutlinePanel() {
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
          {outline.length === 0 ? (
-            <div className="px-2 py-5 text-center text-xs text-muted/70">{t.typstOutlineEmpty}</div>
+            <div className="px-2 py-5 text-center text-xs text-muted">{t.typstOutlineEmpty}</div>
          ) : outline.map(entry => {
             const isSelected = editing.selectedId === entry.nodeId
             return (
@@ -36,11 +36,11 @@ export function TypstOutlinePanel() {
                   type="button"
                   onClick={() => editing.reveal(entry.nodeId)}
                   className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
-                     isSelected ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-accent/8 hover:text-text'
+                     isSelected ? 'bg-accent-fill/14 text-text' : 'text-muted hover:bg-hover hover:text-text'
                   }`}
                   style={{ paddingLeft: 4 + (entry.level - 1) * OUTLINE_INDENT_PX }}
                >
-                  <Heading size={13} className={`shrink-0 ${isSelected ? 'text-accent' : 'text-muted/40'}`} />
+                  <Heading size={13} className={`shrink-0 ${isSelected ? 'text-text' : 'text-faint'}`} />
                   <span className={`min-w-0 flex-1 truncate ${entry.text === '' ? 'italic opacity-60' : ''}`}>
                      {entry.text === '' ? t.typstCatalogHeading : entry.text}
                   </span>

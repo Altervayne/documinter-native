@@ -224,8 +224,8 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
    function formatButtonClass(active: boolean): string {
       return `w-7 h-7 flex items-center justify-center rounded-md transition-colors cursor-pointer ${
          active
-            ? 'text-accent bg-accent/15'
-            : 'text-muted hover:text-text hover:bg-accent/10'
+            ? 'text-accent-text bg-accent-fill/14'
+            : 'text-muted hover:text-text hover:bg-hover'
       }`
    }
 
@@ -360,7 +360,7 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                   onKeyDown={event => { if (event.key === 'Escape') closeLinkMode() }}
                >
                   <div className="px-3 pt-3 pb-2.5">
-                     <div className="text-muted/70 text-[0.6rem] font-mono uppercase tracking-wider mb-1.5">
+                     <div className="text-muted text-[0.6rem] font-mono uppercase tracking-wider mb-1.5">
                         {t.linkPanelUrl}
                      </div>
                      <input
@@ -373,13 +373,13 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                            if (event.key === 'Enter')  applyLink()
                            if (event.key === 'Escape') closeLinkMode()
                         }}
-                        className="w-full bg-el border border-border rounded-md px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors placeholder:text-muted/50"
+                        className="w-full bg-control border border-border rounded-md px-3 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
                      />
                   </div>
 
                   {getAnchoredBlocks(sections).length > 0 && (
                      <div className="border-t border-border">
-                        <div className="text-muted/70 text-[0.6rem] font-mono uppercase tracking-wider px-3 pt-2 pb-1">
+                        <div className="text-muted text-[0.6rem] font-mono uppercase tracking-wider px-3 pt-2 pb-1">
                            {t.linkPanelJumpToBlock}
                         </div>
                         <div className="max-h-28 overflow-y-auto px-1.5 pb-1.5">
@@ -390,8 +390,8 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                                     key={block.id}
                                     className={`w-full flex items-center gap-2 px-2 py-1 rounded-md text-sm text-left transition-colors cursor-pointer ${
                                        isActive
-                                          ? 'bg-accent/10 text-text'
-                                          : 'text-text/65 hover:text-text hover:bg-accent/10'
+                                          ? 'bg-hover text-text'
+                                          : 'text-text/65 hover:text-text hover:bg-hover'
                                     }`}
                                     onClick={() => {
                                        const sel = window.getSelection()
@@ -400,7 +400,7 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                                        closeLinkMode()
                                     }}
                                  >
-                                    <span className="font-mono text-[0.6rem] text-muted/50 w-5 shrink-0 text-right">
+                                    <span className="font-mono text-[0.6rem] text-faint w-5 shrink-0 text-right">
                                        {String(sectionIndex + 1).padStart(2, '0')}
                                     </span>
                                     <span className="truncate">#{block.handle}</span>
@@ -413,7 +413,7 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
 
                   {sections.length > 0 && (
                      <div className="border-t border-border">
-                        <div className="text-muted/70 text-[0.6rem] font-mono uppercase tracking-wider px-3 pt-2 pb-1">
+                        <div className="text-muted text-[0.6rem] font-mono uppercase tracking-wider px-3 pt-2 pb-1">
                            {t.linkPanelJumpToSection}
                         </div>
                         <div className="max-h-28 overflow-y-auto px-1.5 pb-1.5">
@@ -424,8 +424,8 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                                     key={section.id}
                                     className={`w-full flex items-center gap-2 px-2 py-1 rounded-md text-sm text-left transition-colors cursor-pointer ${
                                        isActive
-                                          ? 'bg-accent/10 text-text'
-                                          : 'text-text/65 hover:text-text hover:bg-accent/10'
+                                          ? 'bg-hover text-text'
+                                          : 'text-text/65 hover:text-text hover:bg-hover'
                                     }`}
                                     onClick={() => {
                                        const sel = window.getSelection()
@@ -434,7 +434,7 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                                        closeLinkMode()
                                     }}
                                  >
-                                    <span className="font-mono text-[0.6rem] text-muted/50 w-5 shrink-0 text-right">
+                                    <span className="font-mono text-[0.6rem] text-faint w-5 shrink-0 text-right">
                                        {String(sectionIndex + 1).padStart(2, '0')}
                                     </span>
                                     <span className="truncate">{section.title || `${t.linkPanelSectionFallback} ${sectionIndex + 1}`}</span>
@@ -463,7 +463,7 @@ export function FormatToolbar({ sections }: FormatToolbarProps) {
                            </button>
                         )}
                         <button
-                           className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium bg-accent hover:bg-accent/90 text-on-accent transition-colors cursor-pointer"
+                           className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium bg-accent-fill hover:brightness-110 text-on-accent transition-[filter] cursor-pointer"
                            onClick={applyLink}
                         >
                            <CornerDownLeft size={12} />

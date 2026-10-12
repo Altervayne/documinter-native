@@ -9,7 +9,7 @@
    collapses into the dot with .drag-funnel.                              */
 
 .drag-puck {
-   --puck-hue: var(--color-accent);
+   --puck-hue: var(--color-accent-fill);
    position: fixed;
    left: 0;
    top: 0;

@@ -87,7 +87,7 @@ export function ErrorToast({ toast, onDismiss, onHold, onPin }: ErrorToastProps)
             <button
                type="button"
                onClick={() => onDismiss(toast.id)}
-               className="shrink-0 text-muted/50 hover:text-muted transition-colors cursor-pointer text-base leading-none"
+               className="shrink-0 text-faint hover:text-muted transition-colors cursor-pointer text-base leading-none"
                aria-label={t.updateDismiss}
             >
                {'\u00D7'}
@@ -143,7 +143,7 @@ export function ErrorToast({ toast, onDismiss, onHold, onPin }: ErrorToastProps)
                <button
                   type="button"
                   onClick={handleRetry}
-                  className="ml-auto shrink-0 text-accent border border-accent/40 rounded px-2.5 py-0.5 text-xs leading-4 font-medium hover:bg-accent/10 transition-colors cursor-pointer whitespace-nowrap"
+                  className="ml-auto shrink-0 text-accent-text border border-border rounded px-2.5 py-0.5 text-xs leading-4 font-medium hover:bg-hover transition-colors cursor-pointer whitespace-nowrap"
                >
                   {t.errorTryAgain}
                </button>

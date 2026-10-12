@@ -131,7 +131,7 @@ export function TypstBlocksPanel() {
    return (
       <div data-catalog="" className="@container flex min-h-0 flex-1 flex-col">
          <div className="flex shrink-0 flex-col gap-2 border-b border-border px-2 pb-[9px] pt-2">
-            <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-el px-[11px] text-muted focus-within:border-accent/60">
+            <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-control px-[11px] text-muted focus-within:border-accent-fill/60">
                <Search size={15} className="shrink-0" />
                <input
                   type="text"
@@ -141,7 +141,7 @@ export function TypstBlocksPanel() {
                   aria-label={t.typstCatalogSearchLabel}
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-w-0 flex-1 border-0 bg-transparent text-[13px] leading-[18px] text-text outline-none placeholder:text-muted/80"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-[13px] leading-[18px] text-text outline-none placeholder:text-faint"
                />
             </label>
             <div role="group" aria-label={t.typstCatalogCategories} className="flex flex-wrap gap-[5px]">
@@ -155,8 +155,8 @@ export function TypstBlocksPanel() {
                         onClick={() => setCategory(candidate)}
                         className={`h-[26px] whitespace-nowrap rounded-full border px-[9px] text-xs font-medium transition-colors cursor-pointer ${
                            isSelected
-                              ? 'border-[color-mix(in_srgb,var(--color-text)_24%,var(--color-bg))] bg-[color-mix(in_srgb,var(--color-text)_13%,var(--color-bg))] text-text'
-                              : 'border-border text-muted hover:border-accent/55 hover:text-text'
+                              ? 'border-[color-mix(in_srgb,var(--color-text)_24%,var(--color-panel))] bg-[color-mix(in_srgb,var(--color-text)_13%,var(--color-panel))] text-text'
+                              : 'border-border text-muted hover:border-faint hover:text-text'
                         }`}
                      >
                         {catalogCategoryLabel(candidate, t)}
@@ -173,7 +173,7 @@ export function TypstBlocksPanel() {
                </div>
             )}
             {entries.length === 0 ? (
-               <div className="px-2 py-5 text-center text-xs text-muted/70">
+               <div className="px-2 py-5 text-center text-xs text-muted">
                   {emptyListText(normalizedCatalogQuery(search), category, t)}
                </div>
             ) : (

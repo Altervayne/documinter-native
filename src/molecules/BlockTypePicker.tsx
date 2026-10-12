@@ -147,7 +147,7 @@ export function BlockTypePicker({ onSelect, onClose, insideContainer, anchorRect
             value={filterQuery}
             onChange={event => setFilterQuery(event.target.value)}
             placeholder={t.blockFilterPlaceholder}
-            className="mx-2 mt-2 mb-1 shrink-0 rounded-lg border border-border bg-base px-3 py-2 text-xs text-text placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
+            className="mx-2 mt-2 mb-1 shrink-0 rounded-lg border border-border bg-control px-3 py-2 text-xs text-text placeholder:text-faint focus:outline-none focus:ring-1 focus:ring-accent-fill"
          />
          {/* Scroll lives on this inner element, not the rounded outer one: a scrollbar on the rounded
              box itself squares off the corners it sits on, so the scroll clips inside the rounding
@@ -167,8 +167,8 @@ export function BlockTypePicker({ onSelect, onClose, insideContainer, anchorRect
                               'w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors cursor-pointer text-left',
                               'border-0',
                               focused === index
-                                 ? 'bg-accent/10 text-text'
-                                 : 'text-text/75 hover:text-text hover:bg-accent/10',
+                                 ? 'bg-hover text-text'
+                                 : 'text-text/75 hover:text-text hover:bg-hover',
                            ].join(' ')}
                            onPointerEnter={() => setFocused(index)}
                            onClick={() => onSelect(item.type)}

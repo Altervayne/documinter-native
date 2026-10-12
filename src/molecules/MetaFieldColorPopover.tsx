@@ -78,13 +78,13 @@ export function MetaFieldColorPopover({
          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}
       >
          <div className="px-2 pt-2 pb-1.5 flex items-center justify-between gap-2">
-            <span className="text-[0.7rem] uppercase tracking-wider text-muted/70 font-semibold select-none">{title}</span>
+            <span className="text-[0.7rem] uppercase tracking-wider text-muted font-semibold select-none">{title}</span>
             <button
                onClick={() => { onPickAccent(); onClose() }}
                className={`flex items-center gap-1.5 text-xs cursor-pointer px-1.5 py-0.5 rounded transition-colors
-                  ${isAccent ? 'text-accent bg-accent/10' : 'text-muted hover:text-text hover:bg-accent/10'}`}
+                  ${isAccent ? 'text-accent-text bg-accent-fill/14' : 'text-muted hover:text-text hover:bg-hover'}`}
             >
-               <span className="w-3 h-3 rounded-full bg-accent border border-border" />
+               <span className="w-3 h-3 rounded-full bg-accent-fill border border-border" />
                {accentLabel}
             </button>
          </div>

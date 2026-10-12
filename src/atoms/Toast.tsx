@@ -1,7 +1,7 @@
 import type { ToastEntry } from '../contexts/ToastContext'
 
 const TYPE_COLORS: Record<ToastEntry['type'], string> = {
-   neutral: 'var(--color-accent)',
+   neutral: 'var(--color-muted)',
    success: 'var(--color-green)',
    warning: 'var(--color-yellow)',
    error:   'var(--color-red)',
@@ -31,7 +31,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
          {toast.action && (
             <button
                onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }}
-               className="shrink-0 text-accent border border-accent/40 rounded px-2.5 py-0.5 text-xs font-medium hover:bg-accent/10 transition-colors cursor-pointer"
+               className="shrink-0 text-accent-text border border-border rounded px-2.5 py-0.5 text-xs font-medium hover:bg-hover transition-colors cursor-pointer"
             >
                {toast.action.label}
             </button>
@@ -39,7 +39,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
 
          <button
             onClick={() => onDismiss(toast.id)}
-            className="shrink-0 text-muted/50 hover:text-muted transition-colors cursor-pointer text-base leading-none"
+            className="shrink-0 text-faint hover:text-muted transition-colors cursor-pointer text-base leading-none"
             aria-label="Dismiss"
          >
             ×

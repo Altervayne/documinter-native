@@ -26,13 +26,13 @@ interface BinderControlsProps {
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
    return (
-      <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full border border-accent/30 bg-accent/10 text-accent text-xs">
+      <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full border border-border bg-control text-text text-xs">
          {label}
          <button
             type="button"
             aria-label="Remove filter"
             onClick={onRemove}
-            className="rounded-full p-0.5 hover:bg-accent/20 transition-colors cursor-pointer"
+            className="rounded-full p-0.5 text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer"
          >
             <X size={11} />
          </button>
@@ -144,7 +144,7 @@ export function BinderControls({
 
    const scopeButtonClass = (value: SearchScope) =>
       `px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-         scope === value ? 'bg-accent/15 text-accent' : 'text-muted hover:text-text hover:bg-accent/5'
+         scope === value ? 'bg-raised text-text shadow-[inset_0_0_0_1px_var(--color-accent-fill)]' : 'text-muted hover:text-text hover:bg-hover'
       }`
 
    return (
@@ -157,7 +157,7 @@ export function BinderControls({
                   value={search}
                   onChange={event => onSearchChange(event.target.value)}
                   placeholder={t.binderSearchPlaceholder}
-                  className="w-full bg-el border border-border rounded-md pl-8 pr-8 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors placeholder:text-muted/50"
+                  className="w-full bg-control border border-border rounded-md pl-8 pr-8 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
                />
                {search && (
                   <button
@@ -178,14 +178,14 @@ export function BinderControls({
                aria-expanded={isPanelOpen}
                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors cursor-pointer ${
                   isPanelOpen || activeCount > 0
-                     ? 'border-accent/50 text-accent bg-accent/10'
-                     : 'border-border text-muted hover:text-text hover:bg-accent/10'
+                     ? 'border-accent-fill text-text bg-raised'
+                     : 'border-border text-muted hover:text-text hover:bg-hover'
                }`}
             >
                <SlidersHorizontal size={14} />
                {t.binderFilters}
                {activeCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-bg text-[10px] font-semibold leading-none">
+                  <span className="ml-0.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent-fill text-on-accent text-[10px] font-semibold leading-none">
                      {activeCount}
                   </span>
                )}
@@ -203,14 +203,14 @@ export function BinderControls({
                onClick={onSortDirToggle}
                disabled={isManual}
                aria-label="Toggle sort direction"
-               className="p-1.5 rounded-md border border-border text-muted hover:text-text hover:bg-accent/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+               className="p-1.5 rounded-md border border-border text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
                {sortDir === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
             </button>
          </div>
 
          {isPanelOpen && (
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-el/40 p-3">
+            <div className="flex flex-col gap-3 rounded-md border border-border bg-control p-3">
                <div className="flex items-center gap-2 flex-wrap">
                   <span className="w-16 shrink-0 text-xs text-muted">{t.binderSearchScope}</span>
                   <div className="flex rounded-md border border-border overflow-hidden w-fit">
@@ -220,7 +220,7 @@ export function BinderControls({
                </div>
 
                <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-                  <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted/70">{t.binderDatesHeading}</span>
+                  <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted">{t.binderDatesHeading}</span>
                {DOCUMENT_DATE_FIELDS.map(field => (
                   <DateFilterRow
                      key={field}
@@ -239,8 +239,8 @@ export function BinderControls({
                   onClick={onHasNeverOpenedToggle}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs transition-colors cursor-pointer w-fit ${
                      hasNeverOpened
-                        ? 'border-accent/50 bg-accent/15 text-accent'
-                        : 'border-border text-muted hover:text-text hover:bg-accent/10'
+                        ? 'border-accent-fill/50 bg-accent-fill/14 text-accent-text'
+                        : 'border-border text-muted hover:text-text hover:bg-hover'
                   }`}
                >
                   {hasNeverOpened ? <CheckSquare size={14} /> : <Square size={14} />}

@@ -120,13 +120,13 @@ export function SectionItem({
          className="group/section"
       >
          <div
-            className="flex items-center gap-1 h-8 mb-1 rounded-md hover:bg-accent/8 transition-colors group/header"
+            className="flex items-center gap-1 h-8 mb-1 rounded-md hover:bg-hover transition-colors group/header"
             onContextMenu={handleSectionContextMenu}
          >
 
             <span
                {...listeners}
-               className="shrink-0 px-0.5 text-muted/50 group-hover/header:text-muted/90 cursor-grab transition-colors"
+               className="shrink-0 px-0.5 text-faint group-hover/header:text-muted cursor-grab transition-colors"
                title={t.dragToReorder}
                onClick={event => event.stopPropagation()}
             >
@@ -135,7 +135,7 @@ export function SectionItem({
 
             <button
                onClick={(event) => { event.stopPropagation(); onToggle() }}
-               className="shrink-0 p-0.5 text-muted/50 hover:text-muted transition-colors cursor-pointer"
+               className="shrink-0 p-0.5 text-faint hover:text-muted transition-colors cursor-pointer"
                title={section.collapsed ? t.emptySection : t.structure}
             >
                {section.collapsed
@@ -147,7 +147,7 @@ export function SectionItem({
             {/* Click scrolls to the section on the canvas. */}
             <span
                className={`flex-1 min-w-0 truncate text-xs font-medium cursor-pointer select-none
-                  ${section.title ? 'text-text/80' : 'text-muted/50 italic'}`}
+                  ${section.title ? 'text-text/80' : 'text-faint italic'}`}
                onClick={handleTitleClick}
                title={section.title || t.noSections}
             >
@@ -162,14 +162,14 @@ export function SectionItem({
                      setPickerOpen(true)
                   }}
                   title={t.addBlock}
-                  className="p-1 text-muted hover:text-accent rounded transition-colors cursor-pointer"
+                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer"
                >
                   <Plus size={11} />
                </button>
                <button
                   onClick={onDuplicate}
                   title={t.duplicateSection}
-                  className="p-1 text-muted hover:text-accent rounded transition-colors cursor-pointer"
+                  className="p-1 text-muted hover:text-text rounded transition-colors cursor-pointer"
                >
                   <Copy size={11} />
                </button>
@@ -199,7 +199,7 @@ export function SectionItem({
                         setPickerAnchorRect(event.currentTarget.getBoundingClientRect())
                         setPickerOpen(true)
                      }}
-                     className="h-7 w-full flex items-center gap-1.5 pl-2 rounded-md border border-dashed border-accent/20 text-xs text-accent/45 hover:text-accent/75 hover:bg-accent/8 hover:border-accent/35 transition-colors cursor-pointer select-none"
+                     className="h-7 w-full flex items-center gap-1.5 pl-2 rounded-md border border-dashed border-border text-xs text-muted hover:text-text hover:bg-hover hover:border-faint transition-colors cursor-pointer select-none"
                   >
                      <Plus size={10} className="shrink-0" />
                      {t.panelEmptyBlocks}

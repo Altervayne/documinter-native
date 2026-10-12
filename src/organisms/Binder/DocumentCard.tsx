@@ -50,12 +50,12 @@ export function DocumentCard({
 
    // Ring priority: selected (strong) > active (subtle) > open (faint). Active/open also badge.
    const outlineClass = isSelected
-      ? 'border-accent ring-2 ring-accent'
+      ? 'border-accent-fill ring-2 ring-accent-fill'
       : isActive
-         ? 'border-accent/40 ring-2 ring-accent/40'
+         ? 'border-faint ring-2 ring-faint/40'
          : isOpen
-            ? 'border-accent/25 ring-1 ring-accent/25'
-            : 'border-border hover:border-accent/40'
+            ? 'border-faint/70 ring-1 ring-faint/30'
+            : 'border-border hover:border-faint'
 
    return (
       <>
@@ -79,11 +79,11 @@ export function DocumentCard({
             <DocumentCardMeta record={record} />
 
             {isActive ? (
-               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-accent text-on-accent shadow-md ring-1 ring-black/20">
+               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-accent-fill text-on-accent shadow-md ring-1 ring-black/20">
                   {t.binderCurrentlyEditing}
                </div>
             ) : isOpen && (
-               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-raised text-accent shadow-md ring-1 ring-accent/40">
+               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-raised text-muted shadow-md ring-1 ring-border">
                   {t.binderOpenTab}
                </div>
             )}
@@ -93,7 +93,7 @@ export function DocumentCard({
                aria-label="More actions"
                onClick={openMenu}
                onPointerDown={event => event.stopPropagation()}
-               className="absolute bottom-2 right-2 p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-accent/10 transition-opacity cursor-pointer"
+               className="absolute bottom-2 right-2 p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-hover transition-opacity cursor-pointer"
             >
                <MoreHorizontal size={16} />
             </button>

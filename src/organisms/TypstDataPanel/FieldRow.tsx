@@ -53,11 +53,11 @@ export function FieldRow({
 }: FieldRowProps) {
    const { t } = useLang()
    const holds = holdsFields(row.field)
-   let look = isExpanded ? 'rounded-t-md bg-data/12 text-text' : 'rounded-md text-muted hover:bg-accent/8 hover:text-text'
+   let look = isExpanded ? 'rounded-t-md bg-data/12 text-text' : 'rounded-md text-muted hover:bg-hover hover:text-text'
    if (dropInto !== null) {
       look = dropInto.isRefused
          ? 'rounded-md bg-red/10 text-text shadow-[inset_0_0_0_1px_var(--color-red)]'
-         : 'rounded-md bg-accent/15 text-text shadow-[inset_0_0_0_1px_var(--color-accent)]'
+         : 'rounded-md bg-accent-fill/14 text-text shadow-[inset_0_0_0_1px_var(--color-accent-fill)]'
    }
    return (
       <div
@@ -84,7 +84,7 @@ export function FieldRow({
          {!isSearching && (
             <span
                title={t.typstDataGripTitle}
-               className="absolute left-0.5 top-1/2 flex -translate-y-1/2 cursor-grab text-muted/40 opacity-0 transition-[opacity,color] group-hover:text-muted/80 group-hover:opacity-100"
+               className="absolute left-0.5 top-1/2 flex -translate-y-1/2 cursor-grab text-faint opacity-0 transition-[opacity,color] group-hover:text-muted group-hover:opacity-100"
             >
                <GripVertical size={12} />
             </span>
@@ -95,20 +95,20 @@ export function FieldRow({
                tabIndex={-1}
                aria-expanded={!isCollapsed}
                onClick={event => { event.stopPropagation(); onToggleCollapse() }}
-               className="-ml-0.5 flex shrink-0 cursor-pointer text-muted/50 hover:text-text"
+               className="-ml-0.5 flex shrink-0 cursor-pointer text-faint hover:text-text"
             >
                {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
             </button>
          )}
-         <DataTypeIcon type={row.field.type} className={`shrink-0 ${isExpanded ? 'text-data' : 'text-muted/55'}`} />
+         <DataTypeIcon type={row.field.type} className={`shrink-0 ${isExpanded ? 'text-data' : 'text-faint'}`} />
          <span className="max-w-[62%] shrink-0 truncate font-mono text-[11.5px] text-text">{row.field.key}</span>
          {dropInto !== null && !dropInto.isRefused ? (
-            <span className="ml-auto flex min-w-0 shrink items-center gap-1 text-[11px] text-accent">
+            <span className="ml-auto flex min-w-0 shrink items-center gap-1 text-[11px] text-accent-text">
                <CornerDownRight size={12} className="shrink-0" />
                <code className="truncate font-mono text-[11px] text-data">{dropInto.newPath}</code>
             </span>
          ) : (
-            <span className="min-w-0 flex-1 truncate text-right text-muted/85">{value}</span>
+            <span className="min-w-0 flex-1 truncate text-right text-muted">{value}</span>
          )}
          {isOptional && dropInto === null && (
             <span className="shrink-0 rounded bg-muted/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-muted">

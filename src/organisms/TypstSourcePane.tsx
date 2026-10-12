@@ -103,15 +103,15 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
    }
 
    if (bundle === null) {
-      return <div className="flex h-full items-center justify-center bg-bg text-xs text-muted/60">{t.typstSourcePreparing}</div>
+      return <div className="flex h-full items-center justify-center bg-panel text-xs text-muted">{t.typstSourcePreparing}</div>
    }
 
    const lineCount = text.split('\n').length
    const lineNumbers = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n')
 
    return (
-      <div className="flex h-full min-h-0 flex-col bg-bg">
-         <div className="flex shrink-0 items-center gap-1 border-b border-border bg-raised px-2 py-1.5">
+      <div className="flex h-full min-h-0 flex-col bg-panel">
+         <div className="flex shrink-0 items-center gap-1 border-b border-border bg-frame px-2 py-1.5">
             <div role="tablist" aria-label={t.typstSourceFiles} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
                {files.map(file => {
                   const isActive = file.path === activeFile
@@ -124,7 +124,7 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
                         title={fileLabel(file.path)}
                         onClick={() => setChosenFile(file.path)}
                         className={`flex max-w-[14rem] shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors cursor-pointer ${
-                           isActive ? 'border-accent/50 bg-accent/10 text-accent' : 'border-border text-muted hover:bg-accent/8 hover:text-text'
+                           isActive ? 'border-accent-fill bg-raised text-text' : 'border-border text-muted hover:bg-hover hover:text-text'
                         }`}
                      >
                         <FileCode2 size={12} className="shrink-0" />
@@ -133,7 +133,7 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
                   )
                })}
             </div>
-            <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted/70">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted">
                <Lock size={11} />
                {t.typstSourceReadOnly}
             </span>
@@ -141,14 +141,14 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
 
          <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
             <div className="flex min-w-max font-mono text-xs leading-[18px]">
-               <pre aria-hidden="true" className="sticky left-0 shrink-0 select-none border-r border-border bg-raised px-2 py-2 text-right text-muted/55">
+               <pre aria-hidden="true" className="sticky left-0 shrink-0 select-none border-r border-border bg-panel px-2 py-2 text-right text-faint">
                   {lineNumbers}
                </pre>
                <pre ref={codeRef} onMouseUp={handleMouseUp} className="flex-1 whitespace-pre px-3 py-2 text-text">
                   {range === null ? text : (
                      <>
                         {text.slice(0, range.start)}
-                        <mark ref={markRef} className="rounded-sm bg-accent/20 text-inherit shadow-[inset_0_0_0_1px_var(--color-accent)]">
+                        <mark ref={markRef} className="rounded-sm bg-accent-fill/22 text-inherit shadow-[inset_0_0_0_1px_var(--color-accent-fill)]">
                            {text.slice(range.start, range.end)}
                         </mark>
                         {text.slice(range.end)}

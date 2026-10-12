@@ -185,7 +185,7 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                return (
                   <div
                      key={`header-${entryIndex}`}
-                     className="px-3 pt-2 pb-1 text-[0.6rem] uppercase tracking-wider text-muted/60 font-semibold select-none"
+                     className="px-3 pt-2 pb-1 text-[0.6rem] uppercase tracking-wider text-muted font-semibold select-none"
                   >
                      {entry.label}
                   </div>
@@ -205,7 +205,7 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                         ? 'opacity-30 cursor-default'
                         : entry.danger
                            ? isFocused ? 'text-red bg-red/10'    : 'text-red/80 hover:text-red hover:bg-red/10'
-                           : isFocused ? 'text-text bg-accent/10' : 'text-text/75 hover:text-text hover:bg-accent/10',
+                           : isFocused ? 'text-text bg-hover' : 'text-text/75 hover:text-text hover:bg-hover',
                   ].join(' ')}
                   title={entry.title}
                   aria-label={entry.labelContent === undefined ? undefined : entry.label}
@@ -217,9 +217,9 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                   <span>{entry.labelContent ?? entry.label}</span>
                   {entry.hint !== undefined && entry.hint !== '' && <span className="ml-auto shrink-0 pl-3 text-[11px] text-muted">{entry.hint}</span>}
                   {entry.shortcut !== undefined && (
-                     <span className={`${entry.hint ? '' : 'ml-auto '}shrink-0 pl-3 text-[11px] text-muted/70`}>{entry.shortcut}</span>
+                     <span className={`${entry.hint ? '' : 'ml-auto '}shrink-0 pl-3 text-[11px] text-muted`}>{entry.shortcut}</span>
                   )}
-                  {entry.checked === true && <Check size={13} className="ml-auto shrink-0 pl-0.5 text-accent" aria-hidden="true" />}
+                  {entry.checked === true && <Check size={13} className="ml-auto shrink-0 pl-0.5 text-accent-text" aria-hidden="true" />}
                </button>
             )
          })}

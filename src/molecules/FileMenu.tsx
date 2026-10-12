@@ -88,7 +88,7 @@ export function FileMenu({
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
                border transition-colors cursor-pointer
                ${open
-                  ? 'bg-accent/10 border-accent/50 text-accent'
+                  ? 'bg-hover border-border text-text'
                   : 'border-border text-muted hover:text-text hover:border-border'
                }`}
          >

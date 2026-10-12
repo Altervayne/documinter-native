@@ -51,7 +51,7 @@ export function TypstTemplatesPanelBody({ onSaveAsTemplate, onUse, refreshToken 
             <button
                type="button"
                onClick={onSaveAsTemplate}
-               className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-accent/70 hover:text-accent hover:bg-accent/8 rounded-md border border-dashed border-accent/25 hover:border-accent/50 transition-colors cursor-pointer"
+               className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-muted hover:text-text hover:bg-hover rounded-md border border-dashed border-border hover:border-faint transition-colors cursor-pointer"
             >
                <Plus size={13} />
                {t.saveAsTemplate}
@@ -72,11 +72,11 @@ export function TypstTemplatesPanelBody({ onSaveAsTemplate, onUse, refreshToken 
             ))}
 
             {!templates.isLoading && templates.typstTemplates.length === 0 && (
-               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
-                  <LayoutTemplate size={20} className="text-accent/35" />
+               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
+                  <LayoutTemplate size={20} className="text-faint" />
                   <div className="flex flex-col gap-0.5">
-                     <span className="text-xs font-medium text-muted/60">{t.typstTemplatesEmpty}</span>
-                     <span className="text-xs font-medium text-accent/55">{t.typstTemplatesEmptyHint}</span>
+                     <span className="text-xs font-medium text-muted">{t.typstTemplatesEmpty}</span>
+                     <span className="text-xs text-muted">{t.typstTemplatesEmptyHint}</span>
                   </div>
                </div>
             )}

@@ -32,7 +32,7 @@ export function StyleRulesField({ target }: { target: RuleTarget }) {
    return (
       <div className="flex flex-col gap-1">
          <div className="flex items-center justify-between gap-2">
-            <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstStyleRules}</span>
+            <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstStyleRules}</span>
             <button
                type="button"
                title={t.typstStyleRuleAddTitle}

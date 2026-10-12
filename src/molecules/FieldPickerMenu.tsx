@@ -69,7 +69,7 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
       if (entry.section !== lastSection) {
          lastSection = entry.section
          rows.push(
-            <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted/60">
+            <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">
                {entry.section === 'row' ? t.typstFieldPickerThisRow : t.typstFieldPickerFields}
             </div>,
          )
@@ -100,7 +100,7 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
          </button>,
       )
       if (entry.kind === 'array') {
-         rows.push(<div key={`${entry.path}-hint`} className="px-3 pb-1 pl-[33px] text-[11px] leading-[14px] text-muted/80">{t.typstFieldPickerArrayHint}</div>)
+         rows.push(<div key={`${entry.path}-hint`} className="px-3 pb-1 pl-[33px] text-[11px] leading-[14px] text-muted">{t.typstFieldPickerArrayHint}</div>)
       }
    }
 

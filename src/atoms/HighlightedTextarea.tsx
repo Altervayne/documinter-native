@@ -71,7 +71,7 @@ export function HighlightedTextarea({
          {/* The textarea on top: its text is transparent so the backdrop's coloured spans show through,
              with caret-color restoring a visible caret. */}
          <textarea
-            className={`${METRIC_CLASSES} absolute inset-0 w-full h-full overflow-auto [scrollbar-gutter:stable] bg-transparent text-transparent [caret-color:var(--color-text)] resize-none border-0 focus:outline-none placeholder:text-muted/40`}
+            className={`${METRIC_CLASSES} absolute inset-0 w-full h-full overflow-auto [scrollbar-gutter:stable] bg-transparent text-transparent [caret-color:var(--color-text)] resize-none border-0 focus:outline-none placeholder:text-faint`}
             value={value}
             onChange={onChange}
             onFocus={onFocus}

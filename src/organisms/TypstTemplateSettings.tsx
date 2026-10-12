@@ -40,7 +40,7 @@ import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 const MARGIN_MAX_MM = 100
 
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
 
 // #############
 // # COMPONENT #
@@ -85,7 +85,7 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
          <div className="shrink-0 border-b border-border px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">
+            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted">
                <LayoutTemplate size={12} className="shrink-0 text-template" />
                <span className="truncate">{t.typstModeTemplate}</span>
             </div>

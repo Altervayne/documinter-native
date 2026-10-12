@@ -51,14 +51,14 @@ export function BinderNav({
    const isTemplates = view === 'templates'
 
    return (
-      <div ref={rootRef} className="w-60 shrink-0 flex flex-col min-h-0 border-r border-border bg-raised/40">
+      <div ref={rootRef} className="w-60 shrink-0 flex flex-col min-h-0 border-r border-border bg-panel">
          {/* Toggles to the Documents view keeping whichever folder was open, so a trip to Templates
              and back returns to it. Going up a level is the Back row's job, below. */}
          <button
             type="button"
             onClick={onSelectDocuments}
             className={`flex w-full items-center gap-1.5 px-3 py-2.5 border-b border-border text-xs font-semibold transition-colors cursor-pointer ${
-               !isTemplates ? 'bg-accent/10 text-accent' : 'text-muted hover:text-text hover:bg-accent/10'
+               !isTemplates ? 'bg-accent-fill/14 text-text' : 'text-muted hover:text-text hover:bg-hover'
             }`}
          >
             <Files size={14} className="shrink-0" />
@@ -69,7 +69,7 @@ export function BinderNav({
             type="button"
             onClick={onSelectTemplates}
             className={`flex w-full items-center gap-1.5 px-3 py-2.5 border-b border-border text-xs font-semibold transition-colors cursor-pointer ${
-               isTemplates ? 'bg-accent/10 text-accent' : 'text-muted hover:text-text hover:bg-accent/10'
+               isTemplates ? 'bg-accent-fill/14 text-text' : 'text-muted hover:text-text hover:bg-hover'
             }`}
          >
             <LayoutTemplate size={14} className="shrink-0" />
@@ -85,7 +85,7 @@ export function BinderNav({
                   type="button"
                   onClick={onNavigateUp}
                   className={`flex w-full items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer mb-0.5 ${
-                     isUpTarget ? 'bg-accent/15 ring-1 ring-inset ring-accent text-accent' : 'text-muted hover:text-text hover:bg-accent/10'
+                     isUpTarget ? 'bg-accent-fill/14 ring-1 ring-inset ring-accent-fill text-accent-text' : 'text-muted hover:text-text hover:bg-hover'
                   }`}
                >
                   <ChevronLeft size={14} className="shrink-0" />
@@ -120,20 +120,20 @@ export function BinderNav({
                <button
                   type="button"
                   onClick={onNewFolder}
-                  className="group/empty mt-1 w-full flex flex-col items-center gap-2.5 px-3 py-6 rounded-lg border border-dashed border-accent/30 hover:border-accent/50 hover:bg-accent/8 text-center transition-colors cursor-pointer"
+                  className="group/empty mt-1 w-full flex flex-col items-center gap-2.5 px-3 py-6 rounded-lg border border-dashed border-border hover:border-faint hover:bg-hover text-center transition-colors cursor-pointer"
                >
-                  <FolderPlus size={26} className="text-accent/40 group-hover/empty:text-accent/70 transition-colors" />
+                  <FolderPlus size={26} className="text-faint group-hover/empty:text-muted transition-colors" />
                   <span className="flex flex-col gap-0.5">
                      <span className="text-sm font-medium text-muted">{t.binderNoFolders}</span>
-                     <span className="text-xs font-medium text-accent/70">{t.binderNoFoldersHint}</span>
+                     <span className="text-xs text-muted">{t.binderNoFoldersHint}</span>
                   </span>
                </button>
             ) : (
-               <div className="sticky bottom-0 mt-1 bg-raised/40">
+               <div className="sticky bottom-0 mt-1 bg-panel">
                   <button
                      type="button"
                      onClick={onNewFolder}
-                     className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-accent/60 hover:text-accent hover:bg-accent/8 rounded-md border border-dashed border-accent/30 hover:border-accent/50 transition-colors cursor-pointer"
+                     className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-muted hover:text-text hover:bg-hover rounded-md border border-dashed border-border hover:border-faint transition-colors cursor-pointer"
                   >
                      <FolderPlus size={13} />
                      {t.binderNewFolder}
@@ -152,7 +152,7 @@ export function BinderNav({
             <div
                ref={cancelRef}
                className={`binder-cancel-zone shrink-0 m-1.5 flex items-center justify-center gap-1.5 px-2 py-2 rounded-md border border-dashed text-xs font-medium transition-colors ${
-                  isCancelTarget ? 'border-red bg-red/10 text-red' : 'border-border/70 text-muted/70'
+                  isCancelTarget ? 'border-red bg-red/10 text-red' : 'border-border text-muted'
                }`}
             >
                <X size={13} />

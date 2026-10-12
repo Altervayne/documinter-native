@@ -65,9 +65,9 @@ import { NodeRulesFields } from './TypstRules/NodeRulesFields'
 // # CONSTANTS #
 // #############
 
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
 
-const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60'
+const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-control px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent-fill/60'
 
 const TITLE_LENGTH = 60
 
@@ -138,8 +138,8 @@ export function TypstBlockPanel() {
    if (operations === null) {
       return (
          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-            <MousePointerClick size={20} className="text-muted/40" />
-            <span className="text-xs text-muted/60">{t.typstCanvasInspectorEmpty}</span>
+            <MousePointerClick size={20} className="text-faint" />
+            <span className="text-xs text-muted">{t.typstCanvasInspectorEmpty}</span>
          </div>
       )
    }
@@ -169,8 +169,8 @@ export function TypstBlockPanel() {
    return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
          <div className="shrink-0 border-b border-border px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted/60">
-               <TypstBlockIcon kind={kind} size={12} className="shrink-0 text-accent" />
+            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted">
+               <TypstBlockIcon kind={kind} size={12} className="shrink-0 text-muted" />
                <span className="truncate">{kindLabel}</span>
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
@@ -307,7 +307,7 @@ function LivesOnField({ home }: { home: NodeHome }) {
       : home.kind === 'cell' ? t.typstBlockLivesOnCell : t.typstBlockLivesOnFlow
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstBlockLivesOn}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstBlockLivesOn}</span>
          <div className="flex items-center gap-1.5 text-xs text-text">
             <span className="shrink-0 text-muted">{icon}</span>
             <span className="min-w-0 truncate">{text}</span>
@@ -374,7 +374,7 @@ function LeafInspector({ leaf }: { leaf: BlockNode }) {
                      onCommit={next => { if (next !== null) operations.patchLeaf({ blockWidth: storedWidthPercent(next) }, 'blockWidth') }}
                      className="w-full"
                   />
-                  <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
+                  <span className="text-[0.68rem] leading-snug text-muted">{t.typstCanvasWidthHint}</span>
                </InspectorField>
                <TypstInspectorField label={t.typstCanvasImageAlign} help={followsFrame ? t.typstAlignFollowsFrame : followsCell ? t.typstAlignFollowsCell : undefined}>
                   <SegmentedIconToggle<LeafAlign>
@@ -499,7 +499,7 @@ function RepeatsField({ table }: { table: BlockNode }) {
    const [before, after = ''] = summary.split('{array}')
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstRepeatField}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstRepeatField}</span>
          <div className="flex items-start gap-2 text-xs leading-[17px] text-text">
             <Repeat size={13} className="mt-px shrink-0 text-data" />
             <span>{before}<b className="font-mono font-medium text-data">{array}</b>{after}</span>
@@ -516,7 +516,7 @@ function TableSizeField({ table }: { table: BlockNode }) {
    const { t } = useLang()
    return (
       <div className="flex flex-col gap-1" data-table-size="">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstCatalogTable}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstCatalogTable}</span>
          <div className="flex items-center gap-1.5 text-xs text-text">
             <Table size={13} className="shrink-0 text-muted" />
             <span className="min-w-0 truncate">{tableSizeLabel(tableSizeOf(table), t)}</span>
@@ -537,7 +537,7 @@ interface InspectorFieldProps {
 function InspectorField({ label, children }: InspectorFieldProps) {
    return (
       <label className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{label}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{label}</span>
          {children}
       </label>
    )

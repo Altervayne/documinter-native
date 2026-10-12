@@ -46,8 +46,8 @@ interface BarFrameProps {
 }
 
 const TONE_CLASSES: Record<BarTone, string> = {
-   offer:   'bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-raised))] border-accent/30 [&>svg]:text-accent',
-   done:    'bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-raised))] border-accent/30 [&>svg]:text-green',
+   offer:   'bg-raised border-border [&>svg]:text-text',
+   done:    'bg-raised border-border [&>svg]:text-green',
    copy:    'bg-raised border-border [&>svg]:text-muted',
    confirm: 'bg-[color-mix(in_srgb,var(--color-red)_5%,var(--color-raised))] border-red/30 [&>svg]:text-red',
 }

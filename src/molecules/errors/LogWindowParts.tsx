@@ -15,7 +15,7 @@ import { Button } from '../../atoms/Button'
 /** A section of the list, with its count. */
 export function LogSectionLabel({ label, count }: { label: string; count: string }) {
    return (
-      <div className="flex items-baseline gap-2 px-3 pt-3 pb-1.5 text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted/70">
+      <div className="flex items-baseline gap-2 px-3 pt-3 pb-1.5 text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted">
          {label}
          <span className="text-[11px] font-medium normal-case tracking-normal">{count}</span>
       </div>

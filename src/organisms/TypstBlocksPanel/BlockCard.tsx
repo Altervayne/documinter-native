@@ -24,10 +24,10 @@ interface BlockCardProps {
 }
 
 const VARIANT_CLASSES: Record<BlockCardVariant, string> = {
-   default:  'border-border bg-raised hover:border-accent/70 hover:bg-el',
-   selected: 'border-accent/70 bg-el shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-accent)_70%,transparent)]',
-   lifted:   'border-dashed border-accent bg-raised opacity-45',
-   ghost:    'border-accent bg-el shadow-[0_18px_40px_rgba(0,0,0,0.35)]',
+   default:  'border-border bg-raised hover:border-faint hover:bg-hover',
+   selected: 'border-accent-fill/70 bg-raised shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-accent-fill)_70%,transparent)]',
+   lifted:   'border-dashed border-accent-fill bg-raised opacity-45',
+   ghost:    'border-accent-fill bg-raised shadow-[0_18px_40px_rgba(0,0,0,0.35)]',
 }
 
 /** One card of the block catalog: a miniature of the block on paper, then its name and a one-line

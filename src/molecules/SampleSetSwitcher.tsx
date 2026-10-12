@@ -114,12 +114,12 @@ function MenuRow({ icon, label, count, isChecked, onSelect }: MenuRowProps) {
          role="menuitemradio"
          aria-checked={isChecked}
          onClick={onSelect}
-         className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-border/50 ${isChecked ? 'text-accent' : 'text-text'}`}
+         className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-hover ${isChecked ? 'text-text' : 'text-muted'}`}
       >
          <span className="shrink-0 text-muted">{icon}</span>
          <span className="min-w-0 flex-1 truncate">{label}</span>
          {count !== undefined && count !== '' && <span className={`shrink-0 text-[11px] tabular-nums ${isChecked ? 'opacity-80' : 'text-muted'}`}>{count}</span>}
-         <span className="flex w-[13px] shrink-0 items-center justify-center">{isChecked && <Check size={13} />}</span>
+         <span className="flex w-[13px] shrink-0 items-center justify-center">{isChecked && <Check size={13} className="text-accent-text" />}</span>
       </button>
    )
 }

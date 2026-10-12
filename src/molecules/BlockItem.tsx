@@ -54,20 +54,20 @@ export function BlockItem({ block, secId }: BlockItemProps) {
       <>
          <div
             ref={setNodeRef} style={style} {...attributes}
-            className="group flex items-center gap-1.5 pl-1 h-7 rounded-md text-xs text-muted hover:bg-accent/8 hover:text-text transition-colors cursor-pointer"
+            className="group flex items-center gap-1.5 pl-1 h-7 rounded-md text-xs text-muted hover:bg-hover hover:text-text transition-colors cursor-pointer"
             onClick={handleClick}
             onContextMenu={handleContextMenu}
          >
             <span
                {...listeners}
-               className="text-muted/50 group-hover:text-muted/90 cursor-grab shrink-0 transition-colors"
+               className="text-faint group-hover:text-muted cursor-grab shrink-0 transition-colors"
                title={t.dragToReorder}
                onClick={event => event.stopPropagation()}
             >
                <GripVertical size={16} />
             </span>
 
-            <span className="text-muted/40 group-hover:text-muted/70 shrink-0 transition-colors">
+            <span className="text-faint group-hover:text-muted shrink-0 transition-colors">
                {TypeIcon && <TypeIcon size={12} />}
             </span>
 

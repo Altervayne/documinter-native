@@ -60,11 +60,11 @@ export function TypstPageMark({ look, position }: TypstPageMarkProps) {
          return (
             <div
                aria-hidden="true"
-               className={`pointer-events-none ${layer} h-0.5 rounded-[1px] bg-accent`}
+               className={`pointer-events-none ${layer} h-0.5 rounded-[1px] bg-accent-fill`}
                style={{ left: look.left, top: look.top - 1, width: Math.max(0, look.width) }}
             >
-               <span className="absolute -left-1.5 -top-1 h-2.5 w-2.5 rounded-full border-2 border-accent bg-white" />
-               <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full border-2 border-accent bg-white" />
+               <span className="absolute -left-1.5 -top-1 h-2.5 w-2.5 rounded-full border-2 border-accent-fill bg-white" />
+               <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full border-2 border-accent-fill bg-white" />
             </div>
          )
       case 'cell':
@@ -72,7 +72,7 @@ export function TypstPageMark({ look, position }: TypstPageMarkProps) {
             <>
                <div
                   aria-hidden="true"
-                  className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-accent/55`}
+                  className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-accent-fill/55`}
                   style={paddedStyle(look.box, CELL_OUTLINE_OFFSET_PX)}
                />
                <TypstPageMark look={{ kind: 'line', ...look.line }} position={position} />
@@ -82,7 +82,7 @@ export function TypstPageMark({ look, position }: TypstPageMarkProps) {
          return (
             <div
                aria-hidden="true"
-               className={`pointer-events-none ${layer} rounded-[2px] bg-accent/12 shadow-[inset_0_0_0_2px_var(--color-accent)]`}
+               className={`pointer-events-none ${layer} rounded-[2px] bg-accent-fill/12 shadow-[inset_0_0_0_2px_var(--color-accent-fill)]`}
                style={paddedStyle(look.box, REGION_PADDING_PX)}
             />
          )
@@ -90,7 +90,7 @@ export function TypstPageMark({ look, position }: TypstPageMarkProps) {
          return (
             <div
                aria-hidden="true"
-               className={`pointer-events-none ${layer} rounded-[2px] border-[1.5px] border-dashed border-accent bg-accent/12`}
+               className={`pointer-events-none ${layer} rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/12`}
                style={{ ...paddedStyle(look.box, REGION_PADDING_PX), transform: look.rotation ? `rotate(${look.rotation}deg)` : undefined }}
             />
          )

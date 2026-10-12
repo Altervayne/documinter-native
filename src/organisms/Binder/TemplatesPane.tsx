@@ -32,7 +32,7 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
          <div className="px-6 pt-4 pb-3 border-b border-border flex items-start justify-between gap-3">
             <div>
                <div className="flex items-center gap-2 text-sm font-semibold text-text">
-                  <LayoutTemplate size={15} className="text-accent" />
+                  <LayoutTemplate size={15} className="text-muted" />
                   {t.binderTemplates}
                </div>
                <div className="mt-1 text-xs text-muted">{t.templatesHint}</div>
@@ -40,7 +40,7 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
             <button
                type="button"
                onClick={onImport}
-               className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-border text-muted hover:text-text hover:border-accent/50 transition-colors cursor-pointer"
+               className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-border text-muted hover:text-text hover:border-faint transition-colors cursor-pointer"
             >
                <Upload size={13} />
                {t.templateImport}
@@ -85,8 +85,8 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
                         </div>
                      ) : (
                         <div className="flex flex-col gap-0.5 text-xs">
-                           <span className="font-medium text-muted/60">{t.typstTemplatesEmpty}</span>
-                           <span className="font-medium text-accent/55">{t.typstTemplatesEmptyHint}</span>
+                           <span className="font-medium text-muted">{t.typstTemplatesEmpty}</span>
+                           <span className="text-muted">{t.typstTemplatesEmptyHint}</span>
                         </div>
                      )}
                   </TemplatesSection>
@@ -100,7 +100,7 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
 function TemplatesSection({ title, children }: { title: string; children: ReactNode }) {
    return (
       <section className="flex flex-col gap-3">
-         <h3 className="text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted/75">{title}</h3>
+         <h3 className="text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted">{title}</h3>
          {children}
       </section>
    )

@@ -31,7 +31,7 @@ export function EditingAreaBoundary({ children }: { children: ReactNode }) {
          context={{ surface: 'app' }}
          shown={t.crashBodyTitle}
          fallback={crash => (
-            <div className="flex-1 min-h-0 overflow-auto flex items-start justify-center p-8 bg-bg">
+            <div className="flex-1 min-h-0 overflow-auto flex items-start justify-center p-8 bg-canvas">
                <div className="w-[540px] max-w-full">
                   <RecoveryCard
                      title={t.crashBodyTitle}

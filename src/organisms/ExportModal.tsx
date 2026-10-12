@@ -217,7 +217,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                               onClick={() => { if (!formatOption.disabled && !typstExport.isBusy) setFormat(formatOption.value) }}
                               className={`flex-1 py-1.5 rounded-lg border text-xs font-medium transition-colors
                                  ${format === formatOption.value
-                                    ? 'bg-accent/10 border-accent/50 text-accent'
+                                    ? 'bg-raised border-accent-fill text-text'
                                     : 'border-border text-muted hover:text-text'
                                  }
                                  ${formatOption.disabled ? ' opacity-40 cursor-not-allowed hover:text-muted' : ''}`}
@@ -244,7 +244,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                               onClick={() => setTheme(themeOption)}
                               className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg border text-xs font-medium transition-colors capitalize
                                  ${theme === themeOption
-                                    ? 'bg-accent/10 border-accent/50 text-accent'
+                                    ? 'bg-raised border-accent-fill text-text'
                                     : 'border-border text-muted hover:text-text'
                                  }`}
                            >
@@ -271,7 +271,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                      <button
                         type="button"
                         onClick={onOpenPresentation}
-                        className="flex items-center justify-center gap-2 py-1.5 rounded-lg border border-border text-xs font-medium text-muted hover:text-text hover:border-accent/50 transition-colors"
+                        className="flex items-center justify-center gap-2 py-1.5 rounded-lg border border-border text-xs font-medium text-muted hover:text-text hover:border-faint transition-colors"
                      >
                         <Image size={13} />{t.presentationOpen}
                      </button>

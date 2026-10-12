@@ -449,7 +449,7 @@ function WelcomeFrame({ binder }: { binder: NativeBinder }) {
 
    return (
       <LangProvider lang={lang} setLang={setLang}>
-         <div className="flex min-h-screen flex-col bg-bg text-text">
+         <div className="flex min-h-screen flex-col bg-frame text-text">
             <WelcomeTitleBar />
             <div className="flex-1 overflow-y-auto">
                {binder.phase === 'welcome' && <WelcomeContent binder={binder} />}
@@ -480,7 +480,7 @@ function LanguageSelector() {
    const { lang, setLang } = useLang()
    const languages: Lang[] = ['en', 'fr']
    return (
-      <div className="flex items-center gap-1 rounded-full border border-border bg-raised py-1 pl-2.5 pr-1">
+      <div className="flex items-center gap-1 rounded-full border border-border bg-control py-1 pl-2.5 pr-1">
          <Languages size={15} className="text-muted" />
          {languages.map(code => (
             <button
@@ -489,7 +489,7 @@ function LanguageSelector() {
                onClick={() => setLang(code)}
                className={
                   'rounded-full px-3 py-0.5 text-xs transition-colors cursor-pointer ' +
-                  (code === lang ? 'bg-accent text-bg font-semibold' : 'text-muted hover:bg-el hover:text-text')
+                  (code === lang ? 'bg-raised text-text font-semibold ring-1 ring-accent-fill' : 'text-muted hover:bg-hover hover:text-text')
                }
             >
                {LANGUAGE_NAMES[code]}
@@ -536,8 +536,8 @@ function WelcomeContent({ binder }: { binder: NativeBinder }) {
          )}
 
          {binder.pendingImportKind !== null && (
-            <div className="flex w-full items-start gap-3 rounded-lg border border-accent/40 bg-accent/10 px-4 py-3 text-sm text-text">
-               <PackageOpen size={18} className="mt-0.5 shrink-0 text-accent" />
+            <div className="flex w-full items-start gap-3 rounded-lg border border-border bg-raised px-4 py-3 text-sm text-text">
+               <PackageOpen size={18} className="mt-0.5 shrink-0 text-muted" />
                <p className="flex-1 leading-relaxed">
                   {binder.pendingImportKind === 'tin' ? t.welcomeTinPending : t.welcomeTemplatePending}
                </p>
@@ -582,7 +582,7 @@ function RestoreFailedNotice({ notice, busy, onRetry }: {
             type="button"
             onClick={() => void onRetry(notice.path)}
             disabled={busy}
-            className="self-start rounded border border-border px-3 py-1 text-xs font-medium transition-colors hover:bg-el disabled:opacity-50 cursor-pointer"
+            className="self-start rounded border border-border px-3 py-1 text-xs font-medium transition-colors hover:bg-hover disabled:opacity-50 cursor-pointer"
          >
             {t.errorTryAgain}
          </button>
@@ -629,7 +629,7 @@ function CreateBinderCard({ binder }: { binder: NativeBinder }) {
    return (
       <div className="flex flex-col rounded-lg border border-border bg-raised p-5">
          <div className="mb-3 flex items-center gap-2 text-text">
-            <FolderPlus size={18} className="text-accent" />
+            <FolderPlus size={18} className="text-muted" />
             <h2 className="font-semibold">{t.welcomeCreateTitle}</h2>
          </div>
          <p className="mb-4 text-sm text-muted">{t.welcomeCreateBody}</p>
@@ -642,7 +642,7 @@ function CreateBinderCard({ binder }: { binder: NativeBinder }) {
             onKeyDown={event => { if (event.key === 'Enter') handleCreate() }}
             placeholder={t.welcomeNamePlaceholder}
             disabled={binder.busy}
-            className="mb-3 rounded border border-border bg-el px-2 py-1.5 text-sm outline-none focus:border-accent"
+            className="mb-3 rounded border border-border bg-control px-2 py-1.5 text-sm outline-none focus:border-accent-fill"
          />
 
          <div className="mb-1 flex items-center justify-between">
@@ -651,12 +651,12 @@ function CreateBinderCard({ binder }: { binder: NativeBinder }) {
                type="button"
                onClick={() => void handleChangeLocation()}
                disabled={binder.busy}
-               className="text-xs text-accent hover:underline disabled:opacity-50 cursor-pointer"
+               className="text-xs text-accent-text hover:underline disabled:opacity-50 cursor-pointer"
             >
                {t.welcomeLocationChange}
             </button>
          </div>
-         <div className="mb-4 truncate rounded border border-border bg-el px-2 py-1.5 text-xs text-muted" title={previewLocation ?? undefined}>
+         <div className="mb-4 truncate rounded border border-border bg-control px-2 py-1.5 text-xs text-muted" title={previewLocation ?? undefined}>
             {parent ?? '...'}{folderName !== '' && <span className="text-text">{separator}{folderName}</span>}
          </div>
 
@@ -664,7 +664,7 @@ function CreateBinderCard({ binder }: { binder: NativeBinder }) {
             type="button"
             onClick={handleCreate}
             disabled={binder.busy || trimmed === ''}
-            className="mt-auto rounded bg-accent px-3 py-1.5 text-sm font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            className="mt-auto rounded bg-accent-fill px-3 py-1.5 text-sm font-medium text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-50 cursor-pointer"
          >
             {binder.busy ? t.welcomeBusyCreating : t.welcomeCreateAction}
          </button>
@@ -678,7 +678,7 @@ function OpenBinderCard({ binder }: { binder: NativeBinder }) {
    return (
       <div className="flex flex-col rounded-lg border border-border bg-raised p-5">
          <div className="mb-3 flex items-center gap-2 text-text">
-            <FolderOpen size={18} className="text-accent" />
+            <FolderOpen size={18} className="text-muted" />
             <h2 className="font-semibold">{t.welcomeOpenTitle}</h2>
          </div>
          <p className="mb-4 text-sm text-muted">{t.welcomeOpenBody}</p>
@@ -686,7 +686,7 @@ function OpenBinderCard({ binder }: { binder: NativeBinder }) {
             type="button"
             onClick={() => void binder.openBinder()}
             disabled={binder.busy}
-            className="mt-auto rounded border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-el disabled:opacity-50 cursor-pointer"
+            className="mt-auto rounded border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-hover disabled:opacity-50 cursor-pointer"
          >
             {binder.busy ? t.welcomeBusyOpening : t.welcomeOpenAction}
          </button>
@@ -706,7 +706,7 @@ function RecentBinders({ binder }: { binder: NativeBinder }) {
          </div>
          <ul className="flex flex-col gap-1">
             {binder.known.map(entry => (
-               <li key={entry.path} className="group flex items-stretch overflow-hidden rounded border border-border bg-raised transition-colors hover:bg-el">
+               <li key={entry.path} className="group flex items-stretch overflow-hidden rounded border border-border bg-raised transition-colors hover:bg-hover">
                   <button
                      type="button"
                      onClick={() => void binder.switchBinder(entry.path)}

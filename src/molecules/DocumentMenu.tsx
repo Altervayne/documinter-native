@@ -132,7 +132,7 @@ export function DocumentMenu({
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
                border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed
                ${open
-                  ? 'bg-accent/10 border-accent/50 text-accent'
+                  ? 'bg-hover border-border text-text'
                   : 'border-border text-muted enabled:hover:text-text hover:border-border'
                }`}
          >
@@ -157,7 +157,7 @@ export function DocumentMenu({
                      return (
                         <div
                            key={`header-${entryIndex}`}
-                           className="px-3 pt-2 pb-1 text-[0.6rem] uppercase tracking-wider text-muted/60 font-semibold select-none"
+                           className="px-3 pt-2 pb-1 text-[0.6rem] uppercase tracking-wider text-muted font-semibold select-none"
                         >
                            {entry.label}
                         </div>

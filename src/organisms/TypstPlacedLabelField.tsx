@@ -20,7 +20,7 @@ import { TypstInspectorField } from '../molecules/TypstInspectorField'
 // # CONSTANTS #
 // #############
 
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
 
 // #############
 // # COMPONENT #

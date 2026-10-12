@@ -65,7 +65,7 @@ export function WindowControls({ dividerLeft = true }: { dividerLeft?: boolean }
             onClick={handleMinimize}
             title={t.windowMinimize}
             aria-label={t.windowMinimize}
-            className="flex w-[46px] items-center justify-center text-muted transition-colors hover:bg-el hover:text-text cursor-pointer"
+            className="flex w-[46px] items-center justify-center text-muted transition-colors hover:bg-hover hover:text-text cursor-pointer"
          >
             <Minus size={16} />
          </button>
@@ -74,7 +74,7 @@ export function WindowControls({ dividerLeft = true }: { dividerLeft?: boolean }
             onClick={handleToggleMaximize}
             title={maximized ? t.windowRestore : t.windowMaximize}
             aria-label={maximized ? t.windowRestore : t.windowMaximize}
-            className="flex w-[46px] items-center justify-center text-muted transition-colors hover:bg-el hover:text-text cursor-pointer"
+            className="flex w-[46px] items-center justify-center text-muted transition-colors hover:bg-hover hover:text-text cursor-pointer"
          >
             {maximized ? <Copy size={14} /> : <Square size={14} />}
          </button>

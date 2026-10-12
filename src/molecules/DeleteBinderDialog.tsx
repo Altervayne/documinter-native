@@ -46,7 +46,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
                <button
                   type="button"
                   onClick={onCancel}
-                  className="rounded border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:bg-el hover:text-text cursor-pointer"
+                  className="rounded border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:bg-hover hover:text-text cursor-pointer"
                >
                   {t.deleteBinderCancel}
                </button>
@@ -63,7 +63,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
       >
          <div className="px-4 py-3 text-sm text-muted">
             <p>{t.deleteBinderWarning.replace('{name}', binderName)}</p>
-            <p className="mt-2 truncate rounded border border-border bg-el px-2 py-1 text-xs" title={binderPath}>{binderPath}</p>
+            <p className="mt-2 truncate rounded border border-border bg-control px-2 py-1 text-xs" title={binderPath}>{binderPath}</p>
 
             <label className="mt-4 block text-xs font-medium text-text">
                {t.deleteBinderConfirmLabel.replace('{name}', binderName)}
@@ -76,7 +76,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
                onChange={event => setTyped(event.target.value)}
                onKeyDown={event => { if (event.key === 'Enter' && confirmed && !busy) onConfirm() }}
                placeholder={binderName}
-               className="mt-1 w-full rounded border border-border bg-el px-2 py-1.5 text-sm text-text outline-none focus:border-[var(--callout-danger-accent)]"
+               className="mt-1 w-full rounded border border-border bg-control px-2 py-1.5 text-sm text-text outline-none focus:border-[var(--callout-danger-accent)]"
             />
          </div>
       </ModalFrame>

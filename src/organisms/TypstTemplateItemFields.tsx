@@ -95,7 +95,7 @@ export function TypstTemplateItemFields({ nodeId, onOpenEditor, asSection = fals
                   onChange={next => editing.commit(typstPropertyUndoKind(itemId, 'lock'), current => setPlacedLock(current, itemId, next === 'free' ? null : next))}
                   ariaLabel={t.typstTemplateLock}
                />
-               {justStayed && <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstTemplateLockNewHint}</span>}
+               {justStayed && <span className="text-[0.68rem] leading-snug text-muted">{t.typstTemplateLockNewHint}</span>}
             </TypstInspectorField>
          )}
 

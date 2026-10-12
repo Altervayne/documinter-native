@@ -145,7 +145,7 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
             {children}
             {anchor !== null && (
                <div className="flex flex-col gap-1">
-                  <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstPlacedAnchor}</span>
+                  <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstPlacedAnchor}</span>
                   <div className="flex min-w-0 items-center gap-1.5 text-xs text-text">
                      <Anchor size={13} className="shrink-0 text-muted" />
                      <span className="min-w-0 truncate">
@@ -163,9 +163,9 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
                   {lengthField(t.typstPlacedOffsetX, node.dx, 'mm', value => { if (value !== null) setGeometry({ dx: millimetres(value) }, 'dx') })}
                   {lengthField(t.typstPlacedOffsetY, node.dy, 'mm', value => { if (value !== null) setGeometry({ dy: millimetres(value) }, 'dy') })}
                </div>
-               {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{fromCornerText(anchor.side, anchor.name, t)}</span>}
+               {anchor !== null && <span className="text-[0.68rem] leading-snug text-muted">{fromCornerText(anchor.side, anchor.name, t)}</span>}
                {anchor === null && isPageItem && (
-                  <span className="text-[0.68rem] leading-snug text-muted/70">{fromPageText(node.align ?? 'top-left', t)}</span>
+                  <span className="text-[0.68rem] leading-snug text-muted">{fromPageText(node.align ?? 'top-left', t)}</span>
                )}
             </div>
 
@@ -176,7 +176,7 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
                   {lengthField(t.typstPlacedHeight, node.height, 'mm', value => setGeometry({ height: value === null ? null : millimetres(value) }, 'height'),
                      { allowEmpty: true, min: 5, placeholder: isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent })}
                </div>
-               {growth !== null && <span className="text-[0.68rem] leading-snug text-muted/70">{growth}</span>}
+               {growth !== null && <span className="text-[0.68rem] leading-snug text-muted">{growth}</span>}
             </div>
 
             {isImage && <TypstImageFitField frame={node} />}
@@ -256,7 +256,7 @@ export function TypstPlacedInspector({ node, children }: TypstPlacedInspectorPro
             </div>
          )}
          {anchor !== null && (
-            <div className="flex gap-2 rounded-md border border-border bg-el/50 px-2.5 py-2 text-[0.7rem] leading-relaxed text-muted/70">
+            <div className="flex gap-2 rounded-md border border-border bg-control px-2.5 py-2 text-[0.7rem] leading-relaxed text-muted">
                <Anchor size={13} className="mt-0.5 shrink-0 text-muted" />
                <span>{t.typstPlacedMovesWith.replace('{name}', () => anchor.name)}</span>
             </div>
@@ -302,7 +302,7 @@ interface InspectorFieldProps {
 function InspectorField({ label, children }: InspectorFieldProps) {
    return (
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{label}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{label}</span>
          {children}
       </div>
    )

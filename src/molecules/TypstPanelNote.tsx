@@ -9,7 +9,7 @@ interface TypstPanelNoteProps {
 }
 
 const TONE_CLASSES = {
-   plain:    'border-border bg-el/50 text-muted/70',
+   plain:    'border-border bg-control text-muted',
    warning:  'border-yellow/40 bg-yellow/10 text-yellow',
 } as const
 

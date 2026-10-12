@@ -336,9 +336,9 @@ export function HeaderMenuBar({
             <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
                {theme === 'dark'
                   ? <LogoColor className="h-6 w-auto" />
-                  : <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent)' }} />
+                  : <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent-fill)' }} />
                }
-               <span className="hdr-collapse font-mono text-lg font-bold text-accent tracking-tight">Documinter</span>
+               <span className="hdr-collapse font-mono text-lg font-bold text-text tracking-tight">Documinter</span>
             </div>
 
             {/* Native only: the open Binder's name + switch / open / create. Renders nothing on the web
@@ -481,7 +481,7 @@ export function HeaderMenuBar({
                   variant="ghost"
                   onClick={handlePreviewClick}
                   disabled={isMarkdownOnly}
-                  style={previewMode === 'preview' && !isMarkdownOnly ? { color: 'var(--color-accent)' } : undefined}
+                  style={previewMode === 'preview' && !isMarkdownOnly ? { color: 'var(--color-accent-text)' } : undefined}
                >
                   <Eye size={14} /><span className="hdr-collapse">{t.previewMode}</span>
                </Button>

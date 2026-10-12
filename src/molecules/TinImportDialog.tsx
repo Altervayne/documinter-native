@@ -57,9 +57,9 @@ export function TinImportDialog({ templates, folders, documents, onMerge, onRepl
                type="button"
                onClick={onMerge}
                className="flex items-start gap-2.5 rounded-md border border-border p-3 text-left
-                  transition-colors cursor-pointer hover:border-accent/50 hover:bg-accent/5"
+                  transition-colors cursor-pointer hover:border-faint hover:bg-hover"
             >
-               <GitMerge size={15} className="text-accent shrink-0 mt-0.5" />
+               <GitMerge size={15} className="text-muted shrink-0 mt-0.5" />
                <span className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium text-text">{t.tinImportMergeLabel}</span>
                   <span className="text-xs text-muted leading-relaxed">{t.tinImportMergeDescription}</span>

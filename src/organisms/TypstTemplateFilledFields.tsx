@@ -30,7 +30,7 @@ import { TypstContentField } from './TypstContentField'
 // # CONSTANTS #
 // #############
 
-const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-el px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent/60'
+const CONTENT_CLASS = 'min-h-[4rem] w-full rounded-md border border-border bg-control px-2 py-1.5 text-xs leading-relaxed text-text outline-none focus:border-accent-fill/60'
 
 interface TypstTemplateFilledFieldsProps {
    nodeId:       NodeId

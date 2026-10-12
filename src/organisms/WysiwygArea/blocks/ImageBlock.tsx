@@ -183,8 +183,8 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
                            align === value ? '' : 'doc-img-ctrl'
                         }`}
                         style={align === value ? {
-                           color:      'var(--doc-accent, var(--color-accent))',
-                           background: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 12%, transparent)',
+                           color:      'var(--doc-accent, var(--color-accent-fill))',
+                           background: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 12%, transparent)',
                         } : undefined}
                      >
                         <Icon size={13} />

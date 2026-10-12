@@ -42,7 +42,7 @@ export function HiddenInSampleLine({ nodeId }: { nodeId: NodeId }) {
          <button
             type="button"
             onClick={() => pressActions.showSample(shownIn.sample.id)}
-            className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+            className="cursor-pointer text-accent-text underline decoration-accent-text/40 underline-offset-2 hover:decoration-current"
          >
             {t.typstRulePreviewWith.replace('{sample}', () => shownIn.sample.name)}
          </button>

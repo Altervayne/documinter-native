@@ -29,7 +29,7 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
             </span>
             {/* A Typst identity pill, matching the tab strip; Documint cards stay unbadged. */}
             {record.kind === 'typst' && (
-               <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">
+               <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted">
                   {t.newDocKindTypst}
                </span>
             )}
@@ -42,7 +42,7 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
                   const value = field.value.trim()
                   return (
                      <div key={field.id} className="flex items-center gap-1.5 min-w-0">
-                        {label && <span className="shrink-0 text-muted/70">{label}:</span>}
+                        {label && <span className="shrink-0 text-muted">{label}:</span>}
                         <span className="truncate min-w-0">{value}</span>
                      </div>
                   )
@@ -51,20 +51,20 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
          )}
 
          <div className="flex flex-col gap-0.5 min-w-0">
-            <div className="text-xs font-medium text-muted/90 truncate min-w-0">
+            <div className="text-xs font-medium text-muted truncate min-w-0">
                {sectionCount} {sectionLabel}
             </div>
             {(previewTitles.length > 0 || hasMoreSections) && (
-               <ul className="flex flex-col gap-0.5 text-xs text-muted/70">
+               <ul className="flex flex-col gap-0.5 text-xs text-muted">
                   {previewTitles.map((title, index) => (
                      <li key={index} className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-muted/40 shrink-0">·</span>
+                        <span className="text-faint shrink-0">·</span>
                         <span className="truncate min-w-0">{title}</span>
                      </li>
                   ))}
                   {hasMoreSections && (
-                     <li className="flex items-center gap-1.5 min-w-0 text-muted/50">
-                        <span className="text-muted/40 shrink-0">·</span>
+                     <li className="flex items-center gap-1.5 min-w-0 text-muted">
+                        <span className="text-faint shrink-0">·</span>
                         <span>…</span>
                      </li>
                   )}
@@ -72,11 +72,11 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
             )}
          </div>
 
-         <div className="mt-auto pt-1 flex flex-col gap-0.5 text-[0.7rem] text-muted/60">
+         <div className="mt-auto pt-1 flex flex-col gap-0.5 text-[0.7rem] text-muted">
             <span className="truncate min-w-0">
                {t.binderDateUpdated}: {formatRelativeTime(updatedAt, lang)}
             </span>
-            <span className="truncate min-w-0 text-muted/50">
+            <span className="truncate min-w-0 text-muted">
                {lastOpenedAt ? `${t.binderLastOpened}: ${formatRelativeTime(lastOpenedAt, lang)}` : t.binderNeverOpened}
             </span>
          </div>

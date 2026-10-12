@@ -10,7 +10,7 @@ export function ErrorMessageBox({ text, tall = false }: { text: string; tall?: b
             'overflow-auto rounded-md border border-border font-mono whitespace-pre-wrap break-words text-text select-text',
             tall
                ? 'max-h-[230px] px-2.5 py-2 bg-raised text-[10.5px] leading-[1.55]'
-               : 'max-h-[120px] px-2 py-1.5 bg-el/60 text-[11px] leading-normal',
+               : 'max-h-[120px] px-2 py-1.5 bg-control text-[11px] leading-normal',
          )}
       >
          {text}

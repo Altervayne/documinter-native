@@ -312,7 +312,7 @@ export function WysiwygBlock({
       >
          {showInsertLine && (
             <div className="absolute -top-px left-0 right-0 h-0.5 rounded-sm opacity-70 pointer-events-none"
-               style={{ background: 'var(--doc-accent, var(--color-accent))' }} />
+               style={{ background: 'var(--doc-accent, var(--color-accent-fill))' }} />
          )}
 
          {isDraggable && !readOnly && (
@@ -323,7 +323,7 @@ export function WysiwygBlock({
                      ? 'absolute -right-12 inset-y-0 flex items-center justify-center w-6'
                      : 'absolute -left-12 inset-y-0 flex items-center justify-center w-6',
                   'cursor-grab active:cursor-grabbing transition-opacity',
-                  'text-muted/60 hover:text-muted',
+                  'text-faint hover:text-muted',
                   hovered ? 'opacity-100' : 'opacity-0',
                ].join(' ')}
                title={t.dragToReorder}

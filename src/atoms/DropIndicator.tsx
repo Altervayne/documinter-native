@@ -20,7 +20,7 @@ export function DropIndicator() {
             'transition-opacity duration-150 ease-out motion-reduce:transition-none',
             isVisible ? 'opacity-[0.85]' : 'opacity-0',
          ].join(' ')}
-         style={{ background: 'var(--doc-accent, var(--color-accent))' }}
+         style={{ background: 'var(--doc-accent, var(--color-accent-fill))' }}
       />
    )
 }

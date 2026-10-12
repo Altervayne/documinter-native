@@ -143,7 +143,7 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
    return { left: line.x * scale, top: line.y * scale, width: line.width * scale }
 }
 
-const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent)]'
+const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
 
 // The veil over a carried block: the page's fill at this share, so its text reads faint and nothing opaque covers
 // the blocks around it.
@@ -152,10 +152,10 @@ const MOVE_VEIL_PERCENT = 55
 /** The classes of a region button for its tone, selected or not. */
 function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: boolean, isRefused: boolean): string {
    const cursor = isRefused ? 'cursor-not-allowed' : tone === 'filled' ? 'cursor-default' : tone === 'filledSlot' ? 'cursor-text' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
-   if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} ${SELECTED_RING}`
+   if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-accent-fill/10'} ${SELECTED_RING}`
    switch (tone) {
       case 'flow':
-         return `${cursor} bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
+         return `${cursor} bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-accent-fill)_70%,transparent)]`
       case 'filled':
       case 'filledSlot':
          return `${cursor} bg-transparent hover:bg-template/6 hover:outline-dashed hover:outline-[1.5px] hover:-outline-offset-[1.5px] hover:outline-template`

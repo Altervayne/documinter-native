@@ -75,7 +75,7 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
                border transition-colors cursor-pointer
                ${open
-                  ? 'bg-accent/10 border-accent/50 text-accent'
+                  ? 'bg-hover border-border text-text'
                   : 'border-border text-muted hover:text-text hover:border-border'
                }`}
          >
@@ -92,11 +92,11 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
                <div className="px-4 py-3 flex items-center gap-3 border-b border-border">
                   {theme === 'dark'
                      ? <LogoColor className="h-6 w-auto shrink-0" />
-                     : <LogoMono className="h-6 w-auto shrink-0" style={{ color: 'var(--color-accent)' }} />
+                     : <LogoMono className="h-6 w-auto shrink-0" style={{ color: 'var(--color-accent-fill)' }} />
                   }
                   <div>
                      <div className="flex items-baseline gap-1.5">
-                        <div className="font-mono text-xs font-bold text-accent">documinter</div>
+                        <div className="font-mono text-xs font-bold text-text">documinter</div>
                         <span className="font-mono text-[10px] text-muted">v{__APP_VERSION__}</span>
                      </div>
                      <div className="text-[10px] text-muted leading-tight">{t.aboutTagline}</div>
@@ -109,7 +109,7 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
                      href={LICENSE_URL}
                      target="_blank"
                      rel="noopener noreferrer"
-                     className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-accent transition-colors"
+                     className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-text transition-colors"
                   >
                      {t.aboutLicense}
                      <ExternalLink size={10} className="shrink-0" />

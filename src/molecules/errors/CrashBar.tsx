@@ -54,7 +54,7 @@ export function CrashBar({ entry, title, body, reloadLabel, onReload, place, tra
             'shrink-0 flex items-center gap-2 min-h-9 px-3 py-1 text-xs leading-4 border-b border-red/35',
             isHeader
                ? 'relative z-200 bg-[color-mix(in_srgb,var(--color-red)_5%,var(--color-raised))]'
-               : 'relative z-100 h-9 bg-[color-mix(in_srgb,var(--color-red)_5%,var(--color-bg))]',
+               : 'relative z-100 h-9 bg-[color-mix(in_srgb,var(--color-red)_5%,var(--color-frame))]',
          )}
       >
          <TriangleAlert size={15} className="shrink-0 text-red" />

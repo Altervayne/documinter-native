@@ -37,7 +37,7 @@ interface TypstColumnDividersProps {
 // # CONSTANTS #
 // #############
 
-const CHIP_CLASS = 'pointer-events-none absolute z-[35] whitespace-nowrap rounded border border-accent/50 bg-raised px-1.5 font-mono text-[10px] font-semibold leading-4 text-accent'
+const CHIP_CLASS = 'pointer-events-none absolute z-[35] whitespace-nowrap rounded border border-accent-fill/50 bg-raised px-1.5 font-mono text-[10px] font-semibold leading-4 text-accent-text'
 
 // The hint sits this far right of its line and this far below the part's top.
 const HINT_OFFSET_PX = 10
@@ -70,7 +70,7 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                key={`cell-${index}`}
                data-column-cell={index}
                aria-hidden="true"
-               className="pointer-events-none absolute z-[25] rounded-[2px] border border-dashed border-accent/55"
+               className="pointer-events-none absolute z-[25] rounded-[2px] border border-dashed border-accent-fill/55"
                style={{ left: cell.x * scale, top: view.box.y * scale, width: cell.width * scale, height: view.box.height * scale }}
             />
          ))}
@@ -112,13 +112,13 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                      onDoubleClick={event => { event.stopPropagation(); onReset(divider.index) }}
                      onMouseEnter={() => setHoveredIndex(divider.index)}
                      onMouseLeave={() => setHoveredIndex(current => (current === divider.index ? null : current))}
-                     className="group absolute z-30 w-3.5 -translate-x-1/2 cursor-col-resize before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-accent before:content-['']"
+                     className="group absolute z-30 w-3.5 -translate-x-1/2 cursor-col-resize before:absolute before:inset-y-0 before:left-1/2 before:border-l-[1.5px] before:border-dashed before:border-accent-fill before:content-['']"
                      style={{ left, top, height }}
                   >
                      <span
                         aria-hidden="true"
-                        className={`absolute left-1/2 top-1/2 flex h-[30px] w-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[7px] border-[1.5px] border-accent shadow-lg transition-colors ${
-                           divider.isDragging ? 'bg-accent text-on-accent' : 'bg-raised text-accent group-hover:bg-accent group-hover:text-on-accent'
+                        className={`absolute left-1/2 top-1/2 flex h-[30px] w-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[7px] border-[1.5px] border-accent-fill shadow-lg transition-colors ${
+                           divider.isDragging ? 'bg-accent-fill text-on-accent' : 'bg-raised text-accent-text group-hover:bg-hover'
                         }`}
                      >
                         <GripVertical size={12} />

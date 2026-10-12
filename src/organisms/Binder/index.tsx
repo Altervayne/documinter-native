@@ -303,7 +303,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    const fileImport = useBinderFileImport({ currentFolderId, onImported: bumpData, onTinDropped })
 
    return (
-      <div className="flex flex-col flex-1 min-h-0 bg-bg">
+      <div className="flex flex-col flex-1 min-h-0 bg-frame">
          {/* pointerWithin: the drop target is whatever sits directly under the cursor, so a card lands
              in the folder it is over, not the nearest-center one. */}
          <DndContext
@@ -321,7 +321,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
             onDrop={fileImport.handleFileDrop}
          >
             {fileImport.isFileDragOver && (
-               <div className="absolute inset-3 z-20 pointer-events-none flex flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-accent/60 bg-accent/10 text-accent">
+               <div className="absolute inset-3 z-20 pointer-events-none flex flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-accent-fill/60 bg-accent-fill/10 text-accent-text">
                   {/* Shadow on the icon + label so they stay legible over the content the translucent
                       overlay sits on. */}
                   <div
@@ -407,12 +407,12 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                            <button
                               type="button"
                               onClick={() => onNewDocument(currentFolderId)}
-                              className="flex flex-col items-center gap-3 py-12 px-10 rounded-xl border border-dashed border-accent/30 hover:border-accent/50 hover:bg-accent/5 text-center cursor-pointer transition-colors select-none"
+                              className="flex flex-col items-center gap-3 py-12 px-10 rounded-xl border border-dashed border-border hover:border-faint hover:bg-hover text-center cursor-pointer transition-colors select-none"
                            >
-                              <FilePlus size={32} className="text-accent/40" />
+                              <FilePlus size={32} className="text-faint" />
                               <div className="flex flex-col gap-1">
                                  <span className="text-sm font-medium text-muted">{t.binderEmptyTitle}</span>
-                                 <span className="text-xs font-medium text-accent/70">{t.binderEmptyHint}</span>
+                                 <span className="text-xs text-muted">{t.binderEmptyHint}</span>
                               </div>
                            </button>
                         </div>
@@ -452,7 +452,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                   <div
                      ref={overlayCardRef}
                      data-over-nav={isOverNav ? 'true' : 'false'}
-                     className="binder-overlay-card w-full h-full flex items-stretch rounded-lg border border-accent bg-raised overflow-hidden shadow-2xl"
+                     className="binder-overlay-card w-full h-full flex items-stretch rounded-lg border border-accent-fill bg-raised overflow-hidden shadow-2xl"
                   >
                      <DocumentCardPreview
                         meta={activeDrag.record.meta}
@@ -466,7 +466,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                   // Folder chip (State A), cross-fades to the puck (State B) when over a nest/up target.
                   <div
                      data-over-nav={puckVisible ? 'true' : 'false'}
-                     className="binder-overlay-chip flex items-center gap-1.5 rounded-md border border-accent bg-raised shadow-xl px-2 py-1.5 text-sm text-text"
+                     className="binder-overlay-chip flex items-center gap-1.5 rounded-md border border-accent-fill bg-raised shadow-xl px-2 py-1.5 text-sm text-text"
                   >
                      <Folder size={14} className="text-muted shrink-0" />
                      <span className="truncate">{activeDrag.label}</span>

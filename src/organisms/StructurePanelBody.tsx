@@ -64,12 +64,12 @@ export function StructurePanelBody({
          {sections.length === 0 ? (
             <button
                onClick={onAddSection}
-               className="w-full flex flex-col items-center gap-2 mt-1 py-5 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] hover:bg-accent/[0.07] hover:border-accent/40 text-center cursor-pointer transition-colors select-none"
+               className="w-full flex flex-col items-center gap-2 mt-1 py-5 px-3 rounded-lg border border-dashed border-border hover:bg-hover hover:border-faint text-center cursor-pointer transition-colors select-none"
             >
-               <SquareDashed size={20} className="text-accent/35" />
+               <SquareDashed size={20} className="text-faint" />
                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs font-medium text-muted/60">{t.panelNoSections}</span>
-                  <span className="text-xs font-medium text-accent/55">{t.panelNoSectionsHint}</span>
+                  <span className="text-xs font-medium text-muted">{t.panelNoSections}</span>
+                  <span className="text-xs text-muted">{t.panelNoSectionsHint}</span>
                </div>
             </button>
          ) : (
@@ -103,10 +103,10 @@ export function StructurePanelBody({
                            className="flex items-center gap-1 h-8 rounded-md bg-raised border border-border shadow-lg px-0.5 pointer-events-none"
                            style={{ opacity: 0.92 }}
                         >
-                           <span className="shrink-0 px-0.5 text-muted/50">
+                           <span className="shrink-0 px-0.5 text-faint">
                               <GripVertical size={16} />
                            </span>
-                           <span className="shrink-0 p-0.5 text-muted/50">
+                           <span className="shrink-0 p-0.5 text-faint">
                               <ChevronDown size={12} />
                            </span>
                            <span className="flex-1 min-w-0 truncate text-xs font-medium text-text/80 select-none">
@@ -121,10 +121,10 @@ export function StructurePanelBody({
 
          {/* Sticky add-section button, shown only when sections exist (the empty-state card handles zero). */}
          {sections.length > 0 && (
-            <div className="sticky bottom-0 bg-raised mt-4">
+            <div className="sticky bottom-0 bg-panel mt-4">
                <button
                   onClick={onAddSection}
-                  className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-accent/50 hover:text-accent hover:bg-accent/8 rounded-md border border-dashed border-accent/25 hover:border-accent/50 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 px-2 py-1.5 text-xs font-medium text-muted hover:text-text hover:bg-hover rounded-md border border-dashed border-border hover:border-faint transition-colors cursor-pointer"
                >
                   <Plus size={13} />
                   {t.addSection}

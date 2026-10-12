@@ -74,7 +74,7 @@ export function ExportTypstFilesGroup({
                      onClick={() => { if (!disabled) onChooseFiles(option.value) }}
                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg border text-xs font-medium transition-colors
                         ${files === option.value
-                           ? 'bg-accent/10 border-accent/50 text-accent'
+                           ? 'bg-raised border-accent-fill text-text'
                            : 'border-border text-muted hover:text-text'
                         }`}
                   >
@@ -106,7 +106,7 @@ export function ExportTypstFilesGroup({
          </p>
 
          {isFolder && (
-            <div className="rounded-md border border-border bg-el/50 px-2.5 py-2 font-mono text-[0.7rem] leading-relaxed text-muted whitespace-pre overflow-hidden">
+            <div className="rounded-md border border-border bg-control px-2.5 py-2 font-mono text-[0.7rem] leading-relaxed text-muted whitespace-pre overflow-hidden">
                {contents.lines.map((line, lineIndex) => (
                   <span key={lineIndex} className="block overflow-hidden text-ellipsis">{line}</span>
                ))}

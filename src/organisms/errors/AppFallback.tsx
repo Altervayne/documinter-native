@@ -108,13 +108,13 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
    const lightTheme = document.documentElement.dataset.theme === 'light'
 
    return (
-      <div className="flex h-full min-h-0 flex-col bg-bg text-text">
+      <div className="flex h-full min-h-0 flex-col bg-frame text-text">
          <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-raised border-b border-border">
             <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
                {lightTheme
-                  ? <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent)' }} />
+                  ? <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent-fill)' }} />
                   : <LogoColor className="h-6 w-auto" />}
-               <span className="font-mono text-lg font-bold text-accent tracking-tight">Documinter</span>
+               <span className="font-mono text-lg font-bold text-text tracking-tight">Documinter</span>
             </div>
             <div data-tauri-drag-region className="flex-1 self-stretch" />
             {isTauri() && <WindowControls />}
@@ -130,7 +130,7 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
 
                {kept !== null && lines.length > 0 && (
                   <>
-                     <span className="text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted/70">{t.appOpenDocuments}</span>
+                     <span className="text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted">{t.appOpenDocuments}</span>
                      <div className="flex flex-col overflow-hidden rounded-lg border border-border divide-y divide-border">
                         {lines.map(line => <DocumentStandingRow key={line.tabKey} line={line} kept={kept.has(line.tabKey)} />)}
                      </div>
@@ -199,7 +199,7 @@ function DocumentStandingRow({ line, kept }: { line: DocumentLine; kept: boolean
          <span className="w-[180px] shrink-0 truncate font-medium text-text">{line.name}</span>
          <span className={clsx('flex min-w-0 flex-1 items-center gap-1.5', tone === 'risk' ? 'text-yellow' : 'text-muted')}>
             {tone === 'saved' && <CircleCheck size={13} className="shrink-0 text-green" />}
-            {tone === 'kept' && <Save size={13} className="shrink-0 text-accent" />}
+            {tone === 'kept' && <Save size={13} className="shrink-0 text-text" />}
             {tone === 'risk' && <TriangleAlert size={13} className="shrink-0" />}
             <span>{text}</span>
          </span>

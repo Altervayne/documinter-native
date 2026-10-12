@@ -143,7 +143,7 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
                <div className="flex flex-col items-center gap-2">
                   <TypstPageThumbnail page={firstPage} docTheme={source.docTheme} width={thumbnailWidth} height={thumbnailHeight} />
                   <span className="flex items-center gap-1.5 text-xs text-muted">
-                     <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none bg-accent/15 text-accent">
+                     <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted">
                         {t.newDocKindTypst}
                      </span>
                      <span className="truncate max-w-[180px]">{promotedCopyTitle(title)}</span>
@@ -156,7 +156,7 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
                <PromotionList title={t.promoteDropsTitle} items={lines.drops.map(line => dropText(line, t))} isCarried={false} />
             </div>
 
-            <div className="flex gap-2 rounded-md border border-border bg-el/50 px-2.5 py-2 text-[0.74rem] leading-[1.55] text-muted/70">
+            <div className="flex gap-2 rounded-md border border-border bg-control px-2.5 py-2 text-[0.74rem] leading-[1.55] text-muted">
                <Info size={12} className="mt-0.5 shrink-0 text-muted" />
                <span>{t.promoteOneWay}</span>
             </div>
@@ -178,13 +178,13 @@ interface PromotionListProps {
 function PromotionList({ title, items, isCarried }: PromotionListProps) {
    return (
       <div>
-         <div className="mb-1.5 text-[0.68rem] leading-4 font-medium uppercase tracking-[0.025em] text-muted/70">{title}</div>
+         <div className="mb-1.5 text-[0.68rem] leading-4 font-medium uppercase tracking-[0.025em] text-muted">{title}</div>
          <ul className="flex flex-col gap-1.5">
             {items.map(item => (
                <li key={item} className="flex items-start gap-2 text-[12.5px] leading-[1.45]">
                   <span
                      className={`mt-px inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${
-                        isCarried ? 'bg-accent/15 text-accent' : 'bg-muted/15 text-muted'
+                        isCarried ? 'bg-hover text-text' : 'bg-muted/15 text-muted'
                      }`}
                   >
                      {isCarried ? <Check size={11} /> : <Minus size={11} />}

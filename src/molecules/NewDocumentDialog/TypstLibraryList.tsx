@@ -55,7 +55,7 @@ export function TypstLibraryList({ templates, isLoading, selectedId, page, onSel
                   data-blank-page=""
                   className={clsx(
                      'inline-flex items-center justify-center rounded-[1.5px] border border-dashed',
-                     selectedId === null ? 'border-accent text-accent' : 'border-text/40 text-muted',
+                     selectedId === null ? 'border-accent-fill text-accent-text' : 'border-text/40 text-muted',
                   )}
                   style={{ width: `${(size.width * scale).toFixed(1)}px`, height: `${(size.height * scale).toFixed(1)}px` }}
                >
@@ -87,10 +87,10 @@ export function TypstLibraryList({ templates, isLoading, selectedId, page, onSel
             )
          })}
          {!isLoading && templates.length === 0 && (
-            <div data-new-document-library-empty="" className="mt-1.5 mx-0.5 flex flex-col items-center gap-1.5 py-4.5 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
-               <LayoutTemplate size={20} className="text-accent/35" />
-               <span className="text-xs font-medium text-muted/70">{t.typstTemplatesEmpty}</span>
-               <span className="text-xs font-medium text-accent/60">{t.typstTemplatesEmptyHint}</span>
+            <div data-new-document-library-empty="" className="mt-1.5 mx-0.5 flex flex-col items-center gap-1.5 py-4.5 px-3 rounded-lg border border-dashed border-border text-center">
+               <LayoutTemplate size={20} className="text-faint" />
+               <span className="text-xs font-medium text-muted">{t.typstTemplatesEmpty}</span>
+               <span className="text-xs text-muted">{t.typstTemplatesEmptyHint}</span>
             </div>
          )}
       </div>
@@ -121,12 +121,12 @@ function LibraryRow({ name, meta, thumbnail, isSelected, onSelect, onDoubleClick
          onDoubleClick={onDoubleClick}
          className={clsx(
             'shrink-0 w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-left cursor-pointer transition-colors',
-            isSelected ? 'bg-accent/10' : 'hover:bg-border/50',
+            isSelected ? 'bg-accent-fill/14 shadow-[inset_0_0_0_1px_var(--color-accent-fill)]' : 'hover:bg-hover',
          )}
       >
          <span className="shrink-0 w-[38px] h-[46px] inline-flex items-center justify-center">{thumbnail}</span>
          <span className="min-w-0 flex flex-col gap-px">
-            <span className={clsx('truncate text-[13px] leading-[18px]', isSelected ? 'text-accent' : 'text-text')}>{name}</span>
+            <span className="truncate text-[13px] leading-[18px] text-text">{name}</span>
             <span className="truncate text-[11px] leading-[14px] text-muted">{meta}</span>
          </span>
       </button>

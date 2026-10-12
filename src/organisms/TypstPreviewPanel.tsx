@@ -89,8 +89,8 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
                      // Inset box-shadow rings, not borders, so the affordance never shifts the region box.
                      className={`absolute cursor-pointer rounded-[2px] transition-[background-color,box-shadow] ${
                         isSelected
-                           ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent/10'} shadow-[inset_0_0_0_2px_var(--color-accent)]`
-                           : `bg-transparent ${isErrorPanel ? '' : 'hover:bg-accent/8'} hover:shadow-[inset_0_0_0_1.5px_var(--color-accent)]`
+                           ? `${isErrorPanel ? 'bg-transparent' : 'bg-accent-fill/10'} shadow-[inset_0_0_0_2px_var(--color-accent-fill)]`
+                           : `bg-transparent hover:shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-accent-fill)_70%,transparent)]`
                      }`}
                      style={paddedRegionBox(region, scale)}
                   />
@@ -174,7 +174,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
             <button
                type="button"
                onClick={recompile}
-               className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-muted hover:text-accent hover:bg-accent/8 border border-border transition-colors cursor-pointer"
+               className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-muted hover:text-text hover:bg-hover border border-border transition-colors cursor-pointer"
             >
                <RefreshCw size={13} />
                {t.typstPreviewCompile}
@@ -186,9 +186,9 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
 
          <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
             {isDesktopOnly ? (
-               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
-                  <ScanEye size={20} className="text-accent/35" />
-                  <span className="text-xs font-medium text-muted/70">{t.typstPreviewDesktopOnly}</span>
+               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
+                  <ScanEye size={20} className="text-faint" />
+                  <span className="text-xs font-medium text-muted">{t.typstPreviewDesktopOnly}</span>
                </div>
             ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
                // Pages come from the newest good compile (one that quarantined blocks included), so a failed one
@@ -221,9 +221,9 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
                   {warningLines !== null && <TypstDiagnosticsStrip tone="warning" title={t.typstPreviewWarnings} lines={warningLines} />}
                </div>
             ) : (
-               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
-                  <ScanEye size={20} className="text-accent/35" />
-                  <span className="text-xs font-medium text-muted/60">{t.typstPreviewEmpty}</span>
+               <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
+                  <ScanEye size={20} className="text-faint" />
+                  <span className="text-xs font-medium text-muted">{t.typstPreviewEmpty}</span>
                </div>
             )}
          </div>

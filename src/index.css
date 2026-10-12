@@ -24,11 +24,11 @@
    Other non-color defaults (radii, thumb ring, checker) are left at shipped values. */
 .pqc-root {
   --pqc-surface:     var(--color-raised);
-  --pqc-bg:          var(--color-bg);
+  --pqc-bg:          var(--color-control);
   --pqc-text:        var(--color-text);
   --pqc-muted:       var(--color-muted);
   --pqc-border:      var(--color-border);
-  --pqc-accent:      var(--color-accent);
+  --pqc-accent:      var(--color-accent-fill);
   --pqc-font-mono:   var(--font-mono);
   --pqc-swatch-size: 1.375rem;
 }
@@ -52,16 +52,24 @@
    (0.6) already match the defaults and are left alone. The close-button hover
    tint is mapped too: the package default is a fixed rgba black that would read
    almost invisibly on the dark app theme, whereas the old `--color-text` mix
-   flips with the theme, so mapping it preserves the hover on both themes. */
+   flips with the theme, so mapping it preserves the hover on both themes.
+
+   A window is a floating surface, so frame and body are both `raised`; the
+   package's accent only colors the title icon, which stays neutral like every
+   panel identity icon. In dark the title bar takes a step toward the hover tone
+   so it separates from the body. */
 .paw-window {
   --paw-surface:     var(--color-raised);
-  --paw-body-bg:     var(--color-bg);
+  --paw-body-bg:     var(--color-raised);
   --paw-border:      var(--color-border);
   --paw-text:        var(--color-text);
   --paw-muted:       var(--color-muted);
-  --paw-accent:      var(--color-accent);
+  --paw-accent:      var(--color-muted);
   --paw-font:        var(--font-sans);
   --paw-close-hover: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+html:not([data-theme="light"]) .paw-window-titlebar {
+  background: color-mix(in srgb, var(--color-raised) 70%, var(--color-hover));
 }
 
 /* Makes .doc-dark a usable Tailwind variant: doc-dark:bg-[#21262d] etc. */
@@ -151,8 +159,8 @@ html[data-theme="light"] .doc-overflow-nav { --doc-overflow-accent: #d97706; }
 /* Flash indicator, canvas element highlighted after tree-scroll navigation */
 @keyframes tree-navigate {
   from {
-    background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
-    outline: 2px dashed var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent-fill) 15%, transparent);
+    outline: 2px dashed var(--color-accent-fill);
     outline-offset: 2px;
   }
   to {
@@ -166,24 +174,55 @@ html[data-theme="light"] .doc-overflow-nav { --doc-overflow-accent: #d97706; }
   border-radius: 6px;
 }
 
-@theme {
+/* ##############################################################################
+   App theme roles
+   ##############################################################################
+
+   Every chrome color is a role, so the palette can change without touching a class. Neutral surfaces carry
+   no hue; the accent is split into a fill (buttons, rings, active lines, the on state) and a text tone
+   (links, accent labels), and appears only on selection, focus, the primary button, active indicators,
+   links and progress. Never on a hover, a resting icon or a large fill (`src/lib/accentUsage.test.ts`).
+
+   `static` keeps every role in the output even before a class reads it, so the band and tab roles exist
+   for the chrome that paints them and for a runtime palette override.
+
+   Roles: frame (title bar, tab strip, dock rails, the frame behind the panels; `base` in the palette
+   tables, renamed because `text-base` is the font size), canvas (around the page), start (the center with
+   no document open), panel and panel-head (a docked panel's body and header), raised (floating windows,
+   menus, popovers, dialogs, cards), control (inputs, segmented tracks), hover (every hover background),
+   border (hairlines), text, muted (secondary text, idle icons), faint (placeholders, disabled, quiet icons;
+   never a label), accent-fill, accent-text, on-accent (a label on the fill), and the band and tab roles
+   (band, band-text, band-muted, band-hover, band-border, tab-active, tab-idle, tab-idle-text,
+   tab-idle-hover). Contrast in the comments is WCAG 2, lowest across the surfaces the color sits on. */
+@theme static {
   /* ===================== */
   /*  Dark theme defaults  */
   /* ===================== */
-  /* Neutral surfaces with near-zero chroma: the accent is the only mint. bg is the frame, the panel bodies
-     and the inputs; raised the menus, dialogs and bars; el the hover and control fill; canvas the area
-     around the page. */
-  --color-bg:      #1a1b1d;
-  --color-raised:  #2a2b2f;
-  --color-el:      #2f3135;
-  --color-border:  #323438;
-  --color-accent:    #2dcea8;  /* 7.1:1 on raised, 6.5:1 on el */
-  --color-on-accent: #0a0f0d;
-  --color-text:      #e8e9eb;
-  --color-muted:     #a1a4a9;  /* 5.7:1 on raised, 5.2:1 on el */
-  --color-canvas:  #161719;
-  /* The start surface, shown with no document open: the canvas in dark, lighter than it in light. */
-  --color-start:   #161719;
+  --color-frame:       #1a1b1d;
+  --color-canvas:      #161719;
+  --color-start:       #161719;
+  --color-panel:       #1f2023;
+  --color-panel-head:  #1f2023;
+  --color-raised:      #2a2b2f;
+  --color-control:     #2b2d31;
+  --color-hover:       #2f3135;
+  --color-border:      #323438;
+  --color-text:        #e8e9eb;  /* 11.3:1 */
+  --color-muted:       #a1a4a9;  /* 5.5:1 */
+  --color-faint:       #7b7e84;  /* 3.4:1 on panel, raised and control */
+  --color-accent-fill: #2dcea8;  /* 7.1:1 as a ring on canvas, panel and raised */
+  --color-accent-text: #2dcea8;  /* 6.9:1 */
+  --color-on-accent:   #0a0f0d;  /* 9.7:1 on the fill */
+
+  --color-band:           #13493a;
+  --color-band-text:      #e8f5ef;
+  --color-band-muted:     #b3d6c8;
+  --color-band-hover:     #1a5746;
+  --color-band-border:    #245e4d;
+  --color-tab-active:     #1f2023;
+  --color-tab-idle:       #2e3034;
+  --color-tab-idle-text:  #b4b7bc;
+  --color-tab-idle-hover: #36383c;
 
   /* ======================= */
   /*  Semantic colors (dark) */
@@ -208,18 +247,31 @@ html[data-theme="light"] .doc-overflow-nav { --doc-overflow-accent: #d97706; }
 /*  Light theme overrides */
 /* ====================== */
 html[data-theme="light"] {
-  --color-bg:      #f3f3f5;
-  --color-raised:  #ffffff;
-  --color-el:      #ebebee;
-  --color-border:  #e0e0e4;
-  /* The one accent is both the button fill and the accent text, so it is dark enough for text on every
-     light surface: 5.3:1 on the canvas, 6.4:1 under white button labels. */
-  --color-accent:    #066c4c;
-  --color-on-accent: #ffffff;
-  --color-text:    #1b1c1f;
-  --color-muted:   #5c6067;  /* 5.2:1 on the canvas */
-  --color-canvas:  #e8e8eb;
-  --color-start:   #f6f6f8;
+  --color-frame:       #f3f3f5;
+  --color-canvas:      #e8e8eb;
+  --color-start:       #f6f6f8;
+  --color-panel:       #ffffff;
+  --color-panel-head:  #ffffff;
+  --color-raised:      #ffffff;
+  --color-control:     #f1f1f3;
+  --color-hover:       #ebebee;
+  --color-border:      #e0e0e4;
+  --color-text:        #1b1c1f;  /* 13.9:1 */
+  --color-muted:       #5c6067;  /* 5.2:1 */
+  --color-faint:       #80848b;  /* 3.3:1 on panel, raised and control */
+  --color-accent-fill: #0a855f;  /* 3.8:1 as a ring on canvas, panel and raised */
+  --color-accent-text: #066c4c;  /* 5.7:1 */
+  --color-on-accent:   #ffffff;  /* 4.6:1 on the fill */
+
+  --color-band:           #0b6b4f;
+  --color-band-text:      #ffffff;
+  --color-band-muted:     #d3ebe1;
+  --color-band-hover:     #095e45;
+  --color-band-border:    #2d8268;
+  --color-tab-active:     #ffffff;
+  --color-tab-idle:       #d0d2d6;
+  --color-tab-idle-text:  #3a3d43;
+  --color-tab-idle-hover: #dadce0;
 
   --color-green:   #166534;
   --color-yellow:  #92400e;
@@ -233,7 +285,7 @@ html[data-theme="light"] {
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
   body {
-    background: var(--color-bg);
+    background: var(--color-frame);
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 14px;
@@ -289,36 +341,37 @@ html[data-theme="light"] {
 /* # COLOUR VARIABLES # */
 /* #################### */
 
-/* Dark theme (default, no data-theme attribute). Ratios on --color-bg. */
+/* Dark theme (default, no data-theme attribute). Ratios on --color-panel, the Markdown panel's surface. No
+   syntax color is the accent, so a palette change never recolors the source. */
 :root {
-  --tok-kw:   #2dcea8;  /* app accent teal         8.6:1  */
-  --tok-fm:   #a1a4a9;  /* muted                   6.9:1  */
-  --tok-code: #92b9ac;  /* desaturated teal        8.0:1  */
-  --tok-str:  #f4a261;  /* warm amber              8.4:1  */
-  --tok-cmt:  #74c388;  /* soft green              8.1:1  */
-  --tok-op:   #a1a4a9;  /* muted (same as fm)      6.9:1  */
-  --tok-fn:   #a5b4fc;  /* indigo-300              8.6:1  */
-  --tok-type: #fbbf24;  /* amber-400              10.3:1  */
-  --tok-num:  #67e8f9;  /* cyan-300               11.9:1  */
-  --tok-bold: #f3f4f5;  /* near-white             15.7:1  */
-  --tok-em:   #d0d2d6;  /* off-white              11.4:1  */
-  --tok-del:  #f87171;  /* red (--color-red)       6.2:1  */
+  --tok-kw:   #c4a1ff;  /* violet                  7.7:1  */
+  --tok-fm:   #a1a4a9;  /* muted                   6.5:1  */
+  --tok-code: #9fb3c8;  /* slate                   7.6:1  */
+  --tok-str:  #f4a261;  /* warm amber              7.9:1  */
+  --tok-cmt:  #74c388;  /* soft green              7.7:1  */
+  --tok-op:   #a1a4a9;  /* muted (same as fm)      6.5:1  */
+  --tok-fn:   #a5b4fc;  /* indigo-300              8.2:1  */
+  --tok-type: #fbbf24;  /* amber-400               9.8:1  */
+  --tok-num:  #67e8f9;  /* cyan-300               11.2:1  */
+  --tok-bold: #f3f4f5;  /* near-white             14.8:1  */
+  --tok-em:   #d0d2d6;  /* off-white              10.8:1  */
+  --tok-del:  #f87171;  /* red (--color-red)       5.9:1  */
 }
 
-/* Light theme overrides. Ratios on --color-bg. */
+/* Light theme overrides. Ratios on --color-panel. */
 html[data-theme="light"] {
-  --tok-kw:   #066c4c;  /* app accent dark teal    5.8:1  */
-  --tok-fm:   #5c6067;  /* muted                   5.7:1  */
-  --tok-code: #3d7060;  /* dark teal               5.1:1  */
-  --tok-str:  #9a4012;  /* dark amber              6.1:1  */
-  --tok-cmt:  #166534;  /* --color-green           6.4:1  */
-  --tok-op:   #5c6067;  /* muted (same as fm)      5.7:1  */
-  --tok-fn:   #4338ca;  /* indigo-700              7.1:1  */
-  --tok-type: #b45309;  /* amber-700               4.5:1  */
-  --tok-num:  #0f766e;  /* teal-700                4.9:1  */
-  --tok-bold: #0f1012;  /* near-black             17.2:1  */
-  --tok-em:   #34373c;  /* dark gray              10.8:1  */
-  --tok-del:  #b91c1c;  /* red (--color-red)       5.8:1  */
+  --tok-kw:   #7c3aed;  /* violet                  5.7:1  */
+  --tok-fm:   #5c6067;  /* muted                   6.3:1  */
+  --tok-code: #475569;  /* slate-600               7.6:1  */
+  --tok-str:  #9a4012;  /* dark amber              6.7:1  */
+  --tok-cmt:  #166534;  /* --color-green           7.1:1  */
+  --tok-op:   #5c6067;  /* muted (same as fm)      6.3:1  */
+  --tok-fn:   #4338ca;  /* indigo-700              7.9:1  */
+  --tok-type: #b45309;  /* amber-700               5.0:1  */
+  --tok-num:  #0e7490;  /* cyan-700                5.4:1  */
+  --tok-bold: #0f1012;  /* near-black             19.0:1  */
+  --tok-em:   #34373c;  /* dark gray              11.9:1  */
+  --tok-del:  #b91c1c;  /* red (--color-red)       6.5:1  */
 }
 
 /* ######### */
@@ -351,25 +404,25 @@ html[data-theme="light"] {
   display: flex;
   align-items: center;
   padding: 0 8px;
-  border: 1.5px dashed color-mix(in srgb, var(--color-accent) 60%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--color-accent-fill) 60%, transparent);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
-  color: color-mix(in srgb, var(--color-accent) 80%, #000000);
+  background: color-mix(in srgb, var(--color-accent-fill) 5%, transparent);
+  color: color-mix(in srgb, var(--color-accent-fill) 80%, #000000);
   font: italic 500 11.5px/1 var(--font-sans);
   white-space: nowrap;
   overflow: hidden;
   pointer-events: none;
 }
-html[data-theme="light"] .typst-empty-placeholder { color: var(--color-accent); }
+html[data-theme="light"] .typst-empty-placeholder { color: var(--color-accent-text); }
 
 /* The veil over the flow of a Typst page while its page template is open, tinted with the template hue. Chrome,
    never printed. The base is the theme's canvas (dark) or muted gray (light). */
-:root { --template-veil: color-mix(in srgb, var(--color-template) 14%, rgba(22, 23, 25, .56)); }
-html[data-theme="light"] { --template-veil: color-mix(in srgb, var(--color-template) 12%, rgba(92, 96, 103, .30)); }
+:root { --template-veil: color-mix(in srgb, var(--color-template) 14%, color-mix(in srgb, var(--color-canvas) 56%, transparent)); }
+html[data-theme="light"] { --template-veil: color-mix(in srgb, var(--color-template) 12%, color-mix(in srgb, var(--color-muted) 30%, transparent)); }
 
 /* The veil over a Typst page but for the table whose lines are being edited. Chrome, never printed. */
-:root { --lines-veil: rgba(22, 23, 25, .5); }
-html[data-theme="light"] { --lines-veil: rgba(92, 96, 103, .26); }
+:root { --lines-veil: color-mix(in srgb, var(--color-canvas) 50%, transparent); }
+html[data-theme="light"] { --lines-veil: color-mix(in srgb, var(--color-muted) 26%, transparent); }
 
 /* The pen and eraser cursors of the lines mode: Lucide's pencil and eraser, a white halo under a dark stroke. */
 .lines-cursor-pen { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4' stroke='%23ffffff' stroke-width='4'/%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4' stroke='%23111111' stroke-width='1.6'/%3E%3C/svg%3E") 2 22, crosshair; }

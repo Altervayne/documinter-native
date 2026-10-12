@@ -31,11 +31,11 @@ export function AnchorsPanelBody({ sections }: AnchorsPanelBodyProps) {
    if (anchors.length === 0) {
       return (
          <div className="flex-1 min-h-0 overflow-y-auto px-2 pt-2 pb-4">
-            <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] text-center">
-               <Anchor size={20} className="text-accent/35" />
+            <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
+               <Anchor size={20} className="text-faint" />
                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs font-medium text-muted/60">{t.anchorsPanelEmpty}</span>
-                  <span className="text-xs font-medium text-accent/55">{t.anchorsPanelEmptyHint}</span>
+                  <span className="text-xs font-medium text-muted">{t.anchorsPanelEmpty}</span>
+                  <span className="text-xs text-muted">{t.anchorsPanelEmptyHint}</span>
                </div>
             </div>
          </div>
@@ -51,13 +51,13 @@ export function AnchorsPanelBody({ sections }: AnchorsPanelBodyProps) {
                   key={block.id}
                   type="button"
                   onClick={() => scrollAndFlash(`[data-block-id="${block.id}"]`, 'nearest')}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-text/70 hover:text-text hover:bg-accent/10 transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-text/70 hover:text-text hover:bg-hover transition-colors cursor-pointer"
                   title={`#${block.handle}`}
                >
-                  <Hash size={13} className="shrink-0 text-accent/70" />
+                  <Hash size={13} className="shrink-0 text-muted" />
                   <span className="flex flex-col min-w-0">
                      <span className="truncate text-sm font-medium">#{block.handle}</span>
-                     <span className="truncate text-[0.68rem] text-muted/70">{sectionTitle}</span>
+                     <span className="truncate text-[0.68rem] text-muted">{sectionTitle}</span>
                   </span>
                </button>
             )

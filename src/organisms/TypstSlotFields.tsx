@@ -39,7 +39,7 @@ const SHRINK_FLOOR_PT = 8
 // A new label is the block's name as Structure shows it, cut to this length.
 const LABEL_LENGTH = 60
 
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
 
 // #############
 // # COMPONENT #
@@ -88,7 +88,7 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
 
          {slot !== undefined && (
             <div className="flex flex-col gap-3 border-l-2 border-template pl-3">
-               <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstSlotSectionHelp}</span>
+               <span className="text-[0.68rem] leading-snug text-muted">{t.typstSlotSectionHelp}</span>
 
                <TypstInspectorField label={t.typstSlotLabel} help={t.typstSlotLabelHelp}>
                   <input

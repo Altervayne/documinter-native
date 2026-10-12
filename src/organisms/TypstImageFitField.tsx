@@ -42,12 +42,12 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
                size="sm"
                disabled={refusal !== null}
                title={refusal ?? t.typstImageFitFrame}
-               className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-el"
+               className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-hover"
                onClick={() => editing.commit(typstPropertyUndoKind(frameId, 'fit-frame'), document => fitFrameToImage(document, frameId), { coalesce: false })}
             >
                <Ratio size={13} />{t.typstImageFitFrame}
             </Button>
-            {frameFitRefusal(frame) === 'follows' && <span className="min-w-0 truncate text-[0.68rem] text-muted/70">{t.typstPlacedFollowsImage}</span>}
+            {frameFitRefusal(frame) === 'follows' && <span className="min-w-0 truncate text-[0.68rem] text-muted">{t.typstPlacedFollowsImage}</span>}
          </div>
          <TypstInspectorField label={t.typstImageFit}>
             <SegmentedIconToggle<ImageFit>

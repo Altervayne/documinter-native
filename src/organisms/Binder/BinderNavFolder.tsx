@@ -57,7 +57,7 @@ export function BinderNavFolder({
                   if (event.key === 'Escape') onCancelRename()
                }}
                onBlur={commit}
-               className="flex-1 min-w-0 bg-el border border-accent rounded px-1 py-0.5 text-sm text-text outline-none"
+               className="flex-1 min-w-0 bg-control border border-accent-fill rounded px-1 py-0.5 text-sm text-text outline-none"
             />
          </div>
       )
@@ -77,11 +77,11 @@ export function BinderNavFolder({
          onDoubleClick={onEnter}
          onContextMenu={onContextMenu}
          className={`group relative flex items-center gap-1 px-2 py-1.5 rounded-md cursor-pointer transition-colors select-none
-            ${dropHighlight ? 'bg-accent/15 ring-1 ring-accent' : isSelected ? 'bg-accent/15' : 'hover:bg-accent/10'}`}
+            ${dropHighlight ? 'bg-accent-fill/14 ring-1 ring-accent-fill' : isSelected ? 'bg-accent-fill/14' : 'hover:bg-hover'}`}
       >
          {reorderEdge && (
             <div
-               className={`absolute left-1 right-1 h-0.5 rounded-full bg-accent ${reorderEdge === 'before' ? 'top-0 -translate-y-1/2' : 'bottom-0 translate-y-1/2'}`}
+               className={`absolute left-1 right-1 h-0.5 rounded-full bg-accent-fill ${reorderEdge === 'before' ? 'top-0 -translate-y-1/2' : 'bottom-0 translate-y-1/2'}`}
             />
          )}
          <span
@@ -89,27 +89,27 @@ export function BinderNavFolder({
             aria-label={t.dragToReorder}
             title={t.dragToReorder}
             onClick={event => event.stopPropagation()}
-            className="shrink-0 text-muted/40 group-hover:text-muted/80 cursor-grab active:cursor-grabbing transition-colors"
+            className="shrink-0 text-faint group-hover:text-muted cursor-grab active:cursor-grabbing transition-colors"
          >
             <GripVertical size={12} />
          </span>
-         <Folder size={14} className={`shrink-0 ${dropHighlight ? 'text-accent' : 'text-muted'}`} />
-         <span className={`flex-1 truncate text-sm ${dropHighlight ? 'text-accent' : 'text-text'}`}>{folder.name}</span>
+         <Folder size={14} className={`shrink-0 ${dropHighlight ? 'text-accent-text' : 'text-muted'}`} />
+         <span className={`flex-1 truncate text-sm text-text`}>{folder.name}</span>
          {dropHighlight ? (
-            <span className="shrink-0 flex items-center gap-1 text-[0.6rem] font-semibold text-accent">
+            <span className="shrink-0 flex items-center gap-1 text-[0.6rem] font-semibold text-accent-text">
                <CornerDownRight size={11} />
                {t.binderMoveHere}
             </span>
          ) : (
             <>
                {documentCount > 0 && (
-                  <span className="shrink-0 text-[0.65rem] font-mono text-muted/70">{documentCount}</span>
+                  <span className="shrink-0 text-[0.65rem] font-mono text-muted">{documentCount}</span>
                )}
                <button
                   type="button"
                   aria-label="Folder actions"
                   onClick={event => { event.stopPropagation(); onMoreClick(event) }}
-                  className="shrink-0 p-0.5 rounded text-muted opacity-0 group-hover:opacity-100 hover:bg-accent/20 transition-opacity cursor-pointer"
+                  className="shrink-0 p-0.5 rounded text-muted opacity-0 group-hover:opacity-100 hover:bg-hover transition-opacity cursor-pointer"
                >
                   <MoreHorizontal size={14} />
                </button>

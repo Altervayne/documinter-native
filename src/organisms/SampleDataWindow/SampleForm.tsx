@@ -45,7 +45,7 @@ interface SampleFormProps {
    onWrite:     (steps: readonly JsonStep[], valueText: string) => void
 }
 
-const TEXT_INPUT_CLASS = 'w-full min-w-0 rounded-md border border-border bg-el px-[7px] py-[3px] text-xs text-text outline-none focus:border-accent/60'
+const TEXT_INPUT_CLASS = 'w-full min-w-0 rounded-md border border-border bg-control px-[7px] py-[3px] text-xs text-text outline-none focus:border-accent-fill/60'
 
 // A value the validation flags: a yellow border and tint, like a number field holding text that is not a number.
 const PROBLEM_CLASS = 'border-yellow/75 bg-yellow/8'
@@ -86,7 +86,7 @@ function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryPro
    const { t } = useLang()
    if (entry.kind === 'group') {
       return (
-         <div className="mb-1.5 mt-2.5 flex items-baseline gap-2 border-b border-border pb-1 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-muted/75" style={{ marginLeft: entry.depth * 12 }}>
+         <div className="mb-1.5 mt-2.5 flex items-baseline gap-2 border-b border-border pb-1 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-muted" style={{ marginLeft: entry.depth * 12 }}>
             {entry.key}
          </div>
       )
@@ -94,7 +94,7 @@ function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryPro
    if (entry.kind === 'grid') {
       return (
          <div className="mt-2.5" style={{ marginLeft: entry.depth * 12 }}>
-            <div className="mb-1.5 flex items-baseline gap-2 border-b border-border pb-1 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-muted/75">
+            <div className="mb-1.5 flex items-baseline gap-2 border-b border-border pb-1 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-muted">
                {entry.field.key}
                <span className="font-mono font-medium normal-case tracking-normal">{itemCountLabel(entry.items.length, t)}</span>
             </div>
@@ -105,7 +105,7 @@ function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryPro
    return (
       <div className="grid grid-cols-[116px_1fr] items-center gap-x-2.5 gap-y-1 py-px" style={{ marginLeft: entry.depth * 12 }}>
          <span className="flex min-w-0 items-center gap-[5px] font-mono text-[11.5px] leading-4 text-muted">
-            <DataTypeIcon type={entry.field.type} size={12} className="shrink-0 text-muted/55" />
+            <DataTypeIcon type={entry.field.type} size={12} className="shrink-0 text-faint" />
             <span className="truncate">{entry.field.key}</span>
          </span>
          <div className="flex min-w-0 items-center gap-2">
@@ -203,7 +203,7 @@ function ValueInput({ field, value, steps, id, isProblem, locale, onWrite, compa
    }
 }
 
-const GRID_INPUT_CLASS = 'w-full rounded border border-transparent bg-transparent px-[5px] py-[2px] text-[11.5px] text-text outline-none hover:border-border focus:border-accent/60 focus:bg-el'
+const GRID_INPUT_CLASS = 'w-full rounded border border-transparent bg-transparent px-[5px] py-[2px] text-[11.5px] text-text outline-none hover:border-border focus:border-accent-fill/60 focus:bg-control'
 
 function TextValueInput({ id, value, isProblem, compact, ariaLabel, onCommit }: { id: string; value: JsonValue | undefined; isProblem: boolean; compact?: boolean; ariaLabel: string; onCommit: (text: string) => void }) {
    const [draft, setDraft] = useState<string | null>(null)
@@ -281,7 +281,7 @@ function SampleGrid({ entry, sample, locale, problemKeys, onWrite }: SampleGridP
                               draggable
                               onDragStart={() => setDraggedRow(itemIndex)}
                               onDragEnd={() => setDraggedRow(null)}
-                              className="block cursor-grab text-center font-mono text-[10.5px] text-muted/60 group-hover:text-muted"
+                              className="block cursor-grab text-center font-mono text-[10.5px] text-faint group-hover:text-muted"
                            >
                               {itemIndex + 1}
                            </span>,

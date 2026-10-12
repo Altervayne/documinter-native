@@ -136,7 +136,7 @@ export function DockHost({ side, view, panelBodies, actions, drag }: DockHostPro
       <aside
          ref={(element) => drag.registerDock(side, element)}
          style={{ width: column.width }}
-         className={`relative shrink-0 bg-raised ${borderClass} border-border border-t-2 border-t-accent/30 flex h-full overflow-hidden`}
+         className={`relative shrink-0 bg-panel ${borderClass} border-border flex h-full overflow-hidden`}
       >
          {/* Rail on the INNER edge (toward the center): left dock -> rail on the right, right dock -> left. */}
          {side === 'left' ? <>{content}{rail}</> : <>{rail}{content}</>}
@@ -157,7 +157,7 @@ function DockDropOverlay({ side, drag }: { side: DockSide; drag: DockDragApi }) 
    const target = drag.dropTarget
    if (drag.draggingPanelId === null || target === null) return null
    if (target.kind !== 'dockSide' || target.side !== side) return null
-   return <div className="absolute inset-1 z-40 pointer-events-none rounded-md border-2 border-dashed border-accent bg-accent/15" />
+   return <div className="absolute inset-1 z-40 pointer-events-none rounded-md border-2 border-dashed border-accent-fill bg-accent-fill/14" />
 }
 
 // ##########################
@@ -172,14 +172,16 @@ function DockRail({ side, columnView, actions, drag }: { side: DockSide; columnV
    const CollapseDockIcon = side === 'left' ? PanelLeftClose : PanelRightClose
    // The rail's border faces the content column: left dock -> border-l, right dock -> border-r.
    const borderClass = side === 'left' ? 'border-l' : 'border-r'
+   // The active tab's accent bar sits on the rail's outer edge.
+   const activeBarSide = side === 'left' ? 'after:-right-1' : 'after:-left-1'
 
    return (
-      <div className={`shrink-0 flex flex-col items-center gap-1 p-1 ${borderClass} border-border`}>
+      <div className={`shrink-0 flex flex-col items-center gap-1 p-1 bg-frame ${borderClass} border-border`}>
          <button
             onClick={() => actions.toggleColumnCollapsed(side)}
             title={t.dockCollapseDock}
             aria-label={t.dockCollapseDock}
-            className="shrink-0 text-muted hover:text-accent p-1.5 rounded-md hover:bg-accent/8 cursor-pointer border-0 bg-transparent transition-colors"
+            className="shrink-0 text-muted hover:text-text p-1.5 rounded-md hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
          >
             <CollapseDockIcon size={16} />
          </button>
@@ -203,7 +205,7 @@ function DockRail({ side, columnView, actions, drag }: { side: DockSide; columnV
                            onPointerDown={(event) => drag.onTabPointerDown(panelId, groupView.group.id, event)}
                            className={[
                               'w-7 h-7 flex items-center justify-center rounded-md cursor-grab border-0 transition-colors touch-none select-none shrink-0',
-                              isActive ? 'text-accent bg-accent/10' : 'text-muted/60 hover:text-text hover:bg-accent/8 bg-transparent',
+                              isActive ? `text-text bg-hover relative after:absolute after:inset-y-1.5 ${activeBarSide} after:w-0.5 after:rounded-full after:bg-accent-fill after:content-['']` : 'text-muted hover:text-text hover:bg-hover bg-transparent',
                            ].join(' ')}
                         >
                            {descriptor.icon}
@@ -269,7 +271,7 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
                title={activeDescriptor.title(t)}
                className="flex-1 flex items-center gap-1.5 min-w-0 text-left cursor-grab border-0 bg-transparent touch-none select-none"
             >
-               <span className="shrink-0 text-accent">{activeDescriptor.icon}</span>
+               <span className="shrink-0 text-muted">{activeDescriptor.icon}</span>
                <span className="truncate text-xs font-semibold text-text">{activeDescriptor.title(t)}</span>
             </button>
 
@@ -278,7 +280,7 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
                onClick={() => actions.toggleGroupCollapsed(group.id)}
                title={group.collapsed ? t.dockExpandGroup : t.dockCollapseGroup}
                aria-label={group.collapsed ? t.dockExpandGroup : t.dockCollapseGroup}
-               className="shrink-0 text-muted hover:text-accent p-1 rounded-md hover:bg-accent/8 cursor-pointer border-0 bg-transparent transition-colors"
+               className="shrink-0 text-muted hover:text-text p-1 rounded-md hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
             >
                {group.collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
             </button>
@@ -287,16 +289,15 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
                onClick={openConfigMenu}
                title={t.dockConfigMenu}
                aria-label={t.dockConfigMenu}
-               className="shrink-0 text-muted hover:text-accent p-1 rounded-md hover:bg-accent/8 cursor-pointer border-0 bg-transparent transition-colors"
+               className="shrink-0 text-muted hover:text-text p-1 rounded-md hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
             >
                <MoreVertical size={15} />
             </button>
          </div>
 
-         {/* The body sits on the distinct --color-bg surface (header + column stay raised), so a docked
-             group reads with the same header / body contrast as a popped-out panel window. */}
+         {/* Header and body share the panel tone, split by the header's hairline. */}
          {!group.collapsed && (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-panel">
                {/* A crash replaces the body only: the header above still collapses, moves and closes it. */}
                <PanelBoundary
                   key={groupView.activePanel}
@@ -345,7 +346,7 @@ function GroupDropOverlay({ groupId, drag }: { groupId: string; drag: DockDragAp
       : target.position === 'before' ? { top: 0,    height: `${DROP_BEFORE_MAX * 100}%` }
       :                                { bottom: 0, height: `${(1 - DROP_AFTER_MIN) * 100}%` }
 
-   return <div className="absolute left-0 right-0 z-30 pointer-events-none border-2 border-accent/50 bg-accent/20 rounded-sm" style={bandStyle} />
+   return <div className="absolute left-0 right-0 z-30 pointer-events-none border-2 border-accent-fill/50 bg-accent-fill/22 rounded-sm" style={bandStyle} />
 }
 
 // ##########################
@@ -445,14 +446,14 @@ function CollapsedDockRail({ side, columnView, actions, drag }: CollapsedDockRai
       <aside
          ref={(element) => drag.registerDock(side, element)}
          style={{ width: '2.5rem' }}
-         className={`relative shrink-0 bg-raised ${borderClass} border-border border-t-2 border-t-accent/30 flex flex-col items-center p-2 gap-1 h-full overflow-hidden`}
+         className={`relative shrink-0 bg-frame ${borderClass} border-border flex flex-col items-center p-2 gap-1 h-full overflow-hidden`}
       >
          <DockDropOverlay side={side} drag={drag} />
          <button
             onClick={() => actions.toggleColumnCollapsed(side)}
             title={t.dockExpandDock}
             aria-label={t.dockExpandDock}
-            className="text-muted hover:text-accent p-2 rounded-lg hover:bg-accent/8 cursor-pointer border-0 bg-transparent transition-colors"
+            className="text-muted hover:text-text p-2 rounded-lg hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
          >
             <ExpandIcon size={18} />
          </button>
@@ -469,7 +470,7 @@ function CollapsedDockRail({ side, columnView, actions, drag }: CollapsedDockRai
                   }}
                   title={descriptor.title(t)}
                   aria-label={descriptor.title(t)}
-                  className="text-muted/70 hover:text-accent p-2 rounded-lg hover:bg-accent/8 cursor-pointer border-0 bg-transparent transition-colors"
+                  className="text-muted hover:text-text p-2 rounded-lg hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
                >
                   {descriptor.icon}
                </button>
@@ -502,7 +503,7 @@ function WidthDivider({ side, onResize }: { side: DockSide; onResize: (width: nu
    const edgeClass = side === 'left' ? 'right-0' : 'left-0'
    return (
       <div
-         className={`absolute top-0 bottom-0 ${edgeClass} w-1 z-10 cursor-col-resize bg-transparent hover:bg-accent/60 transition-colors select-none touch-none`}
+         className={`absolute top-0 bottom-0 ${edgeClass} w-1 z-10 cursor-col-resize bg-transparent hover:bg-faint transition-colors select-none touch-none`}
          onPointerDown={handlePointerDown}
          onPointerMove={handlePointerMove}
          onPointerUp={handlePointerUp}
@@ -530,7 +531,7 @@ function GroupDivider({ onResize }: { onResize: (upperFraction: number) => void 
 
    return (
       <div
-         className="shrink-0 h-1 cursor-row-resize bg-border hover:bg-accent/60 transition-colors select-none touch-none"
+         className="shrink-0 h-1 cursor-row-resize bg-border hover:bg-faint transition-colors select-none touch-none"
          onPointerDown={handlePointerDown}
          onPointerMove={handlePointerMove}
          onPointerUp={handlePointerUp}

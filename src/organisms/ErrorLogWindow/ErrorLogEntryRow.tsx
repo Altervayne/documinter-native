@@ -52,7 +52,7 @@ export function ErrorLogEntryRow({ entry, earlierSession, open, onToggle }: Erro
             aria-expanded={open}
             className={clsx(
                'grid w-full grid-cols-[14px_1fr_auto] items-start gap-x-2 gap-y-0.5 px-3 py-2 text-left transition-colors cursor-pointer',
-               open ? 'bg-accent/6' : 'hover:bg-border/40',
+               open ? 'bg-hover' : 'hover:bg-hover',
             )}
          >
             <TriangleAlert size={13} className="mt-0.5 text-red" />

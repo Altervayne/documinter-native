@@ -189,7 +189,7 @@ function OpenRuleWindow({ request }: { request: RuleWindowRequest }) {
                   <span className="rule-section-label">{t.typstRuleName}</span>
                   <input
                      type="text"
-                     className="rule-name rounded-md border border-border bg-el text-text outline-none focus:border-accent/60"
+                     className="rule-name rounded-md border border-border bg-control text-text outline-none focus:border-accent-fill/60"
                      value={nameDraft ?? draft.name}
                      placeholder={generatedName}
                      aria-label={t.typstRuleName}

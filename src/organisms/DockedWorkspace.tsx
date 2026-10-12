@@ -252,7 +252,7 @@ function CenterFloatOverlay({ active }: { active: boolean }) {
       <div
          className={[
             'absolute inset-2 z-40 pointer-events-none border-2 border-dashed rounded-lg transition-colors',
-            active ? 'border-accent bg-accent/15' : 'border-accent/25 bg-accent/[0.03]',
+            active ? 'border-accent-fill bg-accent-fill/14' : 'border-faint/60',
          ].join(' ')}
       />
    )
@@ -264,7 +264,7 @@ function EdgeRail({ side, active }: { side: DockSide; active: boolean }) {
       <div
          className={[
             `absolute top-0 bottom-0 ${edgeClass} z-40 pointer-events-none border-2 border-dashed rounded-sm transition-colors`,
-            active ? 'border-accent bg-accent/15' : 'border-accent/30 bg-accent/[0.04]',
+            active ? 'border-accent-fill bg-accent-fill/14' : 'border-faint/60',
          ].join(' ')}
          style={{ width: EDGE_RAIL_PX }}
       />
@@ -277,7 +277,7 @@ function DragGhost({ panelId, pointer }: { panelId: PanelId; pointer: { x: numbe
    return (
       <div className="fixed z-[9999] pointer-events-none" style={{ left: pointer.x + 12, top: pointer.y + 12 }}>
          <div className="flex items-center gap-1.5 px-2.5 h-8 bg-raised border border-border shadow-xl rounded-md opacity-90">
-            <span className="shrink-0 text-accent">{descriptor.icon}</span>
+            <span className="shrink-0 text-muted">{descriptor.icon}</span>
             <span className="text-xs font-medium text-text whitespace-nowrap">{descriptor.title(t)}</span>
          </div>
       </div>

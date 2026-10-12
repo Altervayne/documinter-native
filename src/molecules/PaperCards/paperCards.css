@@ -22,7 +22,7 @@
    font-weight: 600;
    text-transform: uppercase;
    letter-spacing: 0.05em;
-   color: color-mix(in srgb, var(--color-muted) 60%, transparent);
+   color: var(--color-muted);
    white-space: nowrap;
    overflow: hidden;
    text-overflow: ellipsis;
@@ -57,18 +57,18 @@
    transition: border-color 120ms, background-color 120ms;
 }
 .paper-card:hover {
-   border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+   border-color: var(--color-faint);
    background: color-mix(in srgb, var(--color-border) 30%, transparent);
 }
 .paper-card:focus-visible {
-   outline: 2px solid var(--color-accent);
+   outline: 2px solid var(--color-accent-fill);
    outline-offset: 2px;
 }
 .paper-card[aria-selected='true'] {
    border-style: solid;
-   border-color: var(--color-accent);
-   background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-   box-shadow: inset 0 0 0 1px var(--color-accent);
+   border-color: var(--color-accent-fill);
+   background: color-mix(in srgb, var(--color-accent-fill) 8%, transparent);
+   box-shadow: inset 0 0 0 1px var(--color-accent-fill);
 }
 
 .paper-card-art {
@@ -89,7 +89,7 @@
    line-height: 16px;
    font-weight: 500;
 }
-.paper-card[aria-selected='true'] .paper-card-name { color: var(--color-accent); }
+.paper-card[aria-selected='true'] .paper-card-name { color: var(--color-accent-text); }
 
 .paper-card-size {
    white-space: nowrap;
@@ -109,8 +109,8 @@
    width: 15px;
    height: 15px;
    border-radius: 999px;
-   background: var(--color-accent);
-   color: var(--color-raised);
+   background: var(--color-accent-fill);
+   color: var(--color-on-accent);
 }
 
 /* The card of a template's own paper, in the New document dialog. */
@@ -119,7 +119,7 @@
    top: 5px;
    left: 5px;
    display: inline-flex;
-   color: var(--color-accent);
+   color: var(--color-muted);
 }
 
 /* ==== Custom row ==== */
@@ -168,8 +168,8 @@
    color: var(--color-muted);
 }
 .paper-card[aria-selected='true'] .paper-sheet {
-   border-color: var(--color-accent);
-   background: color-mix(in srgb, var(--color-accent) 18%, var(--color-raised));
+   border-color: var(--color-accent-fill);
+   background: color-mix(in srgb, var(--color-accent-fill) 18%, var(--color-raised));
 }
 
 /* ==== Custom size fields, under the grid ==== */
@@ -181,8 +181,8 @@
    gap: 12px;
    padding: 8px 10px;
    border-radius: 8px;
-   border: 1px solid var(--color-accent);
-   background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+   border: 1px solid var(--color-faint);
+   background: transparent;
 }
 /* The notch points up at the Custom card's silhouette. */
 .paper-custom::before {
@@ -193,8 +193,8 @@
    width: 10px;
    height: 10px;
    transform: rotate(45deg);
-   border-left: 1px solid var(--color-accent);
-   border-top: 1px solid var(--color-accent);
+   border-left: 1px solid var(--color-faint);
+   border-top: 1px solid var(--color-faint);
    background: var(--color-raised);
 }
 .paper-custom-label {
@@ -230,7 +230,7 @@
    padding: 0 28px 0 8px;
    border-radius: 6px;
    border: 1px solid var(--color-border);
-   background: var(--color-el);
+   background: var(--color-control);
    color: var(--color-text);
    font-size: 12px;
    line-height: 16px;
@@ -238,9 +238,9 @@
    cursor: pointer;
    outline: none;
 }
-.paper-trigger:hover { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); }
+.paper-trigger:hover { border-color: var(--color-faint); }
 .paper-trigger:focus-visible,
-.paper-trigger[aria-expanded='true'] { border-color: var(--color-accent); }
+.paper-trigger[aria-expanded='true'] { border-color: var(--color-accent-fill); }
 
 .paper-trigger-art {
    display: inline-flex;

@@ -84,7 +84,7 @@ export function RuleFieldPicker({ anchorRect, entriesFor, valueOf, onPick, onCan
       if (entry.section !== lastSection) {
          lastSection = entry.section
          rows.push(
-            <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted/60">
+            <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">
                {entry.section === 'row' ? t.typstFieldPickerThisRow : t.typstFieldPickerFields}
             </div>,
          )

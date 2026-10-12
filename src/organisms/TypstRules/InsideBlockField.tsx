@@ -53,7 +53,7 @@ export function InsideBlockField({ node }: { node: FlowNode }) {
 
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstRulesInside}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstRulesInside}</span>
          {groups.map(group => (
             <div key={JSON.stringify(group.site.target)} className="inside-group">
                <button type="button" className="inside-target" onClick={event => reveal(group.site.target, event.currentTarget.getBoundingClientRect())}>

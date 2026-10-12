@@ -119,7 +119,7 @@ export function BinderSwitcher() {
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium max-w-48
                border transition-colors cursor-pointer
                ${open
-                  ? 'bg-accent/10 border-accent/50 text-accent'
+                  ? 'bg-hover border-border text-text'
                   : 'border-border text-muted hover:text-text'
                }`}
          >
@@ -151,12 +151,12 @@ export function BinderSwitcher() {
                         onKeyDown={event => { if (event.key === 'Enter') handleCreate() }}
                         placeholder={t.welcomeNamePlaceholder}
                         disabled={controls.busy}
-                        className="mb-3 w-full rounded border border-border bg-el px-2 py-1.5 text-sm outline-none focus:border-accent"
+                        className="mb-3 w-full rounded border border-border bg-control px-2 py-1.5 text-sm outline-none focus:border-accent-fill"
                      />
                      <button
                         onClick={handleCreate}
                         disabled={controls.busy || name.trim() === ''}
-                        className="w-full rounded bg-accent px-3 py-1.5 text-sm font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        className="w-full rounded bg-accent-fill px-3 py-1.5 text-sm font-medium text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-50 cursor-pointer"
                      >
                         {controls.busy ? t.welcomeBusyCreating : t.welcomeCreateAction}
                      </button>
@@ -179,7 +179,7 @@ export function BinderSwitcher() {
                            </button>
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-text">
-                           <Check size={13} className="shrink-0 text-accent" />
+                           <Check size={13} className="shrink-0 text-accent-text" />
                            <span className="truncate">{controls.activeName}</span>
                         </div>
                         <div className="truncate text-[11px] text-muted" title={controls.activePath}>{controls.activePath}</div>

@@ -29,7 +29,7 @@ export function TypstCompileStatus({ result, hasLastGoodResult, isCompileSlow, a
 
    if (activity !== null) {
       return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted/80">
+         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
             {activity}
          </span>
@@ -38,7 +38,7 @@ export function TypstCompileStatus({ result, hasLastGoodResult, isCompileSlow, a
 
    if (isCompileSlow) {
       return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted/80">
+         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
             {t.typstPreviewCompiling}
          </span>
@@ -69,7 +69,7 @@ export function TypstCompileStatus({ result, hasLastGoodResult, isCompileSlow, a
 
    if (counts.pending > 0) {
       return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted/80">
+         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
             {blockCountLabel(counts.pending, t.typstBlocksPendingOne, t.typstBlocksPendingMany)}
          </span>
@@ -77,7 +77,7 @@ export function TypstCompileStatus({ result, hasLastGoodResult, isCompileSlow, a
    }
 
    return (
-      <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted/80">
+      <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green" />
          {t.typstPreviewUpToDate}
       </span>

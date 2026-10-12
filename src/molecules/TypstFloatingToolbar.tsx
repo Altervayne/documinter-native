@@ -91,7 +91,7 @@ export function TypstFloatingToolbar({ onMoveUp, onMoveDown, onDuplicate, onDele
                   onPointerUp={reorder.onPointerUp}
                   title={t.typstCanvasDrag}
                   aria-label={t.typstCanvasDrag}
-                  className="flex h-7 w-5 cursor-grab items-center justify-center rounded-md text-muted/70 transition-colors hover:bg-accent/10 hover:text-accent active:cursor-grabbing"
+                  className="flex h-7 w-5 cursor-grab items-center justify-center rounded-md text-faint transition-colors hover:bg-hover hover:text-text active:cursor-grabbing"
                >
                   <GripVertical size={14} />
                </div>
@@ -159,12 +159,12 @@ interface ToolbarButtonProps {
 
 function ToolbarButton({ icon, label, onClick, active = false, danger = false, title, disabled = false }: ToolbarButtonProps) {
    const tone = disabled
-      ? 'text-muted/40 cursor-default'
+      ? 'text-faint cursor-default'
       : danger
          ? 'text-muted hover:text-red hover:bg-red/10 cursor-pointer'
          : active
-            ? 'text-accent bg-accent/12 cursor-pointer'
-            : 'text-muted hover:text-accent hover:bg-accent/10 cursor-pointer'
+            ? 'text-accent-text bg-accent-fill/14 cursor-pointer'
+            : 'text-muted hover:text-text hover:bg-hover cursor-pointer'
    return (
       <button
          type="button"

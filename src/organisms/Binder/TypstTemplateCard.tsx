@@ -73,8 +73,8 @@ export function TypstTemplateCard({ template, onUse, onDuplicate, onExport, onRe
             onDoubleClick={onUse}
             onContextMenu={openMenuAtPointer}
             className={clsx(
-               'relative flex items-start gap-2.5 rounded-lg border bg-raised py-2.5 pl-2.5 pr-7 select-none transition-colors hover:border-accent/40',
-               menuPosition === null ? 'border-border' : 'border-accent/40',
+               'relative flex items-start gap-2.5 rounded-lg border bg-raised py-2.5 pl-2.5 pr-7 select-none transition-colors hover:border-faint',
+               menuPosition === null ? 'border-border' : 'border-faint',
             )}
          >
             <span className="flex h-[54px] w-[42px] shrink-0 items-center justify-center">

@@ -71,24 +71,24 @@ export function NewDocumentTypeCards({ value, onChange }: NewDocumentTypeCardsPr
                   onKeyDown={event => handleKeyDown(event, card.kind)}
                   className={clsx(
                      'relative flex items-center gap-3 py-2.5 pl-3 pr-9 rounded-lg border text-left text-text cursor-pointer transition-colors',
-                     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fill',
                      isSelected
-                        ? 'border-accent bg-accent/8 shadow-[inset_0_0_0_1px_var(--color-accent)]'
-                        : 'border-border hover:border-accent/45',
+                        ? 'border-accent-fill bg-raised shadow-[inset_0_0_0_1px_var(--color-accent-fill)]'
+                        : 'border-border hover:border-faint',
                   )}
                >
                   <span className={clsx(
                      'flex-none size-9 inline-flex items-center justify-center rounded-md',
-                     isSelected ? 'bg-accent/16 text-accent' : 'bg-el text-muted',
+                     isSelected ? 'bg-accent-fill/14 text-accent-text' : 'bg-control text-muted',
                   )}>
                      {card.icon}
                   </span>
                   <span className="flex flex-col gap-0.5 min-w-0">
-                     <span className={clsx('text-sm leading-5 font-semibold', isSelected && 'text-accent')}>{card.name}</span>
+                     <span className="text-sm leading-5 font-semibold text-text">{card.name}</span>
                      <span className="text-xs leading-4 text-muted">{card.line}</span>
                   </span>
                   {isSelected && (
-                     <span aria-hidden="true" className="absolute top-2 right-2 size-4 inline-flex items-center justify-center rounded-full bg-accent text-raised">
+                     <span aria-hidden="true" className="absolute top-2 right-2 size-4 inline-flex items-center justify-center rounded-full bg-accent-fill text-on-accent">
                         <Check size={11} strokeWidth={3} />
                      </span>
                   )}

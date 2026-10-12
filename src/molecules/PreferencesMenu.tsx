@@ -75,7 +75,7 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
                border transition-colors cursor-pointer
                ${open
-                  ? 'bg-accent/10 border-accent/50 text-accent'
+                  ? 'bg-hover border-border text-text'
                   : 'border-border text-muted hover:text-text hover:border-border'
                }`}
          >
@@ -160,7 +160,7 @@ function ToggleRow({ label, options, active, onChange, monoButtons }: ToggleRowP
                   className={`px-2 py-0.5 rounded text-xs border transition-colors cursor-pointer
                      ${monoButtons ? 'font-mono font-semibold uppercase' : 'font-medium capitalize'}
                      ${active === option.value
-                        ? 'bg-accent/10 border-accent/50 text-accent'
+                        ? 'bg-raised border-accent-fill text-text'
                         : 'border-border text-muted hover:text-text'
                      }`}
                >

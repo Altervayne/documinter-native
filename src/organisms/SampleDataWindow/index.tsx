@@ -182,7 +182,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                         setJsonDraft(null)
                      }
                   }}
-                  className="mt-2.5 block min-h-[420px] w-full resize-none whitespace-pre rounded-md border border-border bg-el px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text outline-none focus:border-accent/60"
+                  className="mt-2.5 block min-h-[420px] w-full resize-none whitespace-pre rounded-md border border-border bg-control px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text outline-none focus:border-accent-fill/60"
                   style={{ tabSize: 2 }}
                />
             )}

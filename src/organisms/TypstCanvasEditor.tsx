@@ -398,7 +398,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   <button
                      type="button"
                      onClick={recompile}
-                     className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-accent/8 hover:text-accent cursor-pointer"
+                     className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-text cursor-pointer"
                   >
                      <RefreshCw size={13} />
                      {t.typstPreviewCompile}
@@ -425,7 +425,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      title={t.typstCanvasSnapTitle}
                      onClick={() => setSnapping(current => !current)}
                      className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        snapping ? 'border-accent/50 bg-accent/12 text-accent' : 'border-border text-muted hover:bg-accent/8 hover:text-accent'
+                        snapping ? 'border-accent-fill/50 bg-accent-fill/14 text-accent-text' : 'border-border text-muted hover:bg-hover hover:text-text'
                      }`}
                   >
                      <Magnet size={13} />
@@ -455,7 +455,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                onKeyDown={event => { if (!isLinesMode) handleKeyDown(event) }}
             >
                {isDesktopOnly ? (
-                  <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewDesktopOnly} />
+                  <EmptyNote icon={<ScanEye size={20} className="text-faint" />} text={t.typstPreviewDesktopOnly} />
                ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
                   // Pages and click-map come from the newest good compile (one that quarantined nodes included),
                   // so a failed one never blanks the canvas; its errors sit in a strip above the pages.
@@ -615,7 +615,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />
                   </div>
                ) : (
-                  <EmptyNote icon={<ScanEye size={20} className="text-accent/35" />} text={t.typstPreviewEmpty} />
+                  <EmptyNote icon={<ScanEye size={20} className="text-faint" />} text={t.typstPreviewEmpty} />
                )}
             </div>
          </div>
@@ -636,9 +636,9 @@ interface EmptyNoteProps {
 
 function EmptyNote({ icon, text }: EmptyNoteProps) {
    return (
-      <div className="mt-1 flex flex-col items-center gap-2 rounded-lg border border-dashed border-accent/25 bg-accent/[0.03] px-3 py-6 text-center">
+      <div className="mt-1 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-3 py-6 text-center">
          {icon}
-         <span className="text-xs font-medium text-muted/60">{text}</span>
+         <span className="text-xs font-medium text-muted">{text}</span>
       </div>
    )
 }

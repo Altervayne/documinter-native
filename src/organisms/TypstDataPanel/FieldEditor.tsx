@@ -64,7 +64,7 @@ interface FieldEditorProps {
 // ###########
 
 const MAX_DECIMALS = 15
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-el px-2 py-1 text-xs text-text outline-none focus:border-accent/60'
+const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
 
 function numberStyleOf(format: DataFieldFormat | null): NumberStyle {
    if (format === 'money') return 'currency'
@@ -82,7 +82,7 @@ function cleanKey(typed: string): { key: string; refused: boolean } {
 function Field({ label, children }: { label: string; children: ReactNode }) {
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{label}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{label}</span>
          {children}
       </div>
    )
@@ -159,7 +159,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
    }))
 
    return (
-      <div className="mb-1.5 flex flex-col gap-3 rounded-b-md border border-t-0 border-data/30 bg-[color-mix(in_srgb,var(--color-data)_5%,var(--color-bg))] px-2.5 pb-3 pt-2.5">
+      <div className="mb-1.5 flex flex-col gap-3 rounded-b-md border border-t-0 border-data/30 bg-[color-mix(in_srgb,var(--color-data)_5%,var(--color-panel))] px-2.5 pb-3 pt-2.5">
          <Field label={t.typstDataFieldName}>
             <input
                type="text"
@@ -179,7 +179,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
                }}
                onBlur={commitName}
             />
-            <span className={`text-[11px] leading-[15px] ${isHintWarning ? 'text-yellow' : 'text-muted/80'}`}>{hint}</span>
+            <span className={`text-[11px] leading-[15px] ${isHintWarning ? 'text-yellow' : 'text-muted'}`}>{hint}</span>
          </Field>
 
          <Field label={t.typstDataFieldType}>
@@ -350,7 +350,7 @@ function UsedLine({ path }: { path: DataPath }) {
                <button
                   type="button"
                   onClick={() => editing.reveal(link.nodeId)}
-                  className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+                  className="cursor-pointer text-accent-text underline decoration-accent-text/40 underline-offset-2 hover:decoration-current"
                >
                   {link.name}
                </button>

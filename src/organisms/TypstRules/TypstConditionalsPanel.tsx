@@ -54,7 +54,7 @@ export function TypstConditionalsPanel() {
    const sample = activeSampleOf(document.press)
 
    if (entries.length === 0) {
-      return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto"><div className="px-4 py-6 text-center text-xs text-muted/60">{t.typstCondEmpty}</div></div>
+      return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto"><div className="px-4 py-6 text-center text-xs text-muted">{t.typstCondEmpty}</div></div>
    }
 
    const incomplete = entries.filter(entry => isRuleFlagged(document, entry.site, entry.rule)).length

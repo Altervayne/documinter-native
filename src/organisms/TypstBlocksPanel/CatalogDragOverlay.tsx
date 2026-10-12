@@ -61,7 +61,7 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
                <GuideLines guides={target.drop.guides} />
                <div
                   aria-hidden="true"
-                  className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent bg-accent/8"
+                  className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8"
                   style={markBoxOf(target.drop.frame)}
                />
             </>
@@ -119,7 +119,7 @@ function PlacedDropMarks({ drop }: { drop: PlacedCardDrop }) {
          )}
          <div
             aria-hidden="true"
-            className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent bg-accent/8"
+            className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8"
             style={frame}
          />
       </>
@@ -134,7 +134,7 @@ function GuideLines({ guides }: { guides: readonly ScreenGuide[] }) {
             <div
                key={index}
                aria-hidden="true"
-               className={`pointer-events-none fixed z-[9999] border-dashed border-accent ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
+               className={`pointer-events-none fixed z-[9999] border-dashed border-accent-fill ${guide.orientation === 'vertical' ? 'w-0 border-l' : 'h-0 border-t'}`}
                style={guide.orientation === 'vertical'
                   ? { left: guide.position, top: guide.from, height: guide.to - guide.from }
                   : { top: guide.position, left: guide.from, width: guide.to - guide.from }}

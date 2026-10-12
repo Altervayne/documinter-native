@@ -26,7 +26,7 @@ export function BinderBreadcrumb({ ancestors, currentFolder, onNavigate }: Binde
             const isLast = index === trail.length - 1
             return (
                <span key={folder.id} className="flex items-center gap-1 min-w-0">
-                  <ChevronRight size={13} className="text-muted/40 shrink-0" />
+                  <ChevronRight size={13} className="text-faint shrink-0" />
                   <button
                      type="button"
                      onClick={() => onNavigate(folder)}

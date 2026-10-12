@@ -59,7 +59,7 @@ export function PanelWindow({ panelId, placement, body, onPinPointerDown, draggi
          maxSize={MAX_SIZE}
          margin={WINDOW_MARGIN}
          // The panel body brings its own scroll (same body the dock hosts), so the window body stays bare
-         // apart from the distinct --color-bg surface that keeps the header from blending in.
+         // apart from its surface.
          bodyClassName="panel-window-body"
          focusOnOpen={false}
          escapeCloses={false}
@@ -86,7 +86,7 @@ export function PanelWindow({ panelId, placement, body, onPinPointerDown, draggi
                onPointerDown={event => { event.stopPropagation(); onPinPointerDown(event) }}
                title={t.dockDockPanel}
                aria-label={t.dockDockPanel}
-               className="shrink-0 inline-flex items-center justify-center w-[1.6rem] h-[1.6rem] rounded-md border-0 bg-transparent text-muted hover:text-accent hover:bg-accent/10 cursor-grab transition-colors touch-none select-none"
+               className="shrink-0 inline-flex items-center justify-center w-[1.6rem] h-[1.6rem] rounded-md border-0 bg-transparent text-muted hover:text-text hover:bg-hover cursor-grab transition-colors touch-none select-none"
             >
                <Pin size={15} />
             </button>

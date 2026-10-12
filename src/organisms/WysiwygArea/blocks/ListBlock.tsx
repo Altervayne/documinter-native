@@ -197,7 +197,7 @@ function ListItemRow({ item, depth, index, itemOps, marker, itemOffset = 0, chec
                   checked={!!item.checked}
                   onChange={() => { if (!readOnly) itemOps.toggle?.(item.id) }}
                   className={`shrink-0 mt-1 ${readOnly ? 'cursor-default' : ''}`}
-                  style={{ '--color-accent': 'var(--doc-accent, var(--color-accent))' } as CSSProperties}
+                  style={{ '--color-accent-fill': 'var(--doc-accent, var(--color-accent-fill))' } as CSSProperties}
                   ariaLabel={t.checklistToggle}
                />
             ) : (
@@ -322,7 +322,7 @@ function ListLevel({ items, parentItemId, depth, itemOps, marker, itemOffset = 0
 
          <DragOverlay dropAnimation={{ duration: 150, easing: 'ease' }}>
             {activeItem && (
-               <div className="rounded-lg border shadow-xl px-2 py-1 opacity-90" style={{ borderColor: 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 25%, transparent)', background: 'var(--doc-canvas-bg)' }}>
+               <div className="rounded-lg border shadow-xl px-2 py-1 opacity-90" style={{ borderColor: 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 25%, transparent)', background: 'var(--doc-canvas-bg)' }}>
                   <ListItemRow
                      item={activeItem}
                      depth={depth}

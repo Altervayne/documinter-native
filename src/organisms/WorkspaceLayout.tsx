@@ -57,13 +57,13 @@ interface PaneHeaderProps {
 function PaneHeader({ label, onPointerDown, onPointerMove, onPointerUp }: PaneHeaderProps) {
    return (
       <div
-         className="h-7 shrink-0 flex items-center gap-2 px-2 bg-raised border-b border-border select-none touch-none cursor-grab"
+         className="h-7 shrink-0 flex items-center gap-2 px-2 bg-frame border-b border-border select-none touch-none cursor-grab"
          onPointerDown={onPointerDown}
          onPointerMove={onPointerMove}
          onPointerUp={onPointerUp}
       >
-         <GripVertical size={12} className="text-muted/60 pointer-events-none shrink-0" />
-         <span className="text-[10px] font-mono text-muted/70 uppercase tracking-wider pointer-events-none">
+         <GripVertical size={12} className="text-faint pointer-events-none shrink-0" />
+         <span className="text-[10px] font-mono text-muted uppercase tracking-wider pointer-events-none">
             {label}
          </span>
       </div>
@@ -92,7 +92,7 @@ function ZoneHighlight({ zone }: { zone: DropZone }) {
    return (
       <div
          className={[
-            'absolute bg-accent/20 rounded-lg',
+            'absolute bg-accent-fill/22 rounded-lg',
             'transition-opacity duration-150 ease-out motion-reduce:transition-none',
             isVisible ? 'opacity-100' : 'opacity-0',
          ].join(' ')}
@@ -117,7 +117,7 @@ function DropZoneOverlay({ hoveredZone }: { hoveredZone: DropZone | null }) {
             isVisible ? 'opacity-100' : 'opacity-0',
          ].join(' ')}
       >
-         <div className="absolute inset-1 rounded-md border-2 border-dashed border-accent/40" />
+         <div className="absolute inset-1 rounded-md border-2 border-dashed border-accent-fill/40" />
          {hoveredZone !== null && <ZoneHighlight key={hoveredZone} zone={hoveredZone} />}
       </div>
    )
@@ -339,7 +339,7 @@ export function WorkspaceLayout({
             </div>
 
             <div
-               className="flex-none bg-border hover:bg-accent/60 transition-colors select-none touch-none"
+               className="flex-none bg-border hover:bg-faint transition-colors select-none touch-none"
                style={isHorizontal
                   ? { width: '4px', alignSelf: 'stretch', cursor: 'col-resize' }
                   : { height: '4px', alignSelf: 'stretch', cursor: 'row-resize' }
@@ -359,7 +359,7 @@ export function WorkspaceLayout({
             {/* Resize preview: a fluid line at the target ratio; the panes reflow to it only on release. */}
             {isResizing && (
                <div
-                  className="absolute z-40 bg-accent pointer-events-none"
+                  className="absolute z-40 bg-accent-fill pointer-events-none"
                   style={isHorizontal
                      ? { top: 0, bottom: 0, left: `${liveDrag!.ratio * 100}%`, width: '2px', transform: 'translateX(-1px)' }
                      : { left: 0, right: 0, top: `${liveDrag!.ratio * 100}%`, height: '2px', transform: 'translateY(-1px)' }
@@ -387,8 +387,8 @@ export function WorkspaceLayout({
                style={{ left: dragPosition.x, top: dragPosition.y, transform: 'translate(-50%, -50%)' }}
             >
                <div className="flex items-center gap-2.5 px-3 h-9 bg-raised border border-border shadow-xl rounded-md select-none opacity-90">
-                  <GripVertical size={14} className="text-muted/60 shrink-0" />
-                  <span className="text-xs font-mono text-muted/70 uppercase tracking-wider whitespace-nowrap">
+                  <GripVertical size={14} className="text-faint shrink-0" />
+                  <span className="text-xs font-mono text-muted uppercase tracking-wider whitespace-nowrap">
                      {getPaneLabel(draggingPaneId)}
                   </span>
                </div>

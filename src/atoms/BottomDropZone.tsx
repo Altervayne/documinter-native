@@ -21,8 +21,8 @@ export function BottomDropZone({ id, data }: BottomDropZoneProps) {
          className="h-7 my-0.5 rounded-md border border-dashed transition-colors"
          style={{
             borderColor: isOver ? 'transparent' : 'color-mix(in srgb, var(--color-border) 60%, transparent)',
-            background:  isOver ? 'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 14%, transparent)' : undefined,
-            outline:     isOver ? '2px solid var(--doc-accent, var(--color-accent))' : undefined,
+            background:  isOver ? 'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 14%, transparent)' : undefined,
+            outline:     isOver ? '2px solid var(--doc-accent, var(--color-accent-fill))' : undefined,
             outlineOffset: '-2px',
          }}
       />

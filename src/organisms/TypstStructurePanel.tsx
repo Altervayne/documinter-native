@@ -126,8 +126,8 @@ export function TypstStructurePanel() {
    function sectionRows(template: StructureTemplate, section: StructureTemplateSection) {
       if (section.rows.length === 0) {
          return (
-            <div className="flex h-7 items-center gap-1.5 pl-1 text-xs italic text-muted/70">
-               <Minus size={13} className="shrink-0 text-muted/40" />
+            <div className="flex h-7 items-center gap-1.5 pl-1 text-xs italic text-muted">
+               <Minus size={13} className="shrink-0 text-faint" />
                <span>{t.typstStructureEmptySection}</span>
             </div>
          )
@@ -161,12 +161,12 @@ export function TypstStructurePanel() {
                      onClick={() => openTemplate(template.masterId)}
                      title={t.typstStructureOpenTemplate}
                      className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pl-1 pr-1 text-left text-xs transition-colors cursor-pointer ${
-                        isOpen && editing.selectedId === null ? 'bg-accent/10 text-accent' : 'text-text hover:bg-accent/8'
+                        isOpen && editing.selectedId === null ? 'bg-accent-fill/14 text-text' : 'text-text hover:bg-hover'
                      }`}
                   >
-                     <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-muted/50'}`} />
+                     <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-faint'}`} />
                      <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
-                     <span className="mr-1 shrink-0 rounded bg-accent/12 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-accent">{paperTag(template.paper, template.landscape, t, lang)}</span>
+                     <span className="mr-1 shrink-0 rounded bg-control px-1.5 py-px font-mono text-[0.6rem] font-semibold text-muted">{paperTag(template.paper, template.landscape, t, lang)}</span>
                   </button>
                   <div className="mb-1.5 ml-[18px] flex flex-col">
                      {template.sections.map(section => {
@@ -180,12 +180,12 @@ export function TypstStructurePanel() {
                                  onClick={() => toggleSection(key)}
                                  title={t.typstStructureToggleTemplate}
                                  aria-expanded={!isCollapsed}
-                                 className="mb-0.5 flex h-8 items-center gap-1 rounded-md pl-0.5 text-left text-xs font-medium text-text transition-colors hover:bg-accent/8 cursor-pointer"
+                                 className="mb-0.5 flex h-8 items-center gap-1 rounded-md pl-0.5 text-left text-xs font-medium text-text transition-colors hover:bg-hover cursor-pointer"
                               >
                                  {isCollapsed
-                                    ? <ChevronRight size={14} className="shrink-0 text-muted/50" />
-                                    : <ChevronDown size={14} className="shrink-0 text-muted/50" />}
-                                 <Icon size={13} className="shrink-0 text-muted/50" />
+                                    ? <ChevronRight size={14} className="shrink-0 text-faint" />
+                                    : <ChevronDown size={14} className="shrink-0 text-faint" />}
+                                 <Icon size={13} className="shrink-0 text-faint" />
                                  <span className="min-w-0 flex-1 truncate">{showsOnLabel(section.showsOn, t)}</span>
                               </button>
                               {!isCollapsed && <div className="mb-1.5 ml-5 flex flex-col">{sectionRows(template, section)}</div>}
@@ -218,7 +218,7 @@ export function TypstStructurePanel() {
 // #########
 
 function GroupLabel({ text }: { text: string }) {
-   return <div className="px-1 pb-1 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted/60">{text}</div>
+   return <div className="px-1 pb-1 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">{text}</div>
 }
 
 interface StructureRowButtonProps {
@@ -244,17 +244,17 @@ function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen
          onDoubleClick={event => onOpen?.(event.currentTarget)}
          title={blockKindLabel(row.kind, t)}
          className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
-            isSelected ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-accent/8 hover:text-text'
+            isSelected ? 'bg-accent-fill/14 text-text' : 'text-muted hover:bg-hover hover:text-text'
          }`}
          style={{ paddingLeft: 4 + row.depth * INDENT_PX }}
       >
-         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${isSelected ? 'text-accent' : 'text-muted/40'} ${isHidden ? 'opacity-50' : ''}`} />
+         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${isSelected ? 'text-text' : 'text-faint'} ${isHidden ? 'opacity-50' : ''}`} />
          <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''} ${isHidden ? 'opacity-50' : ''}`}>{label}</span>
          <RuleIndicator entries={rules} />
          {isHidden ? (
             <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
          ) : row.tag !== null && (
-            <span className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${row.tag === 'repeats' ? 'bg-data/14 text-data' : 'bg-accent/12 text-accent'}`}>
+            <span className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${row.tag === 'repeats' ? 'bg-data/14 text-data' : 'bg-control text-muted'}`}>
                {tagLabel(row.tag, t)}
             </span>
          )}

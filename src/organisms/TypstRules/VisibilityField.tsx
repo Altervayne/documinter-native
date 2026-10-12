@@ -62,7 +62,7 @@ export function VisibilityField({ target }: { target: RuleTarget }) {
 
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstVisibility}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstVisibility}</span>
          <div ref={toggleRef}>
             <SegmentedIconToggle<VisibilityChoice>
                options={[

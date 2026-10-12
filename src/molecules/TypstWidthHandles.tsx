@@ -138,7 +138,7 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
             <div
                key={`guide-${handle}`}
                aria-hidden="true"
-               className="pointer-events-none absolute z-20 w-0 border-l border-dashed border-accent"
+               className="pointer-events-none absolute z-20 w-0 border-l border-dashed border-accent-fill"
                style={{ left: edgeX(handle), top: box.top - GUIDE_OVERHANG_PX, height: box.height + GUIDE_OVERHANG_PX * 2 }}
             />
          ))}
@@ -151,7 +151,7 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
                onPointerUp={endDrag}
                onPointerCancel={() => setDrag(null)}
                // A 12 px dot with a 20 px hit area around it.
-               className={`absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent bg-canvas shadow-sm transition-opacity duration-150 before:absolute before:-inset-1 before:rounded-full before:content-[''] ${
+               className={`absolute z-30 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-accent-fill bg-canvas shadow-sm transition-opacity duration-150 before:absolute before:-inset-1 before:rounded-full before:content-[''] ${
                   stepsAside ? 'pointer-events-none opacity-0' : ''
                }`}
                style={{ left: handleX(handle), top: centerY }}
@@ -160,7 +160,7 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
          {drag !== null && (
             <span
                aria-hidden="true"
-               className="pointer-events-none absolute z-[35] -translate-x-1/2 whitespace-nowrap rounded bg-accent px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg"
+               className="pointer-events-none absolute z-[35] -translate-x-1/2 whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg"
                style={{ left: edgeX(drag.handle), top: box.top + box.height + READOUT_GAP_PX }}
             >
                {widthReadout(t.typstWidthReadout, drag.preview.percent, outline.width, t.decimalSeparator)}

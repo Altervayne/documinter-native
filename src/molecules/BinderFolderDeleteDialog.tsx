@@ -46,7 +46,7 @@ export function BinderFolderDeleteDialog({ onConfirm, onCancel }: BinderFolderDe
                checked={recursive}
                onChange={setRecursive}
                className="items-start gap-2.5 text-left"
-               style={{ '--color-accent': 'var(--color-red)' } as CSSProperties}
+               style={{ '--color-accent-fill': 'var(--color-red)' } as CSSProperties}
                label={<span className="text-sm text-text leading-snug">{t.binderDeleteFolderRecursive}</span>}
             />
          </div>

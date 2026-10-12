@@ -52,7 +52,7 @@ interface SelectMenuProps<Value extends string> {
 const TYPE_AHEAD_RESET_MS = 500
 
 const DEFAULT_TRIGGER_CLASS =
-   'h-[1.95rem] rounded-md border border-border bg-el pl-2 pr-7 text-xs text-text outline-none focus-visible:border-accent'
+   'h-[1.95rem] rounded-md border border-border bg-control pl-2 pr-7 text-xs text-text outline-none focus-visible:border-accent-fill'
 
 // ###########
 // # HELPERS #
@@ -328,14 +328,14 @@ function SelectMenuList<Value extends string>({
                   className={clsx(
                      'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
                      option.disabled ? 'cursor-default opacity-30' : 'cursor-pointer',
-                     isActive && !option.disabled ? 'bg-accent/10 text-text' : 'text-text/75',
+                     isActive && !option.disabled ? 'bg-hover text-text' : 'text-text/75',
                   )}
                   onPointerEnter={() => { if (!option.disabled) onActivate(index) }}
                   onClick={() => { if (!option.disabled) onChoose(index) }}
                >
                   {option.icon && <span className="inline-flex shrink-0" aria-hidden="true">{option.icon}</span>}
                   <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {isSelected && <Check size={13} className="shrink-0 text-accent" aria-hidden="true" />}
+                  {isSelected && <Check size={13} className="shrink-0 text-accent-text" aria-hidden="true" />}
                </li>
             )
          })}

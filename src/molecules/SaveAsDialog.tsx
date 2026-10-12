@@ -73,19 +73,19 @@ export function SaveAsDialog({ initialFolder, onConfirm, onCancel }: SaveAsDialo
       >
          <div className="px-4 pb-3">
             <label className="block text-xs text-muted mb-1">{t.saveAsDestination}</label>
-            <div className="rounded border border-border bg-bg">
+            <div className="rounded border border-border bg-control">
                <div className="px-2 py-1.5 border-b border-border">
                   <BinderBreadcrumb ancestors={ancestors} currentFolder={currentFolder} onNavigate={setCurrentFolder} />
                </div>
                <div className="flex flex-col max-h-52 overflow-y-auto p-1 gap-1">
                   {subfolders.length === 0 ? (
-                     <div className="px-3 py-2 text-xs text-muted/70 italic">{t.saveAsNoSubfolders}</div>
+                     <div className="px-3 py-2 text-xs text-muted italic">{t.saveAsNoSubfolders}</div>
                   ) : subfolders.map(folder => (
                      <button
                         key={folder.id}
                         type="button"
                         onClick={() => setCurrentFolder(folder)}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-sm text-text/80 hover:text-text hover:bg-accent/10 transition-colors cursor-pointer"
+                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-sm text-text/80 hover:text-text hover:bg-hover transition-colors cursor-pointer"
                      >
                         <Folder size={13} className="shrink-0 text-muted" />
                         <span className="truncate">{folder.name}</span>

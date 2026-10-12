@@ -22,7 +22,7 @@ body.field-moving.field-move-refused * {
    height: 2px;
    margin-top: -1px;
    border-radius: 9999px;
-   background: var(--color-accent);
+   background: var(--color-accent-fill);
    pointer-events: none;
    z-index: 3;
 }
@@ -36,8 +36,8 @@ body.field-moving.field-move-refused * {
    height: 8px;
    box-sizing: border-box;
    border-radius: 50%;
-   border: 2px solid var(--color-accent);
-   background: var(--color-bg);
+   border: 2px solid var(--color-accent-fill);
+   background: var(--color-control);
 }
 
 .field-drop-line.is-refused {
@@ -50,7 +50,7 @@ body.field-moving.field-move-refused * {
 
 /* Where a moved field landed: a short tint so the eye finds it. */
 @keyframes field-landed {
-   from { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+   from { background: color-mix(in srgb, var(--color-accent-fill) 22%, transparent); }
    to   { background: transparent; }
 }
 

@@ -76,7 +76,7 @@ export function DocumintBranch({ templates, isLoading, value, onChange }: Documi
                   key={template.id}
                   label={displayName(template)}
                   icon={<span className="shrink-0 h-3 w-3 rounded-sm ring-1 ring-black/10" style={{ background: template.docAccent } as CSSProperties} />}
-                  badge={template.builtIn ? <LayoutTemplate size={11} className="shrink-0 text-accent" /> : undefined}
+                  badge={template.builtIn ? <LayoutTemplate size={11} className="shrink-0 text-muted" /> : undefined}
                   selected={selectedId === template.id}
                   onSelect={() => selectEntry(template)}
                />
@@ -99,7 +99,7 @@ export function DocumintBranch({ templates, isLoading, value, onChange }: Documi
                      ))}
                   </div>
                ) : (
-                  <div className="text-[0.7rem] text-muted/60 italic">{t.templateNoFields}</div>
+                  <div className="text-[0.7rem] text-muted italic">{t.templateNoFields}</div>
                )}
             </div>
 
@@ -157,7 +157,7 @@ function TemplateRow({ label, icon, badge, selected, onSelect }: TemplateRowProp
          type="button"
          onClick={onSelect}
          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-sm text-left transition-colors cursor-pointer ${
-            selected ? 'bg-accent/10 text-accent' : 'text-text/80 hover:text-text hover:bg-border/50'
+            selected ? 'bg-accent-fill/14 text-text' : 'text-text/80 hover:text-text hover:bg-hover'
          }`}
       >
          {icon}

@@ -47,7 +47,7 @@ const WEIGHT_PT: Record<TableLineWeight, number> = { thin: 0.5, medium: 1, thick
 
 const CHIP_GAP_PX = 10
 
-const CHIP_CLASS = 'pointer-events-none absolute z-[36] flex items-center gap-1 whitespace-nowrap rounded border border-accent/50 bg-raised px-1.5 text-[11px] font-medium leading-4 text-accent shadow-lg'
+const CHIP_CLASS = 'pointer-events-none absolute z-[36] flex items-center gap-1 whitespace-nowrap rounded border border-accent-fill/50 bg-raised px-1.5 text-[11px] font-medium leading-4 text-accent-text shadow-lg'
 
 // ###########
 // # HELPERS #
@@ -103,7 +103,7 @@ export function TypstTableLinesChrome({
          ))}
          <div
             aria-hidden="true"
-            className="pointer-events-none absolute z-[26] rounded-[3px] border-[1.5px] border-accent/70"
+            className="pointer-events-none absolute z-[26] rounded-[3px] border-[1.5px] border-accent-fill/70"
             style={{ left, top, width: right - left, height: bottom - top }}
          />
          {view.held.map((mark, index) => (
@@ -119,7 +119,7 @@ export function TypstTableLinesChrome({
                key={`range-${index}`}
                data-lines-range={index}
                aria-hidden="true"
-               className="pointer-events-none absolute z-[28] border-[1.5px] border-accent bg-accent/11"
+               className="pointer-events-none absolute z-[28] border-[1.5px] border-accent-fill bg-accent-fill/11"
                style={{
                   left:             range.x * scale,
                   top:              range.y * scale,
@@ -133,7 +133,7 @@ export function TypstTableLinesChrome({
          {view.hoverCell !== null && (
             <div
                aria-hidden="true"
-               className="pointer-events-none absolute z-[28] border border-dashed border-accent/70"
+               className="pointer-events-none absolute z-[28] border border-dashed border-accent-fill/70"
                style={{ left: view.hoverCell.x * scale, top: view.hoverCell.y * scale, width: view.hoverCell.width * scale, height: view.hoverCell.height * scale }}
             />
          )}
@@ -148,7 +148,7 @@ export function TypstTableLinesChrome({
                   className={`pointer-events-none absolute z-[29] rounded-[1px] ${
                      mark.erase
                         ? 'bg-[repeating-linear-gradient(45deg,var(--color-red)_0_3px,transparent_3px_5px)] shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--color-red)_55%,transparent)]'
-                        : 'shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_45%,transparent)]'
+                        : 'shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent-fill)_45%,transparent)]'
                   }`}
                   style={{ ...segmentBox(mark, scale, thickness), ...(mark.erase ? {} : { background: paintOf(mark.style) }) }}
                />

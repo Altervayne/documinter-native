@@ -109,7 +109,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
             draggable={enableApplyDrag}
             onDragStart={enableApplyDrag ? handleDragStart : undefined}
             onDragEnd={enableApplyDrag ? clearDraggedTemplate : undefined}
-            className="group relative overflow-hidden rounded-lg border border-border bg-raised p-4 transition-colors hover:border-accent/40 select-none"
+            className="group relative overflow-hidden rounded-lg border border-border bg-raised p-4 transition-colors hover:border-faint select-none"
          >
             {watermarkSrc && (
                <div
@@ -132,7 +132,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
                   />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text">{displayName}</span>
                   {template.builtIn && (
-                     <span className="shrink-0 flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[0.6rem] font-mono font-semibold text-accent">
+                     <span className="shrink-0 flex items-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[0.6rem] font-mono font-semibold text-muted">
                         <LayoutTemplate size={10} />
                         {t.templateBuiltIn}
                      </span>
@@ -163,7 +163,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
                      ))}
                   </div>
                ) : (
-                  <div className="text-[0.65rem] text-muted/60 italic">{t.templateNoFields}</div>
+                  <div className="text-[0.65rem] text-muted italic">{t.templateNoFields}</div>
                )}
 
                {/* Title logo thumbnail and/or header-band text chip, when present. */}
@@ -205,7 +205,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
                   <button
                      type="button"
                      onClick={onUse}
-                     className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-on-accent transition-[filter] hover:brightness-110 cursor-pointer"
+                     className="flex items-center gap-1.5 rounded-md bg-accent-fill px-2.5 py-1 text-xs font-semibold text-on-accent transition-[filter] hover:brightness-110 cursor-pointer"
                   >
                      <Wand2 size={13} />
                      {t.templateUse}
@@ -217,7 +217,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
                type="button"
                aria-label="More actions"
                onClick={openMenu}
-               className="absolute top-2 right-2 z-10 p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-accent/10 transition-opacity cursor-pointer"
+               className="absolute top-2 right-2 z-10 p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-hover transition-opacity cursor-pointer"
             >
                <MoreHorizontal size={16} />
             </button>

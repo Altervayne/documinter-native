@@ -66,7 +66,7 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
       <>
          <div
             aria-hidden="true"
-            className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-accent/75`}
+            className={`pointer-events-none ${layer} rounded-[2px] border border-dashed border-accent-fill/75`}
             style={{
                left:   anchorBox.left - OUTLINE_GAP_PX,
                top:    anchorBox.top - OUTLINE_GAP_PX,
@@ -86,22 +86,22 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
                y1={itemCenter.y - lineTop}
                x2={anchorPoint.x - lineLeft}
                y2={anchorPoint.y - lineTop}
-               className="stroke-accent"
+               className="stroke-accent-fill"
                strokeWidth={1.5}
                strokeDasharray="5 3"
                fill="none"
             />
-            <circle cx={itemCenter.x - lineLeft} cy={itemCenter.y - lineTop} r={3} className="fill-accent" />
+            <circle cx={itemCenter.x - lineLeft} cy={itemCenter.y - lineTop} r={3} className="fill-accent-fill" />
          </svg>
          <span
             aria-hidden="true"
-            className={`pointer-events-none ${layer} flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-accent bg-raised text-accent shadow-lg`}
+            className={`pointer-events-none ${layer} flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-accent-fill bg-raised text-accent-text shadow-lg`}
             style={{ left: anchorPoint.x, top: anchorPoint.y }}
          >
             <Anchor size={12} />
          </span>
          <span
-            className={`pointer-events-none ${layer} inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-accent/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-accent shadow-lg ${side === 'right' ? '-translate-x-full' : ''}`}
+            className={`pointer-events-none ${layer} inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-accent-fill/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-accent-text shadow-lg ${side === 'right' ? '-translate-x-full' : ''}`}
             style={{ left: chipLeft, top: chipTop }}
          >
             <Anchor size={11} />

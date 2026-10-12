@@ -33,7 +33,7 @@ export function TypstColumnAlignField({ table }: { table: BlockNode }) {
    const name = header === '' ? String(column + 1) : header
    return (
       <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstTableColumnAlign}</span>
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstTableColumnAlign}</span>
          <span className="text-xs text-muted">{t.typstTableColumnOf.replace('{name}', () => name)}</span>
          <SegmentedIconToggle<ColumnAlign>
             options={[

@@ -220,7 +220,7 @@ function ListMarkerRows({ subLists, onSelect }: ListMarkerRowsProps) {
                <div key={rowKey} className={index > 0 ? 'flex flex-col gap-1.5 pt-2.5 border-t border-border' : 'flex flex-col gap-1.5'}>
                   <span className="text-xs font-medium text-text select-none truncate" title={subList.label}>{subList.label}</span>
                   <div className="flex flex-col gap-1">
-                     <span className="text-[0.65rem] text-muted/70 select-none">{t.listMarkerGroupBullets}</span>
+                     <span className="text-[0.65rem] text-muted select-none">{t.listMarkerGroupBullets}</span>
                      <SegmentedIconToggle
                         options={bulletOptions}
                         value={subList.marker}
@@ -229,7 +229,7 @@ function ListMarkerRows({ subLists, onSelect }: ListMarkerRowsProps) {
                      />
                   </div>
                   <div className="flex flex-col gap-1">
-                     <span className="text-[0.65rem] text-muted/70 select-none">{t.listMarkerGroupNumbers}</span>
+                     <span className="text-[0.65rem] text-muted select-none">{t.listMarkerGroupNumbers}</span>
                      <SegmentedIconToggle
                         options={NUMBER_OPTIONS}
                         value={subList.marker}

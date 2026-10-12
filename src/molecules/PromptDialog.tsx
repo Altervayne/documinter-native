@@ -73,7 +73,7 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
                placeholder={placeholder}
                onChange={event => setValue(event.target.value)}
                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); confirm() } }}
-               className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
+               className="w-full rounded border border-border bg-control px-3 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors"
             />
          </div>
       </ModalFrame>

@@ -150,7 +150,7 @@ export function TypstDataPanel() {
    return (
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3 pt-1.5">
          {fieldCount(fields) > SEARCH_THRESHOLD && (
-            <label className="mb-1.5 mt-0.5 flex h-[30px] items-center gap-1.5 rounded-md border border-border bg-el px-2 text-muted focus-within:border-accent/60">
+            <label className="mb-1.5 mt-0.5 flex h-[30px] items-center gap-1.5 rounded-md border border-border bg-control px-2 text-muted focus-within:border-accent-fill/60">
                <Search size={14} className="shrink-0" />
                <input
                   type="text"
@@ -160,7 +160,7 @@ export function TypstDataPanel() {
                   spellCheck={false}
                   autoComplete="off"
                   onChange={event => setSearch(event.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-xs text-text outline-none placeholder:text-muted/70"
+                  className="min-w-0 flex-1 bg-transparent text-xs text-text outline-none placeholder:text-faint"
                />
             </label>
          )}
@@ -251,7 +251,7 @@ export function TypstDataPanel() {
 function SectionHead({ label, actionLabel, onAction }: { label: string; actionLabel: string; onAction: () => void }) {
    return (
       <div className="flex items-center justify-between gap-2 px-1 pb-1 pt-1.5">
-         <span className="text-[0.6rem] font-semibold uppercase tracking-wider text-muted/60">{label}</span>
+         <span className="text-[0.6rem] font-semibold uppercase tracking-wider text-muted">{label}</span>
          <Button variant="ghost" size="sm" className="px-2 py-0.5" onClick={onAction}><Plus size={13} />{actionLabel}</Button>
       </div>
    )

@@ -20,7 +20,7 @@ import { TypstInspectorField } from '../molecules/TypstInspectorField'
 
 const ITEM_NAME_LENGTH = 40
 
-const ENTRY_CLASS = 'flex min-w-0 items-center gap-1.5 self-start text-left text-xs text-text hover:text-accent hover:underline hover:underline-offset-2'
+const ENTRY_CLASS = 'flex min-w-0 items-center gap-1.5 self-start text-left text-xs text-text hover:underline hover:underline-offset-2'
 
 // #############
 // # COMPONENT #

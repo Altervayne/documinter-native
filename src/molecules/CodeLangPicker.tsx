@@ -86,9 +86,9 @@ export function CodeLangPicker({ value, onChange }: { value: CodeLang; onChange:
             }`}
             style={isOpen
                ? {
-                    color:       'var(--doc-accent, var(--color-accent))',
-                    borderColor: 'var(--doc-accent, var(--color-accent))',
-                    background:  'color-mix(in srgb, var(--doc-accent, var(--color-accent)) 10%, transparent)',
+                    color:       'var(--doc-accent, var(--color-accent-fill))',
+                    borderColor: 'var(--doc-accent, var(--color-accent-fill))',
+                    background:  'color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 10%, transparent)',
                  }
                : undefined}
          >
@@ -147,7 +147,7 @@ function CodeLangMenu({ anchorRect, value, onPick, onClose }: CodeLangMenuProps)
             >
                <LangBadge lang={lang} />
                <span className="flex-1 text-text">{LANG_LABELS[lang]}</span>
-               {lang === value && <Check size={13} className="shrink-0 text-accent" />}
+               {lang === value && <Check size={13} className="shrink-0 text-accent-text" />}
             </button>
          ))}
       </div>,

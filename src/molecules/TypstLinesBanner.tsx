@@ -115,13 +115,13 @@ export function TypstLinesBanner({ mode, paintOf }: TypstLinesBannerProps) {
    }
 
    return (
-      <div className="flex shrink-0 flex-col border-b border-accent/40 bg-[color-mix(in_srgb,var(--color-accent)_9%,var(--color-bg))] text-xs leading-4 text-text">
+      <div className="flex shrink-0 flex-col border-b border-border bg-raised text-xs leading-4 text-text">
          <div className="flex items-center gap-2 pb-1 pl-3 pr-2 pt-1.5">
-            <span className="shrink-0 text-accent"><TableLinesGlyph name="custom" size={14} /></span>
+            <span className="shrink-0 text-accent-text"><TableLinesGlyph name="custom" size={14} /></span>
             <span className="min-w-0">
-               <b className="font-semibold text-accent">{t.typstLinesBannerTitle}</b>
+               <b className="font-semibold text-text">{t.typstLinesBannerTitle}</b>
                {' '}{before}{mode.tableName}{after}{' '}
-               <kbd className="rounded border border-border bg-el px-1 font-mono text-[11px] leading-4">{t.typstTemplateBannerKey}</kbd>
+               <kbd className="rounded border border-border bg-control px-1 font-mono text-[11px] leading-4">{t.typstTemplateBannerKey}</kbd>
                {' '}{t.typstTemplateBannerLeave}
             </span>
             <span className="flex-1" />

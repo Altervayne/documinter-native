@@ -141,7 +141,7 @@ function CalloutColorPopover({ anchorRect, value, title, resetLabel, onPick, onR
          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}
       >
          <div className="px-2 pt-2 pb-1.5">
-            <span className="text-[0.7rem] uppercase tracking-wider text-muted/70 font-semibold select-none">{title}</span>
+            <span className="text-[0.7rem] uppercase tracking-wider text-muted font-semibold select-none">{title}</span>
          </div>
          <div className="p-2 border-t border-border">
             <ColorPicker value={value} onChange={onPick} />
