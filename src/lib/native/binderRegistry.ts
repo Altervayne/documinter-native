@@ -62,7 +62,8 @@ function isKnownBinder(value: unknown): value is KnownBinder {
 /**
  * Upsert a Binder by path: bump its lastOpenedAt, move it to the front (most-recent-first), and set
  * it active. A supplied name wins; otherwise the existing entry's name is kept, else one is derived
- * from the path's last segment. Pure: returns a new registry, mutates nothing.
+ * from the path's last segment. Every other field of the existing entry is kept, including ones this
+ * build does not know. Pure: returns a new registry, mutates nothing.
  */
 export function rememberBinder(
    registry: BinderRegistry, entry: { path: string; name?: string },
@@ -70,7 +71,7 @@ export function rememberBinder(
    const now      = new Date().toISOString()
    const existing = registry.known.find(binder => binder.path === entry.path)
    const name     = entry.name ?? existing?.name ?? binderNameFromPath(entry.path)
-   const updated: KnownBinder = { path: entry.path, name, lastOpenedAt: now }
+   const updated: KnownBinder = { ...existing, path: entry.path, name, lastOpenedAt: now }
    const rest = registry.known.filter(binder => binder.path !== entry.path)
    return { activePath: entry.path, known: [updated, ...rest] }
 }

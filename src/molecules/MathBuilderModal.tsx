@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { X, Minus, Plus } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Checkbox } from '../atoms/Checkbox'
@@ -13,6 +12,7 @@ import type { MatrixBracket, CasesRow, AlignedRow, MathBuilderKind } from '../li
 import { renderLatexToMathML, ensureTemmlStyles, isTemmlReady, onTemmlReady } from '../lib/math'
 import { buildSnippetInsertion } from '../lib/mathSymbols'
 import { MathSymbolPalette } from './MathSymbolPalette'
+import { ModalFrame } from './ModalFrame'
 import { useLang } from '../contexts/LangContext'
 
 // #############
@@ -281,21 +281,16 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
       return () => document.removeEventListener('keydown', onKeyDown)
    }, [onClose])
 
-   // Portaled: an editor window keeps a transform after it opens, which would make it the box a fixed child
-   // centers in and clips to.
-   return createPortal(
-      <div
-         className="fixed inset-0 z-[10000] flex items-center justify-center"
-         onClick={onClose}
-      >
-         <div className="absolute inset-0 bg-black/50" />
-
-         <div
-            ref={modalRef}
-            className="relative z-10 bg-raised border border-border rounded-xl shadow-2xl p-5 w-[28rem] max-w-[92vw] flex flex-col gap-4"
-            onClick={event => event.stopPropagation()}
-         >
-            <div className="flex items-center justify-between">
+   // The frame portals to the body: an editor window keeps a transform after it opens, which would make it the
+   // box a fixed child centers in and clips to.
+   return (
+      <ModalFrame
+         onDismiss={onClose}
+         label={title}
+         panelRef={modalRef}
+         className="w-[28rem] max-w-full"
+         header={
+            <div className="flex items-center justify-between px-5 pt-5">
                <span className="text-sm font-semibold text-text">{title}</span>
                <div className="flex items-center gap-1.5">
                   <button
@@ -316,6 +311,19 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                   </button>
                </div>
             </div>
+         }
+         footer={
+            <div className="flex gap-2 px-5 pt-1 pb-5">
+               <Button variant="ghost" className="flex-1" onClick={onClose}>
+                  {t.mathBuilderCancel}
+               </Button>
+               <Button variant="primary" className="flex-1" onClick={() => onInsert(latex)}>
+                  {t.mathBuilderInsert}
+               </Button>
+            </div>
+         }
+      >
+         <div className="flex flex-col gap-4 px-5 py-4">
 
             {kind === 'matrix' && (
                <>
@@ -471,15 +479,6 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                </div>
             </div>
 
-            <div className="flex gap-2 pt-1">
-               <Button variant="ghost" className="flex-1" onClick={onClose}>
-                  {t.mathBuilderCancel}
-               </Button>
-               <Button variant="primary" className="flex-1" onClick={() => onInsert(latex)}>
-                  {t.mathBuilderInsert}
-               </Button>
-            </div>
-
             {/* Portals to document.body above this modal. showGenerators is false: a builder must never open
                 another builder. */}
             {paletteOpen && paletteAnchor && (
@@ -492,7 +491,6 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                />
             )}
          </div>
-      </div>,
-      document.body,
+      </ModalFrame>
    )
 }

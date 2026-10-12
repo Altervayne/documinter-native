@@ -55,6 +55,16 @@ describe('rememberBinder', () => {
       expect(reopened.known[0].name).toBe('Custom')
    })
 
+   it('keeps every field of the existing entry it does not set, including ones this build does not know', () => {
+      const stored = {
+         activePath: null,
+         known: [{ path: '/root/Alpha', name: 'Alpha', lastOpenedAt: '2026-10-01T08:00:00.000Z', color: '#0b6b4f' }],
+      } as unknown as BinderRegistry
+      const reopened = rememberBinder(stored, { path: '/root/Alpha', name: 'Renamed' })
+      expect(reopened.known[0]).toMatchObject({ path: '/root/Alpha', name: 'Renamed', color: '#0b6b4f' })
+      expect(reopened.known[0].lastOpenedAt).not.toBe('2026-10-01T08:00:00.000Z')
+   })
+
    it('does not mutate the input registry', () => {
       const before = rememberBinder(EMPTY, { path: '/root/Alpha' })
       const snapshot = JSON.stringify(before)

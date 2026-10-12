@@ -41,10 +41,11 @@ import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/docum
 import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
 import { TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
 import type { NodeId, OperationResult, TypstDocument } from './lib/typst/model/types'
-import { fillShown, reportError, type ErrorContext } from './lib/errors'
+import { fillCounted, fillShown, reportError, type ErrorContext } from './lib/errors'
 import { publishOpenDocuments, mirroredChangeCount } from './lib/recovery/recoveryMirror'
 import { lastSavedAt } from './lib/recovery/documentStanding'
-import { OPEN_DOCUMENTS_KEY, isRecoveryOfferHeld, releaseRecoveryOfferHold } from './lib/recovery/restoredTabs'
+import { isRecoveryOfferHeld, readRestoredTabs, releaseRecoveryOfferHold, writeRestoredTabs } from './lib/recovery/restoredTabs'
+import { holdSwitchNotice, keepTabsAsCopies, removeQuietly, tabsKeptOnSwitch, takeSwitchNotice } from './lib/recovery/switchKeptTabs'
 import { canSaveTab, firstTabHoldingOffer, prepareRecoveryLaunch } from './lib/recovery/recoveryOffer'
 import { binderPathsIgnoreCase, nativeRecoveryStore } from './lib/recovery/nativeRecoveryCopies'
 import { typstNodeLabel } from './lib/typst/nodeLabel'
@@ -152,7 +153,6 @@ type DocumintTab = Extract<OpenDocument, { kind: 'documint' }>
 // Debounce before re-running the offscreen height measure, so a burst of keystrokes measures once on the
 // pause. The canvas paginates synchronously from cached heights every render; only the heights settle later.
 const PAGINATION_DEBOUNCE_MS = 180
-const CURRENT_DOCUMENT_ID_KEY = 'documinter-current-document-id'   // legacy single-pointer (migrated away)
 
 // Empty layout for before the first measure and non-paged documents. paginateDocument with EMPTY_HEIGHTS
 // yields the forced-break-only placeholder (zero heights never auto-break), so nothing overflows until the
@@ -161,33 +161,6 @@ const EMPTY_DOCUMENT_PAGES: DocumentPages = { pages: [], tooTallPageIds: new Set
 
 // Where the recovery copies are kept: the app's data folder, through the native side. Nowhere outside it.
 const RECOVERY_STORE = isTauri() ? nativeRecoveryStore : null
-
-// Which documents had open tabs last session, in tab order, plus which was active. Only tabs with a
-// binder id are listed; pristine never-saved tabs aren't persisted (consistent with autosave).
-interface PersistedOpenDocuments {
-   documentIds:      string[]
-   activeDocumentId: string | null
-}
-
-// Read the restore intent from localStorage, migrating the legacy single pointer when the new key is
-// absent. Never throws on a malformed value (falls back to nothing-to-restore).
-function readPersistedOpenDocuments(): PersistedOpenDocuments {
-   try {
-      const raw = localStorage.getItem(OPEN_DOCUMENTS_KEY)
-      if (raw) {
-         const parsed = JSON.parse(raw)
-         if (parsed && Array.isArray(parsed.documentIds)) {
-            return {
-               documentIds:      parsed.documentIds.filter((id: unknown): id is string => typeof id === 'string'),
-               activeDocumentId: typeof parsed.activeDocumentId === 'string' ? parsed.activeDocumentId : null,
-            }
-         }
-      }
-   } catch { /* malformed, fall through to migration / empty */ }
-   const legacyPointer = localStorage.getItem(CURRENT_DOCUMENT_ID_KEY)
-   if (legacyPointer) return { documentIds: [legacyPointer], activeDocumentId: legacyPointer }
-   return { documentIds: [], activeDocumentId: null }
-}
 
 /** What a failure report may say about a tab's document: its kind, its id and its title, never its content. */
 function documentErrorContext(tab: OpenDocument | undefined): ErrorContext {
@@ -279,6 +252,9 @@ export default function App() {
 
    // Native only: the Binder-switcher controls + a pending `.mint` launch to open. Null on the web.
    const nativeBinder = useNativeBinderControls()
+   // The Binder this App shows, constant for its life: a switch remounts App. Its tabs are kept under it.
+   const binderPath = nativeBinder?.activePath ?? null
+   const ignoreBinderPathCase = isTauri() && binderPathsIgnoreCase()
 
    // Starts blank; the real set hydrates asynchronously on mount (see the hydration effect). Documents are
    // a list of open tabs, exactly one active; its content and identity drive the app.
@@ -520,9 +496,9 @@ export default function App() {
    const skipNextAutosaveRef  = useRef(true)   // skip the initial mount cycle (no spurious save)
    const hasHydratedRef       = useRef(false)
    const autosaveTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null)
-   // Captured during the first render so the persistence effect can't overwrite the stored set
-   // before the hydration effect reads it.
-   const initialRestoreRef    = useRef<PersistedOpenDocuments>(readPersistedOpenDocuments())
+   // Read in the first render so the persistence effect can't overwrite the stored set before the hydration
+   // effect reads it.
+   const [initialRestore]     = useState(() => readRestoredTabs(binderPath, ignoreBinderPathCase))
 
    // Keep a stable, always-current reporter so the autosave effect doesn't depend on t. Try again saves the
    // same tab again, whichever tab is active by then.
@@ -579,7 +555,7 @@ export default function App() {
    useEffect(() => {
       let cancelled = false
       async function hydrate() {
-         const restore = initialRestoreRef.current
+         const restore = initialRestore
          const legacy  = readAutosave()
          if (restore.documentIds.length === 0 && legacy) {
             try {
@@ -635,19 +611,19 @@ export default function App() {
       }
       void hydrate()
       return () => { cancelled = true }
-   }, [applyRestoredTabs, backend])
+   }, [applyRestoredTabs, backend, initialRestore])
 
-   // Persist the open-tab set + active tab, only after a hydration that read every document, so neither the
-   // initial blank nor a partial restore overwrites the stored set. Tabs without a binder id aren't listed; a
-   // scratch tab earns a slot once an explicit Save binds it. Also retires the legacy pointer key.
+   // Persist this Binder's open-tab set + active tab, only after a hydration that read every document, so
+   // neither the initial blank nor a partial restore overwrites the stored set. Tabs without a binder id aren't
+   // listed; a scratch tab earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery
+   // copy instead).
    useEffect(() => {
       if (!hasHydratedRef.current) return
       const documentIds = openDocuments
          .map(openDocument => openDocument.documentId)
          .filter((id): id is string => id !== null)
-      localStorage.setItem(OPEN_DOCUMENTS_KEY, JSON.stringify({ documentIds, activeDocumentId: documentId }))
-      localStorage.removeItem(CURRENT_DOCUMENT_ID_KEY)
-   }, [openDocuments, documentId])
+      writeRestoredTabs(binderPath, { documentIds, activeDocumentId: documentId }, ignoreBinderPathCase)
+   }, [openDocuments, documentId, binderPath, ignoreBinderPathCase])
 
    // Autosave on any document change, debounced 1.5s. Runs ONLY for a tab already bound to a record
    // (documentId set). A scratch tab persists nothing here until an explicit Save binds it via persistNow.
@@ -767,14 +743,61 @@ export default function App() {
    const handleManualSave = useCallback(() => { void persistNow() }, [persistNow])
 
    // Native only: a Binder switch unmounts App and its autosave cleanup only clears the timer, so the host
-   // awaits this flush first. False (a failed save, already toasted by persistNow) cancels the switch.
+   // awaits this first. The active bound tab is saved; every never-saved tab holding content is kept as a
+   // recovery copy of this Binder, offered again when it opens. False (a failed save or copy, already
+   // reported) cancels the switch.
    const registerSwitchFlush = nativeBinder?.registerSwitchFlush
-   useEffect(() => registerSwitchFlush?.(async () => {
-      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
-      if (!activeTab || activeTab.documentId === null) return true
-      if (activeTab.saveStatus !== 'dirty' && activeTab.saveStatus !== 'saving') return true
-      return (await persistNow()) !== null
-   }), [registerSwitchFlush, persistNow])
+   const binderName = nativeBinder?.activeName ?? ''
+   const reopenedFromRef = useRef(recovery.reopenedFrom)
+   useEffect(() => { reopenedFromRef.current = recovery.reopenedFrom })
+   const reportKeepFailedRef = useRef<(failure: unknown, tabCount: number) => void>(() => {})
+   // The copies the last prepare created: what an abandoned switch deletes.
+   const switchCopiesRef = useRef<string[]>([])
+   useEffect(() => {
+      reportKeepFailedRef.current = (failure, tabCount) => {
+         reportError('recovery.keep-on-switch', failure, { tabCount, trigger: 'manual' }, { shown: t.switchKeepFailed })
+      }
+   })
+   useEffect(() => {
+      if (registerSwitchFlush === undefined || binderPath === null) return
+      return registerSwitchFlush({
+         prepare: async () => {
+            const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+            const activeNeedsSave = activeTab !== undefined && activeTab.documentId !== null
+               && (activeTab.saveStatus === 'dirty' || activeTab.saveStatus === 'saving')
+            if (activeNeedsSave && (await persistNow()) === null) return false
+            const kept = tabsKeptOnSwitch(openDocumentsRef.current, readOnlyTabsRef.current)
+            if (kept.length === 0 || RECOVERY_STORE === null) return true
+            try {
+               const written = await keepTabsAsCopies(kept, {
+                  store:        RECOVERY_STORE,
+                  binderPath,
+                  now:          Date.now(),
+                  reopenedFrom: reopenedFromRef.current,
+                  changeCount:  mirroredChangeCount,
+               })
+               switchCopiesRef.current = written.created
+            } catch (failure) {
+               reportKeepFailedRef.current(failure, kept.length)
+               return false
+            }
+            holdSwitchNotice({ count: kept.length, binderName })
+            return true
+         },
+         abandon: () => {
+            holdSwitchNotice(null)
+            if (RECOVERY_STORE !== null) void removeQuietly(RECOVERY_STORE, switchCopiesRef.current)
+            switchCopiesRef.current = []
+         },
+      })
+   }, [registerSwitchFlush, persistNow, binderPath, binderName, readOnlyTabsRef])
+
+   // The line the last switch left about the tabs it kept with the Binder it left.
+   useEffect(() => {
+      const notice = takeSwitchNotice()
+      if (notice === null) return
+      showToast(fillCounted(notice.count, t.switchKeptTabOne, t.switchKeptTabMany, { binder: notice.binderName }), { type: 'neutral' })
+   }, [showToast, t])
 
    // ############################################
    // # EXTERNAL DISK CHANGES (NATIVE BACKEND)   #

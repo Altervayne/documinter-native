@@ -4,6 +4,7 @@ import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
 import { ExportTypstFilesGroup } from '../molecules/ExportTypstFilesGroup'
 import { ExportQuarantineDialog } from '../molecules/ExportQuarantineDialog'
+import { ModalFrame } from '../molecules/ModalFrame'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import type { NodeId } from '../lib/typst/model/types'
 import type { ExportOptions } from '../lib/export'
@@ -134,27 +135,73 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
       onChange: setAccent,
    }
 
-   return (
-      <div
-         className="fixed inset-0 z-[10000] flex items-center justify-center"
-         onClick={() => { if (!typstExport.isBusy) onClose() }}
-      >
-         <div className="absolute inset-0 bg-black/50" />
+   // The action row, by format; it sits in the footer, never scrolled away.
+   const actions = (
+      <>
+         {format === 'html' && (
+            <>
+               <Button variant="ghost" className="flex-1" onClick={() => void documintExport.copyHtml()}>
+                  <Copy size={13} />{t.copyHtml}
+               </Button>
+               <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadHtml()}>
+                  <Download size={13} />{t.download}
+               </Button>
+            </>
+         )}
+         {format === 'pdf' && (
+            <Button
+               variant="primary"
+               className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
+               disabled={isTypst && typstExport.isBusy}
+               onClick={isTypst ? typstExport.savePdf : () => void documintExport.savePdf()}
+            >
+               <Printer size={13} />{t.saveAsPdf}
+            </Button>
+         )}
+         {format === 'markdown' && (
+            <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMarkdown()}>
+               <Download size={13} />{t.download}
+            </Button>
+         )}
+         {format === 'mint' && (
+            <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMint()}>
+               <Download size={13} />{t.download}
+            </Button>
+         )}
+         {format === 'typ' && (
+            <Button
+               variant="primary"
+               className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
+               disabled={typstExport.isBusy}
+               onClick={typstExport.downloadTyp}
+            >
+               <Download size={13} />{typstExport.isExportingLabel ? t.exportTypstExporting : t.download}
+            </Button>
+         )}
+      </>
+   )
 
-         <div
-            className="relative z-10 bg-raised border border-border rounded-xl shadow-2xl p-5 w-96 flex flex-col gap-4"
-            onClick={event => event.stopPropagation()}
-         >
-            <div className="flex items-center justify-between">
+   const closeUnlessBusy = () => { if (!typstExport.isBusy) onClose() }
+
+   return (
+      <ModalFrame
+         onDismiss={closeUnlessBusy}
+         label={t.exportOptions}
+         className="w-96 max-w-full"
+         header={
+            <div className="flex items-center justify-between px-5 pt-5">
                <span className="text-sm font-semibold text-text">{t.exportOptions}</span>
                <button
-                  onClick={() => { if (!typstExport.isBusy) onClose() }}
+                  onClick={closeUnlessBusy}
                   className="text-muted hover:text-text transition-colors rounded p-0.5"
                >
                   <X size={14} />
                </button>
             </div>
-
+         }
+         footer={<div className="flex gap-2 px-5 pt-1 pb-5">{actions}</div>}
+      >
+         <div className="flex flex-col gap-4 px-5 py-4">
             <div className="flex flex-col gap-2">
                <span className="font-mono text-xs text-muted uppercase tracking-wider">{t.exportFormat}</span>
                <div className="flex flex-col gap-2">
@@ -267,49 +314,6 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                   <span>{typstOverflowSlots === 1 ? t.exportTypstOverflowOne : t.exportTypstOverflowMany.replace('{count}', String(typstOverflowSlots))}</span>
                </p>
             )}
-
-            <div className="flex gap-2 pt-1">
-               {format === 'html' && (
-                  <>
-                     <Button variant="ghost" className="flex-1" onClick={() => void documintExport.copyHtml()}>
-                        <Copy size={13} />{t.copyHtml}
-                     </Button>
-                     <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadHtml()}>
-                        <Download size={13} />{t.download}
-                     </Button>
-                  </>
-               )}
-               {format === 'pdf' && (
-                  <Button
-                     variant="primary"
-                     className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
-                     disabled={isTypst && typstExport.isBusy}
-                     onClick={isTypst ? typstExport.savePdf : () => void documintExport.savePdf()}
-                  >
-                     <Printer size={13} />{t.saveAsPdf}
-                  </Button>
-               )}
-               {format === 'markdown' && (
-                  <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMarkdown()}>
-                     <Download size={13} />{t.download}
-                  </Button>
-               )}
-               {format === 'mint' && (
-                  <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMint()}>
-                     <Download size={13} />{t.download}
-                  </Button>
-               )}
-               {format === 'typ' && (
-                  <Button
-                     variant="primary"
-                     className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
-                     disabled={typstExport.isBusy}
-                     onClick={typstExport.downloadTyp}
-                  >
-                     <Download size={13} />{typstExport.isExportingLabel ? t.exportTypstExporting : t.download}
-                  </Button>
-               )}
-            </div>
          </div>
 
          {typstExport.question !== null && (
@@ -322,6 +326,6 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                onCancel={typstExport.dismissQuestion}
             />
          )}
-      </div>
+      </ModalFrame>
    )
 }

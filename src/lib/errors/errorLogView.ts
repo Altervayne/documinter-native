@@ -40,6 +40,7 @@ export type OperationLabelKey =
    | 'opPromotePreview'
    | 'opRestoreTabs'
    | 'opMigrateSession'
+   | 'opKeepTabsOnSwitch'
    | 'opMeasurePages'
    | 'opPaginate'
    | 'opBinderRestore'
@@ -192,6 +193,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'recovery.update':             'opUpdateRecoveryCopy',
    'recovery.delete':             'opDeleteRecoveryCopy',
    'recovery.restore':            'opRestoreRecoveryCopy',
+   'recovery.keep-on-switch':     'opKeepTabsOnSwitch',
    'pagination.measure':          'opMeasurePages',
    'pagination.paginate':         'opPaginate',
    'binder.restore':              'opBinderRestore',

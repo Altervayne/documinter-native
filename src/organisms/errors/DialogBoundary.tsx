@@ -1,7 +1,6 @@
 // -- React Imports --
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 
 // -- Util Imports --
 import { formatReport, messageText } from '../../lib/errors'
@@ -12,6 +11,7 @@ import { useLang } from '../../contexts/LangContext'
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { CopyDetailsButton } from '../../molecules/errors/CopyDetailsButton'
+import { ModalFrame } from '../../molecules/ModalFrame'
 import { RecoveryCard } from '../../molecules/errors/RecoveryCard'
 import { SurfaceBoundary, type SurfaceCrash } from './SurfaceBoundary'
 
@@ -60,24 +60,21 @@ function DialogRecovery({ crash, onClose }: { crash: SurfaceCrash; onClose: () =
       return () => document.removeEventListener('keydown', handleKeyDown)
    }, [onClose])
 
-   return createPortal(
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4">
-         <div className="w-full max-w-md" style={{ animation: 'menu-in 120ms ease-out both' }}>
-            <RecoveryCard
-               title={t.crashDialogTitle}
-               body={t.crashDialogBody}
-               message={messageText(crash.entry)}
-               logLink={false}
-               raised
-               actions={
-                  <>
-                     <Button size="sm" variant="primary" onClick={onClose}>{t.close}</Button>
-                     <CopyDetailsButton text={() => formatReport(crash.entry)} label={t.errorCopyDetails} look="sm" />
-                  </>
-               }
-            />
-         </div>
-      </div>,
-      document.body,
+   return (
+      <ModalFrame bare label={t.crashDialogTitle} className="w-full max-w-md">
+         <RecoveryCard
+            title={t.crashDialogTitle}
+            body={t.crashDialogBody}
+            message={messageText(crash.entry)}
+            logLink={false}
+            raised
+            actions={
+               <>
+                  <Button size="sm" variant="primary" onClick={onClose}>{t.close}</Button>
+                  <CopyDetailsButton text={() => formatReport(crash.entry)} label={t.errorCopyDetails} look="sm" />
+               </>
+            }
+         />
+      </ModalFrame>
    )
 }

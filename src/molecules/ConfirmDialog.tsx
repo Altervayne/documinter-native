@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Button } from '../atoms/Button'
+import { ModalFrame } from './ModalFrame'
 
 interface ConfirmDialogProps {
    title:        string
@@ -14,7 +14,7 @@ interface ConfirmDialogProps {
    danger?:      boolean
 }
 
-/** Generic confirmation modal, portaled and centered over a dimmed backdrop. Backdrop click and Escape cancel. */
+/** Generic confirmation modal. Backdrop click and Escape cancel. */
 export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel, danger }: ConfirmDialogProps) {
    useEffect(() => {
       function onKeyDown(event: KeyboardEvent) {
@@ -24,26 +24,20 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onCon
       return () => document.removeEventListener('keydown', onKeyDown)
    }, [onCancel])
 
-   return createPortal(
-      <div
-         className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4"
-         onMouseDown={onCancel}
-      >
-         <div
-            className="w-full max-w-sm rounded-lg border border-border bg-raised shadow-xl overflow-hidden"
-            style={{ animation: 'menu-in 120ms ease-out both' }}
-            onMouseDown={event => event.stopPropagation()}
-         >
-            <div className="px-4 pt-4 pb-3">
-               <div className="text-sm font-semibold text-text mb-1.5">{title}</div>
-               <div className="text-sm text-muted leading-relaxed">{message}</div>
-            </div>
+   return (
+      <ModalFrame
+         onDismiss={onCancel}
+         label={title}
+         className="w-full max-w-sm"
+         header={<div className="px-4 pt-4 pb-1.5 text-sm font-semibold text-text">{title}</div>}
+         footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
                <Button size="sm" variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
             </div>
-         </div>
-      </div>,
-      document.body,
+         }
+      >
+         <div className="px-4 pb-3 text-sm text-muted leading-relaxed">{message}</div>
+      </ModalFrame>
    )
 }

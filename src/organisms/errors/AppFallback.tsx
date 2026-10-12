@@ -21,6 +21,7 @@ import { isTauri } from '../../lib/platform'
 import { readBinderRegistry } from '../../lib/native/binderRegistry'
 import { clockTime, standingOf, type DocumentStanding } from '../../lib/recovery/documentStanding'
 import { forgetRestoredTabs } from '../../lib/recovery/restoredTabs'
+import { binderPathsIgnoreCase } from '../../lib/recovery/nativeRecoveryCopies'
 import type { Lang, T } from '../../lib/i18n'
 import type { ErrorEntry } from '../../lib/errors'
 import type { MirroredDocument } from '../../lib/recovery/recoveryMirror'
@@ -81,7 +82,7 @@ function showWorkingFolder(): void {
 }
 
 function reloadWithNoDocuments(): void {
-   forgetRestoredTabs()
+   forgetRestoredTabs(readBinderRegistry().activePath, isTauri() && binderPathsIgnoreCase())
    window.location.reload()
 }
 

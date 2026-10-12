@@ -11,9 +11,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
-// -- Library Imports --
-import { createPortal } from 'react-dom'
-
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
@@ -27,6 +24,7 @@ import { blankTypstChoice } from '../../lib/typst/newTypstChoice'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
+import { ModalFrame } from '../ModalFrame'
 import { DocumintBranch } from './DocumintBranch'
 import { NewDocumentTypeCards } from './NewDocumentTypeCards'
 import { TypstBranch } from './TypstBranch'
@@ -85,36 +83,34 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
       setCreateRequests(count => count + 1)
    }
 
-   return createPortal(
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4" onMouseDown={onCancel}>
-         <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.newDocument}
-            data-new-document-dialog=""
-            className="w-[880px] max-w-full max-h-[calc(100%-88px)] rounded-lg border border-border bg-raised shadow-xl overflow-hidden flex flex-col"
-            style={{ animation: 'menu-in 120ms ease-out both' }}
-            onMouseDown={event => event.stopPropagation()}
-            onKeyDown={handleKeyDown}
-         >
-            <div className="shrink-0 px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.newDocument}</div>
-
-            <NewDocumentTypeCards value={kind} onChange={setKind} />
-
-            <div className="flex min-h-0" style={{ height: '38rem' }} data-new-document-body={kind}>
-               {kind === 'documint' ? (
-                  <DocumintBranch templates={templates} isLoading={isLoading} value={documint} onChange={setDocumint} />
-               ) : (
-                  <TypstBranch templates={typstTemplates} isLoading={isLoading} value={typst} onChange={setTypst} onCreate={create} />
-               )}
-            </div>
-
-            <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
+   return (
+      <ModalFrame
+         onDismiss={onCancel}
+         label={t.newDocument}
+         dataAttributes={{ 'data-new-document-dialog': '' }}
+         className="w-[880px] max-w-full"
+         onKeyDown={handleKeyDown}
+         scrollBody={false}
+         header={
+            <>
+               <div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.newDocument}</div>
+               <NewDocumentTypeCards value={kind} onChange={setKind} />
+            </>
+         }
+         footer={
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>
                <Button size="sm" variant="primary" onClick={create}>{t.newDocumentCreate}</Button>
             </div>
+         }
+      >
+         <div className="flex min-h-0" style={{ height: '38rem' }} data-new-document-body={kind}>
+            {kind === 'documint' ? (
+               <DocumintBranch templates={templates} isLoading={isLoading} value={documint} onChange={setDocumint} />
+            ) : (
+               <TypstBranch templates={typstTemplates} isLoading={isLoading} value={typst} onChange={setTypst} onCreate={create} />
+            )}
          </div>
-      </div>,
-      document.body,
+      </ModalFrame>
    )
 }

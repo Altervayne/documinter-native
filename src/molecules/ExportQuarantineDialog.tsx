@@ -2,7 +2,6 @@
 import { useEffect } from 'react'
 
 // -- Library Imports --
-import { createPortal } from 'react-dom'
 import { ArrowRight, FileDown } from 'lucide-react'
 
 // -- Type Imports --
@@ -17,6 +16,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
+import { ModalFrame } from './ModalFrame'
 import { TypstDiagnosticsStrip } from './TypstDiagnosticsStrip'
 
 // #############
@@ -97,39 +97,17 @@ export function ExportQuarantineDialog({ title, issues, typstDocument, onGoToErr
    const listed = issues.slice(0, LISTED_ISSUE_COUNT)
    const unlisted = issues.length - listed.length
 
-   return createPortal(
-      <div
-         className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4"
-         onMouseDown={onCancel}
-         // A portal still bubbles through the React tree: the export dialog behind must not read this as a
-         // click on its backdrop.
-         onClick={event => event.stopPropagation()}
-      >
-         <div
-            role="dialog"
-            className="w-full max-w-[480px] rounded-lg border border-border bg-raised shadow-xl overflow-hidden flex flex-col"
-            style={{ animation: 'menu-in 120ms ease-out both' }}
-            onMouseDown={event => event.stopPropagation()}
-         >
+   return (
+      <ModalFrame
+         onDismiss={onCancel}
+         label={isMany ? fill(t.exportQuarantineTitleMany, { count: issues.length }) : t.exportQuarantineTitleOne}
+         className="w-full max-w-[480px]"
+         header={
             <div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">
                {isMany ? fill(t.exportQuarantineTitleMany, { count: issues.length }) : t.exportQuarantineTitleOne}
             </div>
-
-            <div className="p-4 flex flex-col gap-3 text-[13px] leading-relaxed text-text/85">
-               <p>{bodyOf(title, issues, t)}</p>
-               {listed.map(issue => (
-                  <TypstDiagnosticsStrip
-                     key={issue.blockId}
-                     tone="error"
-                     title={boxTitleOf(issue, typstDocument, t)}
-                     lines={[{ message: errorLineOf(issue, t), blockId: null }]}
-                  />
-               ))}
-               {unlisted > 0 && (
-                  <span className="text-xs text-muted">{fill(t.typstMoreErrors, { count: unlisted })}</span>
-               )}
-            </div>
-
+         }
+         footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onGoToError}>
                   <ArrowRight size={13} />{t.typstGoToError}
@@ -138,8 +116,22 @@ export function ExportQuarantineDialog({ title, issues, typstDocument, onGoToErr
                   <FileDown size={13} />{isMany ? t.exportQuarantineWithoutMany : t.exportQuarantineWithoutOne}
                </Button>
             </div>
+         }
+      >
+         <div className="p-4 flex flex-col gap-3 text-[13px] leading-relaxed text-text/85">
+            <p>{bodyOf(title, issues, t)}</p>
+            {listed.map(issue => (
+               <TypstDiagnosticsStrip
+                  key={issue.blockId}
+                  tone="error"
+                  title={boxTitleOf(issue, typstDocument, t)}
+                  lines={[{ message: errorLineOf(issue, t), blockId: null }]}
+               />
+            ))}
+            {unlisted > 0 && (
+               <span className="text-xs text-muted">{fill(t.typstMoreErrors, { count: unlisted })}</span>
+            )}
          </div>
-      </div>,
-      document.body,
+      </ModalFrame>
    )
 }

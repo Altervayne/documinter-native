@@ -1,11 +1,9 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
 
-// -- Library Imports --
-import { createPortal } from 'react-dom'
-
 // -- Component Imports --
 import { Button } from '../atoms/Button'
+import { ModalFrame } from './ModalFrame'
 
 interface PromptDialogProps {
    title:         string
@@ -19,7 +17,7 @@ interface PromptDialogProps {
 }
 
 /**
- * Single-line text-input modal (name / rename). Portal + backdrop like ConfirmDialog; the input
+ * Single-line text-input modal (name / rename), in the shared modal frame like ConfirmDialog; the input
  * auto-focuses and selects its initial value, Enter confirms a non-empty trimmed value, Escape and
  * backdrop cancel, and Confirm is disabled while blank.
  */
@@ -45,29 +43,13 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
       if (trimmed) onConfirm(trimmed)
    }
 
-   return createPortal(
-      <div
-         className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4"
-         onMouseDown={onCancel}
-      >
-         <div
-            className="w-full max-w-sm rounded-lg border border-border bg-raised shadow-xl overflow-hidden"
-            style={{ animation: 'menu-in 120ms ease-out both' }}
-            onMouseDown={event => event.stopPropagation()}
-         >
-            <div className="px-4 pt-4 pb-3">
-               <div className="text-sm font-semibold text-text mb-3">{title}</div>
-               <label className="block text-xs text-muted mb-1">{label}</label>
-               <input
-                  ref={inputRef}
-                  type="text"
-                  value={value}
-                  placeholder={placeholder}
-                  onChange={event => setValue(event.target.value)}
-                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); confirm() } }}
-                  className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
-               />
-            </div>
+   return (
+      <ModalFrame
+         onDismiss={onCancel}
+         label={title}
+         className="w-full max-w-sm"
+         header={<div className="px-4 pt-4 pb-3 text-sm font-semibold text-text">{title}</div>}
+         footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
                <Button
@@ -80,8 +62,20 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
                   {confirmLabel}
                </Button>
             </div>
+         }
+      >
+         <div className="px-4 pb-3">
+            <label className="block text-xs text-muted mb-1">{label}</label>
+            <input
+               ref={inputRef}
+               type="text"
+               value={value}
+               placeholder={placeholder}
+               onChange={event => setValue(event.target.value)}
+               onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); confirm() } }}
+               className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
+            />
          </div>
-      </div>,
-      document.body,
+      </ModalFrame>
    )
 }

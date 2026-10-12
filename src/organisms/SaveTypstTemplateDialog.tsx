@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
-import { createPortal } from 'react-dom'
 import { Code, Database, FileText, Image, LayoutTemplate, Minus, Palette, Ruler, TriangleAlert } from 'lucide-react'
 
 // -- Type Imports --
@@ -21,6 +20,7 @@ import { useLang } from '../contexts/LangContext'
 // -- Component Imports --
 import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { ModalFrame } from '../molecules/ModalFrame'
 import { TypstTemplateThumbnail } from '../molecules/TypstTemplateThumbnail'
 
 // Page one's preview is fitted in this box, in its paper's shape.
@@ -91,83 +91,15 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
       onSave({ name: trimmed, startsWith, replaces, thumbnail: whenReady() })
    }
 
-   return createPortal(
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4" onMouseDown={onCancel}>
-         <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.saveAsTemplateTitle}
-            data-save-typst-template=""
-            className="w-full max-w-[560px] max-h-[calc(100%-48px)] rounded-lg border border-border bg-raised shadow-xl overflow-hidden flex flex-col"
-            style={{ animation: 'menu-in 120ms ease-out both' }}
-            onMouseDown={event => event.stopPropagation()}
-         >
-            <div className="shrink-0 px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.saveAsTemplateTitle}</div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-               <div className="flex items-start gap-4">
-                  <span className="flex h-[90px] w-16 shrink-0 items-center justify-center">
-                     <TypstTemplateThumbnail
-                        thumbnail={thumbnail ?? undefined}
-                        paper={master.paper}
-                        landscape={landscape}
-                        boxWidth={THUMBNAIL_BOX_WIDTH_PX}
-                        boxHeight={THUMBNAIL_BOX_HEIGHT_PX}
-                        isLarge
-                     />
-                  </span>
-                  <div className="min-w-0 flex-1 flex flex-col gap-2">
-                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium leading-4 text-text">{t.saveAsTemplateLabel}</span>
-                        <input
-                           ref={inputRef}
-                           type="text"
-                           value={name}
-                           spellCheck={false}
-                           onChange={event => setName(event.target.value)}
-                           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save() } }}
-                           className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
-                        />
-                     </label>
-                     {replaces !== null ? (
-                        <div data-save-template-replace="" className="flex items-center gap-2 rounded-md border border-yellow/40 bg-yellow/10 px-2.5 py-2 text-xs leading-[17px] text-yellow">
-                           <TriangleAlert size={12} className="shrink-0" />
-                           <span className="min-w-0 flex-1">{t.typstTemplateReplaceNote}</span>
-                        </div>
-                     ) : (
-                        <span className="text-xs text-muted">{paperTag(master.paper, landscape, t, lang)}</span>
-                     )}
-                  </div>
-               </div>
-
-               <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium leading-4 text-text">{t.typstTemplateStartsWith}</span>
-                  <SegmentedIconToggle<TypstTemplateStart>
-                     ariaLabel={t.typstTemplateStartsWith}
-                     value={startsWith}
-                     onChange={setStartsWith}
-                     options={[
-                        { value: 'pageTemplate',        label: t.typstTemplatePageTemplateOnly,    icon: <LayoutTemplate size={13} /> },
-                        { value: 'pageTemplateAndText', label: t.typstTemplatePageTemplateAndText, icon: <FileText size={13} /> },
-                     ]}
-                  />
-               </div>
-
-               <div className="grid grid-cols-[1.35fr_1fr] gap-4">
-                  <SummaryList title={t.typstTemplateKept}>
-                     {lines.kept.map(line => (
-                        <SummaryItem key={line.kind + line.text} icon={KEPT_ICONS[line.kind]} text={line.text} isLeftOut={false} />
-                     ))}
-                  </SummaryList>
-                  <SummaryList title={t.typstTemplateLeftOut}>
-                     {lines.leftOut.map(text => (
-                        <SummaryItem key={text} icon={<Minus size={13} />} text={text} isLeftOut />
-                     ))}
-                  </SummaryList>
-               </div>
-            </div>
-
-            <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
+   return (
+      <ModalFrame
+         onDismiss={onCancel}
+         label={t.saveAsTemplateTitle}
+         dataAttributes={{ 'data-save-typst-template': '' }}
+         className="w-full max-w-[560px]"
+         header={<div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.saveAsTemplateTitle}</div>}
+         footer={
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>
                <Button
                   size="sm"
@@ -179,9 +111,71 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
                   {replaces !== null ? t.typstTemplateReplaceTemplate : t.saveAsTemplateConfirm}
                </Button>
             </div>
+         }
+      >
+         <div className="p-4 flex flex-col gap-4">
+            <div className="flex items-start gap-4">
+               <span className="flex h-[90px] w-16 shrink-0 items-center justify-center">
+                  <TypstTemplateThumbnail
+                     thumbnail={thumbnail ?? undefined}
+                     paper={master.paper}
+                     landscape={landscape}
+                     boxWidth={THUMBNAIL_BOX_WIDTH_PX}
+                     boxHeight={THUMBNAIL_BOX_HEIGHT_PX}
+                     isLarge
+                  />
+               </span>
+               <div className="min-w-0 flex-1 flex flex-col gap-2">
+                  <label className="flex flex-col gap-1.5">
+                     <span className="text-xs font-medium leading-4 text-text">{t.saveAsTemplateLabel}</span>
+                     <input
+                        ref={inputRef}
+                        type="text"
+                        value={name}
+                        spellCheck={false}
+                        onChange={event => setName(event.target.value)}
+                        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save() } }}
+                        className="w-full rounded border border-border bg-bg px-3 py-1.5 text-sm text-text outline-none focus:border-accent transition-colors"
+                     />
+                  </label>
+                  {replaces !== null ? (
+                     <div data-save-template-replace="" className="flex items-center gap-2 rounded-md border border-yellow/40 bg-yellow/10 px-2.5 py-2 text-xs leading-[17px] text-yellow">
+                        <TriangleAlert size={12} className="shrink-0" />
+                        <span className="min-w-0 flex-1">{t.typstTemplateReplaceNote}</span>
+                     </div>
+                  ) : (
+                     <span className="text-xs text-muted">{paperTag(master.paper, landscape, t, lang)}</span>
+                  )}
+               </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+               <span className="text-xs font-medium leading-4 text-text">{t.typstTemplateStartsWith}</span>
+               <SegmentedIconToggle<TypstTemplateStart>
+                  ariaLabel={t.typstTemplateStartsWith}
+                  value={startsWith}
+                  onChange={setStartsWith}
+                  options={[
+                     { value: 'pageTemplate',        label: t.typstTemplatePageTemplateOnly,    icon: <LayoutTemplate size={13} /> },
+                     { value: 'pageTemplateAndText', label: t.typstTemplatePageTemplateAndText, icon: <FileText size={13} /> },
+                  ]}
+               />
+            </div>
+
+            <div className="grid grid-cols-[1.35fr_1fr] gap-4">
+               <SummaryList title={t.typstTemplateKept}>
+                  {lines.kept.map(line => (
+                     <SummaryItem key={line.kind + line.text} icon={KEPT_ICONS[line.kind]} text={line.text} isLeftOut={false} />
+                  ))}
+               </SummaryList>
+               <SummaryList title={t.typstTemplateLeftOut}>
+                  {lines.leftOut.map(text => (
+                     <SummaryItem key={text} icon={<Minus size={13} />} text={text} isLeftOut />
+                  ))}
+               </SummaryList>
+            </div>
          </div>
-      </div>,
-      document.body,
+      </ModalFrame>
    )
 }
 

@@ -22,6 +22,15 @@ export type PendingLaunchOpen =
    | { kind: 'tin';        filePath: string }
    | { kind: 'template';   filePath: string }
 
+/** What a Binder switch asks of App before it unmounts it. */
+export interface SwitchFlush {
+   /** Saves the active document and keeps every never-saved tab as a recovery copy of this Binder. False
+    *  cancels the switch (the failure was already reported). */
+   prepare(): Promise<boolean>
+   /** The switch failed after `prepare`: undoes what it wrote, and App carries on as before. */
+   abandon(): void
+}
+
 export interface NativeBinderControls {
    /** The open Binder's absolute path (its id) and display name. */
    activePath: string
@@ -36,9 +45,9 @@ export interface NativeBinderControls {
    openBinder(): Promise<void>
    createBinder(name: string, parentDir?: string): Promise<void>
    deleteBinder(path: string): Promise<void>
-   /** App hands in a flush that saves its active document (true when nothing is left unsaved); every
-    *  switch awaits it first and is cancelled on false. Returns the unregister. */
-   registerSwitchFlush(flush: () => Promise<boolean>): () => void
+   /** App hands in what a switch asks of it before it unmounts; every switch awaits `prepare` first.
+    *  Returns the unregister. */
+   registerSwitchFlush(flush: SwitchFlush): () => void
    /** A launched `.mint` waiting to open in this Binder, or null. App opens it then calls consume. */
    pendingLaunchOpen: PendingLaunchOpen | null
    consumeLaunchOpen(): void

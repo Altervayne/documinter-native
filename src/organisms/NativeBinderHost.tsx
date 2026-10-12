@@ -22,7 +22,7 @@ import App from '../App'
 import { ToastProvider } from '../contexts/ToastContext'
 import { BinderBackendProvider } from '../contexts/BinderBackendContext'
 import { LangProvider, useLang } from '../contexts/LangContext'
-import { NativeBinderProvider, type NativeBinderControls, type PendingLaunchOpen } from '../contexts/NativeBinderContext'
+import { NativeBinderProvider, type NativeBinderControls, type PendingLaunchOpen, type SwitchFlush } from '../contexts/NativeBinderContext'
 import { WindowControls } from '../molecules/WindowControls'
 import { DeleteBinderDialog } from '../molecules/DeleteBinderDialog'
 import { LogoColor } from '../atoms/Logo'
@@ -69,7 +69,7 @@ interface NativeBinder {
    openBinder(): Promise<void>
    switchBinder(path: string): Promise<void>
    deleteBinder(path: string): Promise<void>
-   registerSwitchFlush(flush: () => Promise<boolean>): () => void
+   registerSwitchFlush(flush: SwitchFlush): () => void
    consumeLaunchOpen(): void
    /** Drop a pending launched import without acting on it (the user chose to ignore the file). */
    dismissPendingImport(): void
@@ -167,17 +167,20 @@ function useNativeBinder(): NativeBinder {
    const createBinder = async (name: string, parentDir?: string): Promise<void> => {
       setBusy(true)
       setError(null)
+      let prepared = false
       try {
          const base   = parentDir ?? await join(await documentDir(), 'Documinter')
          const target = await join(base, slugify(name))
          if (isActiveBinder(target)) return
          if (!(await flushBeforeSwitch())) return
+         prepared = true
          // Rust creates the folder (its std::fs is not gated by the fs scope) then grants it, so we never
          // hit the scoped mkdir on a path not yet in scope.
          await invoke('create_binder_directory', { path: target })
          const nextBackend = await createFilesystemBackend(target)
          finishOpen(nextBackend, target, name)
       } catch (failure) {
+         if (prepared) abandonSwitch()
          setError(reportBinderFailure('binder.create', failure))
       } finally {
          setBusy(false)
@@ -187,16 +190,19 @@ function useNativeBinder(): NativeBinder {
    const openBinder = async (): Promise<void> => {
       setBusy(true)
       setError(null)
+      let prepared = false
       try {
          // A cancelled dialog returns null; a directory pick is a single string.
          const picked = await open({ directory: true })
          if (typeof picked !== 'string') return
          if (isActiveBinder(picked)) return
          if (!(await flushBeforeSwitch())) return
+         prepared = true
          await invoke('allow_binder_directory', { path: picked })
          const nextBackend = await createFilesystemBackend(picked)
          finishOpen(nextBackend, picked)
       } catch (failure) {
+         if (prepared) abandonSwitch()
          setError(reportBinderFailure('binder.open', failure))
       } finally {
          setBusy(false)
@@ -209,14 +215,17 @@ function useNativeBinder(): NativeBinder {
    const openBinderAtPath = async (path: string): Promise<boolean> => {
       setBusy(true)
       setError(null)
+      let prepared = false
       try {
          if (isActiveBinder(path)) return true
          if (!(await flushBeforeSwitch())) return false
+         prepared = true
          await invoke('allow_binder_directory', { path })
          const nextBackend = await createFilesystemBackend(path)
          finishOpen(nextBackend, path)
          return true
       } catch (failure) {
+         if (prepared) abandonSwitch()
          setError(reportBinderFailure('binder.switch', failure))
          return false
       } finally {
@@ -241,11 +250,13 @@ function useNativeBinder(): NativeBinder {
    const isActiveBinder = (path: string): boolean =>
       activePathRef.current !== null && isSameBinderPath(path, activePathRef.current, sep() === '\\')
 
-   // App registers a flush that saves its active document; a switch unmounts App, which would drop an edit
-   // still in the autosave debounce. A failed save (already toasted by App) cancels the switch.
-   const switchFlushRef = useRef<(() => Promise<boolean>) | null>(null)
-   const flushBeforeSwitch = async (): Promise<boolean> => switchFlushRef.current ? switchFlushRef.current() : true
-   const registerSwitchFlush = (flush: () => Promise<boolean>): (() => void) => {
+   // App registers what a switch asks of it: a switch unmounts App, which would drop an edit still in the
+   // autosave debounce and every never-saved tab. A failure there (already reported by App) cancels the
+   // switch; a switch that fails after it hands App back what it wrote.
+   const switchFlushRef = useRef<SwitchFlush | null>(null)
+   const flushBeforeSwitch = async (): Promise<boolean> => switchFlushRef.current ? switchFlushRef.current.prepare() : true
+   const abandonSwitch = (): void => { switchFlushRef.current?.abandon() }
+   const registerSwitchFlush = (flush: SwitchFlush): (() => void) => {
       switchFlushRef.current = flush
       return () => { if (switchFlushRef.current === flush) switchFlushRef.current = null }
    }
