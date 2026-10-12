@@ -6,6 +6,7 @@ import { LayoutTemplate, Plus } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useLengthFormat } from '../../hooks/useLengthFormat'
 
 // -- Lib Imports --
 import { clsx } from '../../lib/clsx'
@@ -39,7 +40,8 @@ const THUMBNAIL_BOX_HEIGHT_PX = 44
  *  it, then the saved Typst templates, each with page one, its name and its paper. With none saved, the empty
  *  library's hint. */
 export function TypstLibraryList({ templates, isLoading, selectedId, page, onSelect, onCreate }: TypstLibraryListProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const size = pageSizeMm(page)
    const scale = Math.min(THUMBNAIL_BOX_WIDTH_PX / size.width, THUMBNAIL_BOX_HEIGHT_PX / size.height)
 
@@ -47,7 +49,7 @@ export function TypstLibraryList({ templates, isLoading, selectedId, page, onSel
       <div role="listbox" aria-label={t.binderTemplates} data-new-document-library="" className="w-62 shrink-0 border-r border-border overflow-y-auto p-2 flex flex-col gap-1">
          <LibraryRow
             name={t.newDocumentBlank}
-            meta={paperTag(page.paper, page.landscape, t, lang)}
+            meta={paperTag(page.paper, page.landscape, t, lengthFormat)}
             isSelected={selectedId === null}
             onSelect={() => onSelect(null)}
             thumbnail={
@@ -70,7 +72,7 @@ export function TypstLibraryList({ templates, isLoading, selectedId, page, onSel
                <LibraryRow
                   key={template.id}
                   name={template.name}
-                  meta={paperTag(master.paper, master.landscape === true, t, lang)}
+                  meta={paperTag(master.paper, master.landscape === true, t, lengthFormat)}
                   isSelected={selectedId === template.id}
                   onSelect={() => onSelect(template)}
                   onDoubleClick={onCreate}

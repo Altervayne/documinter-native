@@ -1,9 +1,9 @@
 /*
  * The Placement section of a placed item: where it is. Its Position (Stay on page, Move with text), then for one
  * that moves with the text the block it is anchored to and from which corner, and once a Stay on page put it back
- * in the flow, the page it now lives on; its offsets from that corner (a page item's, from its corner of the page)
- * in millimetres; its layer, and while it is in front and covers text, the warning that Typst never wraps text
- * around it. Each change is one undo step.
+ * in the flow, the page it now lives on; its offsets from that corner (a page item's, from its corner of the page);
+ * its layer, and while it is in front and covers text, the warning that Typst never wraps text around it. Each
+ * change is one undo step.
  */
 
 // -- Icon Imports --
@@ -14,6 +14,7 @@ import type { HorizontalSide } from '../../lib/typst/model/placedAnchors'
 import type { PlacedNode } from '../../lib/typst/model/types'
 import type { PlacedGeometry } from '../../lib/typst/model/placedOperations'
 import type { T } from '../../lib/i18n'
+import type { EnteredLength } from '../../lib/lengthUnits'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -22,15 +23,24 @@ import { findNode } from '../../lib/typst/model/nodeIndex'
 import { placedTakesLayer } from '../../lib/typst/model/placedLayer'
 import { setPlacedGeometry } from '../../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
-import { millimetreLength, millimetresOf } from '../../lib/typst/panelLengths'
+import { enteredLength } from '../../lib/lengthUnits'
+import { storedLengthOf } from '../../lib/typst/panelLengths'
+import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
 import { anchorInfo, fromPageText } from '../../lib/typst/placedFrameWords'
 
 // -- Component Imports --
-import { NumberField } from '../../atoms/NumberField'
+import { LengthField } from '../../atoms/LengthField'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../../molecules/TypstPanelNote'
 import { TypstLayerField } from '../TypstLayerField'
 import { TypstPositionField } from '../TypstPositionField'
+
+// #############
+// # CONSTANTS #
+// #############
+
+// An offset reaches across the largest paper either way.
+const OFFSET_RANGE = { minMm: -CUSTOM_PAPER_MAX_MM, maxMm: CUSTOM_PAPER_MAX_MM }
 
 // ###########
 // # HELPERS #
@@ -61,13 +71,12 @@ export function PlacementFields({ node }: { node: PlacedNode }) {
    const setGeometry = (geometry: PlacedGeometry, property: string): void => {
       editing.commit(typstPropertyUndoKind(node.id, property), document => setPlacedGeometry(document, node.id, geometry))
    }
-   const offsetField = (label: string, value: PlacedNode['dx'], onCommit: (value: number) => void) => (
+   const offsetField = (label: string, value: PlacedNode['dx'], onCommit: (value: EnteredLength) => void) => (
       <TypstInspectorField label={label}>
-         <NumberField
-            value={millimetresOf(value)}
-            unit="mm"
+         <LengthField
+            value={storedLengthOf(value)}
+            range={OFFSET_RANGE}
             ariaLabel={label}
-            invalidHint={t.fieldNotANumber}
             onCommit={next => { if (next !== null) onCommit(next) }}
             className="w-full"
          />
@@ -96,8 +105,8 @@ export function PlacementFields({ node }: { node: PlacedNode }) {
          )}
          <div className="flex flex-col gap-1">
             <div className="flex gap-2">
-               {offsetField(t.typstPlacedOffsetX, node.dx, value => setGeometry({ dx: millimetreLength(value) }, 'dx'))}
-               {offsetField(t.typstPlacedOffsetY, node.dy, value => setGeometry({ dy: millimetreLength(value) }, 'dy'))}
+               {offsetField(t.typstPlacedOffsetX, node.dx, value => setGeometry({ dx: enteredLength(value) }, 'dx'))}
+               {offsetField(t.typstPlacedOffsetY, node.dy, value => setGeometry({ dy: enteredLength(value) }, 'dy'))}
             </div>
             {anchor !== null && <span className="text-[11px] leading-snug text-muted">{fromCornerText(anchor.side, anchor.name, t)}</span>}
             {anchor === null && isPageItem && <span className="text-[11px] leading-snug text-muted">{fromPageText(node.align ?? 'top-left', t)}</span>}

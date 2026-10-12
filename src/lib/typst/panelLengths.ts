@@ -1,6 +1,6 @@
 /*
- * The lengths the Block panel shows and sets in millimetres: a stored length read in millimetres, and a typed
- * value stored as one, to a tenth.
+ * The model lengths the Block panel's length fields show: a millimetre or point length as it is stored, an em as
+ * the millimetres it prints at.
  */
 
 // -- Lib Imports --
@@ -8,11 +8,9 @@ import { lengthToPt, ptToMm } from './pageContentArea'
 
 // -- Type Imports --
 import type { Length } from './model/types'
+import type { StoredLength } from '../lengthUnits'
 
-export function millimetresOf(length: Length | undefined): number | null {
-   return length === undefined ? null : ptToMm(lengthToPt(length))
-}
-
-export function millimetreLength(value: number): Length {
-   return { unit: 'mm', value: Math.round(value * 10) / 10 }
+export function storedLengthOf(length: Length | undefined): StoredLength | null {
+   if (length === undefined) return null
+   return length.unit === 'em' ? { unit: 'mm', value: ptToMm(lengthToPt(length)) } : length
 }

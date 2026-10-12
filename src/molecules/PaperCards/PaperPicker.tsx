@@ -15,13 +15,15 @@ import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 
 // -- Hook Imports --
+import { useLengthFormat } from '../../hooks/useLengthFormat'
 import { useViewportClampedPosition } from '../../hooks/useViewportClampedPosition'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
-import { pageSizeMm, paperChoiceIdOf, paperChoiceName, paperSizeText } from '../../lib/typst/paperCatalog'
+import { formatSize } from '../../lib/lengthUnits'
+import { pageSizeMm, paperChoiceIdOf, paperChoiceName } from '../../lib/typst/paperCatalog'
 
 // -- Component Imports --
 import { PaperCardGrid } from './PaperCardGrid'
@@ -57,10 +59,12 @@ const OPEN_KEYS: ReadonlySet<string> = new Set(['ArrowDown', 'ArrowUp', 'Enter',
 // #############
 
 export function PaperPicker({ page, onPick, ariaLabel }: PaperPickerProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
    const triggerRef = useRef<HTMLButtonElement>(null)
    const size = pageSizeMm(page)
+   const sizeText = formatSize(size.width, size.height, lengthFormat)
    const isOpen = anchorRect !== null
 
    function open(): void {
@@ -97,14 +101,14 @@ export function PaperPicker({ page, onPick, ariaLabel }: PaperPickerProps) {
             type="button"
             aria-haspopup="listbox"
             aria-expanded={isOpen}
-            aria-label={`${ariaLabel}: ${paperChoiceName(paperChoiceIdOf(page.paper), t)}, ${paperSizeText(size, lang)}`}
+            aria-label={`${ariaLabel}: ${paperChoiceName(paperChoiceIdOf(page.paper), t)}, ${sizeText}`}
             className="paper-trigger"
             onClick={() => { if (isOpen) close(true); else open() }}
             onKeyDown={handleKeyDown}
          >
             <span className="paper-trigger-art"><PaperSheet size={size} scale={18} /></span>
             <span className="paper-trigger-label">{paperChoiceName(paperChoiceIdOf(page.paper), t)}</span>
-            <span className="paper-trigger-detail">{paperSizeText(size, lang)}</span>
+            <span className="paper-trigger-detail">{sizeText}</span>
             <ChevronDown size={13} aria-hidden="true" className="paper-trigger-chevron" />
          </button>
          {anchorRect !== null && (

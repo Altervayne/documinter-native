@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { translations } from '../i18n'
 import {
    CUSTOM_PAPER_MAX_MM, CUSTOM_PAPER_MIN_MM, isCustomSide, isNamedPaper, NAMED_PAPERS, PAPER_CATALOG, PAPER_GROUP_LABELS,
-   pageOrientation, pageSizeMm, paperChoiceName, paperSizeText,
+   pageOrientation, pageSizeMm, paperChoiceName,
 } from './paperCatalog'
 import { PAPER_CARD_ORDER } from './paperGridNavigation'
 import type { NamedPaper } from './model/types'
@@ -69,12 +69,5 @@ describe('the paper catalog', () => {
       expect(pageSizeMm({ paper: { width: 170, height: 240 }, landscape: true })).toEqual({ width: 170, height: 240 })
       expect(pageOrientation({ paper: { width: 240, height: 170 }, landscape: false })).toBe('landscape')
       expect(pageOrientation({ paper: { width: 200, height: 200 }, landscape: false })).toBe('portrait')
-   })
-
-   it('writes sizes to the tenth, with a decimal comma in French', () => {
-      expect(paperSizeText({ width: 215.9, height: 279.4 }, 'en')).toBe('215.9 x 279.4 mm')
-      expect(paperSizeText({ width: 215.9, height: 279.4 }, 'fr')).toBe('215,9 x 279,4 mm')
-      expect(paperSizeText({ width: 184.15, height: 266.7 }, 'en')).toBe('184.2 x 266.7 mm')
-      expect(paperSizeText({ width: 297, height: 167.0625 }, 'en')).toBe('297 x 167.1 mm')
    })
 })

@@ -1,21 +1,25 @@
 /*
  * The Columns section of a grid row: how many columns it has (lowering the count hands the removed cells' content
  * to the last cell kept in each row, never deleting it), the Column widths list tables share, the gap between the
- * columns in millimetres (none by default), and where the cells sit in a row taller than they are (the top by
- * default).
+ * columns (none by default), and where the cells sit in a row taller than they are (the top by default).
  */
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
+// -- Hook Imports --
+import { useLengthFormat } from '../hooks/useLengthFormat'
+
 // -- Lib Imports --
 import { setGridColumns } from '../lib/typst/model/trackSizing'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
-import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
+import { enteredLength, formatLength, storedMillimetres } from '../lib/lengthUnits'
+import { storedLengthOf } from '../lib/typst/panelLengths'
+import { CUSTOM_PAPER_MAX_MM } from '../lib/typst/paperCatalog'
 
 // -- Component Imports --
-import { NumberField } from '../atoms/NumberField'
+import { LengthField } from '../atoms/LengthField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstColumnWidthsField } from './TypstColumnWidthsField'
@@ -36,6 +40,8 @@ type VerticalAlign = 'top' | 'horizon' | 'bottom'
 
 const MAX_OFFERED_COLUMNS = 4
 
+const GAP_RANGE = { minMm: 0, maxMm: CUSTOM_PAPER_MAX_MM }
+
 // #############
 // # COMPONENT #
 // #############
@@ -43,9 +49,9 @@ const MAX_OFFERED_COLUMNS = 4
 export function TypstGridInspector({ grid, operations }: { grid: GridNode; operations: NodeOperations }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const lengthFormat = useLengthFormat()
    const count = grid.columns.length
    const counts = Array.from({ length: Math.max(MAX_OFFERED_COLUMNS, count) }, (_unused, index) => String(index + 1))
-   const gapMm = grid.columnGap === undefined ? 0 : ptToMm(lengthToPt(grid.columnGap))
 
    function setCount(next: number): void {
       // One id list per commit: the operation runs again against the freshest state, and both runs must mint the
@@ -74,16 +80,13 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
          <TypstColumnWidthsField nodeId={grid.id} hint={t.typstGridWidthsHint} />
          <TypstInspectorField
             label={t.typstGridGap}
-            reset={grid.columnGap === undefined ? null : { to: '0 mm', onReset: () => operations.patchNode('grid', { columnGap: undefined }, 'columnGap') }}
+            reset={grid.columnGap === undefined ? null : { to: formatLength(0, lengthFormat), onReset: () => operations.patchNode('grid', { columnGap: undefined }, 'columnGap') }}
          >
-            <NumberField
-               value={gapMm}
-               min={0}
-               step={1}
-               unit="mm"
+            <LengthField
+               value={storedLengthOf(grid.columnGap) ?? storedMillimetres(0)}
+               range={GAP_RANGE}
                ariaLabel={t.typstGridGap}
-               invalidHint={t.fieldNotANumber}
-               onCommit={next => { if (next !== null) operations.patchNode('grid', { columnGap: { unit: 'mm', value: next } }, 'columnGap') }}
+               onCommit={next => { if (next !== null) operations.patchNode('grid', { columnGap: enteredLength(next) }, 'columnGap') }}
                className="w-full"
             />
          </TypstInspectorField>

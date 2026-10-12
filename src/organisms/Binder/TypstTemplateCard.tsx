@@ -14,6 +14,7 @@ import { clsx } from '../../lib/clsx'
 import { paperTag } from '../../lib/typst/templateWords'
 import { dataFieldCount } from '../../lib/typst/templateLibrary/typstTemplate'
 import { useLang } from '../../contexts/LangContext'
+import { useLengthFormat } from '../../hooks/useLengthFormat'
 
 // -- Component Imports --
 import { ContextMenu } from '../../molecules/ContextMenu'
@@ -37,7 +38,8 @@ interface TypstTemplateCardProps {
 /** A Typst template: page one, the name, the paper, and what new documents start with. The ... button or a
  *  right-click opens its actions; a double-click uses it. */
 export function TypstTemplateCard({ template, onUse, onDuplicate, onExport, onRename, onDelete }: TypstTemplateCardProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
 
    const master = template.typst.masters[0]
@@ -88,7 +90,7 @@ export function TypstTemplateCard({ template, onUse, onDuplicate, onExport, onRe
             </span>
             <span className="flex min-w-0 flex-col gap-[3px]">
                <span className="truncate text-[13px] font-semibold leading-[17px] text-text">{template.name}</span>
-               <span className="text-[11px] leading-[14px] text-muted">{paperTag(master.paper, landscape, t, lang)}</span>
+               <span className="text-[11px] leading-[14px] text-muted">{paperTag(master.paper, landscape, t, lengthFormat)}</span>
                <span className="mt-[3px] flex flex-wrap gap-1">
                   <span className="whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[0.65rem] leading-[14px] text-muted">
                      {template.startsWith === 'pageTemplateAndText' ? t.typstTemplatePageTemplateAndText : t.typstTemplatePageTemplateOnly}

@@ -15,9 +15,13 @@ import { columnNamesOf, columnTracksOf, setColumnTracks } from '../lib/typst/col
 import { columnKindOf, type ColumnKind } from '../lib/typst/columnLayout'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { typstColumnWidthsUndoKind } from '../lib/typst/model/undoKinds'
-import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
+import { enteredLength } from '../lib/lengthUnits'
+import { ptToMm } from '../lib/typst/pageContentArea'
+import { storedLengthOf } from '../lib/typst/panelLengths'
+import { CUSTOM_PAPER_MAX_MM } from '../lib/typst/paperCatalog'
 
 // -- Component Imports --
+import { LengthField } from '../atoms/LengthField'
 import { NumberField } from '../atoms/NumberField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField, type FieldReset } from '../molecules/TypstInspectorField'
@@ -31,6 +35,8 @@ import type { NodeId, TrackSize } from '../lib/typst/model/types'
 
 // A column set to Fixed whose width the page does not know starts this wide.
 const FALLBACK_FIXED_MM = 20
+
+const FIXED_WIDTH_RANGE = { minMm: 0.1, maxMm: CUSTOM_PAPER_MAX_MM }
 
 // #########
 // # TYPES #
@@ -47,13 +53,12 @@ interface TypstColumnWidthsFieldProps {
 // # HELPERS #
 // ###########
 
-/** The number a track shows, with its unit: a share in fr, a percentage in %, a length in mm; none for auto. */
+/** The number a share or a percentage shows, with its unit; none for auto. A length has a length field. */
 function valueOf(track: TrackSize): { value: number | null; unit: string } {
    switch (track.kind) {
-      case 'auto':    return { value: null, unit: '' }
       case 'fr':      return { value: track.value, unit: 'fr' }
       case 'percent': return { value: track.value, unit: '%' }
-      case 'length':  return { value: ptToMm(lengthToPt(track.length)), unit: 'mm' }
+      default:        return { value: null, unit: '' }
    }
 }
 
@@ -65,14 +70,13 @@ function trackOfKind(kind: ColumnKind, widthPt: number | null): TrackSize {
    return { kind: 'length', length: { unit: 'mm', value: millimetres } }
 }
 
-/** The track a typed number makes, keeping the column's kind (and a percentage its unit). */
+/** The track a typed share or percentage makes, keeping the column's kind. */
 function trackOfValue(track: TrackSize, value: number): TrackSize | null {
    if (!(value > 0)) return null
    switch (track.kind) {
-      case 'auto':    return null
       case 'fr':      return { kind: 'fr', value }
       case 'percent': return { kind: 'percent', value }
-      case 'length':  return { kind: 'length', length: { unit: 'mm', value } }
+      default:        return null
    }
 }
 
@@ -114,20 +118,32 @@ export function TypstColumnWidthsField({ nodeId, hint, reset }: TypstColumnWidth
                         onChange={kind => { if (kind !== columnKindOf(stored[column])) write(column, trackOfKind(kind, shown?.widthsPt[column] ?? null)) }}
                         ariaLabel={`${t.typstColumnWidths}: ${names[column]}`}
                      />
-                     <NumberField
-                        value={value}
-                        min={0.1}
-                        step={track.kind === 'fr' ? 0.1 : 1}
-                        unit={unit}
-                        disabled={track.kind === 'auto'}
-                        ariaLabel={names[column]}
-                        invalidHint={t.fieldNotANumber}
-                        onCommit={next => {
-                           const written = next === null ? null : trackOfValue(stored[column], next)
-                           if (written !== null) write(column, written)
-                        }}
-                        className="w-full"
-                     />
+                     {track.kind === 'length' ? (
+                        <LengthField
+                           value={storedLengthOf(track.length)}
+                           range={FIXED_WIDTH_RANGE}
+                           ariaLabel={names[column]}
+                           onCommit={next => {
+                              if (next !== null && stored[column].kind === 'length') write(column, { kind: 'length', length: enteredLength(next) })
+                           }}
+                           className="w-full"
+                        />
+                     ) : (
+                        <NumberField
+                           value={value}
+                           min={0.1}
+                           step={track.kind === 'fr' ? 0.1 : 1}
+                           unit={unit}
+                           disabled={track.kind === 'auto'}
+                           ariaLabel={names[column]}
+                           invalidHint={t.fieldNotANumber}
+                           onCommit={next => {
+                              const written = next === null ? null : trackOfValue(stored[column], next)
+                              if (written !== null) write(column, written)
+                           }}
+                           className="w-full"
+                        />
+                     )}
                   </div>
                )
             })}

@@ -8,6 +8,7 @@ import { flowDocument, leaf } from './emitTestDocuments'
 import { findNode } from './model/nodeIndex'
 import { resizeAdjacentTracks } from './model/trackSizing'
 import { translations } from '../i18n'
+import { lengthFormat } from '../lengthUnits'
 import type { ClickRegion } from './compilePreview'
 import type { ColumnViewWords } from './columnDividerView'
 import type { FlowNode, GridNode, TrackSize } from './model/types'
@@ -45,7 +46,7 @@ const REGIONS: ClickRegion[] = [
 
 const WORDS: ColumnViewWords = {
    share: t.typstColumnKindShare, percent: t.typstColumnKindPercent, auto: t.typstColumnKindAuto, fixed: t.typstColumnKindFixed,
-   chip: t.typstColumnChip, named: t.typstColumnChipNamed, decimalSeparator: t.decimalSeparator,
+   chip: t.typstColumnChip, named: t.typstColumnChipNamed, lengthFormat: lengthFormat('mm', t),
 }
 
 describe('columnPartsOf', () => {
@@ -126,7 +127,7 @@ describe('columnDividerViews', () => {
       expect(views.get(1)?.chipY).toBeNull()
       expect(page?.dividers.map(divider => divider.isDragging)).toEqual([true, false])
       expect(page?.dividers[1].x).toBe(470)
-      expect(page?.dividers[0].leftChip).toBe('#: fixed, 10.0 mm')
+      expect(page?.dividers[0].leftChip).toBe('#: fixed, 10 mm')
    })
 
    it('draws the dragged divider where the tracks it writes put it, not a hair off under the pointer', () => {

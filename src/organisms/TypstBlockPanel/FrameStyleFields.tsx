@@ -6,16 +6,19 @@
 // -- Type Imports --
 import type { Length, PlacedNode } from '../../lib/typst/model/types'
 import type { PlacedFramePatch } from '../../lib/typst/model/placedOperations'
+import type { EnteredLength } from '../../lib/lengthUnits'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
-import { millimetreLength, millimetresOf } from '../../lib/typst/panelLengths'
+import { enteredLength, enteredPoints } from '../../lib/lengthUnits'
+import { storedLengthOf } from '../../lib/typst/panelLengths'
+import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
 
 // -- Component Imports --
-import { NumberField } from '../../atoms/NumberField'
+import { LengthField } from '../../atoms/LengthField'
 import { ColorSwatchField } from '../../molecules/ColorSwatchField'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 
@@ -26,6 +29,11 @@ import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 // A border drawn from a color alone starts this wide, and one given a width alone starts in this color.
 const DEFAULT_BORDER_WIDTH_PT = 1
 const DEFAULT_BORDER_COLOR = '#000000'
+
+const FRAME_LENGTH_RANGE = { minMm: 0, maxMm: CUSTOM_PAPER_MAX_MM }
+
+// A border weight stays in points whatever the app's unit, and steps by half a point.
+const BORDER_STEPS = { pt: 0.5 }
 
 // #############
 // # COMPONENT #
@@ -40,15 +48,13 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
    function setFrame(patch: PlacedFramePatch, property: string): void {
       editing.commit(typstPropertyUndoKind(node.id, `frame-${property}`), document => setPlacedFrame(document, node.id, patch))
    }
-   const lengthField = (label: string, value: Length | undefined, onCommit: (value: number | null) => void, onReset: () => void) => (
+   const lengthField = (label: string, value: Length | undefined, onCommit: (value: EnteredLength | null) => void, onReset: () => void) => (
       <TypstInspectorField label={label} reset={value === undefined ? null : { to: t.typstPlacedNoColor, onReset }}>
-         <NumberField
-            value={millimetresOf(value)}
-            unit="mm"
-            min={0}
+         <LengthField
+            value={storedLengthOf(value)}
+            range={FRAME_LENGTH_RANGE}
             allowEmpty
             ariaLabel={label}
-            invalidHint={t.fieldNotANumber}
             onCommit={onCommit}
             className="w-full"
          />
@@ -68,16 +74,15 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
                />
             </TypstInspectorField>
             <TypstInspectorField label={t.typstPlacedBorderWidth} reset={stroke === undefined ? null : toNone({ stroke: null }, 'stroke')}>
-               <NumberField
-                  value={stroke?.widthPt ?? null}
-                  unit="pt"
-                  min={0}
-                  step={0.5}
+               <LengthField
+                  value={stroke === undefined ? null : { unit: 'pt', value: stroke.widthPt }}
+                  fixedUnit="pt"
+                  steps={BORDER_STEPS}
+                  range={FRAME_LENGTH_RANGE}
                   allowEmpty
                   ariaLabel={t.typstPlacedBorderWidth}
-                  invalidHint={t.fieldNotANumber}
                   onCommit={value => setFrame({
-                     stroke: value === null || value <= 0 ? null : { widthPt: value, color: stroke?.color ?? DEFAULT_BORDER_COLOR },
+                     stroke: value === null || value.mm <= 0 ? null : { widthPt: enteredPoints(value), color: stroke?.color ?? DEFAULT_BORDER_COLOR },
                   }, 'stroke')}
                   className="w-full"
                />
@@ -85,10 +90,10 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
          </div>
          <div className="flex gap-2">
             {lengthField(t.typstPlacedRadius, node.frame?.radius,
-               value => setFrame({ radius: value === null || value <= 0 ? null : millimetreLength(value) }, 'radius'),
+               value => setFrame({ radius: value === null || value.mm <= 0 ? null : enteredLength(value) }, 'radius'),
                () => setFrame({ radius: null }, 'radius'))}
             {lengthField(t.typstPlacedPadding, node.frame?.inset,
-               value => setFrame({ inset: value === null || value <= 0 ? null : millimetreLength(value) }, 'inset'),
+               value => setFrame({ inset: value === null || value.mm <= 0 ? null : enteredLength(value) }, 'inset'),
                () => setFrame({ inset: null }, 'inset'))}
          </div>
          <TypstInspectorField label={t.typstPlacedFill} reset={node.frame?.fill === undefined ? null : toNone({ fill: null }, 'fill')}>

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   FRAME_HANDLES, MIN_FRAME_SIDE_PT, handleCursor, heldNudgeShift, heldResizeDelta, keepsAspect, keptOnPaper, localDelta, millimetresText,
-   moveMeasure, nudgedOffsets, paperLimitOf, paperRect, resizeStep, resizedFrame, rotationToward, sizeReadout, snapMove, snapResize,
+   FRAME_HANDLES, MIN_FRAME_SIDE_PT, handleCursor, heldNudgeShift, heldResizeDelta, keepsAspect, keptOnPaper, localDelta,
+   moveMeasure, nudgedOffsets, offsetsReadout, paperLimitOf, paperRect, resizeStep, resizedFrame, rotationToward, sizeReadout, snapMove, snapResize,
    snapToPictureShape, type FrameHandle,
 } from './placedTransform'
 import { rotatedBounds, unrotatedRect } from './placedGeometry'
@@ -332,10 +332,13 @@ describe('paper limits of a resize and a nudge', () => {
 // ############
 
 describe('readouts', () => {
-   it('prints millimetres to the tenth in the language\'s way', () => {
-      expect(millimetresText(44 * PT_PER_MM, '.')).toBe('44.0')
-      expect(millimetresText(12.25 * PT_PER_MM, ',')).toBe('12,3')
-      expect(millimetresText(-0.01, '.')).toBe('0.0')
-      expect(sizeReadout('{width} x {height} mm', 44 * PT_PER_MM, 20 * PT_PER_MM, ',')).toBe('44,0 x 20,0 mm')
+   const millimetres = { unit: 'mm', decimalSeparator: ',', inchSymbol: 'po' } as const
+   const inches = { unit: 'in', decimalSeparator: '.', inchSymbol: 'in' } as const
+
+   it('prints a size and offsets in the unit, in the language\'s way', () => {
+      expect(sizeReadout('{size}', 44 * PT_PER_MM, 20.25 * PT_PER_MM, millimetres)).toBe('44 x 20,3 mm')
+      expect(sizeReadout('{size}', 72, 36, inches)).toBe('1 x 0.5 in')
+      expect(offsetsReadout('X {x}  Y {y} {unit}', -62 * PT_PER_MM, -0.01, millimetres)).toBe('X -62  Y 0 mm')
+      expect(offsetsReadout('X {x}  Y {y} {unit}', 72, 0, { ...inches, inchSymbol: 'po' })).toBe('X 1  Y 0 po')
    })
 })

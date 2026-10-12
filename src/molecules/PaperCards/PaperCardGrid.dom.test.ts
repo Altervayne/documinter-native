@@ -87,8 +87,10 @@ describe('PaperCardGrid', () => {
       expect([...container.querySelectorAll('.paper-group-header')].map(header => header.textContent)).toEqual(['ISO', 'US', 'Presentation', 'Envelopes and cards'])
       expect(container.querySelectorAll('[role="option"]')).toHaveLength(15)
       expect(card('custom').className).toContain('is-custom')
-      expect(card('custom').textContent).toContain('Any width and height, from 20 to 5000 mm')
-      expect(card('us-letter').textContent).toBe('Letter215.9 x 279.4 mm')
+      expect(card('custom').textContent).toContain('Any width and height, from 20 mm to 5000 mm')
+      // The cards round to the whole millimetre for room, under one line naming the unit.
+      expect(card('us-letter').textContent).toBe('Letter216 x 279')
+      expect(container.querySelector('.paper-sizes-in')?.textContent).toBe('Sizes in millimetres')
    })
 
    it('is one Tab stop, the chosen card, which alone wears the choice', () => {
@@ -153,7 +155,7 @@ describe('PaperCardGrid', () => {
       expect(a3Width).toBeGreaterThan(a3Height)
       const [slideWidth, slideHeight] = sheetSize('presentation-16-9')
       expect(slideWidth).toBeGreaterThan(slideHeight)
-      expect(card('a3').textContent).toContain('420 x 297 mm')
+      expect(card('a3').textContent).toContain('420 x 297')
       // Tabloid, the longest sheet, spans 46 px; A4 is drawn at the same scale.
       expect(sheetSize('us-tabloid')[0]).toBeCloseTo(46, 0)
       expect(sheetSize('a4')[0] / sheetSize('us-tabloid')[0]).toBeCloseTo(297 / 431.8, 2)
@@ -165,11 +167,11 @@ describe('PaperCardGrid', () => {
       expect(current.paper).toEqual({ width: 297, height: 210 })
       const fields = container.querySelector('[data-paper-custom]')
       expect(fields?.textContent).toContain('Custom size')
-      expect(fields?.textContent).toContain('20 to 5000 mm')
+      expect(fields?.textContent).toContain('20 mm to 5000 mm')
       const width = document.activeElement as HTMLInputElement
       expect(width.getAttribute('aria-label')).toBe('Custom size: Width')
       expect(width.value).toBe('297')
-      expect(card('custom').textContent).toContain('297 x 210 mm')
+      expect(card('custom').textContent).toContain('297 x 210')
    })
 
    it('leaves Custom\'s fields to the host when it does not take its sides', () => {
@@ -180,7 +182,8 @@ describe('PaperCardGrid', () => {
 
    it('names the papers and writes sizes the French way', () => {
       render({ paper: 'us-letter', landscape: false }, { lang: 'fr' })
-      expect(card('us-letter').textContent).toBe('Letter215,9 x 279,4 mm')
+      expect(card('us-letter').textContent).toBe('Letter216 x 279')
+      expect(container.querySelector('.paper-sizes-in')?.textContent).toBe('Tailles en millimètres')
       expect([...container.querySelectorAll('.paper-group-header')].map(header => header.textContent)).toEqual(['ISO', 'US', 'Présentation', 'Enveloppes et cartes'])
       expect(card('custom').textContent).toContain('Personnalisé')
    })

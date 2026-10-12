@@ -8,9 +8,10 @@
 // -- Type Imports --
 import type { ClickRegion } from './compilePreview'
 import type { HorizontalSide } from './model/placedAnchors'
+import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
-import { ptToMm } from './pageContentArea'
+import { formatLengthPt } from '../lengthUnits'
 import { containerWidthOf } from './regionGeometry'
 
 // #########
@@ -128,11 +129,9 @@ export function snapWidthPercent(raw: number, stops: readonly number[], threshol
    return { percent: clamp(Math.round(raw), min, max), snapped: false }
 }
 
-/** The readout under a dragged edge: `template` with the whole percent and the width in millimetres, to the
- *  tenth, written with the language's decimal separator. */
-export function widthReadout(template: string, percent: number, widthPt: number, decimalSeparator: string): string {
-   const millimetres = ptToMm(widthPt).toFixed(1).replace('.', decimalSeparator)
-   return template.replace('{percent}', () => String(Math.round(percent))).replace('{mm}', () => millimetres)
+/** The readout under a dragged edge: `template` with the whole percent and the width as a length. */
+export function widthReadout(template: string, percent: number, widthPt: number, format: LengthFormat): string {
+   return template.replace('{percent}', () => String(Math.round(percent))).replace('{length}', () => formatLengthPt(widthPt, format))
 }
 
 /** The width percentage a leaf stores: none at full width. */

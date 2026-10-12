@@ -52,7 +52,7 @@ import { typstNodeLabel } from './lib/typst/nodeLabel'
 import { isTauri } from './lib/platform'
 import { readBinderRegistry } from './lib/native/binderRegistry'
 import { isPanelVisible as isPaneVisible } from './lib/paneTree'
-import { readLastDocumentKind, readLaunchTabs, writeLastDocumentKind } from './lib/appSettings'
+import { readLastDocumentKind, readLaunchTabs, readLengthUnit, writeLastDocumentKind, writeLengthUnit } from './lib/appSettings'
 import { closeTabIn, launchTabSet } from './lib/tabList'
 import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 
@@ -65,6 +65,7 @@ import { useContainerMutations } from './hooks/useContainerMutations'
 // -- Context Imports --
 import { DocumentMutationsContext } from './contexts/DocumentMutationsContext'
 import { LangProvider, useLang } from './contexts/LangContext'
+import { LengthUnitContext } from './contexts/LengthUnitContext'
 import { useToast } from './contexts/ToastContext'
 import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
@@ -151,6 +152,7 @@ import type { DocFormat, PageKind } from './lib/format'
 import type { NewDocumentRequest } from './lib/newDocumentChoice'
 import type { PendingLaunchOpen as LaunchOpen } from './contexts/NativeBinderContext'
 import type { PageShape } from './lib/typst/paperCatalog'
+import type { LengthUnit } from './lib/lengthUnits'
 import { useWorkspaceState } from './hooks/useWorkspaceState'
 
 const EMPTY_META: DocMeta = { title: '', fields: [] }
@@ -196,14 +198,15 @@ function createBlankDocument(sectionTitle: string, pendingFolderId: string | nul
    }
 }
 
-// A fresh blank Typst tab: one page master on the page chosen at creation, margins scaled to its paper, an empty
-// title and one empty paragraph. No binder record yet, clean, like createBlankDocument.
-function createBlankTypstDocument(page: PageShape, masterName: string, pendingFolderId: string | null): OpenDocument {
+// A fresh blank Typst tab: one page master on the page chosen at creation, margins scaled to its paper on the round
+// values of the unit lengths show in, an empty title and one empty paragraph. No binder record yet, clean, like
+// createBlankDocument.
+function createBlankTypstDocument(page: PageShape, masterName: string, pendingFolderId: string | null, lengthUnit: LengthUnit): OpenDocument {
    return {
       tabKey:    crypto.randomUUID(),
       kind:      'typst',
       meta:      EMPTY_META,
-      typst:     blankTypstDocument({ page, masterName, newId: () => crypto.randomUUID() }),
+      typst:     blankTypstDocument({ page, masterName, newId: () => crypto.randomUUID(), lengthUnit }),
       ...TYPST_DOCUMENT_LOOK,
       documentId:            null,
       saveStatus:            'clean',
@@ -235,10 +238,12 @@ function createDocumentFromTemplate(template: DocumentTemplate, sectionTitle: st
 
 // A fresh tab made from a Typst template: its content with fresh ids, its accent and theme, and moved to another
 // paper when one was chosen for it. No binder record yet, clean and untitled, like createBlankDocument.
-/** The page a Typst template's new document is moved to, and whether its margins are scaled to it. */
+/** The page a Typst template's new document is moved to, and whether its margins are scaled to it (on the round
+ *  values of the unit lengths show in). */
 interface TemplatePaperChoice {
    page:         PageShape
    scaleMargins: boolean
+   lengthUnit:   LengthUnit
 }
 
 function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderId: string | null = null, paper: TemplatePaperChoice | null = null): OpenDocument {
@@ -247,7 +252,7 @@ function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderI
       tabKey:    crypto.randomUUID(),
       kind:      'typst',
       meta:      EMPTY_META,
-      typst:     paper === null ? made.typst : withTemplatePaper(made.typst, paper.page, paper.scaleMargins),
+      typst:     paper === null ? made.typst : withTemplatePaper(made.typst, paper.page, paper.scaleMargins, paper.lengthUnit),
       ...TYPST_DOCUMENT_LOOK,
       documentId:            null,
       saveStatus:            'clean',
@@ -261,7 +266,7 @@ function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderI
 function createLaunchDocument(t: T): OpenDocument {
    const defaults = readNewDocumentDefaults()
    return defaults.kind === 'typst'
-      ? createBlankTypstDocument(defaults.blankTypstPage, t.typstDefaultMasterName, null)
+      ? createBlankTypstDocument(defaults.blankTypstPage, t.typstDefaultMasterName, null, readLengthUnit())
       : createBlankDocument(t.defaultSectionTitle)
 }
 
@@ -512,6 +517,13 @@ export default function App() {
       localStorage.setItem('documinter-theme', theme)
    }, [theme])
    const toggleTheme = useCallback(() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark'), [])
+
+   // Preferences > Units: how every length shows, app-wide. Display only, so no document changes with it.
+   const [lengthUnit, setLengthUnit] = useState(readLengthUnit)
+   function changeLengthUnit(unit: LengthUnit): void {
+      setLengthUnit(unit)
+      writeLengthUnit(unit)
+   }
 
    // View > Highlight data fields: the dotted underline under values that come from the data, per install.
    const [highlightDataFields, setHighlightDataFields] = useState(readHighlightDataFields)
@@ -1369,8 +1381,8 @@ export default function App() {
       let newDocument: OpenDocument
       if (request.kind === 'typst') {
          newDocument = request.template === null
-            ? createBlankTypstDocument(request.page, t.typstDefaultMasterName, folderId)
-            : createDocumentFromTypstTemplate(request.template, folderId, { page: request.page, scaleMargins: request.scaleMargins })
+            ? createBlankTypstDocument(request.page, t.typstDefaultMasterName, folderId, lengthUnit)
+            : createDocumentFromTypstTemplate(request.template, folderId, { page: request.page, scaleMargins: request.scaleMargins, lengthUnit })
       } else {
          const base = request.template
             ? createDocumentFromTemplate(request.template, t.defaultSectionTitle, folderId)
@@ -1382,7 +1394,7 @@ export default function App() {
       void activateTab(newDocument.tabKey)
       setBinderOpen(false)
       showToast(t.binderDocumentCreated, { type: 'success' })
-   }, [newDocumentDialog, t, activateTab, showToast])
+   }, [newDocumentDialog, t, activateTab, showToast, lengthUnit])
 
    // New from template, direct: the Templates view's per-card "Use" button. Skips the dialog (the choice is
    // made) and creates straight from the template, filed into the current folder. A Typst template opens an
@@ -2013,6 +2025,7 @@ export default function App() {
 
    return (
       <LangProvider lang={lang} setLang={setLang}>
+       <LengthUnitContext.Provider value={{ unit: lengthUnit, setUnit: changeLengthUnit }}>
        <SurfaceRecoveryContext.Provider value={surfaceRecovery}>
         <RecoveryContext.Provider value={recoveryControls}>
          <HeaderBoundary saveStatus={saveStatus} neverSaved={activeNeverSaved}>
@@ -2349,6 +2362,7 @@ export default function App() {
             </SurfaceBoundary>
         </RecoveryContext.Provider>
        </SurfaceRecoveryContext.Provider>
+       </LengthUnitContext.Provider>
          </LangProvider>
    )
 }

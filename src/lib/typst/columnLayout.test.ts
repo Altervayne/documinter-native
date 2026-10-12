@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { columnChipText, columnKindOf, columnLayout, pairStops, snapBoundary } from './columnLayout'
 import { translations } from '../i18n'
+import { lengthFormat } from '../lengthUnits'
 import type { ColumnChipWords, ColumnLayoutInput } from './columnLayout'
 import type { TrackSize } from './model/types'
 
@@ -18,7 +19,7 @@ function wordsOf(language: 'en' | 'fr'): ColumnChipWords {
    const t = translations[language]
    return {
       share: t.typstColumnKindShare, percent: t.typstColumnKindPercent, auto: t.typstColumnKindAuto, fixed: t.typstColumnKindFixed,
-      chip: t.typstColumnChip, decimalSeparator: t.decimalSeparator,
+      chip: t.typstColumnChip, lengthFormat: lengthFormat('mm', t),
    }
 }
 
@@ -91,8 +92,8 @@ describe('column chips and kinds', () => {
    it('reads a column as its kind and width, in both languages', () => {
       expect(columnChipText(fr(1.2), 86.4 * MM, wordsOf('en'))).toBe('1.2fr, 86.4 mm')
       expect(columnChipText(fr(1.2), 86.4 * MM, wordsOf('fr'))).toBe('1,2 fr, 86,4 mm')
-      expect(columnChipText(auto, 15 * MM, wordsOf('en'))).toBe('auto, 15.0 mm')
-      expect(columnChipText(mm(30), 30 * MM, wordsOf('fr'))).toBe('fixe, 30,0 mm')
+      expect(columnChipText(auto, 15 * MM, wordsOf('en'))).toBe('auto, 15 mm')
+      expect(columnChipText(mm(30), 30 * MM, wordsOf('fr'))).toBe('fixe, 30 mm')
       expect(columnChipText(fr(1), null, wordsOf('en'))).toBe('1fr')
    })
 

@@ -14,10 +14,11 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 // -- Lib Imports --
 import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { masterShape, setMasterCustomSide, setMasterPaper } from '../lib/typst/model/templateOperations'
-import { CUSTOM_PAPER_MAX_MM, CUSTOM_PAPER_MIN_MM, isCustomPaper } from '../lib/typst/paperCatalog'
+import { enteredMillimetres, storedMillimetres } from '../lib/lengthUnits'
+import { CUSTOM_PAPER_RANGE, isCustomPaper } from '../lib/typst/paperCatalog'
 
 // -- Component Imports --
-import { NumberField } from '../atoms/NumberField'
+import { LengthField } from '../atoms/LengthField'
 import { PaperPicker } from '../molecules/PaperCards/PaperPicker'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
 
@@ -58,17 +59,15 @@ export function TypstTemplatePaperField({ master }: { master: PageMaster }) {
 
    const sideField = (side: keyof PaperDimensions, label: string, id?: string) => isCustomPaper(master.paper) && (
       <TypstInspectorField label={label}>
-         <NumberField
+         <LengthField
             id={id}
-            value={master.paper[side]}
-            min={CUSTOM_PAPER_MIN_MM}
-            max={CUSTOM_PAPER_MAX_MM}
-            unit="mm"
+            value={storedMillimetres(master.paper[side])}
+            range={CUSTOM_PAPER_RANGE}
             ariaLabel={`${t.typstTemplatePaper}: ${label}`}
-            invalidHint={t.fieldNotANumber}
             onCommit={value => {
                if (value === null) return
-               editing.commit(typstMasterUndoKind(masterId, 'paper'), document => setMasterCustomSide(document, masterId, side, value), { coalesce: false })
+               const millimetres = enteredMillimetres(value)
+               editing.commit(typstMasterUndoKind(masterId, 'paper'), document => setMasterCustomSide(document, masterId, side, millimetres), { coalesce: false })
             }}
             className="w-full"
          />

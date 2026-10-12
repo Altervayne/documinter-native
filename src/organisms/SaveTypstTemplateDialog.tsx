@@ -16,6 +16,7 @@ import { summarizeTypstTemplate, templateSummaryLines } from '../lib/typst/templ
 import { useTemplates } from '../hooks/useTemplates'
 import { useTypstTemplateThumbnail } from '../hooks/useTypstTemplateThumbnail'
 import { useLang } from '../contexts/LangContext'
+import { useLengthFormat } from '../hooks/useLengthFormat'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -60,7 +61,8 @@ interface SaveTypstTemplateDialogProps {
  * Replace template, which is how a template is updated. Enter saves from the name field, Escape cancels.
  */
 export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: SaveTypstTemplateDialogProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const { typstTemplates } = useTemplates(0, () => {})
    const [name, setName] = useState(title)
    const [startsWith, setStartsWith] = useState<TypstTemplateStart>('pageTemplateAndText')
@@ -84,7 +86,7 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
    const replaces = trimmed === '' ? null : typstTemplates.find(template => template.name.trim().toLowerCase() === trimmed.toLowerCase()) ?? null
    const master = source.typst.masters[0]
    const landscape = master.landscape === true
-   const lines = templateSummaryLines(summarizeTypstTemplate(source.typst, startsWith), t, lang)
+   const lines = templateSummaryLines(summarizeTypstTemplate(source.typst, startsWith), t, lengthFormat)
 
    function save() {
       if (trimmed === '') return
@@ -144,7 +146,7 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
                         <span className="min-w-0 flex-1">{t.typstTemplateReplaceNote}</span>
                      </div>
                   ) : (
-                     <span className="text-xs text-muted">{paperTag(master.paper, landscape, t, lang)}</span>
+                     <span className="text-xs text-muted">{paperTag(master.paper, landscape, t, lengthFormat)}</span>
                   )}
                </div>
             </div>

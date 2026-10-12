@@ -1,12 +1,17 @@
 /*
  * Margins against the paper they print on. A new page gets Typst's own automatic ratio (2.5 / 21 of the shorter
  * side) rounded to 0.5 mm and capped at the 20 mm default, so A4, US Letter and the slides keep 20 mm while a
- * business card gets 6.5 mm. Kept margins that leave less than SMALL_TEXT_ROOM_MM of text across or down are
- * worth a warning.
+ * business card gets 6.5 mm. A new document made while lengths show in another unit lands on that unit's round
+ * values (20 mm reads 0.75 in, not 0.79 in). Kept margins that leave less than SMALL_TEXT_ROOM_MM of text across or
+ * down are worth a warning.
  */
+
+// -- Utils Imports --
+import { roundedMarginMm } from '../lengthUnits'
 
 // -- Type Imports --
 import type { PageMargins } from '../format'
+import type { LengthUnit } from '../lengthUnits'
 import type { PaperDimensions } from './paperCatalog'
 
 // #############
@@ -29,7 +34,19 @@ export function scaledMarginMm(size: PaperDimensions): number {
 
 /** The same scaled margin on all four sides. */
 export function scaledMargins(size: PaperDimensions): PageMargins {
-   const margin = scaledMarginMm(size)
+   return sameMargins(scaledMarginMm(size))
+}
+
+/** The margin every side of a new document gets: the scaled margin on the unit's round values. */
+export function newDocumentMarginMm(size: PaperDimensions, unit: LengthUnit): number {
+   return roundedMarginMm(scaledMarginMm(size), unit)
+}
+
+export function newDocumentMargins(size: PaperDimensions, unit: LengthUnit): PageMargins {
+   return sameMargins(newDocumentMarginMm(size, unit))
+}
+
+function sameMargins(margin: number): PageMargins {
    return { top: margin, right: margin, bottom: margin, left: margin }
 }
 

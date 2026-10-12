@@ -12,9 +12,11 @@ import type { OrientedFrame } from './compilePreview'
 import type { Length, PlacedNode } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
 import type { PlacedReference } from './placedGeometry'
+import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
 import { computeAlignmentSnaps } from '../diagram/edit'
+import { formatSize, lengthNumber, unitSymbol } from '../lengthUnits'
 import { normalizedRotation } from './model/placedOperations'
 import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
 import { rotatedBounds, unrotatedRect } from './placedGeometry'
@@ -518,13 +520,15 @@ export function heldNudgeShift(frame: OrientedFrame, shift: { x: number; y: numb
 // # READOUTS #
 // ############
 
-/** Millimetres to the tenth, with the language's decimal separator. */
-export function millimetresText(points: number, decimalSeparator: string): string {
-   const value = ptToMm(points)
-   return (Math.abs(value) < 0.05 ? 0 : value).toFixed(1).replace('.', decimalSeparator)
+/** The size readout, "44 x 20 mm", from a template holding `{size}`. */
+export function sizeReadout(template: string, widthPt: number, heightPt: number, format: LengthFormat): string {
+   return template.replace('{size}', () => formatSize(ptToMm(widthPt), ptToMm(heightPt), format))
 }
 
-/** The size readout, "44.0 x 20.0 mm", from a template holding `{width}` and `{height}`. */
-export function sizeReadout(template: string, widthPt: number, heightPt: number, decimalSeparator: string): string {
-   return template.replace('{width}', millimetresText(widthPt, decimalSeparator)).replace('{height}', millimetresText(heightPt, decimalSeparator))
+/** The offsets readout, "X -62  Y 0 mm", from a template holding `{x}`, `{y}` and `{unit}`. */
+export function offsetsReadout(template: string, dxPt: number, dyPt: number, format: LengthFormat): string {
+   return template
+      .replace('{x}', () => lengthNumber(ptToMm(dxPt), format, 'readout'))
+      .replace('{y}', () => lengthNumber(ptToMm(dyPt), format, 'readout'))
+      .replace('{unit}', () => unitSymbol(format.unit, format))
 }

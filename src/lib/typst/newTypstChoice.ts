@@ -9,11 +9,12 @@
 // -- Utils Imports --
 import { isCustomPaper, isCustomSide, pageSizeMm } from './paperCatalog'
 import { pickPaper, turnPage } from './paperChoice'
-import { isTextRoomSmall, scaledMarginMm, textRoomMm } from './paperMargins'
+import { isTextRoomSmall, newDocumentMarginMm, textRoomMm } from './paperMargins'
 import { isSamePage, templatePage } from './templateLibrary/templatePaper'
 
 // -- Type Imports --
 import type { PageMargins } from '../format'
+import type { LengthUnit } from '../lengthUnits'
 import type { Orientation, PageShape, PaperChoiceId, PaperDimensions } from './paperCatalog'
 import type { TypstTemplate } from './templateLibrary/typstTemplate'
 
@@ -57,12 +58,13 @@ export function setTypstCustomSide(choice: NewTypstChoice, side: keyof PaperDime
    return { ...choice, page: { paper: { ...choice.page.paper, [side]: millimetres }, landscape: false } }
 }
 
-export function typstMarginsNote(choice: NewTypstChoice, template: TypstTemplate | null): TypstMarginsNote {
+/** The margins line for `choice`; new margins land on the round values of `lengthUnit`, as the document will get. */
+export function typstMarginsNote(choice: NewTypstChoice, template: TypstTemplate | null, lengthUnit: LengthUnit = 'mm'): TypstMarginsNote {
    const size = pageSizeMm(choice.page)
-   if (template === null) return { kind: 'blank', marginMm: scaledMarginMm(size) }
+   if (template === null) return { kind: 'blank', marginMm: newDocumentMarginMm(size, lengthUnit) }
    const madeFor = templatePage(template.typst)
    if (isSamePage(madeFor, choice.page)) return { kind: 'template', margins: template.typst.masters[0].margins }
-   if (choice.scaledMargins) return { kind: 'scaled', marginMm: scaledMarginMm(size), madeFor }
+   if (choice.scaledMargins) return { kind: 'scaled', marginMm: newDocumentMarginMm(size, lengthUnit), madeFor }
    const room = textRoomMm(size, template.typst.masters[0].margins)
    return { kind: 'madeFor', madeFor, smallRoom: isTextRoomSmall(room) ? room : null }
 }

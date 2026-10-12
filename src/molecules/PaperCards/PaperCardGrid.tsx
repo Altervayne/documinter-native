@@ -12,8 +12,10 @@ import type { FocusEvent, KeyboardEvent } from 'react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useLengthUnit } from '../../contexts/LengthUnitContext'
 
 // -- Lib Imports --
+import { unitName } from '../../lib/lengthUnits'
 import { isCustomPaper, PAPER_GROUP_LABELS, paperChoiceIdOf, paperChoiceName } from '../../lib/typst/paperCatalog'
 import { movePaperFocus, PAPER_GRID_COLUMNS, PAPER_GRID_ROWS, rowCards, typeAheadPaper } from '../../lib/typst/paperGridNavigation'
 
@@ -62,6 +64,7 @@ const MOVE_KEYS: ReadonlySet<string> = new Set(['ArrowLeft', 'ArrowRight', 'Arro
 
 export function PaperCardGrid({ page, onPick, ariaLabel, onCustomSide, onEscape, autoFocus, templateMark }: PaperCardGridProps) {
    const { t } = useLang()
+   const { unit } = useLengthUnit()
    const [focus, setFocus] = useState<PaperGridFocus | null>(null)
    const gridRef = useRef<HTMLDivElement>(null)
    const cardRefs = useRef(new Map<PaperChoiceId, HTMLDivElement>())
@@ -163,6 +166,7 @@ export function PaperCardGrid({ page, onPick, ariaLabel, onCustomSide, onEscape,
 
    return (
       <div className="flex flex-col gap-2.5">
+         <span className="paper-sizes-in">{t.typstPaperSizesIn.replace('{unit}', () => unitName(unit, t).toLowerCase())}</span>
          <div ref={gridRef} role="listbox" aria-label={ariaLabel} className="paper-grid" onKeyDown={handleKeyDown} onBlur={handleBlur}>
             {PAPER_GRID_ROWS.map((row, rowIndex) => {
                if (row.kind === 'custom') {

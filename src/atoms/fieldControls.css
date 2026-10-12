@@ -1,5 +1,5 @@
-/* The app's own value controls (NumberField, DateField, TokenField, Slider, Checkbox): drawn from the theme
-   tokens, never the browser's widgets, so they read the same in both themes and on every platform. In the
+/* The app's own value controls (NumberField, LengthField, DateField, TokenField, Slider, Checkbox): drawn from the
+   theme tokens, never the browser's widgets, so they read the same in both themes and on every platform. In the
    components layer, so a utility class a caller passes (a width, an alignment) wins over the defaults here. */
 
 @layer components {
@@ -29,6 +29,14 @@
     font-size: 0.72rem; color: var(--color-muted);
   }
   .field-echo.is-invalid { color: var(--color-yellow); }
+
+  /* ==== Length field ==== */
+
+  /* The number field's row, and under it the line saying why a value was refused or what a typed unit came to. */
+  .length-field { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .length-field > .number-field { width: 100%; }
+  .length-field-help { font-size: 0.68rem; line-height: 1.3; color: var(--color-muted); overflow-wrap: anywhere; }
+  .length-field-help.is-invalid { color: var(--color-yellow); }
 
   /* ==== Token field ==== */
 

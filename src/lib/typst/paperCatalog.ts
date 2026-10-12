@@ -7,7 +7,7 @@
  */
 
 // -- Type Imports --
-import type { Lang, T } from '../i18n'
+import type { T } from '../i18n'
 import type { NamedPaper, PaperSize } from './model/types'
 
 // #########
@@ -51,6 +51,9 @@ export interface PageShape {
 export const CUSTOM_PAPER_MIN_MM = 20
 // The PDF page limit is 5080 mm.
 export const CUSTOM_PAPER_MAX_MM = 5000
+
+/** The sides a custom paper takes, as a length field's range. */
+export const CUSTOM_PAPER_RANGE = { minMm: CUSTOM_PAPER_MIN_MM, maxMm: CUSTOM_PAPER_MAX_MM }
 
 export const PAPER_CATALOG: Readonly<Record<NamedPaper, PaperEntry>> = {
    'a3':                { id: 'a3',                group: 'iso',          typstName: 'a3',                width: 297,    height: 420,      name: 'A3' },
@@ -124,17 +127,6 @@ export function paperChoiceIdOf(paper: PaperSize): PaperChoiceId {
 // ##########
 // # WORDS  #
 // ##########
-
-/** Millimetres to the tenth, with the language's decimal separator ("215,9" in French). */
-export function formatMillimetres(value: number, lang: Lang): string {
-   const text = String(Math.round(value * 10) / 10)
-   return lang === 'fr' ? text.replace('.', ',') : text
-}
-
-/** "210 x 297 mm". */
-export function paperSizeText(size: PaperDimensions, lang: Lang): string {
-   return `${formatMillimetres(size.width, lang)} x ${formatMillimetres(size.height, lang)} mm`
-}
 
 /** A choice's name: the catalog paper's, or Custom. */
 export function paperChoiceName(id: PaperChoiceId, t: T): string {

@@ -4,12 +4,14 @@
  */
 
 // -- Utils Imports --
-import { isCustomPaper, paperChoiceName, paperSizeText } from './paperCatalog'
+import { formatSize } from '../lengthUnits'
+import { isCustomPaper, paperChoiceName } from './paperCatalog'
 
 // -- Type Imports --
 import type { PaperSize, PlacedLock } from './model/types'
 import type { ShowsOn } from './templateMode'
-import type { Lang, T } from '../i18n'
+import type { T } from '../i18n'
+import type { LengthFormat } from '../lengthUnits'
 
 /** A lock as the three-way control names it; Free is no lock. */
 export type LockChoice = PlacedLock | 'free'
@@ -56,7 +58,7 @@ export function nextLock(lock: LockChoice): LockChoice {
 }
 
 /** A template's paper and orientation as a tag ("A4 portrait"); a custom paper by its size ("Custom, 170 x 240 mm"). */
-export function paperTag(paper: PaperSize, landscape: boolean, t: T, lang: Lang): string {
-   if (isCustomPaper(paper)) return t.typstPaperCustomTag.replace('{size}', paperSizeText(paper, lang))
+export function paperTag(paper: PaperSize, landscape: boolean, t: T, format: LengthFormat): string {
+   if (isCustomPaper(paper)) return t.typstPaperCustomTag.replace('{size}', () => formatSize(paper.width, paper.height, format))
    return (landscape ? t.typstTemplateTagLandscape : t.typstTemplateTagPortrait).replace('{paper}', paperChoiceName(paper, t))
 }

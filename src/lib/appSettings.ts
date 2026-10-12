@@ -1,6 +1,6 @@
 /*
  * The app-wide settings that are not about any one document: what opens at launch (the last Binder or the Binder
- * list) and with a Binder, and the kind of the last document shown. Kept in localStorage like the panel choices
+ * list) and with a Binder, the kind of the last document shown, and the unit lengths show in. Kept in localStorage like the panel choices
  * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
  * before App mounts. The band mode (Color or Mono) is stored with the app palette (lib/palette); only its mark on
  * the root lives here.
@@ -11,6 +11,7 @@ import { readStoredChoice, writeStoredChoice, type StoredChoice } from './panelS
 
 // -- Type Imports --
 import type { DocumentKind } from '../types'
+import type { LengthUnit } from './lengthUnits'
 
 // #########
 // # TYPES #
@@ -56,6 +57,14 @@ export const LAST_DOCUMENT_KIND_CHOICE: StoredChoice<DocumentKind> = {
    serialize: value => value,
 }
 
+/** The unit every length shows in, in both kinds of document. Display only: no document changes with it. */
+export const LENGTH_UNIT_CHOICE: StoredChoice<LengthUnit> = {
+   key:       'documinter-length-unit',
+   fallback:  'mm',
+   parse:     raw => raw === 'mm' || raw === 'cm' || raw === 'in' || raw === 'pt' ? raw : null,
+   serialize: value => value,
+}
+
 // ###########
 // # STORAGE #
 // ###########
@@ -82,6 +91,14 @@ export function readLastDocumentKind(): DocumentKind {
 
 export function writeLastDocumentKind(value: DocumentKind): void {
    writeStoredChoice(LAST_DOCUMENT_KIND_CHOICE, value)
+}
+
+export function readLengthUnit(): LengthUnit {
+   return readStoredChoice(LENGTH_UNIT_CHOICE)
+}
+
+export function writeLengthUnit(value: LengthUnit): void {
+   writeStoredChoice(LENGTH_UNIT_CHOICE, value)
 }
 
 /** Puts the band mode on html[data-band], where the Mono roles in index.css read it. Color clears the attribute. */

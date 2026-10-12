@@ -6,7 +6,7 @@
 
 // -- Utils Imports --
 import { lengthToPt, ptToMm } from '../pageContentArea'
-import { formatMillimetres } from '../paperCatalog'
+import { formatLength } from '../../lengthUnits'
 import { paperTag } from '../templateWords'
 import { documentLanguageOf } from '../model/documentLanguage'
 import { referencedAssetKeys } from '../model/serialize'
@@ -15,7 +15,8 @@ import { isSlot } from '../model/slotSetting'
 import { dataFieldCount, templateContent } from './typstTemplate'
 
 // -- Type Imports --
-import type { Lang, T } from '../../i18n'
+import type { T } from '../../i18n'
+import type { LengthFormat } from '../../lengthUnits'
 import type { PageMargins } from '../../format'
 import type { PageMaster, PaperSize, TypstDocument } from '../model/types'
 import type { TypstTemplateStart } from './typstTemplate'
@@ -118,7 +119,7 @@ function counted(count: number, one: string, many: string): string {
    return count === 1 ? one : many.replace('{count}', String(count))
 }
 
-function pageTemplateLine(pageTemplate: KeptPageTemplate, t: T, lang: Lang): string {
+function pageTemplateLine(pageTemplate: KeptPageTemplate, t: T, format: LengthFormat): string {
    const parts: string[] = []
    if (pageTemplate.itemCount > 0) parts.push(counted(pageTemplate.itemCount, t.typstSaveTemplateItemsOne, t.typstSaveTemplateItemsMany))
    if (pageTemplate.hasHeader) parts.push(t.typstSaveTemplateHeader)
@@ -126,8 +127,9 @@ function pageTemplateLine(pageTemplate: KeptPageTemplate, t: T, lang: Lang): str
    if (pageTemplate.hasPageParts) parts.push(t.typstSaveTemplatePageParts)
    let line = t.typstSaveTemplateKeptPageTemplate.replace('{name}', pageTemplate.name)
    if (parts.length > 0) line += t.typstSaveTemplatePartsLead + parts.join(', ')
-   if (pageTemplate.firstContentTopMm !== null) {
-      line += t.typstSaveTemplateFirstTopLead + t.typstSaveTemplateFirstTop.replace('{mm}', formatMillimetres(pageTemplate.firstContentTopMm, lang))
+   const firstTopMm = pageTemplate.firstContentTopMm
+   if (firstTopMm !== null) {
+      line += t.typstSaveTemplateFirstTopLead + t.typstSaveTemplateFirstTop.replace('{length}', () => formatLength(firstTopMm, format))
    }
    return line
 }
@@ -140,18 +142,18 @@ function languageName(language: string, t: T): string {
 }
 
 /** The Kept and Left out lists in the interface language. */
-export function templateSummaryLines(summary: TypstTemplateSummary, t: T, lang: Lang): SummaryLines {
+export function templateSummaryLines(summary: TypstTemplateSummary, t: T, format: LengthFormat): SummaryLines {
    const withText = summary.startsWith === 'pageTemplateAndText'
-   const millimetres = (value: number) => formatMillimetres(value, lang)
-   const kept: SummaryLine[] = summary.pageTemplates.map(pageTemplate => ({ kind: 'pageTemplate', text: pageTemplateLine(pageTemplate, t, lang) }))
+   const length = (millimetres: number) => formatLength(millimetres, format)
+   const kept: SummaryLine[] = summary.pageTemplates.map(pageTemplate => ({ kind: 'pageTemplate', text: pageTemplateLine(pageTemplate, t, format) }))
    kept.push({
       kind: 'paper',
       text: t.typstSaveTemplateKeptPaper
-         .replace('{paper}', paperTag(summary.paper, summary.landscape, t, lang))
-         .replace('{top}', millimetres(summary.margins.top))
-         .replace('{bottom}', millimetres(summary.margins.bottom))
-         .replace('{left}', millimetres(summary.margins.left))
-         .replace('{right}', millimetres(summary.margins.right)),
+         .replace('{paper}', () => paperTag(summary.paper, summary.landscape, t, format))
+         .replace('{top}', () => length(summary.margins.top))
+         .replace('{bottom}', () => length(summary.margins.bottom))
+         .replace('{left}', () => length(summary.margins.left))
+         .replace('{right}', () => length(summary.margins.right)),
    })
    kept.push({
       kind: 'styles',

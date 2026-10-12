@@ -1,11 +1,15 @@
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
+// -- Hook Imports --
+import { useLengthFormat } from '../../hooks/useLengthFormat'
+
 // -- Lib Imports --
-import { CUSTOM_PAPER_MAX_MM, CUSTOM_PAPER_MIN_MM } from '../../lib/typst/paperCatalog'
+import { enteredMillimetres, formatLength, storedMillimetres } from '../../lib/lengthUnits'
+import { CUSTOM_PAPER_MAX_MM, CUSTOM_PAPER_MIN_MM, CUSTOM_PAPER_RANGE } from '../../lib/typst/paperCatalog'
 
 // -- Component Imports --
-import { NumberField } from '../../atoms/NumberField'
+import { LengthField } from '../../atoms/LengthField'
 
 // -- Type Imports --
 import type { PaperDimensions } from '../../lib/typst/paperCatalog'
@@ -20,18 +24,16 @@ interface PaperCustomSizeProps {
 /** Custom's Width and Height under the paper grid, a notch pointing up at the Custom card. */
 export function PaperCustomSize({ size, onChange, widthId }: PaperCustomSizeProps) {
    const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const field = (side: keyof PaperDimensions, label: string, id?: string) => (
       <label className="paper-custom-field">
          <span>{label}</span>
-         <NumberField
+         <LengthField
             id={id}
-            value={size[side]}
-            min={CUSTOM_PAPER_MIN_MM}
-            max={CUSTOM_PAPER_MAX_MM}
-            unit="mm"
+            value={storedMillimetres(size[side])}
+            range={CUSTOM_PAPER_RANGE}
             ariaLabel={`${t.typstPaperCustomSize}: ${label}`}
-            invalidHint={t.fieldNotANumber}
-            onCommit={value => { if (value !== null) onChange(side, value) }}
+            onCommit={value => { if (value !== null) onChange(side, enteredMillimetres(value)) }}
             className="w-24"
          />
       </label>
@@ -41,7 +43,11 @@ export function PaperCustomSize({ size, onChange, widthId }: PaperCustomSizeProp
          <span className="paper-custom-label">{t.typstPaperCustomSize}</span>
          {field('width', t.typstPaperWidth, widthId)}
          {field('height', t.typstPaperHeight)}
-         <span className="paper-custom-range">{t.typstPaperCustomRange}</span>
+         <span className="paper-custom-range">
+            {t.typstPaperCustomRange
+               .replace('{min}', () => formatLength(CUSTOM_PAPER_MIN_MM, lengthFormat))
+               .replace('{max}', () => formatLength(CUSTOM_PAPER_MAX_MM, lengthFormat))}
+         </span>
       </div>
    )
 }

@@ -5,7 +5,9 @@ import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import {
    readBinderLaunch, readLaunchTabs, writeBinderLaunch, writeLaunchTabs, type BinderLaunch, type LaunchTabs,
 } from '../lib/appSettings'
+import { LENGTH_UNITS, lengthFormat, unitName, unitSymbol, type LengthUnit } from '../lib/lengthUnits'
 import { openAppColors } from '../lib/palette'
+import { useLengthUnit } from '../contexts/LengthUnitContext'
 import { useNativeBinderControls } from '../contexts/NativeBinderContext'
 import type { Lang, T } from '../lib/i18n'
 
@@ -37,7 +39,7 @@ interface PreferencesMenuProps {
 
 /**
  * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]), the UI
- * language, App colors... (the palette window, Mono included), what the app opens on at launch (native only) and
+ * language, the unit lengths show in, App colors... (the palette window, Mono included), what the app opens on at launch (native only) and
  * what a Binder opens with. Per-document appearance lives in the Document menu, deliberately separate.
  */
 export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
@@ -46,6 +48,8 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
    const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
    const [binderLaunch, setBinderLaunch] = useState(readBinderLaunch)
    const isNative = useNativeBinderControls() !== null
+   const lengthUnit = useLengthUnit()
+   const unitFormat = lengthFormat(lengthUnit.unit, t)
    const containerRef               = useRef<HTMLDivElement>(null)
 
    useEffect(() => {
@@ -119,6 +123,18 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
                   onChange={(value) => onLangChange(value as Lang)}
                   monoButtons
                />
+
+               {/* Display only: every length keeps its stored value whatever the unit. */}
+               <div className="flex flex-col gap-1.5 px-3 py-1.5" data-length-unit="">
+                  <span className="text-xs text-muted">{t.typstUnits}</span>
+                  <SegmentedIconToggle<LengthUnit>
+                     ariaLabel={t.typstUnits}
+                     value={lengthUnit.unit}
+                     onChange={lengthUnit.setUnit}
+                     options={LENGTH_UNITS.map(unit => ({ value: unit, label: unitSymbol(unit, unitFormat), title: unitName(unit, t) }))}
+                  />
+                  <span className="text-[11px] leading-snug text-muted">{t.typstUnitsHint}</span>
+               </div>
 
                <div className="h-px bg-border my-1.5 mx-2" />
 

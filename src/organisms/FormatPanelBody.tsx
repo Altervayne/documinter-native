@@ -340,7 +340,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                         max={MARGIN_MAX_MM}
                         step={1}
                         value={uniformMarginMm}
-                        unit="mm"
+                        isLength
                         onChange={applyAllEqualMargin}
                      />
                   )}
@@ -353,7 +353,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.top}
-                           unit="mm"
+                           isLength
                            onChange={next => applyAxisMargin('vertical', next)}
                         />
                         <SliderWithNumberInput
@@ -362,7 +362,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.left}
-                           unit="mm"
+                           isLength
                            onChange={next => applyAxisMargin('horizontal', next)}
                         />
                      </>
@@ -376,7 +376,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.top}
-                           unit="mm"
+                           isLength
                            onChange={next => applySideMargin('top', next)}
                         />
                         <SliderWithNumberInput
@@ -385,7 +385,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.right}
-                           unit="mm"
+                           isLength
                            onChange={next => applySideMargin('right', next)}
                         />
                         <SliderWithNumberInput
@@ -394,7 +394,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.bottom}
-                           unit="mm"
+                           isLength
                            onChange={next => applySideMargin('bottom', next)}
                         />
                         <SliderWithNumberInput
@@ -403,7 +403,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
                            max={MARGIN_MAX_MM}
                            step={1}
                            value={margins.left}
-                           unit="mm"
+                           isLength
                            onChange={next => applySideMargin('left', next)}
                         />
                      </>

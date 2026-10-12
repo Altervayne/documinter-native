@@ -62,9 +62,9 @@ function input(gesture: PlacedGestureState | null, pixels: LiftedPixels | null =
       mode:          'content',
       isInner:       false,
       words:         {
-         anchorChip: 'Anchor: {name}', offsetsReadout: 'X {x}  Y {y} mm', gapReadout: '{mm} mm', sizeReadout: '{width} x {height} mm',
-         pictureReadout: '{width} x {height} mm, picture', angleReadout: '{angle} deg', imageCornerHandle: 'Corner', imageSideHandle: 'Side',
-         decimalSeparator: '.',
+         anchorChip: 'Anchor: {name}', offsetsReadout: 'X {x}  Y {y} {unit}', gapReadout: '{length}', sizeReadout: '{size}',
+         pictureReadout: '{size}, picture', angleReadout: '{angle} deg', imageCornerHandle: 'Corner', imageSideHandle: 'Side',
+         lengthFormat: { unit: 'mm', decimalSeparator: '.', inchSymbol: 'in' },
       },
       nameOf:        nodeId => nodeId,
    }

@@ -109,7 +109,7 @@ describe('SaveTypstTemplateDialog', () => {
       expect(dialog().querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('Page template and text')
       expect(listUnder('Kept')).toEqual([
          'Page template "Main": footer',
-         'A4 portrait, margins top 20, bottom 20, left 20, right 20 mm',
+         'A4 portrait, margins top 20 mm, bottom 20 mm, left 20 mm, right 20 mm',
          'Styles and the document language (Français)',
          'The text: 4 blocks',
          '13 data fields and 2 samples',

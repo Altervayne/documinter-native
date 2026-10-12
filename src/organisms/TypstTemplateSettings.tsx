@@ -18,22 +18,25 @@ import type { PageMargins } from '../lib/format'
 import type { NodeId } from '../lib/typst/model/types'
 import type { BlockPanelFolds } from '../hooks/useBlockPanelFolds'
 import type { Orientation } from '../lib/typst/paperCatalog'
+import type { EnteredLength } from '../lib/lengthUnits'
 
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useLengthFormat } from '../hooks/useLengthFormat'
+import { enteredLength, enteredMillimetres, formatSize, storedMillimetres } from '../lib/lengthUnits'
 import { findMaster } from '../lib/typst/model/nodeIndex'
 import { setFirstContentTop } from '../lib/typst/model/masters'
 import { masterShape, renameMaster, setMasterMargins, setMasterOrientation } from '../lib/typst/model/templateOperations'
 import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
-import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
-import { formatMillimetres, pageOrientation, pageSizeMm } from '../lib/typst/paperCatalog'
+import { storedLengthOf } from '../lib/typst/panelLengths'
+import { pageOrientation, pageSizeMm } from '../lib/typst/paperCatalog'
 import { isTextRoomSmall, scaledMargins, textRoomMm } from '../lib/typst/paperMargins'
 import { pagesUsing, usedByText } from '../lib/typst/templateMode'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
-import { NumberField } from '../atoms/NumberField'
+import { LengthField } from '../atoms/LengthField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstEditableName } from '../molecules/TypstEditableName'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
@@ -45,7 +48,9 @@ import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 // # CONSTANTS #
 // #############
 
-const MARGIN_MAX_MM = 100
+const MARGIN_RANGE = { minMm: 0, maxMm: 100 }
+
+const MARGIN_STEPS = { mm: 0.5 }
 
 // #############
 // # COMPONENT #
@@ -58,8 +63,9 @@ interface TypstTemplateSettingsProps {
 }
 
 export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettingsProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
    const editing = useTypstEditing()
+   const lengthFormat = useLengthFormat()
    const master = findMaster(editing.document, masterId)
    if (master === null) return null
 
@@ -67,26 +73,24 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
    const paperSize = pageSizeMm(page)
    const textRoom = textRoomMm(paperSize, master.margins)
 
-   const firstTop = master.firstContentTop === undefined ? master.margins.top : ptToMm(lengthToPt(master.firstContentTop))
+   const firstTop = storedLengthOf(master.firstContentTop) ?? storedMillimetres(master.margins.top)
    const usedBy = usedByText(pagesUsing((editing.canvasFacts?.pageMasterIds ?? []).map(id => ({ id })), masterId), {
       page:  t.typstTemplateUsedByPage,
       pages: t.typstTemplateUsedByPages,
    })
 
-   const commitMargin = (side: keyof PageMargins, value: number | null): void => {
+   const commitMargin = (side: keyof PageMargins, value: EnteredLength | null): void => {
       if (value === null) return
-      editing.commit(typstMasterUndoKind(masterId, 'margins'), document => setMasterMargins(document, masterId, { [side]: value }), { coalesce: false })
+      const millimetres = enteredMillimetres(value)
+      editing.commit(typstMasterUndoKind(masterId, 'margins'), document => setMasterMargins(document, masterId, { [side]: millimetres }), { coalesce: false })
    }
    const marginField = (side: keyof PageMargins, label: string) => (
       <TypstInspectorField label={label}>
-         <NumberField
-            value={master.margins[side]}
-            min={0}
-            max={MARGIN_MAX_MM}
-            step={0.5}
-            unit="mm"
+         <LengthField
+            value={storedMillimetres(master.margins[side])}
+            range={MARGIN_RANGE}
+            steps={MARGIN_STEPS}
             ariaLabel={`${t.typstTemplateMargins}: ${label}`}
-            invalidHint={t.fieldNotANumber}
             onCommit={value => commitMargin(side, value)}
             className="w-full"
          />
@@ -148,9 +152,7 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
                   </div>
                   {isRoomSmall && (
                      <TypstPanelNote icon={<TriangleAlert size={12} />} tone="warning">
-                        {t.typstPaperSmallRoom
-                           .replace('{width}', formatMillimetres(Math.max(0, textRoom.width), lang))
-                           .replace('{height}', formatMillimetres(Math.max(0, textRoom.height), lang))}
+                        {t.typstPaperSmallRoom.replace('{size}', () => formatSize(Math.max(0, textRoom.width), Math.max(0, textRoom.height), lengthFormat))}
                         <br />
                         <Button
                            size="sm"
@@ -162,16 +164,15 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
                      </TypstPanelNote>
                   )}
                   <TypstInspectorField label={t.typstTemplateFirstTop} help={t.typstTemplateFirstTopHelp}>
-                     <NumberField
+                     <LengthField
                         value={firstTop}
-                        min={0}
-                        step={0.5}
-                        unit="mm"
+                        range={{ minMm: 0, maxMm: paperSize.height }}
+                        steps={MARGIN_STEPS}
                         ariaLabel={t.typstTemplateFirstTop}
-                        invalidHint={t.fieldNotANumber}
                         onCommit={value => {
                            if (value === null) return
-                           editing.commit(typstMasterUndoKind(masterId, 'firstContentTop'), document => setFirstContentTop(document, masterId, { unit: 'mm', value }), { coalesce: false })
+                           const top = enteredLength(value)
+                           editing.commit(typstMasterUndoKind(masterId, 'firstContentTop'), document => setFirstContentTop(document, masterId, top), { coalesce: false })
                         }}
                         className="w-full"
                      />

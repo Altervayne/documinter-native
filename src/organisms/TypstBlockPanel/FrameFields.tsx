@@ -8,17 +8,21 @@
 // -- Type Imports --
 import type { BlockNode, FlowNode, Length, PlacedNode } from '../../lib/typst/model/types'
 import type { PlacedGeometry } from '../../lib/typst/model/placedOperations'
+import type { EnteredLength } from '../../lib/lengthUnits'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { imageFrameHolding, isImageFrame, setPlacedGeometry } from '../../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
-import { millimetreLength, millimetresOf } from '../../lib/typst/panelLengths'
+import { enteredLength } from '../../lib/lengthUnits'
+import { storedLengthOf } from '../../lib/typst/panelLengths'
+import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
 import { placedFractions } from '../../lib/typst/placedGeometry'
 import { growthHint } from '../../lib/typst/placedFrameWords'
 
 // -- Component Imports --
+import { LengthField } from '../../atoms/LengthField'
 import { NumberField } from '../../atoms/NumberField'
 import { Slider } from '../../atoms/Slider'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
@@ -33,6 +37,9 @@ import { CellAlignField } from './CellAlignField'
 // The slider covers every angle an item can take, as the rotation handle does (the model keeps (-180, 180]).
 const ROTATION_SLIDER_MIN = -180
 const ROTATION_SLIDER_MAX = 180
+
+// A frame side the size fields take; the resize handles keep the same floor.
+const FRAME_SIZE_RANGE = { minMm: 5, maxMm: CUSTOM_PAPER_MAX_MM }
 
 // #############
 // # COMPONENT #
@@ -67,16 +74,14 @@ function PlacedFrameFields({ node }: { node: PlacedNode }) {
    const setGeometry = (geometry: PlacedGeometry, property: string): void => {
       editing.commit(typstPropertyUndoKind(node.id, property), document => setPlacedGeometry(document, node.id, geometry))
    }
-   const sizeField = (label: string, value: Length | undefined, placeholder: string, onCommit: (value: number | null) => void) => (
+   const sizeField = (label: string, value: Length | undefined, placeholder: string, onCommit: (value: EnteredLength | null) => void) => (
       <TypstInspectorField label={label}>
-         <NumberField
-            value={millimetresOf(value)}
-            unit="mm"
-            min={5}
+         <LengthField
+            value={storedLengthOf(value)}
+            range={FRAME_SIZE_RANGE}
             allowEmpty
             placeholder={placeholder}
             ariaLabel={label}
-            invalidHint={t.fieldNotANumber}
             onCommit={onCommit}
             className="w-full"
          />
@@ -88,9 +93,9 @@ function PlacedFrameFields({ node }: { node: PlacedNode }) {
          <div className="flex flex-col gap-1">
             <div className="flex gap-2">
                {sizeField(t.typstPlacedWidth, node.width, t.typstPlacedFitsContent,
-                  value => setGeometry({ width: value === null ? null : millimetreLength(value) }, 'width'))}
+                  value => setGeometry({ width: value === null ? null : enteredLength(value) }, 'width'))}
                {sizeField(t.typstPlacedHeight, node.height, isImage ? t.typstPlacedFollowsImage : t.typstPlacedFitsContent,
-                  value => setGeometry({ height: value === null ? null : millimetreLength(value) }, 'height'))}
+                  value => setGeometry({ height: value === null ? null : enteredLength(value) }, 'height'))}
             </div>
             {growth !== null && <span className="text-[11px] leading-snug text-muted">{growth}</span>}
          </div>

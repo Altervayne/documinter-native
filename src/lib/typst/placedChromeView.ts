@@ -21,16 +21,18 @@ import type { PlacedCanvasTarget } from './placedCanvasTarget'
 import type { PlacedReference } from './placedGeometry'
 import type { FrameHandle, SnapGuide } from './placedTransform'
 import type { HorizontalSide } from './model/placedAnchors'
+import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { sideOfNode } from './model/placedAnchors'
+import { formatLengthPt } from '../lengthUnits'
 import { placedPaintLayer } from './model/placedLayer'
 import { lengthToPt } from './pageContentArea'
 import {
    anchorReference, orientedFrameOf, overlappedTextRegions, placedRingFrame, rotatedBounds, snapTargets, unrotatedRect,
 } from './placedGeometry'
-import { FRAME_HANDLES, millimetresText, moveMeasure, sizeReadout } from './placedTransform'
+import { FRAME_HANDLES, moveMeasure, offsetsReadout, sizeReadout } from './placedTransform'
 
 // #########
 // # TYPES #
@@ -129,7 +131,7 @@ export interface PlacedChromeWords {
    angleReadout:      string
    imageCornerHandle: string
    imageSideHandle:   string
-   decimalSeparator:  string
+   lengthFormat:      LengthFormat
 }
 
 export interface PlacedChromeInput {
@@ -254,12 +256,10 @@ function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, re
    const measured = moveMeasure(rect, neighbors, reference)
    const { words } = input
    if (measured.kind === 'gap') {
-      const text = words.gapReadout.replace('{mm}', millimetresText(measured.end - measured.start, words.decimalSeparator))
+      const text = words.gapReadout.replace('{length}', () => formatLengthPt(measured.end - measured.start, words.lengthFormat))
       return { measure: { axis: measured.axis, start: measured.start, end: measured.end, across: measured.across, text }, readout: null }
    }
-   const text = words.offsetsReadout
-      .replace('{x}', millimetresText(measured.dxPt, words.decimalSeparator))
-      .replace('{y}', millimetresText(measured.dyPt, words.decimalSeparator))
+   const text = offsetsReadout(words.offsetsReadout, measured.dxPt, measured.dyPt, words.lengthFormat)
    return { measure: null, readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above' } }
 }
 
@@ -325,7 +325,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       source.guides = gesture.guides
       const bounds = boundsOf(frame)
       source.readout = {
-         text:      sizeReadout(gesture.followsPicture ? words.pictureReadout : words.sizeReadout, frame.width, frame.height, words.decimalSeparator),
+         text:      sizeReadout(gesture.followsPicture ? words.pictureReadout : words.sizeReadout, frame.width, frame.height, words.lengthFormat),
          at:        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height },
          placement: 'below',
       }

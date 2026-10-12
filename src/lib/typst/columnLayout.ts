@@ -11,9 +11,11 @@
 import type { HorizontalSide } from './model/placedAnchors'
 import type { TrackSize } from './model/types'
 import type { Span } from './widthResize'
+import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
-import { lengthToPt, ptToMm } from './pageContentArea'
+import { decimalText, formatLengthPt } from '../lengthUnits'
+import { lengthToPt } from './pageContentArea'
 
 // #########
 // # TYPES #
@@ -66,7 +68,7 @@ export interface ColumnChipWords {
    auto:             string
    fixed:            string
    chip:             string
-   decimalSeparator: string
+   lengthFormat:     LengthFormat
 }
 
 // #############
@@ -214,15 +216,14 @@ export function snapBoundary(rawX: number, stops: readonly number[], thresholdPt
    return { x: rawX, snapped: false }
 }
 
-/** How a column reads on a chip: "1.2fr, 86.4 mm", "auto, 15.0 mm", or the kind alone where the width is unknown. */
+/** How a column reads on a chip: "1.2fr, 86.4 mm", "auto, 15 mm", or the kind alone where the width is unknown. */
 export function columnChipText(track: TrackSize, widthPt: number | null, words: ColumnChipWords): string {
-   const decimal = (value: number): string => String(Math.round(value * 100) / 100).replace('.', words.decimalSeparator)
+   const decimal = (value: number): string => decimalText(value, 2, words.lengthFormat.decimalSeparator)
    const kind = track.kind === 'fr'
       ? words.share.replace('{share}', () => decimal(track.value))
       : track.kind === 'percent'
          ? words.percent.replace('{percent}', () => decimal(track.value))
          : track.kind === 'auto' ? words.auto : words.fixed
    if (widthPt === null) return kind
-   const millimetres = ptToMm(widthPt).toFixed(1).replace('.', words.decimalSeparator)
-   return words.chip.replace('{kind}', () => kind).replace('{mm}', () => millimetres)
+   return words.chip.replace('{kind}', () => kind).replace('{length}', () => formatLengthPt(widthPt, words.lengthFormat))
 }

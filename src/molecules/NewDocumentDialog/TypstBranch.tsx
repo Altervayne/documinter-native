@@ -3,6 +3,7 @@ import { RectangleHorizontal, RectangleVertical } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useLengthUnit } from '../../contexts/LengthUnitContext'
 
 // -- Lib Imports --
 import { pageOrientation, paperChoiceIdOf } from '../../lib/typst/paperCatalog'
@@ -35,6 +36,7 @@ interface TypstBranchProps {
  */
 export function TypstBranch({ templates, isLoading, value, onChange, onCreate }: TypstBranchProps) {
    const { t } = useLang()
+   const lengthUnit = useLengthUnit().unit
    const template = value.templateId === null ? null : templates.find(candidate => candidate.id === value.templateId) ?? null
 
    return (
@@ -70,7 +72,7 @@ export function TypstBranch({ templates, isLoading, value, onChange, onCreate }:
                templateMark={template === null ? undefined : { id: paperChoiceIdOf(templatePage(template.typst).paper), hint: t.newDocTemplatePaper }}
             />
 
-            <TypstMarginsLine note={typstMarginsNote(value, template)} onScaleMargins={() => onChange({ ...value, scaledMargins: true })} />
+            <TypstMarginsLine note={typstMarginsNote(value, template, lengthUnit)} onScaleMargins={() => onChange({ ...value, scaledMargins: true })} />
          </div>
       </>
    )

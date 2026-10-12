@@ -51,6 +51,15 @@ describe('typstMarginsNote', () => {
       expect(typstMarginsNote(blankTypstChoice({ paper: 'a6', landscape: false }), null)).toEqual({ kind: 'blank', marginMm: 12.5 })
    })
 
+   it('says the margins a new document will get in another unit, rounded as they will be stored', () => {
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a4', landscape: false }), null, 'in')).toEqual({ kind: 'blank', marginMm: 19.05 })
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a5', landscape: false }), null, 'cm')).toEqual({ kind: 'blank', marginMm: 20 })
+      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }), letterhead)
+      expect(typstMarginsNote(chosen, letterhead, 'in')).toEqual({ kind: 'template', margins: { top: 25, right: 20, bottom: 25, left: 20 } })
+      const card = { ...pickTypstPaper(chosen, 'eu-business-card'), scaledMargins: true }
+      expect(typstMarginsNote(card, letterhead, 'in')).toMatchObject({ kind: 'scaled', marginMm: 6.35 })
+   })
+
    it('names a template\'s own margins on its paper', () => {
       const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }), letterhead)
       expect(typstMarginsNote(chosen, letterhead)).toEqual({ kind: 'template', margins: { top: 25, right: 20, bottom: 25, left: 20 } })

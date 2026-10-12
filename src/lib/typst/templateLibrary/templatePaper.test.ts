@@ -52,6 +52,13 @@ describe('withTemplatePaper', () => {
       expect(moved.masters[0]).toMatchObject({ paper: 'eu-business-card', landscape: true, margins: { top: 6.5, right: 6.5, bottom: 6.5, left: 6.5 } })
    })
 
+   it('lands scaled margins on the round values of the unit lengths show in, and keeps kept margins as they are', () => {
+      const made = instantiateTypstTemplate(letterTemplate(), sequentialIds('new')).typst
+      const page = pickPaper(templatePage(made), 'a5')
+      expect(withTemplatePaper(made, page, true, 'in').masters[0].margins).toEqual({ top: 19.05, right: 19.05, bottom: 19.05, left: 19.05 })
+      expect(withTemplatePaper(made, page, false, 'in').masters[0].margins).toEqual(made.masters[0].margins)
+   })
+
    it('moves to a custom paper, and refuses a custom side out of range', () => {
       const made = instantiateTypstTemplate(letterTemplate(), sequentialIds('new')).typst
       expect(withTemplatePaper(made, { paper: { width: 170, height: 240 }, landscape: false }, false).masters[0]).toMatchObject({ paper: { width: 170, height: 240 } })

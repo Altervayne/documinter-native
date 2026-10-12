@@ -15,6 +15,9 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
+// -- Hook Imports --
+import { useLengthFormat } from './useLengthFormat'
+
 // -- Type Imports --
 import type { ClickRegion } from '../lib/typst/compilePreview'
 import type { TypstColumnFacts } from '../contexts/TypstEditingContext'
@@ -90,6 +93,7 @@ function sameTracks(first: readonly TrackSize[], second: readonly TrackSize[]): 
 
 export function useTypstColumnDividers({ nodeId, document, drawnDocument, regions, canvasRef, snapping, onPreview }: ColumnDividerOptions): TypstColumnDividers {
    const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const editing = useTypstEditing()
    const [drag, setDrag] = useState<ColumnDividerDrag | null>(null)
    const [previewTracks, setPreviewTracks] = useState<readonly TrackSize[] | null>(null)
@@ -110,7 +114,7 @@ export function useTypstColumnDividers({ nodeId, document, drawnDocument, region
       fixed:            t.typstColumnKindFixed,
       chip:             t.typstColumnChip,
       named:            t.typstColumnChipNamed,
-      decimalSeparator: t.decimalSeparator,
+      lengthFormat,
    })
 
    // The Block panel reads the columns off the page: their widths, for a column set to Fixed, and the widths a drag

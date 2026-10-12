@@ -215,15 +215,15 @@ describe('NewDocumentDialog', () => {
       expect(libraryRow('Letterhead').querySelector('img')?.getAttribute('src')).toBe(PNG_DATA_URL)
       expect(chosenPaper()).toBe('a4')
       expect(paperCard('a4').querySelector('[data-paper-template-mark]')?.getAttribute('title')).toBe('The template\'s paper')
-      expect(marginsLine()).toBe('Margins from the template: top 25, bottom 25, left 20, right 20 mm.')
+      expect(marginsLine()).toBe('Margins from the template: top 25 mm, bottom 25 mm, left 20 mm, right 20 mm.')
 
       click(paperCard('eu-business-card'))
       expect(paperCard('a4').querySelector('[data-paper-template-mark]')).not.toBeNull()
       expect(paperCard('eu-business-card').querySelector('[data-paper-template-mark]')).toBeNull()
       const warning = dialog().querySelector('[data-new-document-margins="warning"]')
-      expect(warning?.textContent).toBe('Made for A4 portrait: its page template items keep their places in mm. These margins leave 45 x 5 mm for text on this paper.Scale margins to the paper')
+      expect(warning?.textContent).toBe('Made for A4 portrait: its page template items keep their places on the page. These margins leave 45 x 5 mm for text on this paper.Scale margins to the paper')
       click(buttonIn('Scale margins to the paper'))
-      expect(marginsLine()).toBe('Margins scaled to the paper: 6.5 mm on every side. Made for A4 portrait: its page template items keep their places in mm.')
+      expect(marginsLine()).toBe('Margins scaled to the paper: 6.5 mm on every side. Made for A4 portrait: its page template items keep their places on the page.')
 
       press(dialog(), 'Enter', { ctrlKey: true })
       expect(requests).toEqual([{
@@ -240,7 +240,7 @@ describe('NewDocumentDialog', () => {
       click(typeCard('typst'))
       click(libraryRow('Letterhead'))
       click(paperCard('us-letter'))
-      expect(marginsLine()).toBe('Made for A4 portrait: its page template items keep their places in mm.')
+      expect(marginsLine()).toBe('Made for A4 portrait: its page template items keep their places on the page.')
    })
 
    it('creates from a template at once on a double-click', async () => {
@@ -278,9 +278,9 @@ describe('NewDocumentDialog', () => {
       click(paperCard('a5'))
       expect(marginsLine()).toBe('Marges : 17,5 mm de chaque côté, adaptées au papier.')
       click(libraryRow('Letterhead'))
-      expect(marginsLine()).toBe('Marges du modèle : haut 25, bas 25, gauche 20, droite 20 mm.')
+      expect(marginsLine()).toBe('Marges du modèle : haut 25 mm, bas 25 mm, gauche 20 mm, droite 20 mm.')
       click(paperCard('eu-business-card'))
-      expect(dialog().querySelector('[data-new-document-margins="warning"]')?.textContent).toContain('Conçu pour A4 portrait : les éléments de son modèle de page gardent leur place en mm.')
+      expect(dialog().querySelector('[data-new-document-margins="warning"]')?.textContent).toContain('Conçu pour A4 portrait : les éléments de son modèle de page gardent leur place sur la page.')
       expect(paperCard('a4').querySelector('[data-paper-template-mark]')?.getAttribute('title')).toBe('Le papier du modèle')
    })
 })

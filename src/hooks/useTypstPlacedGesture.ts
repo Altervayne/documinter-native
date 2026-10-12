@@ -17,6 +17,9 @@ import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
+// -- Hook Imports --
+import { useLengthFormat } from './useLengthFormat'
+
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { TypstHeldMarks } from './useTypstHeldMarks'
@@ -151,6 +154,7 @@ export function useTypstPlacedGesture({
    document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress,
 }: PlacedGestureOptions): TypstPlacedGesture {
    const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const { showToast } = useToast()
    const editing = useTypstEditing()
    const [active, setActive] = useState<ActiveGesture | null>(null)
@@ -553,7 +557,7 @@ export function useTypstPlacedGesture({
             angleReadout:      t.typstPlacedAngleReadout,
             imageCornerHandle: t.typstImageCornerHandle,
             imageSideHandle:   t.typstImageSideHandle,
-            decimalSeparator:  t.decimalSeparator,
+            lengthFormat,
          },
          nameOf:       nodeId => {
             const node = findNode(drawnDocument, nodeId)?.node

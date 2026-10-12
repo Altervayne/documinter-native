@@ -20,6 +20,8 @@ import type { T } from '../lib/i18n'
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useLengthFormat } from '../hooks/useLengthFormat'
+import { formatLength } from '../lib/lengthUnits'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
@@ -50,10 +52,6 @@ function cueText(cue: OverflowCue, t: T): string {
    }
 }
 
-function millimetresText(value: number, t: T): string {
-   return String(Math.round(value * 10) / 10).replace('.', t.decimalSeparator)
-}
-
 // #############
 // # COMPONENT #
 // #############
@@ -74,6 +72,7 @@ interface TypstTemplatePageChromeProps {
 export function TypstTemplatePageChrome({ pageIndex, page, scale, master, regions, drawnDocument, hoveredId, template }: TypstTemplatePageChromeProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const lengthFormat = useLengthFormat()
    const { document, selectedId } = editing
    const isTemplate = template.mode === 'template'
    const selectedItem = selectedId === null ? null : movableTargetOf(document, selectedId)
@@ -169,7 +168,7 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
                pageWidthPt={page.widthPt}
                scale={scale}
                readout={draggedMm !== null || selectedId === null
-                  ? t.typstTemplateVeilReadout.replace('{mm}', millimetresText(draggedMm ?? firstTopMm(master, page), t))
+                  ? t.typstTemplateVeilReadout.replace('{length}', () => formatLength(draggedMm ?? firstTopMm(master, page), lengthFormat))
                   : null}
                title={t.typstTemplateVeilHandle}
                isDragging={draggedMm !== null}

@@ -18,6 +18,7 @@ import type { Span, SnappedWidth, WidthHandle } from '../lib/typst/widthResize'
 
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
+import { useLengthFormat } from '../hooks/useLengthFormat'
 import { paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import {
    WIDTH_STOPS_PERCENT, edgeStopsPercent, handleEdge, leafContainerSpan, percentAtEdge, snapThresholdPercent,
@@ -81,6 +82,7 @@ const GUIDE_OVERHANG_PX = 30
 
 export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, scale, snapBoxes, snapping, onCommit, stepsAside = false }: TypstWidthHandlesProps) {
    const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const [drag, setDrag] = useState<WidthDrag | null>(null)
    const isDragging = drag !== null
 
@@ -163,7 +165,7 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
                className="pointer-events-none absolute z-[35] -translate-x-1/2 whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg"
                style={{ left: edgeX(drag.handle), top: box.top + box.height + READOUT_GAP_PX }}
             >
-               {widthReadout(t.typstWidthReadout, drag.preview.percent, outline.width, t.decimalSeparator)}
+               {widthReadout(t.typstWidthReadout, drag.preview.percent, outline.width, lengthFormat)}
             </span>
          )}
       </>

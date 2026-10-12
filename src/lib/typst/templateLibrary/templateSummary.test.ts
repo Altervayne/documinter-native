@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { translations } from '../../i18n'
+import { lengthFormat } from '../../lengthUnits'
 import { buildPressFixture, buildTypstFixture } from '../model/fixtures'
 import { summarizeTypstTemplate, templateSummaryLines } from './templateSummary'
 
@@ -30,10 +31,10 @@ describe('summarizeTypstTemplate', () => {
 
 describe('templateSummaryLines', () => {
    it('lists what is kept, in English', () => {
-      const lines = templateSummaryLines(summarizeTypstTemplate(buildPressFixture(), 'pageTemplateAndText'), en, 'en')
+      const lines = templateSummaryLines(summarizeTypstTemplate(buildPressFixture(), 'pageTemplateAndText'), en, lengthFormat('mm', en))
       expect(lines.kept.map(line => line.text)).toEqual([
          'Page template "Main": footer',
-         'A4 portrait, margins top 20, bottom 20, left 20, right 20 mm',
+         'A4 portrait, margins top 20 mm, bottom 20 mm, left 20 mm, right 20 mm',
          'Styles and the document language (Français)',
          'The text: 4 blocks',
          '13 data fields and 2 samples',
@@ -42,14 +43,14 @@ describe('templateSummaryLines', () => {
    })
 
    it('says what the page template alone leaves out', () => {
-      const lines = templateSummaryLines(summarizeTypstTemplate(buildPressFixture(), 'pageTemplate'), en, 'en')
+      const lines = templateSummaryLines(summarizeTypstTemplate(buildPressFixture(), 'pageTemplate'), en, lengthFormat('mm', en))
       expect(lines.kept.map(line => line.kind)).toEqual(['pageTemplate', 'paper', 'styles', 'data'])
       expect(lines.kept[3].text).toBe('1 data field the page template reads, and 2 samples reshaped to them')
       expect(lines.leftOut).toEqual(['The text (4 blocks)', 'The document title', '12 data fields only the text reads'])
    })
 
    it('names the parts of a page template and where page one\'s text starts, in French', () => {
-      const lines = templateSummaryLines(summarizeTypstTemplate(buildTypstFixture(), 'pageTemplateAndText'), fr, 'fr')
+      const lines = templateSummaryLines(summarizeTypstTemplate(buildTypstFixture(), 'pageTemplateAndText'), fr, lengthFormat('mm', fr))
       expect(lines.kept[0].text).toBe('Modèle de page "Main" : 2 éléments de page, en-tête, pied de page, première page et pages suivantes ; texte de la page 1 à 51 mm')
       expect(lines.kept.map(line => line.kind)).toContain('images')
       expect(lines.leftOut).toEqual(['Le titre du document', 'Le contenu des zones : elles reviennent vides, avec leur texte indicatif'])

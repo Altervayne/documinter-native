@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-   BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, applyBandMode, readBinderLaunch,
-   readLastDocumentKind, readLaunchTabs, writeBinderLaunch, writeLastDocumentKind, writeLaunchTabs,
+   BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, applyBandMode, readBinderLaunch,
+   readLastDocumentKind, readLaunchTabs, readLengthUnit, writeBinderLaunch, writeLastDocumentKind, writeLaunchTabs,
+   writeLengthUnit,
 } from './appSettings'
 
 let stored: Map<string, string>
@@ -77,6 +78,24 @@ describe('last document kind', () => {
       expect(readLastDocumentKind()).toBe('typst')
       stored.set(LAST_DOCUMENT_KIND_CHOICE.key, '"pdf"')
       expect(readLastDocumentKind()).toBe('documint')
+   })
+})
+
+describe('the length unit', () => {
+   it('is millimetres until a unit is kept', () => {
+      expect(readLengthUnit()).toBe('mm')
+      for (const unit of ['cm', 'in', 'pt', 'mm'] as const) {
+         writeLengthUnit(unit)
+         expect(readLengthUnit()).toBe(unit)
+      }
+      expect(stored.get(LENGTH_UNIT_CHOICE.key)).toBe('"mm"')
+   })
+
+   it('reads a unit it does not know, or a malformed value, as millimetres', () => {
+      stored.set(LENGTH_UNIT_CHOICE.key, '"px"')
+      expect(readLengthUnit()).toBe('mm')
+      stored.set(LENGTH_UNIT_CHOICE.key, '{')
+      expect(readLengthUnit()).toBe('mm')
    })
 })
 

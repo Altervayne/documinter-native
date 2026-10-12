@@ -8,6 +8,14 @@
    look. The compact trigger of the template settings shows the chosen
    page's silhouette, name and size.                                    */
 
+/* The unit the cards' sizes are in, said once above them. */
+.paper-sizes-in {
+   align-self: flex-end;
+   margin-bottom: -6px;
+   font-size: 11px;
+   line-height: 14px;
+   color: var(--color-muted);
+}
 .paper-grid {
    display: grid;
    grid-template-columns: repeat(5, minmax(0, 1fr));

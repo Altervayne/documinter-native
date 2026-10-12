@@ -7,9 +7,13 @@ import { Check, LayoutTemplate, Ruler } from 'lucide-react'
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
+// -- Hook Imports --
+import { useLengthFormat } from '../../hooks/useLengthFormat'
+
 // -- Lib Imports --
 import { clsx } from '../../lib/clsx'
-import { orientedPaperSize, pageSizeMm, paperChoiceName, paperSizeText } from '../../lib/typst/paperCatalog'
+import { formatLength, sizeNumbers } from '../../lib/lengthUnits'
+import { CUSTOM_PAPER_MAX_MM, CUSTOM_PAPER_MIN_MM, orientedPaperSize, pageSizeMm, paperChoiceName } from '../../lib/typst/paperCatalog'
 import { cardOrientation } from '../../lib/typst/paperChoice'
 
 // -- Component Imports --
@@ -30,20 +34,23 @@ interface PaperCardProps {
    templateMarkHint?: string
 }
 
-/** One card of the paper grid: the paper's silhouette, its name and its size. Custom shows the size it holds once
- *  chosen, until then what it takes. */
+/** One card of the paper grid: the paper's silhouette, its name and its size, rounded for room in the unit the grid
+ *  names once. Custom shows the size it holds once chosen, until then what it takes. */
 export function PaperCard({ id, page, isSelected, isTabStop, cardRef, onPick, templateMarkHint }: PaperCardProps) {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const isCustom = id === 'custom'
    let art: ReactNode
    let sizeText: string
    if (isCustom && !isSelected) {
       art = <span className="paper-sheet is-any-size" aria-hidden="true"><Ruler size={14} /></span>
       sizeText = t.typstPaperCustomLine
+         .replace('{min}', () => formatLength(CUSTOM_PAPER_MIN_MM, lengthFormat))
+         .replace('{max}', () => formatLength(CUSTOM_PAPER_MAX_MM, lengthFormat))
    } else {
       const size = isCustom ? pageSizeMm(page) : orientedPaperSize(id, cardOrientation(page, id))
       art = <PaperSheet size={size} scale="common" notToScaleHint={t.typstPaperNotToScale} />
-      sizeText = paperSizeText(size, lang)
+      sizeText = sizeNumbers(size.width, size.height, lengthFormat, 'card')
    }
    return (
       <div

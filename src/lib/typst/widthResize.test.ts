@@ -84,9 +84,10 @@ describe('snapping a dragged width', () => {
 })
 
 describe('the width readout and the stored width', () => {
-   it('writes the whole percent and the millimetres to the tenth, in the language', () => {
-      expect(widthReadout('{percent}%, {mm} mm', 62, 105 * PT_PER_MM, '.')).toBe('62%, 105.0 mm')
-      expect(widthReadout('{percent} %, {mm} mm', 33.3, 56.44 * PT_PER_MM, ',')).toBe('33 %, 56,4 mm')
+   it('writes the whole percent and the width in the unit, in the language', () => {
+      expect(widthReadout('{percent}%, {length}', 62, 105 * PT_PER_MM, { unit: 'mm', decimalSeparator: '.', inchSymbol: 'in' })).toBe('62%, 105 mm')
+      expect(widthReadout('{percent} %, {length}', 33.3, 56.44 * PT_PER_MM, { unit: 'mm', decimalSeparator: ',', inchSymbol: 'po' })).toBe('33 %, 56,4 mm')
+      expect(widthReadout('{percent} %, {length}', 50, 108, { unit: 'in', decimalSeparator: ',', inchSymbol: 'po' })).toBe('50 %, 1,5 po')
    })
 
    it('stores no width at full width', () => {

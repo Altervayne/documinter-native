@@ -1363,6 +1363,11 @@
 .presentation-number-unit {
   font-size: 0.76rem; color: var(--color-muted); min-width: 1rem;
 }
+/* A length field sits in the row itself: its refusal or conversion line wraps under the slider and the field. */
+.presentation-range-row.has-length-field { flex-wrap: wrap; row-gap: 2px; }
+.presentation-range-row .length-field { display: contents; }
+.presentation-range-row .length-field > .number-field { flex: 0 0 auto; width: auto; }
+.presentation-range-row .length-field-help { flex: 1 0 100%; text-align: right; }
 
 .presentation-toggle {
   display: inline-flex; align-items: center; gap: 0.4rem;

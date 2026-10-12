@@ -20,6 +20,7 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
+import { useLengthFormat } from '../hooks/useLengthFormat'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { useStoredChoice } from '../hooks/useStoredChoice'
@@ -69,7 +70,8 @@ function tagLabel(tag: StructureTag, t: T): string {
  *  double-click opens a leaf's editor window; Delete removes the selected node where its mode allows. A section's
  *  chevron folds it. */
 export function TypstStructurePanel() {
-   const { t, lang } = useLang()
+   const { t } = useLang()
+   const lengthFormat = useLengthFormat()
    const editing = useTypstEditing()
    const tree = buildStructureTree(editing.document)
    const hidden = nodesHiddenInActiveSample(editing.document)
@@ -166,7 +168,7 @@ export function TypstStructurePanel() {
                   >
                      <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-faint'}`} />
                      <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
-                     <span className="mr-1 shrink-0 rounded bg-control px-1.5 py-px font-mono text-[0.6rem] font-semibold text-muted">{paperTag(template.paper, template.landscape, t, lang)}</span>
+                     <span className="mr-1 shrink-0 rounded bg-control px-1.5 py-px font-mono text-[0.6rem] font-semibold text-muted">{paperTag(template.paper, template.landscape, t, lengthFormat)}</span>
                   </button>
                   <div className="mb-1.5 ml-[18px] flex flex-col">
                      {template.sections.map(section => {

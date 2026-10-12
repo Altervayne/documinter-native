@@ -42,6 +42,15 @@ describe('blankTypstDocument', () => {
       }
    })
 
+   it('lands its margins on the round values of the unit lengths show in', () => {
+      const inches = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('e'), lengthUnit: 'in' }).masters[0]
+      expect(inches.margins).toEqual({ top: 19.05, right: 19.05, bottom: 19.05, left: 19.05 })
+      const points = blankTypstDocument({ page: { paper: 'a6', landscape: false }, masterName: 'Page', newId: sequentialIds('f'), lengthUnit: 'pt' }).masters[0]
+      expect(points.margins.top).toBe(12.7)
+      const millimetres = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('g'), lengthUnit: 'mm' })
+      expect(millimetres).toEqual(blankTypstDocument({ masterName: 'Page', newId: sequentialIds('g') }))
+   })
+
    it('never stores landscape on a custom paper, nor shares the paper object it was given', () => {
       const page: PageShape = { paper: { width: 300, height: 100 }, landscape: true }
       const master = blankTypstDocument({ page, masterName: 'Page', newId: sequentialIds('d') }).masters[0]
