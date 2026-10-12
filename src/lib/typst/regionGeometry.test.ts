@@ -125,6 +125,15 @@ describe('regionsInContainers', () => {
       expect(spanOf(result[2])).toEqual([round(MARGIN), round(CONTENT / 4), round(CONTENT)])
    })
 
+   it('sits a narrower leaf with no alignment of its own at its grid cell\'s Align content', () => {
+      const grid = twoColumns(50, [text('follows', { blockWidth: 50 }), text('own', { blockWidth: 50, align: 'left' })], [])
+      const aligned: GridNode = { ...grid, cells: [{ ...grid.cells[0], align: 'right' }, grid.cells[1]] }
+      const cellWidth = CONTENT / 2
+      const result = regions([measured('box'), measured('follows'), measured('own')], [aligned])
+      expect(spanOf(result[1])).toEqual([round(MARGIN + cellWidth / 2), round(cellWidth / 2), round(cellWidth)])
+      expect(spanOf(result[2])).toEqual([round(MARGIN), round(cellWidth / 2), round(cellWidth)])
+   })
+
    it('keeps the measured size of a figure, with its container', () => {
       const [region] = regions([measured('img', 200, 150)], [imageLeaf('img', 'data:image/png;base64,AAAA', { blockWidth: 40, align: 'center' })])
       expect(spanOf(region)).toEqual([200, 150, round(CONTENT)])

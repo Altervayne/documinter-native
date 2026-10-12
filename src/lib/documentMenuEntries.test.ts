@@ -81,6 +81,21 @@ describe('buildDocumentMenuEntries', () => {
       expect(project(buildDocumentMenuEntries(fullOptions))).toEqual(expected)
    })
 
+   it('gives a Typst document, wired as the header wires it, no theme toggle and no accent', () => {
+      const typstOptions: DocumentMenuOptions = {
+         ...fullOptions,
+         onAddSection: undefined, onDocThemeChange: undefined, onDocAccentChange: undefined,
+         onOpenPresentation: undefined, onOpenNavigation: undefined, onTogglePreview: undefined,
+         onEditPageTemplate: () => {}, documentLanguage: 'en', onDocumentLanguageChange: () => {},
+      }
+      const labels = project(buildDocumentMenuEntries(typstOptions))
+      expect(labels).not.toContain(t.toDarkMode)
+      expect(labels).not.toContain(t.toLightMode)
+      expect(labels).not.toContain(`header:${t.accent}`)
+      expect(labels.some(label => label.startsWith('accent-grid'))).toBe(false)
+      expect(labels).toEqual([`header:${t.documentLanguage}`, '---', t.formatMenuPageSetup, t.typstEditPageTemplate, '---', t.fileSave, t.fileSaveAs, t.menuExport])
+   })
+
    it('places Navigation immediately after Presentation', () => {
       const labels = project(buildDocumentMenuEntries(fullOptions))
       const presentationIndex = labels.indexOf(t.presentationMenu)

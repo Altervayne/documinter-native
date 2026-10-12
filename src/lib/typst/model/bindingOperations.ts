@@ -1,9 +1,9 @@
 /*
  * Pure operations binding a table to the data: its row bindings (a row range that repeats over an array and
- * carries rules), its column alignment and whether its header row repeats. A row binding change also removes the
- * item chips its rows can no longer read, in the same step, so a table never keeps a chip that has no item to
- * print from. Rules are kept: a comparison reading items the rows no longer repeat over is flagged incomplete on
- * read and reads as missing data.
+ * carries rules), its column alignment and whether its header row prints and repeats. A row binding change also
+ * removes the item chips its rows can no longer read, in the same step, so a table never keeps a chip that has no
+ * item to print from. Rules are kept: a comparison reading items the rows no longer repeat over is flagged
+ * incomplete on read and reads as missing data.
  */
 
 // -- Utils Imports --
@@ -146,4 +146,18 @@ export function setTableHeaderRepeat(document: TypstDocument, nodeId: NodeId, re
    if (table === null || (table.richHeaders?.length ?? 0) === 0 || (table.headerRepeat === undefined) === repeats) return unchanged(document)
    const { headerRepeat: _previous, ...rest } = table
    return replaceNode(document, table, repeats ? rest : { ...rest, headerRepeat: false })
+}
+
+/** Turns a table's header row on or off. Off keeps its cells, its lines and where it repeats, so turning it on gives
+ *  them back; a table that never had header cells gets empty ones, one per column. */
+export function setTableHeaderRow(document: TypstDocument, nodeId: NodeId, shown: boolean): OperationResult {
+   const table = tableAt(document, nodeId)
+   if (table === null) return unchanged(document)
+   const hasCells = (table.richHeaders?.length ?? 0) > 0
+   const { headerRow: _previous, ...rest } = table
+   if (!shown) return hasCells && table.headerRow === undefined ? replaceNode(document, table, { ...rest, headerRow: false }) : unchanged(document)
+   if (hasCells) return table.headerRow === false ? replaceNode(document, table, rest) : unchanged(document)
+   const columnCount = tableColumnCount(table)
+   if (columnCount === 0) return unchanged(document)
+   return replaceNode(document, table, { ...rest, richHeaders: Array.from({ length: columnCount }, () => []) })
 }

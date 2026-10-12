@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
-import { emitTypstDocument, projectEmitOptions, typstDocumentSource, type TypstEmitOptions, type TypstEnvelope } from './emitDocument'
+import { emitTypstDocument, projectEmitOptions, TYPST_DOCUMENT_LOOK, typstDocumentSource, type TypstEmitOptions, type TypstEnvelope } from './emitDocument'
+import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
 import { mathFilePath, writeBlockNode, type BlockEmitContext, type QuarantinedNode, type QuarantineErrorPanel } from './emitBlock'
 import { rawFilePath } from './emitNode'
 import { masterFilePath } from './emitPageSetup'
@@ -118,6 +119,15 @@ describe('preamble and page setup', () => {
       const out = emit([], {}, { docTheme: 'dark' }, { base: 'plain', text: { font: 'JetBrains Mono', sizePt: 12, lang: 'fr' } })
       expect(out).toContain('#set text(font: "JetBrains Mono", fill: rgb("#c9d1d9"), size: 12pt, lang: "fr")')
       expect(out).toContain('fill: rgb("#161b22")')
+   })
+
+   it('prints a Typst document light, in the default accent, whatever theme and accent its tab carries', () => {
+      const tab: Partial<TypstEnvelope> = { docTheme: 'dark', docAccent: '#ff8800' }
+      const out = emit([], {}, { ...tab, ...TYPST_DOCUMENT_LOOK })
+      expect(TYPST_DOCUMENT_LOOK).toEqual({ docTheme: 'light', docAccent: DEFAULT_DOC_ACCENT })
+      expect(out.startsWith('#let accent = rgb("#2dcea8")\n')).toBe(true)
+      expect(out).toContain('fill: rgb("#ffffff")')
+      expect(out).not.toContain('#ff8800')
    })
 
    it('writes the raw preamble after the styles', () => {
@@ -488,6 +498,20 @@ describe('structured nodes', () => {
       const aligned = grid('g', [[text('a', 'A')]], { verticalAlign: 'horizon' })
       const withCell: GridNode = { ...aligned, cells: [{ ...aligned.cells[0], align: 'right' }] }
       expect(emit([withCell])).toContain('grid.cell(align: right + horizon)[A]')
+   })
+
+   it('writes a cell\'s own Align content over its row\'s, and nothing for the left and a vertical it follows', () => {
+      const cellWith = (extra: Partial<GridNode['cells'][number]>, row?: GridNode['verticalAlign']): string => {
+         const base = grid('g', [[text('a', 'A')], [{ kind: 'pageNumber', id: 'n', style: 'pageOf' }]], row === undefined ? {} : { verticalAlign: row })
+         return emit([{ ...base, cells: [base.cells[0], { ...base.cells[1], ...extra }] }])
+      }
+      expect(cellWith({})).toContain('  [A],\n  [#context {')
+      expect(cellWith({ verticalAlign: 'top' })).toContain('  [A],\n  [#context {')
+      expect(cellWith({ align: 'right' })).toContain('  grid.cell(align: right)[#context {')
+      expect(cellWith({ verticalAlign: 'bottom' })).toContain('  grid.cell(align: bottom)[#context {')
+      expect(cellWith({ align: 'center', verticalAlign: 'bottom' })).toContain('  grid.cell(align: center + bottom)[#context {')
+      expect(cellWith({ verticalAlign: 'top' }, 'horizon')).toContain('  grid.cell(align: top)[#context {')
+      expect(cellWith({ align: 'right' }, 'bottom')).toContain('  grid.cell(align: right + bottom)[#context {')
    })
 
    it('maps a leaf inside a grid cell to its own node, under the grid', () => {

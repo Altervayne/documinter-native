@@ -139,8 +139,8 @@ export function applyTemplateChrome(current: DocSnapshot, template: DocumentTemp
 // # BUILT-IN TEMPLATES #
 // ######################
 
-// The app's default document accent. Exported so the New Document dialog's "Blank" base and this
-// built-in agree on one value.
+// The default document accent: a document's, a template's and a Typst document's, the one value every reader
+// and writer falls back to.
 export const DEFAULT_DOC_ACCENT = '#2dcea8'
 
 /** The one built-in template: an accent-tinted `Module` field above the title and `Environment` /

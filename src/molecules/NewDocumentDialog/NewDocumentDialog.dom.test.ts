@@ -17,7 +17,7 @@ import type { NewDocumentRequest } from '../../lib/newDocumentChoice'
 import type { PaperChoiceId } from '../../lib/typst/paperCatalog'
 
 // The New document dialog: the type cards, the Documint body as it always was, the Typst body (library, paper
-// cards, margins line, accent and theme), Ctrl+Enter from anywhere, and the remembered type and Blank paper.
+// cards, margins line, no accent or theme), Ctrl+Enter from anywhere, and the remembered type and Blank paper.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -132,6 +132,8 @@ describe('NewDocumentDialog', () => {
       for (const text of ['Blank document', 'Included fields', 'Accent', 'Theme', 'Page format', 'Infinite']) expect(dialog().textContent).toContain(text)
       expect(dialog().querySelector('[data-paper-card]')).toBeNull()
       expect(dialog().querySelector('select')).toBeNull()
+      // Centered on the window like every other modal.
+      expect(dialog().parentElement?.className).toContain('items-center')
    })
 
    it('switches the type with the arrows, the focus following, and keeps each type\'s choices', async () => {
@@ -142,6 +144,8 @@ describe('NewDocumentDialog', () => {
       expect(chosenPaper()).toBe('a4')
       expect(libraryRow('Blank document').textContent).toBe('Blank documentA4 portrait')
       expect(marginsLine()).toBe('Margins: 20 mm on every side, scaled to the paper.')
+      // A Typst document prints light in the default accent: neither is asked.
+      for (const text of ['Accent', 'Theme']) expect(dialog().textContent).not.toContain(text)
 
       click(paperCard('a6'))
       expect(libraryRow('Blank document').textContent).toBe('Blank documentA6 portrait')
@@ -165,7 +169,7 @@ describe('NewDocumentDialog', () => {
       expect(chosenPaper()).toBe('a5')
       press(document.activeElement ?? dialog(), 'Enter', { ctrlKey: true })
       expect(requests).toHaveLength(1)
-      expect(requests[0]).toEqual({ kind: 'typst', template: null, page: { paper: 'a5', landscape: false }, scaleMargins: false, docAccent: '#2dcea8', docTheme: 'light' })
+      expect(requests[0]).toEqual({ kind: 'typst', template: null, page: { paper: 'a5', landscape: false }, scaleMargins: false })
 
       act(() => root.unmount())
       root = createRoot(container)
@@ -201,7 +205,7 @@ describe('NewDocumentDialog', () => {
       expect(libraryRow('Blank document').textContent).toBe('Blank documentCustom, 170 x 297 mm')
    })
 
-   it('brings a template\'s paper, margins, accent and theme; on a smaller paper it warns and scales the margins', async () => {
+   it('brings a template\'s paper and margins; on a smaller paper it warns and scales the margins', async () => {
       library = [LETTERHEAD]
       await render()
       click(typeCard('typst'))
@@ -212,7 +216,6 @@ describe('NewDocumentDialog', () => {
       expect(chosenPaper()).toBe('a4')
       expect(paperCard('a4').querySelector('[data-paper-template-mark]')?.getAttribute('title')).toBe('The template\'s paper')
       expect(marginsLine()).toBe('Margins from the template: top 25, bottom 25, left 20, right 20 mm.')
-      expect(buttonIn('Dark').getAttribute('aria-checked')).toBe('true')
 
       click(paperCard('eu-business-card'))
       expect(paperCard('a4').querySelector('[data-paper-template-mark]')).not.toBeNull()
@@ -224,7 +227,7 @@ describe('NewDocumentDialog', () => {
 
       press(dialog(), 'Enter', { ctrlKey: true })
       expect(requests).toEqual([{
-         kind: 'typst', template: LETTERHEAD, page: { paper: 'eu-business-card', landscape: true }, scaleMargins: true, docAccent: '#ff8800', docTheme: 'dark',
+         kind: 'typst', template: LETTERHEAD, page: { paper: 'eu-business-card', landscape: true }, scaleMargins: true,
       }])
       // A document made from a template leaves the remembered Blank paper alone.
       expect(localStorage.getItem('documinter-new-typst-paper')).toBeNull()

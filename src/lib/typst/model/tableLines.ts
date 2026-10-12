@@ -97,8 +97,9 @@ function columnsOf(table: BlockNode): number[] {
 // # PUBLIC API #
 // ##############
 
+/** Whether the table prints a header row: it has header cells and the row is not turned off. */
 export function hasTableHeader(table: BlockNode): boolean {
-   return (table.richHeaders?.length ?? 0) > 0
+   return (table.richHeaders?.length ?? 0) > 0 && table.headerRow !== false
 }
 
 export function tableBodyRowCount(table: BlockNode): number {

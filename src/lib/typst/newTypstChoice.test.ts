@@ -20,15 +20,15 @@ const letterhead = template('letterhead', document => ({
 }))
 
 describe('the Typst choice', () => {
-   it('brings a template\'s page, accent and theme; Blank keeps what was chosen so far', () => {
-      const blank = blankTypstChoice({ paper: 'a5', landscape: false }, '#2dcea8')
+   it('brings a template\'s page only (a Typst document has no accent or theme to choose); Blank keeps the page', () => {
+      const blank = blankTypstChoice({ paper: 'a5', landscape: false })
       const chosen = chooseTypstTemplate(blank, letterhead)
-      expect(chosen).toEqual({ templateId: 'letterhead', page: { paper: 'a4', landscape: false }, scaledMargins: false, docAccent: '#ff8800', docTheme: 'dark' })
+      expect(chosen).toEqual({ templateId: 'letterhead', page: { paper: 'a4', landscape: false }, scaledMargins: false })
       expect(chooseTypstTemplate({ ...chosen, scaledMargins: true }, null)).toEqual({ ...chosen, templateId: null })
    })
 
    it('picks and turns the page under the orientation rule', () => {
-      const blank = blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8')
+      const blank = blankTypstChoice({ paper: 'a4', landscape: false })
       const slides = pickTypstPaper(blank, 'presentation-16-9')
       expect(slides.page).toEqual({ paper: 'presentation-16-9', landscape: true })
       expect(pickTypstPaper(slides, 'a4').page).toEqual({ paper: 'a4', landscape: false })
@@ -36,28 +36,28 @@ describe('the Typst choice', () => {
    })
 
    it('sets a custom side in range only', () => {
-      const custom = pickTypstPaper(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), 'custom')
+      const custom = pickTypstPaper(blankTypstChoice({ paper: 'a4', landscape: false }), 'custom')
       expect(custom.page.paper).toEqual({ width: 210, height: 297 })
       expect(setTypstCustomSide(custom, 'width', 170).page.paper).toEqual({ width: 170, height: 297 })
       expect(setTypstCustomSide(custom, 'width', 5001)).toBe(custom)
-      const a4 = blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8')
+      const a4 = blankTypstChoice({ paper: 'a4', landscape: false })
       expect(setTypstCustomSide(a4, 'width', 170)).toBe(a4)
    })
 })
 
 describe('typstMarginsNote', () => {
    it('gives Blank the margins scaled to the paper', () => {
-      expect(typstMarginsNote(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), null)).toEqual({ kind: 'blank', marginMm: 20 })
-      expect(typstMarginsNote(blankTypstChoice({ paper: 'a6', landscape: false }, '#2dcea8'), null)).toEqual({ kind: 'blank', marginMm: 12.5 })
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a4', landscape: false }), null)).toEqual({ kind: 'blank', marginMm: 20 })
+      expect(typstMarginsNote(blankTypstChoice({ paper: 'a6', landscape: false }), null)).toEqual({ kind: 'blank', marginMm: 12.5 })
    })
 
    it('names a template\'s own margins on its paper', () => {
-      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), letterhead)
+      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }), letterhead)
       expect(typstMarginsNote(chosen, letterhead)).toEqual({ kind: 'template', margins: { top: 25, right: 20, bottom: 25, left: 20 } })
    })
 
    it('says what a template was made for on another paper, and warns when its margins leave little room', () => {
-      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }, '#2dcea8'), letterhead)
+      const chosen = chooseTypstTemplate(blankTypstChoice({ paper: 'a4', landscape: false }), letterhead)
       expect(typstMarginsNote(pickTypstPaper(chosen, 'a5'), letterhead)).toEqual({ kind: 'madeFor', madeFor: { paper: 'a4', landscape: false }, smallRoom: null })
       const card = pickTypstPaper(chosen, 'eu-business-card')
       expect(typstMarginsNote(card, letterhead)).toEqual({ kind: 'madeFor', madeFor: { paper: 'a4', landscape: false }, smallRoom: { width: 45, height: 5 } })

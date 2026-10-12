@@ -138,7 +138,7 @@ describe('the table lines mode', () => {
       pointer('pointermove', 320, 150)
       pointer('pointerup', 320, 150)
       expect(mode().canApply).toBe(true)
-      expect(mode().rangeText).toBe('Description to Amount, rows 2 to 3')
+      expect(mode().rangeText).toBe('Description to Amount, rows 1 to 2')
       expect(mode().viewOn(0)?.ranges.map(range => [range.x, range.y, range.width, range.height])).toEqual([[70, 120, 280, 40]])
       act(() => mode().setWeight('thick'))
       act(() => mode().apply('outside'))
@@ -171,9 +171,9 @@ describe('the table lines mode', () => {
       hover(100, 140)
       const view = mode().viewOn(0)
       expect(view?.ghosts).toHaveLength(1)
-      expect(view?.chip?.text).toBe('Under row 2')
+      expect(view?.chip?.text).toBe('Under row 1')
       hover(71, 150)
-      expect(mode().viewOn(0)?.chip?.text).toBe('Row 3')
+      expect(mode().viewOn(0)?.chip?.text).toBe('Row 2')
    })
 
    it('closes the menu, then clears the range, then leaves on Escape', () => {

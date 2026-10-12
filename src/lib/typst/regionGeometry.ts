@@ -3,11 +3,11 @@
  * how tall its own block is, not the width the node was laid out in: Typst merges a small page body or grid cell
  * into its parent frame, so that width is gone from the laid-out pages. The emitter wrote every one of those
  * widths (page margins, a grid's tracks and gutter, a leaf's width and alignment), so they are resolved here the
- * way Typst resolves them: a node spans its container, a narrower leaf its share of it at its alignment, and a
- * figure keeps the size it was measured at. An `auto` grid column is as wide as its content, so its cells take the
- * extent the page drew them at, from the lines the preview strokes such a grid with. The vertical extent stays the
- * compiler's. A placed item, and a node inside a columns or placed body, whose column the compiler alone knows,
- * keep their measured extent.
+ * way Typst resolves them: a node spans its container, a narrower leaf its share of it at its alignment (its grid
+ * cell's when it has none of its own), and a figure keeps the size it was measured at. An `auto` grid column is as
+ * wide as its content, so its cells take the extent the page drew them at, from the lines the preview strokes such a
+ * grid with. The vertical extent stays the compiler's. A placed item, and a node inside a columns or placed body,
+ * whose column the compiler alone knows, keep their measured extent.
  */
 
 // -- Type Imports --
@@ -17,6 +17,7 @@ import type { FlowNode, GridNode, NodeId, TrackSize, TypstDocument } from './mod
 
 // -- Utils Imports --
 import { FIGURE_TYPES } from './emitBlock'
+import { cellOfNode } from './model/cellAlign'
 import { findCell, findNode } from './model/nodeIndex'
 import { contentAreasOfPages } from './pageBreakMarkers'
 import { lengthToPt } from './pageContentArea'
@@ -164,7 +165,10 @@ export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDes
       if (location === null || area === undefined || location.node.kind === 'placed') return region
       const container = containerSpan(document, location.node, { x: area.x, width: area.width }, pageGrids)
       if (container === null) return region
-      const own = location.node.kind === 'block' ? ownSpan(location.node, container) : container
+      // A leaf with no alignment of its own sits at its grid cell's.
+      const own = location.node.kind === 'block'
+         ? ownSpan({ ...location.node, align: location.node.align ?? cellOfNode(document, location.node.id)?.cell.align }, container)
+         : container
       const span = own ?? { x: region.x, width: region.width }
       return { ...region, x: span.x, width: span.width, containerWidth: container.width, drawnSpan: { x: region.x, width: region.width } }
    })

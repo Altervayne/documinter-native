@@ -3,6 +3,7 @@
  * helpers only read and clear the old `documinter-autosave` key during the one-time migration on mount.
  */
 
+import { DEFAULT_DOC_ACCENT } from './documentTemplate'
 import { migrateIds } from './documentMigration'
 import type { DocMeta, Section } from '../types'
 
@@ -27,7 +28,7 @@ export function readAutosave(): AutosaveData | null {
          meta:      migrated.meta,
          sections:  migrated.sections,
          docTheme:  data.docTheme  ?? 'light',
-         docAccent: data.docAccent ?? '#2dcea8',
+         docAccent: data.docAccent ?? DEFAULT_DOC_ACCENT,
       }
    } catch {
       // A malformed legacy autosave is treated as none.

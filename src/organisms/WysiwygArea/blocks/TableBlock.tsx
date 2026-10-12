@@ -28,9 +28,11 @@ interface TableBlockProps {
    readOnly?:   boolean
    /** Adds a gutter column and per-row decorations (the Typst table window's repeat controls). */
    rowDecoration?: (rowIndex: number) => TableRowDecoration
+   /** False leaves the header row out (a Typst table whose header row is turned off keeps its cells unseen). */
+   showsHeader?: boolean
 }
 
-export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onInsertBlockAfter, readOnly, rowDecoration }: TableBlockProps) {
+export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onInsertBlockAfter, readOnly, rowDecoration, showsHeader = true }: TableBlockProps) {
    const { t } = useLang()
    const richHeaders = block.richHeaders ?? []
    const richRows    = block.richRows    ?? []
@@ -54,25 +56,27 @@ export function TableBlock({ block, patch, onAddRow, onAddCol, onRemoveRow, onIn
       <>
          <div className={rowDecoration === undefined ? 'table-wrap' : 'table-wrap has-row-gutter'}>
             <table>
-               <thead>
-                  <tr>
-                     {rowDecoration !== undefined && <th className="table-row-gutter" aria-hidden="true" />}
-                     {richHeaders.map((headerContent, columnIndex) => (
-                        <ContentEditable
-                           key={columnIndex}
-                           tag="th"
-                           content={headerContent}
-                           onCommit={(richText: InlineContent) => {
-                              const newRichHeaders = [...richHeaders]
-                              newRichHeaders[columnIndex] = richText
-                              patch({ richHeaders: newRichHeaders })
-                           }}
-                           placeholder={t.clickToEdit}
-                           readOnly={readOnly}
-                        />
-                     ))}
-                  </tr>
-               </thead>
+               {showsHeader && (
+                  <thead>
+                     <tr>
+                        {rowDecoration !== undefined && <th className="table-row-gutter" aria-hidden="true" />}
+                        {richHeaders.map((headerContent, columnIndex) => (
+                           <ContentEditable
+                              key={columnIndex}
+                              tag="th"
+                              content={headerContent}
+                              onCommit={(richText: InlineContent) => {
+                                 const newRichHeaders = [...richHeaders]
+                                 newRichHeaders[columnIndex] = richText
+                                 patch({ richHeaders: newRichHeaders })
+                              }}
+                              placeholder={t.clickToEdit}
+                              readOnly={readOnly}
+                           />
+                        ))}
+                     </tr>
+                  </thead>
+               )}
                <tbody>
                   {richRows.map((row, rowIndex) => {
                      const decoration = rowDecoration?.(rowIndex)

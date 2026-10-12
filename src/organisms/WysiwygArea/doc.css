@@ -1558,6 +1558,17 @@
 .content-align-row .segmented-icon-toggle { flex-wrap: nowrap; gap: 0.25rem; }
 .content-align-row .segmented-icon-toggle-option { padding: 0.3rem 0.45rem; }
 
+/* The Custom line color of the table lines mode: a palette and, once a color is picked, a dot of it on the palette's
+   corner, ringed in the option's own fill so it reads as a mark on the glyph. */
+.line-color-custom { position: relative; display: inline-flex; }
+.line-color-dot {
+  position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 999px;
+  box-shadow: 0 0 0 1.5px var(--color-el), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
+}
+.segmented-icon-toggle-option.is-selected .line-color-dot {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 16%, var(--color-el)), inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
+}
+
 /* Property-panel text-content field for the selected text / callout label. */
 .image-markup-text-field {
   width: 100%; box-sizing: border-box; padding: 0.35rem 0.45rem;

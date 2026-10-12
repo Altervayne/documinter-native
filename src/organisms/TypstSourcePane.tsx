@@ -47,18 +47,16 @@ function fileLabel(path: string): string {
 // #############
 
 interface TypstSourcePaneProps {
-   title:     string
-   docTheme:  'light' | 'dark'
-   docAccent: string
+   title: string
 }
 
 /** The generated Typst source of the document, read only: the main file and, one click away, the side files it
  *  includes (equations, raw blocks). The selected node's text is highlighted and scrolled to, in the file that
  *  holds it; a click in the source selects the innermost node there. */
-export function TypstSourcePane({ title, docTheme, docAccent }: TypstSourcePaneProps) {
+export function TypstSourcePane({ title }: TypstSourcePaneProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const bundle = useTypstSourceBundle(editing.document, { title, docTheme, docAccent })
+   const bundle = useTypstSourceBundle(editing.document, title)
    const [chosenFile, setChosenFile] = useState(MAIN_FILE)
    const [followedSelection, setFollowedSelection] = useState<NodeId | null>(null)
    const scrollRef = useRef<HTMLDivElement>(null)

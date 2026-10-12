@@ -12,10 +12,12 @@ import { findCell, MASTER_SCOPES, walkMaster, walkNodes } from './model/nodeInde
 import { isEmptyNode } from './emptyNodes'
 import { loneSlotOf, placedOwnName } from './model/placedName'
 import { isSlot, slotOf } from './model/slotSetting'
+import { tableSizeOf } from './press/dataLabels'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
 import type { NodeId, PaperSize, TypstDocument } from './model/types'
+import type { TableSize } from './press/dataLabels'
 import type { ShowsOn } from './templateMode'
 
 // #########
@@ -40,6 +42,8 @@ export interface StructureRow {
    tag:     StructureTag | null
    /** True for a node edited in its own editor window (a leaf, a raw node). */
    hasEditorWindow: boolean
+   /** A table's size, which names it when it shows no text; null for any other node. */
+   tableSize: TableSize | null
 }
 
 /** The rows of one page template that print on the same pages, in the order its lists hold them: header,
@@ -94,6 +98,7 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       isEmpty: isEmptyNode(location.node),
       tag:     tagOf(kind, location.node),
       hasEditorWindow: location.node.kind === 'block' || location.node.kind === 'raw',
+      tableSize: location.node.kind === 'block' && location.node.type === 'table' ? tableSizeOf(location.node) : null,
    }
 }
 

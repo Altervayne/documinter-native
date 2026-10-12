@@ -464,8 +464,9 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
          expectArray(row, `${rowsPath}[${rowIndex}]`).forEach((cell, column) => inline(cell, `${rowsPath}[${rowIndex}][${column}]`))
       })
    })
-   for (const key of ['rowBindings', 'columnAlign', 'columnWidths', 'headerRepeat', 'lines', 'lineEdges', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
+   for (const key of ['rowBindings', 'columnAlign', 'columnWidths', 'headerRepeat', 'headerRow', 'lines', 'lineEdges', 'cellRules']) if (key in node && type !== 'table') fail(`${path}.${key}`, 'a table only')
    optional(node, 'headerRepeat', path, (value, valuePath) => { if (value !== false) fail(valuePath, 'expected false') })
+   optional(node, 'headerRow', path, (value, valuePath) => { if (value !== false) fail(valuePath, 'expected false') })
    optional(node, 'lines', path, (value, valuePath) => expectOneOf(value, valuePath, TABLE_LINES))
    if ('lineEdges' in node && node.lines !== 'custom') fail(`${path}.lineEdges`, 'only custom lines list their edges')
    optional(node, 'lineEdges', path, checkLineEdges)
@@ -556,13 +557,14 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectArray(node.cells, `${path}.cells`).forEach((entry, index) => {
             const cellPath = `${path}.cells[${index}]`
             const cell = expectObject(entry, cellPath)
-            expectKeys(cell, cellPath, ['id', 'body', 'colSpan', 'rowSpan', 'fill', 'align'])
+            expectKeys(cell, cellPath, ['id', 'body', 'colSpan', 'rowSpan', 'fill', 'align', 'verticalAlign'])
             expectId(cell.id, `${cellPath}.id`)
             checkNodeList(cell.body, `${cellPath}.body`, nested)
             optional(cell, 'colSpan', cellPath, expectPositiveInteger)
             optional(cell, 'rowSpan', cellPath, expectPositiveInteger)
             optional(cell, 'fill', cellPath, expectString)
             optional(cell, 'align', cellPath, (align, alignPath) => expectOneOf(align, alignPath, ALIGNS))
+            optional(cell, 'verticalAlign', cellPath, (align, alignPath) => expectOneOf(align, alignPath, CONTENT_VERTICALS))
          })
          return
       case 'columns':

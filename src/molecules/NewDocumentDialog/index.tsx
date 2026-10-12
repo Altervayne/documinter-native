@@ -1,9 +1,9 @@
 /*
  * The "New document" entry point: the document type on two cards, then a body of the type's own. Documint picks
  * Blank or a template with its accent, theme and page format; Typst picks Blank or a Typst template and a paper,
- * with the margins line, the accent and the theme. Each type keeps its own choices while the dialog is open, and
- * both bodies have one height, so the footer never moves. The dialog is anchored to the top of the window, so the
- * type cards never move either. It opens on the type made last and a Blank Typst document on the last paper used.
+ * with the margins line. Each type keeps its own choices while the dialog is open, and both bodies have one height,
+ * so the dialog keeps its size, centered on the window, and nothing in it moves when the body changes. It opens on
+ * the type made last and a Blank Typst document on the last paper used.
  * Ctrl+Enter creates from anywhere in it, Escape cancels.
  */
 
@@ -21,7 +21,6 @@ import { useLang } from '../../contexts/LangContext'
 import { useTemplates } from '../../hooks/useTemplates'
 
 // -- Lib Imports --
-import { DEFAULT_DOC_ACCENT } from '../../lib/documentTemplate'
 import { DOCUMINT_BLANK_ID, documintChoiceFor } from '../../lib/newDocumentChoice'
 import { readNewDocumentDefaults, rememberNewDocument } from '../../lib/newDocumentDefaults'
 import { blankTypstChoice } from '../../lib/typst/newTypstChoice'
@@ -50,7 +49,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
    const [defaults] = useState(readNewDocumentDefaults)
    const [kind, setKind] = useState<DocumentKind>(defaults.kind)
    const [documint, setDocumint] = useState<DocumintChoice>(() => documintChoiceFor(null))
-   const [typst, setTypst] = useState<NewTypstChoice>(() => blankTypstChoice(defaults.blankTypstPage, DEFAULT_DOC_ACCENT))
+   const [typst, setTypst] = useState<NewTypstChoice>(() => blankTypstChoice(defaults.blankTypstPage))
    // Counts Ctrl+Enter presses. Creating waits for the render after one, so a number typed in a field and committed
    // by that same keystroke is part of the document.
    const [createRequests, setCreateRequests] = useState(0)
@@ -72,7 +71,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
       }
       const template = typst.templateId === null ? null : typstTemplates.find(candidate => candidate.id === typst.templateId) ?? null
       rememberNewDocument('typst', template === null ? typst.page : null)
-      onCreate({ kind: 'typst', template, page: typst.page, scaleMargins: typst.scaledMargins, docAccent: typst.docAccent, docTheme: typst.docTheme })
+      onCreate({ kind: 'typst', template, page: typst.page, scaleMargins: typst.scaledMargins })
    }
 
    const createRequested = useEffectEvent(create)
@@ -87,7 +86,7 @@ export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps
    }
 
    return createPortal(
-      <div className="fixed inset-0 z-[10000] flex items-start justify-center bg-black/40 px-4 pt-[44px]" onMouseDown={onCancel}>
+      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 px-4" onMouseDown={onCancel}>
          <div
             role="dialog"
             aria-modal="true"

@@ -22,6 +22,7 @@
 
 import { assembleLoadedDocument, RECORD_SCHEMA_VERSION, type DocPresentation, type LoadedDocument } from '../documentRecord'
 import { migrateMeta } from '../documentMigration'
+import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
 import { isDefaultFormat } from '../format'
 import { readStoredTypstContent, typstMintContent } from '../typst/model/serialize'
 import type { DocMeta, DocState, DocumentChrome } from '../../types'
@@ -131,7 +132,7 @@ export function serializeStandaloneMint(body: MintBody): string {
 // #########
 
 /** Read on-disk `.mint` text into a document plus its identity + timestamps, or the reason it is refused.
- *  Theme / accent defaults are 'light' / '#2dcea8'. */
+ *  Theme / accent defaults are 'light' and the default document accent. */
 export function readMint(text: string): MintRead {
    let raw: Record<string, unknown>
    try {
@@ -145,7 +146,7 @@ export function readMint(text: string): MintRead {
    if (!raw.meta) return { status: 'refused', reason: 'not-a-document' }
 
    const docTheme  = raw.docTheme === 'dark' ? 'dark' : 'light'
-   const docAccent = typeof raw.docAccent === 'string' ? raw.docAccent : '#2dcea8'
+   const docAccent = typeof raw.docAccent === 'string' ? raw.docAccent : DEFAULT_DOC_ACCENT
    const updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
 
    let loaded: LoadedDocument

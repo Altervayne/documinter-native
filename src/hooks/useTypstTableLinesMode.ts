@@ -91,7 +91,10 @@ export interface TypstTableLinesMode {
    color:       TableLineColor
    /** Picks a color; Custom opens the color popover beside `anchor`. */
    pickColor:   (color: TableLineColor, anchor: DOMRect | null) => void
+   /** The color a Custom line takes: the one picked, else the popover's starting value. */
    customHex:   string
+   /** The color picked in the popover, null before the first pick. */
+   pickedHex:   string | null
    setCustomHex: (hex: string) => void
    swatchAnchor: DOMRect | null
    closeSwatch: () => void
@@ -155,7 +158,8 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
    const [tool, setTool] = useState<LinesTool>('select')
    const [weight, setWeight] = useState<TableLineWeight>('thin')
    const [color, setColor] = useState<TableLineColor>('rule')
-   const [customHex, setCustomHex] = useState(DEFAULT_CUSTOM_HEX)
+   const [pickedHex, setPickedHex] = useState<string | null>(null)
+   const customHex = pickedHex ?? DEFAULT_CUSTOM_HEX
    const [swatchAnchor, setSwatchAnchor] = useState<DOMRect | null>(null)
    const [range, setRange] = useState<CellRange | null>(null)
    const [applyMenu, setApplyMenu] = useState<{ x: number; y: number } | null>(null)
@@ -418,7 +422,8 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
          setSwatchAnchor(next === 'custom' ? anchor : null)
       },
       customHex,
-      setCustomHex,
+      pickedHex,
+      setCustomHex: setPickedHex,
       swatchAnchor,
       closeSwatch: () => setSwatchAnchor(null),
       canApply:   range !== null && tool === 'select',

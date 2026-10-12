@@ -150,8 +150,9 @@ describe('the chips', () => {
       expect(rangeLabel(shape, { firstRow: 0, lastRow: 0, firstColumn: 1, lastColumn: 2 }, names, 4, t)).toBe('Description to Amount, every item (4)')
       expect(rangeLabel(shape, { firstRow: -1, lastRow: 0, firstColumn: 0, lastColumn: 0 }, names, 4, t)).toBe('#, header and every item (4)')
       expect(rangeLabel(shape, { firstRow: -1, lastRow: -1, firstColumn: 0, lastColumn: 2 }, names, 4, t)).toBe('# to Amount, header row')
-      expect(rangeLabel(shape, { firstRow: 1, lastRow: 1, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, row 3')
-      expect(rangeLabel(shape, { firstRow: 0, lastRow: 1, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, rows 2 to 3')
+      expect(rangeLabel(shape, { firstRow: 1, lastRow: 1, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, row 2')
+      expect(rangeLabel(shape, { firstRow: 0, lastRow: 1, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, rows 1 to 2')
+      expect(rangeLabel(shape, { firstRow: -1, lastRow: 1, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, header and rows 1 to 2')
    })
 
    it('says what a click on an edge sets', () => {
@@ -159,12 +160,22 @@ describe('the chips', () => {
       expect(edgeLabel(shape, { axis: 'horizontal', line: 'head', column: 0 }, 2, true, t)).toBe('Under the header, repeats on each page')
       expect(edgeLabel(shape, { axis: 'horizontal', line: 'top', column: 0 }, 2, true, t)).toBe('Above the header, repeats on each page')
       expect(edgeLabel(shape, { axis: 'horizontal', line: 1, column: 0 }, 1, true, t)).toBe('Under the last item')
-      expect(edgeLabel(shape, { axis: 'horizontal', line: 2, column: 0 }, 2, true, t)).toBe('Under row 3')
+      expect(edgeLabel(shape, { axis: 'horizontal', line: 2, column: 0 }, 2, true, t)).toBe('Under row 2')
       expect(edgeLabel(shape, { axis: 'vertical', boundary: 1, row: 0 }, 4, true, t)).toBe('Every item (4 lines)')
       expect(edgeLabel(shape, { axis: 'vertical', boundary: 1, row: 'header' }, 2, false, t)).toBe('Header row')
       const once = tableLinesShapeOf(itemsTable({ headerRepeat: false }), true)
       expect(edgeLabel(once, { axis: 'horizontal', line: 'head', column: 0 }, 1, true, t)).toBe('Under the header')
       const last = tableLinesShapeOf(itemsTable({ richRows: [[[], [], []]] }), true)
       expect(edgeLabel(last, { axis: 'horizontal', line: 1, column: 0 }, 2, true, t)).toBe('Under the last item, and at each page break')
+   })
+
+   it('counts the same rows the same way on a table whose header row is turned off', () => {
+      const names = ['#', 'Description', 'Amount']
+      const headless = tableLinesShapeOf(itemsTable({ headerRow: false, rowBindings: undefined }), false)
+      expect(headless.hasHeader).toBe(false)
+      expect(rangeLabel(headless, { firstRow: 0, lastRow: 0, firstColumn: 1, lastColumn: 1 }, names, 4, t)).toBe('Description, row 1')
+      expect(rangeLabel(headless, { firstRow: 0, lastRow: 1, firstColumn: 0, lastColumn: 2 }, names, 4, t)).toBe('# to Amount, rows 1 to 2')
+      expect(edgeLabel(headless, { axis: 'horizontal', line: 'top', column: 0 }, 1, false, t)).toBe('Above row 1')
+      expect(edgeLabel(headless, { axis: 'horizontal', line: 1, column: 0 }, 1, false, t)).toBe('Under row 1')
    })
 })

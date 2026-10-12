@@ -1,14 +1,15 @@
 /*
  * The strip above the pages while a table's lines are being edited, in template mode's place: what is being edited,
  * how to leave, a Done button, and under it the tools: Select cells, Pen or Eraser, the Apply lines menu (enabled
- * with a range), the weight and the color the next lines take. Custom color opens the app's color popover.
+ * with a range), the weight and the color the next lines take. Custom color is a palette that opens the app's color
+ * popover; once a color is picked, a dot of it sits on the palette's corner.
  */
 
 // -- React Imports --
 import { useRef } from 'react'
 
 // -- Icon Imports --
-import { Check, ChevronDown, Eraser, MousePointer2, Pencil } from 'lucide-react'
+import { Check, ChevronDown, Eraser, MousePointer2, Palette, Pencil } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -170,12 +171,15 @@ export function TypstLinesBanner({ mode, paintOf }: TypstLinesBannerProps) {
                   options={COLORS.map(color => ({
                      value: color,
                      label: colorLabel(color, t),
-                     icon:  (
+                     icon:  color === 'custom' ? (
+                        <span className="line-color-custom" data-line-color-custom="">
+                           <Palette size={14} />
+                           {mode.pickedHex !== null && <span className="line-color-dot" style={{ background: mode.pickedHex }} />}
+                        </span>
+                     ) : (
                         <span
-                           className={`block h-3.5 w-3.5 rounded shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-text)_30%,transparent)] ${
-                              color === 'custom' && mode.color !== 'custom' ? 'outline outline-[1.5px] outline-offset-1 outline-muted/60' : ''
-                           }`}
-                           style={{ background: paintOf({ weight: 'thin', color, hex: mode.customHex }) }}
+                           className="block h-3.5 w-3.5 rounded shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-text)_30%,transparent)]"
+                           style={{ background: paintOf({ weight: 'thin', color }) }}
                         />
                      ),
                   }))}

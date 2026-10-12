@@ -18,7 +18,8 @@ import type { RuleSite } from './model/ruleSites'
 // -- Utils Imports --
 import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
-import { DEFAULT_ACCENT, documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
+import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
+import { documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
@@ -68,6 +69,10 @@ export interface TypstEmitOptions {
     *  column and row edge. Never set for a source that leaves the app. */
    lineProbes?:   boolean
 }
+
+/** How a Typst document prints, whatever theme and accent its tab carries: light, on paper, in the default accent.
+ *  A Documint document's Typst form keeps its own theme and accent. */
+export const TYPST_DOCUMENT_LOOK: Pick<TypstEnvelope, 'docTheme' | 'docAccent'> = { docTheme: 'light', docAccent: DEFAULT_DOC_ACCENT }
 
 const DEFAULT_PAGE_WORDS: PageNumberWords = { page: 'Page', of: 'of' }
 const DEFAULT_MISSING_IMAGE = 'Missing image'
@@ -202,7 +207,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const writer = new SourceWriter()
 
    writer.owned('template', preamble => {
-      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
+      writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_DOC_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')

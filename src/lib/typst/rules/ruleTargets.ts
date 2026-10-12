@@ -151,7 +151,7 @@ export function targetLabel(document: TypstDocument, target: RuleTarget, t: T): 
          return nodeLabel(node, t)
       case 'rows': {
          if (node.kind !== 'block') return ''
-         const label = t.typstRuleTargetRow.replace('{row}', String(displayedRowNumber(node, target.row)))
+         const label = t.typstRuleTargetRow.replace('{row}', String(displayedRowNumber(target.row)))
          const first = (node.richRows?.[target.row] ?? []).map(plainText).find(text => text !== '') ?? ''
          return first === '' ? label : `${label} "${clipped(first)}"`
       }
@@ -159,7 +159,7 @@ export function targetLabel(document: TypstDocument, target: RuleTarget, t: T): 
          if (node.kind !== 'block') return ''
          const header = plainText(node.richHeaders?.[target.column] ?? [])
          return t.typstRuleTargetCell
-            .replace('{row}', String(displayedRowNumber(node, target.row)))
+            .replace('{row}', String(displayedRowNumber(target.row)))
             .replace('{column}', () => (header === '' ? String(target.column + 1) : clipped(header)))
       }
       case 'chip': {

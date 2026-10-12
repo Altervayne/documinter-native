@@ -17,8 +17,6 @@ import { isCustomPaper, PAPER_CATALOG, pageOrientation, pageSizeMm, shapeOf } fr
 // # CONSTANTS #
 // #############
 
-export const DEFAULT_ACCENT = '#2dcea8'
-
 /** The bundled text face, which every document is set in unless its styles name another. */
 export const BODY_FONT = 'Inter'
 

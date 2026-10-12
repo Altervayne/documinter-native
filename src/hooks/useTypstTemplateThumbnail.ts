@@ -13,6 +13,7 @@ import { typstPageWords } from '../lib/typst/pageWords'
 import { capturePageThumbnail } from '../lib/typst/templateLibrary/templateThumbnail'
 import { templateThumbnailDocument } from '../lib/typst/templateLibrary/typstTemplate'
 import { reportError } from '../lib/errors'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -45,8 +46,7 @@ export function useTypstTemplateThumbnail(source: TypstTemplateSource, startsWit
             {
                // A template never keeps the document title.
                title:        '',
-               docTheme:     source.docTheme,
-               docAccent:    source.docAccent,
+               ...TYPST_DOCUMENT_LOOK,
                pageWords:    typstPageWords(content.styles.text?.lang, lang),
                missingImage: t.typstMissingImage,
             },

@@ -47,7 +47,7 @@ export function useTableRepeat(tableId: NodeId): TableRepeat {
       if (table === null || repeating === null) return
       const remaining = (table.rowBindings ?? []).filter(binding => binding !== repeating)
       const removed = outOfScopeChipCount(table, remaining)
-      const rowNumber = String(displayedRowNumber(table, repeating.row))
+      const rowNumber = String(displayedRowNumber(repeating.row))
       // A range that also carries rules stays, static; one that only repeated goes.
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
          if (repeating.rules === undefined) return clearRowBinding(document, tableId, repeating.row)

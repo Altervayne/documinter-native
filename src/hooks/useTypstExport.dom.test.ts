@@ -53,6 +53,18 @@ describe('useTypstExport', () => {
       expect(localStorage.getItem('documinter-typst-export-sample')).toBe('true')
    })
 
+   it('exports a Typst document light in the default accent, whatever its tab carries', async () => {
+      mounted.unmount()
+      writes.file.mockReset().mockResolvedValue(undefined)
+      const darkBody = { ...BODY, docTheme: 'dark', docAccent: '#ff8800' } as MintBody
+      mounted = await mountHook(() => useTypstExport({ body: darkBody, isTypSelected: false, onExported }))
+      await act(async () => {
+         mounted.current().downloadTyp()
+         for (let step = 0; step < 10; step++) await Promise.resolve()
+      })
+      expect(writes.file.mock.calls[0]?.[1]).toMatchObject({ title: 'Invoice', docTheme: 'light', docAccent: '#2dcea8' })
+   })
+
    it('says so when the single .typ file cannot be written, with a Try again', async () => {
       expect(mounted.current().files).toBe('single')
 

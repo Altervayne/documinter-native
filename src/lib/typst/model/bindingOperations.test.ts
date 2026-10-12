@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { clearRowBinding, setColumnAlign, setRowBinding } from './bindingOperations'
+import { clearRowBinding, setColumnAlign, setRowBinding, setTableHeaderRepeat, setTableHeaderRow } from './bindingOperations'
 import { buildPressFixture, compare, shownWhenPresent, styleRule, visibility } from './fixtures'
 import { findNode } from './nodeIndex'
+import { parseTypstDocument } from './parse'
+import { serializeTypstDocument } from './serialize'
+import { hasTableHeader } from './tableLines'
 import { outOfScopeChipCount } from './pressScope'
 import { appendTableColumn, appendTableRow, removeLastTableRow, removeTableColumn } from './tableShape'
 import { updateNodeById } from './treeUpdate'
@@ -89,6 +92,45 @@ describe('setColumnAlign', () => {
       expect(setColumnAlign(document, 'items-table', 3, 'right').document).toBe(document)
       expect(setColumnAlign(document, 'items-table', 2, 'right').document).toBe(document)
       expect(setColumnAlign(document, 'bill-to', 0, 'right').document).toBe(document)
+   })
+})
+
+// ##############
+// # HEADER ROW #
+// ##############
+
+describe('setTableHeaderRow', () => {
+   it('turns the header row off keeping its cells, lines and repeat, and back on to the very same table', () => {
+      const withLines = updateNodeById(buildPressFixture(), 'items-table', node => ({ ...node, lines: 'all' }) as BlockNode)
+      const onceOnly = setTableHeaderRepeat(withLines, 'items-table', false).document
+      const off = setTableHeaderRow(onceOnly, 'items-table', false)
+      expect(off.touched).toEqual(['items-table'])
+      expect(table(off.document).headerRow).toBe(false)
+      expect(hasTableHeader(table(off.document))).toBe(false)
+      expect(table(off.document).richHeaders).toEqual(table(onceOnly).richHeaders)
+      expect(table(off.document).headerRepeat).toBe(false)
+      expect(table(off.document).lines).toBe('all')
+      expect(setTableHeaderRow(off.document, 'items-table', false).document).toBe(off.document)
+      const on = setTableHeaderRow(off.document, 'items-table', true).document
+      expect(table(on)).toEqual(table(onceOnly))
+      expect(setTableHeaderRow(on, 'items-table', true).document).toBe(on)
+   })
+
+   it('gives a table that never had header cells empty ones, one per column', () => {
+      const headerless = updateNodeById(buildPressFixture(), 'items-table', node => ({ ...node, richHeaders: [] }) as BlockNode)
+      expect(setTableHeaderRow(headerless, 'items-table', false).document).toBe(headerless)
+      const on = setTableHeaderRow(headerless, 'items-table', true).document
+      expect(table(on).richHeaders).toEqual([[], [], []])
+      expect(hasTableHeader(table(on))).toBe(true)
+   })
+
+   it('saves and reads back a table with its header row off', () => {
+      const off = setTableHeaderRow(buildPressFixture(), 'items-table', false).document
+      const read = parseTypstDocument(JSON.parse(JSON.stringify(serializeTypstDocument(off))))
+      expect(read.status === 'ok' && table(read.document).headerRow).toBe(false)
+      const stored = JSON.parse(JSON.stringify(serializeTypstDocument(off)))
+      stored.flow = [{ kind: 'block', id: 'p', type: 'p', richText: [], headerRow: false }]
+      expect(parseTypstDocument(stored)).toMatchObject({ status: 'malformed', path: 'typst.flow[0].headerRow' })
    })
 })
 

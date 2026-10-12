@@ -1,7 +1,7 @@
 /*
  * What the New document dialog composes and hands to the app: a Documint document (Blank or a template, with the
  * accent, theme and page format on top) or a Typst document (Blank on a page, or a template, possibly moved to
- * another page with its margins scaled, with the accent and theme on top).
+ * another page with its margins scaled).
  */
 
 // -- Lib Imports --
@@ -38,8 +38,6 @@ export type NewDocumentRequest =
         page:          PageShape
         /** A template's margins scaled to `page` when it is not the template's own. */
         scaleMargins:  boolean
-        docAccent:     string
-        docTheme:      'light' | 'dark'
      }
 
 export const DOCUMINT_BLANK_ID = 'blank'

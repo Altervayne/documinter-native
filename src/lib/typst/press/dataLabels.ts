@@ -5,7 +5,9 @@
 
 // -- Utils Imports --
 import { blockKindLabel, kindOfNode, nodeTextPreview } from '../blockKinds'
+import { tableColumnCount } from '../model/bindingOperations'
 import { placedOwnName } from '../model/placedName'
+import { hasTableHeader, tableBodyRowCount } from '../model/tableLines'
 
 // -- Type Imports --
 import type { T } from '../../i18n'
@@ -37,7 +39,26 @@ export function placeName(node: FlowNode, t: T): string {
    return ownName !== '' ? ownName.slice(0, PLACE_NAME_LENGTH) : blockKindLabel(kindOfNode(node), t)
 }
 
-/** A body row as a person counts it in the table: the header row is row 1 when there is one. */
-export function displayedRowNumber(table: BlockNode, row: number): number {
-   return row + 1 + ((table.richHeaders?.length ?? 0) > 0 ? 1 : 0)
+/** A data row as a person counts it in the table: from 1, the header row never counted. */
+export function displayedRowNumber(row: number): number {
+   return row + 1
+}
+
+/** A table's columns, its data rows and whether it prints a header row. */
+export interface TableSize {
+   columns:   number
+   rows:      number
+   hasHeader: boolean
+}
+
+export function tableSizeOf(table: BlockNode): TableSize {
+   return { columns: tableColumnCount(table), rows: tableBodyRowCount(table), hasHeader: hasTableHeader(table) }
+}
+
+/** A table's size, "5 col x 1 row + header": its data rows counted, its header row named apart. */
+export function tableSizeLabel(size: TableSize, t: T): string {
+   const template = size.hasHeader
+      ? (size.rows === 1 ? t.typstTableSizeHeaderOne : t.typstTableSizeHeader)
+      : (size.rows === 1 ? t.typstTableSizeOne : t.typstTableSize)
+   return template.replace('{columns}', String(size.columns)).replace('{rows}', String(size.rows))
 }

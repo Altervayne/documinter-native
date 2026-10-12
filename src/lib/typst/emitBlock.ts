@@ -570,10 +570,11 @@ function writeBodyCell(
 
 /** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
  *  it), its column alignment, its lines (tableLinesEmit.ts), its header (repeated on every page unless it is set
- *  to the first), then its body rows. A row range bound to the data is spread into the cells, once per printed
- *  item of its array and / or only when its visibility shows it; its cells are written once, as the template every
- *  printed item comes from. A range's inner lines are written with its cells, so they print for every item; its
- *  top and bottom lines around it, so they print once. */
+ *  to the first; none while it is turned off, its cells still giving the column count), then its body rows. A row
+ *  range bound to the data is spread into the cells, once per printed item of its array and / or only when its
+ *  visibility shows it; its cells are written once, as the template every printed item comes from. A range's inner
+ *  lines are written with its cells, so they print for every item; its top and bottom lines around it, so they
+ *  print once. */
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const headers = block.richHeaders ?? []
    const rows    = block.richRows ?? []
@@ -583,7 +584,8 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
       return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
    })
-   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, headers.length > 0, context.lineProbes === true)
+   const hasHeader = headers.length > 0 && bindings.headerRow !== false
+   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true)
    const writeLines = (written: readonly string[], separator: string, after = ''): void => {
       for (const line of written) writer.syntax(`${separator}${line}${after}`)
    }
@@ -595,7 +597,7 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
    }
    writer.syntax(`,\n  stroke: ${lines.stroke}`)
    writeLines(lines.topLines, ',\n  ')
-   if (headers.length > 0) {
+   if (hasHeader) {
       writer.syntax(bindings.headerRepeat === false ? ',\n  table.header(repeat: false, ' : ',\n  table.header(')
       headers.forEach((header, column) => {
          const stroke = lines.cellStroke('header', column)

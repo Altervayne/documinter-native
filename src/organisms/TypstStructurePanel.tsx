@@ -15,6 +15,7 @@ import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
 import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
 import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
+import { tableSizeLabel } from '../lib/typst/press/dataLabels'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 import { useFieldChips } from '../contexts/FieldChipContext'
@@ -233,7 +234,8 @@ interface StructureRowButtonProps {
 
 function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen }: StructureRowButtonProps) {
    const { t } = useLang()
-   const label = row.preview !== '' ? row.preview : row.name !== '' ? row.name : blockKindLabel(row.kind, t)
+   const unnamed = row.tableSize === null ? blockKindLabel(row.kind, t) : tableSizeLabel(row.tableSize, t)
+   const label = row.preview !== '' ? row.preview : row.name !== '' ? row.name : unnamed
    return (
       <button
          type="button"

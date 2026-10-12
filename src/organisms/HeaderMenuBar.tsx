@@ -394,7 +394,7 @@ export function HeaderMenuBar({
             />
             {/* Document = the per-document customization set, sharing its entries with the document-background
                 context menu via buildDocumentMenuEntries. Document mode only; in preview readOnly just
-                disables "Add section". */}
+                disables "Add section". A Typst document prints light in the default accent: no theme or accent. */}
             {isDocumentMode && (
                <DocumentMenu
                   t={t}
@@ -403,8 +403,8 @@ export function HeaderMenuBar({
                   previewMode={previewMode}
                   readOnly={previewMode === 'preview'}
                   onAddSection={isTypst ? undefined : onAddSection}
-                  onDocThemeChange={onDocThemeChange}
-                  onDocAccentChange={onDocAccentChange}
+                  onDocThemeChange={isTypst ? undefined : onDocThemeChange}
+                  onDocAccentChange={isTypst ? undefined : onDocAccentChange}
                   onOpenPresentation={isTypst ? undefined : onOpenPresentation}
                   onOpenNavigation={isTypst ? undefined : onOpenNav}
                   onOpenFormat={isTypst ? onOpenTypstPageSetup : onOpenFormat}

@@ -1,8 +1,8 @@
 /*
- * The glyphs of the table Lines field and of the Custom lines mode, drawn at Lucide's weight and grid. Lucide's
- * nearest table icons all draw an outer box, which Rows, Header only and None never print, so the presets draw a
- * strong header rule, light rules and cells as dots; the border actions are Excel's (a dotted 2 x 2 grid, the named
- * edges solid).
+ * The glyphs of the table Lines field, of the Custom lines mode and of the Header row field, drawn at Lucide's weight
+ * and grid. Lucide's nearest table icons all draw an outer box, which Rows, Header only and None never print, so the
+ * presets draw a strong header rule, light rules and cells as dots; the border actions are Excel's (a dotted 2 x 2
+ * grid, the named edges solid); the header row is the same table with its header band filled, or without one.
  */
 
 // -- Type Imports --
@@ -11,7 +11,7 @@ import type { TableLinesChoice } from '../lib/typst/model/tableLines'
 import type { TableLineWeight } from '../lib/typst/model/types'
 import type { BorderAction } from '../lib/typst/tableLinesGeometry'
 
-export type TableLinesGlyphName = TableLinesChoice | `weight-${TableLineWeight}` | `border-${BorderAction}`
+export type TableLinesGlyphName = TableLinesChoice | `weight-${TableLineWeight}` | `border-${BorderAction}` | 'header-on' | 'header-off'
 
 // ###########
 // # HELPERS #
@@ -80,6 +80,22 @@ function glyphBody(name: TableLinesGlyphName): ReactNode {
                <path d="M3 5h12" strokeWidth={2.5} />
                <path d="M3 11.5h6M9 5v13" strokeWidth={1.5} />
                <path d={PENCIL} transform="translate(11 11) scale(.5)" strokeWidth={3} />
+            </>
+         )
+      case 'header-on':
+         return (
+            <>
+               <rect x={3} y={3} width={18} height={18} rx={2} strokeWidth={1.5} />
+               <path d="M4.5 4.5h15V9h-15z" fill="currentColor" stroke="none" opacity={0.75} />
+               <path d="M3 9h18" strokeWidth={2} />
+               <path d="M3 15h18" strokeWidth={1.5} />
+            </>
+         )
+      case 'header-off':
+         return (
+            <>
+               <rect x={3} y={3} width={18} height={18} rx={2} strokeWidth={1.5} />
+               <path d="M3 9h18M3 15h18" strokeWidth={1.5} />
             </>
          )
       case 'weight-thin':

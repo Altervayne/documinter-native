@@ -6,7 +6,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Utils Imports --
 import { collectImageDataUrls, createTypstAssetTable, type AssetPathResolver } from '../lib/typst/assetTable'
-import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from '../lib/typst/emitDocument'
+import { emitTypstDocument, projectEmitOptions, TYPST_DOCUMENT_LOOK, type TypstEnvelope } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import { reportError } from '../lib/errors'
 
@@ -33,7 +33,7 @@ function imageAssetKey(typstDocument: TypstDocument, dataUrls: readonly string[]
  *  files and the source map. Null while the image paths are still being worked out. */
 export function useTypstSourceBundle(
    typstDocument: TypstDocument,
-   base:          Pick<TypstEnvelope, 'title' | 'docTheme' | 'docAccent'>,
+   title:         string,
 ): WrittenSource | null {
    const { t, lang } = useLang()
    const [resolved, setResolved] = useState<ResolvedAssets | null>(null)
@@ -52,7 +52,8 @@ export function useTypstSourceBundle(
 
    if (resolved === null || resolved.key !== key) return null
    const envelope: TypstEnvelope = {
-      ...base,
+      title,
+      ...TYPST_DOCUMENT_LOOK,
       pageWords:    typstPageWords(typstDocument.styles.text?.lang, lang),
       missingImage: t.typstMissingImage,
    }

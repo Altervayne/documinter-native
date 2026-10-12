@@ -15,6 +15,7 @@ import { collectPromotionImageSources } from '../lib/typst/model/promote'
 import { promoteAsCopy } from '../lib/typst/model/promotionModes'
 import { typstPageWords } from '../lib/typst/pageWords'
 import { reportError } from '../lib/errors'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -49,8 +50,7 @@ export function usePromotionPreview(source: DocumintSource): PromotionPreview {
             promoted.document,
             {
                title:        source.meta.title,
-               docTheme:     source.docTheme,
-               docAccent:    source.docAccent,
+               ...TYPST_DOCUMENT_LOOK,
                pageWords:    typstPageWords(promoted.document.styles.text?.lang, lang),
                missingImage: t.typstMissingImage,
             },

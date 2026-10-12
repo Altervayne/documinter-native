@@ -1,8 +1,9 @@
 /*
  * The Typst side of the New document dialog: Blank or a template, the page (paper and shape, under the orientation
- * rule of paperChoice.ts), whether a template's margins are scaled to a paper it was not made for, and the accent
- * and theme. Picking a template brings its page, accent and theme; going back to Blank keeps what was chosen so far.
- * The margins line under the paper cards reads the choice through typstMarginsNote.
+ * rule of paperChoice.ts) and whether a template's margins are scaled to a paper it was not made for. Picking a
+ * template brings its page; going back to Blank keeps the page chosen so far. A Typst document prints on paper, so
+ * it has no accent or theme to choose. The margins line under the paper cards reads the choice through
+ * typstMarginsNote.
  */
 
 // -- Utils Imports --
@@ -22,8 +23,6 @@ export interface NewTypstChoice {
    page:          PageShape
    /** A template's margins scaled to the chosen paper, set by the small-room warning's button. */
    scaledMargins: boolean
-   docAccent:     string
-   docTheme:      'light' | 'dark'
 }
 
 /** What the margins line says: Blank's scaled margins, a template's own on its paper, or a template on another
@@ -34,20 +33,14 @@ export type TypstMarginsNote =
    | { kind: 'scaled'; marginMm: number; madeFor: PageShape }
    | { kind: 'madeFor'; madeFor: PageShape; smallRoom: PaperDimensions | null }
 
-export function blankTypstChoice(page: PageShape, docAccent: string): NewTypstChoice {
-   return { templateId: null, page, scaledMargins: false, docAccent, docTheme: 'light' }
+export function blankTypstChoice(page: PageShape): NewTypstChoice {
+   return { templateId: null, page, scaledMargins: false }
 }
 
-/** Blank (null) keeps the page, accent and theme chosen so far; a template brings its own. */
+/** Blank (null) keeps the page chosen so far; a template brings its own. */
 export function chooseTypstTemplate(choice: NewTypstChoice, template: TypstTemplate | null): NewTypstChoice {
    if (template === null) return { ...choice, templateId: null, scaledMargins: false }
-   return {
-      templateId:    template.id,
-      page:          templatePage(template.typst),
-      scaledMargins: false,
-      docAccent:     template.docAccent,
-      docTheme:      template.docTheme,
-   }
+   return { templateId: template.id, page: templatePage(template.typst), scaledMargins: false }
 }
 
 export function pickTypstPaper(choice: NewTypstChoice, id: PaperChoiceId): NewTypstChoice {

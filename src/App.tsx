@@ -21,7 +21,7 @@ import type { TinImportSummary } from './lib/tinMapping'
 import { parseTin, gunzipToString, downloadTin, tinDownloadName, type TinFile } from './lib/tinFile'
 import { ROOT_FOLDER_ID } from './lib/binderConstants'
 import { parseTemplateFile } from './lib/filesystem/templateFile'
-import { instantiateTemplate, captureTemplate, applyTemplateChrome, type DocumentTemplate } from './lib/documentTemplate'
+import { instantiateTemplate, captureTemplate, applyTemplateChrome, DEFAULT_DOC_ACCENT, type DocumentTemplate } from './lib/documentTemplate'
 import { freshTemplateCopy, isTypstTemplate, type LibraryTemplate } from './lib/libraryTemplate'
 import { instantiateTypstTemplate, type TypstTemplate } from './lib/typst/templateLibrary/typstTemplate'
 import { withTemplatePaper } from './lib/typst/templateLibrary/templatePaper'
@@ -31,6 +31,7 @@ import {
    type HistoryStep, type RecordOptions, type UndoHistory,
 } from './lib/undoHistory'
 import { blankTypstDocument } from './lib/typst/model/blank'
+import { TYPST_DOCUMENT_LOOK } from './lib/typst/emitDocument'
 import { cloneTypstWithFreshIds } from './lib/typst/model/clone'
 import { findNode } from './lib/typst/model/nodeIndex'
 import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
@@ -152,7 +153,6 @@ type DocumintTab = Extract<OpenDocument, { kind: 'documint' }>
 // pause. The canvas paginates synchronously from cached heights every render; only the heights settle later.
 const PAGINATION_DEBOUNCE_MS = 180
 const CURRENT_DOCUMENT_ID_KEY = 'documinter-current-document-id'   // legacy single-pointer (migrated away)
-const DEFAULT_DOC_ACCENT = '#2dcea8'
 
 // Empty layout for before the first measure and non-paged documents. paginateDocument with EMPTY_HEIGHTS
 // yields the forced-break-only placeholder (zero heights never auto-break), so nothing overflows until the
@@ -220,8 +220,7 @@ function createBlankTypstDocument(page: PageShape, masterName: string, pendingFo
       kind:      'typst',
       meta:      EMPTY_META,
       typst:     blankTypstDocument({ page, masterName, newId: () => crypto.randomUUID() }),
-      docTheme:  'light',
-      docAccent: DEFAULT_DOC_ACCENT,
+      ...TYPST_DOCUMENT_LOOK,
       documentId:            null,
       saveStatus:            'clean',
       pendingNewDocFolderId: pendingFolderId,
@@ -265,8 +264,7 @@ function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderI
       kind:      'typst',
       meta:      EMPTY_META,
       typst:     paper === null ? made.typst : withTemplatePaper(made.typst, paper.page, paper.scaleMargins),
-      docTheme:  made.docTheme,
-      docAccent: made.docAccent,
+      ...TYPST_DOCUMENT_LOOK,
       documentId:            null,
       saveStatus:            'clean',
       pendingNewDocFolderId: pendingFolderId,
@@ -1301,17 +1299,15 @@ export default function App() {
 
    // Create the document the dialog composed: Documint, a blank body wearing the blank defaults or the template's
    // chrome with the dialog's accent / theme / format on top; Typst, a blank page on the chosen paper or the
-   // template's content moved to the chosen paper, with the dialog's accent and theme. Adds a tab, activates,
-   // closes the binder.
+   // template's content moved to the chosen paper. Adds a tab, activates, closes the binder.
    const handleCreateNewDocument = useCallback((request: NewDocumentRequest) => {
       const folderId = newDocumentDialog?.folderId ?? null
       setNewDocumentDialog(null)
       let newDocument: OpenDocument
       if (request.kind === 'typst') {
-         const base = request.template === null
+         newDocument = request.template === null
             ? createBlankTypstDocument(request.page, t.typstDefaultMasterName, folderId)
             : createDocumentFromTypstTemplate(request.template, folderId, { page: request.page, scaleMargins: request.scaleMargins })
-         newDocument = { ...base, docAccent: request.docAccent, docTheme: request.docTheme }
       } else {
          const base = request.template
             ? createDocumentFromTemplate(request.template, t.defaultSectionTitle, folderId)
@@ -1434,8 +1430,7 @@ export default function App() {
             kind:                  'typst',
             meta:                  promotion.meta,
             typst:                 promotion.document,
-            docTheme:              source.docTheme,
-            docAccent:             source.docAccent,
+            ...TYPST_DOCUMENT_LOOK,
             documentId:            null,
             saveStatus:            'clean',
             pendingNewDocFolderId: null,
@@ -1538,7 +1533,7 @@ export default function App() {
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
       if (activeTab?.kind === 'typst') {
          openTypstTemplateSave({
-            source: { typst: activeTab.typst, docTheme: activeTab.docTheme, docAccent: activeTab.docAccent },
+            source: { typst: activeTab.typst, ...TYPST_DOCUMENT_LOOK },
             title:  activeTab.meta.title,
          })
          return
@@ -2111,7 +2106,7 @@ export default function App() {
                moveSecDown:       sectionMutations.moveSecDown,
                toggleSec:         sectionMutations.toggleSec,
             }}>
-               <TypstWorkspace editing={typstEditing} docTheme={docTheme} docAccent={docAccent}>
+               <TypstWorkspace editing={typstEditing}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
                   <WorkspaceLayout
                      paneLayout={paneLayout}
@@ -2167,15 +2162,10 @@ export default function App() {
                            />
                         ),
                         'typst-canvas': kind !== 'typst' ? null : (
-                           <TypstCanvasEditor
-                              documentKey={activeTabKey}
-                              meta={meta}
-                              docTheme={docTheme}
-                              docAccent={docAccent}
-                           />
+                           <TypstCanvasEditor documentKey={activeTabKey} meta={meta} />
                         ),
                         'typst-source': kind !== 'typst' ? null : (
-                           <TypstSourcePane title={meta.title} docTheme={docTheme} docAccent={docAccent} />
+                           <TypstSourcePane title={meta.title} />
                         ),
                      }}
                   />
@@ -2312,15 +2302,13 @@ export default function App() {
 }
 
 interface TypstWorkspaceProps {
-   editing:   TypstEditing | null
-   docTheme:  'light' | 'dark'
-   docAccent: string
-   children:  ReactNode
+   editing:  TypstEditing | null
+   children: ReactNode
 }
 
 /** The workspace of a Typst tab: its editing seam for the page, the Structure panel and the node editor
  *  window, which it also hosts. A Documint tab passes through untouched. */
-function TypstWorkspace({ editing, docTheme, docAccent, children }: TypstWorkspaceProps) {
+function TypstWorkspace({ editing, children }: TypstWorkspaceProps) {
    const { t } = useLang()
    if (editing === null) return <>{children}</>
    // The editor window's card is titled and placed as the editor it stands in for.
@@ -2341,7 +2329,7 @@ function TypstWorkspace({ editing, docTheme, docAccent, children }: TypstWorkspa
                resetKey={editing.editor?.nodeId}
                standIn={standIn}
             >
-               <TypstLeafEditor docTheme={docTheme} docAccent={docAccent} />
+               <TypstLeafEditor />
             </FloatingWindowBoundary>
          </TypstPressHost>
       </TypstEditingProvider>

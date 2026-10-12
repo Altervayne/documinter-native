@@ -20,6 +20,7 @@ import { typstExportSlug } from '../lib/typst/exportHeader'
 import { checkTypstExport, omittedStandIns } from '../lib/typst/exportQuarantine'
 import { readTypstExportFiles, readTypstExportIncludesSample, writeTypstExportFiles, writeTypstExportIncludesSample, type TypstExportFiles } from '../lib/typst/exportFilesChoice'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { typstPageWords } from '../lib/typst/pageWords'
 import { activeSampleOf } from '../lib/typst/press/sampleValues'
@@ -95,14 +96,18 @@ interface UseTypstExportOptions {
 // # HELPERS #
 // ###########
 
-/** What the exports print beside the payload: the document's own title, theme and accent (never the HTML
- *  export's overrides), the page-number words of the exported Typst document's language, and the interface's
- *  missing-image wording. */
+/** The theme and accent an export prints in: a Typst document's look, or a Documint document's own (never the
+ *  HTML export's overrides). */
+function printedLookOf(body: MintBody): Pick<TypstEnvelope, 'docTheme' | 'docAccent'> {
+   return body.kind === 'typst' ? TYPST_DOCUMENT_LOOK : { docTheme: body.docTheme, docAccent: body.docAccent }
+}
+
+/** What the exports print beside the payload: the document's own title, its printed look, the page-number words
+ *  of the exported Typst document's language, and the interface's missing-image wording. */
 function envelopeOf(body: MintBody, document: TypstDocument, t: T, lang: Lang): TypstEnvelope {
    return {
       title:        body.meta.title,
-      docTheme:     body.docTheme,
-      docAccent:    body.docAccent,
+      ...printedLookOf(body),
       pageWords:    typstPageWords(document.styles.text?.lang, lang),
       missingImage: t.typstMissingImage,
    }
@@ -138,7 +143,8 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
 
    const typstDocument = body.kind === 'typst' ? body.typst : promoted
    const documintSections = body.kind === 'documint' ? body.sections : null
-   const { meta, docTheme, docAccent, presentation, format } = body
+   const { meta, presentation, format } = body
+   const { docTheme, docAccent } = printedLookOf(body)
 
    // A Documint document's Typst form comes from its promotion, which hashes its images first.
    useEffect(() => {

@@ -271,6 +271,9 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    columnWidths?: TrackSize[]
    /** Table only: false prints the header row on the table's first page only. Absent = on every page it spans. */
    headerRepeat?: false
+   /** Table only: false prints no header row. Its cells, its lines and where it repeats are kept for when it comes
+    *  back. Absent = the header row prints when the table has header cells. */
+   headerRow?:    false
    /** Table only. Absent = a rule under the header and under every body row. Kept when the table loses what it
     *  names (a header, a repeat): it then prints nothing there. */
    lines?:        TableLines
@@ -322,7 +325,10 @@ export interface GridCell {
    colSpan?: number
    rowSpan?: number
    fill?:    string
+   /** Where what the cell holds sits across it. Absent = the left. */
    align?:   'left' | 'center' | 'right'
+   /** Where what the cell holds sits down it. Absent = the grid's `verticalAlign`. */
+   verticalAlign?: 'top' | 'horizon' | 'bottom'
 }
 
 export interface ColumnsNode extends Ruled {

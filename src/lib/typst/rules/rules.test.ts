@@ -201,7 +201,7 @@ describe('writing a rule', () => {
       expect(entries.map(entry => entry.site.target.kind)).toEqual(['rows', 'node'])
       expect(groupRuleEntries(document.press!.fields, entries, 'target').map(group => group.key)).toEqual(['items-table', 'paid'])
       expect(groupRuleEntries(document.press!.fields, entries, 'field').map(group => [group.key, group.entries.length])).toEqual([['total', 1], ['payment', 2]])
-      expect(targetLabel(document, { kind: 'rows', nodeId: 'items-table', row: 1 }, t)).toBe('Row 3 "Total"')
+      expect(targetLabel(document, { kind: 'rows', nodeId: 'items-table', row: 1 }, t)).toBe('Row 2 "Total"')
    })
 })
 

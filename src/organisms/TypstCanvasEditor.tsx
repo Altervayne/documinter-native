@@ -32,6 +32,7 @@ import { itemCountLabel } from '../lib/typst/press/dataLabels'
 import { countedArrayOf, itemCountAt } from '../lib/typst/press/sampleValues'
 import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/press/pageDataMarks'
 import { emptyNodeMarks } from '../lib/typst/emptyNodeMarks'
+import { selectedCellBox } from '../lib/typst/cellOutline'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useTypstHeldMarks } from '../hooks/useTypstHeldMarks'
 import { useTypstBlockMove } from '../hooks/useTypstBlockMove'
@@ -46,6 +47,7 @@ import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { useTypstColumnDividers } from '../hooks/useTypstColumnDividers'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
 import { resolveColors } from '../lib/typst/documintStyle'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { tableAt } from '../lib/typst/model/bindingOperations'
 import { sameTableLines } from '../lib/typst/model/tableLines'
 import { columnTracksOf } from '../lib/typst/columnDividers'
@@ -70,6 +72,7 @@ import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
+import { TypstCellOutline } from '../molecules/TypstCellOutline'
 import { TypstPlacedChrome } from '../molecules/TypstPlacedChrome'
 import { TypstColumnDividers } from '../molecules/TypstColumnDividers'
 import { TypstModeIndicator } from '../molecules/TypstModeIndicator'
@@ -99,8 +102,6 @@ interface TypstCanvasEditorProps {
    /** The open tab's key, so compiled pages stay with the document they came from. */
    documentKey: string
    meta:        DocMeta
-   docTheme:    'light' | 'dark'
-   docAccent:   string
 }
 
 // #############
@@ -113,7 +114,7 @@ interface TypstCanvasEditorProps {
  *  node's editor window. A node revealed from a panel scrolls into view, once its region exists. Every edit is
  *  a node operation through the one commit path. Native-only: off-desktop the compiler is absent and a
  *  desktop-only note stands in. */
-export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: TypstCanvasEditorProps) {
+export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document: typst, selectedId } = editing
@@ -122,7 +123,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
    const [columnPreview, setColumnPreview] = useState<TypstDocument | null>(null)
    const { result, resultDocument, lastGoodResult, lastGoodDocument, isCompileSlow, recompile } = useTypstCompile(
       documentKey,
-      { kind: 'typst', document: columnPreview ?? typst, title: meta.title, docTheme, docAccent },
+      { kind: 'typst', document: columnPreview ?? typst, title: meta.title },
    )
    const operations = useTypstNodeOperations(selectedId)
    const pressActions = usePressActions()
@@ -243,13 +244,13 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
       itemCount:     array => chips?.itemCount(array) ?? 0,
    })
    const isLinesMode = lines.tableId !== null
-   const documentColors = resolveColors(docTheme)
+   const documentColors = resolveColors(TYPST_DOCUMENT_LOOK.docTheme)
    const textColor = typst.styles.text?.color ?? documentColors.text
    function paintOf(style: TableLineStyle): string {
       switch (style.color) {
          case 'rule':   return `color-mix(in srgb, ${textColor} 20%, ${documentColors.pageFill})`
          case 'text':   return textColor
-         case 'accent': return docAccent
+         case 'accent': return TYPST_DOCUMENT_LOOK.docAccent
          case 'custom': return style.hex ?? textColor
       }
    }
@@ -474,7 +475,7 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                               pageIndex={pageIndex}
                               masterId={pageMaster.id}
                               page={page}
-                              docTheme={docTheme}
+                              docTheme={TYPST_DOCUMENT_LOOK.docTheme}
                               pageLoads={pageLoads}
                               regions={template.regionsOf(pageRegions)}
                               toneOf={template.toneOf}
@@ -557,8 +558,12 @@ export function TypstCanvasEditor({ documentKey, meta, docTheme, docAccent }: Ty
                               onGoToError={handleGoToError}
                               overlay={(scale, hoveredId) => {
                                  const bracket = repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
+                                 const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions) : null
                                  return (
                                     <>
+                                       {cellBox !== null && (
+                                          <TypstCellOutline box={cellBox} scale={scale} isTemplate={findNode(typst, selectedId ?? '')?.region !== 'flow'} />
+                                       )}
                                        {lastGoodDocument !== null && (
                                           <TypstTemplatePageChrome
                                              pageIndex={pageIndex}

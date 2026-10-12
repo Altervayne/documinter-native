@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, previewEmitOptions, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 import { buildPressFixture } from './model/fixtures'
-import { tableAt } from './model/bindingOperations'
+import { setTableHeaderRow, tableAt } from './model/bindingOperations'
 import { editTableLineEdges, setTableLines } from './model/tableLines'
 import { PROBE_STROKE } from './tableLinesEmit'
 import type { BlockNode, LeafBlock, TableEdgePosition, TableLineEdge, TypstDocument } from './model/types'
@@ -152,5 +152,34 @@ describe('table lines, custom', () => {
       expect(tableSource(unnumbered)).toContain('..for row in rows("items") {(')
       const custom = setTableLines(unnumbered, 'items-table', 'custom').result.document
       expect(tableSource(custom)).toContain('..for (row-number, row) in rows("items").enumerate(start: 1) {(\n    ..if row-number > 1 {(table.hline(stroke: 0.5pt + table-rule),)},')
+   })
+})
+
+describe('a table whose header row is turned off', () => {
+   it('prints no header and no header rule, its header cells still giving the column count', () => {
+      expect(tableSource(tableDocument({ headerRow: false, richRows: [[[{ text: 'a1' }]]] }))).toBe([
+         '#table(',
+         '  columns: (1fr, 1fr, 1fr),',
+         '  stroke: (rest: none, bottom: 0.5pt + table-rule),',
+         '  [a1], [], [],',
+         ')',
+      ].join('\n'))
+      expect(tableSource(tableDocument({ headerRow: false, lines: 'all' }))).toContain('  stroke: 0.5pt + table-rule,\n  [a1], [b1], [c1],')
+      expect(tableSource(tableDocument({ headerRow: false, lines: 'header' }))).toContain('  stroke: none,\n  [a1], [b1], [c1],')
+   })
+
+   it('keeps the custom lines its header owned out of print until it comes back', () => {
+      const edges = [thin({ axis: 'horizontal', line: 'head', column: 0 }), thin({ axis: 'vertical', boundary: 0, row: 'header' }), thin({ axis: 'horizontal', line: 1, column: 0 })]
+      const source = tableSource(tableDocument({ headerRow: false, lines: 'custom', lineEdges: edges }))
+      expect(source).not.toContain('table.header')
+      expect(source.match(/table\.hline/g)).toHaveLength(1)
+      expect(source).toContain('  [a1], [b1], [c1],\n  table.hline(end: 1, stroke: 0.5pt + table-rule),')
+   })
+
+   it('prints exactly what it printed before once it is turned back on', () => {
+      const document = tableDocument({ headerRepeat: false, lines: 'all' })
+      const off = setTableHeaderRow(document, 'grid', false).document
+      expect(tableSource(off)).not.toContain('table.header')
+      expect(tableSource(setTableHeaderRow(off, 'grid', true).document)).toBe(tableSource(document))
    })
 })

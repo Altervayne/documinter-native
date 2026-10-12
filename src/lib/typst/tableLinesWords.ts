@@ -10,6 +10,7 @@ import type { TableEdgePosition } from './model/types'
 import type { CellRange, TableLinesShape } from './tableLinesGeometry'
 
 // -- Utils Imports --
+import { displayedRowNumber } from './press/dataLabels'
 import { rangeRepeats, rangeRows } from './tableLinesGeometry'
 
 export function tableLinesChoiceLabel(choice: TableLinesChoice, t: T): string {
@@ -22,12 +23,12 @@ export function tableLinesChoiceLabel(choice: TableLinesChoice, t: T): string {
    }
 }
 
-/** A body row as a person counts it, the header being row 1 when there is one. */
-function shownRow(shape: TableLinesShape, row: number): string {
-   return String(row + 1 + (shape.hasHeader ? 1 : 0))
+/** A data row as a person counts it: from 1, the header row never counted. */
+function shownRow(row: number): string {
+   return String(displayedRowNumber(row))
 }
 
-/** "Qty to Amount, every item (18)": the range's columns by name, then its rows. */
+/** "Qty to Amount, every item (18)": the range's columns by name, then its rows, the header named apart. */
 export function rangeLabel(shape: TableLinesShape, range: CellRange, columnNames: readonly string[], itemCount: number, t: T): string {
    const first = columnNames[range.firstColumn] ?? ''
    const last = columnNames[range.lastColumn] ?? ''
@@ -40,10 +41,11 @@ export function rangeLabel(shape: TableLinesShape, range: CellRange, columnNames
    let template: string
    if (body.length === 0) template = t.typstLinesRangeHeader
    else if (allRepeat) template = hasHeader ? t.typstLinesRangeHeaderItems : t.typstLinesRangeItems
-   else if (rows.length === 1) template = t.typstLinesRangeRow.replace('{row}', shownRow(shape, body[0]))
+   else if (body.length === 1) template = (hasHeader ? t.typstLinesRangeHeaderRow : t.typstLinesRangeRow).replace('{row}', shownRow(body[0]))
    else {
-      const firstShown = hasHeader ? '1' : shownRow(shape, body[0])
-      template = t.typstLinesRangeRows.replace('{first}', firstShown).replace('{last}', shownRow(shape, body[body.length - 1]))
+      template = (hasHeader ? t.typstLinesRangeHeaderRows : t.typstLinesRangeRows)
+         .replace('{first}', shownRow(body[0]))
+         .replace('{last}', shownRow(body[body.length - 1]))
    }
    return template.replace('{columns}', () => columns).replace('{count}', count)
 }
@@ -57,7 +59,7 @@ export function edgeLabel(shape: TableLinesShape, position: TableEdgePosition, p
       if (position.row === 'header') return repeats && breaks ? t.typstLinesEdgeHeaderRowRepeats : t.typstLinesEdgeHeaderRow
       const range = shape.range
       if (range !== null && position.row >= range.start && position.row < range.end) return t.typstLinesEdgeEveryItem.replace('{count}', count)
-      return t.typstLinesEdgeRow.replace('{row}', shownRow(shape, position.row))
+      return t.typstLinesEdgeRow.replace('{row}', shownRow(position.row))
    }
    const { line } = position
    if (line === 'between') return t.typstLinesEdgeBetween.replace('{count}', count)
@@ -69,5 +71,5 @@ export function edgeLabel(shape: TableLinesShape, position: TableEdgePosition, p
    const range = shape.range
    if (range !== null && line === range.end) return line === shape.bodyRows && breaks ? t.typstLinesEdgeUnderLastBreaks : t.typstLinesEdgeUnderLast
    if (range !== null && line > range.start && line < range.end) return t.typstLinesEdgeEveryItem.replace('{count}', count)
-   return t.typstLinesEdgeUnderRow.replace('{row}', shownRow(shape, line - 1))
+   return t.typstLinesEdgeUnderRow.replace('{row}', shownRow(line - 1))
 }

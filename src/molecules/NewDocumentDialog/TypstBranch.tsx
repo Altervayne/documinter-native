@@ -1,5 +1,5 @@
 // -- Icon Imports --
-import { Moon, RectangleHorizontal, RectangleVertical, Sun } from 'lucide-react'
+import { RectangleHorizontal, RectangleVertical } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -10,7 +10,6 @@ import { chooseTypstTemplate, pickTypstPaper, setTypstCustomSide, turnTypstPage,
 import { templatePage } from '../../lib/typst/templateLibrary/templatePaper'
 
 // -- Component Imports --
-import { ColorSwatchField } from '../ColorSwatchField'
 import { PaperCardGrid } from '../PaperCards/PaperCardGrid'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { TypstLibraryList } from './TypstLibraryList'
@@ -31,8 +30,8 @@ interface TypstBranchProps {
 
 /**
  * The Typst body of the New document dialog: the template library on the left; on the right the paper cards with
- * the orientation beside their label, Custom's fields under them, the margins line, then the accent and theme.
- * The chosen template's paper card wears the template mark.
+ * the orientation beside their label, Custom's fields under them, then the margins line. The chosen template's
+ * paper card wears the template mark.
  */
 export function TypstBranch({ templates, isLoading, value, onChange, onCreate }: TypstBranchProps) {
    const { t } = useLang()
@@ -72,25 +71,6 @@ export function TypstBranch({ templates, isLoading, value, onChange, onCreate }:
             />
 
             <TypstMarginsLine note={typstMarginsNote(value, template)} onScaleMargins={() => onChange({ ...value, scaledMargins: true })} />
-
-            <div className="shrink-0 mt-auto grid grid-cols-2 gap-6 items-center">
-               <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-text">{t.accent}</span>
-                  <ColorSwatchField value={value.docAccent} title={t.accent} ariaLabel={t.accent} onChange={hex => onChange({ ...value, docAccent: hex })} />
-               </div>
-               <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-text">{t.theme}</span>
-                  <SegmentedIconToggle
-                     ariaLabel={t.theme}
-                     value={value.docTheme}
-                     onChange={docTheme => onChange({ ...value, docTheme })}
-                     options={[
-                        { value: 'light', label: t.light, icon: <Sun size={13} /> },
-                        { value: 'dark',  label: t.dark,  icon: <Moon size={13} /> },
-                     ]}
-                  />
-               </div>
-            </div>
          </div>
       </>
    )

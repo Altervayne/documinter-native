@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigit, Frame, Grid2x2, LayoutTemplate, Repeat, Rows3, X } from 'lucide-react'
+import { MousePointerClick, AlignLeft, AlignCenter, AlignRight, Anchor, FileDigit, Frame, Grid2x2, LayoutTemplate, Repeat, Rows3, Table, X } from 'lucide-react'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../types'
@@ -21,11 +21,12 @@ import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { useTableRepeat } from '../hooks/useTableRepeat'
-import { displayedRowNumber } from '../lib/typst/press/dataLabels'
+import { displayedRowNumber, tableSizeLabel, tableSizeOf } from '../lib/typst/press/dataLabels'
 import { storedWidthPercent } from '../lib/typst/widthResize'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { imageFrameHolding } from '../lib/typst/model/placedOperations'
 import { contentAlignOf, contentAlignReach } from '../lib/typst/model/placedContentAlign'
+import { cellAlignOf, cellOfNode } from '../lib/typst/model/cellAlign'
 import { anchoredRunOf, anchorOf } from '../lib/typst/model/placedAnchors'
 import { movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
@@ -42,6 +43,7 @@ import { RuleIndicator } from '../molecules/RuleIndicator'
 import { TypstAnchoredItemsField } from './TypstAnchoredItemsField'
 import { TypstColumnAlignField } from './TypstColumnAlignField'
 import { TypstColumnWidthsField } from './TypstColumnWidthsField'
+import { TypstGridCellSection } from './TypstGridCellSection'
 import { TypstGridInspector } from './TypstGridInspector'
 import { TypstImageFitField } from './TypstImageFitField'
 import { TypstTableHeaderField } from './TypstTableHeaderField'
@@ -119,9 +121,9 @@ function titleText(content: InlineContent): InlineContent {
  *  section, titled by its kind: a text leaf's text (the structured leaves are edited in their window), a leaf's
  *  layout and spacing, an image's size and caption, a table's column widths, header row and lines, and its anchor;
  *  the title its text; a grid its columns, gap and vertical alignment; a page number its style; then the items
- *  anchored to it and its rules. A placed item has its Page item (or Placed item) section: Position, lock, pages,
- *  layer, geometry and rules, then its Frame section; one holding a single text block speaks for both, the block's
- *  section above the item's. A node inside a page item or a band shows the page template fields after its own
+ *  anchored to it and its rules; a node in a grid cell then has its Grid cell section. A placed item has its Page
+ *  item (or Placed item) section: Position, lock, pages, layer, geometry and rules, then its Frame section; one
+ *  holding a single text block speaks for both, the block's section above the item's. A node inside a page item or a band shows the page template fields after its own
  *  section. Lives on and the notes close the panel. Outside template mode, page template content shows only what
  *  filling it allows; with nothing selected in template mode the panel shows the template's own settings. On a
  *  document filled from data, every node also shows its visibility, its style rules and the rules inside it, the
@@ -232,6 +234,7 @@ export function TypstBlockPanel() {
                      <NodeRulesFields node={node} />
                   </TypstPanelSection>
                )}
+               <TypstGridCellSection nodeId={node.id} />
 
                {node.kind === 'placed' && (isFlowItem || isPageItem) && (
                   <TypstPlacedInspector key={node.id} node={node}>
@@ -317,18 +320,24 @@ function LivesOnField({ home }: { home: NodeHome }) {
 // # LEAVES #
 // ##########
 
-/** A leaf's own fields, in its section of the Block panel. A text block in a placed frame with no alignment of its
- *  own follows the frame's Align content: the toggle shows the side its lines take and says so, and once it is set a
- *  Follow the frame action unsets it again. */
+/** A leaf's own fields, in its section of the Block panel. A text block in a grid cell or a placed frame with no
+ *  alignment of its own follows the cell's or the frame's Align content (a cell with no side of its own passes the
+ *  frame's on): the toggle shows the side its lines take and says so, and once it is set a Follow the cell or Follow
+ *  the frame action unsets it again. */
 function LeafInspector({ leaf }: { leaf: BlockNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const operations = useTypstNodeOperations(leaf.id)
    if (operations === null) return null
    const width = leaf.blockWidth ?? 100
-   const alignFrame = isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
+   const cellHome = isSlotEligible(leaf) ? cellOfNode(editing.document, leaf.id) : null
+   const frameAround = isSlotEligible(leaf) ? aligningFrameOf(editing.document, leaf.id) : null
+   const alignCell = cellHome !== null && (cellHome.cell.align !== undefined || frameAround === null) ? cellHome : null
+   const alignFrame = alignCell === null ? frameAround : null
    const followsFrame = alignFrame !== null && leaf.align === undefined
-   const align = leaf.align ?? (leaf.type === 'image' ? 'center' : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left')
+   const followsCell = alignCell !== null && leaf.align === undefined
+   const followed = alignCell !== null ? cellAlignOf(alignCell.cell, alignCell.grid).horizontal : alignFrame !== null ? contentAlignOf(alignFrame).horizontal : 'left'
+   const align = leaf.align ?? (leaf.type === 'image' ? 'center' : followed)
    // An image alone in a placed frame fills it: its own size, alignment and spacing do nothing there.
    const frame = leaf.type === 'image' ? imageFrameHolding(editing.document, leaf.id) : null
 
@@ -345,6 +354,7 @@ function LeafInspector({ leaf }: { leaf: BlockNode }) {
             />
          )}
          {leaf.type === 'table' && <RepeatsField table={leaf} />}
+         {leaf.type === 'table' && <TableSizeField table={leaf} />}
          {leaf.type === 'table' && <TypstColumnAlignField table={leaf} />}
          {leaf.type === 'table' && <TypstColumnWidthsField nodeId={leaf.id} hint={t.typstColumnWidthsHint} />}
          {leaf.type === 'table' && <TypstTableHeaderField table={leaf} />}
@@ -366,7 +376,7 @@ function LeafInspector({ leaf }: { leaf: BlockNode }) {
                   />
                   <span className="text-[0.68rem] leading-snug text-muted/70">{t.typstCanvasWidthHint}</span>
                </InspectorField>
-               <TypstInspectorField label={t.typstCanvasImageAlign} help={followsFrame ? t.typstAlignFollowsFrame : undefined}>
+               <TypstInspectorField label={t.typstCanvasImageAlign} help={followsFrame ? t.typstAlignFollowsFrame : followsCell ? t.typstAlignFollowsCell : undefined}>
                   <SegmentedIconToggle<LeafAlign>
                      options={[
                         { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={13} /> },
@@ -381,6 +391,13 @@ function LeafInspector({ leaf }: { leaf: BlockNode }) {
                      <div>
                         <Button variant="ghost" size="sm" onClick={() => operations.patchLeaf({ align: undefined }, 'align')}>
                            <Frame size={13} />{t.typstAlignFollowFrame}
+                        </Button>
+                     </div>
+                  )}
+                  {alignCell !== null && !followsCell && (
+                     <div>
+                        <Button variant="ghost" size="sm" onClick={() => operations.patchLeaf({ align: undefined }, 'align')}>
+                           <Grid2x2 size={13} />{t.typstAlignFollowCell}
                         </Button>
                      </div>
                   )}
@@ -477,7 +494,7 @@ function RepeatsField({ table }: { table: BlockNode }) {
    if (binding === null || binding.repeat === undefined) return null
    const array = binding.repeat
    const summary = t.typstRepeatSummary
-      .replace('{row}', String(displayedRowNumber(table, binding.row)))
+      .replace('{row}', String(displayedRowNumber(binding.row)))
       .replace('{count}', String(chips?.itemCount(array) ?? 0))
    const [before, after = ''] = summary.split('{array}')
    return (
@@ -489,6 +506,20 @@ function RepeatsField({ table }: { table: BlockNode }) {
          </div>
          <div>
             <Button variant="ghost" size="sm" onClick={repeat.stopRepeating}><X size={13} />{t.typstRepeatStop}</Button>
+         </div>
+      </div>
+   )
+}
+
+/** The table's size: its columns and data rows, the header row named apart. */
+function TableSizeField({ table }: { table: BlockNode }) {
+   const { t } = useLang()
+   return (
+      <div className="flex flex-col gap-1" data-table-size="">
+         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted/60">{t.typstCatalogTable}</span>
+         <div className="flex items-center gap-1.5 text-xs text-text">
+            <Table size={13} className="shrink-0 text-muted" />
+            <span className="min-w-0 truncate">{tableSizeLabel(tableSizeOf(table), t)}</span>
          </div>
       </div>
    )

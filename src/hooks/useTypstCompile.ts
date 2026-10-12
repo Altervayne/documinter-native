@@ -14,6 +14,7 @@ import { reportError } from '../lib/errors'
 import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
    afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, type PendingCompileTrace,
@@ -40,7 +41,7 @@ const PENDING_WINDOW_MS = 600
 /** What a pane compiles: a Typst document as it is, or a Documint document through its promotion (the
  *  Typst preview of a Documint document). */
 export type TypstCompileSource =
-   | { kind: 'typst'; document: TypstDocument; title: string; docTheme: 'light' | 'dark'; docAccent: string }
+   | { kind: 'typst'; document: TypstDocument; title: string }
    | { kind: 'documint'; source: DocumintSource }
 
 interface CompileRequest {
@@ -281,11 +282,12 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 // # HELPERS #
 // ###########
 
-/** What the emitter reads beside the payload: the title, theme and accent, and the words the page prints (the
- *  page number in the language of `document`, the Typst document the compile serves). */
+/** What the emitter reads beside the payload: the title, the look (a Typst document's, or a Documint document's own
+ *  theme and accent), and the words the page prints (the page number in the language of `document`, the Typst
+ *  document the compile serves). */
 function envelopeOf(source: TypstCompileSource, document: TypstDocument, t: T, lang: Lang): TypstEnvelope {
    const words = { pageWords: typstPageWords(document.styles.text?.lang, lang), missingImage: t.typstMissingImage }
-   if (source.kind === 'typst') return { title: source.title, docTheme: source.docTheme, docAccent: source.docAccent, ...words }
+   if (source.kind === 'typst') return { title: source.title, ...TYPST_DOCUMENT_LOOK, ...words }
    return { title: source.source.meta.title, docTheme: source.source.docTheme, docAccent: source.source.docAccent, ...words }
 }
 
@@ -294,8 +296,7 @@ function hasSameDocument(previous: CompileRequest, next: CompileRequest): boolea
    const before = previous.source
    const after  = next.source
    if (before.kind === 'typst' && after.kind === 'typst') {
-      return before.document === after.document && before.title === after.title &&
-         before.docTheme === after.docTheme && before.docAccent === after.docAccent
+      return before.document === after.document && before.title === after.title
    }
    if (before.kind === 'documint' && after.kind === 'documint') {
       const first = before.source

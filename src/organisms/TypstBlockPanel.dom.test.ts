@@ -11,7 +11,7 @@ import { TypstBlockPanel } from './TypstBlockPanel'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { flowDocument, leaf, testMaster } from '../lib/typst/emitTestDocuments'
 import type { Lang } from '../lib/i18n'
-import type { BlockNode, FlowNode, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
+import type { BlockNode, FlowNode, GridNode, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
 
 // The Typst Block panel in sections over a stand-in editing seam that applies each commit: a flow block's Fill-in slot
 // section then its own section; a page item holding one slot paragraph speaking for both (the paragraph's section,
@@ -321,5 +321,80 @@ describe('a placed item\'s Label', () => {
       scene.templateMode = 'master'
       render('fr')
       expect(fieldLabels(section('Élément de page'))[0]).toBe('Libellé')
+   })
+})
+
+describe('the Grid cell section', () => {
+   function footerDocument(cellExtra: Partial<GridNode['cells'][number]> = {}, gridExtra: Partial<GridNode> = {}, number: FlowNode = { kind: 'pageNumber', id: 'number', style: 'pageOf' }): TypstDocument {
+      const grid: GridNode = {
+         kind: 'grid', id: 'footer', columns: [{ kind: 'fr', value: 1 }, { kind: 'length', length: { unit: 'mm', value: 40 } }],
+         cells: [{ id: 'legal', body: [leaf('legal-lines', 'p', { richText: [{ text: 'IBAN' }] })] }, { id: 'number-cell', body: [number], ...cellExtra }],
+         ...gridExtra,
+      }
+      return flowDocument([leaf('flow', 'p')], { masters: [testMaster({ footer: [grid] })] })
+   }
+
+   function numberCell(): GridNode['cells'][number] {
+      const grid = scene.document.masters[0].footer?.[0] as GridNode
+      return grid.cells[1]
+   }
+
+   function iconOption(label: string): HTMLButtonElement {
+      const button = Array.from(section('Grid cell').querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(element => element.textContent === label)
+      if (button === undefined) throw new Error(`no ${label} option`)
+      return button
+   }
+
+   it('follows the grid row\'s Vertical align until set, and sets the cell\'s Align content, one step each', () => {
+      scene.document = footerDocument({}, { verticalAlign: 'bottom' })
+      scene.selectedId = 'number'
+      scene.templateMode = 'master'
+      render()
+      expect(sections()).toEqual(['Page number', 'Grid cell'])
+      expect(fieldLabels(section('Grid cell'))).toEqual(['Align content'])
+      expect(section('Grid cell').textContent).toContain('Follows the grid row\'s Vertical align.')
+      expect(iconOption('Bottom').getAttribute('aria-checked')).toBe('true')
+      expect(iconOption('Left').getAttribute('aria-checked')).toBe('true')
+
+      act(() => iconOption('Right').click())
+      expect(numberCell().align).toBe('right')
+      act(() => iconOption('Top').click())
+      expect(numberCell().verticalAlign).toBe('top')
+      expect(section('Grid cell').textContent).not.toContain('Follows the grid row\'s Vertical align.')
+      act(() => button('Follow the grid row')?.click())
+      expect('verticalAlign' in numberCell()).toBe(false)
+      expect(iconOption('Bottom').getAttribute('aria-checked')).toBe('true')
+      expect(commits).toEqual(['typst-prop:number-cell:cell-align', 'typst-prop:number-cell:cell-align', 'typst-prop:number-cell:cell-align'])
+   })
+
+   it('has a paragraph in the cell follow the cell\'s Align content, and return to it in one step', () => {
+      scene.document = footerDocument({ align: 'right' }, {}, paragraph({ align: 'center' }))
+      scene.selectedId = 'text'
+      scene.templateMode = 'master'
+      render()
+      expect(sections()).toEqual(['Paragraph', 'Grid cell'])
+      expect(checkedIn('Alignment')).toEqual(['Align center'])
+      act(() => button('Follow the cell')?.click())
+      expect(current().align).toBeUndefined()
+      expect(checkedIn('Alignment')).toEqual(['Align right'])
+      expect(section('Paragraph').textContent).toContain('Follows the cell\'s Align content.')
+      expect(button('Follow the cell')).toBeUndefined()
+   })
+
+   it('shows no Grid cell section outside a cell', () => {
+      scene.document = flowDocument([paragraph()])
+      scene.selectedId = 'text'
+      scene.templateMode = null
+      render()
+      expect(sections()).not.toContain('Grid cell')
+   })
+
+   it('speaks French', () => {
+      scene.document = footerDocument()
+      scene.selectedId = 'number'
+      scene.templateMode = 'master'
+      render('fr')
+      expect(sections()).toEqual(['Numéro de page', 'Cellule de grille'])
+      expect(section('Cellule de grille').textContent).toContain('Suit l\'alignement vertical de la rangée de grille.')
    })
 })

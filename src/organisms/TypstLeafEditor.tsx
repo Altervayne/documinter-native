@@ -24,6 +24,7 @@ import { leafAsBlock, leafPatchFromBlockPatch } from '../lib/typst/model/leafBlo
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { typstNodeLabel } from '../lib/typst/nodeLabel'
 import { appendTableColumn, appendTableRow, removeLastTableRow } from '../lib/typst/model/tableShape'
+import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { useTableRowDecoration } from '../hooks/useTableRowDecoration'
 
 // -- Context Imports --
@@ -62,9 +63,7 @@ const OFFSCREEN_STYLE: CSSProperties = { position: 'fixed', left: -10000, top: 0
 // #########
 
 interface LeafWindowProps {
-   request:   TypstEditorRequest
-   docTheme:  'light' | 'dark'
-   docAccent: string
+   request: TypstEditorRequest
 }
 
 // ###########
@@ -90,18 +89,18 @@ function leafBlocks(document: TypstDocument): Block[] {
  *  Documint editor uses, with its `patch` and item operations routed through node operations: a leaf with a
  *  window of its own (graph, diagram, image markup) opens that window, any other leaf opens in a block window
  *  around its component. A raw node edits its source in a block window. Closing the window, or the node
- *  leaving the document, closes the editor. */
-export function TypstLeafEditor({ docTheme, docAccent }: { docTheme: 'light' | 'dark'; docAccent: string }) {
+ *  leaving the document, closes the editor. The window shows the leaf in the look its page prints in. */
+export function TypstLeafEditor() {
    const { editor } = useTypstEditing()
    if (editor === null) return null
    return (
       <PopAWindowProvider key={editor.nodeId} mode="single">
-         <LeafWindow request={editor} docTheme={docTheme} docAccent={docAccent} />
+         <LeafWindow request={editor} />
       </PopAWindowProvider>
    )
 }
 
-function LeafWindow({ request, docTheme, docAccent }: LeafWindowProps) {
+function LeafWindow({ request }: LeafWindowProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const editorWindow = usePopAWindow()
@@ -132,7 +131,7 @@ function LeafWindow({ request, docTheme, docAccent }: LeafWindowProps) {
    if (node === null) return null
 
    const frame = (content: ReactNode): ReactNode => (
-      <div className={docTheme === 'dark' ? 'doc-dark' : ''} style={{ '--doc-accent': docAccent, background: 'var(--doc-canvas-bg)', borderRadius: 6 } as CSSProperties}>
+      <div style={{ '--doc-accent': TYPST_DOCUMENT_LOOK.docAccent, background: 'var(--doc-canvas-bg)', borderRadius: 6 } as CSSProperties}>
          <div className="doc-render" data-block-id={nodeId} style={{ padding: '0.75rem 1rem' }}>{content}</div>
       </div>
    )
@@ -158,7 +157,7 @@ function LeafWindow({ request, docTheme, docAccent }: LeafWindowProps) {
 
    const block = leafAsBlock(node, editing.document.assets)
    const leafBody = (
-      <LeafContexts document={editing.document} docTheme={docTheme}>
+      <LeafContexts document={editing.document}>
          <LeafComponent leaf={node} block={block} anchorRect={request.anchorRect} />
       </LeafContexts>
    )
@@ -175,7 +174,7 @@ function LeafWindow({ request, docTheme, docAccent }: LeafWindowProps) {
 /** The document-wide reads the block components expect from the Documint editor: the theme, every anchor
  *  handle, and the tables a graph can read. Only tables that already carry a handle are offered for linking:
  *  giving one a handle would edit another leaf behind the graph's back. */
-function LeafContexts({ document, docTheme, children }: { document: TypstDocument; docTheme: 'light' | 'dark'; children: ReactNode }) {
+function LeafContexts({ document, children }: { document: TypstDocument; children: ReactNode }) {
    const blocks = leafBlocks(document)
    const handles = blocks.map(block => block.handle).filter((handle): handle is string => handle !== undefined)
    const linkable = collectLinkableTables([{ id: 'flow', title: '', collapsed: false, blocks }]).filter(table => table.handle !== undefined)
@@ -183,7 +182,7 @@ function LeafContexts({ document, docTheme, children }: { document: TypstDocumen
       <DocumentHandlesProvider handles={handles}>
          <DocumentTablesProvider tables={collectTableSources(blocks)}>
             <LinkableTablesProvider tables={linkable}>
-               <DocThemeProvider theme={docTheme}>{children}</DocThemeProvider>
+               <DocThemeProvider theme={TYPST_DOCUMENT_LOOK.docTheme}>{children}</DocThemeProvider>
             </LinkableTablesProvider>
          </DocumentTablesProvider>
       </DocumentHandlesProvider>
@@ -292,7 +291,7 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
       case 'table':
          return (
             <TypstTableCellRules tableId={nodeId}>
-               <TableBlock block={block} patch={patch} onAddRow={addTableRow} onAddCol={addTableColumn} onRemoveRow={removeTableRow} onInsertBlockAfter={insertBlockAfter} rowDecoration={rowDecoration} />
+               <TableBlock block={block} patch={patch} onAddRow={addTableRow} onAddCol={addTableColumn} onRemoveRow={removeTableRow} onInsertBlockAfter={insertBlockAfter} rowDecoration={rowDecoration} showsHeader={leaf.headerRow !== false} />
             </TypstTableCellRules>
          )
       case 'image':   return <ImageBlock block={block} patch={patch} initialAnchorRect={anchorRect} />

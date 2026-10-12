@@ -6,12 +6,6 @@
  * undo step.
  */
 
-// -- Icon Imports --
-import {
-   AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart,
-   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-} from 'lucide-react'
-
 // -- Type Imports --
 import type { PlacedContentAlign, PlacedNode } from '../lib/typst/model/types'
 
@@ -22,14 +16,8 @@ import { contentAlignOf, contentAlignReach, setPlacedContentAlign } from '../lib
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Component Imports --
-import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { ContentAlignToggles } from '../molecules/ContentAlignToggles'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
-
-// #############
-// # CONSTANTS #
-// #############
-
-const ICON_SIZE = 14
 
 // #############
 // # COMPONENT #
@@ -46,34 +34,16 @@ export function TypstContentAlignField({ node }: { node: PlacedNode }) {
    const choose = (align: PlacedContentAlign): void => {
       editing.commit(typstPropertyUndoKind(node.id, 'content-align'), document => setPlacedContentAlign(document, node.id, align), { coalesce: false })
    }
-   const verticalTitle = (title: string): string => hasHeight ? title : t.typstContentAlignNoHeight
 
    return (
       <TypstInspectorField label={t.typstContentAlign} help={hasHeight ? undefined : t.typstContentAlignNoHeight}>
-         <div className="content-align-row">
-            <SegmentedIconToggle<PlacedContentAlign['horizontal']>
-               options={[
-                  { value: 'left',   label: t.typstContentLeft,   title: t.typstContentAlignLeft,   icon: <AlignHorizontalJustifyStart size={ICON_SIZE} /> },
-                  { value: 'center', label: t.typstContentCenter, title: t.typstContentAlignCenter, icon: <AlignHorizontalJustifyCenter size={ICON_SIZE} /> },
-                  { value: 'right',  label: t.typstContentRight,  title: t.typstContentAlignRight,  icon: <AlignHorizontalJustifyEnd size={ICON_SIZE} /> },
-               ]}
-               value={current.horizontal}
-               onChange={horizontal => choose({ ...current, horizontal })}
-               ariaLabel={t.typstContentAlign}
-               iconOnly
-            />
-            <SegmentedIconToggle<PlacedContentAlign['vertical']>
-               options={[
-                  { value: 'top',     label: t.typstContentTop,    title: verticalTitle(t.typstContentAlignTop),    icon: <AlignVerticalJustifyStart size={ICON_SIZE} />,  disabled: !hasHeight },
-                  { value: 'horizon', label: t.typstContentMiddle, title: verticalTitle(t.typstContentAlignMiddle), icon: <AlignVerticalJustifyCenter size={ICON_SIZE} />, disabled: !hasHeight },
-                  { value: 'bottom',  label: t.typstContentBottom, title: verticalTitle(t.typstContentAlignBottom), icon: <AlignVerticalJustifyEnd size={ICON_SIZE} />,    disabled: !hasHeight },
-               ]}
-               value={current.vertical}
-               onChange={vertical => choose({ ...current, vertical })}
-               ariaLabel={t.typstContentAlign}
-               iconOnly
-            />
-         </div>
+         <ContentAlignToggles
+            horizontal={current.horizontal}
+            vertical={current.vertical}
+            onHorizontal={horizontal => choose({ ...current, horizontal })}
+            onVertical={vertical => choose({ ...current, vertical })}
+            verticalRefusal={hasHeight ? undefined : t.typstContentAlignNoHeight}
+         />
       </TypstInspectorField>
    )
 }

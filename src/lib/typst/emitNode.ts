@@ -249,15 +249,28 @@ function writeBody(writer: SourceWriter, body: readonly FlowNode[], context: Flo
    else writeFlowSequence(writer, body, context)
 }
 
-/** One grid cell. A cell's own alignment replaces the grid's, so it carries the grid's vertical alignment too. A
- *  cell holding nothing is an empty node of its own: it keeps one hidden line under its own anchor, recorded under
- *  the cell's id, so the page boxes the cell, draws its placeholder and takes a drop into it; nothing prints. */
+/** A cell's own alignment, or null when it has none. It replaces the grid's, so a cell aligned only across carries
+ *  the grid row's vertical alignment too; a vertical that is the top under a row at the top writes nothing. */
+function cellAlignment(cell: GridCell, rowVertical: GridNode['verticalAlign']): string | null {
+   if (cell.align === undefined && cell.verticalAlign === undefined) return null
+   const vertical = cell.verticalAlign ?? rowVertical
+   const parts = [
+      ...(cell.align === undefined ? [] : [cell.align]),
+      ...(vertical === undefined || (vertical === 'top' && rowVertical === undefined) ? [] : [vertical]),
+   ]
+   return parts.length === 0 ? null : parts.join(' + ')
+}
+
+/** One grid cell, at its own alignment. A cell holding nothing is an empty node of its own: it keeps one hidden
+ *  line under its own anchor, recorded under the cell's id, so the page boxes the cell, draws its placeholder and
+ *  takes a drop into it; nothing prints. */
 function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
    if (cell.rowSpan !== undefined && cell.rowSpan > 1) settings.push(`rowspan: ${cell.rowSpan}`)
    if (cell.fill !== undefined) settings.push(`fill: ${typstRgb(cell.fill)}`)
-   if (cell.align !== undefined) settings.push(`align: ${cell.align}${verticalAlign === undefined ? '' : ` + ${verticalAlign}`}`)
+   const alignment = cellAlignment(cell, verticalAlign)
+   if (alignment !== null) settings.push(`align: ${alignment}`)
    writer.syntax(settings.length > 0 ? `grid.cell(${settings.join(', ')})[` : '[')
    if (cell.body.length === 0) {
       const anchor = blankAnchor(context, cell.id)
