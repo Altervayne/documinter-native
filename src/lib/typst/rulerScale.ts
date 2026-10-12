@@ -90,6 +90,11 @@ export function rulerTicks(extentMm: number, plan: TickPlan): RulerTick[] {
    return ticks
 }
 
+/** A length dropped on the ruler's smallest visible tick: the nearest multiple of the plan's minor step, in mm. */
+export function quantize(mm: number, plan: TickPlan): number {
+   return Math.round(mm / plan.minorMm) * plan.minorMm
+}
+
 /** A label's text: the number alone, in the language's decimal mark ("2,5"). */
 export function rulerLabelText(value: number, decimalSeparator: string): string {
    return decimalText(value, 2, decimalSeparator)

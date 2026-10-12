@@ -90,3 +90,23 @@ html[data-theme="light"] .typst-ruled {
 }
 .typst-ruler[data-ruler="top"] .typst-ruler-pointer { width: 1px; height: 100%; }
 .typst-ruler[data-ruler="left"] .typst-ruler-pointer { height: 1px; width: 100%; }
+
+/* ==== Guides: the strips drag guides out, a mark moves its guide ==== */
+.typst-ruler[data-guides][data-ruler="top"] { cursor: row-resize; }
+.typst-ruler[data-guides][data-ruler="left"] { cursor: col-resize; }
+.typst-ruler[data-guides][data-locked] { cursor: default; }
+.typst-ruler-guide-mark { fill: var(--color-template); }
+.typst-ruler-guide-stem {
+   stroke: var(--color-template);
+   stroke-width: 1;
+   shape-rendering: crispEdges;
+   opacity: 0.45;
+}
+.typst-ruler-guide[data-selected] .typst-ruler-guide-mark { stroke: var(--color-panel); stroke-width: 1; }
+.typst-ruler-guide[data-lit] .typst-ruler-guide-mark { fill: var(--color-accent-fill); }
+[data-locked] > .typst-ruler-guide .typst-ruler-guide-mark { fill: var(--color-faint); }
+[data-locked] > .typst-ruler-guide .typst-ruler-guide-stem { stroke: var(--color-faint); }
+.typst-ruler-guide-hit { fill: transparent; }
+.typst-ruler[data-ruler="top"] .typst-ruler-guide-hit { cursor: col-resize; }
+.typst-ruler[data-ruler="left"] .typst-ruler-guide-hit { cursor: row-resize; }
+[data-locked] > .typst-ruler-guide .typst-ruler-guide-hit { cursor: default; }

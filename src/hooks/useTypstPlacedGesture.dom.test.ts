@@ -16,6 +16,8 @@ import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePrevi
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { BlockNode, NodeId, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
 import type { LiftedPixels } from '../lib/typst/pageLift'
+import type { PageRect } from '../lib/typst/pageContentArea'
+import { guideSnapBoxes } from '../lib/typst/guideView'
 
 // A placed stamp before a right-aligned total on an A4 page drawn at one pixel per point, over a stand-in editing
 // seam that applies each commit. The native lift answers nothing unless a test gives it pixels, so a gesture falls
@@ -66,7 +68,7 @@ function invoice(): TypstDocument {
 const scene: { document: TypstDocument; gesture: TypstPlacedGesture | null } = { document: invoice(), gesture: null }
 
 // What the probe mounts with: the page's boxes, the canvas mode and the item selected first.
-const setup: { regions: ClickRegion[]; mode: CanvasMode; selectedId: NodeId } = { regions: REGIONS, mode: 'content', selectedId: 'seal' }
+const setup: { regions: ClickRegion[]; mode: CanvasMode; selectedId: NodeId; guideBoxes: PageRect[] } = { regions: REGIONS, mode: 'content', selectedId: 'seal', guideBoxes: [] }
 
 // The page column, built outside the probe: one page at one pixel per point.
 const canvasRef: RefObject<HTMLDivElement | null> = { current: null }
@@ -119,6 +121,7 @@ function Probe({ document, drawn }: { document: TypstDocument; drawn: TypstDocum
       held:          { ...noHolds, hold: (key, _page, shape) => holds.push({ key, shape }) },
       mode:          setup.mode,
       onRefusedPress: () => {},
+      guideBoxesOn:  () => setup.guideBoxes,
    })
    useEffect(() => { scene.gesture = placed })
    return null
@@ -147,6 +150,7 @@ beforeEach(() => {
    setup.regions = REGIONS
    setup.mode = 'content'
    setup.selectedId = 'seal'
+   setup.guideBoxes = []
    mountProbe()
 })
 
@@ -228,6 +232,16 @@ describe('moving a placed item on the page', () => {
       windowPointer('pointerup', 490, 140, true)
       expect(commits).toEqual([])
       expect(gesture().isActive).toBe(false)
+   })
+
+   it('snaps to a guide shown on the page, as to any other line', () => {
+      // A vertical guide at 430 pt: the stamp's left edge, moved to 428, is caught on it.
+      setup.guideBoxes = guideSnapBoxes([{ id: 'column', axis: 'vertical', at: { unit: 'pt', value: 430 } }], A4, true)
+      act(() => gesture().beginPress('seal', 0, reactPointer(460, 120)))
+      windowPointer('pointermove', 448, 120)
+      expect(gesture().viewOn(0)?.guides).toContainEqual({ orientation: 'vertical', position: 430 })
+      windowPointer('pointerup', 448, 120)
+      expect(seal().dx.value).toBeCloseTo(-5 + (430 - 440) / (72 / 25.4), 1)
    })
 
    it('leaves a flow block alone', () => {

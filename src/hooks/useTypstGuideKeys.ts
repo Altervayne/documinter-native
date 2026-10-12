@@ -1,0 +1,113 @@
+/*
+ * The keys of a guide selected on the Typst page: Delete or Backspace removes it, the arrows across it nudge it one
+ * tick of the ruler at the page's zoom (ten with Shift), and Escape lets it go. Nudges of one guide coalesce, so a
+ * held key is one undo step. Locked guides take no change: the key shows the refusal by the guide instead.
+ */
+
+// -- React Imports --
+import type { KeyboardEvent, RefObject } from 'react'
+
+// -- Context / Hook Imports --
+import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useLengthFormat } from './useLengthFormat'
+
+// -- Type Imports --
+import type { PageGuide } from '../lib/typst/model/types'
+
+// -- Utils Imports --
+import { pageFrameOf, pagePointNear } from '../lib/typst/canvasPages'
+import { guideMillimetres, guidesOf, moveGuide, removeGuide } from '../lib/typst/model/guideOperations'
+import { typstGuideUndoKind, typstMasterUndoKind } from '../lib/typst/model/undoKinds'
+import { PT_PER_MM } from '../lib/typst/pageContentArea'
+import { guideExtentPt, guideNudgeDirection, guideNudgeStepMm, nudgedGuideMm } from '../lib/typst/guideGesture'
+
+// #########
+// # TYPES #
+// #########
+
+interface GuideKeysOptions {
+   scrollRef: RefObject<HTMLDivElement | null>
+   /** A key refused on locked guides, at a point of a page. */
+   onRefused: (page: number, point: { x: number; y: number }) => void
+}
+
+export interface TypstGuideKeys {
+   /** Runs a key on the selected guide; returns true when it took the key. */
+   handleKey: (event: KeyboardEvent<HTMLElement>) => boolean
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+function isTypingTarget(target: EventTarget | null): boolean {
+   if (!(target instanceof Element)) return false
+   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null
+}
+
+/** The first drawn page laid out with the template, where the guide's ruler ticks are read. */
+function pageOfMaster(scroller: Element, masterId: string): Element | null {
+   return Array.from(scroller.querySelectorAll('[data-page-master]')).find(element => element.getAttribute('data-page-master') === masterId) ?? null
+}
+
+// ########
+// # HOOK #
+// ########
+
+export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): TypstGuideKeys {
+   const editing = useTypstEditing()
+   const format = useLengthFormat()
+
+   /** The refusal by the guide, on the page at the middle of the view. */
+   function refuse(guide: PageGuide): void {
+      const scroller = scrollRef.current
+      if (scroller === null) return
+      const box = scroller.getBoundingClientRect()
+      const near = pagePointNear(scroller, box.left + box.width / 2, box.top + box.height / 2)
+      if (near === null) return
+      const at = guideMillimetres(guide.at) * PT_PER_MM
+      onRefused(near.page, guide.axis === 'vertical' ? { x: at, y: near.point.y } : { x: near.point.x, y: at })
+   }
+
+   function handleKey(event: KeyboardEvent<HTMLElement>): boolean {
+      const selected = editing.selectedGuide
+      if (selected === null || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return false
+      const master = editing.document.masters.find(candidate => candidate.id === selected.masterId)
+      const guide = master === undefined ? undefined : guidesOf(master).find(candidate => candidate.id === selected.guideId)
+      if (master === undefined || guide === undefined) return false
+      const { masterId, guideId } = selected
+      const isLocked = master.guidesLocked === true
+      if (event.key === 'Escape') {
+         event.preventDefault()
+         editing.selectGuide(null)
+         return true
+      }
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+         event.preventDefault()
+         if (isLocked) refuse(guide)
+         else editing.commit(typstMasterUndoKind(masterId, 'guides'), document => removeGuide(document, masterId, guideId), { coalesce: false })
+         return true
+      }
+      const direction = guideNudgeDirection(event.key, guide.axis)
+      if (direction === null) return false
+      event.preventDefault()
+      if (isLocked) {
+         refuse(guide)
+         return true
+      }
+      const scroller = scrollRef.current
+      const element = scroller === null ? null : pageOfMaster(scroller, masterId)
+      const index = element === null ? null : Number(element.getAttribute('data-page-index'))
+      const frame = scroller === null || index === null ? null : pageFrameOf(scroller, index)
+      const heightPt = Number(element?.getAttribute('data-page-height-pt') ?? 0)
+      const widthPt = Number(element?.getAttribute('data-page-width-pt') ?? 0)
+      if (frame === null) return true
+      const step = guideNudgeStepMm(format.unit, frame.pxPerPt, event.shiftKey)
+      const extentMm = guideExtentPt(guide.axis, { widthPt, heightPt }) / PT_PER_MM
+      const value = nudgedGuideMm(guideMillimetres(guide.at), direction, step, extentMm)
+      editing.commit(typstGuideUndoKind(masterId, guideId), document => moveGuide(document, masterId, guideId, { unit: 'mm', value }))
+      return true
+   }
+
+   return { handleKey }
+}

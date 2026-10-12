@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, createElement, createRef, type RefObject } from 'react'
+import { act, createElement, createRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstRuledArea, TypstRulers } from '.'
@@ -12,6 +12,7 @@ import { rulerBodiesOf, type RulerSelection } from '../../lib/typst/rulerLayout'
 import type { Lang } from '../../lib/i18n'
 import type { LengthUnit } from '../../lib/lengthUnits'
 import type { PageMaster } from '../../lib/typst/model/types'
+import type { PageGuideLayer } from '../../lib/typst/guideView'
 
 // The rulers over a canvas of A4 pages laid out like the real one (a column 24 px in, 32 px of padding and of gap),
 // their boxes on screen reported from the scroll offsets, since jsdom lays nothing out.
@@ -37,6 +38,8 @@ let container: HTMLDivElement
 let root: Root
 let setUnit: ReturnType<typeof vi.fn<(unit: LengthUnit) => void>>
 let onHide: ReturnType<typeof vi.fn<() => void>>
+let onToggleGuides: ReturnType<typeof vi.fn<() => void>>
+let onGuidePress: ReturnType<typeof vi.fn<(side: 'top' | 'left', event: ReactPointerEvent<HTMLDivElement>) => void>>
 let originalRect: typeof Element.prototype.getBoundingClientRect
 // Made once per test, outside the harness's render.
 let areaRef: RefObject<HTMLDivElement | null>
@@ -51,9 +54,16 @@ interface Scene {
    lang:        Lang
    /** The page template of each page, the last one going on. */
    masters:     PageMaster[]
+   /** Every page's guides. */
+   guides:      PageGuideLayer
+   showGuides:  boolean
 }
 
-const DEFAULT_SCENE: Scene = { pageCount: 3, percent: 100, showsRulers: true, selection: NO_SELECTION, unit: 'mm', lang: 'en', masters: [LETTERHEAD] }
+const NO_GUIDES: PageGuideLayer = { masterId: LETTERHEAD.id, isLocked: false, lines: [] }
+
+const DEFAULT_SCENE: Scene = {
+   pageCount: 3, percent: 100, showsRulers: true, selection: NO_SELECTION, unit: 'mm', lang: 'en', masters: [LETTERHEAD], guides: NO_GUIDES, showGuides: true,
+}
 
 function pageWidthPx(percent: number): number {
    return A4.widthPt * CSS_PX_PER_PT * percent / 100
@@ -69,7 +79,10 @@ function Canvas({ scene }: { scene: Scene }) {
    return createElement(TypstRuledArea, {
       areaRef,
       showsRulers: scene.showsRulers,
-      rulers:      createElement(TypstRulers, { areaRef, scrollRef, bodies, selection: scene.selection, zoomPercent: scene.percent, onHide }),
+      rulers:      createElement(TypstRulers, {
+         areaRef, scrollRef, bodies, selection: scene.selection, zoomPercent: scene.percent, onHide,
+         guides: pages.map(() => scene.guides), showGuides: scene.showGuides, onToggleGuides, onGuidePress,
+      }),
       children:    createElement('div', { ref: scrollRef, 'data-scroll': '' },
          createElement('div', { 'data-column': '' }, pages.map((page, index) => createElement('div', {
             key:                   index,
@@ -140,6 +153,8 @@ beforeEach(() => {
    root = createRoot(container)
    setUnit = vi.fn<(unit: LengthUnit) => void>()
    onHide = vi.fn<() => void>()
+   onToggleGuides = vi.fn<() => void>()
+   onGuidePress = vi.fn<(side: 'top' | 'left', event: ReactPointerEvent<HTMLDivElement>) => void>()
    areaRef = createRef<HTMLDivElement>()
    scrollRef = createRef<HTMLDivElement>()
    originalRect = Element.prototype.getBoundingClientRect
@@ -296,5 +311,63 @@ describe('the canvas without rulers', () => {
       render({ showsRulers: false })
       expect(scroller()).toBe(area)
       expect(area.scrollTop).toBe(120)
+   })
+})
+
+describe('the guides on the rulers', () => {
+   const line = (id: string, axis: 'vertical' | 'horizontal', mm: number, extra: Partial<PageGuideLayer['lines'][number]> = {}) => ({
+      id, axis, atPt: mm * 72 / 25.4, isSelected: false, isLit: false, isFlashing: false, isDragged: false, isGhost: false, ...extra,
+   })
+   const LAYER: PageGuideLayer = {
+      masterId: LETTERHEAD.id,
+      isLocked: false,
+      lines:    [line('totals', 'vertical', 115, { isSelected: true }), line('terms', 'horizontal', 162, { isLit: true }), line('gone', 'horizontal', 130, { isGhost: true })],
+   }
+
+   function marks(side: 'top' | 'left'): Element[] {
+      return Array.from(container.querySelectorAll(`[data-ruler="${side}"] .typst-ruler-guide`))
+   }
+
+   it('mark each guide on the ruler that measures it, at its place on the page, the selected and lit ones told apart', () => {
+      render({ guides: LAYER, pageCount: 2 })
+      const pxPerPt = pageWidthPx(100) / A4.widthPt
+      const top = marks('top')
+      expect(top.map(mark => mark.getAttribute('data-guide-mark'))).toEqual(['totals'])
+      expect(top[0].hasAttribute('data-selected')).toBe(true)
+      const stem = top[0].querySelector('line')
+      expect(Number(stem?.getAttribute('x1'))).toBeCloseTo(Math.round(COLUMN_LEFT_PX + 115 * 72 / 25.4 * pxPerPt) + 0.5, 6)
+      // The left ruler marks the horizontal guides of each page drawn; a ghost has no mark.
+      const left = marks('left')
+      expect(left.map(mark => mark.getAttribute('data-guide-mark'))).toEqual(['terms', 'terms'])
+      expect(left.every(mark => mark.hasAttribute('data-lit'))).toBe(true)
+   })
+
+   it('give no mark to press for a guide being dragged out', () => {
+      render({ guides: { ...LAYER, lines: [line('new-guide', 'vertical', 60, { isDragged: true, isSelected: true })] } })
+      expect(marks('top')).toHaveLength(1)
+      expect(marks('top')[0].hasAttribute('data-guide-mark')).toBe(false)
+   })
+
+   it('hand a press on either ruler to the guide drag, with its side', () => {
+      render({ guides: LAYER })
+      act(() => { container.querySelector('[data-ruler="top"]')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+      act(() => { container.querySelector('[data-ruler="left"] [data-guide-mark]')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+      expect(onGuidePress.mock.calls.map(call => call[0])).toEqual(['top', 'left'])
+      expect((onGuidePress.mock.calls[1][1].target as Element).closest('[data-guide-mark]')?.getAttribute('data-guide-mark')).toBe('terms')
+   })
+
+   it('take the default cursor and faint marks while the guides are locked', () => {
+      render({ guides: { ...LAYER, isLocked: true } })
+      expect(container.querySelector('[data-ruler="top"]')?.hasAttribute('data-locked')).toBe(true)
+      expect(container.querySelector('[data-ruler="top"] [data-ruler-guides]')?.hasAttribute('data-locked')).toBe(true)
+   })
+
+   it('offer Guides in the ruler menu, checked while shown', () => {
+      render({ guides: LAYER })
+      act(() => { container.querySelector<HTMLButtonElement>('[data-ruler-corner]')?.click() })
+      const item = Array.from(document.body.querySelectorAll('button')).find(candidate => candidate.textContent?.startsWith('Guides'))
+      expect(item?.textContent).toContain('Ctrl+;')
+      act(() => { item?.click() })
+      expect(onToggleGuides).toHaveBeenCalledOnce()
    })
 })

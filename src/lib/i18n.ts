@@ -774,6 +774,7 @@ export const translations = {
       shortcutZoomActual:        'Ctrl+1',
       shortcutRulers:            'Ctrl+R',
       shortcutGuides:            'Ctrl+;',
+      shortcutDeleteKey:         'Delete',
       // Typst canvas editor
       typstCanvasDrag:            'Drag to reorder',
       typstCanvasMoveUp:          'Move up',
@@ -903,7 +904,7 @@ export const translations = {
       typstCanvasEdit:            'Edit',
       typstCanvasEditSource:      'Edit source',
       typstCanvasSnap:            'Snap',
-      typstCanvasSnapTitle:       'Snap to margins and block edges (hold Alt to move freely)',
+      typstCanvasSnapTitle:       'Snap to margins, guides and block edges (hold Alt to move freely)',
       // A placed item on the page and in the Block panel
       typstPlacedAnchor:          'Anchor',
       typstPlacedAnchorChip:      'Anchor: {name}',
@@ -1713,6 +1714,13 @@ export const translations = {
       typstGuideDelete:        'Delete guide',
       typstGuideAddTitle:      'Add a guide at the page center',
       typstGuideOffPaper:      'Off the paper',
+      typstGuideOnEveryPage:   'On every page of {template}',
+      typstGuideRelease:       'Release to remove',
+      typstGuidesLocked:       'Guides are locked',
+      typstGuideEdit:          'Edit position',
+      typstGuideMenuTitle:     '{name}, {length}',
+      typstGuideReadoutX:      'X {length}',
+      typstGuideReadoutY:      'Y {length}',
       // Data panel
       typstDataPanel:            'Data',
       typstDataFields:           'Fields',
@@ -3078,6 +3086,7 @@ export const translations = {
       shortcutZoomActual:        'Ctrl+1',
       shortcutRulers:            'Ctrl+R',
       shortcutGuides:            'Ctrl+;',
+      shortcutDeleteKey:         'Suppr',
       // Typst canvas editor
       typstCanvasDrag:            'Glisser pour réordonner',
       typstCanvasMoveUp:          'Monter',
@@ -3203,7 +3212,7 @@ export const translations = {
       typstCanvasEdit:            'Modifier',
       typstCanvasEditSource:      'Modifier la source',
       typstCanvasSnap:            'Magnétisme',
-      typstCanvasSnapTitle:       'Aligner sur les marges et les bords des blocs (maintenez Alt pour déplacer librement)',
+      typstCanvasSnapTitle:       'Aligner sur les marges, les repères et les bords des blocs (maintenez Alt pour déplacer librement)',
       // A placed item on the page and in the Block panel
       typstPlacedAnchor:          'Ancre',
       typstPlacedAnchorChip:      'Ancre : {name}',
@@ -4012,6 +4021,13 @@ export const translations = {
       typstGuideDelete:        'Supprimer le repère',
       typstGuideAddTitle:      'Ajouter un repère au centre de la page',
       typstGuideOffPaper:      'Hors du papier',
+      typstGuideOnEveryPage:   'Sur chaque page de {template}',
+      typstGuideRelease:       'Relâchez pour supprimer',
+      typstGuidesLocked:       'Les repères sont verrouillés',
+      typstGuideEdit:          'Modifier la position',
+      typstGuideMenuTitle:     '{name}, {length}',
+      typstGuideReadoutX:      'X {length}',
+      typstGuideReadoutY:      'Y {length}',
       // Data panel
       typstDataPanel:            'Données',
       typstDataFields:           'Champs',

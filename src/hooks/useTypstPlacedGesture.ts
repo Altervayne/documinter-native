@@ -5,7 +5,8 @@
  * with its frame's ring (the ring alone, the item staying drawn in place, when the lift is not there), snapped to
  * the boxes around it. The release commits once, and the item's pixels stay where they were released until the
  * page carrying the edit is on screen. Escape cancels, and an undo during a gesture ends it. Boxes and pixels are
- * taken when the gesture starts, so a compile landing in between moves nothing under the pointer.
+ * taken when the gesture starts, so a compile landing in between moves nothing under the pointer. The page
+ * template's guides join the boxes a move or a resize snaps to.
  */
 
 // -- React Imports --
@@ -75,6 +76,8 @@ interface PlacedGestureOptions {
    onRefusedPress: (itemId: NodeId, lock: NonNullable<PlacedNode['lock']>, page: number, event: ReactPointerEvent<HTMLElement>) => void
    /** The page zoom once it has come to rest: the selected item is lifted again at its density. */
    zoomPercent?:   number
+   /** The guides shown on a page, as boxes with no thickness a gesture snaps to as well. */
+   guideBoxesOn?:  (page: number) => readonly PageRect[]
 }
 
 export interface TypstPlacedGesture {
@@ -154,7 +157,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 // ########
 
 export function useTypstPlacedGesture({
-   document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress, zoomPercent = 0,
+   document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress, zoomPercent = 0, guideBoxesOn = noGuides,
 }: PlacedGestureOptions): TypstPlacedGesture {
    const { t } = useLang()
    const lengthFormat = useLengthFormat()
@@ -290,7 +293,7 @@ export function useTypstPlacedGesture({
       const startX = event.clientX
       const startY = event.clientY
       const startNode = findNode(document, itemId)?.node
-      const snapshot = { drawnDocument, regions, pages, snapping }
+      const snapshot = { drawnDocument, regions, pages, snapping, guideBoxesOn }
       const contentAreas = contentAreasOfPages(drawnDocument, regions, pages)
       const targetsByPage = new Map<number, { boxes: readonly PageRect[]; baselines: readonly number[] }>()
       let item: PlacedCanvasTarget | null = null
@@ -306,7 +309,7 @@ export function useTypstPlacedGesture({
          const computed = size === undefined || area === undefined
             ? { boxes: [], baselines: [] }
             : {
-               boxes:     snapTargets(snapshot.drawnDocument, id, dropPage, size, area, snapshot.regions, mode),
+               boxes:     [...snapTargets(snapshot.drawnDocument, id, dropPage, size, area, snapshot.regions, mode), ...snapshot.guideBoxesOn(dropPage)],
                baselines: snapBaselines(snapshot.drawnDocument, id, dropPage, snapshot.regions, mode),
             }
          targetsByPage.set(dropPage, computed)
@@ -406,7 +409,7 @@ export function useTypstPlacedGesture({
       const area = drawnDocument === null ? undefined : contentAreasOfPages(drawnDocument, regions, pages)[item.page]
       const snapBoxes = size === undefined || area === undefined || snapshot.drawnDocument === null
          ? []
-         : snapTargets(snapshot.drawnDocument, item.id, item.page, size, area, snapshot.regions, mode)
+         : [...snapTargets(snapshot.drawnDocument, item.id, item.page, size, area, snapshot.regions, mode), ...guideBoxesOn(item.page)]
       const inset = item.drawn.frame?.inset
       const picture = item.isImage
          ? { aspect: item.imageAspect, insetPt: inset === undefined ? 0 : lengthToPt(inset), follows: item.drawn.height === undefined }
@@ -597,6 +600,10 @@ export function useTypstPlacedGesture({
       handleKey,
       takeClick,
    }
+}
+
+function noGuides(): readonly PageRect[] {
+   return []
 }
 
 /** How far new offsets move an item from where the page draws it, in points. */

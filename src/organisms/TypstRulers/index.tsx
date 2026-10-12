@@ -3,12 +3,14 @@
  * naming the unit, which opens the ruler menu (also on a right-click on either ruler). Zero is the paper's top-left
  * corner; the left ruler starts again at zero on every page and stays blank across the gaps. They are app chrome
  * drawn from the page frames on screen (useTypstRulerView), so they follow zoom and scroll at once and never wait
- * for a compile. TypstRuledArea lays the canvas out with or without them, keeping the scroll area in place.
+ * for a compile. Each guide of the page template has a mark on the ruler that measures it; a press on a ruler drags
+ * a new guide out (down from the top ruler, right from the left one), a press on a mark moves its guide. TypstRuledArea
+ * lays the canvas out with or without them, keeping the scroll area in place.
  */
 
 // -- React Imports --
 import { useRef, useState } from 'react'
-import type { MouseEvent, ReactNode, RefObject } from 'react'
+import type { MouseEvent, PointerEvent, ReactNode, RefObject } from 'react'
 
 // -- Icon Imports --
 import { Ruler } from 'lucide-react'
@@ -17,6 +19,7 @@ import { Ruler } from 'lucide-react'
 import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 import type { PageRect } from '../../lib/typst/pageContentArea'
 import type { RulerPage, RulerSelection } from '../../lib/typst/rulerLayout'
+import type { PageGuideLayer } from '../../lib/typst/guideView'
 
 // -- Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -31,6 +34,7 @@ import { RULER_SIZE_PX } from '../../lib/typst/rulerScale'
 
 // -- Component Imports --
 import { ContextMenu } from '../../molecules/ContextMenu'
+import { RulerGuideMarks } from './RulerGuideMarks'
 import { RulerTicks } from './RulerTicks'
 
 import './typstRulers.css'
@@ -59,6 +63,13 @@ interface TypstRulersProps {
     *  the frame paints. */
    zoomPercent: number | null
    onHide:      () => void
+   /** Each page's guides, by page index. */
+   guides:      readonly PageGuideLayer[]
+   /** The View menu's Guides, offered in the ruler menu too. */
+   showGuides:  boolean
+   onToggleGuides: () => void
+   /** A press on a ruler, which drags a guide out or moves the guide whose mark it is on. */
+   onGuidePress: (side: 'top' | 'left', event: PointerEvent<HTMLDivElement>) => void
 }
 
 interface TypstRuledAreaProps {
@@ -87,7 +98,7 @@ export function TypstRuledArea({ areaRef, showsRulers, rulers, children }: Typst
    )
 }
 
-export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide }: TypstRulersProps) {
+export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, guides, showGuides, onToggleGuides, onGuidePress }: TypstRulersProps) {
    const { t } = useLang()
    const format = useLengthFormat()
    const { setUnit } = useLengthUnit()
@@ -136,6 +147,17 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide }: T
             to={page.top + (box.rect.y + box.rect.height) * page.pxPerPt}
          />
       )))
+   const topGuideLayer = topPage === undefined ? undefined : guides[topPage.index]
+   const topGuides = topPage === undefined || topGuideLayer === undefined ? null : (
+      <RulerGuideMarks side="top" layer={topGuideLayer} originPx={topPage.left} pxPerPt={topPage.pxPerPt} />
+   )
+   const leftGuides = nearPages.map(page => {
+      const layer = guides[page.index]
+      return layer === undefined ? null : <RulerGuideMarks key={page.index} side="left" layer={layer} originPx={page.top} pxPerPt={page.pxPerPt} />
+   })
+   // The page the top ruler follows says whether its template's guides take a press.
+   const isLocked = topGuideLayer?.isLocked === true
+
    const leftTicks = nearPages.map(page => (
       <RulerTicks
          key={page.index}
@@ -177,6 +199,8 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide }: T
          },
       },
       { type: 'separator' },
+      { label: t.typstViewGuides, shortcut: t.shortcutGuides, checked: showGuides, onSelect: onToggleGuides },
+      { type: 'separator' },
       { label: t.typstHideRulers, shortcut: t.shortcutRulers, onSelect: onHide },
    ]
 
@@ -199,23 +223,43 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide }: T
             {unitSymbol(format.unit, format)}
          </button>
 
-         <div ref={topStripRef} data-ruler="top" className="typst-ruler" style={{ gridRow: 1, gridColumn: 2 }} onContextMenu={openMenuAtPointer}>
+         <div
+            ref={topStripRef}
+            data-ruler="top"
+            data-guides=""
+            data-locked={isLocked ? '' : undefined}
+            className="typst-ruler"
+            style={{ gridRow: 1, gridColumn: 2 }}
+            onPointerDown={event => onGuidePress('top', event)}
+            onContextMenu={openMenuAtPointer}
+         >
             <svg width="100%" height={RULER_SIZE_PX} aria-hidden="true">
                <g ref={topGroupRef}>
                   {topTones}
                   {topBand}
                   {topTicks}
+                  {topGuides}
                </g>
             </svg>
             <div ref={topMarkRef} data-ruler-pointer="" className="typst-ruler-pointer" />
          </div>
 
-         <div ref={leftStripRef} data-ruler="left" className="typst-ruler" style={{ gridRow: 2, gridColumn: 1 }} onContextMenu={openMenuAtPointer}>
+         <div
+            ref={leftStripRef}
+            data-ruler="left"
+            data-guides=""
+            data-locked={isLocked ? '' : undefined}
+            className="typst-ruler"
+            style={{ gridRow: 2, gridColumn: 1 }}
+            onPointerDown={event => onGuidePress('left', event)}
+            onContextMenu={openMenuAtPointer}
+         >
             <svg width={RULER_SIZE_PX} height="100%" aria-hidden="true">
                <g ref={leftGroupRef}>
                   {leftTones}
                   {leftBands}
                   {leftTicks}
+                  {leftGuides}
                </g>
             </svg>
             <div ref={leftMarkRef} data-ruler-pointer="" className="typst-ruler-pointer" />

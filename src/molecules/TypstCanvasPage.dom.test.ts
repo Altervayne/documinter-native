@@ -9,6 +9,8 @@ import { TypstCanvasPage, type SelectionChrome } from './TypstCanvasPage'
 import type { ComponentProps } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
+import type { PageGuideLayer } from '../lib/typst/guideView'
+import type { PageGuidesProps } from './TypstPageGuides'
 
 // A selected paragraph on a page 600 pt wide drawn 600 px wide, with its toolbar and width handles, while its block
 // is moved by the toolbar's grip.
@@ -227,5 +229,99 @@ describe('a zoomed page', () => {
       const page = container.querySelector<HTMLElement>('[data-page-index="0"]')
       expect(page?.style.width).toBe('')
       expect(page?.classList.contains('max-w-[760px]')).toBe(true)
+   })
+})
+
+// A vertical guide at 300 pt runs through the selected paragraph (60 to 540 pt), with a horizontal one under it.
+describe('the page template guides on the page', () => {
+   const LAYER: PageGuideLayer = {
+      masterId: 'master',
+      isLocked: false,
+      lines:    [
+         { id: 'column', axis: 'vertical', atPt: 300, isSelected: false, isLit: false, isFlashing: false, isDragged: false, isGhost: false },
+         { id: 'terms', axis: 'horizontal', atPt: 500, isSelected: true, isLit: false, isFlashing: false, isDragged: false, isGhost: false },
+      ],
+   }
+
+   function guideProps(overrides: Partial<PageGuidesProps> = {}): PageGuidesProps {
+      return { layer: LAYER, isFull: false, onPress: () => {}, onDoubleClick: () => {}, onContextMenu: () => {}, ...overrides }
+   }
+
+   /** The page's children in their paint order, named by what they are. */
+   function stacking(): string[] {
+      const page = container.querySelector('[data-page-index]')
+      return Array.from(page?.children ?? [], child => {
+         const element = child as HTMLElement
+         if (element.dataset.guideStrip !== undefined) return 'strip'
+         if (element.dataset.guideLine !== undefined) return 'line'
+         if (element.dataset.regionId !== undefined) return 'region'
+         if (element.dataset.underlay !== undefined) return 'veil'
+         return 'other'
+      }).filter(name => name !== 'other')
+   }
+
+   it('stacks the strips over the veil and under the regions, and the lines over the regions', () => {
+      renderPage('shown', { guides: guideProps(), underlay: () => createElement('div', { 'data-underlay': '' }) })
+      expect(stacking()).toEqual(['veil', 'strip', 'strip', 'region', 'line', 'line'])
+   })
+
+   it('lets a click on text over a guide pick the text: the region takes it, the lines never take the pointer', () => {
+      const onSelect = vi.fn<(regionId: string) => void>()
+      const onPress = vi.fn<PageGuidesProps['onPress']>()
+      renderPage('shown', { guides: guideProps({ onPress }), onSelect })
+      for (const line of container.querySelectorAll('[data-guide-line]')) expect(Array.from(line.classList)).toContain('typst-guide-line')
+      act(() => { container.querySelector<HTMLElement>('[data-region-id="reserves"]')?.click() })
+      expect(onSelect).toHaveBeenCalledWith('reserves')
+      expect(onPress).not.toHaveBeenCalled()
+   })
+
+   it('hands a press, a double-click and a right-click on a strip to its guide, and keeps the click off the canvas', () => {
+      const onPress = vi.fn<PageGuidesProps['onPress']>()
+      const onDoubleClick = vi.fn<PageGuidesProps['onDoubleClick']>()
+      const onContextMenu = vi.fn<PageGuidesProps['onContextMenu']>()
+      const onCanvasClick = vi.fn()
+      // The canvas around the page, which lets the selection go on a click.
+      document.body.addEventListener('click', onCanvasClick)
+      renderPage('shown', { guides: guideProps({ onPress, onDoubleClick, onContextMenu }) })
+      const strip = container.querySelector<HTMLElement>('[data-guide-strip="column"]')
+      expect(strip?.style.left).toBe('295.5px')
+      act(() => { strip?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+      act(() => { strip?.click() })
+      act(() => { strip?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+      act(() => { strip?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+      expect(onPress.mock.calls[0][0].id).toBe('column')
+      expect(onDoubleClick.mock.calls[0][0].id).toBe('column')
+      expect(onContextMenu.mock.calls[0][0].id).toBe('column')
+      expect(onCanvasClick).not.toHaveBeenCalled()
+      document.body.removeEventListener('click', onCanvasClick)
+   })
+
+   it('draws a guide lighter on a page and at full strength hovered, selected or in template mode', () => {
+      renderPage('shown', { guides: guideProps() })
+      const line = (id: string) => container.querySelector<HTMLElement>(`[data-guide-line="${id}"]`)
+      expect(line('column')?.dataset.strong).toBeUndefined()
+      expect(line('terms')?.dataset.strong).toBe('')
+      expect(line('terms')?.dataset.selected).toBe('')
+      act(() => { container.querySelector('[data-guide-strip="column"]')?.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
+      expect(line('column')?.dataset.strong).toBe('')
+      renderPage('shown', { guides: guideProps({ isFull: true }) })
+      expect(line('column')?.dataset.strong).toBe('')
+   })
+
+   it('draws no strip for a ghost or a new guide', () => {
+      renderPage('shown', {
+         guides: guideProps({
+            layer: {
+               masterId: 'master',
+               isLocked: true,
+               lines:    [
+                  { ...LAYER.lines[0], isGhost: true },
+                  { ...LAYER.lines[1], id: 'new-guide', isDragged: true },
+               ],
+            },
+         }),
+      })
+      expect(container.querySelectorAll('[data-guide-strip]')).toHaveLength(0)
+      expect(container.querySelector<HTMLElement>('[data-guide-line="column"]')?.dataset.ghost).toBe('')
    })
 })

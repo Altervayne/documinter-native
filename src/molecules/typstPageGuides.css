@@ -1,0 +1,42 @@
+/* ############################################################
+   Ruler guides on the Typst page
+   ############################################################
+   Guides sit on the paper, which stays white in both app themes,
+   so they keep the template blue of the light theme in both: a
+   deliberate fixed color, not a theme token. A guide something
+   snaps to is drawn in the selection color.                       */
+
+.typst-guide-line {
+   --typst-guide-color: #2563eb;
+   position: absolute;
+   z-index: 1;
+   pointer-events: none;
+   background: var(--typst-guide-color);
+   opacity: 0.5;
+}
+.typst-guide-line[data-axis="vertical"] { width: 1px; margin-left: -0.5px; }
+.typst-guide-line[data-axis="horizontal"] { height: 1px; margin-top: -0.5px; }
+.typst-guide-line[data-strong] { opacity: 1; }
+.typst-guide-line[data-selected][data-axis="vertical"] { width: 2px; margin-left: -1px; }
+.typst-guide-line[data-selected][data-axis="horizontal"] { height: 2px; margin-top: -1px; }
+.typst-guide-line[data-lit] { background: var(--color-accent-fill); opacity: 1; }
+
+/* A new guide flashes once where it lands, then takes the lighter page look. */
+.typst-guide-line[data-flashing] { animation: typst-guide-flash 900ms ease-out 1; }
+@keyframes typst-guide-flash {
+   0%, 45% { opacity: 1; box-shadow: 0 0 0 2px rgb(37 99 235 / 0.3); }
+   100%    { box-shadow: none; }
+}
+
+/* Where a guide on its way out was. */
+.typst-guide-line[data-ghost] { background: none; opacity: 0.55; }
+.typst-guide-line[data-ghost][data-axis="vertical"] { border-left: 1px dashed var(--typst-guide-color); }
+.typst-guide-line[data-ghost][data-axis="horizontal"] { border-top: 1px dashed var(--typst-guide-color); }
+
+.typst-guide-strip[data-axis="vertical"] { cursor: col-resize; }
+.typst-guide-strip[data-axis="horizontal"] { cursor: row-resize; }
+.typst-guide-strip[data-locked] { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+   .typst-guide-line[data-flashing] { animation: none; opacity: 1; }
+}

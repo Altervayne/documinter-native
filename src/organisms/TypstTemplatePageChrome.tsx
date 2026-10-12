@@ -176,7 +176,7 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
             />
          )}
          {refusal !== null && refusal.page === pageIndex && (
-            <TypstLockRefusalLabel x={refusal.x} y={refusal.y} scale={scale} text={lockLabel(refusal.lock, t)} />
+            <TypstLockRefusalLabel x={refusal.x} y={refusal.y} scale={scale} text={refusal.reason.kind === 'guides' ? t.typstGuidesLocked : lockLabel(refusal.reason.lock, t)} />
          )}
       </>
    )

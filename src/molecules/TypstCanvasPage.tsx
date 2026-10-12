@@ -11,6 +11,7 @@ import type { HeldMarkShape, PageLine } from '../lib/typst/heldMarks'
 import type { HorizontalSide } from '../lib/typst/model/placedAnchors'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
+import type { PageGuidesProps } from './TypstPageGuides'
 
 // -- Lib Imports --
 import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
@@ -28,6 +29,7 @@ import { TypstPageBreakMarker } from './TypstPageBreakMarker'
 import { TypstPageMark } from './TypstPageMark'
 import { TypstWidthHandles } from './TypstWidthHandles'
 import { TypstLiftedPixels } from './TypstLiftedPixels'
+import { TypstGuideLines, TypstGuideStrips } from './TypstPageGuides'
 
 // #########
 // # TYPES #
@@ -96,6 +98,8 @@ interface TypstCanvasPageProps {
    selectionChrome?: SelectionChrome
    /** The page's fill, which veils the carried block in place. */
    pageFill?:        string
+   /** The page template's guides on this page: their hit strips go under the regions, their lines over them. */
+   guides?:          PageGuidesProps
 }
 
 /**
@@ -199,12 +203,13 @@ const DENSITY_SETTLE_MS = 200
 export function TypstCanvasPage({
    pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
-   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent',
+   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const toolbarRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
    const [hoveredId, setHoveredId] = useState<string | null>(null)
+   const [hoveredGuideId, setHoveredGuideId] = useState<string | null>(null)
 
    useEffect(() => {
       const element = wrapperRef.current
@@ -258,6 +263,10 @@ export function TypstCanvasPage({
             onShown={onShown}
          />
          {scale > 0 && underlay?.(scale)}
+         {/* Under the regions, so a click on text picks the text; over the veil, so a guide is picked through it. */}
+         {scale > 0 && guides !== undefined && (
+            <TypstGuideStrips {...guides} scale={scale} pageWidthPt={page.widthPt} pageHeightPt={page.heightPt} onHover={setHoveredGuideId} />
+         )}
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id
             const isAside = isSelected && isChromeAside
@@ -291,6 +300,16 @@ export function TypstCanvasPage({
                onSelect={onSelect}
             />
          ))}
+         {scale > 0 && guides !== undefined && (
+            <TypstGuideLines
+               layer={guides.layer}
+               isFull={guides.isFull}
+               scale={scale}
+               pageWidthPt={page.widthPt}
+               pageHeightPt={page.heightPt}
+               hoveredId={hoveredGuideId}
+            />
+         )}
          {scale > 0 && overlay?.(scale, hoveredId)}
          {scale > 0 && placedChrome?.(scale)}
          {scale > 0 && !isSelectedQuarantined && columnChrome?.(scale)}

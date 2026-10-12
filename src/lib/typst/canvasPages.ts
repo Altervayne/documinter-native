@@ -45,3 +45,15 @@ export function pageAtY(canvas: Element | null, y: number): number | null {
 export function pagePointOf(frame: PageFrame, clientX: number, clientY: number): { x: number; y: number } {
    return { x: (clientX - frame.left) / frame.pxPerPt, y: (clientY - frame.top) / frame.pxPerPt }
 }
+
+/** The page nearest a screen point and the point in its points, held on its paper: where a label by the pointer
+ *  sits when the pointer is over a ruler or between pages. Null with no page drawn. */
+export function pagePointNear(canvas: Element, clientX: number, clientY: number): { page: number; point: { x: number; y: number } } | null {
+   const page = pageAtY(canvas, clientY)
+   const frame = page === null ? null : pageFrameOf(canvas, page)
+   if (page === null || frame === null) return null
+   const widthPt = Number(frame.element.getAttribute('data-page-width-pt') ?? 0)
+   const heightPt = Number(frame.element.getAttribute('data-page-height-pt') ?? 0)
+   const point = pagePointOf(frame, clientX, clientY)
+   return { page, point: { x: Math.min(widthPt, Math.max(0, point.x)), y: Math.min(heightPt, Math.max(0, point.y)) } }
+}

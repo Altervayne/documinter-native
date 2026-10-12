@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { LENGTH_UNITS, MM_PER_UNIT } from '../lengthUnits'
 import { CSS_PX_PER_PT, fitWidthPx } from './canvasZoom'
 import { PT_PER_MM } from './pageContentArea'
-import { MIN_INCH_LABEL_GAP_PX, MIN_LABEL_GAP_PX, MIN_MINOR_GAP_PX, rulerLabelText, rulerTicks, tickPlan } from './rulerScale'
+import { MIN_INCH_LABEL_GAP_PX, MIN_LABEL_GAP_PX, MIN_MINOR_GAP_PX, quantize, rulerLabelText, rulerTicks, tickPlan } from './rulerScale'
 
 // The ruler of an A4 page at a zoom: one millimetre in screen pixels.
 function pxPerMmAt(percent: number): number {
@@ -81,5 +81,26 @@ describe('a ruler label', () => {
       expect(rulerLabelText(2.5, ',')).toBe('2,5')
       expect(rulerLabelText(100, ',')).toBe('100')
       expect(rulerLabelText(0.5 + 0.1 + 0.2 - 0.3, ',')).toBe('0,5')
+   })
+})
+
+describe('quantize', () => {
+   it('lands a length on the smallest visible tick of the unit at the zoom', () => {
+      // 100%: 2 mm, 1/16 in, 0.2 cm and 5 pt ticks; 200%: whole millimetres; 300%: half millimetres.
+      expect(quantize(186.9, tickPlan('mm', pxPerMmAt(100)))).toBeCloseTo(186, 9)
+      expect(quantize(187.1, tickPlan('mm', pxPerMmAt(100)))).toBeCloseTo(188, 9)
+      expect(quantize(186.4, tickPlan('mm', pxPerMmAt(200)))).toBeCloseTo(186, 9)
+      expect(quantize(186.3, tickPlan('mm', pxPerMmAt(300)))).toBeCloseTo(186.5, 9)
+      expect(quantize(25.6, tickPlan('in', pxPerMmAt(100)))).toBeCloseTo(25.4, 9)
+      expect(quantize(26.5, tickPlan('in', pxPerMmAt(100)))).toBeCloseTo(25.4 + 25.4 / 16, 9)
+      expect(quantize(10.9, tickPlan('cm', pxPerMmAt(100)))).toBeCloseTo(10, 9)
+      // 10 mm is 28.3 pt: the nearest 5 pt tick is 30 pt.
+      expect(quantize(10, tickPlan('pt', pxPerMmAt(100)))).toBeCloseTo(30 * 25.4 / 72, 9)
+   })
+
+   it('keeps a length already on a tick where it is', () => {
+      const plan = tickPlan('mm', pxPerMmAt(100))
+      expect(quantize(20, plan)).toBe(20)
+      expect(quantize(0, plan)).toBe(0)
    })
 })

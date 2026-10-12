@@ -1,0 +1,151 @@
+/*
+ * How the page templates' guides show on the Typst page and its rulers, and how they join the snapping of placed
+ * items. A page draws the guides of its own template that lie on its paper; a guide being dragged shows where it is
+ * going on every page of that template, a guide on its way out leaves a dashed ghost where it was, and a new guide
+ * shows where it would land. Hidden guides draw nothing and catch nothing; locked ones still catch. A guide joins
+ * the snapping as a box with no thickness across the page, whose other edges are the page's own, so the placed
+ * snapping math needs nothing new; a snap line lying on a guide lights the guide instead of drawing a dashed line.
+ */
+
+// -- Type Imports --
+import type { PageGuide, PageMaster } from './model/types'
+import type { PageRect, PageSize } from './pageContentArea'
+import type { SnapGuide } from './placedTransform'
+import type { GuideAxis } from './guideGesture'
+
+// -- Utils Imports --
+import { guideMillimetres, guidesOf } from './model/guideOperations'
+import { PT_PER_MM } from './pageContentArea'
+import { guideExtentPt } from './guideGesture'
+
+// #############
+// # CONSTANTS #
+// #############
+
+/** The id a guide being dragged out of a ruler shows under until it lands. */
+export const NEW_GUIDE_ID = 'new-guide'
+
+// A snap line and a guide this close, in points, are one line; a guide this far past its paper is still on it.
+const SAME_LINE_PT = 0.01
+
+// #########
+// # TYPES #
+// #########
+
+/** A guide being dragged, as the page and the rulers show it: on the template `masterId`, the guide `guideId`
+ *  (null for a new one), where it would land (null while it would land nowhere), and whether it is on its way out. */
+export interface GuideDragPreview {
+   masterId: string
+   guideId:  string | null
+   axis:     GuideAxis
+   mm:       number | null
+   snapped:  boolean
+   removing: boolean
+}
+
+/** One guide line as a page or a ruler draws it, at `atPt` from the paper's left or top edge. */
+export interface GuideLineView {
+   id:         string
+   axis:       GuideAxis
+   atPt:       number
+   isSelected: boolean
+   /** Something snaps to it, or it snaps while it is dragged: drawn in the selection color. */
+   isLit:      boolean
+   isFlashing: boolean
+   /** Being dragged: drawn at full strength wherever it is. */
+   isDragged:  boolean
+   /** Where a guide on its way out was. */
+   isGhost:    boolean
+}
+
+/** A page's guides as the page and the rulers draw them. */
+export interface PageGuideLayer {
+   masterId: string
+   isLocked: boolean
+   lines:    readonly GuideLineView[]
+}
+
+interface PageGuideLayerInput {
+   master:        PageMaster
+   page:          PageSize
+   /** The View menu's Guides. */
+   isShown:       boolean
+   drag:          GuideDragPreview | null
+   selectedGuide: { masterId: string; guideId: string } | null
+   flashGuide:    { masterId: string; guideId: string } | null
+   /** The guides something snaps to on this page. */
+   litIds:        ReadonlySet<string>
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** A guide's position in points from its paper's edge. */
+export function guidePt(guide: PageGuide): number {
+   return guideMillimetres(guide.at) * PT_PER_MM
+}
+
+/** Whether a guide lies on a page's paper: one past it (after the paper changed) is kept but neither drawn nor
+ *  snapped to. */
+export function isGuideOnPaper(guide: PageGuide, page: PageSize): boolean {
+   return guidePt(guide) <= guideExtentPt(guide.axis, page) + SAME_LINE_PT
+}
+
+/** The guides of a page as snap targets for a placed item: a box with no thickness across the page for each guide
+ *  on the paper. None while the guides are hidden. */
+export function guideSnapBoxes(guides: readonly PageGuide[], page: PageSize, isShown: boolean): PageRect[] {
+   if (!isShown) return []
+   return guides
+      .filter(guide => isGuideOnPaper(guide, page))
+      .map(guide => (guide.axis === 'vertical'
+         ? { x: guidePt(guide), y: 0, width: 0, height: page.heightPt }
+         : { x: 0, y: guidePt(guide), width: page.widthPt, height: 0 }))
+}
+
+/** Splits a placed item's snap lines on a page into the guides they light and the lines still drawn dashed. */
+export function splitLitGuides(snaps: readonly SnapGuide[], guides: readonly PageGuide[], page: PageSize, isShown: boolean): { litIds: Set<string>; rest: SnapGuide[] } {
+   const litIds = new Set<string>()
+   const rest: SnapGuide[] = []
+   const shown = isShown ? guides.filter(guide => isGuideOnPaper(guide, page)) : []
+   for (const snap of snaps) {
+      const lit = shown.filter(guide => guide.axis === snap.orientation && Math.abs(guidePt(guide) - snap.position) <= SAME_LINE_PT)
+      if (lit.length === 0) rest.push(snap)
+      for (const guide of lit) litIds.add(guide.id)
+   }
+   return { litIds, rest }
+}
+
+/** The guides one page draws, with a drag in progress, the selection, the new guide's flash and the lit guides. */
+export function pageGuideLayer({ master, page, isShown, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
+   const isLocked = master.guidesLocked === true
+   if (!isShown) return { masterId: master.id, isLocked, lines: [] }
+   const isMine = (ref: { masterId: string } | null): boolean => ref !== null && ref.masterId === master.id
+   const dragHere = isMine(drag) ? drag : null
+   const lines: GuideLineView[] = []
+   for (const guide of guidesOf(master)) {
+      const base: GuideLineView = {
+         id:         guide.id,
+         axis:       guide.axis,
+         atPt:       guidePt(guide),
+         isSelected: isMine(selectedGuide) && selectedGuide?.guideId === guide.id,
+         isLit:      litIds.has(guide.id),
+         isFlashing: isMine(flashGuide) && flashGuide?.guideId === guide.id,
+         isDragged:  false,
+         isGhost:    false,
+      }
+      if (dragHere !== null && dragHere.guideId === guide.id) {
+         if (dragHere.removing) lines.push({ ...base, isSelected: false, isLit: false, isFlashing: false, isGhost: true })
+         else if (dragHere.mm !== null) lines.push({ ...base, atPt: dragHere.mm * PT_PER_MM, isSelected: true, isLit: dragHere.snapped, isDragged: true })
+         else lines.push(base)
+         continue
+      }
+      lines.push(base)
+   }
+   if (dragHere !== null && dragHere.guideId === null && dragHere.mm !== null) {
+      lines.push({
+         id: NEW_GUIDE_ID, axis: dragHere.axis, atPt: dragHere.mm * PT_PER_MM, isSelected: true, isLit: dragHere.snapped, isFlashing: false, isDragged: true, isGhost: false,
+      })
+   }
+   return { masterId: master.id, isLocked, lines: lines.filter(line => line.atPt <= guideExtentPt(line.axis, page) + SAME_LINE_PT) }
+}
