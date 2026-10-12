@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-   BAND_MODE_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, applyBandMode, readBandMode, readLastDocumentKind, readLaunchTabs,
-   writeBandMode, writeLastDocumentKind, writeLaunchTabs,
+   BAND_MODE_CHOICE, BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, applyBandMode, readBandMode, readBinderLaunch,
+   readLastDocumentKind, readLaunchTabs, writeBandMode, writeBinderLaunch, writeLastDocumentKind, writeLaunchTabs,
 } from './appSettings'
 
 let stored: Map<string, string>
@@ -46,6 +46,27 @@ describe('Tabs at launch', () => {
       })
       expect(readLaunchTabs()).toBe('restore')
       expect(() => writeLaunchTabs('none')).not.toThrow()
+   })
+})
+
+describe('Binder at launch', () => {
+   it('reopens the last Binder by default', () => {
+      expect(readBinderLaunch()).toBe('last')
+   })
+
+   it('keeps each choice under its own key', () => {
+      writeBinderLaunch('list')
+      expect(readBinderLaunch()).toBe('list')
+      expect(stored.get(BINDER_LAUNCH_CHOICE.key)).toBe('"list"')
+      writeBinderLaunch('last')
+      expect(readBinderLaunch()).toBe('last')
+   })
+
+   it('reads a value it does not know, or a malformed one, as the last Binder', () => {
+      stored.set(BINDER_LAUNCH_CHOICE.key, '"welcome"')
+      expect(readBinderLaunch()).toBe('last')
+      stored.set(BINDER_LAUNCH_CHOICE.key, '{')
+      expect(readBinderLaunch()).toBe('last')
    })
 })
 

@@ -1,7 +1,7 @@
 /*
- * The app-wide settings that are not about any one document: what opens with a Binder, the kind of the last
- * document shown, and whether the band (the title bar, the tab strip, every window header) takes its color or
- * stays neutral. Kept in localStorage like the panel choices (one key each, a missing or invalid value reads as
+ * The app-wide settings that are not about any one document: what opens at launch (the last Binder or the Binder
+ * list) and with a Binder, the kind of the last document shown, and whether the band (the title bar, the tab
+ * strip, every window header) takes its color or stays neutral. Kept in localStorage like the panel choices (one key each, a missing or invalid value reads as
  * the default), so the native host and the boot can read them before App mounts.
  */
 
@@ -20,6 +20,12 @@ export type LaunchTabs = 'restore' | 'none' | 'new'
 
 export const LAUNCH_TABS_OPTIONS: readonly LaunchTabs[] = ['restore', 'none', 'new']
 
+/** What the app opens on at launch: the last Binder, or the Binder list. A launched `.mint` opens its own Binder
+ *  either way. */
+export type BinderLaunch = 'last' | 'list'
+
+export const BINDER_LAUNCH_OPTIONS: readonly BinderLaunch[] = ['last', 'list']
+
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
 
@@ -33,6 +39,13 @@ export const LAUNCH_TABS_CHOICE: StoredChoice<LaunchTabs> = {
    key:       'documinter-launch-tabs',
    fallback:  'restore',
    parse:     raw => (LAUNCH_TABS_OPTIONS as readonly unknown[]).includes(raw) ? raw as LaunchTabs : null,
+   serialize: value => value,
+}
+
+export const BINDER_LAUNCH_CHOICE: StoredChoice<BinderLaunch> = {
+   key:       'documinter-binder-launch',
+   fallback:  'last',
+   parse:     raw => (BINDER_LAUNCH_OPTIONS as readonly unknown[]).includes(raw) ? raw as BinderLaunch : null,
    serialize: value => value,
 }
 
@@ -61,6 +74,14 @@ export function readLaunchTabs(): LaunchTabs {
 
 export function writeLaunchTabs(value: LaunchTabs): void {
    writeStoredChoice(LAUNCH_TABS_CHOICE, value)
+}
+
+export function readBinderLaunch(): BinderLaunch {
+   return readStoredChoice(BINDER_LAUNCH_CHOICE)
+}
+
+export function writeBinderLaunch(value: BinderLaunch): void {
+   writeStoredChoice(BINDER_LAUNCH_CHOICE, value)
 }
 
 export function readLastDocumentKind(): DocumentKind {

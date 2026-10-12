@@ -2026,6 +2026,7 @@ export default function App() {
             paneLayout={paneLayout}
             saveStatus={saveStatus}
             neverSaved={activeNeverSaved}
+            openTabCount={openDocuments.length}
             onLoad={handleLoad}
             onToggleTheme={toggleTheme}
             onSetMode={handleSetMode}

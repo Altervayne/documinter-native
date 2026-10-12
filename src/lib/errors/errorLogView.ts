@@ -48,6 +48,7 @@ export type OperationLabelKey =
    | 'opBinderOpen'
    | 'opBinderSwitch'
    | 'opBinderDelete'
+   | 'opBinderLocate'
    | 'opBinderClose'
    | 'opBinderWatch'
    | 'opBinderSync'
@@ -201,6 +202,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'binder.open':                 'opBinderOpen',
    'binder.switch':               'opBinderSwitch',
    'binder.delete':               'opBinderDelete',
+   'binder.locate':               'opBinderLocate',
    'binder.dispose':              'opBinderClose',
    'binder.watch.start':          'opBinderWatch',
    'binder.watch.reconcile':      'opBinderSync',

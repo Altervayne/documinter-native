@@ -1,24 +1,29 @@
 /**
  * binderRegistry.ts, the native known-Binders list + active pointer, persisted in localStorage.
  *
- * This is app furniture, not document data: the folders the user has opened before, plus which one is
- * active. It pairs with Rust's persisted-scope (which re-grants the OS-level folder access on its own),
- * so this side only needs to remember the paths. Document data NEVER lives here.
+ * This is app furniture, not document data: the folders the user has opened before, the name each one
+ * shows, its last document count, plus which one is active. It pairs with Rust's persisted-scope (which
+ * re-grants the OS-level folder access on its own), so this side only needs to remember the paths. Document
+ * data NEVER lives here. An entry is keyed by its path: a folder moved outside the app keeps its entry until
+ * it is located again.
  *
- * The pure transforms (rememberBinder / setActivePath / forgetBinder) take a registry and return a new
- * one, touching no globals, so they are unit-testable without a DOM. The read / write wrappers are the
- * only localStorage-bound part, kept deliberately thin (JSON + try/catch).
+ * The pure transforms take a registry and return a new one, touching no globals, so they are unit-testable
+ * without a DOM. The read / write wrappers are the only localStorage-bound part, kept deliberately thin
+ * (JSON + try/catch).
  */
 
 // #####################
 // # TYPES & CONSTANTS #
 // #####################
 
-/** One remembered Binder: its absolute root path, a display name, and when it was last opened. */
+/** One remembered Binder: its absolute root path, a display name, and when it was last opened. The name is
+ *  the Binder's own, renamed freely; the folder keeps its name on disk. */
 export interface KnownBinder {
-   path:         string
-   name:         string
-   lastOpenedAt: string
+   path:           string
+   name:           string
+   lastOpenedAt:   string
+   /** How many documents the Binder held when last counted, while it was open. Absent until the first count. */
+   documentCount?: number
 }
 
 /** The whole registry: which Binder is active (absolute path, null when none) plus the known list,
@@ -53,6 +58,14 @@ function isKnownBinder(value: unknown): value is KnownBinder {
       typeof candidate.name === 'string' &&
       typeof candidate.lastOpenedAt === 'string'
    )
+}
+
+/** A stored entry with a document count that is not a count read as never counted. Other fields are kept. */
+function normalizeKnownBinder(entry: KnownBinder): KnownBinder {
+   const count = entry.documentCount
+   if (count === undefined || (Number.isInteger(count) && count >= 0)) return entry
+   const { documentCount: _invalid, ...rest } = entry
+   return rest
 }
 
 // #####################
@@ -92,6 +105,34 @@ export function forgetBinder(registry: BinderRegistry, path: string): BinderRegi
    }
 }
 
+/** Give a Binder a new display name, trimmed. An empty name or an unknown path changes nothing. Pure. */
+export function renameKnownBinder(registry: BinderRegistry, path: string, name: string): BinderRegistry {
+   const trimmed = name.trim()
+   if (trimmed === '' || !registry.known.some(binder => binder.path === path)) return registry
+   return { ...registry, known: registry.known.map(binder => binder.path === path ? { ...binder, name: trimmed } : binder) }
+}
+
+/**
+ * Point a Binder's entry at the folder's new path, keeping its place, name, count and every other field. When
+ * the new path is already a known Binder, that entry stays and the stale one is dropped, so a folder is never
+ * listed twice. The active pointer follows the move. Pure.
+ */
+export function relocateKnownBinder(registry: BinderRegistry, fromPath: string, toPath: string): BinderRegistry {
+   if (fromPath === toPath || !registry.known.some(binder => binder.path === fromPath)) return registry
+   const activePath = registry.activePath === fromPath ? toPath : registry.activePath
+   if (registry.known.some(binder => binder.path === toPath)) {
+      return { activePath, known: registry.known.filter(binder => binder.path !== fromPath) }
+   }
+   return { activePath, known: registry.known.map(binder => binder.path === fromPath ? { ...binder, path: toPath } : binder) }
+}
+
+/** Keep the document count of a Binder. The same count, or an unknown path, returns the registry unchanged. Pure. */
+export function recordDocumentCount(registry: BinderRegistry, path: string, count: number): BinderRegistry {
+   const entry = registry.known.find(binder => binder.path === path)
+   if (entry === undefined || entry.documentCount === count) return registry
+   return { ...registry, known: registry.known.map(binder => binder === entry ? { ...binder, documentCount: count } : binder) }
+}
+
 // #####################
 // # LOCALSTORAGE I/O  #
 // #####################
@@ -103,7 +144,7 @@ export function readBinderRegistry(): BinderRegistry {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (!raw) return { activePath: null, known: [] }
       const parsed = JSON.parse(raw) as Partial<BinderRegistry>
-      const known = Array.isArray(parsed.known) ? parsed.known.filter(isKnownBinder) : []
+      const known = Array.isArray(parsed.known) ? parsed.known.filter(isKnownBinder).map(normalizeKnownBinder) : []
       const activePath = typeof parsed.activePath === 'string' ? parsed.activePath : null
       return { activePath, known }
    } catch {

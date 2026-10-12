@@ -82,6 +82,7 @@ function controls(activePath: string, pendingLaunchOpen: PendingLaunchOpen | nul
       activePath, activeName: activePath === BINDER_A ? 'Client work' : 'Archive', known: [], busy: false, error: null,
       switchBinder: vi.fn(async () => {}), openBinder: vi.fn(async () => {}), createBinder: vi.fn(async () => {}),
       deleteBinder: vi.fn(async () => {}), registerSwitchFlush: () => () => {},
+      missingPaths: [], renameBinder: vi.fn(), removeBinder: vi.fn(), locateBinder: vi.fn(async () => {}), refreshBinders: vi.fn(),
       pendingLaunchOpen, consumeLaunchOpen: vi.fn(),
    }
 }

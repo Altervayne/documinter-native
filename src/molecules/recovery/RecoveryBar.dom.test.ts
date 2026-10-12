@@ -97,7 +97,7 @@ describe('RecoveryBar', () => {
       click('Save to the Binder...')
       expect(value.saveDraft).toHaveBeenCalled()
       bar({ kind: 'draft', name: 'delivery', writtenAt: TODAY_1436, gone: true }, 'fr')
-      expect(container.textContent).toContain('Son fichier n\'est plus dans ce classeur.')
+      expect(container.textContent).toContain('Son fichier n\'est plus dans ce Classeur.')
    })
 
    it('frames the read-only tab showing a copy, and a restore that went in', () => {

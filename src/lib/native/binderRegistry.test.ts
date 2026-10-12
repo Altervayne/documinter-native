@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
-   rememberBinder, setActivePath, forgetBinder, binderNameFromPath,
+   rememberBinder, setActivePath, forgetBinder, binderNameFromPath, renameKnownBinder, relocateKnownBinder,
+   recordDocumentCount, readBinderRegistry, writeBinderRegistry,
    type BinderRegistry,
 } from './binderRegistry'
 
@@ -118,5 +119,103 @@ describe('forgetBinder', () => {
       const next = forgetBinder(seeded, '/root/Ghost')
       expect(next.known.map(binder => binder.path)).toEqual(['/root/Alpha'])
       expect(next.activePath).toBe('/root/Alpha')
+   })
+})
+
+const TWO: BinderRegistry = {
+   activePath: '/root/Alpha',
+   known: [
+      { path: '/root/Alpha', name: 'Alpha', lastOpenedAt: '2026-10-02T00:00:00.000Z', documentCount: 4 },
+      { path: '/root/Beta',  name: 'Beta',  lastOpenedAt: '2026-10-01T00:00:00.000Z' },
+   ],
+}
+
+describe('renameKnownBinder', () => {
+   it('renames by path, trimmed, keeping every other field', () => {
+      const next = renameKnownBinder(TWO, '/root/Alpha', '  Client work ')
+      expect(next.known[0]).toEqual({ ...TWO.known[0], name: 'Client work' })
+      expect(next.known[1]).toBe(TWO.known[1])
+      expect(next.activePath).toBe('/root/Alpha')
+   })
+
+   it('refuses an empty name and ignores an unknown path', () => {
+      expect(renameKnownBinder(TWO, '/root/Alpha', '   ')).toBe(TWO)
+      expect(renameKnownBinder(TWO, '/root/Ghost', 'Ghost')).toBe(TWO)
+   })
+
+   it('survives a reopen: rememberBinder without a name keeps it', () => {
+      const renamed = renameKnownBinder(TWO, '/root/Beta', 'Thesis')
+      expect(rememberBinder(renamed, { path: '/root/Beta' }).known[0].name).toBe('Thesis')
+   })
+})
+
+describe('relocateKnownBinder', () => {
+   it('points the entry at the new path, in place, with its name and count', () => {
+      const next = relocateKnownBinder(TWO, '/root/Alpha', '/moved/Alpha')
+      expect(next.known.map(binder => binder.path)).toEqual(['/moved/Alpha', '/root/Beta'])
+      expect(next.known[0]).toMatchObject({ name: 'Alpha', documentCount: 4, lastOpenedAt: '2026-10-02T00:00:00.000Z' })
+      expect(next.activePath).toBe('/moved/Alpha')
+   })
+
+   it('keeps the active pointer on another Binder', () => {
+      expect(relocateKnownBinder(TWO, '/root/Beta', '/moved/Beta').activePath).toBe('/root/Alpha')
+   })
+
+   it('drops the stale entry when the new path is already listed', () => {
+      const next = relocateKnownBinder(TWO, '/root/Beta', '/root/Alpha')
+      expect(next.known.map(binder => binder.path)).toEqual(['/root/Alpha'])
+      expect(next.known[0].name).toBe('Alpha')
+   })
+
+   it('changes nothing for an unknown path or the same path', () => {
+      expect(relocateKnownBinder(TWO, '/root/Ghost', '/x')).toBe(TWO)
+      expect(relocateKnownBinder(TWO, '/root/Alpha', '/root/Alpha')).toBe(TWO)
+   })
+})
+
+describe('recordDocumentCount', () => {
+   it('keeps the count on the entry', () => {
+      expect(recordDocumentCount(TWO, '/root/Beta', 12).known[1].documentCount).toBe(12)
+   })
+
+   it('returns the same registry for the same count or an unknown path', () => {
+      expect(recordDocumentCount(TWO, '/root/Alpha', 4)).toBe(TWO)
+      expect(recordDocumentCount(TWO, '/root/Ghost', 4)).toBe(TWO)
+   })
+})
+
+describe('reading the stored registry', () => {
+   afterEach(() => { vi.unstubAllGlobals() })
+
+   function stubStorage(text: string | null): Map<string, string> {
+      const stored = new Map<string, string>()
+      if (text !== null) stored.set('documinter-native-binders', text)
+      vi.stubGlobal('localStorage', {
+         getItem: (key: string) => stored.get(key) ?? null,
+         setItem: (key: string, value: string) => { stored.set(key, value) },
+      })
+      return stored
+   }
+
+   it('keeps a stored count and fields it does not know', () => {
+      stubStorage(JSON.stringify({ activePath: null, known: [{ path: '/a', name: 'A', lastOpenedAt: 'x', documentCount: 2, color: 'pine' }] }))
+      expect(readBinderRegistry().known[0]).toEqual({ path: '/a', name: 'A', lastOpenedAt: 'x', documentCount: 2, color: 'pine' })
+   })
+
+   it('reads an entry with a count that is not one as never counted', () => {
+      stubStorage(JSON.stringify({ activePath: null, known: [
+         { path: '/a', name: 'A', lastOpenedAt: 'x', documentCount: 'many' },
+         { path: '/b', name: 'B', lastOpenedAt: 'x', documentCount: -1 },
+      ] }))
+      expect(readBinderRegistry().known).toEqual([
+         { path: '/a', name: 'A', lastOpenedAt: 'x' },
+         { path: '/b', name: 'B', lastOpenedAt: 'x' },
+      ])
+   })
+
+   it('round-trips a written registry', () => {
+      stubStorage(null)
+      writeBinderRegistry(TWO)
+      expect(readBinderRegistry()).toEqual(TWO)
    })
 })

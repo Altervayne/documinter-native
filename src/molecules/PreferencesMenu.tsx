@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
-import { applyBandMode, readBandMode, readLaunchTabs, writeBandMode, writeLaunchTabs, type BandMode, type LaunchTabs } from '../lib/appSettings'
+import {
+   applyBandMode, readBandMode, readBinderLaunch, readLaunchTabs, writeBandMode, writeBinderLaunch, writeLaunchTabs,
+   type BandMode, type BinderLaunch, type LaunchTabs,
+} from '../lib/appSettings'
+import { useNativeBinderControls } from '../contexts/NativeBinderContext'
 import type { Lang, T } from '../lib/i18n'
 
 // #############
@@ -33,8 +37,8 @@ interface PreferencesMenuProps {
 
 /**
  * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]), the UI
- * language, whether the band (title bar, tab strip, window headers) takes its color or Mono, and what a Binder
- * opens with. Per-document appearance lives in the Document menu, deliberately
+ * language, whether the band (title bar, tab strip, window headers) takes its color or Mono, what the app opens on
+ * at launch (native only) and what a Binder opens with. Per-document appearance lives in the Document menu, deliberately
  * separate.
  */
 export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
@@ -42,6 +46,8 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
    const [alignRight, setAlignRight] = useState(false)
    const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
    const [bandMode, setBandMode]     = useState(readBandMode)
+   const [binderLaunch, setBinderLaunch] = useState(readBinderLaunch)
+   const isNative = useNativeBinderControls() !== null
    const containerRef               = useRef<HTMLDivElement>(null)
 
    useEffect(() => {
@@ -62,6 +68,12 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
       if (containerRect) setAlignRight(containerRect.left + DROPDOWN_WIDTH > window.innerWidth - EDGE_MARGIN)
    }, [open])
 
+   // The Binder list sets the launch choice too, so it is read again each time the menu opens.
+   function toggleMenu() {
+      if (!open) setBinderLaunch(readBinderLaunch())
+      setOpen(!open)
+   }
+
    function handleAppThemeClick(targetTheme: 'light' | 'dark') {
       if (theme !== targetTheme) onToggleTheme()
    }
@@ -72,6 +84,11 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
       applyBandMode(value)
    }
 
+   function handleBinderLaunchChange(value: BinderLaunch) {
+      setBinderLaunch(value)
+      writeBinderLaunch(value)
+   }
+
    function handleLaunchTabsChange(value: LaunchTabs) {
       setLaunchTabs(value)
       writeLaunchTabs(value)
@@ -79,7 +96,7 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
 
    return (
       <div ref={containerRef} className="relative">
-         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Settings size={14} />} label={t.menuPreferences} />
+         <BandMenuTrigger open={open} onClick={toggleMenu} icon={<Settings size={14} />} label={t.menuPreferences} />
 
          {open && (
             <div className={`absolute top-full mt-1.5 w-[300px] rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden py-2 ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
@@ -122,6 +139,22 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
                </div>
 
                <div className="h-px bg-border my-1.5 mx-2" />
+
+               {/* What the app opens on at launch; a launched `.mint` still opens its own Binder. */}
+               {isNative && (
+                  <div className="flex flex-col gap-1.5 px-3 py-1.5" data-binder-launch="">
+                     <span className="text-xs text-muted">{t.launchBinder}</span>
+                     <SegmentedIconToggle<BinderLaunch>
+                        ariaLabel={t.launchBinder}
+                        value={binderLaunch}
+                        onChange={handleBinderLaunchChange}
+                        options={[
+                           { value: 'last', label: t.launchLastBinder },
+                           { value: 'list', label: t.launchBinderList },
+                        ]}
+                     />
+                  </div>
+               )}
 
                {/* What a Binder opens with, at launch and on a switch. */}
                <div className="flex flex-col gap-1.5 px-3 py-1.5" data-launch-tabs="">

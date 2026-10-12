@@ -94,6 +94,8 @@ interface HeaderMenuBarProps {
    /** Active tab is a scratch document with real content, never saved to the binder. Shows the
     *  persistent red "Never saved" indicator instead of the ordinary save-status pill. */
    neverSaved:       boolean
+   /** How many tabs are open, for the Binder switcher's line saying they stay with this Binder. */
+   openTabCount:     number
    onLoad:           (state: DocState, presentation: DocPresentation) => void
    onToggleTheme:    () => void
    onSetMode:        (mode: Mode) => void
@@ -221,7 +223,7 @@ function useHeaderCompaction(resetKey: string) {
 // #############
 
 export function HeaderMenuBar({
-   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
+   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved, openTabCount,
    onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
    onPromoteToTypst, canPromoteToTypst,
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
@@ -343,7 +345,7 @@ export function HeaderMenuBar({
 
             {/* Native only: the open Binder's name + switch / open / create. Renders nothing on the web
                 or before a Binder is open. */}
-            <BinderSwitcher />
+            <BinderSwitcher openTabCount={openTabCount} />
 
             <FileMenu
                mode={mode}

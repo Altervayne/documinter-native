@@ -44,6 +44,7 @@ const OPERATION_DESCRIPTIONS = {
    'binder.open':                   'Opening a Binder',
    'binder.switch':                 'Switching Binders',
    'binder.delete':                 'Deleting a Binder',
+   'binder.locate':                 'Locating a moved Binder folder',
    'binder.dispose':                'Closing a Binder',
    'binder.watch.start':            'Watching the Binder folder',
    'binder.watch.reconcile':        'Syncing the Binder with the folder',

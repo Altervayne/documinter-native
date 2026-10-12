@@ -10,6 +10,7 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext, type ReactNode } from 'react'
 import type { KnownBinder } from '../lib/native/binderRegistry'
+import type { BinderFlowError } from '../lib/native/binderFlowError'
 
 /** Something to act on from the OS file association, set by the host once a Binder is mounted, consumed by
  *  App: a `.mint` document already inside the open Binder (by root + absolute path), a loose `.mint`
@@ -31,20 +32,39 @@ export interface SwitchFlush {
    abandon(): void
 }
 
-export interface NativeBinderControls {
-   /** The open Binder's absolute path (its id) and display name. */
+/** What the Binder list reads and does, on Welcome (no Binder open) and inside the app. The host owns every write
+ *  to the known list; these only ask it. */
+export interface BinderListControls {
+   /** The open Binder's absolute path (its id), or null on Welcome. */
+   activePath:   string | null
+   /** Every remembered Binder, most-recent first (includes the active one). */
+   known:        KnownBinder[]
+   /** The known Binders whose folder is gone from the disk: kept in the list, offered to Locate. */
+   missingPaths: readonly string[]
+   /** A flow is in flight (a pick / open / create); the list disables its actions. */
+   busy:         boolean
+   /** The last flow error, shown by whichever list started it. A picked folder that holds no Binder is refused
+    *  before anything opens. */
+   error:        BinderFlowError | null
+   switchBinder(path: string): Promise<void>
+   /** Picks a folder that already holds a Binder and opens it. */
+   openBinder(): Promise<void>
+   /** Creates the Binder in a new folder named after it, inside `parentDir`. */
+   createBinder(name: string, parentDir: string): Promise<void>
+   deleteBinder(path: string): Promise<void>
+   /** Renames the Binder as the app shows it; its folder keeps its name. An empty name changes nothing. */
+   renameBinder(path: string, name: string): void
+   /** Drops a Binder from the list; its folder stays on disk. */
+   removeBinder(path: string): void
+   /** Picks the folder a missing Binder moved to and points everything kept for it there. */
+   locateBinder(path: string): Promise<void>
+   /** Checks which known folders are gone and recounts the open Binder's documents. */
+   refreshBinders(): void
+}
+
+export interface NativeBinderControls extends BinderListControls {
    activePath: string
    activeName: string
-   /** Every remembered Binder, most-recent first (includes the active one). */
-   known:      KnownBinder[]
-   /** A flow is in flight (a pick / open / create); the switcher disables its actions. */
-   busy:       boolean
-   /** The last flow error, surfaced in the switcher since the Welcome screen is not mounted while open. */
-   error:      string | null
-   switchBinder(path: string): Promise<void>
-   openBinder(): Promise<void>
-   createBinder(name: string, parentDir?: string): Promise<void>
-   deleteBinder(path: string): Promise<void>
    /** App hands in what a switch asks of it before it unmounts; every switch awaits `prepare` first.
     *  Returns the unregister. */
    registerSwitchFlush(flush: SwitchFlush): () => void

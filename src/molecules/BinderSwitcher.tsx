@@ -1,48 +1,88 @@
 /*
- * The header Binder-switcher: the open Binder's name next to the logo, with a menu to switch, open,
- * or create. Reads its controls from NativeBinderContext, so it renders nothing on the web (no
+ * The header Binder switcher: the open Binder's name next to the logo, opening on a search field (also
+ * Ctrl+Shift+O), the current Binder, every other Binder with its tab count, then New Binder, Open an existing
+ * Binder and Manage Binders. Reads its controls from NativeBinderContext, so it renders nothing on the web (no
  * provider). Dropdown mirrors FileMenu's in-flow absolute pattern for visual parity.
  */
 
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 // -- Icon Imports --
-import { Library, FolderOpen, FolderPlus, FolderClock, Check, ArrowLeft, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, FolderOpen, FolderPlus, Library } from 'lucide-react'
 
 // -- Component Imports --
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
-import { DeleteBinderDialog } from './DeleteBinderDialog'
+import { BinderSearchField } from './BinderList/BinderSearchField'
+import { HighlightedMatch } from './BinderList/HighlightedMatch'
+import { CreateBinderForm } from './CreateBinderForm'
+import { ManageBindersWindow } from '../organisms/ManageBindersWindow'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useNativeBinderControls } from '../contexts/NativeBinderContext'
 
+// -- Utils Imports --
+import { clsx } from '../lib/clsx'
+import { isTauri } from '../lib/platform'
+import { filterBinders, stepHighlight } from '../lib/native/binderSearch'
+import { binderErrorText } from '../lib/native/binderFlowError'
+import { pickFolder } from '../lib/native/pickFolder'
+import { peekRestoredTabs } from '../lib/recovery/restoredTabs'
+import { binderPathsIgnoreCase } from '../lib/recovery/nativeRecoveryCopies'
+
+// -- Type Imports --
+import type { T } from '../lib/i18n'
+
 // #############
 // # CONSTANTS #
 // #############
 
-// Sized to the dropdown's own min width, for the right-edge guard (same approach as FileMenu).
-const DROPDOWN_WIDTH = 288
+// Sized to the dropdown's own width, for the right-edge guard (same approach as FileMenu).
+const DROPDOWN_WIDTH = 320
 const EDGE_MARGIN    = 8
+
+// ###########
+// # HELPERS #
+// ###########
+
+function tabCountText(count: number, t: T): string {
+   if (count === 0) return t.binderNoTabs
+   return count === 1 ? t.binderTabCountOne : t.binderTabCount.replace('{count}', String(count))
+}
+
+/** How many tabs a Binder brings back when it opens: its kept tab set. */
+function keptTabCount(path: string): number {
+   return peekRestoredTabs(path, isTauri() && binderPathsIgnoreCase())?.documentIds.length ?? 0
+}
 
 // #############
 // # COMPONENT #
 // #############
 
-export function BinderSwitcher() {
+interface BinderSwitcherProps {
+   /** The open Binder's tab count, for the line saying they stay with it. */
+   openTabCount: number
+}
+
+export function BinderSwitcher({ openTabCount }: BinderSwitcherProps) {
    const controls = useNativeBinderControls()
    const { t } = useLang()
 
-   const [open, setOpen]           = useState(false)
-   const [creating, setCreating]   = useState(false)
-   const [name, setName]           = useState('')
-   const [alignRight, setAlignRight] = useState(false)
-   const [deleteTarget, setDeleteTarget] = useState<{ path: string; name: string } | null>(null)
+   const [open, setOpen]               = useState(false)
+   const [creating, setCreating]       = useState(false)
+   const [query, setQuery]             = useState('')
+   const [highlight, setHighlight]     = useState(0)
+   const [alignRight, setAlignRight]   = useState(false)
+   const [manageOpen, setManageOpen]   = useState(false)
    const containerRef = useRef<HTMLDivElement>(null)
+   // The latest refresh, for the effect that runs it whenever the menu opens: the host hands a new one each render.
+   const refreshRef = useRef<(() => void) | undefined>(undefined)
+   useEffect(() => { refreshRef.current = controls?.refreshBinders })
 
    useEffect(() => {
       if (!open) return
+      refreshRef.current?.()
       function handleOutsideMouseDown(event: MouseEvent) {
          if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
       }
@@ -58,18 +98,18 @@ export function BinderSwitcher() {
       if (containerRect) setAlignRight(containerRect.left + DROPDOWN_WIDTH > window.innerWidth - EDGE_MARGIN)
    }, [open])
 
-   // Ctrl+Shift+O opens and closes this menu, the list of the other Binders to switch to. It waits while a dialog
-   // is open.
+   // Ctrl+Shift+O opens the menu on its search field, and closes it again. It waits while a dialog is open.
    const hasControls = controls !== null
    useEffect(() => {
       if (!hasControls) return
-      function handleKeyDown(event: KeyboardEvent) {
+      function handleKeyDown(event: globalThis.KeyboardEvent) {
          if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 'o') return
          event.preventDefault()
          if (document.querySelector('[aria-modal="true"]') !== null) return
          setOpen(wasOpen => !wasOpen)
          setCreating(false)
-         setName('')
+         setQuery('')
+         setHighlight(0)
       }
       document.addEventListener('keydown', handleKeyDown)
       return () => document.removeEventListener('keydown', handleKeyDown)
@@ -78,12 +118,24 @@ export function BinderSwitcher() {
    // No provider off native (web): nothing to render. After the hooks, so hook order stays stable.
    if (controls === null) return null
 
-   const others = controls.known.filter(entry => entry.path !== controls.activePath)
+   const others = filterBinders(
+      controls.known.filter(entry => entry.path !== controls.activePath && !controls.missingPaths.includes(entry.path)),
+      query,
+   )
+   const highlightIndex = Math.min(highlight, others.length - 1)
+   const error = controls.error === null ? null : binderErrorText(controls.error, t)
+
+   function toggleMenu() {
+      setOpen(wasOpen => !wasOpen)
+      setCreating(false)
+      setQuery('')
+      setHighlight(0)
+   }
 
    function closeMenu() {
       setOpen(false)
       setCreating(false)
-      setName('')
+      setQuery('')
    }
 
    function handleSwitch(path: string) {
@@ -92,31 +144,28 @@ export function BinderSwitcher() {
       closeMenu()
    }
 
-   function handleOpen() {
-      if (controls === null || controls.busy) return
-      void controls.openBinder()
-      closeMenu()
-   }
-
-   function handleCreate() {
-      const trimmed = name.trim()
-      if (controls === null || controls.busy || trimmed === '') return
-      void controls.createBinder(trimmed)
-      closeMenu()
-   }
-
-   function confirmDelete() {
-      if (controls === null || deleteTarget === null) return
-      void controls.deleteBinder(deleteTarget.path)
-      setDeleteTarget(null)
-      closeMenu()
+   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+         event.preventDefault()
+         setHighlight(stepHighlight(highlightIndex, others.length, event.key === 'ArrowDown' ? 1 : -1))
+         return
+      }
+      if (event.key === 'Enter' && highlightIndex >= 0) {
+         event.preventDefault()
+         handleSwitch(others[highlightIndex].path)
+         return
+      }
+      if (event.key === 'Escape') {
+         event.preventDefault()
+         closeMenu()
+      }
    }
 
    return (
       <div ref={containerRef} className="relative shrink-0">
          <BandMenuTrigger
             open={open}
-            onClick={() => setOpen(wasOpen => !wasOpen)}
+            onClick={toggleMenu}
             title={t.binderMenuSwitch}
             icon={<Library size={14} />}
             label={controls.activeName}
@@ -125,114 +174,96 @@ export function BinderSwitcher() {
 
          {open && (
             <div
-               className={`absolute top-full mt-1.5 w-72 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`}
+               data-binder-switcher=""
+               className={`absolute top-full mt-1.5 w-80 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`}
                style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}
             >
                {creating ? (
                   // ==== Create view ====
-                  <div className="p-3">
+                  <div className="flex flex-col gap-2 p-3">
                      <button
-                        onClick={() => { setCreating(false); setName('') }}
-                        className="mb-2 flex items-center gap-1 text-xs text-muted hover:text-text cursor-pointer"
+                        type="button"
+                        onClick={() => setCreating(false)}
+                        className="flex items-center gap-1 self-start text-xs text-muted hover:text-text cursor-pointer"
                      >
                         <ArrowLeft size={12} /> {t.binderMenuCancel}
                      </button>
-                     <label className="mb-1 block text-xs font-medium text-muted">{t.welcomeNameLabel}</label>
-                     <input
-                        type="text"
-                        value={name}
-                        autoFocus
-                        onChange={event => setName(event.target.value)}
-                        onKeyDown={event => { if (event.key === 'Enter') handleCreate() }}
-                        placeholder={t.welcomeNamePlaceholder}
-                        disabled={controls.busy}
-                        className="mb-3 w-full rounded border border-border bg-control px-2 py-1.5 text-sm outline-none focus:border-accent-fill"
-                     />
-                     <button
-                        onClick={handleCreate}
-                        disabled={controls.busy || name.trim() === ''}
-                        className="w-full rounded bg-accent-fill px-3 py-1.5 text-sm font-medium text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-50 cursor-pointer"
-                     >
-                        {controls.busy ? t.welcomeBusyCreating : t.welcomeCreateAction}
-                     </button>
+                     <CreateBinderForm busy={controls.busy} pickFolder={pickFolder} onCreate={(name, parent) => void controls.createBinder(name, parent)} autoFocus />
+                     {error !== null && <p role="alert" className="text-[11px] text-red">{error}</p>}
                   </div>
                ) : (
                   // ==== List view ====
                   <>
-                     <div className="px-3 py-2">
-                        <div className="flex items-center justify-between">
-                           <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">{t.binderMenuCurrent}</div>
-                           <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ path: controls.activePath, name: controls.activeName })}
-                              disabled={controls.busy}
-                              title={t.deleteBinderAction}
-                              aria-label={t.deleteBinderAction}
-                              className="text-muted transition-colors hover:text-[var(--callout-danger-accent)] disabled:opacity-40 cursor-pointer"
-                           >
-                              <Trash2 size={13} />
-                           </button>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-text">
-                           <Check size={13} className="shrink-0 text-accent-text" />
-                           <span className="truncate">{controls.activeName}</span>
-                        </div>
-                        <div className="truncate text-[11px] text-muted" title={controls.activePath}>{controls.activePath}</div>
+                     <div className="px-2 pb-1.5 pt-2">
+                        <BinderSearchField
+                           value={query}
+                           onChange={value => { setQuery(value); setHighlight(0) }}
+                           onKeyDown={handleSearchKey}
+                           placeholder={t.binderSearchSwitch}
+                           shortcut="Ctrl+Shift+O"
+                           autoFocus
+                        />
                      </div>
 
-                     {others.length > 0 && (
+                     <MenuHeader label={t.binderMenuCurrent} />
+                     <div className="flex items-center gap-2.5 px-3 py-1.5" data-switcher-current="">
+                        <Library size={15} className="shrink-0 text-muted" />
+                        <div className="flex min-w-0 flex-1 flex-col">
+                           <span className="truncate text-[13px] font-semibold text-text">{controls.activeName}</span>
+                           <span className="truncate font-mono text-[11px] text-muted" title={controls.activePath}>{controls.activePath}</span>
+                        </div>
+                        <Check size={14} className="shrink-0 text-accent-text" />
+                     </div>
+                     {openTabCount > 0 && (
+                        <p className="pb-2 pl-[35px] pr-3 text-[11.5px] leading-snug text-muted" data-switcher-keep="">
+                           {openTabCount === 1 ? t.binderTabsStayOne : t.binderTabsStay.replace('{count}', String(openTabCount))}
+                        </p>
+                     )}
+
+                     {(others.length > 0 || query.trim() !== '') && (
                         <>
-                           <MenuSeparator />
-                           <div className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{t.binderMenuOthers}</div>
-                           {others.map(entry => (
-                              <div key={entry.path} className="group flex items-stretch transition-colors hover:bg-border/50">
+                           <MenuHeader label={t.binderMenuOthers} />
+                           <div className="max-h-72 overflow-y-auto">
+                              {others.length === 0 && (
+                                 <p className="px-3 py-1.5 text-[12px] text-muted">{t.welcomeNoMatch.replace('{query}', query.trim())}</p>
+                              )}
+                              {others.map((entry, index) => (
                                  <button
-                                    onClick={() => handleSwitch(entry.path)}
-                                    disabled={controls.busy}
-                                    className="flex min-w-0 flex-1 flex-col items-start px-3 py-1.5 text-left cursor-pointer disabled:opacity-40"
-                                 >
-                                    <span className="flex items-center gap-2 text-sm text-text">
-                                       <FolderClock size={13} className="shrink-0 text-muted" />
-                                       <span className="truncate">{entry.name}</span>
-                                    </span>
-                                    <span className="w-full truncate pl-[21px] text-[11px] text-muted" title={entry.path}>{entry.path}</span>
-                                 </button>
-                                 <button
+                                    key={entry.path}
                                     type="button"
-                                    onClick={() => setDeleteTarget({ path: entry.path, name: entry.name })}
+                                    data-switcher-row={entry.path}
+                                    onClick={() => handleSwitch(entry.path)}
+                                    onMouseEnter={() => setHighlight(index)}
                                     disabled={controls.busy}
-                                    title={t.deleteBinderAction}
-                                    aria-label={t.deleteBinderAction}
-                                    className="flex items-center px-2.5 text-muted opacity-0 transition-opacity hover:text-[var(--callout-danger-accent)] group-hover:opacity-100 disabled:opacity-40 cursor-pointer"
+                                    className={clsx(
+                                       'flex w-full items-center gap-2.5 px-3 py-1.5 text-left cursor-pointer disabled:opacity-40',
+                                       index === highlightIndex && 'bg-hover',
+                                    )}
                                  >
-                                    <Trash2 size={13} />
+                                    <Library size={15} className="shrink-0 text-muted" />
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                       <span className="truncate text-[13px] text-text"><HighlightedMatch text={entry.name} query={query} /></span>
+                                       <span className="truncate font-mono text-[11px] text-muted" title={entry.path}>{entry.path}</span>
+                                    </span>
+                                    <span className="shrink-0 text-[11px] text-muted">{tabCountText(keptTabCount(entry.path), t)}</span>
                                  </button>
-                              </div>
-                           ))}
+                              ))}
+                           </div>
                         </>
                      )}
 
                      <MenuSeparator />
-                     <MenuItem icon={<FolderOpen size={13} />} label={t.binderMenuOpen} onClick={handleOpen} disabled={controls.busy} />
                      <MenuItem icon={<FolderPlus size={13} />} label={t.binderMenuCreate} onClick={() => setCreating(true)} disabled={controls.busy} />
+                     <MenuItem icon={<FolderOpen size={13} />} label={t.binderMenuOpen} onClick={() => void controls.openBinder()} disabled={controls.busy} />
+                     <MenuItem icon={<Library size={13} />} label={t.binderManage} onClick={() => { setManageOpen(true); closeMenu() }} />
 
-                     {controls.error !== null && (
-                        <p className="px-3 py-2 text-[11px] text-[var(--callout-danger-accent)]">{controls.error}</p>
-                     )}
+                     {error !== null && <p role="alert" className="px-3 py-2 text-[11px] text-red">{error}</p>}
                   </>
                )}
             </div>
          )}
 
-         {deleteTarget !== null && (
-            <DeleteBinderDialog
-               binderName={deleteTarget.name}
-               binderPath={deleteTarget.path}
-               busy={controls.busy}
-               onConfirm={confirmDelete}
-               onCancel={() => setDeleteTarget(null)}
-            />
-         )}
+         {manageOpen && <ManageBindersWindow controls={controls} onClose={() => setManageOpen(false)} />}
       </div>
    )
 }
@@ -254,13 +285,17 @@ function MenuItem({ icon, label, onClick, disabled }: MenuItemProps) {
          onClick={onClick}
          disabled={disabled}
          className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left
-            transition-colors cursor-pointer hover:bg-border/50 text-text
+            transition-colors cursor-pointer hover:bg-hover text-text
             disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
          <span className="text-muted">{icon}</span>
          <span className="flex-1">{label}</span>
       </button>
    )
+}
+
+function MenuHeader({ label }: { label: string }) {
+   return <div className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</div>
 }
 
 function MenuSeparator() {

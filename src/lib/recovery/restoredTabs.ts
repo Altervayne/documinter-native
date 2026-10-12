@@ -150,6 +150,47 @@ export function writeRestoredTabs(binderPath: string | null, set: RestoredTabSet
    }
 }
 
+/** A Binder's own set as kept, or null when it has none. Unlike `readRestoredTabs`, never adopts the set kept
+ *  before Binders had their own: a peek at another Binder's tabs must not move them. */
+export function peekRestoredTabs(binderPath: string, ignoreCase: boolean, storage: TabSetStorage = localStorage): RestoredTabSet | null {
+   try {
+      const sets = parseTabSets(storage.getItem(BINDER_TABS_KEY))
+      return sets[tabSetKey(sets, binderPath, ignoreCase)] ?? null
+   } catch {
+      // Unreadable storage peeks at nothing.
+      return null
+   }
+}
+
+/** Moves a Binder's set to the path its folder has now. A set already kept at the new path is replaced; a
+ *  Binder with no set moves nothing. */
+export function moveRestoredTabs(fromPath: string, toPath: string, ignoreCase: boolean, storage: TabSetStorage = localStorage): void {
+   try {
+      const sets = parseTabSets(storage.getItem(BINDER_TABS_KEY))
+      const fromKey = tabSetKey(sets, fromPath, ignoreCase)
+      const set = sets[fromKey]
+      if (set === undefined) return
+      delete sets[fromKey]
+      sets[tabSetKey(sets, toPath, ignoreCase)] = set
+      storage.setItem(BINDER_TABS_KEY, JSON.stringify(sets))
+   } catch (failure) {
+      console.error('Could not move the open tabs', failure)
+   }
+}
+
+/** Forgets a Binder's set for good, once its folder is deleted. */
+export function dropRestoredTabs(binderPath: string, ignoreCase: boolean, storage: TabSetStorage = localStorage): void {
+   try {
+      const sets = parseTabSets(storage.getItem(BINDER_TABS_KEY))
+      const key = tabSetKey(sets, binderPath, ignoreCase)
+      if (sets[key] === undefined) return
+      delete sets[key]
+      storage.setItem(BINDER_TABS_KEY, JSON.stringify(sets))
+   } catch (failure) {
+      console.error('Could not forget the open tabs', failure)
+   }
+}
+
 // ####################
 // # RECOVERY HOLD    #
 // ####################

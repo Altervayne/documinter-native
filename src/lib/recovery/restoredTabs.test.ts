@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
    BINDER_TABS_KEY, CURRENT_DOCUMENT_ID_KEY, OPEN_DOCUMENTS_KEY,
-   forgetRestoredTabs, parseTabSets, readRestoredTabs, tabSetKey, writeRestoredTabs,
+   dropRestoredTabs, forgetRestoredTabs, moveRestoredTabs, parseTabSets, peekRestoredTabs, readRestoredTabs, tabSetKey,
+   writeRestoredTabs,
    type TabSetStorage,
 } from './restoredTabs'
 
 const BINDER_A = 'C:\\Users\\writer\\Documents\\Client work'
 const BINDER_B = 'C:\\Users\\writer\\Documents\\Thesis'
+const MOVED_A  = 'E:\\Moved\\Client work'
 
 /** A storage held in memory, with a way to read what it holds. */
 function memoryStorage(initial: Record<string, string> = {}): TabSetStorage & { held: Map<string, string> } {
@@ -118,5 +120,49 @@ describe('tabSetKey', () => {
       const sets = { [BINDER_A]: { documentIds: [], activeDocumentId: null } }
       expect(tabSetKey(sets, 'c:/users/writer/documents/client work', true)).toBe(BINDER_A)
       expect(tabSetKey(sets, BINDER_B, true)).toBe(BINDER_B)
+   })
+})
+
+describe('peekRestoredTabs', () => {
+   it("reads a Binder's own set, under any spelling of its folder", () => {
+      const storage = memoryStorage()
+      writeRestoredTabs(BINDER_A, { documentIds: ['a1', 'a2'], activeDocumentId: 'a1' }, true, storage)
+      expect(peekRestoredTabs('c:/users/writer/documents/client work', true, storage)?.documentIds).toEqual(['a1', 'a2'])
+   })
+
+   it('never adopts the set kept before Binders had their own', () => {
+      const storage = memoryStorage({ [OPEN_DOCUMENTS_KEY]: JSON.stringify({ documentIds: ['old'], activeDocumentId: 'old' }) })
+      expect(peekRestoredTabs(BINDER_A, true, storage)).toBeNull()
+      expect(storage.held.has(OPEN_DOCUMENTS_KEY)).toBe(true)
+      expect(storage.held.has(BINDER_TABS_KEY)).toBe(false)
+   })
+})
+
+describe('moveRestoredTabs', () => {
+   it("moves a Binder's set to the path its folder has now, leaving the others", () => {
+      const storage = memoryStorage()
+      writeRestoredTabs(BINDER_A, { documentIds: ['a1'], activeDocumentId: 'a1' }, true, storage)
+      writeRestoredTabs(BINDER_B, { documentIds: ['b1'], activeDocumentId: 'b1' }, true, storage)
+      moveRestoredTabs(BINDER_A, MOVED_A, true, storage)
+      const sets = parseTabSets(storage.held.get(BINDER_TABS_KEY) ?? null)
+      expect(Object.keys(sets).sort()).toEqual([BINDER_B, MOVED_A].sort())
+      expect(readRestoredTabs(MOVED_A, true, storage).documentIds).toEqual(['a1'])
+   })
+
+   it('moves nothing for a Binder with no set', () => {
+      const storage = memoryStorage()
+      writeRestoredTabs(BINDER_B, { documentIds: ['b1'], activeDocumentId: 'b1' }, true, storage)
+      moveRestoredTabs(BINDER_A, MOVED_A, true, storage)
+      expect(Object.keys(parseTabSets(storage.held.get(BINDER_TABS_KEY) ?? null))).toEqual([BINDER_B])
+   })
+})
+
+describe('dropRestoredTabs', () => {
+   it("forgets a deleted Binder's set and only it", () => {
+      const storage = memoryStorage()
+      writeRestoredTabs(BINDER_A, { documentIds: ['a1'], activeDocumentId: 'a1' }, true, storage)
+      writeRestoredTabs(BINDER_B, { documentIds: ['b1'], activeDocumentId: 'b1' }, true, storage)
+      dropRestoredTabs(BINDER_A, true, storage)
+      expect(Object.keys(parseTabSets(storage.held.get(BINDER_TABS_KEY) ?? null))).toEqual([BINDER_B])
    })
 })
