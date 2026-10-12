@@ -138,3 +138,44 @@ describe('around them', () => {
       expect(value.save).not.toHaveBeenCalled()
    })
 })
+
+describe('the page zoom of a Typst document', () => {
+   it('fits the width on Ctrl+0 and shows the actual size on Ctrl+1, read from the key an AZERTY keyboard types them on', () => {
+      const zoom = vi.fn()
+      mount(actions({ kind: 'typst', zoom }))
+      const fit = press('à', { code: 'Digit0' })
+      const actual = press('&', { code: 'Digit1' })
+      expect(zoom).toHaveBeenNthCalledWith(1, { kind: 'set', zoom: { kind: 'fitWidth' } })
+      expect(zoom).toHaveBeenNthCalledWith(2, { kind: 'set', zoom: { kind: 'percent', percent: 100 } })
+      expect(fit.defaultPrevented && actual.defaultPrevented).toBe(true)
+   })
+
+   it('zooms in on Ctrl+= and Ctrl++ (Shift held), out on Ctrl+-', () => {
+      const zoom = vi.fn()
+      const value = mount(actions({ kind: 'typst', zoom }))
+      press('=', { code: 'Equal' })
+      press('+', { code: 'Equal', shiftKey: true })
+      press('-', { code: 'Digit6' })
+      expect(zoom.mock.calls.map(call => call[0])).toEqual([
+         { kind: 'step', direction: 1 },
+         { kind: 'step', direction: 1 },
+         { kind: 'step', direction: -1 },
+      ])
+      expect(value.togglePane).not.toHaveBeenCalled()
+   })
+
+   it('leaves the zoom keys alone while no Typst page is shown', () => {
+      mount(actions({ kind: 'typst', zoom: null }))
+      expect(press('0', { code: 'Digit0' }).defaultPrevented).toBe(false)
+   })
+
+   it('still toggles the panes and undoes with the zoom on', () => {
+      const zoom = vi.fn()
+      const value = mount(actions({ kind: 'typst', zoom }))
+      press('e', { shiftKey: true })
+      press('z')
+      expect(value.togglePane).toHaveBeenCalledWith('typst-canvas')
+      expect(value.undo).toHaveBeenCalledOnce()
+      expect(zoom).not.toHaveBeenCalled()
+   })
+})

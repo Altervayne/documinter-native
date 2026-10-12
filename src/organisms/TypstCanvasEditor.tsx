@@ -46,6 +46,8 @@ import { useTypstPlacedGesture } from '../hooks/useTypstPlacedGesture'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { useTypstColumnDividers } from '../hooks/useTypstColumnDividers'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
+import { useTypstCanvasZoom } from '../hooks/useTypstCanvasZoom'
+import { useSettledNumber } from '../hooks/useSettledNumber'
 import { resolveColors } from '../lib/typst/documintStyle'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { tableAt } from '../lib/typst/model/bindingOperations'
@@ -83,6 +85,7 @@ import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
 import { TypstPageMark } from '../molecules/TypstPageMark'
 import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
+import { TypstZoomControl } from '../molecules/TypstZoomControl'
 
 // #############
 // # CONSTANTS #
@@ -93,6 +96,9 @@ const ROTATION_HANDLE_CLEARANCE_PX = 26
 
 // How much lower the toolbar floats under a selected placed item when it sits below, clear of its bottom handles.
 const FRAME_HANDLE_CLEARANCE_PX = 6
+
+// How long a zoom rests before a selected placed item is lifted again at the new density.
+const LIFT_SETTLE_MS = 200
 
 // #########
 // # TYPES #
@@ -153,6 +159,19 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
    const [snapping, setSnapping] = useState(true)
 
+   // The zoom is the tab's, kept by App; the page reports the percent it shows for the View menu and the shortcuts.
+   const zoom = useTypstCanvasZoom({
+      documentKey,
+      scrollRef,
+      zoom:   editing.zoom,
+      onZoom: editing.setZoom,
+      pages:  lastGoodResult?.pages ?? [],
+   })
+   const shownZoomPercent = zoom.shownPercent === null ? null : Math.round(zoom.shownPercent)
+   const noteZoom = useEffectEvent(() => editing.noteCanvasFacts({ zoomPercent: shownZoomPercent }))
+   useEffect(() => { noteZoom() }, [documentKey, shownZoomPercent])
+   const settledZoomPercent = useSettledNumber(shownZoomPercent ?? 0, LIFT_SETTLE_MS)
+
    // The page template of each shown page, and the template mode around the page.
    const pageMasters = lastGoodResult === null ? [] : mastersOfPages(typst, lastGoodResult.clickMap, lastGoodResult.pages)
    const template = useTypstTemplateCanvas({
@@ -200,7 +219,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const region = scroller?.querySelector(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`) ?? null
       if (scroller === null || region === null) return
       handledRevealSerial.current = revealRequest.serial
-      scrollToCenterWithin(scroller, region)
+      scrollToCenterWithin(scroller, region, { horizontal: true })
    }, [revealRequest, selectedId, lastGoodResult])
 
    /** Opens a node's editor window beside `anchorRect`, for a node that has one. A placed item holding one block
@@ -232,6 +251,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       held,
       mode,
       onRefusedPress: template.refusal.watch,
+      zoomPercent:    settledZoomPercent,
    })
 
    // The table whose lines are being edited: every click on it is about lines, so its dividers, toolbar and width
@@ -276,7 +296,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const masterId = masterOfNode(typst, nodeId)
       if (masterId !== null && !canEditContent(typst, nodeId, mode)) editing.enterTemplate(masterId, nodeId)
       else editing.select(nodeId)
-      if (scroller && region !== null) scrollToCenterWithin(scroller, region)
+      if (scroller && region !== null) scrollToCenterWithin(scroller, region, { horizontal: true })
       const anchor = region?.getBoundingClientRect() ?? scroller?.getBoundingClientRect() ?? new DOMRect()
       openEditor(nodeId, anchor, quarantineById(lastGoodResult).get(nodeId)?.blockLine ?? null)
    }
@@ -431,6 +451,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      <Magnet size={13} />
                      {t.typstCanvasSnap}
                   </button>
+                  {!isDesktopOnly && <TypstZoomControl zoom={editing.zoom} shownPercent={zoom.shownPercent} onCommand={zoom.run} />}
                   {!isDesktopOnly && (
                      <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} activity={placed.activity ?? columns.activity ?? linesActivity} />
                   )}
@@ -445,7 +466,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                // Found by the Blocks panel while a card is dragged over the page.
                data-typst-canvas=""
                tabIndex={-1}
-               className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-8 outline-none"
+               className="min-h-0 flex-1 overflow-auto bg-canvas px-6 py-8 outline-none"
                // In the lines mode a click off the table clears the range; only Done, Escape or another selection leave.
                onClick={() => {
                   if (isLinesMode) lines.clearRange()
@@ -459,7 +480,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
                   // Pages and click-map come from the newest good compile (one that quarantined nodes included),
                   // so a failed one never blanks the canvas; its errors sit in a strip above the pages.
-                  <div className="flex flex-col items-center gap-8">
+                  // A page wider than the pane widens the column, so it scrolls sideways instead of being cut on its left.
+                  <div className="flex flex-col items-center gap-8" style={{ minWidth: zoom.columnMinWidth }}>
                      {(errorStrip !== null || warningLines !== null) && (
                         <div className="flex w-full max-w-[760px] flex-col gap-2">
                            {errorStrip !== null && <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />}
@@ -475,6 +497,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                               pageIndex={pageIndex}
                               masterId={pageMaster.id}
                               page={page}
+                              displayWidthPx={zoom.widthOf(page)}
+                              standbyWidthPx={zoom.standbyWidthPx}
                               docTheme={TYPST_DOCUMENT_LOOK.docTheme}
                               pageLoads={pageLoads}
                               regions={template.regionsOf(pageRegions)}

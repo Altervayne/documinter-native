@@ -32,6 +32,11 @@ const RETAINED_COMPILES: usize = 4;
 /// ones a pane resize or a second pane asks for again.
 const PNG_CACHE_ENTRIES: usize = 24;
 
+/// The most encoded bytes the PNG cache holds. A page zoomed to 300% on a 2x display is a raster of up to 32
+/// megapixels, several MB once encoded, so a count alone does not bound the memory. The newest image is always
+/// kept, even one past the budget by itself.
+const PNG_CACHE_BYTES: usize = 192 * 1024 * 1024;
+
 /// Bounds on a requested density and on the raster it yields, so a malformed URL cannot ask for a raster the
 /// size of the machine's memory.
 const MIN_PIXELS_PER_PT: f64 = 0.25;
@@ -139,10 +144,12 @@ fn remember_pages(document: &PagedDocument) -> Vec<PageDescriptor> {
 /// a lift, the lifted label and the half.
 type PngKey = (u128, u32, Option<(Label, LiftPart)>);
 
-/// The encoded PNGs most recently served, least recently used first. A hit moves to the back.
+/// The encoded PNGs most recently served, least recently used first, and their size in bytes. A hit moves to the
+/// back.
 #[derive(Default)]
 struct PngCache {
-  entries: VecDeque<(PngKey, Arc<Vec<u8>>)>,
+  entries:     VecDeque<(PngKey, Arc<Vec<u8>>)>,
+  total_bytes: usize,
 }
 
 impl PngCache {
@@ -155,10 +162,23 @@ impl PngCache {
   }
 
   fn insert(&mut self, key: PngKey, bytes: Arc<Vec<u8>>) {
-    self.entries.retain(|(entry_key, _)| *entry_key != key);
+    self.insert_within(key, bytes, PNG_CACHE_ENTRIES, PNG_CACHE_BYTES);
+  }
+
+  /// Adds an image, then drops the least recently used ones until the cache is within `max_entries` and
+  /// `max_bytes`, never the image just added.
+  fn insert_within(&mut self, key: PngKey, bytes: Arc<Vec<u8>>, max_entries: usize, max_bytes: usize) {
+    if let Some(index) = self.entries.iter().position(|(entry_key, _)| *entry_key == key) {
+      if let Some((_, replaced)) = self.entries.remove(index) {
+        self.total_bytes -= replaced.len();
+      }
+    }
+    self.total_bytes += bytes.len();
     self.entries.push_back((key, bytes));
-    while self.entries.len() > PNG_CACHE_ENTRIES {
-      self.entries.pop_front();
+    while self.entries.len() > 1 && (self.entries.len() > max_entries || self.total_bytes > max_bytes) {
+      if let Some((_, dropped)) = self.entries.pop_front() {
+        self.total_bytes -= dropped.len();
+      }
     }
   }
 }
@@ -466,6 +486,26 @@ Bounds.");
     assert!(cache.get((0, 1000, None)).is_some(), "the refreshed entry survives");
     assert!(cache.get((1, 1000, None)).is_none(), "the least recently used entry is gone");
     assert!(cache.get((0, 2000, None)).is_none(), "another density is another image");
+  }
+
+  #[test]
+  fn keeps_the_png_cache_within_its_byte_budget() {
+    let mut cache = PngCache::default();
+    for index in 0..4_u128 {
+      cache.insert_within((index, 1000, None), Arc::new(vec![0; 40]), 24, 100);
+    }
+    assert_eq!(cache.entries.len(), 2, "two 40-byte images fit a 100-byte budget");
+    assert_eq!(cache.total_bytes, 80);
+    assert!(cache.get((0, 1000, None)).is_none() && cache.get((1, 1000, None)).is_none(), "the oldest went first");
+    assert!(cache.get((2, 1000, None)).is_some() && cache.get((3, 1000, None)).is_some());
+
+    cache.insert_within((9, 1000, None), Arc::new(vec![0; 150]), 24, 100);
+    assert_eq!(cache.entries.len(), 1, "an image past the budget by itself pushes out the others");
+    assert!(cache.get((9, 1000, None)).is_some(), "but it is kept");
+    assert_eq!(cache.total_bytes, 150);
+
+    cache.insert_within((9, 1000, None), Arc::new(vec![0; 10]), 24, 100);
+    assert_eq!((cache.entries.len(), cache.total_bytes), (1, 10), "a replaced image no longer counts");
   }
 
   // Prints render and encode cost on a dense A4 page at 2 px per pt:

@@ -10,6 +10,7 @@ import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import type { NodeId, OperationResult, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
+import type { CanvasZoom } from '../lib/typst/canvasZoom'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -55,11 +56,13 @@ export interface TypstColumnFacts {
 
 /** What the page found in its last good compile, for the panels beside it: the template each page is laid out
  *  with, by page index, how many slots set to Warn print past their boxes, and the selected grid's or table's
- *  columns. */
+ *  columns; and the percent its zoom shows the page at (a fit mode included), which the View menu and the zoom
+ *  shortcuts step from. */
 export interface TypstCanvasFacts {
    pageMasterIds:     readonly NodeId[]
    warnOverflowCount: number
    columns:           TypstColumnFacts | null
+   zoomPercent:       number | null
 }
 
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
@@ -88,6 +91,9 @@ export interface TypstEditing {
    applyView:     (operation: (document: TypstDocument) => OperationResult) => void
    /** The dotted underline under the values that come from the data (View > Highlight data fields). */
    highlightDataFields: boolean
+   /** The page's zoom: a view of this tab, kept for the session, never saved and never an undo step. */
+   zoom:          CanvasZoom
+   setZoom:       (zoom: CanvasZoom) => void
    selectedId:    NodeId | null
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */

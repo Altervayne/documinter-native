@@ -43,7 +43,7 @@ import { TYPST_STRUCTURE_UNDO_KIND, typstPlacedFrameUndoKind } from '../lib/typs
 import { contentAreasOfPages } from '../lib/typst/pageBreakMarkers'
 import { pageAtY, pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
 import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
-import { pagePixelsPerPt } from '../lib/typst/pageImage'
+import { liftPixelsPerPt, pagePixelsPerPt } from '../lib/typst/pageImage'
 import { liftPlacedItem } from '../lib/typst/pageLift'
 import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
 import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
@@ -73,6 +73,8 @@ interface PlacedGestureOptions {
    mode:          CanvasMode
    /** A press on an item its lock keeps in place, which a drag must refuse out loud. */
    onRefusedPress: (itemId: NodeId, lock: NonNullable<PlacedNode['lock']>, page: number, event: ReactPointerEvent<HTMLElement>) => void
+   /** The page zoom once it has come to rest: the selected item is lifted again at its density. */
+   zoomPercent?:   number
 }
 
 export interface TypstPlacedGesture {
@@ -98,9 +100,10 @@ export interface TypstPlacedGesture {
 
 /** The lift of one item off one page image. */
 interface LiftEntry {
-   pageHash: string
-   itemId:   NodeId
-   pixels:   LiftedPixels | null
+   pageHash:    string
+   itemId:      NodeId
+   pixelsPerPt: number
+   pixels:      LiftedPixels | null
 }
 
 /** The gesture as it runs, with what it started from. */
@@ -151,7 +154,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 // ########
 
 export function useTypstPlacedGesture({
-   document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress,
+   document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, onRefusedPress, zoomPercent = 0,
 }: PlacedGestureOptions): TypstPlacedGesture {
    const { t } = useLang()
    const lengthFormat = useLengthFormat()
@@ -172,7 +175,7 @@ export function useTypstPlacedGesture({
    const pageHash = target === null ? null : pages[target.page]?.hash ?? null
 
    // The selected item's pixels are lifted off its page as soon as it is selected, so they are there when a drag
-   // starts; a new page image lifts again.
+   // starts; a new page image, or a zoom that asks another density, lifts again.
    const targetId = target?.id ?? null
    const targetPage = target?.page ?? null
    useEffect(() => {
@@ -181,14 +184,18 @@ export function useTypstPlacedGesture({
       const element = canvas.querySelector(`[data-page-index="${targetPage}"]`)
       const size = pages[targetPage]
       if (element === null || size === undefined) return
-      const pixelsPerPt = pagePixelsPerPt(size, element.getBoundingClientRect().width, window.devicePixelRatio)
-      if (pixelsPerPt === null) return
+      const pagePixels = pagePixelsPerPt(size, element.getBoundingClientRect().width, window.devicePixelRatio)
+      if (pagePixels === null) return
+      const pixelsPerPt = liftPixelsPerPt(pagePixels)
+      const current = liftRef.current
+      const isLifted = current !== null && current.pixels !== null && current.pageHash === pageHash && current.itemId === targetId
+      if (isLifted && current.pixelsPerPt === pixelsPerPt) return
       let isCurrent = true
       void liftPlacedItem(pageHash, targetId, pixelsPerPt).then(pixels => {
-         if (isCurrent) setLift({ pageHash, itemId: targetId, pixels })
+         if (isCurrent) setLift({ pageHash, itemId: targetId, pixelsPerPt, pixels })
       })
       return () => { isCurrent = false }
-   }, [targetId, targetPage, pageHash, pages, canvasRef])
+   }, [targetId, targetPage, pageHash, pages, canvasRef, zoomPercent])
 
    const pixelsFor = (entry: LiftEntry | null, item: PlacedCanvasTarget): LiftedPixels | null =>
       entry !== null && entry.itemId === item.id && entry.pageHash === pages[item.page]?.hash ? entry.pixels : null

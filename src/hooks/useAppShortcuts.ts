@@ -6,6 +6,7 @@
  *   Ctrl+E          the Export dialog
  *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo
  *   Ctrl+Shift+D / K / T / E       the workspace panes
+ *   Ctrl+= / Ctrl++, Ctrl+-, Ctrl+0, Ctrl+1   the page zoom of a Typst document (in, out, fit width, actual size)
  * With no document open the document shortcuts do nothing, and a bound key never reaches the webview's own
  * handling (a browser save or a new window). Ctrl+N and Ctrl+O wait while a dialog is open.
  */
@@ -15,6 +16,10 @@ import { useEffect, useEffectEvent } from 'react'
 
 // -- Type Imports --
 import type { DocumentKind, PaneId } from '../types'
+import type { ZoomCommand } from '../lib/typst/canvasZoom'
+
+// -- Utils Imports --
+import { zoomShortcutOf } from '../lib/typst/canvasZoom'
 
 export interface AppShortcutActions {
    hasDocument: boolean
@@ -29,6 +34,8 @@ export interface AppShortcutActions {
    openExport:  () => void
    newDocument: () => void
    openBinder:  () => void
+   /** Runs a page zoom; null or absent while no Typst page is shown, which leaves the zoom keys alone. */
+   zoom?:       ((command: ZoomCommand) => void) | null
 }
 
 function isEditable(element: Element | null): boolean {
@@ -59,6 +66,14 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
       const { hasDocument, binderOpen } = actions
+
+      // Before the Shift branch: Ctrl++ is Ctrl+Shift+= on many keyboards, and an AZERTY digit is typed with Shift.
+      const zoomCommand = actions.zoom ? zoomShortcutOf(event) : null
+      if (zoomCommand !== null) {
+         event.preventDefault()
+         actions.zoom?.(zoomCommand)
+         return
+      }
 
       if (event.shiftKey) {
          const pane: PaneId | null = key === 'd' ? 'wysiwyg'

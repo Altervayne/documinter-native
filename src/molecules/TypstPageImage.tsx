@@ -1,9 +1,10 @@
 /*
  * One live preview page shown as the image the native renderer made of it. Double-buffered: a new image (a
- * new hash after an edit, or a new density after a resize) loads and decodes off the DOM, then replaces the
- * shown one in a single step, so a page never blanks or paints half-way. Until an edited page's new image
- * lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first image
- * the page is an empty sheet in the document's page color.
+ * new hash after an edit, or a new density after a resize or a zoom) loads and decodes off the DOM, then replaces
+ * the shown one in a single step, so a page never blanks or paints half-way. A zoomed page scales the image it
+ * has at once, soft for a moment, then sharpens when the image at the new density lands. Until an edited page's
+ * new image lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first
+ * image the page is an empty sheet in the document's page color.
  */
 
 // -- React Imports --
@@ -15,7 +16,7 @@ import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
 // -- Lib / Hook Imports --
-import { pageImageUrl, pagePixelsPerPt } from '../lib/typst/pageImage'
+import { pageImageUrl, pagePixelsPerPt, requestedPixelsPerPt } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
 import { reportError } from '../lib/errors'
@@ -29,6 +30,10 @@ interface TypstPageImageProps {
    page:            TypstPageDescriptor
    /** The page's displayed width in CSS pixels, which sets the density its image is requested at. */
    renderedWidthPx: number
+   /** The page's width as a style, for a zoomed page; without it the page fills its column up to 760 px. */
+   displayWidthPx?: number
+   /** The width whose density a page far from view asks at most; without it every page asks its own. */
+   standbyWidthPx?: number
    docTheme:        'light' | 'dark'
    /** The pane's scheduler, which decides when this page may load. */
    pageLoads:       PageLoadScheduler
@@ -52,13 +57,14 @@ interface ImageLoads {
 // # COMPONENT #
 // #############
 
-export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
+export function TypstPageImage({ page, renderedWidthPx, displayWidthPx, standbyWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
    const boxRef   = useRef<HTMLDivElement>(null)
    const slotRef  = useRef<HTMLDivElement>(null)
    const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
    const devicePixelRatio = useDevicePixelRatio()
    const [isNear, setNear]         = useState(false)
    const [shownHash, setShownHash] = useState<string | null>(null)
+   const [shownPixelsPerPt, setShownPixelsPerPt] = useState<number | null>(null)
    const reportShown = useEffectEvent((hash: string) => onShown?.(hash))
 
    useEffect(() => {
@@ -67,7 +73,9 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onS
       return pageLoads.watch(element, setNear)
    }, [pageLoads])
 
-   const pixelsPerPt = pagePixelsPerPt(page, renderedWidthPx, devicePixelRatio)
+   const needPixelsPerPt = pagePixelsPerPt(page, renderedWidthPx, devicePixelRatio)
+   const standbyPixelsPerPt = standbyWidthPx === undefined || isNear ? null : pagePixelsPerPt(page, standbyWidthPx, devicePixelRatio)
+   const pixelsPerPt = needPixelsPerPt === null ? null : requestedPixelsPerPt(needPixelsPerPt, shownPixelsPerPt, standbyPixelsPerPt)
    const url = pixelsPerPt === null ? null : pageImageUrl(page.hash, pixelsPerPt)
 
    // Keyed on the descriptor too, so a load that failed (a page the native store had already dropped) is tried
@@ -84,6 +92,7 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onS
       if (loads.inFlight.has(url)) return
 
       const hash = page.hash
+      const density = pixelsPerPt
       const isInView = isNear
       const load = async (): Promise<void> => {
          const sequence = ++loads.started
@@ -109,6 +118,7 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onS
          image.className = 'absolute inset-0 h-full w-full select-none'
          slot.replaceChildren(image)
          setShownHash(hash)
+         setShownPixelsPerPt(density)
          reportShown(hash)
          if (isInView && url === loads.newestUrl) notePageImageShown()
       }
@@ -118,15 +128,15 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onS
          return
       }
       return pageLoads.loadAtIdle(load)
-   }, [url, page, isNear, pageLoads])
+   }, [url, page, pixelsPerPt, isNear, pageLoads])
 
    const isCatchingUp = shownHash !== null && shownHash !== page.hash
 
    return (
       <div
          ref={boxRef}
-         className="relative w-full max-w-[760px] overflow-hidden rounded-sm shadow-lg"
-         style={{ aspectRatio: `${page.widthPt} / ${page.heightPt}`, backgroundColor: typstPageFill(docTheme) }}
+         className={`relative shrink-0 overflow-hidden rounded-sm shadow-lg ${displayWidthPx === undefined ? 'w-full max-w-[760px]' : ''}`}
+         style={{ width: displayWidthPx, aspectRatio: `${page.widthPt} / ${page.heightPt}`, backgroundColor: typstPageFill(docTheme) }}
       >
          {/* Filled imperatively with the decoded image, so the swap is one DOM operation. */}
          <div ref={slotRef} className="pointer-events-none absolute inset-0" />

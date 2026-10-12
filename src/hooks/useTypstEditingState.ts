@@ -46,10 +46,11 @@ export interface TypstEditingState {
    focusSlotLabel:   (nodeId: NodeId | null) => void
 }
 
-const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null }
+const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null, zoomPercent: null }
 
 function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): boolean {
    return first !== null && first.warnOverflowCount === second.warnOverflowCount
+      && first.zoomPercent === second.zoomPercent
       && first.pageMasterIds.length === second.pageMasterIds.length
       && first.pageMasterIds.every((id, index) => id === second.pageMasterIds[index])
       && JSON.stringify(first.columns) === JSON.stringify(second.columns)

@@ -72,6 +72,8 @@ import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/Nati
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
+import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
+import { zoomAfter, type ZoomCommand } from './lib/typst/canvasZoom'
 import { useTypstAssetRetention } from './hooks/useTypstAssetRetention'
 import { useTypstTemplateSaving } from './hooks/useTypstTemplateSaving'
 import { useRecoveryCopies } from './hooks/useRecoveryCopies'
@@ -363,6 +365,7 @@ export default function App() {
    const activeTypstTab = openDocuments.find(document => document.tabKey === activeTabKey)
    const typstEditingState = useTypstEditingState(activeTabKey, activeTypstTab?.kind === 'typst' ? activeTypstTab.typst : null)
    const selectTypstNode = typstEditingState.select
+   const canvasZoom = useTabCanvasZoom(activeTabKey, openDocuments.map(document => document.tabKey))
 
    // An undo or redo of a Typst edit hands the node it touched back, selected, when it is still there.
    const selectRestoredNode = useCallback((step: HistoryStep) => {
@@ -1852,10 +1855,18 @@ export default function App() {
       if (hasDocument) togglePanel(paneId)
    }
 
+   // The page zoom of a Typst tab, from the View menu and the zoom shortcuts while the page is shown; a step starts
+   // from the percent the page shows, a fit mode included.
+   const canZoom = hasDocument && kind === 'typst' && !binderOpen && isPaneVisible(paneLayout, 'typst-canvas')
+   function runZoomCommand(command: ZoomCommand): void {
+      canvasZoom.setZoom(zoomAfter(command, canvasZoom.zoom, typstEditingState.canvasFacts?.zoomPercent ?? 100))
+   }
+
    useAppShortcuts({
       hasDocument,
       binderOpen,
       kind,
+      zoom:        canZoom ? runZoomCommand : null,
       togglePane:  togglePanel,
       undo,
       redo,
@@ -1974,6 +1985,7 @@ export default function App() {
    const typstEditing: TypstEditing | null = activeDocument?.kind === 'typst'
       ? {
          document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
+         zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom,
          ...(activeIsCopy ? { openEditor: () => {} } : {}),
       }
       : null
@@ -2078,6 +2090,8 @@ export default function App() {
             onDocumentLanguageChange={setActiveDocumentLanguage}
             highlightDataFields={highlightDataFields}
             onToggleHighlightDataFields={toggleHighlightDataFields}
+            canvasZoom={kind === 'typst' && hasDocument ? canvasZoom.zoom : null}
+            onZoomCommand={canZoom ? runZoomCommand : null}
          />
          </HeaderBoundary>
 

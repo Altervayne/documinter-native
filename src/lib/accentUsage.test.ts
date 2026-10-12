@@ -59,7 +59,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/TypstPlacedChrome.tsx':                        { uses: 13, roles: ['selection', 'active'] },
    'molecules/TypstTableLinesChrome.tsx':                    { uses: 7,  roles: ['selection', 'active'] },
    'molecules/TypstWidthHandles.tsx':                        { uses: 3,  roles: ['selection', 'active'] },
-   'molecules/ViewMenu.tsx':                                 { uses: 2,  roles: ['active'] },
+   'molecules/ViewMenu.tsx':                                 { uses: 3,  roles: ['active'] },
    'molecules/errors/ErrorToast.tsx':                        { uses: 1,  roles: ['link'] },
    'molecules/typstPanelClasses.ts':                         { uses: 2,  roles: ['focus'] },
    'organisms/Binder/BinderControls.tsx':                    { uses: 7,  roles: ['active', 'focus'] },

@@ -72,6 +72,8 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       },
       applyView:           () => {},
       highlightDataFields: false,
+      zoom:                { kind: 'fitWidth' },
+      setZoom:             () => {},
       selectedId,
       selectedPage:        null,
       select:              () => {},

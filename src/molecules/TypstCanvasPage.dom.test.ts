@@ -192,3 +192,40 @@ describe('the ring of a box at the paper edge', () => {
       expect(Number.parseFloat(footerRing?.top ?? 'NaN') + Number.parseFloat(footerRing?.height ?? 'NaN')).toBeLessThanOrEqual(PAGE.heightPt)
    })
 })
+
+describe('a zoomed page', () => {
+   it('draws its regions, toolbar and chrome at the zoom in the same render, whatever the last measured width', () => {
+      const scales: number[] = []
+      const record = (scale: number) => { scales.push(scale); return null }
+      renderPage('shown', {
+         displayWidthPx: 1200, overlay: record, underlay: record, placedChrome: record, columnChrome: record, linesChrome: record,
+      })
+      const ring = container.querySelector<HTMLElement>('[data-region-id="reserves"]')?.style
+      expect([ring?.left, ring?.top, ring?.width, ring?.height]).toEqual(['116px', '196px', '968px', '88px'])
+      expect(container.querySelector<HTMLElement>('[data-selection-toolbar]')?.style.left).toBe('116px')
+      expect(new Set(scales)).toEqual(new Set([2]))
+   })
+
+   it('scales them down at 50%', () => {
+      renderPage('shown', { displayWidthPx: 300 })
+      const ring = container.querySelector<HTMLElement>('[data-region-id="reserves"]')?.style
+      expect([ring?.left, ring?.top, ring?.width, ring?.height]).toEqual(['26px', '46px', '248px', '28px'])
+   })
+
+   it('takes its width as a style instead of filling its column up to 760 px', () => {
+      renderPage('shown', { displayWidthPx: 1200 })
+      const page = container.querySelector<HTMLElement>('[data-page-index="0"]')
+      expect(page?.style.width).toBe('1200px')
+      expect(page?.classList.contains('max-w-[760px]')).toBe(false)
+      const image = page?.firstElementChild as HTMLElement | null
+      expect(image?.style.width).toBe('1200px')
+      expect(image?.classList.contains('max-w-[760px]')).toBe(false)
+   })
+
+   it('fills its column at fit width, as before', () => {
+      renderPage('shown')
+      const page = container.querySelector<HTMLElement>('[data-page-index="0"]')
+      expect(page?.style.width).toBe('')
+      expect(page?.classList.contains('max-w-[760px]')).toBe(true)
+   })
+})

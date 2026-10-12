@@ -19,6 +19,7 @@ import { toolbarTop } from '../lib/typst/toolbarPlacement'
 
 // -- Hook Imports --
 import { useTypstToolbarSide } from '../hooks/useTypstToolbarSide'
+import { useSettledNumber } from '../hooks/useSettledNumber'
 
 // -- Component Imports --
 import { TypstPageImage } from './TypstPageImage'
@@ -38,6 +39,10 @@ interface TypstCanvasPageProps {
    /** The page template the page is laid out with, marked on the page so a drop over it reads its content area. */
    masterId:   string
    page:       TypstPageDescriptor
+   /** The page's width at the canvas zoom, in CSS pixels; without it the page fills its column up to 760 px. */
+   displayWidthPx?: number
+   /** The width whose density the page's image asks at most while the page is far from view. */
+   standbyWidthPx?: number
    docTheme:   'light' | 'dark'
    pageLoads:  PageLoadScheduler
    regions:    ClickRegion[]
@@ -176,6 +181,9 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
    }
 }
 
+// How long a zoom or a resize rests before the page asks its image at the new density.
+const DENSITY_SETTLE_MS = 200
+
 // #############
 // # COMPONENT #
 // #############
@@ -183,12 +191,13 @@ function markLookOf(shape: HeldMarkShape, scale: number): PageMarkLook | null {
 /** One rendered page: the compiled page image plus a transparent overlay of selectable regions keyed to the
  *  model nodes. The image sits in its own clipped box (for its rounded corners) while the overlay, the
  *  floating toolbar and the resize handles live in an unclipped outer wrapper, so they can float past the
- *  page edge without being cut off. A ResizeObserver tracks the rendered width so the pt->px scale follows
- *  the pane. A width resize previews as a dashed box and commits once on release (the render reflows then,
+ *  page edge without being cut off. A zoomed page is given its width, so its chrome scales in the frame the zoom
+ *  changes; at fit width a ResizeObserver tracks the rendered width so the pt->px scale follows the pane. A width
+ *  resize previews as a dashed box and commits once on release (the render reflows then,
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent',
 }: TypstCanvasPageProps) {
@@ -210,7 +219,9 @@ export function TypstCanvasPage({
    }, [])
 
    // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
-   const scale = renderedWidth > 0 ? renderedWidth / page.widthPt : 0
+   const layoutWidth = displayWidthPx ?? renderedWidth
+   const scale = layoutWidth > 0 ? layoutWidth / page.widthPt : 0
+   const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
 
    const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
 
@@ -228,8 +239,24 @@ export function TypstCanvasPage({
    const toolbarSide = useTypstToolbarSide(wrapperRef, toolbarRef, showsToolbar ? toolbarBox.top : null, toolbarClearance)
 
    return (
-      <div ref={wrapperRef} data-page-index={pageIndex} data-page-master={masterId} data-page-width-pt={page.widthPt} data-page-height-pt={page.heightPt} className="relative w-full max-w-[760px]">
-         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads} onShown={onShown} />
+      <div
+         ref={wrapperRef}
+         data-page-index={pageIndex}
+         data-page-master={masterId}
+         data-page-width-pt={page.widthPt}
+         data-page-height-pt={page.heightPt}
+         className={`relative shrink-0 ${displayWidthPx === undefined ? 'w-full max-w-[760px]' : ''}`}
+         style={{ width: displayWidthPx }}
+      >
+         <TypstPageImage
+            page={page}
+            renderedWidthPx={densityWidth}
+            displayWidthPx={displayWidthPx}
+            standbyWidthPx={standbyWidthPx}
+            docTheme={docTheme}
+            pageLoads={pageLoads}
+            onShown={onShown}
+         />
          {scale > 0 && underlay?.(scale)}
          {scale > 0 && regions.map(region => {
             const isSelected = selectedId === region.id

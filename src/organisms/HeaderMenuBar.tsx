@@ -15,7 +15,7 @@ import { DialogBoundary } from './errors/DialogBoundary'
 
 // -- Molecule Imports --
 import { FileMenu } from '../molecules/FileMenu'
-import { ViewMenu, type DockPanelToggle } from '../molecules/ViewMenu'
+import { ViewMenu, type DockPanelToggle, type ViewMenuGroup } from '../molecules/ViewMenu'
 import { PreferencesMenu } from '../molecules/PreferencesMenu'
 import { DocumentMenu } from '../molecules/DocumentMenu'
 import { AboutMenu } from '../molecules/AboutMenu'
@@ -33,6 +33,9 @@ import type { MintBody } from '../lib/filesystem/mintFile'
 import { refusalMessage } from '../lib/refusalMessage'
 import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
 import { importMarkdownFile } from '../lib/markdown'
+import { zoomFitItems, zoomStepItems } from '../lib/typst/zoomMenu'
+import type { CanvasZoom, ZoomCommand } from '../lib/typst/canvasZoom'
+import type { T } from '../lib/i18n'
 import { openTextFile } from '../lib/platform/fileTransfer'
 import { fileExtensionOf, fillShown, reportError } from '../lib/errors'
 
@@ -156,6 +159,10 @@ interface HeaderMenuBarProps {
    /** View > Highlight data fields, on a Typst document. */
    highlightDataFields?:         boolean
    onToggleHighlightDataFields?: () => void
+   /** A Typst document's page zoom, for View > Page view; null on a Documint document. */
+   canvasZoom?:    CanvasZoom | null
+   /** Runs a zoom from the View menu; null while the page is not shown, which disables the items. */
+   onZoomCommand?: ((command: ZoomCommand) => void) | null
 }
 
 // ####################
@@ -230,6 +237,7 @@ export function HeaderMenuBar({
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
    onOpenFormat, onOpenTypstPageSetup, onEditPageTemplate, onGoToTypstError, typstOverflowSlots, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
+   canvasZoom = null, onZoomCommand = null,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -375,6 +383,7 @@ export function HeaderMenuBar({
                      visible:  highlightDataFields ?? true,
                      onToggle: onToggleHighlightDataFields,
                   }] : []}
+                  pageView={canvasZoom === null ? null : pageViewGroup(canvasZoom, onZoomCommand, t)}
                   t={t}
                />
             )}
@@ -511,4 +520,21 @@ export function HeaderMenuBar({
          )}
       </>
    )
+}
+
+/** View > Page view of a Typst document: zoom in and out, then Fit width, Fit page and Actual size. */
+function pageViewGroup(zoom: CanvasZoom, onZoomCommand: ((command: ZoomCommand) => void) | null, t: T): ViewMenuGroup {
+   const fitItems = zoomFitItems(zoom, t)
+   return {
+      header: t.typstViewPageGroup,
+      items:  [...zoomStepItems(t), ...fitItems].map(item => ({
+         id:              item.id,
+         label:           item.label,
+         shortcut:        item.shortcut,
+         checked:         item.checked,
+         disabled:        onZoomCommand === null,
+         separatorBefore: item === fitItems[0],
+         onSelect:        () => onZoomCommand?.(item.command),
+      })),
+   }
 }

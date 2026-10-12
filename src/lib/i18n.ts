@@ -768,6 +768,10 @@ export const translations = {
       shortcutToggleTypst:       'Ctrl+Shift+T',
       shortcutToggleTypstCanvas: 'Ctrl+Shift+E',
       shortcutToggleTypstSource: 'Ctrl+Shift+T',
+      shortcutZoomIn:            'Ctrl+=',
+      shortcutZoomOut:           'Ctrl+-',
+      shortcutZoomFitWidth:      'Ctrl+0',
+      shortcutZoomActual:        'Ctrl+1',
       // Typst canvas editor
       typstCanvasDrag:            'Drag to reorder',
       typstCanvasMoveUp:          'Move up',
@@ -1677,6 +1681,15 @@ export const translations = {
       typstLengthRange:       'From {min} to {max}.',
       typstLengthExactly:     'Exactly {length}',
       typstPaperSizesIn:      'Sizes in {unit}',
+      // Zoom
+      typstZoomIn:            'Zoom in',
+      typstZoomOut:           'Zoom out',
+      typstZoomFitWidth:      'Fit width',
+      typstZoomFitPage:       'Fit page',
+      typstZoomActual:        'Actual size',
+      typstZoomTitle:         'Zoom: {level}',
+      typstZoomPercent:       '{percent}%',
+      typstViewPageGroup:     'Page view',
       // Data panel
       typstDataPanel:            'Data',
       typstDataFields:           'Fields',
@@ -3036,6 +3049,10 @@ export const translations = {
       shortcutToggleTypst:       'Ctrl+Shift+T',
       shortcutToggleTypstCanvas: 'Ctrl+Shift+E',
       shortcutToggleTypstSource: 'Ctrl+Shift+T',
+      shortcutZoomIn:            'Ctrl+=',
+      shortcutZoomOut:           'Ctrl+-',
+      shortcutZoomFitWidth:      'Ctrl+0',
+      shortcutZoomActual:        'Ctrl+1',
       // Typst canvas editor
       typstCanvasDrag:            'Glisser pour réordonner',
       typstCanvasMoveUp:          'Monter',
@@ -3940,6 +3957,15 @@ export const translations = {
       typstLengthRange:       'De {min} à {max}.',
       typstLengthExactly:     'Exactement {length}',
       typstPaperSizesIn:      'Tailles en {unit}',
+      // Zoom
+      typstZoomIn:            'Zoom avant',
+      typstZoomOut:           'Zoom arrière',
+      typstZoomFitWidth:      'Ajuster à la largeur',
+      typstZoomFitPage:       'Page entière',
+      typstZoomActual:        'Taille réelle',
+      typstZoomTitle:         'Zoom\u00a0: {level}',
+      typstZoomPercent:       '{percent}\u00a0%',
+      typstViewPageGroup:     'Vue de la page',
       // Data panel
       typstDataPanel:            'Données',
       typstDataFields:           'Champs',

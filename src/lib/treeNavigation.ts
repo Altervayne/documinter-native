@@ -42,12 +42,15 @@ export function focusBlockSourceLine(blockId: string, line: number | null): void
    textarea.setSelectionRange(lineStart, lineStart + lines[lineIndex].length)
 }
 
-/** Smooth-scroll one scroll container so the target sits in its vertical center. Unlike `scrollIntoView`,
- *  only that container moves, never the target's outer ancestors, so a reveal in one pane leaves the
- *  surrounding workspace where it is. */
-export function scrollToCenterWithin(scroller: HTMLElement, target: Element): void {
+/** Smooth-scroll one scroll container so the target sits in its vertical center, and with `horizontal` in its
+ *  horizontal center too (a zoomed page wider than its pane). Unlike `scrollIntoView`, only that container moves,
+ *  never the target's outer ancestors, so a reveal in one pane leaves the surrounding workspace where it is. */
+export function scrollToCenterWithin(scroller: HTMLElement, target: Element, options: { horizontal?: boolean } = {}): void {
    const scrollerRect = scroller.getBoundingClientRect()
    const targetRect   = target.getBoundingClientRect()
    const top = scroller.scrollTop + targetRect.top - scrollerRect.top - (scroller.clientHeight - targetRect.height) / 2
-   scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+   const left = scroller.scrollLeft + targetRect.left - scrollerRect.left - (scroller.clientWidth - targetRect.width) / 2
+   scroller.scrollTo(options.horizontal === true
+      ? { top: Math.max(0, top), left: Math.max(0, left), behavior: 'smooth' }
+      : { top: Math.max(0, top), behavior: 'smooth' })
 }
