@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Library Imports --
-import { ExternalLink, Info, ChevronDown, ScrollText } from 'lucide-react'
+import { ExternalLink, Info, ScrollText } from 'lucide-react'
 
 // -- Util Imports --
 import { openErrorLog } from '../lib/errors'
@@ -11,6 +11,7 @@ import { openErrorLog } from '../lib/errors'
 import { useErrorAttention } from '../hooks/useErrorAttention'
 
 // -- Atom Imports --
+import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import { LogoColor, LogoMono } from '../atoms/Logo'
 
 // -- Type Imports --
@@ -70,19 +71,7 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
 
    return (
       <div ref={containerRef} className="relative">
-         <button
-            onClick={() => setOpen(wasOpen => !wasOpen)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
-               border transition-colors cursor-pointer
-               ${open
-                  ? 'bg-hover border-border text-text'
-                  : 'border-border text-muted hover:text-text hover:border-border'
-               }`}
-         >
-            <Info size={14} />
-            <span className="hdr-collapse">{t.menuAbout}</span>
-            <ChevronDown size={11} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
-         </button>
+         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Info size={14} />} label={t.menuAbout} />
 
          {open && (
             <div

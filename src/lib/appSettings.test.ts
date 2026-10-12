@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, readLastDocumentKind, readLaunchTabs, writeLastDocumentKind, writeLaunchTabs } from './appSettings'
+import {
+   BAND_MODE_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, applyBandMode, readBandMode, readLastDocumentKind, readLaunchTabs,
+   writeBandMode, writeLastDocumentKind, writeLaunchTabs,
+} from './appSettings'
 
 let stored: Map<string, string>
 
@@ -53,5 +56,31 @@ describe('last document kind', () => {
       expect(readLastDocumentKind()).toBe('typst')
       stored.set(LAST_DOCUMENT_KIND_CHOICE.key, '"pdf"')
       expect(readLastDocumentKind()).toBe('documint')
+   })
+})
+
+describe('the band mode', () => {
+   it('is Color until Mono is kept', () => {
+      expect(readBandMode()).toBe('color')
+      writeBandMode('mono')
+      expect(readBandMode()).toBe('mono')
+      expect(stored.get(BAND_MODE_CHOICE.key)).toBe('"mono"')
+      writeBandMode('color')
+      expect(readBandMode()).toBe('color')
+   })
+
+   it('reads a value it does not know, or a malformed one, as Color', () => {
+      stored.set(BAND_MODE_CHOICE.key, '"gray"')
+      expect(readBandMode()).toBe('color')
+      stored.set(BAND_MODE_CHOICE.key, '{not json')
+      expect(readBandMode()).toBe('color')
+   })
+
+   it('marks the root for Mono and clears the mark for Color', () => {
+      const root = { dataset: {} as DOMStringMap } as HTMLElement
+      applyBandMode('mono', root)
+      expect(root.dataset.band).toBe('mono')
+      applyBandMode('color', root)
+      expect(root.dataset.band).toBeUndefined()
    })
 })

@@ -46,12 +46,13 @@ export interface ContextMenuSegmentedEntry {
    onChange: (value: string) => void
 }
 
-/** One menu row: an item, a separator, a section header, the accent swatch grid, or a segmented choice. Items
- *  are the entries with no `type` discriminant. */
+/** One menu row: an item, a separator, a section header, the menu's title (what it acts on, over a hairline), the
+ *  accent swatch grid, or a segmented choice. Items are the entries with no `type` discriminant. */
 export type ContextMenuEntry =
    | ContextMenuItem
    | { type: 'separator' }
    | { type: 'header'; label: string }
+   | { type: 'title'; label: string; icon?: ReactNode }
    | { type: 'accent-grid'; presets: AccentSwatchOption[]; custom?: AccentCustomSwatchOption }
    | ContextMenuSegmentedEntry
 
@@ -181,6 +182,18 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                }
                if (entry.type === 'segmented') {
                   return <MenuSegmentedRow key={`segmented-${entryIndex}`} entry={entry} />
+               }
+               if (entry.type === 'title') {
+                  return (
+                     <div
+                        key={`title-${entryIndex}`}
+                        data-menu-title=""
+                        className="flex items-center gap-2 px-3 pt-2 pb-1.5 mb-1 border-b border-border text-xs font-semibold text-text select-none"
+                     >
+                        {entry.icon && <span className="shrink-0 flex text-muted">{entry.icon}</span>}
+                        <span className="truncate">{entry.label}</span>
+                     </div>
+                  )
                }
                return (
                   <div

@@ -8,10 +8,14 @@ import './index.css'
 import { NativeBinderHost } from './organisms/NativeBinderHost'
 import { RootBoundary } from './organisms/errors/RootBoundary'
 import { installGlobalErrorCapture, rootErrorCaptureOptions, startErrorLogPersistence } from './lib/errors'
+import { applyBandMode, readBandMode } from './lib/appSettings'
 
 // The error channel listens before anything renders, so a failure during startup is still logged.
 installGlobalErrorCapture()
 void startErrorLogPersistence()
+
+// The band mode goes on before the first paint, so a Mono title bar never flashes its color.
+applyBandMode(readBandMode())
 
 // Native-only: NativeBinderHost owns the active-Binder state and provides the filesystem backend itself
 // (its own ToastProvider + App). There is no browser build; the app runs inside the Tauri shell. The root

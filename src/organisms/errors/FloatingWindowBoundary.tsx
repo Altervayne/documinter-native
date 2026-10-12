@@ -9,6 +9,7 @@ import { PopAWindow, computeAnchoredPosition, usePopAWindowBounds } from 'react-
 import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
+import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { SurfaceBoundary } from './SurfaceBoundary'
 import { WindowRecoveryCard } from './WindowBoundary'
 
@@ -87,7 +88,7 @@ function CardWindow({ onClose, standIn, children }: { onClose: () => void; stand
    return (
       <PopAWindow
          title={standIn?.title ?? t.crashWindowTitle}
-         icon={standIn?.icon}
+         icon={<WindowTitleIcon icon={standIn?.icon} />}
          initialPosition={initialPosition}
          initialSize={CARD_WINDOW_SIZE}
          closeLabel={t.close}

@@ -8,9 +8,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Icon Imports --
-import { Library, ChevronDown, FolderOpen, FolderPlus, FolderClock, Check, ArrowLeft, Trash2 } from 'lucide-react'
+import { Library, FolderOpen, FolderPlus, FolderClock, Check, ArrowLeft, Trash2 } from 'lucide-react'
 
 // -- Component Imports --
+import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import { DeleteBinderDialog } from './DeleteBinderDialog'
 
 // -- Context Imports --
@@ -113,20 +114,14 @@ export function BinderSwitcher() {
 
    return (
       <div ref={containerRef} className="relative shrink-0">
-         <button
+         <BandMenuTrigger
+            open={open}
             onClick={() => setOpen(wasOpen => !wasOpen)}
             title={t.binderMenuSwitch}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium max-w-48
-               border transition-colors cursor-pointer
-               ${open
-                  ? 'bg-hover border-border text-text'
-                  : 'border-border text-muted hover:text-text'
-               }`}
-         >
-            <Library size={14} className="shrink-0" />
-            <span className="truncate">{controls.activeName}</span>
-            <ChevronDown size={11} className={`shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
-         </button>
+            icon={<Library size={14} />}
+            label={controls.activeName}
+            outlined
+         />
 
          {open && (
             <div

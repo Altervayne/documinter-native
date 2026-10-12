@@ -1523,8 +1523,8 @@ export const translations = {
       binderLoadingPreview:     'Loading preview…',
       language:            'Language',
       appLabel:            'App theme',
-      dockToRight:         'Move panel to right',
-      dockToLeft:          'Move panel to left',
+      dockToRight:         'Dock to the right',
+      dockToLeft:          'Dock to the left',
       // Dock config menu
       dockConfigMenu:      'Panel options',
       dockMoveToLeftDock:  'Move to left dock',
@@ -1538,6 +1538,18 @@ export const translations = {
       dockExpandDock:      'Expand dock',
       dockPopOut:          'Pop out to window',
       dockDockPanel:       'Dock panel',
+      // Panel, pane and window headers
+      moreActions:         'More actions',
+      dragToMove:          'Drag to move',
+      closePane:           'Close pane',
+      splitPaneRight:      'Split right',
+      splitPaneDown:       'Split down',
+      viewPanes:           'Panes',
+      // The band (title bar, tab strip, window headers)
+      paletteBandMode:     'Title bar and tabs',
+      paletteBandColor:    'Color',
+      paletteBandMono:     'Mono',
+      paletteBandHint:     'Window title bars follow. Color takes a deep shade of the accent; Mono keeps them neutral.',
       // About menu
       menuAbout:       'About',
       aboutTagline:    'Personal documentation builder',
@@ -3659,8 +3671,8 @@ export const translations = {
       binderLoadingPreview:     'Chargement de l\'aperçu…',
       language:            'Langue',
       appLabel:            'Thème de l\'application',
-      dockToRight:         'Déplacer le panneau à droite',
-      dockToLeft:          'Déplacer le panneau à gauche',
+      dockToRight:         'Ancrer à droite',
+      dockToLeft:          'Ancrer à gauche',
       // Dock config menu
       dockConfigMenu:      'Options du panneau',
       dockMoveToLeftDock:  'Déplacer vers le dock gauche',
@@ -3674,6 +3686,18 @@ export const translations = {
       dockExpandDock:      'Développer le dock',
       dockPopOut:          'Détacher en fenêtre',
       dockDockPanel:       'Ancrer le panneau',
+      // Panel, pane and window headers
+      moreActions:         "Plus d'actions",
+      dragToMove:          'Faire glisser pour déplacer',
+      closePane:           'Fermer le volet',
+      splitPaneRight:      'Diviser à droite',
+      splitPaneDown:       'Diviser vers le bas',
+      viewPanes:           'Volets',
+      // The band (title bar, tab strip, window headers)
+      paletteBandMode:     'Barre de titre et onglets',
+      paletteBandColor:    'Couleur',
+      paletteBandMono:     'Mono',
+      paletteBandHint:     "Les barres des fenêtres suivent. Couleur prend une teinte profonde de l'accent ; Mono les garde neutres.",
       // About menu
       menuAbout:       'À propos',
       aboutTagline:    'Éditeur de documentation personnel',

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Settings } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
-import { readLaunchTabs, writeLaunchTabs, type LaunchTabs } from '../lib/appSettings'
+import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
+import { applyBandMode, readBandMode, readLaunchTabs, writeBandMode, writeLaunchTabs, type BandMode, type LaunchTabs } from '../lib/appSettings'
 import type { Lang, T } from '../lib/i18n'
 
 // #############
@@ -32,13 +33,15 @@ interface PreferencesMenuProps {
 
 /**
  * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]), the UI
- * language, and what a Binder opens with. Per-document appearance lives in the Document menu, deliberately
+ * language, whether the band (title bar, tab strip, window headers) takes its color or Mono, and what a Binder
+ * opens with. Per-document appearance lives in the Document menu, deliberately
  * separate.
  */
 export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
    const [open, setOpen]            = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
+   const [bandMode, setBandMode]     = useState(readBandMode)
    const containerRef               = useRef<HTMLDivElement>(null)
 
    useEffect(() => {
@@ -63,6 +66,12 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
       if (theme !== targetTheme) onToggleTheme()
    }
 
+   function handleBandModeChange(value: BandMode) {
+      setBandMode(value)
+      writeBandMode(value)
+      applyBandMode(value)
+   }
+
    function handleLaunchTabsChange(value: LaunchTabs) {
       setLaunchTabs(value)
       writeLaunchTabs(value)
@@ -70,19 +79,7 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
 
    return (
       <div ref={containerRef} className="relative">
-         <button
-            onClick={() => setOpen(wasOpen => !wasOpen)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
-               border transition-colors cursor-pointer
-               ${open
-                  ? 'bg-hover border-border text-text'
-                  : 'border-border text-muted hover:text-text hover:border-border'
-               }`}
-         >
-            <Settings size={14} />
-            <span className="hdr-collapse">{t.menuPreferences}</span>
-            <ChevronDown size={11} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
-         </button>
+         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Settings size={14} />} label={t.menuPreferences} />
 
          {open && (
             <div className={`absolute top-full mt-1.5 w-[300px] rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden py-2 ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
@@ -108,6 +105,21 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
                   onChange={(value) => onLangChange(value as Lang)}
                   monoButtons
                />
+
+               {/* The band in the accent's deep shade, or Mono. Applied at once to html[data-band]. */}
+               <div className="flex flex-col gap-1.5 px-3 py-1.5" data-band-mode="">
+                  <span className="text-xs text-muted">{t.paletteBandMode}</span>
+                  <SegmentedIconToggle<BandMode>
+                     ariaLabel={t.paletteBandMode}
+                     value={bandMode}
+                     onChange={handleBandModeChange}
+                     options={[
+                        { value: 'color', label: t.paletteBandColor },
+                        { value: 'mono',  label: t.paletteBandMono },
+                     ]}
+                  />
+                  <span className="text-[11px] leading-4 text-muted">{t.paletteBandHint}</span>
+               </div>
 
                <div className="h-px bg-border my-1.5 mx-2" />
 

@@ -1,7 +1,8 @@
 /*
- * The app-wide settings that are not about any one document: what opens with a Binder, and the kind of the last
- * document shown. Kept in localStorage like the panel choices (one key each, a missing or invalid value reads as
- * the default), so the native host can read them before App mounts.
+ * The app-wide settings that are not about any one document: what opens with a Binder, the kind of the last
+ * document shown, and whether the band (the title bar, the tab strip, every window header) takes its color or
+ * stays neutral. Kept in localStorage like the panel choices (one key each, a missing or invalid value reads as
+ * the default), so the native host and the boot can read them before App mounts.
  */
 
 // -- Utils Imports --
@@ -19,6 +20,11 @@ export type LaunchTabs = 'restore' | 'none' | 'new'
 
 export const LAUNCH_TABS_OPTIONS: readonly LaunchTabs[] = ['restore', 'none', 'new']
 
+/** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
+export type BandMode = 'color' | 'mono'
+
+export const BAND_MODE_OPTIONS: readonly BandMode[] = ['color', 'mono']
+
 // ###########
 // # CHOICES #
 // ###########
@@ -27,6 +33,13 @@ export const LAUNCH_TABS_CHOICE: StoredChoice<LaunchTabs> = {
    key:       'documinter-launch-tabs',
    fallback:  'restore',
    parse:     raw => (LAUNCH_TABS_OPTIONS as readonly unknown[]).includes(raw) ? raw as LaunchTabs : null,
+   serialize: value => value,
+}
+
+export const BAND_MODE_CHOICE: StoredChoice<BandMode> = {
+   key:       'documinter-band-mode',
+   fallback:  'color',
+   parse:     raw => (BAND_MODE_OPTIONS as readonly unknown[]).includes(raw) ? raw as BandMode : null,
    serialize: value => value,
 }
 
@@ -56,4 +69,18 @@ export function readLastDocumentKind(): DocumentKind {
 
 export function writeLastDocumentKind(value: DocumentKind): void {
    writeStoredChoice(LAST_DOCUMENT_KIND_CHOICE, value)
+}
+
+export function readBandMode(): BandMode {
+   return readStoredChoice(BAND_MODE_CHOICE)
+}
+
+export function writeBandMode(value: BandMode): void {
+   writeStoredChoice(BAND_MODE_CHOICE, value)
+}
+
+/** Puts the band mode on html[data-band], where the Mono roles in index.css read it. Color clears the attribute. */
+export function applyBandMode(value: BandMode, root: HTMLElement = document.documentElement): void {
+   if (value === 'mono') root.dataset.band = 'mono'
+   else delete root.dataset.band
 }

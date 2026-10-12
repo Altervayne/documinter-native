@@ -1,9 +1,11 @@
 import { useRef, useState, useEffect } from 'react'
 import { GripVertical } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
-import type { PaneId, PaneLeaf, PaneSplit, PaneNode } from '../types'
-import { countVisiblePanels, relocatePanel, setSplitRatio } from '../lib/paneTree'
+import type { DocumentKind, PaneId, PaneLeaf, PaneSplit, PaneNode } from '../types'
+import { countVisiblePanels, isPanelVisible, relocatePanel, setSplitRatio, visiblePanels } from '../lib/paneTree'
+import { panesForKind } from '../lib/workspacePanes'
 import { WorkspacePaneBoundary } from './errors/WorkspacePaneBoundary'
+import { WorkspacePaneHeader } from './WorkspacePaneHeader'
 
 // ##################
 // # INTERNAL TYPES #
@@ -41,33 +43,6 @@ function samePath(first: number[], second: number[]): boolean {
 /** Stops the page text from being selected while a pane header is dragged, and allows it again after. */
 function setPageTextSelectable(selectable: boolean): void {
    document.body.style.userSelect = selectable ? '' : 'none'
-}
-
-// ############################
-// # PANEHEADER SUB-COMPONENT #
-// ############################
-
-interface PaneHeaderProps {
-   label:         string
-   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
-   onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
-   onPointerUp:   (event: React.PointerEvent<HTMLDivElement>) => void
-}
-
-function PaneHeader({ label, onPointerDown, onPointerMove, onPointerUp }: PaneHeaderProps) {
-   return (
-      <div
-         className="h-7 shrink-0 flex items-center gap-2 px-2 bg-frame border-b border-border select-none touch-none cursor-grab"
-         onPointerDown={onPointerDown}
-         onPointerMove={onPointerMove}
-         onPointerUp={onPointerUp}
-      >
-         <GripVertical size={12} className="text-faint pointer-events-none shrink-0" />
-         <span className="text-[10px] font-mono text-muted uppercase tracking-wider pointer-events-none">
-            {label}
-         </span>
-      </div>
-   )
 }
 
 // #################################
@@ -131,6 +106,10 @@ interface WorkspaceLayoutProps {
    paneLayout:         PaneNode
    onPaneLayoutChange: (layout: PaneNode) => void
    panels:             Record<PaneId, React.ReactNode>
+   /** The document's kind: the panes a pane menu lists. */
+   kind:               DocumentKind
+   /** Shows or hides a pane, as the View menu and the pane shortcuts do. */
+   onTogglePane:       (paneId: PaneId) => void
 }
 
 // #############
@@ -139,8 +118,8 @@ interface WorkspaceLayoutProps {
 
 /**
  * Renders the workspace as a recursive PaneNode tree: each PaneSplit is two children in a flex container
- * split by a resizable divider, each PaneLeaf the panel content with an optional draggable PaneHeader
- * (shown only when multiple panels are visible). Grabbing a header and releasing over a quadrant of
+ * split by a resizable divider, each PaneLeaf the panel content with a draggable WorkspacePaneHeader (shown only
+ * when multiple panels are visible), which also closes the pane and holds its menu. Grabbing a header and releasing over a quadrant of
  * another panel calls `relocatePanel`; a divider's resize tracks a live ratio while dragging and commits
  * `setSplitRatio` on its own ratio once on release, so the drag stays fluid.
  * Panels mount and unmount as their leaves appear and disappear, re-deriving content from props.
@@ -149,6 +128,8 @@ export function WorkspaceLayout({
    paneLayout,
    onPaneLayoutChange,
    panels,
+   kind,
+   onTogglePane,
 }: WorkspaceLayoutProps) {
    const { t } = useLang()
 
@@ -186,6 +167,15 @@ export function WorkspaceLayout({
       }
    }
 
+   const paneChoices = panesForKind(kind).map(paneId => ({ id: paneId, label: getPaneLabel(paneId), visible: isPanelVisible(paneLayout, paneId) }))
+
+   // Places a pane to the right of, or under, the first other open pane.
+   function splitPane(paneId: PaneId, direction: 'right' | 'down'): void {
+      const neighbour = [...visiblePanels(paneLayout)].find(candidate => candidate !== paneId)
+      if (neighbour === undefined) return
+      onPaneLayoutChange(relocatePanel(paneLayout, paneId, neighbour, direction === 'right' ? 'right' : 'bottom'))
+   }
+
    // ==========================
    //  Pane-header drag handlers
    // ==========================
@@ -194,6 +184,8 @@ export function WorkspaceLayout({
       event: React.PointerEvent<HTMLDivElement>,
       paneId: PaneId,
    ): void {
+      // A right-click opens the header's menu; only the main button drags.
+      if (event.button !== 0) return
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
       setDraggingPaneId(paneId)
@@ -221,6 +213,8 @@ export function WorkspaceLayout({
       event: React.PointerEvent<HTMLDivElement>,
       paneId: PaneId,
    ): void {
+      // A press that never started a drag (a right-click, a header button) has nothing to drop.
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
       event.currentTarget.releasePointerCapture(event.pointerId)
       setPageTextSelectable(true)
 
@@ -293,8 +287,12 @@ export function WorkspaceLayout({
             style={{ flex: '1 1 0', minWidth: 0, minHeight: 0, overflow: 'hidden' }}
          >
             {totalPanels > 1 && (
-               <PaneHeader
+               <WorkspacePaneHeader
+                  paneId={node.paneId}
                   label={getPaneLabel(node.paneId)}
+                  panes={paneChoices}
+                  onTogglePane={onTogglePane}
+                  onSplit={(direction) => splitPane(node.paneId, direction)}
                   onPointerDown={(event) => handlePaneHeaderPointerDown(event, node.paneId)}
                   onPointerMove={(event) => handlePaneHeaderPointerMove(event, node.paneId)}
                   onPointerUp={(event)   => handlePaneHeaderPointerUp(event, node.paneId)}

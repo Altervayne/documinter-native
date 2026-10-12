@@ -10,6 +10,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Component Imports --
 import { WindowBoundary } from '../organisms/errors/WindowBoundary'
+import { WindowTitleIcon } from './WindowTitleIcon'
 
 // #############
 // # CONSTANTS #
@@ -57,7 +58,7 @@ export function BlockEditorWindow({ title, anchorRect, icon, focusOnOpen = true,
    return (
       <PopAWindow
          title={title}
-         icon={icon}
+         icon={<WindowTitleIcon icon={icon} />}
          initialPosition={initialPosition}
          focusOnOpen={focusOnOpen}
          closeLabel={t.blockWindowClose}

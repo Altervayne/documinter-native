@@ -34,6 +34,7 @@ import { ruleNameFromTyped, ruleTypstPreview } from '../../lib/typst/rules/ruleT
 import { Button } from '../../atoms/Button'
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
 import { RuleStyleStrip } from '../../molecules/RuleStyleStrip'
+import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { RuleConditions } from './RuleConditions'
 import { RuleSamples } from './RuleSamples'
 import { RuleTypstCode } from './RuleTypstCode'
@@ -172,7 +173,7 @@ function OpenRuleWindow({ request }: { request: RuleWindowRequest }) {
    return (
       <PopAWindow
          title={title}
-         icon={icon}
+         icon={<WindowTitleIcon icon={icon} />}
          initialPosition={initialPosition}
          initialSize={SIZE}
          bodyClassName="rule-window-body"

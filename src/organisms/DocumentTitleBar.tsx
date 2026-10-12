@@ -27,10 +27,13 @@ import { useRecovery } from '../contexts/RecoveryContext'
 // Keep the dragged overlay gliding along the rail (horizontal only); a tab never moves vertically.
 const RAIL_MODIFIERS: Modifier[] = [({ transform }) => ({ ...transform, y: 0 })]
 
+// The strip is the band. An inactive tab is a dull neutral chip a step short of the strip's bottom edge; the
+// active tab takes the surface right under the strip and sits on its edge, so it joins the content it shows.
+// The join is the indicator: no accent line, which would merge with a colored band.
 function tabChipClassName(isActive: boolean): string {
    return [
-      'flex items-center h-7 pl-3 pr-1.5 gap-1.5 shrink-0 max-w-[14rem] rounded-t-md border border-b-0 cursor-pointer transition-colors touch-none',
-      isActive ? 'border-border bg-raised' : 'border-transparent bg-transparent hover:bg-hover',
+      'flex items-center pl-3 pr-1.5 gap-1.5 shrink-0 max-w-[14rem] rounded-t-md cursor-pointer transition-colors touch-none',
+      isActive ? 'h-8 bg-tab-active' : 'h-7 mb-px bg-tab-idle hover:bg-tab-idle-hover',
    ].join(' ')
 }
 
@@ -81,7 +84,9 @@ function TabChipContent({
          {openDocument.kind === 'typst' && (
             <span
                title={dataFieldCount > 0 ? t.typstPillDataTitle.replace('{count}', String(dataFieldCount)) : undefined}
-               className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted"
+               className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border ${isActive
+                  ? 'border-border bg-control text-muted'
+                  : 'border-[color-mix(in_srgb,var(--color-tab-idle-text)_35%,transparent)] bg-transparent text-tab-idle-text'}`}
             >
                {t.newDocKindTypst}
                {dataFieldCount > 0 && <Database size={10} className="shrink-0" />}
@@ -102,7 +107,7 @@ function TabChipContent({
                className="font-mono text-sm bg-transparent border-0 border-b border-accent-fill outline-none w-40 text-text"
             />
          ) : (
-            <span className={`font-mono text-sm truncate select-none transition-colors ${isActive ? 'text-text/90' : 'text-text/50'}`}>
+            <span className={`font-mono text-sm truncate select-none transition-colors ${isActive ? 'text-text font-semibold' : 'text-tab-idle-text'}`}>
                {title}
             </span>
          )}
@@ -112,7 +117,7 @@ function TabChipContent({
             : isDirty && <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-yellow" />}
 
          {holdsCopy && (
-            <span title={t.recoveryTabMark} className="shrink-0 inline-flex text-muted">
+            <span title={t.recoveryTabMark} className={`shrink-0 inline-flex ${isActive ? 'text-muted' : 'text-tab-idle-text'}`}>
                <History size={12} />
             </span>
          )}
@@ -122,7 +127,7 @@ function TabChipContent({
             aria-label={closeAriaLabel}
             onClick={event => { event.stopPropagation(); onClose() }}
             onPointerDown={event => event.stopPropagation()}   // don't start a drag from the close button
-            className="shrink-0 grid place-items-center w-4 h-4 rounded text-faint hover:text-text hover:bg-hover transition-colors"
+            className={`shrink-0 grid place-items-center w-4 h-4 rounded transition-colors hover:text-text ${isActive ? 'text-faint hover:bg-hover' : 'text-tab-idle-text'}`}
          >
             <X size={12} />
          </button>
@@ -335,7 +340,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
 
    return (
       <>
-      <div className="shrink-0 flex items-end h-9 px-2 gap-1 bg-frame border-b border-border z-100">
+      <div className="shrink-0 flex items-end h-9 pt-1 px-2 gap-1 bg-band z-100">
          {/* Both arrow slots render together once the strip overflows, so disabling one (opacity-0)
              never shifts the tabs; no slots at all when there's room. */}
          {hasOverflow && (
@@ -344,7 +349,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                aria-label={t.scrollTabsLeft}
                disabled={!canScrollLeft}
                onClick={() => scrollByChunk(-1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted hover:text-text bg-linear-to-r from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
+               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-band-muted hover:text-band-text bg-linear-to-r from-band to-transparent hover:bg-band-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
             >
                <ChevronLeft size={16} />
             </button>
@@ -420,7 +425,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                aria-label={t.scrollTabsRight}
                disabled={!canScrollRight}
                onClick={() => scrollByChunk(1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-muted hover:text-text bg-linear-to-l from-raised/70 to-transparent hover:from-raised transition-colors disabled:opacity-0 disabled:pointer-events-none"
+               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-band-muted hover:text-band-text bg-linear-to-l from-band to-transparent hover:bg-band-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
             >
                <ChevronRight size={16} />
             </button>
@@ -431,7 +436,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
             aria-label={t.newDocumentTab}
             title={t.newDocumentTab}
             onClick={onNewDocument}
-            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer"
+            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-band-muted hover:text-band-text hover:bg-band-hover transition-colors cursor-pointer"
          >
             <Plus size={15} />
          </button>

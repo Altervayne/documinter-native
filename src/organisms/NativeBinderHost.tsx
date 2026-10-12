@@ -459,15 +459,15 @@ function WelcomeFrame({ binder }: { binder: NativeBinder }) {
    )
 }
 
-/** Drag region + window controls only. The language switch moved into the Welcome body, where a lost
- *  non-English user actually looks; the caption divider is dropped since nothing sits left of it here. */
+/** Drag region + window controls only, on the band like every title bar. The language switch lives in the
+ *  Welcome body, where a lost non-English user actually looks. */
 function WelcomeTitleBar() {
    return (
       // min-h matches the main HeaderMenuBar's height (its logo h-7 + p-1 padding); without the old
       // language toggle nothing else gives the bar its height, so it would otherwise collapse thin.
-      <div className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem]">
+      <div className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
          <div data-tauri-drag-region className="flex-1 self-stretch" />
-         <WindowControls dividerLeft={false} />
+         <WindowControls />
       </div>
    )
 }

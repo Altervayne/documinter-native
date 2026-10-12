@@ -109,12 +109,12 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
 
    return (
       <div className="flex h-full min-h-0 flex-col bg-frame text-text">
-         <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-raised border-b border-border">
+         <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
             <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
                {lightTheme
                   ? <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent-fill)' }} />
                   : <LogoColor className="h-6 w-auto" />}
-               <span className="font-mono text-lg font-bold text-text tracking-tight">Documinter</span>
+               <span className="font-mono text-lg font-bold text-band-text tracking-tight">Documinter</span>
             </div>
             <div data-tauri-drag-region className="flex-1 self-stretch" />
             {isTauri() && <WindowControls />}

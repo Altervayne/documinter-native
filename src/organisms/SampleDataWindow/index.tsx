@@ -34,6 +34,7 @@ import { usePressActions } from '../../hooks/usePressActions'
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { SampleForm } from './SampleForm'
 import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
@@ -122,7 +123,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    return (
       <PopAWindow
          title={t.typstDataSampleWindow.replace('{name}', () => sample.name)}
-         icon={<Database size={15} />}
+         icon={<WindowTitleIcon icon={<Database size={15} />} />}
          initialPosition={initialPosition}
          initialSize={SIZE}
          bodyClassName="panel-window-body"

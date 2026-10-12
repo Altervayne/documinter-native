@@ -1,22 +1,17 @@
 // -- React Imports --
-import { useState, Fragment } from 'react'
-import type { ReactNode, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, CSSProperties } from 'react'
+import { Fragment } from 'react'
+import type { ReactNode, PointerEvent as ReactPointerEvent, CSSProperties } from 'react'
 
 // -- Icon Imports --
-import {
-   MoreVertical, ChevronUp, ChevronDown, X,
-   PanelLeft, PanelRight, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen,
-   Rows2, Combine, PictureInPicture2,
-} from 'lucide-react'
+import { PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen } from 'lucide-react'
 
-// -- Molecule / Lib / Hook / Context Imports --
-import { ContextMenu, type ContextMenuEntry } from '../molecules/ContextMenu'
+// -- Organism / Lib / Hook / Context Imports --
+import { DockGroupHeader } from './DockGroupHeader'
 import { PANEL_REGISTRY } from '../lib/panelRegistry'
-import { shownGroups, type DockColumnView, type DockGroupView, type DockView } from '../lib/dockView'
+import type { DockColumnView, DockGroupView, DockView } from '../lib/dockView'
 import type { DockGroup, DockSide, PanelId } from '../lib/dockLayout'
 import type { DockStateResult } from '../hooks/useDockState'
 import { useLang } from '../contexts/LangContext'
-import type { T } from '../lib/i18n'
 import { PanelBoundary } from './errors/PanelBoundary'
 
 // #########
@@ -45,8 +40,9 @@ export const DROP_AFTER_MIN  = 0.64
 export interface DockDragApi {
    draggingPanelId:  PanelId | null
    dropTarget:       DockDropTarget | null
-   /** Begin a tab press: the workspace decides click-to-activate vs drag by an activation distance. */
-   onTabPointerDown: (panelId: PanelId, groupId: string, event: ReactPointerEvent<HTMLButtonElement>) => void
+   /** Begin a tab press (a rail tab, a header tab, the header grip): the workspace decides click-to-activate vs
+    *  drag by an activation distance. */
+   onTabPointerDown: (panelId: PanelId, groupId: string, event: ReactPointerEvent<HTMLElement>) => void
    /** A group reports its rendered element (or null on unmount) for pointer hit-testing during a drag. */
    registerGroup:    (groupId: string, element: HTMLElement | null) => void
    /** A dock reports its rendered aside (or null on unmount), so a drop over its empty area docks there. */
@@ -79,8 +75,8 @@ function clampFraction(value: number): number {
 // #############
 
 /** One side's dock: a resizable column of groups, each a tabbed container of panel bodies, with
- *  per-group and whole-dock collapse and a config menu. App supplies the bodies; this owns only the
- *  dock chrome. Drag-and-drop and the config menu are the two ways to reconfigure the layout. It draws
+ *  per-group and whole-dock collapse and a header menu. App supplies the bodies; this owns only the
+ *  dock chrome. Drag-and-drop and the header menu are the two ways to reconfigure the layout. It draws
  *  the view: a panel that does not apply to the document, a group left with no shown tab and a column
  *  left with no shown group are not drawn, and keep their saved slot, weight and width. */
 export function DockHost({ side, view, panelBodies, actions, drag }: DockHostProps) {
@@ -176,7 +172,7 @@ function DockRail({ side, columnView, actions, drag }: { side: DockSide; columnV
    const activeBarSide = side === 'left' ? 'after:-right-1' : 'after:-left-1'
 
    return (
-      <div className={`shrink-0 flex flex-col items-center gap-1 p-1 bg-frame ${borderClass} border-border`}>
+      <div data-dock-rail="" className={`shrink-0 flex flex-col items-center gap-1 p-1 bg-frame ${borderClass} border-border`}>
          <button
             onClick={() => actions.toggleColumnCollapsed(side)}
             title={t.dockCollapseDock}
@@ -243,57 +239,18 @@ interface DockGroupContentProps {
    drag:      DockDragApi
 }
 
-/** One group's content column: a header (active tab identity as drag handle, collapse button, config
- *  menu) plus the active panel's body when expanded. Tab icons live in the dock-level DockRail, not
- *  here. This element registers with the drag hit-test, so its rect defines the group's drop bands. */
+/** One group's content column: its header (DockGroupHeader) plus the active panel's body when expanded. This
+ *  element registers with the drag hit-test, so its rect defines the group's drop bands. */
 function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGroupContentProps) {
    const { t } = useLang()
-   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
-
-   const { group, activePanel } = groupView
-   const activeDescriptor = PANEL_REGISTRY[activePanel]
-
-   function openConfigMenu(event: ReactMouseEvent<HTMLButtonElement>) {
-      const rect = event.currentTarget.getBoundingClientRect()
-      setMenuPosition({ x: rect.left, y: rect.bottom + 4 })
-   }
+   const { group } = groupView
 
    return (
       <div
          ref={(element) => drag.registerGroup(group.id, element)}
          className="relative flex flex-col overflow-hidden flex-1 min-h-0"
       >
-         {/* Header adopts the active tab's icon + label (the group's identity) and doubles as its drag
-             handle. Same height for every group, so headers never mismatch. */}
-         <div className="flex items-center h-9 pl-2 pr-1 border-b border-border shrink-0 gap-1">
-            <button
-               onPointerDown={(event) => drag.onTabPointerDown(activePanel, group.id, event)}
-               title={activeDescriptor.title(t)}
-               className="flex-1 flex items-center gap-1.5 min-w-0 text-left cursor-grab border-0 bg-transparent touch-none select-none"
-            >
-               <span className="shrink-0 text-muted">{activeDescriptor.icon}</span>
-               <span className="truncate text-xs font-semibold text-text">{activeDescriptor.title(t)}</span>
-            </button>
-
-            {/* Per-group collapse, always available (not only via the config menu). */}
-            <button
-               onClick={() => actions.toggleGroupCollapsed(group.id)}
-               title={group.collapsed ? t.dockExpandGroup : t.dockCollapseGroup}
-               aria-label={group.collapsed ? t.dockExpandGroup : t.dockCollapseGroup}
-               className="shrink-0 text-muted hover:text-text p-1 rounded-md hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
-            >
-               {group.collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-            </button>
-
-            <button
-               onClick={openConfigMenu}
-               title={t.dockConfigMenu}
-               aria-label={t.dockConfigMenu}
-               className="shrink-0 text-muted hover:text-text p-1 rounded-md hover:bg-hover cursor-pointer border-0 bg-transparent transition-colors"
-            >
-               <MoreVertical size={15} />
-            </button>
-         </div>
+         <DockGroupHeader groupView={groupView} side={side} view={view} actions={actions} drag={drag} />
 
          {/* Header and body share the panel tone, split by the header's hairline. */}
          {!group.collapsed && (
@@ -308,14 +265,6 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
                   {body}
                </PanelBoundary>
             </div>
-         )}
-
-         {menuPosition && (
-            <ContextMenu
-               position={menuPosition}
-               entries={buildConfigEntries(groupView, side, view, actions, t)}
-               onClose={() => setMenuPosition(null)}
-            />
          )}
 
          <GroupDropOverlay groupId={group.id} drag={drag} />
@@ -347,82 +296,6 @@ function GroupDropOverlay({ groupId, drag }: { groupId: string; drag: DockDragAp
       :                                { bottom: 0, height: `${(1 - DROP_AFTER_MIN) * 100}%` }
 
    return <div className="absolute left-0 right-0 z-30 pointer-events-none border-2 border-accent-fill/50 bg-accent-fill/22 rounded-sm" style={bandStyle} />
-}
-
-// ##########################
-// # CONFIG-MENU ENTRIES    #
-// ##########################
-
-/** The reconfiguration options for a group, acting on its shown front tab. */
-function buildConfigEntries(
-   groupView: DockGroupView,
-   side:      DockSide,
-   view:      DockView,
-   actions:   DockStateResult,
-   t:         T,
-): ContextMenuEntry[] {
-   const { group, activePanel } = groupView
-   const otherSide: DockSide = side === 'left' ? 'right' : 'left'
-   const entries: ContextMenuEntry[] = []
-
-   // ===== Move to the other dock =====
-   entries.push({
-      label:    otherSide === 'left' ? t.dockMoveToLeftDock : t.dockMoveToRightDock,
-      icon:     otherSide === 'left' ? <PanelLeft size={13} /> : <PanelRight size={13} />,
-      onSelect: () => actions.movePanelToSide(activePanel, otherSide),
-   })
-
-   // ===== Split a tabbed panel into its own group (only meaningful when the group shows tabs) =====
-   if (groupView.panels.length > 1) {
-      entries.push({
-         label:    t.dockSplitToNewGroup,
-         icon:     <Rows2 size={13} />,
-         onSelect: () => actions.splitPanelToNewGroup(activePanel, side, groupView.index + 1),
-      })
-   }
-
-   // ===== Merge into any other shown group (tabbing) =====
-   for (const target of shownGroups(view)) {
-      if (target.group.id === group.id) continue
-      entries.push({
-         label:    `${t.dockMergeIntoPrefix} ${PANEL_REGISTRY[target.activePanel].title(t)}`,
-         icon:     <Combine size={13} />,
-         onSelect: () => actions.mergePanelIntoGroup(activePanel, target.group.id, target.group.panels.length),
-      })
-   }
-
-   // ===== Pop out into a floating window =====
-   if (PANEL_REGISTRY[activePanel].canFloat) {
-      entries.push({
-         label:    t.dockPopOut,
-         icon:     <PictureInPicture2 size={13} />,
-         onSelect: () => actions.floatPanel(activePanel),
-      })
-   }
-
-   entries.push({ type: 'separator' })
-
-   entries.push({
-      label:    group.collapsed ? t.dockExpandGroup : t.dockCollapseGroup,
-      icon:     group.collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />,
-      onSelect: () => actions.toggleGroupCollapsed(group.id),
-   })
-   entries.push({
-      label:    t.dockCollapseDock,
-      icon:     side === 'left' ? <PanelLeftClose size={13} /> : <PanelRightClose size={13} />,
-      onSelect: () => actions.toggleColumnCollapsed(side),
-   })
-
-   entries.push({ type: 'separator' })
-
-   entries.push({
-      label:    t.dockClosePanel,
-      icon:     <X size={13} />,
-      danger:   true,
-      onSelect: () => actions.togglePanelVisibility(activePanel),
-   })
-
-   return entries
 }
 
 // ##########################

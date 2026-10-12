@@ -320,8 +320,9 @@ export function HeaderMenuBar({
       <>
          {/* data-tauri-drag-region turns the bar's empty areas into the native window drag handle
              (inert in the browser; in Tauri only the region itself drags, so menus stay clickable).
-             The OS title bar is off in the shell, so this bar plus WindowControls IS the title bar. */}
-         <div ref={barRef} data-tauri-drag-region className={`shrink-0 flex items-center gap-1 p-1 px-3 bg-raised border-b border-border z-200 ${compact ? 'hdr-compact' : ''}`}>
+             The OS title bar is off in the shell, so this bar plus WindowControls IS the title bar. It wears
+             the band, which the tab strip below continues without a hairline. */}
+         <div ref={barRef} data-tauri-drag-region className={`shrink-0 flex items-center gap-1 p-1 px-3 bg-band z-200 ${compact ? 'hdr-compact' : ''}`}>
 
             {/* Collapsible region: everything EXCEPT the window controls. flex-1 min-w-0 so it yields
                 width to the controls first; when low the labels fold, and overflow stays WITHIN this box. */}
@@ -338,7 +339,7 @@ export function HeaderMenuBar({
                   ? <LogoColor className="h-6 w-auto" />
                   : <LogoMono className="h-6 w-auto" style={{ color: 'var(--color-accent-fill)' }} />
                }
-               <span className="hdr-collapse font-mono text-lg font-bold text-text tracking-tight">Documinter</span>
+               <span className="hdr-collapse font-mono text-lg font-bold text-band-text tracking-tight">Documinter</span>
             </div>
 
             {/* Native only: the open Binder's name + switch / open / create. Renders nothing on the web
@@ -444,7 +445,7 @@ export function HeaderMenuBar({
             {isDocumentMode && (
                <>
                   <Button
-                     variant="ghost"
+                     variant="band"
                      size="icon"
                      onClick={onUndo}
                      disabled={!canUndo}
@@ -454,7 +455,7 @@ export function HeaderMenuBar({
                      <Undo2 size={14} />
                   </Button>
                   <Button
-                     variant="ghost"
+                     variant="band"
                      size="icon"
                      onClick={onRedo}
                      disabled={!canRedo}
@@ -466,9 +467,9 @@ export function HeaderMenuBar({
                </>
             )}
 
-            {/* Binder toggle, always visible; label reflects mode. */}
+            {/* Binder toggle, always visible; label reflects mode, and it reads as on while the Binder shows. */}
             <Button
-               variant={isDocumentMode ? 'ghost' : 'primary'}
+               variant={isDocumentMode ? 'band' : 'band-active'}
                onClick={onToggleBinder}
             >
                {isDocumentMode ? <Library size={14} /> : <PanelLeftClose size={14} />}
@@ -478,10 +479,9 @@ export function HeaderMenuBar({
             {/* Document-only quick actions; Export lives in File -> Export... (Ctrl+E). */}
             {isDocumentMode && hasDocument && !isTypst && (
                <Button
-                  variant="ghost"
+                  variant={previewMode === 'preview' && !isMarkdownOnly ? 'band-active' : 'band'}
                   onClick={handlePreviewClick}
                   disabled={isMarkdownOnly}
-                  style={previewMode === 'preview' && !isMarkdownOnly ? { color: 'var(--color-accent-text)' } : undefined}
                >
                   <Eye size={14} /><span className="hdr-collapse">{t.previewMode}</span>
                </Button>

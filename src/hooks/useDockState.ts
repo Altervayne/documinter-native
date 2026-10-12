@@ -134,6 +134,8 @@ export interface DockStateResult {
    floatPanel:            (panelId: PanelId) => void
    /** Return a floating panel to the dock (its remembered or default side). */
    dockPanel:             (panelId: PanelId) => void
+   /** The side `dockPanel` returns a panel to. */
+   dockSideOf:            (panelId: PanelId) => DockSide
    /** Persist a floating window's moved / resized geometry. */
    setFloatingPlacement:  (panelId: PanelId, placement: WindowPlacement) => void
    movePanelToSide:       (panelId: PanelId, side: DockSide) => void
@@ -232,6 +234,8 @@ export function useDockState(context: PanelContext): DockStateResult {
             floatingPanels: { ...current.floatingPanels, [panelId]: placement },
          }
       }),
+
+      dockSideOf: panelId => storage.closedPanels[panelId]?.side ?? DEFAULT_PANEL_SIDES[panelId],
 
       dockPanel: panelId => setStorage(current => {
          const side = current.closedPanels[panelId]?.side ?? DEFAULT_PANEL_SIDES[panelId]

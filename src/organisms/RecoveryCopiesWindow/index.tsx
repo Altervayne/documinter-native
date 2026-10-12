@@ -12,6 +12,7 @@ import { useLang } from '../../contexts/LangContext'
 import { useRecovery } from '../../contexts/RecoveryContext'
 
 // -- Component Imports --
+import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { WindowBoundary } from '../errors/WindowBoundary'
 import { RecoveryCopiesBody } from './RecoveryCopiesBody'
 
@@ -55,7 +56,7 @@ function RecoveryCopiesFrame({ recovery }: { recovery: RecoveryControls }) {
    return (
       <PopAWindow
          title={t.recoveryWindowTitle}
-         icon={<History size={15} />}
+         icon={<WindowTitleIcon icon={<History size={15} />} />}
          initialPosition={placement.position}
          initialSize={placement.size}
          minSize={MIN_SIZE}

@@ -17,6 +17,7 @@ import { useErrorAttention } from '../../hooks/useErrorAttention'
 import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
+import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { WindowBoundary } from '../errors/WindowBoundary'
 import { ErrorLogBody } from './ErrorLogBody'
 
@@ -57,7 +58,7 @@ function ErrorLogFrame() {
    return (
       <PopAWindow
          title={t.logTitle}
-         icon={<ScrollText size={15} />}
+         icon={<WindowTitleIcon icon={<ScrollText size={15} />} />}
          initialPosition={placement.position}
          initialSize={placement.size}
          minSize={MIN_SIZE}

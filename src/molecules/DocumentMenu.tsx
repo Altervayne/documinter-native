@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, FileText } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { AccentSwatchGrid } from './AccentSwatchGrid'
 import { MenuSegmentedRow, type ContextMenuItem } from './ContextMenu'
 import { buildDocumentMenuEntries } from '../lib/documentMenuEntries'
 import type { Mode } from '../types'
 import type { T } from '../lib/i18n'
+import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 
 // #############
 // # CONSTANTS #
@@ -125,21 +126,14 @@ export function DocumentMenu({
 
    return (
       <div ref={containerRef} className="relative">
-         <button
+         <BandMenuTrigger
+            open={open}
             onClick={() => setOpen(wasOpen => !wasOpen)}
             disabled={disabled}
             title={disabled ? t.panelNoDocument : undefined}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
-               border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed
-               ${open
-                  ? 'bg-hover border-border text-text'
-                  : 'border-border text-muted enabled:hover:text-text hover:border-border'
-               }`}
-         >
-            <FileText size={14} />
-            <span className="hdr-collapse">{t.menuDocument}</span>
-            <ChevronDown size={11} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
-         </button>
+            icon={<FileText size={14} />}
+            label={t.menuDocument}
+         />
 
          {open && !disabled && (
             <div className={`absolute top-full mt-1.5 w-64 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>

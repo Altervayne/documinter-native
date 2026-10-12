@@ -33,8 +33,8 @@ interface DockedWorkspaceProps {
    children:    ReactNode
 }
 
-/** What a drag started from: a docked tab (click activates) or a floating panel's Pin (click docks).
- *  The shared pipeline uses this to pick the click action and the neutral zones. */
+/** What a drag started from: a docked tab or grip (click activates) or a floating panel's grip (a click does
+ *  nothing: its Dock button docks). The shared pipeline uses this to pick the click action and the neutral zones. */
 type DragSource = { kind: 'tab'; groupId: string } | { kind: 'floating' }
 
 // ################
@@ -72,7 +72,7 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
    // own group) or also cancel (a lone tab splitting off itself is a no-op).
    const sourceGroupId  = useRef<string | null>(null)
    const sourceMultiTab = useRef(false)
-   // Drag started from a floating panel's Pin: the center / float zone reads as a no-op (already a window).
+   // Drag started from a floating panel's grip: the center / float zone reads as a no-op (already a window).
    const sourceIsFloating = useRef(false)
 
    function registerGroup(groupId: string, element: HTMLElement | null): void {
@@ -138,9 +138,9 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
       // 'cancel' is a deliberate no-op.
    }
 
-   // One drag pipeline for both sources: a docked tab (click activates) and a floating panel's Pin (click
-   // docks to its remembered side). A drag past the activation distance runs the shared hit-test + drop.
-   function beginDrag(panelId: PanelId, source: DragSource, event: ReactPointerEvent<HTMLButtonElement>): void {
+   // One drag pipeline for both sources: a docked tab (click activates) and a floating panel's grip. A drag past
+   // the activation distance runs the shared hit-test + drop.
+   function beginDrag(panelId: PanelId, source: DragSource, event: ReactPointerEvent<HTMLElement>): void {
       if (event.button !== 0) return
       const startX = event.clientX
       const startY = event.clientY
@@ -174,7 +174,6 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
          if (!started) {
             // Never crossed the threshold, so it was a click.
             if (source.kind === 'tab') dock.setActiveTab(source.groupId, panelId)
-            else dock.dockPanel(panelId)
          } else {
             applyDrop(panelId, computeDropTarget(upEvent.clientX, upEvent.clientY))
          }
@@ -187,11 +186,11 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
       window.addEventListener('pointerup', handleUp)
    }
 
-   function handleTabPointerDown(panelId: PanelId, groupId: string, event: ReactPointerEvent<HTMLButtonElement>): void {
+   function handleTabPointerDown(panelId: PanelId, groupId: string, event: ReactPointerEvent<HTMLElement>): void {
       beginDrag(panelId, { kind: 'tab', groupId }, event)
    }
 
-   function handlePinPointerDown(panelId: PanelId, event: ReactPointerEvent<HTMLButtonElement>): void {
+   function handleGripPointerDown(panelId: PanelId, event: ReactPointerEvent<HTMLElement>): void {
       beginDrag(panelId, { kind: 'floating' }, event)
    }
 
@@ -231,8 +230,10 @@ export function DockedWorkspace({ dock, panelBodies, children }: DockedWorkspace
                   panelId={panelId}
                   placement={placement}
                   body={panelBodies[panelId]}
-                  onPinPointerDown={(event) => handlePinPointerDown(panelId, event)}
+                  onGripPointerDown={(event) => handleGripPointerDown(panelId, event)}
                   dragging={draggingPanelId === panelId}
+                  dockSide={dock.dockSideOf(panelId)}
+                  onDock={(side) => side === dock.dockSideOf(panelId) ? dock.dockPanel(panelId) : dock.movePanelToSide(panelId, side)}
                   onClose={() => dock.togglePanelVisibility(panelId)}
                   onCommitPlacement={(next) => dock.setFloatingPlacement(panelId, next)}
                />

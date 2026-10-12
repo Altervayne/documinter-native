@@ -2156,6 +2156,8 @@ export default function App() {
                      <WorkspaceLayout
                         paneLayout={paneLayout}
                         onPaneLayoutChange={setPaneLayout}
+                        kind={kind}
+                        onTogglePane={handleTogglePane}
                         panels={{
                            wysiwyg: kind !== 'documint' ? null : (
                               <WysiwygArea
