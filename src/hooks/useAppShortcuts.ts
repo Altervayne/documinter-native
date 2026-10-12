@@ -8,6 +8,7 @@
  *   Ctrl+Shift+D / K / T / E       the workspace panes
  *   Ctrl+= / Ctrl++, Ctrl+-, Ctrl+0, Ctrl+1   the page zoom of a Typst document (in, out, fit width, actual size)
  *   Ctrl+R          the rulers of a Typst page; taken even with no page shown, since the webview would reload
+ *   Ctrl+;          the guides of a Typst page
  * With no document open the document shortcuts do nothing, and a bound key never reaches the webview's own
  * handling (a browser save or a new window). Ctrl+N and Ctrl+O wait while a dialog is open.
  */
@@ -39,6 +40,8 @@ export interface AppShortcutActions {
    zoom?:       ((command: ZoomCommand) => void) | null
    /** Shows or hides the rulers; null or absent while no Typst page is shown. */
    toggleRulers?: (() => void) | null
+   /** Shows or hides the guides; null or absent while no Typst page is shown. */
+   toggleGuides?: (() => void) | null
 }
 
 function isEditable(element: Element | null): boolean {
@@ -51,6 +54,12 @@ function isEditable(element: Element | null): boolean {
 /** Ctrl+R: the R the layout types, or the key in R's place on a layout without Latin letters. */
 function isRulersKey(event: KeyboardEvent, key: string): boolean {
    return key === 'r' || (!/^[a-z]$/.test(key) && event.code === 'KeyR')
+}
+
+/** Ctrl+;: the semicolon the layout types, with Shift where it is shifted (German, Spanish), or the key in its US
+ *  place where that key types a letter outside ASCII (the German o umlaut, the Cyrillic zhe). */
+function isGuidesKey(event: KeyboardEvent, key: string): boolean {
+   return key === ';' || (event.code === 'Semicolon' && !event.shiftKey && !/^[ -~]$/.test(key))
 }
 
 function isDialogOpen(): boolean {
@@ -86,6 +95,12 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       if (!event.shiftKey && isRulersKey(event, key)) {
          event.preventDefault()
          actions.toggleRulers?.()
+         return
+      }
+
+      if (isGuidesKey(event, key)) {
+         event.preventDefault()
+         actions.toggleGuides?.()
          return
       }
 

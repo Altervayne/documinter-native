@@ -65,6 +65,12 @@ export interface TypstCanvasFacts {
    zoomPercent:       number | null
 }
 
+/** A guide of a page template, by its template and its id within it. */
+export interface TypstGuideRef {
+   masterId: NodeId
+   guideId:  string
+}
+
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
 export interface TypstPositionRequest {
    itemId: NodeId
@@ -97,6 +103,9 @@ export interface TypstEditing {
    /** The rulers on the page's edges (View > Page view > Rulers, Ctrl+R): a view setting for the app. */
    showRulers:    boolean
    setShowRulers: (shown: boolean) => void
+   /** The page templates' guides on the page (View > Page view > Guides, Ctrl+;): a view setting for the app. */
+   showGuides:    boolean
+   setShowGuides: (shown: boolean) => void
    selectedId:    NodeId | null
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */
@@ -142,6 +151,13 @@ export interface TypstEditing {
     *  from the catalog or the Fill-in slot switch. */
    slotLabelFocus:   NodeId | null
    focusSlotLabel:   (nodeId: NodeId | null) => void
+   /** The selected guide, null when none is. A guide and a node are never selected together: selecting either
+    *  clears the other. */
+   selectedGuide:    TypstGuideRef | null
+   selectGuide:      (guide: TypstGuideRef | null) => void
+   /** The guide whose field in the Guides section takes the focus the next time it shows: a guide just added there. */
+   guideFieldFocus:  string | null
+   focusGuideField:  (guideId: string | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

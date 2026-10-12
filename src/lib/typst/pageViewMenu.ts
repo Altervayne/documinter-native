@@ -1,6 +1,6 @@
 /*
- * View > Page view of a Typst document: Rulers, then zoom in and out, then Fit width, Fit page and Actual size. The
- * items are disabled while the page is not shown.
+ * View > Page view of a Typst document: Rulers and Guides, then zoom in and out, then Fit width, Fit page and Actual
+ * size. The items are disabled while the page is not shown.
  */
 
 // -- Type Imports --
@@ -22,13 +22,16 @@ interface PageViewInput {
    showRulers:     boolean
    /** Shows or hides the rulers; null while the page is not shown. */
    onToggleRulers: (() => void) | null
+   showGuides:     boolean
+   /** Shows or hides the guides; null while the page is not shown. */
+   onToggleGuides: (() => void) | null
 }
 
 // ##############
 // # PUBLIC API #
 // ##############
 
-export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers }: PageViewInput, t: T): ViewMenuGroup {
+export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers, showGuides, onToggleGuides }: PageViewInput, t: T): ViewMenuGroup {
    const rulers: ViewMenuAction = {
       id:       'rulers',
       label:    t.typstViewRulers,
@@ -36,6 +39,14 @@ export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers 
       checked:  showRulers,
       disabled: onToggleRulers === null,
       onSelect: () => onToggleRulers?.(),
+   }
+   const guides: ViewMenuAction = {
+      id:       'guides',
+      label:    t.typstViewGuides,
+      shortcut: t.shortcutGuides,
+      checked:  showGuides,
+      disabled: onToggleGuides === null,
+      onSelect: () => onToggleGuides?.(),
    }
    const stepItems = zoomStepItems(t)
    const fitItems = zoomFitItems(zoom, t)
@@ -48,5 +59,5 @@ export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers 
       separatorBefore: item === stepItems[0] || item === fitItems[0],
       onSelect:        () => onZoomCommand?.(item.command),
    }))
-   return { header: t.typstViewPageGroup, items: [rulers, ...zoomActions] }
+   return { header: t.typstViewPageGroup, items: [rulers, guides, ...zoomActions] }
 }

@@ -20,7 +20,7 @@
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { isCustomSide, isNamedPaper } from '../paperCatalog'
+import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
 import { arrayAncestors, isDataKey, isDataPath } from './dataPath'
 import { readJsonObject } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
@@ -88,6 +88,7 @@ const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const CONTENT_VERTICALS: ReadonlySet<string> = new Set(['top', 'horizon', 'bottom'])
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
+const GUIDE_AXES:      ReadonlySet<string> = new Set(['vertical', 'horizontal'])
 const IMAGE_FITS:      ReadonlySet<string> = new Set(['cover', 'contain', 'stretch'])
 const LINE_WEIGHTS:    ReadonlySet<string> = new Set(['thin', 'medium', 'thick'])
 const LINE_COLORS:     ReadonlySet<string> = new Set(['rule', 'text', 'accent', 'custom'])
@@ -652,9 +653,33 @@ function checkPaper(value: unknown, path: string): void {
    }
 }
 
+/** A template's guides: each `{ id, axis, at }`, its id unique in the template, its position in millimetres or points
+ *  from zero to the largest paper side. A guide past its own paper is kept (it is not drawn). An empty list is
+ *  tolerated, as an emptied header is. */
+function checkGuides(value: unknown, path: string): void {
+   const ids = new Set<string>()
+   expectArray(value, path).forEach((entry, index) => {
+      const guidePath = `${path}[${index}]`
+      const guide = expectObject(entry, guidePath)
+      expectKeys(guide, guidePath, ['id', 'axis', 'at'])
+      const id = expectId(guide.id, `${guidePath}.id`)
+      if (ids.has(id)) fail(`${guidePath}.id`, 'a guide id is used twice in this template')
+      ids.add(id)
+      expectOneOf(guide.axis, `${guidePath}.axis`, GUIDE_AXES)
+      const atPath = `${guidePath}.at`
+      checkNonNegativeLength(guide.at, atPath)
+      const at = guide.at as { unit: string; value: number }
+      if (at.unit === 'em') fail(`${atPath}.unit`, 'expected a guide in mm or pt')
+      const millimetres = at.unit === 'pt' ? at.value * 25.4 / 72 : at.value
+      if (millimetres > CUSTOM_PAPER_MAX_MM) fail(`${atPath}.value`, 'expected a guide on the largest paper')
+   })
+}
+
 function checkMaster(value: unknown, path: string, version: PayloadVersion): void {
    const master = expectObject(value, path)
-   expectKeys(master, path, ['id', 'name', 'paper', 'landscape', 'margins', 'header', 'footer', 'items', 'first', 'following', 'firstContentTop'])
+   expectKeys(master, path, [
+      'id', 'name', 'paper', 'landscape', 'margins', 'header', 'footer', 'items', 'first', 'following', 'firstContentTop', 'guides', 'guidesLocked',
+   ])
    expectId(master.id, `${path}.id`)
    expectString(master.name, `${path}.name`)
    checkPaper(master.paper, `${path}.paper`)
@@ -674,6 +699,8 @@ function checkMaster(value: unknown, path: string, version: PayloadVersion): voi
       })
    }
    optional(master, 'firstContentTop', path, checkNonNegativeLength)
+   optional(master, 'guides', path, checkGuides)
+   optional(master, 'guidesLocked', path, expectTrue)
 }
 
 // ############

@@ -4,7 +4,8 @@
  * node, renamed there for a placed item and a slot, with Edit in window, Show in Structure and More. A section
  * collapses and stays collapsed for every node until expanded; an optional one is a line with a plus until used. The
  * notes close the panel. Outside template mode, page template content shows only what filling it allows; with
- * nothing selected in template mode the panel shows the template's own settings.
+ * nothing selected in template mode the panel shows the template's own settings, and a guide selected outside it
+ * shows its template's Guides section alone.
  */
 
 // -- React Imports --
@@ -100,6 +101,10 @@ export function TypstBlockPanel({ onShowInStructure }: TypstBlockPanelProps) {
    // Optional sections opened with their plus while they hold nothing yet, per node, for the session.
    const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set())
 
+   const guide = editing.selectedGuide
+   if (operations === null && guide !== null && guide.masterId !== editing.templateMode) {
+      return <TypstTemplateSettings masterId={guide.masterId} folds={folds} guidesOnly />
+   }
    if (operations === null && editing.templateMode !== null) return <TypstTemplateSettings masterId={editing.templateMode} folds={folds} />
    if (operations === null) {
       return (

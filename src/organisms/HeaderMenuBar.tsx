@@ -165,6 +165,9 @@ interface HeaderMenuBarProps {
    /** View > Page view > Rulers, and its toggle; null while the page is not shown. */
    showRulers?:     boolean
    onToggleRulers?: (() => void) | null
+   /** View > Page view > Guides, and its toggle; null while the page is not shown. */
+   showGuides?:     boolean
+   onToggleGuides?: (() => void) | null
 }
 
 // ####################
@@ -239,7 +242,7 @@ export function HeaderMenuBar({
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
    onOpenFormat, onOpenTypstPageSetup, onEditPageTemplate, onGoToTypstError, typstOverflowSlots, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
-   canvasZoom = null, onZoomCommand = null, showRulers = true, onToggleRulers = null,
+   canvasZoom = null, onZoomCommand = null, showRulers = true, onToggleRulers = null, showGuides = true, onToggleGuides = null,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -385,7 +388,7 @@ export function HeaderMenuBar({
                      visible:  highlightDataFields ?? true,
                      onToggle: onToggleHighlightDataFields,
                   }] : []}
-                  pageView={canvasZoom === null ? null : pageViewGroup({ zoom: canvasZoom, onZoomCommand, showRulers, onToggleRulers }, t)}
+                  pageView={canvasZoom === null ? null : pageViewGroup({ zoom: canvasZoom, onZoomCommand, showRulers, onToggleRulers, showGuides, onToggleGuides }, t)}
                   t={t}
                />
             )}

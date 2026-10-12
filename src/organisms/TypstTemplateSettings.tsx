@@ -1,10 +1,11 @@
 /*
- * The Block panel of a page template itself, shown in template mode with nothing selected: its name in the header,
- * renamed in place, then the Paper section (paper and orientation), the Margins section (the four margins every
- * page shares and where the text starts on the first page, from the paper's top edge) and Used by. The sections
- * collapse as the Block panel's do. Each field is one undo step through the master operations. A paper change keeps
- * the margins; when they leave little room for text on the new paper, a warning under them offers the margins
- * scaled to the paper, and marks Margins while it is collapsed.
+ * The Block panel of a page template itself, shown in template mode with nothing or a guide selected: its name in
+ * the header, renamed in place, then the Paper section (paper and orientation), the Margins section (the four
+ * margins every page shares and where the text starts on the first page, from the paper's top edge), Guides and Used
+ * by. The sections collapse as the Block panel's do. Each field is one undo step through the master operations. A
+ * paper change keeps the margins; when they leave little room for text on the new paper, a warning under them offers
+ * the margins scaled to the paper, and marks Margins while it is collapsed. A guide selected outside template mode
+ * shows the Guides section alone (`guidesOnly`): paper and margins are edited in template mode.
  */
 
 // -- React Imports --
@@ -42,6 +43,7 @@ import { TypstEditableName } from '../molecules/TypstEditableName'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../molecules/TypstPanelNote'
 import { TypstPanelSection } from '../molecules/TypstPanelSection'
+import { TypstGuidesSection } from './TypstGuidesSection'
 import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 // #############
@@ -60,9 +62,11 @@ interface TypstTemplateSettingsProps {
    masterId: NodeId
    /** The Block panel's collapsed sections. */
    folds:    BlockPanelFolds
+   /** Only the Guides section, the name not renamed: a guide selected outside template mode. */
+   guidesOnly?: boolean
 }
 
-export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettingsProps) {
+export function TypstTemplateSettings({ masterId, folds, guidesOnly = false }: TypstTemplateSettingsProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const lengthFormat = useLengthFormat()
@@ -112,18 +116,22 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
                <span className="truncate">{t.typstModeTemplate}</span>
             </div>
             <div className="mt-0.5 flex min-w-0">
-               <TypstEditableName
-                  key={master.name}
-                  name={master.name}
-                  value={master.name}
-                  placeholder={t.typstTemplateName}
-                  onCommit={name => editing.commit(typstMasterUndoKind(masterId, 'name'), document => renameMaster(document, masterId, name), { coalesce: false })}
-               />
+               {guidesOnly
+                  ? <span data-panel-name="" className="flex h-6 min-w-0 items-center truncate text-sm font-semibold text-text">{master.name}</span>
+                  : (
+                     <TypstEditableName
+                        key={master.name}
+                        name={master.name}
+                        value={master.name}
+                        placeholder={t.typstTemplateName}
+                        onCommit={name => editing.commit(typstMasterUndoKind(masterId, 'name'), document => renameMaster(document, masterId, name), { coalesce: false })}
+                     />
+                  )}
             </div>
          </div>
 
          <div className="min-h-0 flex-1 overflow-y-auto">
-            {section('paper', t.typstTemplatePaper, (
+            {!guidesOnly && section('paper', t.typstTemplatePaper, (
                <>
                   <TypstTemplatePaperField master={master} />
                   <TypstInspectorField label={t.typstTemplateOrientation}>
@@ -140,7 +148,7 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
                </>
             ))}
 
-            {section('margins', t.typstTemplateMargins, (
+            {!guidesOnly && section('margins', t.typstTemplateMargins, (
                <>
                   <div className="flex gap-2">
                      {marginField('top', t.typstTemplateMarginTop)}
@@ -180,16 +188,20 @@ export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettings
                </>
             ), isRoomSmall)}
 
-            {usedBy !== null && section('usedBy', t.typstTemplateUsedBy, (
+            <TypstGuidesSection master={master} folds={folds} />
+
+            {!guidesOnly && usedBy !== null && section('usedBy', t.typstTemplateUsedBy, (
                <div className="flex items-center gap-1.5 text-xs text-text">
                   <FileText size={13} className="shrink-0 text-muted" />
                   <span>{usedBy}</span>
                </div>
             ))}
 
-            <div className="px-3 py-3">
-               <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>
-            </div>
+            {!guidesOnly && (
+               <div className="px-3 py-3">
+                  <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>
+               </div>
+            )}
          </div>
       </div>
    )

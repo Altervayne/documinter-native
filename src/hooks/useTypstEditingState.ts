@@ -7,7 +7,7 @@ import { tableAt } from '../lib/typst/model/bindingOperations'
 
 // -- Type Imports --
 import type {
-   TypstCanvasFacts, TypstEditorRequest, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
+   TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
 } from '../contexts/TypstEditingContext'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 
@@ -44,6 +44,10 @@ export interface TypstEditingState {
    notePosition:     (note: TypstPositionNote | null) => void
    slotLabelFocus:   NodeId | null
    focusSlotLabel:   (nodeId: NodeId | null) => void
+   selectedGuide:    TypstGuideRef | null
+   selectGuide:      (guide: TypstGuideRef | null) => void
+   guideFieldFocus:  string | null
+   focusGuideField:  (guideId: string | null) => void
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null, zoomPercent: null }
@@ -56,13 +60,19 @@ function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): bo
       && JSON.stringify(first.columns) === JSON.stringify(second.columns)
 }
 
+function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
+   return document.masters.some(master => master.id === guide.masterId && master.guides?.some(entry => entry.id === guide.guideId) === true)
+}
+
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
  *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
  *  their boxes), a Position switch asked from a panel and the slot Label to focus, of the active tab, cleared when
  *  the tab changes: node ids belong to one document. Template mode reads as off once its template is gone, and
  *  selecting a node of the main flow leaves it. The editor window shows only where the mode lets its node be typed.
- *  The Custom lines mode is on one table while that table stays selected and keeps custom lines. */
+ *  The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
+ *  and a selected node exclude each other; the guide's selection ends with template mode and when the guide goes
+ *  (an undo). */
 export function useTypstEditingState(tabKey: string | null, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
@@ -79,6 +89,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
    const [positionNote, setPositionNote]         = useState<TypstPositionNote | null>(null)
    const [slotLabelFocus, setSlotLabelFocus]     = useState<NodeId | null>(null)
+   const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
+   const [guideFieldFocus, setGuideFieldFocus]   = useState<string | null>(null)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -97,6 +109,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setPositionRequest(null)
       setPositionNote(null)
       setSlotLabelFocus(null)
+      setSelectedGuide(null)
+      setGuideFieldFocus(null)
    }
 
    const isOwner = owner === tabKey
@@ -106,12 +120,16 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    // The mode ends for good once its table is no longer selected or no longer custom (an undo), so a redo never
    // brings it back.
    if (isOwner && linesTableId !== null && linesMode === null) setLinesTableId(null)
+   // Like the lines mode, a guide's selection ends for good once the guide is gone, so a redo never brings it back.
+   const shownGuide = isOwner && document !== null && selectedGuide !== null && hasGuide(document, selectedGuide) ? selectedGuide : null
+   if (isOwner && selectedGuide !== null && shownGuide === null) setSelectedGuide(null)
    // Read at render, so a window asked for on the way into template mode opens there, and one left open over
    // header or footer text when a flow selection ends template mode goes.
    const shownEditor = isOwner && editor !== null && (document === null || showsEditorWindow(document, editor.nodeId, canvasModeOf(templateMode)))
       ? editor
       : null
    const selectOn = (nodeId: NodeId | null, page: number | null): void => {
+      setSelectedGuide(null)
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
       setDeleteRefused(null)
@@ -147,6 +165,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       // Entering and leaving are never undo steps; the flow's selection and its editor window go.
       enterTemplate: (masterId, selectId = null, page) => {
          setTemplateMasterId(masterId)
+         setSelectedGuide(null)
          setEditor(null)
          setSelectedId(selectId)
          setSelectedPage(selectId === null ? null : page ?? null)
@@ -155,6 +174,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       },
       leaveTemplate: () => {
          setTemplateMasterId(null)
+         setSelectedGuide(null)
          setEditor(null)
          setSelectedId(null)
          setSelectedPage(null)
@@ -181,5 +201,16 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       notePosition:      setPositionNote,
       slotLabelFocus:    isOwner ? slotLabelFocus : null,
       focusSlotLabel:    setSlotLabelFocus,
+      selectedGuide:     shownGuide,
+      selectGuide:       guide => {
+         setSelectedGuide(guide)
+         if (guide === null) return
+         setSelectedId(null)
+         setSelectedPage(null)
+         setDeleteRefused(null)
+         setPositionNote(null)
+      },
+      guideFieldFocus:   isOwner ? guideFieldFocus : null,
+      focusGuideField:   setGuideFieldFocus,
    }
 }

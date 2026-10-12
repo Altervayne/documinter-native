@@ -43,9 +43,18 @@ export function typstColumnWidthsUndoKind(nodeId: NodeId): string {
    return typstPropertyUndoKind(nodeId, 'columns')
 }
 
-/** One setting of a page template: its name, paper, orientation, margins or first-page content start. */
-export function typstMasterUndoKind(masterId: NodeId, setting: 'name' | 'paper' | 'orientation' | 'margins' | 'firstContentTop'): string {
+/** One setting of a page template: its name, paper, orientation, margins, first-page content start, guides (an add,
+ *  a move, a delete or a clear, each recorded without coalescing) or the guides' lock. */
+export function typstMasterUndoKind(
+   masterId: NodeId,
+   setting:  'name' | 'paper' | 'orientation' | 'margins' | 'firstContentTop' | 'guides' | 'guidesLocked',
+): string {
    return `typst-master:${masterId}:${setting}`
+}
+
+/** One guide nudged by the arrow keys: the nudges coalesce, so a held key is one step. */
+export function typstGuideUndoKind(masterId: NodeId, guideId: string): string {
+   return `typst-guide:${masterId}:${guideId}`
 }
 
 /** Editing one property of one data field (its label, format, decimals...). */

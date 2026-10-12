@@ -76,6 +76,8 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       setZoom:             () => {},
       showRulers:          true,
       setShowRulers:       () => {},
+      showGuides:          true,
+      setShowGuides:       () => {},
       selectedId,
       selectedPage:        null,
       select:              () => {},
@@ -106,6 +108,10 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       notePosition:        () => {},
       slotLabelFocus:      null,
       focusSlotLabel:      () => {},
+      selectedGuide:       null,
+      selectGuide:         () => {},
+      guideFieldFocus:     null,
+      focusGuideField:     () => {},
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))

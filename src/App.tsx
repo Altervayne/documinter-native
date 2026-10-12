@@ -53,7 +53,8 @@ import { isTauri } from './lib/platform'
 import { readBinderRegistry } from './lib/native/binderRegistry'
 import { isPanelVisible as isPaneVisible } from './lib/paneTree'
 import {
-   readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowRulers, writeLastDocumentKind, writeLengthUnit, writeShowRulers,
+   readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowGuides, readShowRulers, writeLastDocumentKind, writeLengthUnit,
+   writeShowGuides, writeShowRulers,
 } from './lib/appSettings'
 import { closeTabIn, launchTabSet } from './lib/tabList'
 import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
@@ -535,6 +536,13 @@ export default function App() {
    function changeShowRulers(shown: boolean): void {
       setShowRulers(shown)
       writeShowRulers(shown)
+   }
+
+   // View > Page view > Guides (Ctrl+;): the page templates' guides on a Typst page, per install, shown by default.
+   const [showGuides, setShowGuides] = useState(readShowGuides)
+   function changeShowGuides(shown: boolean): void {
+      setShowGuides(shown)
+      writeShowGuides(shown)
    }
 
    // View > Highlight data fields: the dotted underline under values that come from the data, per install.
@@ -1871,8 +1879,9 @@ export default function App() {
       canvasZoom.setZoom(zoomAfter(command, canvasZoom.zoom, typstEditingState.canvasFacts?.zoomPercent ?? 100))
    }
 
-   // The rulers toggle with the same reach as the zoom: a Typst page on screen.
+   // The rulers and guides toggles with the same reach as the zoom: a Typst page on screen.
    const toggleRulers = canZoom ? () => changeShowRulers(!showRulers) : null
+   const toggleGuides = canZoom ? () => changeShowGuides(!showGuides) : null
 
    useAppShortcuts({
       hasDocument,
@@ -1880,6 +1889,7 @@ export default function App() {
       kind,
       zoom:        canZoom ? runZoomCommand : null,
       toggleRulers,
+      toggleGuides,
       togglePane:  togglePanel,
       undo,
       redo,
@@ -1999,6 +2009,7 @@ export default function App() {
       ? {
          document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
          zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom, showRulers, setShowRulers: changeShowRulers,
+         showGuides, setShowGuides: changeShowGuides,
          ...(activeIsCopy ? { openEditor: () => {} } : {}),
       }
       : null
@@ -2107,6 +2118,8 @@ export default function App() {
             onZoomCommand={canZoom ? runZoomCommand : null}
             showRulers={showRulers}
             onToggleRulers={toggleRulers}
+            showGuides={showGuides}
+            onToggleGuides={toggleGuides}
          />
          </HeaderBoundary>
 

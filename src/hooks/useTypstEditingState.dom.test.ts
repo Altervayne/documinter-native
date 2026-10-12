@@ -8,6 +8,7 @@ import { useTypstEditingState, type TypstEditingState } from './useTypstEditingS
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { removeMaster } from '../lib/typst/model/masters'
 import { setTableLines } from '../lib/typst/model/tableLines'
+import { addGuide, removeGuide } from '../lib/typst/model/guideOperations'
 import type { TypstDocument } from '../lib/typst/model/types'
 
 // Template mode as tab state: entered and left by the canvas, the menus and the panels, never in the document.
@@ -136,5 +137,44 @@ describe('the table lines mode as tab state', () => {
       act(() => state.enterLines('table'))
       render('other', custom)
       expect(state.linesMode).toBeNull()
+   })
+})
+
+describe('a selected guide as tab state', () => {
+   const guided = addGuide(buildTypstFixture(), 'master-main', { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 } }).document
+   const guide = { masterId: 'master-main', guideId: 'totals' }
+
+   it('clears the selected node when a guide is selected, and is cleared when a node is', () => {
+      render('tab', guided)
+      act(() => state.select('paragraph', 2))
+      act(() => state.selectGuide(guide))
+      expect([state.selectedGuide, state.selectedId, state.selectedPage]).toEqual([guide, null, null])
+      act(() => state.select('table'))
+      expect([state.selectedGuide, state.selectedId]).toEqual([null, 'table'])
+      act(() => state.selectGuide(guide))
+      act(() => state.select(null))
+      expect(state.selectedGuide).toBeNull()
+   })
+
+   it('keeps template mode, and ends with it', () => {
+      render('tab', guided)
+      act(() => state.enterTemplate('master-main'))
+      act(() => state.selectGuide(guide))
+      expect([state.templateMode, state.selectedGuide]).toEqual(['master-main', guide])
+      act(() => state.leaveTemplate())
+      expect(state.selectedGuide).toBeNull()
+   })
+
+   it('ends for good once the guide is gone, and never follows another tab', () => {
+      render('tab', guided)
+      act(() => state.selectGuide(guide))
+      render('tab', removeGuide(guided, 'master-main', 'totals').document)
+      expect(state.selectedGuide).toBeNull()
+      render('tab', guided)
+      expect(state.selectedGuide).toBeNull()
+      act(() => state.selectGuide(guide))
+      act(() => state.focusGuideField('totals'))
+      render('other', guided)
+      expect([state.selectedGuide, state.guideFieldFocus]).toEqual([null, null])
    })
 })

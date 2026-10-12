@@ -213,3 +213,39 @@ describe('the rulers of a Typst page', () => {
       expect(toggleRulers).not.toHaveBeenCalled()
    })
 })
+
+describe('the guides of a Typst page', () => {
+   it('toggle on Ctrl+; and leave the rulers alone', () => {
+      const toggleGuides = vi.fn()
+      const toggleRulers = vi.fn()
+      mount(actions({ kind: 'typst', toggleGuides, toggleRulers }))
+      const event = press(';', { code: 'Semicolon' })
+      expect(event.defaultPrevented).toBe(true)
+      expect([toggleGuides.mock.calls.length, toggleRulers.mock.calls.length]).toEqual([1, 0])
+   })
+
+   it('read the semicolon wherever the layout types it: AZERTY unshifted, German with Shift', () => {
+      const toggleGuides = vi.fn()
+      mount(actions({ kind: 'typst', toggleGuides }))
+      press(';', { code: 'Comma' })
+      press(';', { code: 'Comma', shiftKey: true })
+      expect(toggleGuides).toHaveBeenCalledTimes(2)
+   })
+
+   it('take the key in its US place where it types a letter outside ASCII, never a colon or an ASCII letter', () => {
+      const toggleGuides = vi.fn()
+      mount(actions({ kind: 'typst', toggleGuides }))
+      press('\u00f6', { code: 'Semicolon' })
+      press('\u0436', { code: 'Semicolon' })
+      expect(toggleGuides).toHaveBeenCalledTimes(2)
+      // Shift+; is a colon; Dvorak types S on that key, which is Ctrl+S.
+      expect(press(':', { code: 'Semicolon', shiftKey: true }).defaultPrevented).toBe(false)
+      press('s', { code: 'Semicolon' })
+      expect(toggleGuides).toHaveBeenCalledTimes(2)
+   })
+
+   it('do nothing with no page shown', () => {
+      mount(actions({ kind: 'typst', toggleGuides: null }))
+      expect(() => press(';', { code: 'Semicolon' })).not.toThrow()
+   })
+})

@@ -88,6 +88,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstDataPanel/FieldRow.tsx':                  { uses: 3,  roles: ['active'] },
    'organisms/TypstDataPanel/SampleRow.tsx':                 { uses: 1,  roles: ['active'] },
    'organisms/TypstDataPanel/index.tsx':                     { uses: 1,  roles: ['focus'] },
+   'organisms/TypstGuidesSection.tsx':                       { uses: 1,  roles: ['selection'] },
    'organisms/TypstOutlinePanel.tsx':                        { uses: 1,  roles: ['selection'] },
    'organisms/TypstPreviewPanel.tsx':                        { uses: 3,  roles: ['selection'] },
    'organisms/TypstRules/HiddenInSampleLine.tsx':            { uses: 2,  roles: ['link'] },

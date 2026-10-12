@@ -1,7 +1,7 @@
 /*
  * The app-wide settings that are not about any one document: what opens at launch (the last Binder or the Binder
  * list) and with a Binder, the kind of the last document shown, the unit lengths show in, and whether the Typst page
- * shows its rulers. Kept in localStorage like the panel choices
+ * shows its rulers and its guides. Kept in localStorage like the panel choices
  * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
  * before App mounts. The band mode (Color or Mono) is stored with the app palette (lib/palette); only its mark on
  * the root lives here.
@@ -74,6 +74,14 @@ export const SHOW_RULERS_CHOICE: StoredChoice<boolean> = {
    serialize: value => (value ? 'on' : 'off'),
 }
 
+/** The guides of the Typst page's templates: a view setting for the app, on by default. */
+export const SHOW_GUIDES_CHOICE: StoredChoice<boolean> = {
+   key:       'documinter-show-guides',
+   fallback:  true,
+   parse:     raw => raw === 'on' ? true : raw === 'off' ? false : null,
+   serialize: value => (value ? 'on' : 'off'),
+}
+
 // ###########
 // # STORAGE #
 // ###########
@@ -116,6 +124,14 @@ export function readShowRulers(): boolean {
 
 export function writeShowRulers(value: boolean): void {
    writeStoredChoice(SHOW_RULERS_CHOICE, value)
+}
+
+export function readShowGuides(): boolean {
+   return readStoredChoice(SHOW_GUIDES_CHOICE)
+}
+
+export function writeShowGuides(value: boolean): void {
+   writeStoredChoice(SHOW_GUIDES_CHOICE, value)
 }
 
 /** Puts the band mode on html[data-band], where the Mono roles in index.css read it. Color clears the attribute. */

@@ -5,16 +5,18 @@ import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
+import { LengthUnitContext } from '../contexts/LengthUnitContext'
+import { TypstEditingProvider, type TypstEditing, type TypstGuideRef } from '../contexts/TypstEditingContext'
 import { flowDocument, testMaster } from '../lib/typst/emitTestDocuments'
 import { TypstTemplateSettings } from './TypstTemplateSettings'
 import { useBlockPanelFolds } from '../hooks/useBlockPanelFolds'
 import type { Lang } from '../lib/i18n'
-import type { NodeId, OperationResult, PageMaster, TypstDocument } from '../lib/typst/model/types'
+import type { LengthUnit } from '../lib/lengthUnits'
+import type { NodeId, OperationResult, PageGuide, PageMaster, TypstDocument } from '../lib/typst/model/types'
 
 // A page template's settings: Paper as the compact trigger over the paper cards, Custom's sides under it, the
 // Orientation toggle turning the page, and the warning when kept margins leave little room for text on the new
-// paper, with its one-step fix. Over a stand-in editing seam that applies each commit.
+// paper, with its one-step fix, and the Guides section. Over a stand-in editing seam that applies each commit.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -23,31 +25,55 @@ declare global {
 let container: HTMLDivElement
 let root: Root
 let commits: string[]
-const scene: { document: TypstDocument } = { document: flowDocument([]) }
+let structural: boolean[]
+const scene: { document: TypstDocument; guidesOnly: boolean; selectedGuide: TypstGuideRef | null } = { document: flowDocument([]), guidesOnly: false, selectedGuide: null }
 
-/** Runs a commit on the latest document and records it, as the app's edit choke point does. */
-function applyCommit(undoKind: string, operation: (current: TypstDocument) => OperationResult, show: (document: TypstDocument) => void): readonly NodeId[] {
+/** Runs a commit on the latest document and records it when it changes anything, as the app's edit choke point
+ *  does. */
+function applyCommit(
+   undoKind:  string,
+   operation: (current: TypstDocument) => OperationResult,
+   coalesce:  boolean | undefined,
+   show:      (document: TypstDocument) => void,
+): readonly NodeId[] {
    const result = operation(scene.document)
-   if (result.touched.length === 0) return []
+   if (result.document === scene.document) return []
    commits.push(undoKind)
+   structural.push(coalesce === false)
    scene.document = result.document
    show(result.document)
    return result.touched
 }
 
-function Harness() {
-   const [document, setDocument] = useState(scene.document)
-   const editing = {
-      document,
-      commit: (undoKind: string, operation: (current: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
-      canvasFacts: { pageMasterIds: ['letter'], warnOverflowCount: 0, columns: null },
-   } as unknown as TypstEditing
-   const folds = useBlockPanelFolds()
-   return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstTemplateSettings, { masterId: 'letter', folds }) })
+/** Selects a guide and records it, so a test reads the selection. */
+function applySelectGuide(guide: TypstGuideRef | null, show: (guide: TypstGuideRef | null) => void): void {
+   scene.selectedGuide = guide
+   show(guide)
 }
 
-function render(lang: Lang = 'en'): void {
-   act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: createElement(Harness) })))
+function Harness() {
+   const [document, setDocument] = useState(scene.document)
+   const [selectedGuide, setSelectedGuide] = useState<TypstGuideRef | null>(scene.selectedGuide)
+   const [guideFieldFocus, focusGuideField] = useState<string | null>(null)
+   const selectGuide = (guide: TypstGuideRef | null): void => applySelectGuide(guide, setSelectedGuide)
+   const editing = {
+      document,
+      commit: (undoKind: string, operation: (current: TypstDocument) => OperationResult, options?: { coalesce?: boolean }) => (
+         applyCommit(undoKind, operation, options?.coalesce, setDocument)
+      ),
+      canvasFacts: { pageMasterIds: ['letter'], warnOverflowCount: 0, columns: null },
+      selectedGuide,
+      selectGuide,
+      guideFieldFocus,
+      focusGuideField,
+   } as unknown as TypstEditing
+   const folds = useBlockPanelFolds()
+   return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstTemplateSettings, { masterId: 'letter', folds, guidesOnly: scene.guidesOnly }) })
+}
+
+function render(lang: Lang = 'en', unit: LengthUnit = 'mm'): void {
+   const harness = createElement(LengthUnitContext.Provider, { value: { unit, setUnit: () => {} } }, createElement(Harness))
+   act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: harness })))
 }
 
 function master(): PageMaster {
@@ -77,6 +103,10 @@ beforeEach(() => {
    document.body.appendChild(container)
    root = createRoot(container)
    commits = []
+   structural = []
+   scene.guidesOnly = false
+   scene.selectedGuide = null
+   localStorage.clear()
    scene.document = flowDocument([], { masters: [testMaster({ id: 'letter', name: 'Letter', margins: { top: 25, right: 20, bottom: 25, left: 20 } })] })
 })
 
@@ -132,5 +162,202 @@ describe('TypstTemplateSettings paper', () => {
       expect(master().paper).toEqual({ width: 297, height: 210 })
       expect('landscape' in master()).toBe(false)
       expect(trigger().textContent).toBe('Custom297 x 210 mm')
+   })
+})
+
+// ##########
+// # GUIDES #
+// ##########
+
+const VERTICAL: PageGuide = { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 } }
+const HORIZONTAL: PageGuide = { id: 'terms', axis: 'horizontal', at: { unit: 'mm', value: 130 } }
+
+function withGuides(guides: PageGuide[], extra: Partial<PageMaster> = {}): void {
+   scene.document = { ...scene.document, masters: [{ ...master(), guides, ...extra }] }
+}
+
+function guidesSection(): HTMLElement {
+   const element = container.querySelector<HTMLElement>('[data-panel-section="guides"]')
+   if (element === null) throw new Error('no Guides section')
+   return element
+}
+
+function rows(): string[] {
+   return [...guidesSection().querySelectorAll('[data-guide-row]')].map(row => row.getAttribute('data-guide-row') ?? '')
+}
+
+function guideField(id: string): HTMLInputElement {
+   const element = guidesSection().querySelector<HTMLInputElement>(`[data-guide-row="${id}"] input`)
+   if (element === null) throw new Error(`no field for ${id}`)
+   return element
+}
+
+function sectionButton(label: string): HTMLButtonElement {
+   const found = [...guidesSection().querySelectorAll<HTMLButtonElement>('button')]
+      .find(candidate => candidate.textContent === label || candidate.getAttribute('aria-label') === label)
+   if (found === undefined) throw new Error(`no ${label} button`)
+   return found
+}
+
+function lockBox(): HTMLButtonElement {
+   const box = guidesSection().querySelector<HTMLButtonElement>('[role="checkbox"]')
+   if (box === null) throw new Error('no Lock guides checkbox')
+   return box
+}
+
+function typeInto(element: HTMLInputElement, text: string): void {
+   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+   act(() => { element.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+   act(() => {
+      setter?.call(element, text)
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+   })
+   act(() => { element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+}
+
+function sectionOrder(): (string | null)[] {
+   return [...container.querySelectorAll('[data-panel-section]')].map(element => element.getAttribute('data-panel-section'))
+}
+
+describe('TypstTemplateSettings guides', () => {
+   it('follows Margins with its count, the empty line and the hint, with nothing to clear', () => {
+      render()
+      expect(sectionOrder()).toEqual(['paper', 'margins', 'guides', 'usedBy'])
+      expect(guidesSection().textContent).toContain('Guides0')
+      expect(guidesSection().textContent).toContain('No guides yet. Drag one out of a ruler, or add one here.')
+      expect(guidesSection().textContent).toContain('Shown on every page that uses this template. Never printed or exported.')
+      expect(sectionButton('Clear guides').disabled).toBe(true)
+      expect(container.querySelector('select')).toBeNull()
+   })
+
+   it('lists vertical guides first, then by position, each with its direction and its length field', () => {
+      withGuides([HORIZONTAL, { ...VERTICAL, id: 'right', at: { unit: 'mm', value: 150 } }, VERTICAL])
+      render()
+      expect(rows()).toEqual(['totals', 'right', 'terms'])
+      expect(guidesSection().textContent).toContain('Guides3')
+      expect(guidesSection().querySelector('[data-guide-row="totals"]')?.textContent).toContain('VerticalFrom the left')
+      expect(guideField('totals').value).toBe('115')
+      expect(guideField('totals').getAttribute('aria-label')).toBe('Vertical guide: From the left')
+      expect(guideField('terms').getAttribute('aria-label')).toBe('Horizontal guide: From the top')
+   })
+
+   it('adds a guide at the page center in one step, selected, its field focused', () => {
+      render()
+      act(() => sectionButton('Vertical').click())
+      expect(commits).toEqual(['typst-master:letter:guides'])
+      expect(structural).toEqual([true])
+      const added = master().guides ?? []
+      expect(added).toHaveLength(1)
+      expect(added[0]).toMatchObject({ axis: 'vertical', at: { unit: 'mm', value: 105 } })
+      expect(scene.selectedGuide).toEqual({ masterId: 'letter', guideId: added[0].id })
+      expect(document.activeElement).toBe(guideField(added[0].id))
+      expect(guidesSection().querySelector(`[data-guide-row="${added[0].id}"] [data-selected]`)).not.toBeNull()
+      act(() => sectionButton('Horizontal').click())
+      expect(master().guides?.[1]).toMatchObject({ axis: 'horizontal', at: { unit: 'mm', value: 148.5 } })
+      // A second press at the center selects the guide already there instead of adding one.
+      act(() => sectionButton('Vertical').click())
+      expect(commits).toHaveLength(2)
+      expect(scene.selectedGuide?.guideId).toBe(added[0].id)
+   })
+
+   it('moves a guide from its field in one step, any unit typed, and writes nothing on a mere pass through', () => {
+      withGuides([VERTICAL])
+      render('en', 'in')
+      expect(guideField('totals').value).toBe('4.53')
+      act(() => { guideField('totals').dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+      act(() => { guideField('totals').dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+      expect(commits).toEqual([])
+      typeInto(guideField('totals'), '120mm')
+      expect(commits).toEqual(['typst-master:letter:guides'])
+      expect(master().guides).toEqual([{ ...VERTICAL, at: { unit: 'mm', value: 120 } }])
+      typeInto(guideField('totals'), '5')
+      expect(master().guides?.[0].at).toEqual({ unit: 'mm', value: 127 })
+      // Past the paper's side: refused with the range, nothing written.
+      typeInto(guideField('totals'), '300mm')
+      expect(commits).toHaveLength(2)
+      expect(guidesSection().textContent).toContain('From 0 in to 8.27 in.')
+   })
+
+   it('merges a guide moved onto another of its direction', () => {
+      withGuides([VERTICAL, { ...VERTICAL, id: 'right', at: { unit: 'mm', value: 150 } }])
+      render()
+      typeInto(guideField('right'), '115')
+      expect(rows()).toEqual(['totals'])
+      expect(commits).toEqual(['typst-master:letter:guides'])
+   })
+
+   it('deletes one guide, and clears them all, each in one step, the list dropped when emptied', () => {
+      withGuides([VERTICAL, HORIZONTAL])
+      render()
+      act(() => sectionButton('Delete guide').click())
+      expect(rows()).toEqual(['terms'])
+      act(() => sectionButton('Clear guides').click())
+      expect(rows()).toEqual([])
+      expect('guides' in master()).toBe(false)
+      expect(commits).toEqual(['typst-master:letter:guides', 'typst-master:letter:guides'])
+      expect(structural).toEqual([true, true])
+   })
+
+   it('locks the guides in one step, disabling every row and button but the checkbox, and unlocks them', () => {
+      withGuides([VERTICAL])
+      render()
+      act(() => lockBox().click())
+      expect(master().guidesLocked).toBe(true)
+      expect(commits).toEqual(['typst-master:letter:guidesLocked'])
+      expect(guideField('totals').disabled).toBe(true)
+      expect(['Delete guide', 'Vertical', 'Horizontal', 'Clear guides'].map(label => sectionButton(label).disabled)).toEqual([true, true, true, true])
+      expect(lockBox().getAttribute('aria-checked')).toBe('true')
+      act(() => lockBox().click())
+      expect('guidesLocked' in master()).toBe(false)
+      expect(guideField('totals').disabled).toBe(false)
+      expect(structural).toEqual([true, true])
+   })
+
+   it('says when a guide lies past the paper, and keeps it', () => {
+      withGuides([{ ...VERTICAL, at: { unit: 'mm', value: 250 } }, HORIZONTAL], { paper: 'a5' })
+      render()
+      const offPaper = [...guidesSection().querySelectorAll('[data-guide-off-paper]')]
+         .map(line => line.closest('[data-guide-row]')?.getAttribute('data-guide-row'))
+      expect(offPaper).toEqual(['totals'])
+      expect(guidesSection().textContent).toContain('Off the paper')
+   })
+
+   it('selects a guide from its row, and opens the section on a guide selected elsewhere', () => {
+      withGuides([VERTICAL, HORIZONTAL])
+      render()
+      act(() => (guidesSection().querySelector('[data-guide-row="terms"] > div') as HTMLElement).click())
+      expect(scene.selectedGuide).toEqual({ masterId: 'letter', guideId: 'terms' })
+      act(() => (guidesSection().querySelector('button[aria-expanded]') as HTMLButtonElement).click())
+      expect(guidesSection().hasAttribute('data-collapsed')).toBe(true)
+      scene.selectedGuide = { masterId: 'letter', guideId: 'totals' }
+      act(() => root.unmount())
+      root = createRoot(container)
+      render()
+      expect(guidesSection().hasAttribute('data-collapsed')).toBe(false)
+      expect(guidesSection().querySelector('[data-guide-row="totals"] [data-selected]')).not.toBeNull()
+   })
+
+   it('shows the Guides section alone for a guide selected outside template mode, the name not renamed', () => {
+      withGuides([VERTICAL])
+      scene.guidesOnly = true
+      scene.selectedGuide = { masterId: 'letter', guideId: 'totals' }
+      render()
+      expect(sectionOrder()).toEqual(['guides'])
+      expect(container.querySelector('[data-panel-name]')?.textContent).toBe('Letter')
+      expect(container.querySelector('[data-panel-header] button')).toBeNull()
+      expect(container.textContent).not.toContain('Changes apply to every page')
+   })
+
+   it('reads in French', () => {
+      withGuides([{ ...VERTICAL, at: { unit: 'mm', value: 115.5 } }, { ...HORIZONTAL, at: { unit: 'mm', value: 400 } }])
+      render('fr')
+      expect(guidesSection().textContent).toContain('Repères2')
+      expect(guidesSection().textContent).toContain('VerticalDepuis la gauche')
+      expect(guidesSection().textContent).toContain('HorizontalDepuis le haut')
+      expect(guidesSection().textContent).toContain('Hors du papier')
+      expect(guideField('totals').value).toBe('115,5')
+      expect(sectionButton('Effacer les repères')).toBeDefined()
+      expect(lockBox().textContent).toBe('Verrouiller les repères')
+      expect(guidesSection().textContent).toContain('Affichés sur chaque page qui utilise ce modèle. Jamais imprimés ni exportés.')
    })
 })

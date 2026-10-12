@@ -31,11 +31,12 @@ let root: Root
 let commits: string[]
 interface Scene {
    document:        TypstDocument
-   selectedId:      string
+   selectedId:      string | null
    templateMode:    string | null
    overlappingItem: string | null
+   selectedGuide:   { masterId: string; guideId: string } | null
 }
-const scene: Scene = { document: flowDocument([]), selectedId: 'text', templateMode: null, overlappingItem: null }
+const scene: Scene = { document: flowDocument([]), selectedId: 'text', templateMode: null, overlappingItem: null, selectedGuide: null }
 
 const at = { dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 10 } } as const
 const box = { width: { unit: 'mm', value: 80 }, height: { unit: 'mm', value: 30 } } as const
@@ -98,6 +99,10 @@ function Harness() {
       deleteRefused: null,
       slotLabelFocus,
       focusSlotLabel,
+      selectedGuide: selectedId === null ? scene.selectedGuide : null,
+      selectGuide: () => {},
+      guideFieldFocus: null,
+      focusGuideField: () => {},
       openEditor: () => {},
       select,
       reveal: select,
@@ -114,7 +119,7 @@ function render(lang: Lang = 'en'): void {
    act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: createElement(ToastProvider, { children: createElement(Harness) }) })))
 }
 
-function show(document: TypstDocument, selectedId: string, templateMode: string | null = null, lang: Lang = 'en'): void {
+function show(document: TypstDocument, selectedId: string | null, templateMode: string | null = null, lang: Lang = 'en'): void {
    scene.document = document
    scene.selectedId = selectedId
    scene.templateMode = templateMode
@@ -200,6 +205,7 @@ beforeEach(() => {
    root = createRoot(container)
    commits = []
    scene.overlappingItem = null
+   scene.selectedGuide = null
 })
 
 afterEach(() => {
@@ -495,5 +501,32 @@ describe('every field of the panel before its reorganization', () => {
       show(flowDocument([{ kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], cells: [{ id: 'one', body: [] }, { id: 'two', body: [] }] }]), 'grid')
       expect(container.querySelector('[data-panel-summary]')?.textContent).toBe('2 cells')
       expect(container.textContent).toContain('Cells share the text flow')
+   })
+})
+
+describe('a selected guide', () => {
+   const guided = flowDocument([paragraph()], {
+      masters: [testMaster({ id: 'letter', name: 'Letterhead', guides: [{ id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 } }] })],
+   })
+
+   it('shows the Guides section of its template alone outside template mode, Paper and Margins left to template mode', () => {
+      scene.selectedGuide = { masterId: 'letter', guideId: 'totals' }
+      show(guided, null)
+      expect(sections()).toEqual(['guides'])
+      expect(headerName()).toBe('Letterhead')
+      expect(container.querySelector('[data-guide-row="totals"] [data-selected]')).not.toBeNull()
+   })
+
+   it('shows the whole template settings in template mode, its row marked', () => {
+      scene.selectedGuide = { masterId: 'letter', guideId: 'totals' }
+      show(guided, null, 'letter')
+      expect(sections()).toEqual(['paper', 'margins', 'guides'])
+      expect(container.querySelector('[data-guide-row="totals"] [data-selected]')).not.toBeNull()
+   })
+
+   it('gives way to a selected node', () => {
+      scene.selectedGuide = { masterId: 'letter', guideId: 'totals' }
+      show(guided, 'text')
+      expect(sections()).not.toContain('guides')
    })
 })

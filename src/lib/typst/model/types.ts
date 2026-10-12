@@ -220,6 +220,15 @@ export type PaperSize = NamedPaper | CustomPaper
 /** The pages a scoped part of a master adds to: document page one, or every page after it. */
 export type MasterPages = 'first' | 'following'
 
+/** A ruler guide of a page template: shown on every page using the template, in the editor only, never emitted. */
+export interface PageGuide {
+   /** Unique within its page template; not a node id (guides stay out of the node index). */
+   id:   string
+   axis: 'vertical' | 'horizontal'
+   /** From the paper's left edge (vertical) or top edge (horizontal). */
+   at:   Length
+}
+
 /** What a master adds on the pages of one scope, after its every-page content of the same region. */
 export interface MasterRegions {
    header?: FlowNode[]
@@ -247,6 +256,10 @@ export interface PageMaster {
    /** Where the flow starts on document page one, from the top edge of the paper. Stored absolute, so a change
     *  of the top margin never moves page one's text. Absent = the top margin. */
    firstContentTop?: Length
+   /** Absent = none; never written empty. Editor only, never emitted. */
+   guides?:          PageGuide[]
+   /** Saved with the template: its guides show and snap, but nothing creates, moves or deletes them. */
+   guidesLocked?:    true
 }
 
 export type MasterRegion = 'header' | 'footer' | 'items'
