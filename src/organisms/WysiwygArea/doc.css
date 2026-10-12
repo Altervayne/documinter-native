@@ -1553,7 +1553,9 @@
   color: var(--color-muted);
 }
 .segmented-icon-toggle-icon { display: inline-flex; }
-.segmented-icon-toggle-label { white-space: nowrap; }
+/* Inter at line-height 1 sits its capitals about 1 to 2 px above the middle of the box; the nudge centers the label
+   without moving the button or its icon. */
+.segmented-icon-toggle-label { white-space: nowrap; translate: 0 0.12em; }
 
 /* A placed frame's Align content: two icon toggles of three on one row of the Block panel, drawn a little tighter. */
 .content-align-row { display: flex; flex-wrap: nowrap; gap: 6px; }

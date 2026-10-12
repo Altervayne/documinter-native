@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { Palette, Settings } from 'lucide-react'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import {
-   applyBandMode, readBandMode, readBinderLaunch, readLaunchTabs, writeBandMode, writeBinderLaunch, writeLaunchTabs,
-   type BandMode, type BinderLaunch, type LaunchTabs,
+   readBinderLaunch, readLaunchTabs, writeBinderLaunch, writeLaunchTabs, type BinderLaunch, type LaunchTabs,
 } from '../lib/appSettings'
+import { openAppColors } from '../lib/palette'
 import { useNativeBinderControls } from '../contexts/NativeBinderContext'
 import type { Lang, T } from '../lib/i18n'
 
@@ -37,15 +37,13 @@ interface PreferencesMenuProps {
 
 /**
  * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]), the UI
- * language, whether the band (title bar, tab strip, window headers) takes its color or Mono, what the app opens on
- * at launch (native only) and what a Binder opens with. Per-document appearance lives in the Document menu, deliberately
- * separate.
+ * language, App colors... (the palette window, Mono included), what the app opens on at launch (native only) and
+ * what a Binder opens with. Per-document appearance lives in the Document menu, deliberately separate.
  */
 export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
    const [open, setOpen]            = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
-   const [bandMode, setBandMode]     = useState(readBandMode)
    const [binderLaunch, setBinderLaunch] = useState(readBinderLaunch)
    const isNative = useNativeBinderControls() !== null
    const containerRef               = useRef<HTMLDivElement>(null)
@@ -78,10 +76,9 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
       if (theme !== targetTheme) onToggleTheme()
    }
 
-   function handleBandModeChange(value: BandMode) {
-      setBandMode(value)
-      writeBandMode(value)
-      applyBandMode(value)
+   function handleOpenAppColors() {
+      setOpen(false)
+      openAppColors()
    }
 
    function handleBinderLaunchChange(value: BinderLaunch) {
@@ -123,20 +120,18 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
                   monoButtons
                />
 
-               {/* The band in the accent's deep shade, or Mono. Applied at once to html[data-band]. */}
-               <div className="flex flex-col gap-1.5 px-3 py-1.5" data-band-mode="">
-                  <span className="text-xs text-muted">{t.paletteBandMode}</span>
-                  <SegmentedIconToggle<BandMode>
-                     ariaLabel={t.paletteBandMode}
-                     value={bandMode}
-                     onChange={handleBandModeChange}
-                     options={[
-                        { value: 'color', label: t.paletteBandColor },
-                        { value: 'mono',  label: t.paletteBandMono },
-                     ]}
-                  />
-                  <span className="text-[11px] leading-4 text-muted">{t.paletteBandHint}</span>
-               </div>
+               <div className="h-px bg-border my-1.5 mx-2" />
+
+               {/* The app palette, Mono included, in its own floating window: the app behind it is the preview. */}
+               <button
+                  type="button"
+                  onClick={handleOpenAppColors}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors cursor-pointer hover:bg-border/50 text-text"
+                  data-open-app-colors=""
+               >
+                  <span className="text-muted"><Palette size={13} /></span>
+                  <span className="flex-1">{t.appColors}</span>
+               </button>
 
                <div className="h-px bg-border my-1.5 mx-2" />
 

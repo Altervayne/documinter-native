@@ -1,0 +1,79 @@
+/* ############################################################
+   App colors window (organisms/AppColorsWindow): the app palette's presets, inputs, preview and share line.
+   App chrome only; the small shells draw a palette's own colors inline.
+   ############################################################ */
+
+.app-colors-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0.75rem; }
+.app-colors-block { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.25rem; border-top: 1px solid var(--color-border); }
+.app-colors-block:first-child { border-top: 0; padding-top: 0.5rem; }
+.app-colors-title { font-size: 0.72rem; font-weight: 600; color: var(--color-text); }
+.app-colors-field { display: flex; flex-direction: column; gap: 0.35rem; }
+.app-colors-label { font-size: 0.72rem; color: var(--color-muted); }
+.app-colors-help { font-size: 0.69rem; line-height: 1.4; color: var(--color-muted); }
+
+/* ==== Presets ==== */
+
+.palette-preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.palette-preset-card {
+  display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem; border-radius: 8px; text-align: left;
+  box-shadow: 0 0 0 1px var(--color-border); background: var(--color-raised); cursor: pointer;
+  font-size: 0.75rem; font-weight: 600; color: var(--color-text); transition: background-color 120ms ease;
+}
+.palette-preset-card:hover { background: var(--color-hover); }
+.palette-preset-card.is-selected { box-shadow: 0 0 0 2px var(--color-accent-fill); }
+.palette-preset-card:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: 2px; }
+.palette-preset-card > span:last-child { padding: 0 0.125rem 0.125rem; }
+
+/* ==== Accent ==== */
+
+.palette-accent-row { display: flex; align-items: center; gap: 0.5rem; }
+.palette-accent-row .color-swatch-btn { width: 1.75rem; height: 1.75rem; border-radius: 7px; flex: none; }
+.palette-quick-swatches { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.palette-quick-swatch {
+  width: 22px; height: 22px; border-radius: 5px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+.palette-quick-swatch:hover { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), 0 0 0 2px var(--color-faint); }
+.palette-quick-swatch.is-selected { box-shadow: 0 0 0 2px var(--color-raised), 0 0 0 4px var(--color-accent-fill); }
+.palette-quick-swatch:focus-visible { outline: 2px solid var(--color-accent-fill); outline-offset: 2px; }
+
+/* The dark accent is picked on the dark palette's own panel, so it is judged where it is used. Its role
+   variables are set inline from the solved dark table. */
+.palette-dark-accent {
+  display: flex; flex-direction: column; gap: 0.5rem; padding: 0.625rem; border-radius: 8px;
+  background: var(--color-panel); color: var(--color-text); border: 1px solid var(--color-border);
+}
+
+.palette-note-warning {
+  display: flex; gap: 0.5rem; padding: 0.5rem 0.625rem; border-radius: 6px; font-size: 0.72rem; line-height: 1.5;
+  background: color-mix(in srgb, var(--color-yellow) 12%, var(--color-raised)); color: var(--color-text);
+}
+.palette-note-warning > svg { flex: none; margin-top: 2px; color: var(--color-yellow); }
+
+/* ==== Tint ==== */
+
+.palette-hue-slider .app-slider-track {
+  height: 12px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(90deg,
+    oklch(0.72 0.13 0), oklch(0.72 0.13 45), oklch(0.72 0.13 90), oklch(0.72 0.13 135), oklch(0.72 0.13 180),
+    oklch(0.72 0.13 225), oklch(0.72 0.13 270), oklch(0.72 0.13 315), oklch(0.72 0.13 360));
+}
+.palette-hue-slider .app-slider-fill { display: none; }
+.palette-range-row { display: flex; align-items: center; gap: 0.5rem; }
+
+/* ==== Preview and solver ==== */
+
+.palette-both-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.palette-both-themes figure { display: flex; flex-direction: column; gap: 0.25rem; }
+.palette-both-themes figcaption { font-size: 0.69rem; color: var(--color-muted); }
+.palette-solver-list { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.72rem; color: var(--color-muted); }
+.palette-solver-list > div { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
+.palette-solver-heading { color: var(--color-text); }
+.palette-solver-heading > svg { flex: none; color: var(--color-green); }
+.palette-solver-heading.is-unsolved > svg { color: var(--color-yellow); }
+.palette-solver-swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.palette-solver-value { margin-left: auto; font-family: var(--font-mono); font-size: 0.69rem; white-space: nowrap; }
+
+/* ==== Share ==== */
+
+.palette-share-row { display: flex; align-items: center; gap: 0.375rem; }
+.palette-invalid { font-size: 0.69rem; color: var(--color-red); }

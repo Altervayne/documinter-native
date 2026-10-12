@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+
+import { contrast, hexToOklch, normalizeHex, oklchToHex } from './color'
+import { DEFAULT_INPUTS, isDefaultPalette, sameColors, type PaletteInputs } from './inputs'
+import { PRESETS } from './presets'
+import { PROTECTED_HUES, nearestSafeAccent, protectedHueClash } from './protectedHues'
+import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, roleVariable } from './roles'
+import { decodePalette, encodePalette } from './shareString'
+
+// The test runner hands a stylesheet back empty, so index.css is read from disk, from the project root.
+const FILE_SYSTEM = 'node:fs'
+const { readFileSync } = await import(/* @vite-ignore */ FILE_SYSTEM) as { readFileSync: (path: string, encoding: 'utf8') => string }
+const PROJECT_ROOT = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+const INDEX_CSS = readFileSync(`${PROJECT_ROOT}/src/index.css`, 'utf8')
+
+/** The declarations of the one rule with exactly this selector, as a property map. */
+function ruleValues(selector: string): Record<string, string> {
+   const bare = INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+   const match = Array.from(bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)).find(rule => rule[1].trim() === selector)
+   if (!match) throw new Error(`No rule ${selector}`)
+   return Object.fromEntries(match[2].split(';').map(declaration => declaration.split(':').map(part => part.trim())).filter(pair => pair[0] !== ''))
+}
+
+// ##########
+// # COLOR  #
+// ##########
+
+describe('the color math', () => {
+   it('gives the WCAG 2 extremes and symmetry', () => {
+      expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5)
+      expect(contrast('#777777', '#777777')).toBeCloseTo(1, 5)
+      expect(contrast('#0a855f', '#ffffff')).toBeCloseTo(contrast('#ffffff', '#0a855f'), 10)
+   })
+
+   it('round-trips sRGB through OKLCH', () => {
+      for (const hex of ['#2dcea8', '#3b82f6', '#f5b316', '#111827', '#ffffff', '#000000', '#d9468f']) {
+         const color = hexToOklch(hex)
+         expect(oklchToHex(color.l, color.c, color.h)).toBe(hex)
+      }
+   })
+
+   it('pulls an out-of-gamut color back into sRGB, keeping its hue', () => {
+      const hex = oklchToHex(0.7, 0.4, 150)
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/)
+      expect(Math.abs(hexToOklch(hex).h - 150)).toBeLessThan(2)
+   })
+
+   it('reads a color code with or without #, in any case, and nothing else', () => {
+      expect(normalizeHex('#2DCEA8')).toBe('#2dcea8')
+      expect(normalizeHex(' 2dcea8 ')).toBe('#2dcea8')
+      for (const text of ['#2dcea', '#2dcea8ff', 'teal', '', '#gggggg']) expect(normalizeHex(text), text).toBeNull()
+   })
+})
+
+// #########
+// # ROLES #
+// #########
+
+describe('the default tables', () => {
+   it('are index.css, role for role, in both themes', () => {
+      const dark = ruleValues('@theme static')
+      const light = ruleValues('html[data-theme="light"]')
+      for (const role of ROLES) {
+         expect(DEFAULT_TABLES.dark[role], role).toBe(dark[roleVariable(role)])
+         expect(DEFAULT_TABLES.light[role], role).toBe(light[roleVariable(role)])
+      }
+   })
+
+   it('carry the Mono band index.css gives html[data-band="mono"]', () => {
+      const monoRule = (selector: string) => Object.fromEntries(BAND_ROLES.map(role => [role, ruleValues(selector)[roleVariable(role)]]))
+      expect(monoRule('html[data-band="mono"]')).toEqual(MONO_BANDS.dark)
+      expect(monoRule('html[data-theme="light"][data-band="mono"]')).toEqual(MONO_BANDS.light)
+   })
+
+   it('name their custom properties in kebab case', () => {
+      expect(roleVariable('panelHead')).toBe('--color-panel-head')
+      expect(roleVariable('tabIdleHover')).toBe('--color-tab-idle-hover')
+      expect(roleVariable('frame')).toBe('--color-frame')
+   })
+})
+
+// ##########
+// # INPUTS #
+// ##########
+
+describe('the inputs', () => {
+   it('count Mint at any tint hue and band mode as the default', () => {
+      expect(isDefaultPalette(DEFAULT_INPUTS)).toBe(true)
+      expect(isDefaultPalette({ ...DEFAULT_INPUTS, tintHue: 20, mono: true })).toBe(true)
+      expect(isDefaultPalette({ ...DEFAULT_INPUTS, contrast: 1 })).toBe(false)
+      expect(isDefaultPalette({ ...DEFAULT_INPUTS, darkAccent: '#3fe0b8' })).toBe(false)
+   })
+
+   it('match a preset whatever the band mode, and the hue only when there is a tint', () => {
+      const sage = PRESETS.find(preset => preset.id === 'sage')!.inputs
+      expect(sameColors(sage, { ...sage, mono: true } as PaletteInputs)).toBe(true)
+      expect(sameColors(sage, { ...sage, tintHue: 10 })).toBe(false)
+      expect(sameColors(DEFAULT_INPUTS, { ...DEFAULT_INPUTS, tintHue: 10 })).toBe(true)
+   })
+
+   it('make Mint the first preset and the default', () => {
+      expect(PRESETS[0].id).toBe('mint')
+      expect(isDefaultPalette({ ...PRESETS[0].inputs, mono: false })).toBe(true)
+   })
+})
+
+// ################
+// # SHARE STRING #
+// ################
+
+describe('the share string', () => {
+   it('writes the drawn format, with .m for Mono', () => {
+      expect(encodePalette(DEFAULT_INPUTS)).toBe('dmp1.2dcea8.-.170.0.0')
+      expect(encodePalette({ accent: '#1f8a96', darkAccent: '#3fb8c4', tintHue: 210, tintStrength: 50, contrast: 0, mono: true }))
+         .toBe('dmp1.1f8a96.3fb8c4.210.50.0.m')
+      expect(encodePalette({ ...DEFAULT_INPUTS, contrast: -1 })).toBe('dmp1.2dcea8.-.170.0.-100')
+   })
+
+   it('round-trips every preset at every contrast step and band mode', () => {
+      for (const preset of PRESETS) {
+         for (const contrastStep of [-1, 0, 1] as const) {
+            for (const mono of [false, true]) {
+               const inputs: PaletteInputs = { ...preset.inputs, contrast: contrastStep, mono }
+               expect(decodePalette(encodePalette(inputs))).toEqual(inputs)
+            }
+         }
+      }
+   })
+
+   it('reads the mockup example and upper case, and turns Mono on from .m', () => {
+      expect(decodePalette('dmp1.d9468f.-.350.45.0')).toEqual({
+         accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 45, contrast: 0, mono: false,
+      })
+      expect(decodePalette('  dmp1.1F8A96.3FB8C4.210.50.100.m ')?.mono).toBe(true)
+      expect(decodePalette('dmp1.1F8A96.3FB8C4.210.50.100.m')?.accent).toBe('#1f8a96')
+   })
+
+   it('rejects a malformed string', () => {
+      const malformed = [
+         '', 'dmp1', 'dmp2.2dcea8.-.170.0.0', 'DMP1.2dcea8.-.170.0.0', 'dmp1.2dcea8.-.170.0', 'dmp1.2dcea8.-.170.0.0.m.m',
+         'dmp1.2dcea8.-.170.0.0.x', 'dmp1.2dcea.-.170.0.0', 'dmp1.#2dcea8.-.170.0.0', 'dmp1.2dcea8.none.170.0.0',
+         'dmp1.2dcea8.-.360.0.0', 'dmp1.2dcea8.-.-1.0.0', 'dmp1.2dcea8.-.170.101.0', 'dmp1.2dcea8.-.170.0.50',
+         'dmp1.2dcea8.-.170.0.200', 'dmp1.2dcea8.-.17.5.0.0', 'dmp1.2dcea8.-.1e2.0.0', 'dmp1.2dcea8.-.070.0.0',
+         'dmp1.2dcea8.-.170..0', 'dmp1.2dcea8.-.170.0.-0', 'dmp1,2dcea8,-,170,0,0', 'dmp1.2dcea8.-.170.0.0.',
+      ]
+      for (const text of malformed) expect(decodePalette(text), text).toBeNull()
+   })
+})
+
+// ##################
+// # PROTECTED HUES #
+// ##################
+
+describe('the protected hues', () => {
+   it('flags an accent near the template blue, the data violet, the overflow amber and the error red', () => {
+      expect(protectedHueClash('#3b82f6')?.id).toBe('template')
+      expect(protectedHueClash('#8b5cf6')?.id).toBe('data')
+      expect(protectedHueClash('#f59e0b')?.id).toBe('overflow')
+      expect(protectedHueClash('#dc2626')?.id).toBe('red')
+   })
+
+   it('lets the presets and a near-gray accent through', () => {
+      for (const preset of PRESETS) expect(protectedHueClash(preset.inputs.accent), preset.id).toBeNull()
+      // A gray-blue reads as gray whatever its hue.
+      expect(protectedHueClash('#7c8798')).toBeNull()
+   })
+
+   it('offers a nearest safe hue that really is safe, after rounding to a color code', () => {
+      for (let hue = 0; hue < 360; hue += 3) {
+         const hex = oklchToHex(0.62, 0.14, hue)
+         const safe = nearestSafeAccent(hex)
+         expect(protectedHueClash(safe), `${hue} ${hex} -> ${safe}`).toBeNull()
+         if (protectedHueClash(hex) === null) expect(safe).toBe(hex)
+      }
+   })
+
+   it('moves the hue only as far as the edge of the nearest range', () => {
+      const blue = '#3b82f6'
+      const safe = hexToOklch(nearestSafeAccent(blue)).h
+      const template = PROTECTED_HUES.find(entry => entry.id === 'template')!
+      expect(Math.abs(safe - (template.hue - template.range))).toBeLessThan(3)
+   })
+})

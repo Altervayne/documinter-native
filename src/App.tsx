@@ -125,6 +125,7 @@ import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
 import { ErrorLogWindow } from './organisms/ErrorLogWindow'
 import { RecoveryCopiesWindow } from './organisms/RecoveryCopiesWindow'
+import { AppColorsWindow } from './organisms/AppColorsWindow'
 import { RecoveryBar } from './molecules/recovery/RecoveryBar'
 import { SurfaceBoundary } from './organisms/errors/SurfaceBoundary'
 import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
@@ -2340,6 +2341,7 @@ export default function App() {
 
             <ErrorLogWindow />
             <RecoveryCopiesWindow />
+            <AppColorsWindow theme={theme} />
 
             {/* A failing toast shows nothing and never feeds the toasts again: its surface keeps it out. */}
             <SurfaceBoundary operation="render.toasts" context={{ surface: 'toast' }} fallback={() => null}>
