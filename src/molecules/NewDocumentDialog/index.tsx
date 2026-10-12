@@ -3,7 +3,7 @@
  * Blank or a template with its accent, theme and page format; Typst picks Blank or a Typst template and a paper,
  * with the margins line. Each type keeps its own choices while the dialog is open, and both bodies have one height,
  * so the dialog keeps its size, centered on the window, and nothing in it moves when the body changes. It opens on
- * the type made last and a Blank Typst document on the last paper used.
+ * the type asked for, else the type made last, and a Blank Typst document on the last paper used.
  * Ctrl+Enter creates from anywhere in it, Escape cancels.
  */
 
@@ -35,17 +35,19 @@ import type { DocumintChoice, NewDocumentRequest } from '../../lib/newDocumentCh
 import type { NewTypstChoice } from '../../lib/typst/newTypstChoice'
 
 interface NewDocumentDialogProps {
+   /** The type to open on (the start surface's two New actions); the type made last when absent. */
+   initialKind?: DocumentKind
    onCreate: (request: NewDocumentRequest) => void
    onCancel: () => void
 }
 
-export function NewDocumentDialog({ onCreate, onCancel }: NewDocumentDialogProps) {
+export function NewDocumentDialog({ initialKind, onCreate, onCancel }: NewDocumentDialogProps) {
    const { t } = useLang()
    // Read-only; never mutates templates, so onChanged is a no-op.
    const { templates, typstTemplates, isLoading } = useTemplates(0, () => {})
 
    const [defaults] = useState(readNewDocumentDefaults)
-   const [kind, setKind] = useState<DocumentKind>(defaults.kind)
+   const [kind, setKind] = useState<DocumentKind>(initialKind ?? defaults.kind)
    const [documint, setDocumint] = useState<DocumintChoice>(() => documintChoiceFor(null))
    const [typst, setTypst] = useState<NewTypstChoice>(() => blankTypstChoice(defaults.blankTypstPage))
    // Counts Ctrl+Enter presses. Creating waits for the render after one, so a number typed in a field and committed

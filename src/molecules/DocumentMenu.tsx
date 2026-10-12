@@ -20,6 +20,8 @@ const EDGE_MARGIN     = 8
 
 interface DocumentMenuProps {
    t:            T
+   /** No document open: the trigger is greyed out and opens nothing. */
+   disabled?:    boolean
    docTheme:     'light' | 'dark'
    docAccent:    string
    previewMode?: Mode
@@ -53,7 +55,7 @@ interface DocumentMenuProps {
  * are PER-DOCUMENT; the app/chrome theme + language live in the Preferences menu.
  */
 export function DocumentMenu({
-   t, docTheme, docAccent, previewMode, readOnly,
+   t, disabled = false, docTheme, docAccent, previewMode, readOnly,
    onAddSection, onDocThemeChange, onDocAccentChange,
    onOpenPresentation, onOpenNavigation, onOpenFormat, onEditPageTemplate, onOpenExport, onManualSave, onSaveAs,
    onPromoteToTypst, canPromoteToTypst, onTogglePreview, documentLanguage, onDocumentLanguageChange,
@@ -125,11 +127,13 @@ export function DocumentMenu({
       <div ref={containerRef} className="relative">
          <button
             onClick={() => setOpen(wasOpen => !wasOpen)}
+            disabled={disabled}
+            title={disabled ? t.panelNoDocument : undefined}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium
-               border transition-colors cursor-pointer
+               border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed
                ${open
                   ? 'bg-accent/10 border-accent/50 text-accent'
-                  : 'border-border text-muted hover:text-text hover:border-border'
+                  : 'border-border text-muted enabled:hover:text-text hover:border-border'
                }`}
          >
             <FileText size={14} />
@@ -137,7 +141,7 @@ export function DocumentMenu({
             <ChevronDown size={11} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
          </button>
 
-         {open && (
+         {open && !disabled && (
             <div className={`absolute top-full mt-1.5 w-64 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
                {entries.map((entry, entryIndex) => {
                   if ('type' in entry) {

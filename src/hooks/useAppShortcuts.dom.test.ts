@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { useAppShortcuts, type AppShortcutActions } from './useAppShortcuts'
+
+declare global {
+   var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let container: HTMLDivElement
+let root: Root
+
+function actions(overrides: Partial<AppShortcutActions> = {}): AppShortcutActions {
+   return {
+      hasDocument: true, binderOpen: false, kind: 'documint',
+      togglePane: vi.fn(), undo: vi.fn(), redo: vi.fn(), save: vi.fn(), openExport: vi.fn(), newDocument: vi.fn(), openBinder: vi.fn(),
+      ...overrides,
+   }
+}
+
+function Harness({ value }: { value: AppShortcutActions }) {
+   useAppShortcuts(value)
+   return null
+}
+
+function mount(value: AppShortcutActions): AppShortcutActions {
+   act(() => root.render(createElement(Harness, { value })))
+   return value
+}
+
+function press(key: string, options: KeyboardEventInit = {}): KeyboardEvent {
+   const event = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true, ...options })
+   act(() => { document.dispatchEvent(event) })
+   return event
+}
+
+beforeEach(() => {
+   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+   container = document.createElement('div')
+   document.body.appendChild(container)
+   root = createRoot(container)
+})
+
+afterEach(() => {
+   act(() => root.unmount())
+   container.remove()
+   document.body.innerHTML = ''
+})
+
+describe('with a document open', () => {
+   it('saves, exports, undoes, redoes and toggles the panes', () => {
+      const value = mount(actions())
+      press('s')
+      press('e')
+      press('z')
+      press('y')
+      press('Z', { shiftKey: true })
+      press('D', { shiftKey: true })
+      press('T', { shiftKey: true })
+      expect(value.save).toHaveBeenCalledOnce()
+      expect(value.openExport).toHaveBeenCalledOnce()
+      expect(value.undo).toHaveBeenCalledOnce()
+      expect(value.redo).toHaveBeenCalledTimes(2)
+      expect(value.togglePane).toHaveBeenNthCalledWith(1, 'wysiwyg')
+      expect(value.togglePane).toHaveBeenNthCalledWith(2, 'typst')
+   })
+
+   it('toggles the source of a Typst document on Ctrl+Shift+T', () => {
+      const value = mount(actions({ kind: 'typst' }))
+      press('t', { shiftKey: true })
+      expect(value.togglePane).toHaveBeenCalledWith('typst-source')
+   })
+
+   it('leaves undo to a focused text field', () => {
+      const value = mount(actions())
+      const field = document.createElement('input')
+      document.body.appendChild(field)
+      field.focus()
+      expect(press('z').defaultPrevented).toBe(false)
+      expect(value.undo).not.toHaveBeenCalled()
+   })
+})
+
+describe('with no document open', () => {
+   it('does nothing on the document shortcuts, yet keeps them from the webview', () => {
+      const value = mount(actions({ hasDocument: false }))
+      for (const [key, shiftKey] of [['s', false], ['e', false], ['z', false], ['y', false], ['z', true], ['d', true], ['k', true], ['t', true], ['e', true]] as const) {
+         expect(press(key, { shiftKey }).defaultPrevented).toBe(true)
+      }
+      expect(value.save).not.toHaveBeenCalled()
+      expect(value.openExport).not.toHaveBeenCalled()
+      expect(value.undo).not.toHaveBeenCalled()
+      expect(value.redo).not.toHaveBeenCalled()
+      expect(value.togglePane).not.toHaveBeenCalled()
+   })
+
+   it('opens the New document dialog on Ctrl+N and the Binder on Ctrl+O', () => {
+      const value = mount(actions({ hasDocument: false }))
+      expect(press('n').defaultPrevented).toBe(true)
+      expect(press('o').defaultPrevented).toBe(true)
+      expect(value.newDocument).toHaveBeenCalledOnce()
+      expect(value.openBinder).toHaveBeenCalledOnce()
+   })
+})
+
+describe('around them', () => {
+   it('Ctrl+N and Ctrl+O wait while a dialog is open', () => {
+      const value = mount(actions())
+      const dialog = document.createElement('div')
+      dialog.setAttribute('aria-modal', 'true')
+      document.body.appendChild(dialog)
+      press('n')
+      press('o')
+      expect(value.newDocument).not.toHaveBeenCalled()
+      expect(value.openBinder).not.toHaveBeenCalled()
+   })
+
+   it('the Binder view stands save, export and undo down, but not Ctrl+N and Ctrl+O', () => {
+      const value = mount(actions({ binderOpen: true }))
+      press('s')
+      press('e')
+      press('z')
+      press('n')
+      press('o')
+      expect(value.save).not.toHaveBeenCalled()
+      expect(value.openExport).not.toHaveBeenCalled()
+      expect(value.undo).not.toHaveBeenCalled()
+      expect(value.newDocument).toHaveBeenCalledOnce()
+      expect(value.openBinder).toHaveBeenCalledOnce()
+   })
+
+   it('ignores a key without Ctrl or with Alt', () => {
+      const value = mount(actions())
+      press('s', { ctrlKey: false })
+      press('s', { altKey: true })
+      expect(value.save).not.toHaveBeenCalled()
+   })
+})

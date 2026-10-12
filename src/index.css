@@ -182,6 +182,8 @@ html[data-theme="light"] .doc-overflow-nav { --doc-overflow-accent: #d97706; }
   --color-text:      #e8e9eb;
   --color-muted:     #a1a4a9;  /* 5.7:1 on raised, 5.2:1 on el */
   --color-canvas:  #161719;
+  /* The start surface, shown with no document open: the canvas in dark, lighter than it in light. */
+  --color-start:   #161719;
 
   /* ======================= */
   /*  Semantic colors (dark) */
@@ -217,6 +219,7 @@ html[data-theme="light"] {
   --color-text:    #1b1c1f;
   --color-muted:   #5c6067;  /* 5.2:1 on the canvas */
   --color-canvas:  #e8e8eb;
+  --color-start:   #f6f6f8;
 
   --color-green:   #166534;
   --color-yellow:  #92400e;

@@ -25,6 +25,8 @@ interface ViewMenuProps {
    kind:          DocumentKind
    paneLayout:    PaneNode
    onTogglePanel: (id: PaneId) => void
+   /** No document open: the workspace panes are listed but cannot be toggled. */
+   panesDisabled?: boolean
    /** The dockable side panels for the current document, listed under the workspace panes. */
    dockPanels:    DockPanelToggle[]
    /** View options of the current document (a Typst document's data highlight), listed last. */
@@ -58,7 +60,7 @@ const EDGE_MARGIN     = 8
 // # COMPONENT #
 // #############
 
-export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, viewOptions = [], t }: ViewMenuProps) {
+export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = false, dockPanels, viewOptions = [], t }: ViewMenuProps) {
    const offered = panesForKind(kind)
    const paneOptions = PANEL_OPTIONS.filter(option => offered.includes(option.id))
    const [open, setOpen]  = useState(false)
@@ -111,8 +113,10 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, dockPanels, viewOpti
                      <button
                         key={id}
                         onClick={() => onTogglePanel(id)}
+                        disabled={panesDisabled}
                         className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
                            transition-colors cursor-pointer hover:bg-border/50
+                           disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent
                            ${isActive ? 'text-accent' : 'text-text'}`}
                      >
                         <span className="shrink-0 flex items-center">{icon}</span>

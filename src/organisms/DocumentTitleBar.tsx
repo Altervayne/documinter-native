@@ -7,7 +7,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities'
 
 // -- Icon Imports --
-import { X, ChevronLeft, ChevronRight, Database, History } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Database, History, Plus } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta, OpenDocument } from '../types'
@@ -176,19 +176,23 @@ function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...content
 
 interface DocumentTitleBarProps {
    openDocuments:  OpenDocument[]
-   activeTabKey:   string
+   /** Null with no tab open. */
+   activeTabKey:   string | null
    onActivateTab:  (tabKey: string) => void
    onCloseTab:     (tabKey: string) => void
    onReorderTabs:  (fromIndex: number, toIndex: number) => void
    onDuplicateTab: (tabKey: string) => void
    onMetaChange:   (patch: Partial<DocMeta>) => void
+   /** The New tab button: the New document dialog. */
+   onNewDocument:  () => void
 }
 
 /** The tab strip (second bar, document mode). One chip per open document: single-click activates,
  *  double-click renames inline (committed through onMetaChange onto the active tab's meta.title),
  *  right-click for Duplicate / Rename / Close. Each chip carries a dirty dot + close (x); the strip is
- *  drag-reorderable via a DragOverlay clone that never changes the active tab or resizes the bar. */
-export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, onCloseTab, onReorderTabs, onDuplicateTab, onMetaChange }: DocumentTitleBarProps) {
+ *  drag-reorderable via a DragOverlay clone that never changes the active tab or resizes the bar. The
+ *  New tab button ends the strip; the strip may hold no tab at all. */
+export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, onCloseTab, onReorderTabs, onDuplicateTab, onMetaChange, onNewDocument }: DocumentTitleBarProps) {
    const { t } = useLang()
    const recovery = useRecovery()
    // The tab being title-edited (null = none). Tracking the tabKey, not a boolean, means a tab switch
@@ -421,6 +425,16 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                <ChevronRight size={16} />
             </button>
          )}
+
+         <button
+            type="button"
+            aria-label={t.newDocumentTab}
+            title={t.newDocumentTab}
+            onClick={onNewDocument}
+            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-muted hover:text-text hover:bg-el transition-colors cursor-pointer"
+         >
+            <Plus size={15} />
+         </button>
       </div>
 
       {contextMenu && (

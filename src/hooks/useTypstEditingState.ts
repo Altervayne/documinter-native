@@ -62,7 +62,7 @@ function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): bo
  *  the tab changes: node ids belong to one document. Template mode reads as off once its template is gone, and
  *  selecting a node of the main flow leaves it. The editor window shows only where the mode lets its node be typed.
  *  The Custom lines mode is on one table while that table stays selected and keeps custom lines. */
-export function useTypstEditingState(tabKey: string, document: TypstDocument | null): TypstEditingState {
+export function useTypstEditingState(tabKey: string | null, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
    const [selectedPage, setSelectedPage]         = useState<number | null>(null)

@@ -57,6 +57,23 @@ export function BinderSwitcher() {
       if (containerRect) setAlignRight(containerRect.left + DROPDOWN_WIDTH > window.innerWidth - EDGE_MARGIN)
    }, [open])
 
+   // Ctrl+Shift+O opens and closes this menu, the list of the other Binders to switch to. It waits while a dialog
+   // is open.
+   const hasControls = controls !== null
+   useEffect(() => {
+      if (!hasControls) return
+      function handleKeyDown(event: KeyboardEvent) {
+         if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 'o') return
+         event.preventDefault()
+         if (document.querySelector('[aria-modal="true"]') !== null) return
+         setOpen(wasOpen => !wasOpen)
+         setCreating(false)
+         setName('')
+      }
+      document.addEventListener('keydown', handleKeyDown)
+      return () => document.removeEventListener('keydown', handleKeyDown)
+   }, [hasControls])
+
    // No provider off native (web): nothing to render. After the hooks, so hook order stays stable.
    if (controls === null) return null
 

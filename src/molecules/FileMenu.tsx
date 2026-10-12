@@ -17,6 +17,8 @@ const EDGE_MARGIN     = 8
 interface FileMenuProps {
    /** Binder vs document mode, drives which items are enabled. */
    mode: 'binder' | 'document'
+   /** False with no document open: the items that act on the active document are disabled. */
+   hasDocument: boolean
    // Available in both modes:
    onNewDocument:    () => void
    /** Single, format-detecting Open (JSON backup / Markdown), document mode only. */
@@ -43,7 +45,7 @@ interface FileMenuProps {
 // #############
 
 export function FileMenu({
-   mode,
+   mode, hasDocument,
    onNewDocument, onOpen,
    onSave, onSaveAs, onSaveAsTemplate, onExport,
    onImport, onSaveTin, onOpenTin,
@@ -104,11 +106,11 @@ export function FileMenu({
                   <>
                      <MenuItem icon={<FolderOpen size={13} />} label={t.menuOpen} onClick={() => handleItemClick(onOpen)} />
                      <MenuSeparator />
-                     <MenuItem icon={<Save size={13} />}          label={t.fileSave}         onClick={() => handleItemClick(onSave)} />
-                     <MenuItem icon={<SaveAll size={13} />}       label={t.fileSaveAs}       onClick={() => handleItemClick(onSaveAs)} />
-                     <MenuItem icon={<LayoutTemplate size={13} />} label={t.saveAsTemplate}  onClick={() => handleItemClick(onSaveAsTemplate)} />
+                     <MenuItem icon={<Save size={13} />}          label={t.fileSave}         onClick={() => handleItemClick(onSave)}           disabled={!hasDocument} />
+                     <MenuItem icon={<SaveAll size={13} />}       label={t.fileSaveAs}       onClick={() => handleItemClick(onSaveAs)}         disabled={!hasDocument} />
+                     <MenuItem icon={<LayoutTemplate size={13} />} label={t.saveAsTemplate}  onClick={() => handleItemClick(onSaveAsTemplate)} disabled={!hasDocument} />
                      <MenuSeparator />
-                     <MenuItem icon={<Download size={13} />} label={t.menuExport} onClick={() => handleItemClick(onExport)} />
+                     <MenuItem icon={<Download size={13} />} label={t.menuExport} onClick={() => handleItemClick(onExport)} disabled={!hasDocument} />
                   </>
                )}
 

@@ -27,7 +27,8 @@ interface RecoveryLevers {
    recovery:         RecoveryCopies
    openDocuments:    readonly OpenDocument[]
    openDocumentsRef: RefObject<OpenDocument[]>
-   activeTabKey:     string
+   /** Null with no tab open. */
+   activeTabKey:     string | null
    ignoreCase:       boolean
    knownBinders:     readonly KnownBinder[]
    setOpenDocuments: Dispatch<SetStateAction<OpenDocument[]>>
@@ -119,6 +120,7 @@ export function useRecoveryActions(levers: RecoveryLevers): RecoveryControls {
    }
 
    function takeCopy(): void {
+      if (activeTabKey === null) return
       const name = recovery.copyTabs[activeTabKey]
       const kept = name === undefined ? undefined : find(name)
       if (kept === undefined) return
@@ -135,6 +137,7 @@ export function useRecoveryActions(levers: RecoveryLevers): RecoveryControls {
    }
 
    function closeCopy(): void {
+      if (activeTabKey === null) return
       const name = recovery.copyTabs[activeTabKey]
       const kept = name === undefined ? undefined : find(name)
       const fileTab = kept === undefined ? undefined : fileTabOf(kept)
@@ -211,7 +214,7 @@ export function useRecoveryActions(levers: RecoveryLevers): RecoveryControls {
       discard:         name => { void discardCopy(name) },
       discardAll:      () => { void discardAll() },
       later:           name => recovery.decideLater(name),
-      dismissRestored: () => recovery.dismissRestored(activeTabKey),
+      dismissRestored: () => { if (activeTabKey !== null) recovery.dismissRestored(activeTabKey) },
       saveDraft:       levers.saveAs,
       open,
       openBinder:      switchBinder === null ? null : path => { void switchBinder(path) },

@@ -50,7 +50,7 @@ async function retainOpenDocumentAssets(documents: readonly OpenDocument[]): Pro
  * most the images of the open documents plus the ones added or brought back by undo since. Native only: the
  * browser has no compiler.
  */
-export function useTypstAssetRetention(openDocuments: readonly OpenDocument[], activeTabKey: string, activeSaveStatus: SaveStatus): void {
+export function useTypstAssetRetention(openDocuments: readonly OpenDocument[], activeTabKey: string | null, activeSaveStatus: SaveStatus): void {
    const documentsRef = useRef(openDocuments)
    useEffect(() => { documentsRef.current = openDocuments }, [openDocuments])
 

@@ -77,10 +77,12 @@ interface HeaderMenuBarProps {
    /** Binder vs document context, read from App's binderOpen state. Drives menu greying + actions. */
    mode:             'binder' | 'document'
    /** The active document as the Export dialog reads it: its content by kind, its theme and accent, and
-    *  (Documint only) its presentation extras and page format. */
-   document:         MintBody
-   /** Authoring kind of the active document: the View menu lists the panes it offers, and the Document
-    *  menu drops what a Typst document does not carry (sections, presentation, navigation, page setup). */
+    *  (Documint only) its presentation extras and page format. Null with no document open: the Document menu,
+    *  the save status and the document actions stand down. */
+   document:         MintBody | null
+   /** Authoring kind of the active document (of the last one shown when none is open): the View menu lists the
+    *  panes it offers, and the Document menu drops what a Typst document does not carry (sections,
+    *  presentation, navigation, page setup). */
    kind:             DocumentKind
    theme:            'dark' | 'light'
    docTheme:         'light' | 'dark'
@@ -127,7 +129,7 @@ interface HeaderMenuBarProps {
    onDocThemeChange: (theme: 'light' | 'dark') => void
    onDocAccentChange:(hex: string) => void
    /** Export dialog open state, lifted to App.tsx so the document background context menu's
-    *  "Export..." item and this header's File -> Export... / Ctrl+E both drive the same modal. */
+    *  "Export..." item, this header's File -> Export... and App's Ctrl+E all drive the same modal. */
    exportOpen:       boolean
    onOpenExport:     () => void
    onCloseExport:    () => void
@@ -232,6 +234,7 @@ export function HeaderMenuBar({
    const backend                           = useBinderBackend()
 
    const isDocumentMode = mode === 'document'
+   const hasDocument    = activeDocument !== null
    const isTypst        = kind === 'typst'
    const isMarkdownOnly = !isPanelVisible(paneLayout, 'wysiwyg')
 
@@ -239,19 +242,6 @@ export function HeaderMenuBar({
    // item showing (it widens the right group), so it re-measures.
    const hasUnseenErrors = useErrorAttention().unseen > 0
    const { compact, barRef, collapsibleRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}-${hasUnseenErrors}`)
-
-   // Ctrl+E (Cmd+E) opens the Export dialog. Document mode only (export acts on the open document).
-   useEffect(() => {
-      if (!isDocumentMode) return
-      function handleKeyDown(event: KeyboardEvent) {
-         if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e') {
-            event.preventDefault()
-            onOpenExport()
-         }
-      }
-      document.addEventListener('keydown', handleKeyDown)
-      return () => document.removeEventListener('keydown', handleKeyDown)
-   }, [isDocumentMode, onOpenExport])
 
    // =============
    //  File actions
@@ -357,6 +347,7 @@ export function HeaderMenuBar({
 
             <FileMenu
                mode={mode}
+               hasDocument={hasDocument}
                onNewDocument={onNew}
                onOpen={handleOpen}
                onSave={onManualSave}
@@ -373,6 +364,7 @@ export function HeaderMenuBar({
                   kind={kind}
                   paneLayout={paneLayout}
                   onTogglePanel={onTogglePanel}
+                  panesDisabled={!hasDocument}
                   dockPanels={dockPanels}
                   viewOptions={isTypst && onToggleHighlightDataFields !== undefined ? [{
                      id:       'highlight-data-fields',
@@ -394,10 +386,12 @@ export function HeaderMenuBar({
             />
             {/* Document = the per-document customization set, sharing its entries with the document-background
                 context menu via buildDocumentMenuEntries. Document mode only; in preview readOnly just
-                disables "Add section". A Typst document prints light in the default accent: no theme or accent. */}
+                disables "Add section". A Typst document prints light in the default accent: no theme or accent.
+                Greyed out with no document open. */}
             {isDocumentMode && (
                <DocumentMenu
                   t={t}
+                  disabled={!hasDocument}
                   docTheme={docTheme}
                   docAccent={docAccent}
                   previewMode={previewMode}
@@ -439,9 +433,11 @@ export function HeaderMenuBar({
 
             {/* The save-status pill is display-only. pointer-events-none here so its band drags the window;
                 its label folds away (hdr-collapse) when compact so it stops reserving width. */}
-            <div className="shrink-0 flex items-center pointer-events-none">
-               <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} />
-            </div>
+            {hasDocument && (
+               <div className="shrink-0 flex items-center pointer-events-none">
+                  <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} />
+               </div>
+            )}
 
             {/* Document history: Undo / Redo, disabled at the ends of the stack. Ctrl+Z / Ctrl+Y live in
                 App and keep working regardless of these buttons. */}
@@ -480,7 +476,7 @@ export function HeaderMenuBar({
             </Button>
 
             {/* Document-only quick actions; Export lives in File -> Export... (Ctrl+E). */}
-            {isDocumentMode && !isTypst && (
+            {isDocumentMode && hasDocument && !isTypst && (
                <Button
                   variant="ghost"
                   onClick={handlePreviewClick}
@@ -500,7 +496,7 @@ export function HeaderMenuBar({
             {isTauri() && <WindowControls />}
          </div>
 
-         {exportOpen && (
+         {exportOpen && activeDocument !== null && (
             <DialogBoundary onClose={onCloseExport} surface="export-dialog">
                <ExportModal
                   body={activeDocument}

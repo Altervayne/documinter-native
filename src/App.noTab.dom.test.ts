@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import App from './App'
+import { ToastProvider } from './contexts/ToastContext'
+import { BinderBackendProvider } from './contexts/BinderBackendContext'
+import { NativeBinderProvider, type NativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
+import { mkSection } from './lib/document'
+import { writeLaunchTabs, type LaunchTabs } from './lib/appSettings'
+import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
+import type { BinderBackend } from './lib/binderBackend'
+import type { LoadedDocument } from './lib/documentRecord'
+import type { TinFile } from './lib/tinFile'
+
+// App with no tab open: every path that empties the tab list lands on the start surface (closing the last tab, a
+// Tin replace, a launch with nothing to open, a Binder switch), the "Tabs at launch" setting at launch and on a
+// switch, the hydration flag that keeps the start surface from showing before the restored tabs land, and the
+// shortcuts with no document.
+
+vi.mock('./lib/native/launchFile', async importOriginal => ({
+   ...await importOriginal<typeof import('./lib/native/launchFile')>(),
+   readLaunchFileBytes: async () => new Uint8Array([1]),
+}))
+
+const LAUNCHED_TIN: TinFile = { format: 'documinter-tin', version: 1, exportedAt: '2026-10-01T00:00:00.000Z', templates: [], folders: [], documents: [] } as unknown as TinFile
+vi.mock('./lib/tinFile', async importOriginal => ({
+   ...await importOriginal<typeof import('./lib/tinFile')>(),
+   gunzipToString: async () => '{}',
+   parseTin:       () => LAUNCHED_TIN,
+}))
+
+declare global {
+   var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let container: HTMLDivElement
+let root: Root
+
+const BINDER_A = 'C:\\Binders\\A'
+const BINDER_B = 'C:\\Binders\\B'
+
+function loadedDocument(title: string): LoadedDocument {
+   return {
+      kind: 'documint', meta: { title, fields: [] }, sections: [mkSection('Intro')],
+      docTheme: 'light', docAccent: '#2dcea8', updatedAt: '2026-10-01T00:00:00.000Z',
+   }
+}
+
+interface FakeBinder {
+   backend:  BinderBackend
+   load:     ReturnType<typeof vi.fn>
+   save:     ReturnType<typeof vi.fn>
+   importTin: ReturnType<typeof vi.fn>
+}
+
+function fakeBinder(documents: Record<string, LoadedDocument>, load?: (id: string) => Promise<LoadedDocument | null>): FakeBinder {
+   const loadFn      = vi.fn(load ?? (async (id: string) => documents[id] ?? null))
+   const saveFn      = vi.fn(async () => 'saved-id')
+   const importTinFn = vi.fn(async () => ({ templates: 0, folders: 0, documents: 0 }))
+   const backend = {
+      loadDocument:       loadFn,
+      saveDocument:       saveFn,
+      listDocuments:      async () => [],
+      listAllFolders:     async () => [],
+      listTemplates:      async () => [],
+      getDocumentRecord:  async () => null,
+      getDocumentFolderId: async () => null,
+      getFolder:          async () => null,
+      getFolderChildren:  async () => [],
+      getFolderAncestors: async () => [],
+      importTin:          importTinFn,
+      subscribe:          () => () => {},
+   } as unknown as BinderBackend
+   return { backend, load: loadFn, save: saveFn, importTin: importTinFn }
+}
+
+function controls(activePath: string, pendingLaunchOpen: PendingLaunchOpen | null = null): NativeBinderControls {
+   return {
+      activePath, activeName: activePath === BINDER_A ? 'Client work' : 'Archive', known: [], busy: false, error: null,
+      switchBinder: vi.fn(async () => {}), openBinder: vi.fn(async () => {}), createBinder: vi.fn(async () => {}),
+      deleteBinder: vi.fn(async () => {}), registerSwitchFlush: () => () => {},
+      pendingLaunchOpen, consumeLaunchOpen: vi.fn(),
+   }
+}
+
+/** Renders App the way the native host does: keyed by Binder, under its backend and controls. */
+async function renderApp(binder: FakeBinder, activePath = BINDER_A, pendingLaunchOpen: PendingLaunchOpen | null = null): Promise<void> {
+   await act(async () => {
+      root.render(createElement(BinderBackendProvider, { key: activePath, backend: binder.backend, children:
+         createElement(NativeBinderProvider, { value: controls(activePath, pendingLaunchOpen), children:
+            createElement(ToastProvider, { children: createElement(App) }) }) }))
+   })
+   await settle()
+}
+
+async function settle(): Promise<void> {
+   for (let round = 0; round < 5; round++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+}
+
+function storeTabs(binderPath: string, documentIds: string[]): void {
+   const sets = JSON.parse(localStorage.getItem(BINDER_TABS_KEY) ?? '{}') as Record<string, unknown>
+   sets[binderPath] = { documentIds, activeDocumentId: documentIds[0] ?? null }
+   localStorage.setItem(BINDER_TABS_KEY, JSON.stringify(sets))
+}
+
+function storedTabs(binderPath: string): string[] | undefined {
+   const sets = JSON.parse(localStorage.getItem(BINDER_TABS_KEY) ?? '{}') as Record<string, { documentIds: string[] }>
+   return sets[binderPath]?.documentIds
+}
+
+function setLaunch(setting: LaunchTabs): void {
+   writeLaunchTabs(setting)
+}
+
+const startSurface = () => container.querySelector('[data-start-surface]')
+const tabTitles = () => [...container.querySelectorAll('[aria-label="Close tab"]')].map(button => button.parentElement?.textContent ?? '')
+
+function press(key: string, options: KeyboardEventInit = {}): KeyboardEvent {
+   const event = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true, ...options })
+   act(() => { document.dispatchEvent(event) })
+   return event
+}
+
+function buttonByText(text: string): HTMLButtonElement {
+   const found = [...document.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith(text))
+   if (found === undefined) throw new Error(`no "${text}" button`)
+   return found
+}
+
+beforeEach(() => {
+   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+   localStorage.clear()
+   localStorage.setItem('documinter-lang', 'en')
+   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+   container = document.createElement('div')
+   document.body.appendChild(container)
+   root = createRoot(container)
+})
+
+afterEach(() => {
+   act(() => root.unmount())
+   container.remove()
+   vi.unstubAllGlobals()
+   document.body.innerHTML = ''
+})
+
+describe('launch', () => {
+   it('lands on the start surface when the Binder has no tabs to restore', async () => {
+      await renderApp(fakeBinder({}))
+      expect(startSurface()).not.toBeNull()
+      expect(tabTitles()).toEqual([])
+      expect(container.textContent).toContain('No document open')
+      expect(container.textContent).toContain('Recent in Client work')
+   })
+
+   it('shows no start surface while the restored tabs are still loading', async () => {
+      storeTabs(BINDER_A, ['doc-1'])
+      let finishLoad: (loaded: LoadedDocument | null) => void = () => {}
+      const binder = fakeBinder({}, () => new Promise(resolve => { finishLoad = resolve }))
+      await renderApp(binder)
+      expect(startSurface()).toBeNull()
+      expect(container.querySelector('[data-no-document-panel]')).toBeNull()
+      await act(async () => { finishLoad(loadedDocument('Report')) })
+      await settle()
+      expect(startSurface()).toBeNull()
+      expect(tabTitles()).toEqual(['Report'])
+   })
+
+   it('lands on the start surface when every stored document is gone', async () => {
+      storeTabs(BINDER_A, ['gone'])
+      await renderApp(fakeBinder({}))
+      expect(startSurface()).not.toBeNull()
+   })
+
+   it('Restore reopens the stored tabs', async () => {
+      storeTabs(BINDER_A, ['doc-1', 'doc-2'])
+      await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report'), 'doc-2': loadedDocument('Minutes') }))
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+      expect(startSurface()).toBeNull()
+   })
+
+   it('None opens nothing and reads no stored document', async () => {
+      setLaunch('none')
+      storeTabs(BINDER_A, ['doc-1'])
+      const binder = fakeBinder({ 'doc-1': loadedDocument('Report') })
+      await renderApp(binder)
+      expect(binder.load).not.toHaveBeenCalled()
+      expect(tabTitles()).toEqual([])
+      expect(startSurface()).not.toBeNull()
+   })
+
+   it('New document opens one untitled document and no stored tab', async () => {
+      setLaunch('new')
+      storeTabs(BINDER_A, ['doc-1'])
+      await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report') }))
+      expect(tabTitles()).toEqual(['Untitled document'])
+      expect(startSurface()).toBeNull()
+   })
+})
+
+describe('closing tabs', () => {
+   it('closing the last tab lands on the start surface, the docks saying so, and keeps an empty set', async () => {
+      storeTabs(BINDER_A, ['doc-1'])
+      await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report') }))
+      const close = container.querySelector<HTMLButtonElement>('[aria-label="Close tab"]')
+      act(() => { close?.click() })
+      await settle()
+      expect(tabTitles()).toEqual([])
+      expect(startSurface()).not.toBeNull()
+      expect(container.querySelectorAll('[data-no-document-panel]').length).toBeGreaterThan(0)
+      expect(storedTabs(BINDER_A)).toEqual([])
+   })
+})
+
+describe('Tin replace', () => {
+   it('closes every tab and lands on the start surface', async () => {
+      storeTabs(BINDER_A, ['doc-1'])
+      const binder = fakeBinder({ 'doc-1': loadedDocument('Report') })
+      await renderApp(binder, BINDER_A, { kind: 'tin', filePath: 'C:\\bundle.tin' })
+      act(() => { buttonByText('Replace the whole binder').click() })
+      await settle()
+      act(() => { buttonByText('Erase and restore').click() })
+      await settle()
+      expect(binder.importTin).toHaveBeenCalledWith(LAUNCHED_TIN, 'replace', '0')
+      expect(tabTitles()).toEqual([])
+      expect(startSurface()).not.toBeNull()
+   })
+})
+
+describe('Binder switch', () => {
+   it('each Binder opens its own tabs, and a Binder with none opens on the start surface', async () => {
+      storeTabs(BINDER_A, ['doc-1'])
+      const binderA = fakeBinder({ 'doc-1': loadedDocument('Report') })
+      await renderApp(binderA, BINDER_A)
+      expect(tabTitles()).toEqual(['Report'])
+      await renderApp(fakeBinder({}), BINDER_B)
+      expect(tabTitles()).toEqual([])
+      expect(startSurface()).not.toBeNull()
+      expect(container.textContent).toContain('Recent in Archive')
+      await renderApp(binderA, BINDER_A)
+      expect(tabTitles()).toEqual(['Report'])
+   })
+
+   it('None applies on a switch too', async () => {
+      storeTabs(BINDER_A, ['doc-1'])
+      storeTabs(BINDER_B, ['doc-2'])
+      await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report') }), BINDER_A)
+      setLaunch('none')
+      await renderApp(fakeBinder({ 'doc-2': loadedDocument('Minutes') }), BINDER_B)
+      expect(tabTitles()).toEqual([])
+      expect(startSurface()).not.toBeNull()
+   })
+})
+
+describe('shortcuts with no document', () => {
+   it('Ctrl+S saves nothing, Ctrl+E opens no export, and both keep the webview from acting', async () => {
+      const binder = fakeBinder({})
+      await renderApp(binder)
+      expect(press('s').defaultPrevented).toBe(true)
+      expect(press('e').defaultPrevented).toBe(true)
+      await settle()
+      expect(binder.save).not.toHaveBeenCalled()
+      expect(document.querySelector('[aria-modal="true"]')).toBeNull()
+   })
+
+   it('Ctrl+N opens the New document dialog and Ctrl+O the Binder', async () => {
+      await renderApp(fakeBinder({}))
+      expect(press('n').defaultPrevented).toBe(true)
+      await settle()
+      expect(document.querySelector('[data-new-document-dialog]')).not.toBeNull()
+      act(() => { buttonByText('Cancel').click() })
+      press('o')
+      await settle()
+      expect(startSurface()).toBeNull()
+   })
+
+   it('the start surface opens the New document dialog on the type asked for', async () => {
+      await renderApp(fakeBinder({}))
+      act(() => { buttonByText('New Typst document').click() })
+      await settle()
+      expect(document.querySelector('[data-new-document-body]')?.getAttribute('data-new-document-body')).toBe('typst')
+   })
+
+   it('the Document menu is disabled and the panes cannot be toggled', async () => {
+      await renderApp(fakeBinder({}))
+      expect(buttonByText('Document').disabled).toBe(true)
+      expect(press('D', { shiftKey: true }).defaultPrevented).toBe(true)
+      expect(startSurface()).not.toBeNull()
+   })
+})

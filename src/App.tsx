@@ -6,7 +6,7 @@ import { arrayMove } from '@dnd-kit/sortable'
 
 // -- Lib / Util Imports --
 import { mkSection, isEmptyDocument } from './lib/document'
-import { translations, type Lang } from './lib/i18n'
+import { translations, type Lang, type T } from './lib/i18n'
 import { readAutosave, clearLegacyAutosave } from './lib/autosaveStorage'
 import { NameTakenError } from './lib/filesystem/filesystemBackend'
 import { tinExportFailureText } from './lib/tinFailureMessage'
@@ -52,9 +52,13 @@ import { typstNodeLabel } from './lib/typst/nodeLabel'
 import { isTauri } from './lib/platform'
 import { readBinderRegistry } from './lib/native/binderRegistry'
 import { isPanelVisible as isPaneVisible } from './lib/paneTree'
+import { readLastDocumentKind, readLaunchTabs, writeLastDocumentKind } from './lib/appSettings'
+import { closeTabIn, launchTabSet } from './lib/tabList'
+import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 
 // -- Hook Imports --
 import { useSectionMutations } from './hooks/useSectionMutations'
+import { useAppShortcuts } from './hooks/useAppShortcuts'
 import { useBlockMutations } from './hooks/useBlockMutations'
 import { useContainerMutations } from './hooks/useContainerMutations'
 
@@ -101,13 +105,15 @@ import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
 import { printDocument, computeDocumentPages } from './lib/exportLayout'
 import { paginateDocument, EMPTY_HEIGHTS, type DocumentPages, type MeasuredHeights } from './lib/pageLayout'
-import { applicablePanels, PANEL_REGISTRY, type PanelContext } from './lib/panelRegistry'
+import { ALL_PANEL_IDS, applicablePanels, PANEL_REGISTRY, type PanelContext } from './lib/panelRegistry'
 import { isPanelVisible } from './lib/dockPolicy'
 import type { DockPanelToggle } from './molecules/ViewMenu'
 import type { PanelId } from './lib/dockLayout'
 import { WysiwygArea } from './organisms/WysiwygArea'
 import { MarkdownPanel } from './organisms/MarkdownPanel'
 import { WorkspaceLayout } from './organisms/WorkspaceLayout'
+import { StartSurface } from './organisms/StartSurface'
+import { NoDocumentPanel } from './molecules/NoDocumentPanel'
 import { Binder } from './organisms/Binder'
 import { ConfirmDialog } from './molecules/ConfirmDialog'
 import { DiskConflictDialog } from './molecules/DiskConflictDialog'
@@ -138,10 +144,11 @@ import { importMarkdownFile } from './lib/markdown'
 import { openBinaryFile } from './lib/platform/fileTransfer'
 
 // -- Type Imports --
-import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, Mode, OpenDocument, SaveStatus, Section } from './types'
+import type { BinderDocumentRecord, BinderFolderRecord, DocMeta, DocState, DocumentKind, Mode, OpenDocument, PaneId, SaveStatus, Section } from './types'
 import type { DocPresentationExtras } from './lib/presentation'
-import type { DocFormat } from './lib/format'
+import type { DocFormat, PageKind } from './lib/format'
 import type { NewDocumentRequest } from './lib/newDocumentChoice'
+import type { PendingLaunchOpen as LaunchOpen } from './contexts/NativeBinderContext'
 import type { PageShape } from './lib/typst/paperCatalog'
 import { useWorkspaceState } from './hooks/useWorkspaceState'
 
@@ -162,14 +169,17 @@ const EMPTY_DOCUMENT_PAGES: DocumentPages = { pages: [], tooTallPageIds: new Set
 // Where the recovery copies are kept: the app's data folder, through the native side. Nowhere outside it.
 const RECOVERY_STORE = isTauri() ? nativeRecoveryStore : null
 
+// What resets a crashed surface while no tab is open: the first document opened starts it fresh.
+const NO_TAB_RESET_KEY = 'no-tab'
+
 /** What a failure report may say about a tab's document: its kind, its id and its title, never its content. */
 function documentErrorContext(tab: OpenDocument | undefined): ErrorContext {
    if (tab === undefined) return {}
    return { documentKind: tab.kind, documentId: tab.documentId ?? undefined, documentTitle: tab.meta.title }
 }
 
-// A fresh blank tab: new identity, no binder record yet, clean. Shared by initial mount, New, the binder's
-// New (seeds its folder), and the last-tab-close respawn (the always-have-a-document invariant).
+// A fresh blank tab: new identity, no binder record yet, clean. Shared by New, the binder's New (seeds its folder)
+// and the "New document" launch setting.
 function createBlankDocument(sectionTitle: string, pendingFolderId: string | null = null): DocumintTab {
    return {
       tabKey:    crypto.randomUUID(),
@@ -245,6 +255,20 @@ function createDocumentFromTypstTemplate(template: TypstTemplate, pendingFolderI
    }
 }
 
+/** The one document of the "New document" launch setting: a blank of the type the New document dialog opens on,
+ *  a Typst one on the last paper used. */
+function createLaunchDocument(t: T): OpenDocument {
+   const defaults = readNewDocumentDefaults()
+   return defaults.kind === 'typst'
+      ? createBlankTypstDocument(defaults.blankTypstPage, t.typstDefaultMasterName, null)
+      : createBlankDocument(t.defaultSectionTitle)
+}
+
+/** A launched file that opens a tab of its own (an import opens none). */
+function opensTab(launch: LaunchOpen | null): boolean {
+   return launch !== null && (launch.kind === 'binder-doc' || launch.kind === 'loose')
+}
+
 export default function App() {
    // The active persistence backend: every save / load / list goes through it, so the storage engine can
    // be swapped without touching the handlers below.
@@ -256,16 +280,15 @@ export default function App() {
    const binderPath = nativeBinder?.activePath ?? null
    const ignoreBinderPathCase = isTauri() && binderPathsIgnoreCase()
 
-   // Starts blank; the real set hydrates asynchronously on mount (see the hydration effect). Documents are
-   // a list of open tabs, exactly one active; its content and identity drive the app.
-   const [openDocuments, setOpenDocuments] = useState<OpenDocument[]>(() => {
-      const initialLang = (localStorage.getItem('documinter-lang') as Lang) ?? 'en'
-      return [createBlankDocument(translations[initialLang].defaultSectionTitle)]
-   })
-   const [activeTabKey, setActiveTabKey] = useState<string>(() => openDocuments[0].tabKey)
+   // The open tabs, in strip order, and the active one. The list may be empty: the workspace then shows the start
+   // surface. It is filled by the hydration effect, which also sets `hydrated` once the launch tabs are settled, so
+   // the start surface never shows for a moment before the restored tabs land.
+   const [openDocuments, setOpenDocuments] = useState<OpenDocument[]>([])
+   const [activeTabKey, setActiveTabKey] = useState<string | null>(null)
+   const [hydrated, setHydrated] = useState(false)
    // Mirror of activeTabKey for the stable setter levers + async paths that must target the current
    // tab without re-subscribing.
-   const activeTabKeyRef = useRef(activeTabKey)
+   const activeTabKeyRef = useRef<string | null>(activeTabKey)
    useEffect(() => { activeTabKeyRef.current = activeTabKey }, [activeTabKey])
    // Mirror of the whole list for async paths (the debounced save's promotion, persistNow) that must
    // read a tab's latest identity/status by tabKey without re-subscribing.
@@ -300,7 +323,7 @@ export default function App() {
    const [canUndoActive, setCanUndoActive] = useState(false)
    const [canRedoActive, setCanRedoActive] = useState(false)
    const refreshHistoryFlags = useCallback(() => {
-      const history = historyRef.current.get(activeTabKeyRef.current)
+      const history = activeTabKeyRef.current === null ? undefined : historyRef.current.get(activeTabKeyRef.current)
       setCanUndoActive(!!history && canUndo(history))
       setCanRedoActive(!!history && canRedo(history))
    }, [])
@@ -314,7 +337,7 @@ export default function App() {
       const tabKey = activeTabKeyRef.current
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
       // A tab showing a recovery copy takes no edit: it is there to compare.
-      if (!activeTab || readOnlyTabsRef.current.has(tabKey)) return
+      if (tabKey === null || !activeTab || readOnlyTabsRef.current.has(tabKey)) return
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
       refreshHistoryFlags()
@@ -346,7 +369,7 @@ export default function App() {
    const stepHistory = useCallback((direction: 'undo' | 'redo') => {
       const tabKey = activeTabKeyRef.current
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
-      if (!activeTab) return
+      if (tabKey === null || !activeTab) return
       const history = historyRef.current.get(tabKey)
       if (!history) return
       const step = direction === 'undo'
@@ -365,20 +388,39 @@ export default function App() {
    // Switching tabs shows a different history, so refresh the toolbar's enabled state for the new tab.
    useEffect(() => { refreshHistoryFlags() }, [activeTabKey, refreshHistoryFlags])
 
-   // The active document, derived from the list; its content + identity drive the render + effects below.
-   // documentId / saveStatus are per-tab.
-   const activeDocument = openDocuments.find(document => document.tabKey === activeTabKey)!
-   const { kind, meta, docTheme, docAccent, presentation, format, documentId, saveStatus } = activeDocument
+   // The active document, derived from the list (undefined with no tab open); its content + identity drive the
+   // render + effects below. documentId / saveStatus are per-tab.
+   const activeDocument = activeTabKey === null ? undefined : openDocuments.find(document => document.tabKey === activeTabKey)
+   const hasDocument = activeDocument !== undefined
+   const activeFormatKind: PageKind = activeDocument?.format?.kind ?? 'infinite'
+
+   // The kind and page format of the last document shown, kept while no document is open so the docks and the
+   // center keep that layout and opening the next document does not reshuffle the screen. The kind outlives
+   // the session, for a launch that opens no document.
+   const [lastShown, setLastShown] = useState<{ kind: DocumentKind; formatKind: PageKind }>(() => ({ kind: readLastDocumentKind(), formatKind: 'infinite' }))
+   if (activeDocument !== undefined && (activeDocument.kind !== lastShown.kind || activeFormatKind !== lastShown.formatKind)) {
+      setLastShown({ kind: activeDocument.kind, formatKind: activeFormatKind })
+   }
+   useEffect(() => { writeLastDocumentKind(lastShown.kind) }, [lastShown.kind])
+
+   const kind         = activeDocument?.kind ?? lastShown.kind
+   const meta         = activeDocument?.meta ?? EMPTY_META
+   const docTheme     = activeDocument?.docTheme ?? 'light'
+   const docAccent    = activeDocument?.docAccent ?? DEFAULT_DOC_ACCENT
+   const presentation = activeDocument?.presentation
+   const format       = activeDocument?.format
+   const documentId   = activeDocument?.documentId ?? null
+   const saveStatus: SaveStatus = activeDocument?.saveStatus ?? 'clean'
    // The Documint surfaces read the sections; on a Typst tab they are never shown. The content is what
    // autosave watches, whichever kind it is.
-   const sections = activeDocument.kind === 'documint' ? activeDocument.sections : NO_SECTIONS
-   const content  = activeDocument.kind === 'documint' ? activeDocument.sections : activeDocument.typst
+   const sections = activeDocument?.kind === 'documint' ? activeDocument.sections : NO_SECTIONS
+   const content  = activeDocument === undefined ? null : activeDocument.kind === 'documint' ? activeDocument.sections : activeDocument.typst
 
    // A tab showing a recovery copy: read only, never saved, no save status.
-   const activeIsCopy = recovery.copyTabs[activeTabKey] !== undefined
+   const activeIsCopy = activeTabKey !== null && recovery.copyTabs[activeTabKey] !== undefined
    // A scratch tab (no binder record) holding real content: no autosave runs, so closing it loses it.
    // Drives the red "Never saved" indicator. Gated on isEmptyDocument so a pristine blank stays quiet.
-   const activeNeverSaved = documentId === null && !activeIsCopy && !isEmptyDocument(activeDocument)
+   const activeNeverSaved = activeDocument !== undefined && documentId === null && !activeIsCopy && !isEmptyDocument(activeDocument)
 
    // The compiler's image store follows the open documents: evicted on tab close, tab switch and save.
    useTypstAssetRetention(openDocuments, activeTabKey, saveStatus)
@@ -510,7 +552,12 @@ export default function App() {
    const notifyNameTakenRef   = useRef<(tabKey: string, documentId: string | null) => void>(() => {})
    // Read once by the hydration effect, which must not run again on a language switch.
    const reportRestoreFailedRef = useRef<(failure: unknown, tabCount: number) => void>(() => {})
+   const newLaunchDocumentRef   = useRef<() => OpenDocument>(() => createLaunchDocument(t))
+   // A launched file waiting to open, read by the hydration effect after its awaits.
+   const pendingLaunchOpenRef   = useRef<LaunchOpen | null>(nativeBinder?.pendingLaunchOpen ?? null)
+   useEffect(() => { pendingLaunchOpenRef.current = nativeBinder?.pendingLaunchOpen ?? null })
    useEffect(() => {
+      newLaunchDocumentRef.current = () => createLaunchDocument(t)
       reportRestoreFailedRef.current = (failure, tabCount) => {
          reportError('session.restore-tabs', failure, { tabCount, trigger: 'startup' }, { shown: t.sessionRestoreFailed })
       }
@@ -532,9 +579,10 @@ export default function App() {
       }
    })
 
-   // Replace the open-tab set with a restored set (reload boot / legacy migration), activating `activeTabKey`
-   // when given (the first tab holding a recovery copy), else the tab matching activeDocumentId, else the first.
-   // Programmatic, so it skips the autosave cycle it triggers. Callers pass a non-empty restoredTabs.
+   // Replace the open-tab set with the launch set (restored tabs, recovery tabs, the launch document, or a legacy
+   // migration), activating `activeTabKey` when given (the first tab holding a recovery copy), else the tab
+   // matching activeDocumentId, else the first. Programmatic, so it skips the autosave cycle it triggers. Callers
+   // pass a non-empty restoredTabs.
    const applyRestoredTabs = useCallback((restoredTabs: OpenDocument[], activeDocumentId: string | null, activeTabKey: string | null = null) => {
       skipNextAutosaveRef.current = true
       const activeTab = restoredTabs.find(tab => tab.tabKey === activeTabKey)
@@ -544,17 +592,27 @@ export default function App() {
       setActiveTabKey(activeTab.tabKey)
    }, [])
 
-   // One-time async hydration: restore every open tab from last session (each loaded in full), or migrate a
-   // legacy localStorage autosave. The blank default shows until this resolves and stays if nothing survives.
-   // A document that exists but cannot be read is reported, and the stored tab set is then left as it is for
-   // this session, so the next start offers it again instead of the set losing it.
+   // One-time async hydration, on launch and on every Binder switch (App remounts per Binder): the tabs the
+   // "Tabs at launch" setting asks for (this Binder's tabs from last time, each loaded in full; none; or one new
+   // document), or a legacy localStorage autosave migrated. Nothing open lands on the start surface, shown only
+   // once this settles. A document that exists but cannot be read is reported, and the stored tab set is then
+   // left as it is for this session, so the next start offers it again instead of the set losing it.
    //
    // The recovery copies are read in the same pass, so their bars land with the tabs and never pop in: a copy
-   // identical to its file goes, a copy offered for the first time reopens its tab when it has none, and the
-   // first tab holding one becomes active.
+   // identical to its file goes, a copy offered for the first time reopens its tab when it has none (whatever the
+   // setting), and the first tab holding one becomes active.
    useEffect(() => {
       let cancelled = false
       async function hydrate() {
+         try {
+            await restoreLaunchTabs()
+         } catch (failure) {
+            reportRestoreFailedRef.current(failure, initialRestore.documentIds.length)
+         } finally {
+            if (!cancelled) setHydrated(true)
+         }
+      }
+      async function restoreLaunchTabs() {
          const restore = initialRestore
          const legacy  = readAutosave()
          if (restore.documentIds.length === 0 && legacy) {
@@ -576,8 +634,10 @@ export default function App() {
             }
             return
          }
-         // Load each persisted id in tab order, skipping any deleted since last session.
-         const session = await loadSessionDocuments(restore.documentIds, id => backend.loadDocument(id), () => cancelled)
+         // Load each persisted id in tab order, skipping any deleted since last session. Only "restore" reads them.
+         const setting = readLaunchTabs()
+         const restoredIds = setting === 'restore' ? restore.documentIds : []
+         const session = await loadSessionDocuments(restoredIds, id => backend.loadDocument(id), () => cancelled)
          if (cancelled) return
          const held = isRecoveryOfferHeld()
          const restoredTabs = session.restored.map(({ loaded, documentId }) => tabFromLoaded(loaded, documentId))
@@ -595,7 +655,13 @@ export default function App() {
             onReadFailure:   failure => reportError('recovery.read', failure, { trigger: 'startup' }, { kind: 'degraded' }),
          })
          if (cancelled) return
-         const launchTabs = [...restoredTabs, ...launch.reopened.map(entry => entry.tab)]
+         const launchTabs = launchTabSet({
+            setting,
+            restored:          restoredTabs,
+            reopened:          launch.reopened.map(entry => entry.tab),
+            launchOpenPending: opensTab(pendingLaunchOpenRef.current),
+            newDocument:       newLaunchDocumentRef.current,
+         })
          const reopenedFrom = Object.fromEntries(launch.reopened.filter(entry => entry.fromCopy).map(entry => [entry.tab.tabKey, entry.name]))
          if (launchTabs.length > 0) {
             applyRestoredTabs(launchTabs, restore.activeDocumentId, firstTabHoldingOffer(launchTabs, launch.kept, reopenedFrom, launch.offered))
@@ -604,7 +670,7 @@ export default function App() {
          if (held) releaseRecoveryOfferHold()
          if (session.failures.length > 0) {
             const failure = session.failures.length === 1 ? session.failures[0] : new AggregateError(session.failures, `${session.failures.length} documents could not be reopened`)
-            reportRestoreFailedRef.current(failure, restore.documentIds.length)
+            reportRestoreFailedRef.current(failure, restoredIds.length)
             return
          }
          hasHydratedRef.current = true
@@ -614,9 +680,9 @@ export default function App() {
    }, [applyRestoredTabs, backend, initialRestore])
 
    // Persist this Binder's open-tab set + active tab, only after a hydration that read every document, so
-   // neither the initial blank nor a partial restore overwrites the stored set. Tabs without a binder id aren't
-   // listed; a scratch tab earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery
-   // copy instead).
+   // neither the empty list before it nor a partial restore overwrites the stored set. No tab open keeps an empty
+   // set, so the next launch lands on the start surface. Tabs without a binder id aren't listed; a scratch tab
+   // earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery copy instead).
    useEffect(() => {
       if (!hasHydratedRef.current) return
       const documentIds = openDocuments
@@ -633,7 +699,7 @@ export default function App() {
          // A skipped cycle is a programmatic load/replace/hydration; the active tab is in sync with storage,
          // so force it clean. Without this a transient 'dirty' (e.g. StrictMode's double mount) sticks the
          // pill at "Unsaved changes" after a reload with no save pending.
-         setTabSaveStatus(activeTabKeyRef.current, 'clean')
+         if (activeTabKeyRef.current !== null) setTabSaveStatus(activeTabKeyRef.current, 'clean')
          return
       }
       // A scratch tab has no record: persist nothing, schedule nothing (no timer to clean up either). Read
@@ -642,7 +708,7 @@ export default function App() {
       if (!activeTab || activeTab.documentId === null || !canSaveTab(activeTab.tabKey, readOnlyTabsRef.current)) return
       // Capture the tab that originated this edit. The resolved save promotes/marks THIS tab by key,
       // never whatever happens to be active when the promise settles.
-      const originatingTabKey = activeTabKeyRef.current
+      const originatingTabKey = activeTab.tabKey
       setTabSaveStatus(originatingTabKey, 'dirty')
       autosaveTimerRef.current = setTimeout(() => {
          // Read the originating tab's latest content and identity at fire time (a prior cycle may have
@@ -679,7 +745,7 @@ export default function App() {
    // Fade the "Saved" indicator out after 2.5 s
    useEffect(() => {
       if (saveStatus !== 'saved') return
-      const clearTimer = setTimeout(() => setTabSaveStatus(activeTabKeyRef.current, 'clean'), 2500)
+      const clearTimer = setTimeout(() => { if (activeTabKeyRef.current !== null) setTabSaveStatus(activeTabKeyRef.current, 'clean') }, 2500)
       return () => clearTimeout(clearTimer)
    }, [saveStatus, setTabSaveStatus])
 
@@ -738,7 +804,7 @@ export default function App() {
    }, [setTabSaveStatus, backend, readOnlyTabsRef])
    useEffect(() => { persistTabRef.current = persistTab }, [persistTab])
 
-   const persistNow = useCallback(() => persistTab(activeTabKeyRef.current), [persistTab])
+   const persistNow = useCallback(async () => activeTabKeyRef.current === null ? null : persistTab(activeTabKeyRef.current), [persistTab])
 
    const handleManualSave = useCallback(() => { void persistNow() }, [persistNow])
 
@@ -944,45 +1010,27 @@ export default function App() {
       setActiveTabKey(tabKey)
    }, [])
 
-   // Reset the tab list to one fresh blank, syncing the refs synchronously so a follow-up read sees the new
-   // state at once. Used when the last tab closes and after a Tin replace wipes the binder out.
-   const spawnSingleBlankTab = useCallback(() => {
-      const blankDocument = createBlankDocument(t.defaultSectionTitle)
+   // Set the tab list and the active tab, refs included, so a follow-up read in the same step sees the new state at
+   // once (a batch of closes from a recursive folder delete chains off fresh state instead of each call clobbering
+   // the last with a stale snapshot). A new active tab is not an edit, so the autosave cycle it triggers is skipped.
+   const replaceTabs = useCallback((tabs: OpenDocument[], nextActiveTabKey: string | null) => {
+      openDocumentsRef.current = tabs
+      setOpenDocuments(tabs)
+      if (nextActiveTabKey === activeTabKeyRef.current) return
       skipNextAutosaveRef.current = true
-      openDocumentsRef.current = [blankDocument]
-      activeTabKeyRef.current  = blankDocument.tabKey
-      setOpenDocuments([blankDocument])
-      setActiveTabKey(blankDocument.tabKey)
-   }, [t])
+      activeTabKeyRef.current = nextActiveTabKey
+      setActiveTabKey(nextActiveTabKey)
+   }, [])
 
-   // Remove a tab (after any unsaved-changes guard). If active, activate a neighbor (right, else left). If
-   // it was the last, respawn a blank: openDocuments is never empty (the always-have-a-document invariant).
+   // Remove a tab (after any unsaved-changes guard). If active, activate a neighbor (right, else left). The last
+   // tab leaves the list empty: the start surface shows.
    const performCloseTab = useCallback((tabKey: string) => {
-      const documentsBefore = openDocumentsRef.current
-      const index = documentsBefore.findIndex(document => document.tabKey === tabKey)
-      if (index === -1) return
-      const wasActive = activeTabKeyRef.current === tabKey
-      const remaining = documentsBefore.filter(document => document.tabKey !== tabKey)
-
+      const next = closeTabIn(openDocumentsRef.current, activeTabKeyRef.current, tabKey)
+      if (next === null) return
       // Drop the closed tab's history: it is session-only and must not outlive the tab.
       historyRef.current.delete(tabKey)
-
-      // Update the refs synchronously so a batch of closes (a recursive folder delete removing several open
-      // docs) chains off fresh state instead of each call clobbering the last with a stale snapshot.
-      if (remaining.length === 0) {
-         spawnSingleBlankTab()
-         return
-      }
-
-      openDocumentsRef.current = remaining
-      setOpenDocuments(remaining)
-      if (wasActive) {
-         const neighbor = remaining[index] ?? remaining[index - 1]   // right neighbor, else left
-         skipNextAutosaveRef.current = true
-         activeTabKeyRef.current = neighbor.tabKey
-         setActiveTabKey(neighbor.tabKey)
-      }
-   }, [spawnSingleBlankTab])
+      replaceTabs(next.tabs, next.activeTabKey)
+   }, [replaceTabs])
 
    // Reorder the tab strip. Only the array order changes, the active tab's content + identity are
    // untouched (activeTabKey is unchanged), so this triggers no autosave and no activation.
@@ -1073,15 +1121,15 @@ export default function App() {
       setTinModeRequest({ tin, targetFolderId })
    }, [])
 
-   // Write an imported Tin, then refresh the binder list and toast the counts. A Replace also wipes the open
-   // tabs (their ids may be gone) to one blank, drops all session history, and remounts the Binder at root;
-   // a Merge just refreshes the list.
+   // Write an imported Tin, then refresh the binder list and toast the counts. A Replace also closes every open
+   // tab (their ids may be gone), drops all session history, and remounts the Binder at root; a Merge just
+   // refreshes the list.
    const runTinImport = useCallback(async (tin: TinFile, mode: 'merge' | 'replace', targetFolderId: string) => {
       try {
          const summary = await backend.importTin(tin, mode, targetFolderId)
          if (mode === 'replace') {
             historyRef.current.clear()
-            spawnSingleBlankTab()
+            replaceTabs([], null)
             setBinderInitialFolder(null)
             setBinderRemountKey(key => key + 1)
          }
@@ -1091,7 +1139,7 @@ export default function App() {
          // No Try again: a merge run twice would graft the Tin twice.
          reportError(mode === 'replace' ? 'tin.import.replace' : 'tin.import.merge', error, { target: 'tin' }, { shown: t.tinImportFailed })
       }
-   }, [showToast, t, formatTinCounts, spawnSingleBlankTab, backend])
+   }, [showToast, t, formatTinCounts, replaceTabs, backend])
 
    // Merge chosen: graft into the target folder straight away (non-destructive).
    const handleTinMerge = useCallback(() => {
@@ -1260,15 +1308,17 @@ export default function App() {
 
    // Consume a launched file (set by the native host once a Binder is mounted): a `.tin` raises the import
    // dialog, a `.mint` opens its tab if the Binder indexes it, otherwise a loose scratch tab. The ref makes
-   // it fire once per launch, since the host's controls object (and this effect's deps) change per render.
+   // it fire once per launch, since the host's controls object (and this effect's deps) change per render. It
+   // waits for the hydration, which replaces the whole tab list, so a launched tab is never dropped by it.
    const handledLaunchRef = useRef<PendingLaunchOpen | null>(null)
    useEffect(() => {
+      if (!hydrated) return
       const pending = nativeBinder?.pendingLaunchOpen ?? null
       if (pending === null || handledLaunchRef.current === pending) return
       handledLaunchRef.current = pending
       let cancelled = false
 
-      // A `.tin` / `.mintplate` imports rather than opening a tab, so it skips the blank-tab handling below.
+      // A `.tin` / `.mintplate` imports rather than opening a tab.
       if (pending.kind === 'tin' || pending.kind === 'template') {
          const runImport = pending.kind === 'tin' ? openLaunchedTin : openLaunchedTemplate
          const importPath = pending.filePath
@@ -1278,12 +1328,6 @@ export default function App() {
          })()
          return () => { cancelled = true }
       }
-      // A cold launch starts App with one empty scratch tab. If that is all that is open, replace it with
-      // the launched document rather than leaving a stray blank tab beside it.
-      const startTabs = openDocumentsRef.current
-      const blankTabKey = startTabs.length === 1 && startTabs[0].documentId === null && isEmptyDocument(startTabs[0])
-         ? startTabs[0].tabKey
-         : null
       void (async () => {
          try {
             let opened = false
@@ -1296,12 +1340,6 @@ export default function App() {
                if (id !== null) { await handleOpenDocument(id); opened = true }
             }
             if (!opened) await openLooseFile(pending.filePath)
-            // Drop the initial blank, but only once a real tab has actually landed (guarded on length).
-            if (blankTabKey !== null) {
-               setOpenDocuments(documents => documents.length > 1
-                  ? documents.filter(document => document.tabKey !== blankTabKey)
-                  : documents)
-            }
          } catch (error) {
             reportError('launch.open', error, { fileExtension: '.mint', trigger: 'launch' }, {
                shown: fillShown(t.openFileFailed, { name: fileNameOf(pending.filePath) }),
@@ -1311,13 +1349,14 @@ export default function App() {
          }
       })()
       return () => { cancelled = true }
-   }, [nativeBinder, backend, handleOpenDocument, openLooseFile, openLaunchedTin, openLaunchedTemplate, t])
+   }, [hydrated, nativeBinder, backend, handleOpenDocument, openLooseFile, openLaunchedTin, openLaunchedTemplate, t])
 
    // The one New-document entry point: a dialog offering Blank or a template with accent / theme / format
-   // overrides. Opened from the header, File menu, and the binder's empty-state CTA (which seeds its folder).
-   // The stored folder becomes the new tab's pending-save folder. null = root.
-   const [newDocumentDialog, setNewDocumentDialog] = useState<{ folderId: string | null } | null>(null)
-   const handleOpenNewDocument   = useCallback((folderId: string | null = null) => setNewDocumentDialog({ folderId }), [])
+   // overrides. Opened from the header, File menu, the tab strip, Ctrl+N, the start surface (on a given type) and
+   // the binder's empty-state CTA (which seeds its folder). The stored folder becomes the new tab's pending-save
+   // folder. null = root.
+   const [newDocumentDialog, setNewDocumentDialog] = useState<{ folderId: string | null; kind?: DocumentKind } | null>(null)
+   const handleOpenNewDocument   = useCallback((folderId: string | null = null, kind?: DocumentKind) => setNewDocumentDialog({ folderId, kind }), [])
    const handleCancelNewDocument = useCallback(() => setNewDocumentDialog(null), [])
 
    // Create the document the dialog composed: Documint, a blank body wearing the blank defaults or the template's
@@ -1360,7 +1399,13 @@ export default function App() {
    // Apply a template's chrome to the ACTIVE document, keeping its content. One undo step
    // (applyTemplateChrome runs inside commitActiveEdit), then the binder closes.
    const handleApplyTemplate = useCallback((template: DocumentTemplate) => {
-      if (openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)?.kind === 'typst') {
+      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      // From the Binder's Templates view with no document open: there is nothing to apply it to.
+      if (activeTab === undefined) {
+         showToast(t.panelNoDocument, { type: 'neutral' })
+         return
+      }
+      if (activeTab.kind === 'typst') {
          showToast(t.templatesTypstUnavailable, { type: 'error' })
          return
       }
@@ -1493,7 +1538,7 @@ export default function App() {
    const handleSaveAs = useCallback(async () => {
       const sourceTabKey = activeTabKeyRef.current
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === sourceTabKey)
-      if (!activeTab || !canSaveTab(sourceTabKey, readOnlyTabsRef.current)) return
+      if (sourceTabKey === null || !activeTab || !canSaveTab(sourceTabKey, readOnlyTabsRef.current)) return
       let initialFolder: BinderFolderRecord | null = null
       if (activeTab.documentId) {
          try {
@@ -1593,8 +1638,8 @@ export default function App() {
 
    const handleCancelNavigation = useCallback(() => setPendingNavigation(null), [])
 
-   // A document was deleted from the binder: close its tab if one is open (the close path's
-   // neighbor-activate / spawn-blank-if-last invariant applies). No-op if no tab has it.
+   // A document was deleted from the binder: close its tab if one is open (the close path's neighbor-activate
+   // applies; the last tab leaves none). No-op if no tab has it.
    const handleDocumentDeleted = useCallback((id: string) => {
       const openTab = openDocumentsRef.current.find(document => document.documentId === id)
       if (openTab) closeTab(openTab.tabKey)
@@ -1633,7 +1678,7 @@ export default function App() {
    // change), so the new tab paginates from scratch until measured and never flashes the outgoing heights.
    // The kind is in the key because turning a document paged leaves the tab key alone yet suddenly needs
    // pages. Also clears the frozen-layout cache so the freeze branch can't hold a stale cross-tab snapshot.
-   const paginationResetKey = `${activeTabKey}::${format?.kind ?? 'infinite'}`
+   const paginationResetKey = `${activeTabKey ?? NO_TAB_RESET_KEY}::${format?.kind ?? 'infinite'}`
    const lastPaginationResetKeyRef = useRef(paginationResetKey)
 
    // The document's ONE page layout, fed identically to the editor canvas, Pages panel, and Preview.
@@ -1714,69 +1759,6 @@ export default function App() {
 
    const { paneLayout, togglePanel, setPaneLayout } = useWorkspaceState(kind)
 
-   // Per-panel keyboard shortcuts: Ctrl+Shift+D/K/T/E. T toggles the Typst view of the document's kind: the
-   // preview of a Documint document, the generated source of a Typst document.
-   useEffect(() => {
-      function handleKeyDown(event: KeyboardEvent): void {
-         if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return
-         const key = event.key.toLowerCase()
-         if (key === 'd') { event.preventDefault(); togglePanel('wysiwyg') }
-         else if (key === 'k') { event.preventDefault(); togglePanel('markdown') }
-         else if (key === 't') { event.preventDefault(); togglePanel(kind === 'typst' ? 'typst-source' : 'typst') }
-         else if (key === 'e') { event.preventDefault(); togglePanel('typst-canvas') }
-      }
-      document.addEventListener('keydown', handleKeyDown)
-      return () => document.removeEventListener('keydown', handleKeyDown)
-   }, [togglePanel, kind])
-
-   // Document-history shortcuts: Ctrl+Z = undo, Ctrl+Shift+Z / Ctrl+Y = redo. Focus decides ownership:
-   // while a text field is focused the browser's native in-field undo runs untouched, so the global
-   // handler bails when the active element is editable. Only active in document mode.
-   useEffect(() => {
-      if (binderOpen) return
-      function isEditableTarget(element: Element | null): boolean {
-         if (!element) return false
-         if ((element as HTMLElement).isContentEditable) return true
-         const tag = element.tagName
-         return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
-      }
-      function handleKeyDown(event: KeyboardEvent): void {
-         if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-         const key = event.key.toLowerCase()
-         if (key !== 'z' && key !== 'y') return
-         if (isEditableTarget(document.activeElement)) return
-         event.preventDefault()
-         const isRedo = key === 'y' || (key === 'z' && event.shiftKey)
-         if (isRedo) redo()
-         else undo()
-      }
-      document.addEventListener('keydown', handleKeyDown)
-      return () => document.removeEventListener('keydown', handleKeyDown)
-   }, [binderOpen, undo, redo])
-
-   // Ctrl+S / Cmd+S saves the active document (binding a scratch tab on first save). Fires even while a
-   // field is focused, unlike undo. A block or the title commits only on blur, so blur the focused field
-   // first, then persist on the next tick once that write lands in openDocumentsRef; otherwise persistNow
-   // saves the last-committed content and drops the latest keystrokes. Document mode only.
-   useEffect(() => {
-      if (binderOpen) return
-      function handleKeyDown(event: KeyboardEvent): void {
-         if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
-         if (event.key.toLowerCase() !== 's') return
-         event.preventDefault()
-         const active = document.activeElement as HTMLElement | null
-         const isField = !!active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')
-         if (isField) {
-            active.blur()
-            setTimeout(() => { void handleManualSave() }, 0)
-         } else {
-            void handleManualSave()
-         }
-      }
-      document.addEventListener('keydown', handleKeyDown)
-      return () => document.removeEventListener('keydown', handleKeyDown)
-   }, [binderOpen, handleManualSave])
-
    // ############################
    // # DOCUMENT-LEVEL CALLBACKS #
    // ############################
@@ -1836,8 +1818,7 @@ export default function App() {
    // Create the dialog's handler closes the binder if it was open.
    const handleHeaderNew = useCallback(() => handleOpenNewDocument(null), [handleOpenNewDocument])
 
-   // Close the binder back to the editor. openDocuments is never empty (the always-have-a-document
-   // invariant), so there is always a tab to return to.
+   // Close the binder back to the workspace: the active tab, or the start surface when none is open.
    const handleCloseBinder = useCallback(() => {
       setBinderOpen(false)
    }, [])
@@ -1847,6 +1828,29 @@ export default function App() {
       if (binderOpen) handleCloseBinder()
       else void handleOpenBinder()
    }, [binderOpen, handleCloseBinder, handleOpenBinder])
+
+   // Ctrl+O and the start surface's Open from the Binder: the Binder view, never a toggle.
+   const handleShowBinder = useCallback(() => {
+      if (!binderOpen) void handleOpenBinder()
+   }, [binderOpen, handleOpenBinder])
+
+   // A workspace pane toggle (View menu, Ctrl+Shift+D/K/T/E): there is no pane to show with no document open.
+   const handleTogglePane = (paneId: PaneId) => {
+      if (hasDocument) togglePanel(paneId)
+   }
+
+   useAppShortcuts({
+      hasDocument,
+      binderOpen,
+      kind,
+      togglePane:  togglePanel,
+      undo,
+      redo,
+      save:        handleManualSave,
+      openExport:  handleOpenExport,
+      newDocument: handleHeaderNew,
+      openBinder:  handleShowBinder,
+   })
 
    // Mutations, extracted into focused hooks
    const sectionMutations   = useSectionMutations(setActiveSections, t)
@@ -1860,7 +1864,8 @@ export default function App() {
    // The dock owns the side panels' layout; applicability is driven by the active document's format (Pages
    // needs a paged doc) and mode (Pages needs edit mode). Pages data + handlers are derived here so the
    // App-level dock hosts the body directly.
-   const panelContext: PanelContext = { documentKind: kind, formatKind: format?.kind ?? 'infinite', readOnly: mode === 'preview' || activeIsCopy }
+   // With no document open the panels of the last document shown stay in place.
+   const panelContext: PanelContext = { documentKind: kind, formatKind: hasDocument ? activeFormatKind : lastShown.formatKind, readOnly: mode === 'preview' || activeIsCopy }
    const dock      = useDockState(panelContext)
    const pagesData = usePagesPanelData(sections, format, commitSectionsAndFormat, t, documentPages.pages)
 
@@ -1874,81 +1879,86 @@ export default function App() {
    // A Typst document's page setup is its page template's settings: template mode with nothing selected, and the
    // Block panel showing them.
    const handleEditPageTemplate = () => {
-      if (activeDocument.kind !== 'typst') return
+      if (activeDocument?.kind !== 'typst') return
       typstEditingState.enterTemplate(activeDocument.typst.masters[0].id)
       dock.revealPanel('block')
    }
 
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
-   // wires each body's data + handlers here; the dock hosts only the chrome.
-   const panelBodies: Record<PanelId, ReactNode> = {
-      structure: kind === 'typst' ? <TypstStructurePanel /> : (
-         <StructurePanelBody
-            sections={sections}
-            onAddSection={sectionMutations.addSection}
-            onToggleSec={sectionMutations.toggleSec}
-            onDuplicateSec={sectionMutations.duplicateSec}
-            onRemoveSec={sectionMutations.removeSec}
-            onReorderSections={sectionMutations.reorderSections}
-            onReorderBlocks={blockMutations.reorderBlocks}
-         />
-      ),
-      pages: (
-         <PagesPanelBody
-            pages={pagesData.pages}
-            meta={meta}
-            sections={sections}
-            docTheme={docTheme}
-            docAccent={docAccent}
-            margins={pagesData.margins}
-            sheetWidthPx={pagesData.sheetWidthPx}
-            sheetHeightPx={pagesData.sheetHeightPx}
-            onReorder={pagesData.onReorder}
-            onDuplicate={pagesData.onDuplicate}
-            onDelete={pagesData.onDelete}
-            onInsertAfter={pagesData.onInsertAfter}
-            onRemoveBreak={pagesData.onRemoveBreak}
-            onAddPage={pagesData.onAddPage}
-            onSaveAsPdf={handleSaveAsPdf}
-            onJump={pagesData.onJump}
-         />
-      ),
-      anchors: (
-         <AnchorsPanelBody sections={sections} />
-      ),
-      pagesetup: (
-         <FormatPanelBody format={format} onChange={setActiveFormat} />
-      ),
-      presentation: (
-         <PresentationPanelBody presentation={presentation} onChange={setActivePresentation} />
-      ),
-      documentnav: (
-         <NavPanelBody presentation={presentation} sections={sections} onChange={setActivePresentation} />
-      ),
-      templates: kind === 'typst' ? (
-         <TypstTemplatesPanelBody
-            onSaveAsTemplate={handleOpenSaveAsTemplate}
-            onUse={template => handleNewFromTemplate(template)}
-            refreshToken={binderRefreshToken}
-         />
-      ) : (
-         <TemplatesPanelBody
-            currentChrome={{ meta, docTheme, docAccent, presentation, format }}
-            onUse={template => handleNewFromTemplate(template)}
-            onApply={handleApplyTemplate}
-         />
-      ),
-      blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
-      block:   kind === 'typst' ? <TypstBlockPanel /> : null,
-      outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
-      data:    kind === 'typst' ? <TypstDataPanel /> : null,
-      conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,
-   }
+   // wires each body's data + handlers here; the dock hosts only the chrome. With no document open every panel
+   // says so (the Typst panels read an editing seam that only a Typst tab provides), and says nothing until the
+   // launch tabs are settled.
+   const noDocumentBody = hydrated ? <NoDocumentPanel /> : null
+   const panelBodies: Record<PanelId, ReactNode> = !hasDocument
+      ? Object.fromEntries(ALL_PANEL_IDS.map(panelId => [panelId, noDocumentBody])) as Record<PanelId, ReactNode>
+      : {
+         structure: kind === 'typst' ? <TypstStructurePanel /> : (
+            <StructurePanelBody
+               sections={sections}
+               onAddSection={sectionMutations.addSection}
+               onToggleSec={sectionMutations.toggleSec}
+               onDuplicateSec={sectionMutations.duplicateSec}
+               onRemoveSec={sectionMutations.removeSec}
+               onReorderSections={sectionMutations.reorderSections}
+               onReorderBlocks={blockMutations.reorderBlocks}
+            />
+         ),
+         pages: (
+            <PagesPanelBody
+               pages={pagesData.pages}
+               meta={meta}
+               sections={sections}
+               docTheme={docTheme}
+               docAccent={docAccent}
+               margins={pagesData.margins}
+               sheetWidthPx={pagesData.sheetWidthPx}
+               sheetHeightPx={pagesData.sheetHeightPx}
+               onReorder={pagesData.onReorder}
+               onDuplicate={pagesData.onDuplicate}
+               onDelete={pagesData.onDelete}
+               onInsertAfter={pagesData.onInsertAfter}
+               onRemoveBreak={pagesData.onRemoveBreak}
+               onAddPage={pagesData.onAddPage}
+               onSaveAsPdf={handleSaveAsPdf}
+               onJump={pagesData.onJump}
+            />
+         ),
+         anchors: (
+            <AnchorsPanelBody sections={sections} />
+         ),
+         pagesetup: (
+            <FormatPanelBody format={format} onChange={setActiveFormat} />
+         ),
+         presentation: (
+            <PresentationPanelBody presentation={presentation} onChange={setActivePresentation} />
+         ),
+         documentnav: (
+            <NavPanelBody presentation={presentation} sections={sections} onChange={setActivePresentation} />
+         ),
+         templates: kind === 'typst' ? (
+            <TypstTemplatesPanelBody
+               onSaveAsTemplate={handleOpenSaveAsTemplate}
+               onUse={template => handleNewFromTemplate(template)}
+               refreshToken={binderRefreshToken}
+            />
+         ) : (
+            <TemplatesPanelBody
+               currentChrome={{ meta, docTheme, docAccent, presentation, format }}
+               onUse={template => handleNewFromTemplate(template)}
+               onApply={handleApplyTemplate}
+            />
+         ),
+         blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
+         block:   kind === 'typst' ? <TypstBlockPanel /> : null,
+         outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
+         data:    kind === 'typst' ? <TypstDataPanel /> : null,
+         conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,
+      }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor
    // window state. Null on a Documint tab, where nothing reads it.
    // A tab showing a recovery copy opens no editor window: nothing there can be edited.
-   const typstEditing: TypstEditing | null = activeDocument.kind === 'typst'
+   const typstEditing: TypstEditing | null = activeDocument?.kind === 'typst'
       ? {
          document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
          ...(activeIsCopy ? { openEditor: () => {} } : {}),
@@ -1987,16 +1997,16 @@ export default function App() {
    // What the surface boundaries below read: the active tab resets every crashed surface, and the page view's
    // card says where the work stands and offers Save now, undo and the Typst source.
    const surfaceRecovery: SurfaceRecovery = {
-      resetKey:     activeTabKey,
+      resetKey:     activeTabKey ?? NO_TAB_RESET_KEY,
       errorContext: { documentKind: kind, documentTitle: meta.title, tabCount: openDocuments.length, binderOpen },
       page: {
          saveStatus,
          neverSaved:   activeNeverSaved,
-         lastSavedAt:  lastSavedAt(activeDocument.syncedUpdatedAt),
-         changeCount:  mirroredChangeCount(activeTabKey),
+         lastSavedAt:  lastSavedAt(activeDocument?.syncedUpdatedAt ?? null),
+         changeCount:  activeTabKey === null ? 0 : mirroredChangeCount(activeTabKey),
          onSaveNow:    handleManualSave,
          onUndo:       canUndoActive ? undo : null,
-         onShowSource: kind === 'typst' && !isPaneVisible(paneLayout, 'typst-source') ? () => togglePanel('typst-source') : null,
+         onShowSource: activeDocument?.kind === 'typst' && !isPaneVisible(paneLayout, 'typst-source') ? () => togglePanel('typst-source') : null,
       },
    }
 
@@ -2007,7 +2017,7 @@ export default function App() {
          <HeaderBoundary saveStatus={saveStatus} neverSaved={activeNeverSaved}>
          <HeaderMenuBar
             mode={binderOpen ? 'binder' : 'document'}
-            document={mintBodyOf(activeDocument)}
+            document={activeDocument === undefined ? null : mintBodyOf(activeDocument)}
             kind={kind}
             theme={theme}
             docTheme={docTheme}
@@ -2019,13 +2029,13 @@ export default function App() {
             onLoad={handleLoad}
             onToggleTheme={toggleTheme}
             onSetMode={handleSetMode}
-            onTogglePanel={togglePanel}
+            onTogglePanel={handleTogglePane}
             dockPanels={dockPanels}
             onManualSave={handleManualSave}
             onSaveAs={handleSaveAs}
             onSaveAsTemplate={handleOpenSaveAsTemplate}
             onPromoteToTypst={() => void handlePromoteToTypst()}
-            canPromoteToTypst={kind === 'documint'}
+            canPromoteToTypst={hasDocument && kind === 'documint'}
             onUndo={undo}
             onRedo={redo}
             canUndo={canUndoActive}
@@ -2049,7 +2059,7 @@ export default function App() {
             onEditPageTemplate={handleEditPageTemplate}
             onGoToTypstError={handleGoToTypstError}
             typstOverflowSlots={typstEditingState.canvasFacts?.warnOverflowCount ?? 0}
-            documentLanguage={activeDocument.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null}
+            documentLanguage={activeDocument?.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null}
             onDocumentLanguageChange={setActiveDocumentLanguage}
             highlightDataFields={highlightDataFields}
             onToggleHighlightDataFields={toggleHighlightDataFields}
@@ -2085,6 +2095,7 @@ export default function App() {
                onReorderTabs={reorderTabs}
                onDuplicateTab={handleDuplicateTab}
                onMetaChange={handleMetaChange}
+               onNewDocument={handleHeaderNew}
             />
             </TabStripBoundary>
 
@@ -2131,67 +2142,79 @@ export default function App() {
             }}>
                <TypstWorkspace editing={typstEditing}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
-                  <WorkspaceLayout
-                     paneLayout={paneLayout}
-                     onPaneLayoutChange={setPaneLayout}
-                     panels={{
-                        wysiwyg: kind !== 'documint' ? null : (
-                           <WysiwygArea
-                              meta={meta}
-                              sections={sections}
-                              docTheme={docTheme}
-                              docAccent={docAccent}
-                              presentation={presentation}
-                              format={format}
-                              activeTabKey={activeTabKey}
-                              onUpdateMeta={handleMetaChange}
-                              onAddSection={sectionMutations.addSection}
-                              readOnly={mode === 'preview' || activeIsCopy}
-                              onDocThemeChange={setActiveDocTheme}
-                              onDocAccentChange={setActiveDocAccent}
-                              onFormatChange={setActiveFormat}
-                              onPageBreakChange={setActivePageBreak}
-                              onReconcileFormat={setActiveFormatSilently}
-                              onCommitSectionsAndFormat={commitSectionsAndFormat}
-                              onOpenExport={handleOpenExport}
-                              onManualSave={handleManualSave}
-                              onSaveAs={handleSaveAs}
-                              onPromoteToTypst={() => void handlePromoteToTypst()}
-                              canPromoteToTypst={kind === 'documint'}
-                              onOpenPresentation={handleOpenPresentation}
-                              onOpenNav={handleOpenNav}
-                              onApplyTemplate={handleApplyTemplate}
-                              onOpenFormat={handleOpenFormat}
-                              previewMode={mode}
-                              onSetMode={handleSetMode}
-                              pages={documentPages.pages}
-                              tooTallPageIds={documentPages.tooTallPageIds}
-                              focusedParagraphId={focusedParagraphId}
-                              onParagraphFocusChange={setFocusedParagraphId}
-                              onBlockEditorOpenChange={setEditingBlockId}
-                           />
-                        ),
-                        markdown: kind !== 'documint' ? null : (
-                           <MarkdownPanel
-                              sections={sections}
-                              meta={meta}
-                              onCommit={handleMarkdownCommit}
-                           />
-                        ),
-                        typst: kind !== 'documint' ? null : (
-                           <TypstPreviewPanel
-                              documentKey={activeTabKey}
-                              source={{ meta, sections, docTheme, docAccent, presentation, format }}
-                           />
-                        ),
-                        'typst-canvas': kind !== 'typst' ? null : (
-                           <TypstCanvasEditor documentKey={activeTabKey} meta={meta} />
-                        ),
-                        'typst-source': kind !== 'typst' ? null : (
-                           <TypstSourcePane title={meta.title} />
-                        ),
-                     }}
-                  />
+                  {!hasDocument ? (
+                     hydrated ? (
+                        <StartSurface
+                           binderName={binderName || t.areaBinder}
+                           refreshToken={binderRefreshToken}
+                           onNewDocument={documentKind => handleOpenNewDocument(null, documentKind)}
+                           onOpenBinder={handleShowBinder}
+                           onOpenDocument={id => void handleOpenDocument(id)}
+                        />
+                     ) : <div className="flex-1 bg-start" />
+                  ) : (
+                     <WorkspaceLayout
+                        paneLayout={paneLayout}
+                        onPaneLayoutChange={setPaneLayout}
+                        panels={{
+                           wysiwyg: kind !== 'documint' ? null : (
+                              <WysiwygArea
+                                 meta={meta}
+                                 sections={sections}
+                                 docTheme={docTheme}
+                                 docAccent={docAccent}
+                                 presentation={presentation}
+                                 format={format}
+                                 activeTabKey={activeDocument.tabKey}
+                                 onUpdateMeta={handleMetaChange}
+                                 onAddSection={sectionMutations.addSection}
+                                 readOnly={mode === 'preview' || activeIsCopy}
+                                 onDocThemeChange={setActiveDocTheme}
+                                 onDocAccentChange={setActiveDocAccent}
+                                 onFormatChange={setActiveFormat}
+                                 onPageBreakChange={setActivePageBreak}
+                                 onReconcileFormat={setActiveFormatSilently}
+                                 onCommitSectionsAndFormat={commitSectionsAndFormat}
+                                 onOpenExport={handleOpenExport}
+                                 onManualSave={handleManualSave}
+                                 onSaveAs={handleSaveAs}
+                                 onPromoteToTypst={() => void handlePromoteToTypst()}
+                                 canPromoteToTypst={kind === 'documint'}
+                                 onOpenPresentation={handleOpenPresentation}
+                                 onOpenNav={handleOpenNav}
+                                 onApplyTemplate={handleApplyTemplate}
+                                 onOpenFormat={handleOpenFormat}
+                                 previewMode={mode}
+                                 onSetMode={handleSetMode}
+                                 pages={documentPages.pages}
+                                 tooTallPageIds={documentPages.tooTallPageIds}
+                                 focusedParagraphId={focusedParagraphId}
+                                 onParagraphFocusChange={setFocusedParagraphId}
+                                 onBlockEditorOpenChange={setEditingBlockId}
+                              />
+                           ),
+                           markdown: kind !== 'documint' ? null : (
+                              <MarkdownPanel
+                                 sections={sections}
+                                 meta={meta}
+                                 onCommit={handleMarkdownCommit}
+                              />
+                           ),
+                           typst: kind !== 'documint' ? null : (
+                              <TypstPreviewPanel
+                                 documentKey={activeDocument.tabKey}
+                                 source={{ meta, sections, docTheme, docAccent, presentation, format }}
+                              />
+                           ),
+                           'typst-canvas': kind !== 'typst' ? null : (
+                              <TypstCanvasEditor documentKey={activeDocument.tabKey} meta={meta} />
+                           ),
+                           'typst-source': kind !== 'typst' ? null : (
+                              <TypstSourcePane title={meta.title} />
+                           ),
+                        }}
+                     />
+                  )}
                </DockedWorkspace>
                </TypstWorkspace>
             </DocumentMutationsContext.Provider>
@@ -2266,6 +2289,7 @@ export default function App() {
             {newDocumentDialog && (
                <DialogBoundary onClose={handleCancelNewDocument}>
                <NewDocumentDialog
+                  initialKind={newDocumentDialog.kind}
                   onCreate={handleCreateNewDocument}
                   onCancel={handleCancelNewDocument}
                />

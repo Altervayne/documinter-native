@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Settings } from 'lucide-react'
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { readLaunchTabs, writeLaunchTabs, type LaunchTabs } from '../lib/appSettings'
 import type { Lang, T } from '../lib/i18n'
 
 // #############
@@ -7,8 +9,8 @@ import type { Lang, T } from '../lib/i18n'
 // #############
 
 // In-flow `absolute` dropdown, not portaled. These size the right-edge guard below to the
-// dropdown's own `w-64` Tailwind class.
-const DROPDOWN_WIDTH = 256
+// dropdown's own `w-[300px]` Tailwind class.
+const DROPDOWN_WIDTH = 300
 const EDGE_MARGIN     = 8
 
 // #########
@@ -29,12 +31,14 @@ interface PreferencesMenuProps {
 // #############
 
 /**
- * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]) and
- * the UI language. Per-document appearance lives in the Document menu, deliberately separate.
+ * The Preferences menu: app-wide settings only, the chrome light/dark theme (html[data-theme]), the UI
+ * language, and what a Binder opens with. Per-document appearance lives in the Document menu, deliberately
+ * separate.
  */
 export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
    const [open, setOpen]            = useState(false)
    const [alignRight, setAlignRight] = useState(false)
+   const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
    const containerRef               = useRef<HTMLDivElement>(null)
 
    useEffect(() => {
@@ -59,6 +63,11 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
       if (theme !== targetTheme) onToggleTheme()
    }
 
+   function handleLaunchTabsChange(value: LaunchTabs) {
+      setLaunchTabs(value)
+      writeLaunchTabs(value)
+   }
+
    return (
       <div ref={containerRef} className="relative">
          <button
@@ -76,7 +85,7 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
          </button>
 
          {open && (
-            <div className={`absolute top-full mt-1.5 w-64 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden py-2 ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
+            <div className={`absolute top-full mt-1.5 w-[300px] rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden py-2 ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
 
                {/* App theme (chrome), not the document theme. */}
                <ToggleRow
@@ -99,6 +108,23 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
                   onChange={(value) => onLangChange(value as Lang)}
                   monoButtons
                />
+
+               <div className="h-px bg-border my-1.5 mx-2" />
+
+               {/* What a Binder opens with, at launch and on a switch. */}
+               <div className="flex flex-col gap-1.5 px-3 py-1.5" data-launch-tabs="">
+                  <span className="text-xs text-muted">{t.launchTabs}</span>
+                  <SegmentedIconToggle<LaunchTabs>
+                     ariaLabel={t.launchTabs}
+                     value={launchTabs}
+                     onChange={handleLaunchTabsChange}
+                     options={[
+                        { value: 'restore', label: t.launchRestore },
+                        { value: 'none',    label: t.launchNone },
+                        { value: 'new',     label: t.launchNew },
+                     ]}
+                  />
+               </div>
             </div>
          )}
       </div>
