@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-   BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, applyBandMode, readBinderLaunch,
-   readLastDocumentKind, readLaunchTabs, readLengthUnit, writeBinderLaunch, writeLastDocumentKind, writeLaunchTabs,
-   writeLengthUnit,
+   BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, SHOW_RULERS_CHOICE, applyBandMode,
+   readBinderLaunch, readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowRulers, writeBinderLaunch, writeLastDocumentKind,
+   writeLaunchTabs, writeLengthUnit, writeShowRulers,
 } from './appSettings'
 
 let stored: Map<string, string>
@@ -96,6 +96,24 @@ describe('the length unit', () => {
       expect(readLengthUnit()).toBe('mm')
       stored.set(LENGTH_UNIT_CHOICE.key, '{')
       expect(readLengthUnit()).toBe('mm')
+   })
+})
+
+describe('the rulers', () => {
+   it('are shown until they are hidden, and the choice is kept', () => {
+      expect(readShowRulers()).toBe(true)
+      writeShowRulers(false)
+      expect(readShowRulers()).toBe(false)
+      expect(stored.get(SHOW_RULERS_CHOICE.key)).toBe('"off"')
+      writeShowRulers(true)
+      expect(stored.get(SHOW_RULERS_CHOICE.key)).toBe('"on"')
+   })
+
+   it('reads a value it does not know, or a malformed one, as shown', () => {
+      stored.set(SHOW_RULERS_CHOICE.key, 'false')
+      expect(readShowRulers()).toBe(true)
+      stored.set(SHOW_RULERS_CHOICE.key, '{')
+      expect(readShowRulers()).toBe(true)
    })
 })
 

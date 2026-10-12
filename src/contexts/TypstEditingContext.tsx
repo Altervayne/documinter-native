@@ -94,6 +94,9 @@ export interface TypstEditing {
    /** The page's zoom: a view of this tab, kept for the session, never saved and never an undo step. */
    zoom:          CanvasZoom
    setZoom:       (zoom: CanvasZoom) => void
+   /** The rulers on the page's edges (View > Page view > Rulers, Ctrl+R): a view setting for the app. */
+   showRulers:    boolean
+   setShowRulers: (shown: boolean) => void
    selectedId:    NodeId | null
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */

@@ -179,3 +179,37 @@ describe('the page zoom of a Typst document', () => {
       expect(zoom).not.toHaveBeenCalled()
    })
 })
+
+describe('the rulers of a Typst page', () => {
+   it('toggle on Ctrl+R, and the webview never reloads', () => {
+      const toggleRulers = vi.fn()
+      mount(actions({ kind: 'typst', toggleRulers }))
+      const event = press('r', { code: 'KeyR' })
+      expect(toggleRulers).toHaveBeenCalledOnce()
+      expect(event.defaultPrevented).toBe(true)
+   })
+
+   it('still take Ctrl+R from the reload with no page shown, or in the Binder', () => {
+      mount(actions({ kind: 'typst', toggleRulers: null, binderOpen: true }))
+      expect(press('r', { code: 'KeyR' }).defaultPrevented).toBe(true)
+   })
+
+   it('read the R a layout types, and the key in its place on a layout without Latin letters', () => {
+      const toggleRulers = vi.fn()
+      mount(actions({ kind: 'typst', toggleRulers }))
+      // Dvorak types P on the key in R's place: Ctrl+P is not the rulers.
+      expect(press('p', { code: 'KeyR' }).defaultPrevented).toBe(false)
+      // A Cyrillic layout types the letter ka there.
+      press('\u043a', { code: 'KeyR' })
+      // Dvorak's R key, wherever it sits.
+      press('r', { code: 'KeyO' })
+      expect(toggleRulers).toHaveBeenCalledTimes(2)
+   })
+
+   it('leave Ctrl+Shift+R alone', () => {
+      const toggleRulers = vi.fn()
+      mount(actions({ kind: 'typst', toggleRulers }))
+      expect(press('R', { code: 'KeyR', shiftKey: true }).defaultPrevented).toBe(false)
+      expect(toggleRulers).not.toHaveBeenCalled()
+   })
+})

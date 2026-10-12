@@ -1,0 +1,92 @@
+/* ############################################################
+   Rulers on the Typst page's top and left edges
+   ############################################################
+   Three tones, darkest off the paper, then the margins, lightest
+   over the text area (the paper's own order). Ticks and labels in
+   the muted tone, the pointer mark in the text color, the selection
+   a band in the selection color. Neutral roles only, so the band
+   mode (Color or Mono) never reaches them.                          */
+
+.typst-ruled {
+   --ruler-off:    var(--color-canvas);
+   --ruler-margin: var(--color-raised);
+   --ruler-body:   color-mix(in srgb, var(--color-text) 15%, var(--color-panel));
+}
+html[data-theme="light"] .typst-ruled {
+   --ruler-off:    color-mix(in srgb, var(--color-text) 7%, var(--color-canvas));
+   --ruler-margin: var(--color-hover);
+   --ruler-body:   var(--color-panel);
+}
+
+/* ==== The corner box: the unit, and the ruler menu ==== */
+.typst-ruler-corner {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   padding: 0;
+   border: 0;
+   font: 600 9.5px/1 var(--font-mono);
+   color: var(--color-muted);
+   background: var(--color-panel);
+   box-shadow: inset -1px -1px 0 var(--color-border);
+   cursor: pointer;
+}
+.typst-ruler-corner:hover,
+.typst-ruler-corner[aria-expanded="true"] {
+   background: var(--color-hover);
+   color: var(--color-text);
+}
+
+/* ==== The two strips ==== */
+.typst-ruler {
+   position: relative;
+   overflow: hidden;
+   background: var(--ruler-off);
+   user-select: none;
+}
+.typst-ruler > svg {
+   position: absolute;
+   left: 0;
+   top: 0;
+   display: block;
+}
+/* The hairline on the ruler's inner edge, over its drawing. */
+.typst-ruler::after {
+   content: '';
+   position: absolute;
+   pointer-events: none;
+   background: var(--color-border);
+}
+.typst-ruler[data-ruler="top"]::after { left: 0; right: 0; bottom: 0; height: 1px; }
+.typst-ruler[data-ruler="left"]::after { top: 0; bottom: 0; right: 0; width: 1px; }
+
+.typst-ruler-margin { fill: var(--ruler-margin); }
+.typst-ruler-body { fill: var(--ruler-body); }
+.typst-ruler-tick {
+   stroke: var(--color-muted);
+   stroke-width: 1;
+   shape-rendering: crispEdges;
+   opacity: 0.7;
+}
+.typst-ruler-label {
+   fill: var(--color-muted);
+   font: 9px var(--font-mono);
+}
+.typst-ruler-selection { fill: color-mix(in srgb, var(--color-accent-fill) 22%, transparent); }
+.typst-ruler-selection-edge {
+   stroke: var(--color-accent-fill);
+   stroke-width: 1;
+   shape-rendering: crispEdges;
+}
+
+/* ==== The pointer marks, moved by a transform as the pointer moves ==== */
+.typst-ruler-pointer {
+   position: absolute;
+   left: 0;
+   top: 0;
+   pointer-events: none;
+   background: var(--color-text);
+   visibility: hidden;
+}
+.typst-ruler[data-ruler="top"] .typst-ruler-pointer { width: 1px; height: 100%; }
+.typst-ruler[data-ruler="left"] .typst-ruler-pointer { height: 1px; width: 100%; }

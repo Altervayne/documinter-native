@@ -41,8 +41,10 @@ export interface ContextMenuItem {
 export interface ContextMenuSegmentedEntry {
    type:     'segmented'
    label:    string
+   /** The label names the choice for screen readers only, a header above already saying it. */
+   hidesLabel?: boolean
    value:    string
-   options:  { value: string; label: string }[]
+   options:  { value: string; label: string; title?: string }[]
    onChange: (value: string) => void
 }
 
@@ -253,8 +255,8 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
 /** A labelled segmented choice inside a menu (the document language); choosing keeps the menu open. */
 export function MenuSegmentedRow({ entry }: { entry: ContextMenuSegmentedEntry }) {
    return (
-      <div className="flex flex-col gap-1.5 px-3 pb-2.5 pt-2">
-         <span className="text-xs text-muted">{entry.label}</span>
+      <div className={`flex flex-col gap-1.5 px-3 pb-2.5 ${entry.hidesLabel ? 'pt-0.5' : 'pt-2'}`}>
+         {!entry.hidesLabel && <span className="text-xs text-muted">{entry.label}</span>}
          <SegmentedIconToggle options={entry.options} value={entry.value} onChange={entry.onChange} ariaLabel={entry.label} />
       </div>
    )

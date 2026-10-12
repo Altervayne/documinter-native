@@ -7,6 +7,7 @@
  *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo
  *   Ctrl+Shift+D / K / T / E       the workspace panes
  *   Ctrl+= / Ctrl++, Ctrl+-, Ctrl+0, Ctrl+1   the page zoom of a Typst document (in, out, fit width, actual size)
+ *   Ctrl+R          the rulers of a Typst page; taken even with no page shown, since the webview would reload
  * With no document open the document shortcuts do nothing, and a bound key never reaches the webview's own
  * handling (a browser save or a new window). Ctrl+N and Ctrl+O wait while a dialog is open.
  */
@@ -36,6 +37,8 @@ export interface AppShortcutActions {
    openBinder:  () => void
    /** Runs a page zoom; null or absent while no Typst page is shown, which leaves the zoom keys alone. */
    zoom?:       ((command: ZoomCommand) => void) | null
+   /** Shows or hides the rulers; null or absent while no Typst page is shown. */
+   toggleRulers?: (() => void) | null
 }
 
 function isEditable(element: Element | null): boolean {
@@ -43,6 +46,11 @@ function isEditable(element: Element | null): boolean {
    if ((element as HTMLElement).isContentEditable) return true
    const tag = element.tagName
    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+/** Ctrl+R: the R the layout types, or the key in R's place on a layout without Latin letters. */
+function isRulersKey(event: KeyboardEvent, key: string): boolean {
+   return key === 'r' || (!/^[a-z]$/.test(key) && event.code === 'KeyR')
 }
 
 function isDialogOpen(): boolean {
@@ -72,6 +80,12 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       if (zoomCommand !== null) {
          event.preventDefault()
          actions.zoom?.(zoomCommand)
+         return
+      }
+
+      if (!event.shiftKey && isRulersKey(event, key)) {
+         event.preventDefault()
+         actions.toggleRulers?.()
          return
       }
 

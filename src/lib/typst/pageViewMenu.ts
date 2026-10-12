@@ -1,0 +1,52 @@
+/*
+ * View > Page view of a Typst document: Rulers, then zoom in and out, then Fit width, Fit page and Actual size. The
+ * items are disabled while the page is not shown.
+ */
+
+// -- Type Imports --
+import type { T } from '../i18n'
+import type { CanvasZoom, ZoomCommand } from './canvasZoom'
+import type { ViewMenuAction, ViewMenuGroup } from '../../molecules/ViewMenu'
+
+// -- Utils Imports --
+import { zoomFitItems, zoomStepItems } from './zoomMenu'
+
+// #########
+// # TYPES #
+// #########
+
+interface PageViewInput {
+   zoom:           CanvasZoom
+   /** Runs a zoom; null while the page is not shown. */
+   onZoomCommand:  ((command: ZoomCommand) => void) | null
+   showRulers:     boolean
+   /** Shows or hides the rulers; null while the page is not shown. */
+   onToggleRulers: (() => void) | null
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers }: PageViewInput, t: T): ViewMenuGroup {
+   const rulers: ViewMenuAction = {
+      id:       'rulers',
+      label:    t.typstViewRulers,
+      shortcut: t.shortcutRulers,
+      checked:  showRulers,
+      disabled: onToggleRulers === null,
+      onSelect: () => onToggleRulers?.(),
+   }
+   const stepItems = zoomStepItems(t)
+   const fitItems = zoomFitItems(zoom, t)
+   const zoomActions: ViewMenuAction[] = [...stepItems, ...fitItems].map(item => ({
+      id:              item.id,
+      label:           item.label,
+      shortcut:        item.shortcut,
+      checked:         item.checked,
+      disabled:        onZoomCommand === null,
+      separatorBefore: item === stepItems[0] || item === fitItems[0],
+      onSelect:        () => onZoomCommand?.(item.command),
+   }))
+   return { header: t.typstViewPageGroup, items: [rulers, ...zoomActions] }
+}

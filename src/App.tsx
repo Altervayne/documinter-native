@@ -52,7 +52,9 @@ import { typstNodeLabel } from './lib/typst/nodeLabel'
 import { isTauri } from './lib/platform'
 import { readBinderRegistry } from './lib/native/binderRegistry'
 import { isPanelVisible as isPaneVisible } from './lib/paneTree'
-import { readLastDocumentKind, readLaunchTabs, readLengthUnit, writeLastDocumentKind, writeLengthUnit } from './lib/appSettings'
+import {
+   readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowRulers, writeLastDocumentKind, writeLengthUnit, writeShowRulers,
+} from './lib/appSettings'
 import { closeTabIn, launchTabSet } from './lib/tabList'
 import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 
@@ -526,6 +528,13 @@ export default function App() {
    function changeLengthUnit(unit: LengthUnit): void {
       setLengthUnit(unit)
       writeLengthUnit(unit)
+   }
+
+   // View > Page view > Rulers (Ctrl+R): the rulers on a Typst page's edges, per install, shown by default.
+   const [showRulers, setShowRulers] = useState(readShowRulers)
+   function changeShowRulers(shown: boolean): void {
+      setShowRulers(shown)
+      writeShowRulers(shown)
    }
 
    // View > Highlight data fields: the dotted underline under values that come from the data, per install.
@@ -1862,11 +1871,15 @@ export default function App() {
       canvasZoom.setZoom(zoomAfter(command, canvasZoom.zoom, typstEditingState.canvasFacts?.zoomPercent ?? 100))
    }
 
+   // The rulers toggle with the same reach as the zoom: a Typst page on screen.
+   const toggleRulers = canZoom ? () => changeShowRulers(!showRulers) : null
+
    useAppShortcuts({
       hasDocument,
       binderOpen,
       kind,
       zoom:        canZoom ? runZoomCommand : null,
+      toggleRulers,
       togglePane:  togglePanel,
       undo,
       redo,
@@ -1985,7 +1998,7 @@ export default function App() {
    const typstEditing: TypstEditing | null = activeDocument?.kind === 'typst'
       ? {
          document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
-         zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom,
+         zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom, showRulers, setShowRulers: changeShowRulers,
          ...(activeIsCopy ? { openEditor: () => {} } : {}),
       }
       : null
@@ -2092,6 +2105,8 @@ export default function App() {
             onToggleHighlightDataFields={toggleHighlightDataFields}
             canvasZoom={kind === 'typst' && hasDocument ? canvasZoom.zoom : null}
             onZoomCommand={canZoom ? runZoomCommand : null}
+            showRulers={showRulers}
+            onToggleRulers={toggleRulers}
          />
          </HeaderBoundary>
 

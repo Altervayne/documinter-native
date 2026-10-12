@@ -772,6 +772,7 @@ export const translations = {
       shortcutZoomOut:           'Ctrl+-',
       shortcutZoomFitWidth:      'Ctrl+0',
       shortcutZoomActual:        'Ctrl+1',
+      shortcutRulers:            'Ctrl+R',
       // Typst canvas editor
       typstCanvasDrag:            'Drag to reorder',
       typstCanvasMoveUp:          'Move up',
@@ -1690,6 +1691,11 @@ export const translations = {
       typstZoomTitle:         'Zoom: {level}',
       typstZoomPercent:       '{percent}%',
       typstViewPageGroup:     'Page view',
+      // Rulers
+      typstViewRulers:        'Rulers',
+      typstRulerOptions:      'Ruler options',
+      typstRulerUnitsAll:     'Units, for all documents',
+      typstHideRulers:        'Hide rulers',
       // Data panel
       typstDataPanel:            'Data',
       typstDataFields:           'Fields',
@@ -3053,6 +3059,7 @@ export const translations = {
       shortcutZoomOut:           'Ctrl+-',
       shortcutZoomFitWidth:      'Ctrl+0',
       shortcutZoomActual:        'Ctrl+1',
+      shortcutRulers:            'Ctrl+R',
       // Typst canvas editor
       typstCanvasDrag:            'Glisser pour réordonner',
       typstCanvasMoveUp:          'Monter',
@@ -3966,6 +3973,11 @@ export const translations = {
       typstZoomTitle:         'Zoom\u00a0: {level}',
       typstZoomPercent:       '{percent}\u00a0%',
       typstViewPageGroup:     'Vue de la page',
+      // Rulers
+      typstViewRulers:        'Règles',
+      typstRulerOptions:      'Options des règles',
+      typstRulerUnitsAll:     'Unités, pour tous les documents',
+      typstHideRulers:        'Masquer les règles',
       // Data panel
       typstDataPanel:            'Données',
       typstDataFields:           'Champs',
