@@ -12,6 +12,7 @@ import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { typstPageWords } from '../lib/typst/pageWords'
 import { capturePageThumbnail } from '../lib/typst/templateLibrary/templateThumbnail'
 import { templateThumbnailDocument } from '../lib/typst/templateLibrary/typstTemplate'
+import { reportError } from '../lib/errors'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -56,8 +57,9 @@ export function useTypstTemplateThumbnail(source: TypstTemplateSource, startsWit
          if (!result.ok || result.pages.length === 0) return null
          return capturePageThumbnail(result.pages[0])
       }
+      // A template saves without its thumbnail rather than not at all.
       const ready = capture().catch(error => {
-         console.error('[templates] thumbnail failed:', error)
+         reportError('template.thumbnail', error, { documentKind: 'typst' }, { kind: 'degraded' })
          return null
       })
       readyRef.current = ready

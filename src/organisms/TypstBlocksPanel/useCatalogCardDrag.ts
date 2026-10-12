@@ -5,6 +5,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 // -- Utils Imports --
 import { isPastDragActivation } from '../../lib/dragActivation'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
+import { canAnchor } from '../../lib/typst/model/placedAnchors'
+import { hiddenFlowIndices } from '../../lib/typst/press/hiddenNodes'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
 import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readTemplateDrop } from './canvasGeometry'
 
@@ -28,6 +30,8 @@ export interface CatalogCardDrag {
    /** Over the canvas column, pages and the gaps between them alike, the card travels as the puck. */
    isOverCanvas: boolean
    target:    CatalogDropTarget | null
+   /** A Placed item card over the page of a document with no block it can anchor to: the drop is refused. */
+   isRefused: boolean
 }
 
 export interface CatalogCardDragApi {
@@ -41,6 +45,11 @@ export interface CatalogCardDragApi {
 // ###########
 // # HELPERS #
 // ###########
+
+/** A Placed item moves with a block of the flow; in a document with none, its drop over the page is refused. */
+export function isRefusedCardDrop(typstDocument: TypstDocument, kind: CatalogBlockKind, templateMasterId: NodeId | null, isOver: boolean): boolean {
+   return kind === 'placed' && templateMasterId === null && isOver && !typstDocument.flow.some(canAnchor)
+}
 
 function pointerInside(rect: DOMRect, x: number, y: number): boolean {
    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
@@ -70,7 +79,7 @@ function targetUnderPointer(
       const drop = readPlacedDrop(typstDocument, canvas, pointerX, pointerY, altKey)
       return drop === null ? null : { kind: 'placed', drop }
    }
-   const gaps = insertionGaps(readFlowBoxes(typstDocument, canvas), typstDocument.flow.length, readPageAreas(typstDocument, canvas))
+   const gaps = insertionGaps(readFlowBoxes(typstDocument, canvas), typstDocument.flow.length, readPageAreas(typstDocument, canvas), 0, hiddenFlowIndices(typstDocument))
    return resolveCatalogDrop(kind, pointerX, pointerY, nearestInsertionGap(gaps, pointerY), readDropBodies(typstDocument, canvas))
 }
 
@@ -81,11 +90,13 @@ function targetUnderPointer(
 /** Drags a catalog card onto the page: a ghost of the card follows the pointer and, over the page, the landing
  *  spot shows: the insertion line in the flow, in a grid cell or across a placed item, the whole body a drop fills,
  *  or for a Placed item card the frame it lands as with the pin to its anchor; with a page template open, the
- *  template's bands and the frame of the page item it makes. A release over the page calls `onDrop`. */
+ *  template's bands and the frame of the page item it makes. A release over the page calls `onDrop`, or `onRefused`
+ *  for a Placed item card with no block to anchor to. */
 export function useCatalogCardDrag(
    typstDocument:    TypstDocument,
    templateMasterId: NodeId | null,
    onDrop:           (kind: CatalogBlockKind, target: CatalogDropTarget) => void,
+   onRefused:        (kind: CatalogBlockKind) => void,
 ): CatalogCardDragApi {
    const [drag, setDrag] = useState<CatalogCardDrag | null>(null)
    const isDragClick = useRef(false)
@@ -105,14 +116,17 @@ export function useCatalogCardDrag(
             started = true
             window.document.body.style.userSelect = 'none'
          }
+         const isOver = isOverCanvas(clientX, clientY)
+         const target = targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey)
          setDrag({
             kind,
             pointerX:     clientX,
             pointerY:     clientY,
             cardWidth,
             catalogWidth,
-            isOverCanvas: isOverCanvas(clientX, clientY),
-            target:       targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey),
+            isOverCanvas: isOver,
+            target,
+            isRefused:    isRefusedCardDrop(typstDocument, kind, templateMasterId, isOver),
          })
       }
 
@@ -127,6 +141,7 @@ export function useCatalogCardDrag(
          const target = targetUnderPointer(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
          setDrag(null)
          if (target !== null) onDrop(kind, target)
+         else if (isRefusedCardDrop(typstDocument, kind, templateMasterId, isOverCanvas(upEvent.clientX, upEvent.clientY))) onRefused(kind)
       }
 
       window.addEventListener('pointermove', handleMove)

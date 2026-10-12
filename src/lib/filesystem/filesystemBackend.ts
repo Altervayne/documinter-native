@@ -43,6 +43,7 @@ import { freshTemplateCopy, isTypstTemplate } from '../libraryTemplate'
 import { remapTinForMerge, toTinFolder, toTinDocument, toTinTemplate } from '../tinMapping'
 import { tinSchemaVersionFor } from '../tinFile'
 import { ROOT_FOLDER_ID } from '../binderConstants'
+import { reportError } from '../errors'
 
 import type { BinderBackend, BinderChange } from '../binderBackend'
 import type { DocState, BinderDocumentRecord, BinderFolderRecord, DocumentChrome } from '../../types'
@@ -62,6 +63,24 @@ export class NameTakenError extends Error {
       super(message)
       this.name = 'NameTakenError'
    }
+}
+
+/** A Tin export stopped because some documents could not be read: writing the others would make a backup
+ *  that looks whole and is not. `unreadable` names each file, Binder-relative. */
+export class TinIncompleteError extends Error {
+   readonly unreadable: readonly string[]
+
+   constructor(unreadable: readonly string[], causes: readonly unknown[]) {
+      super(`Could not read ${unreadable.length} document${unreadable.length === 1 ? '' : 's'} for the Tin: ${unreadable.join(', ')}`, { cause: causes[0] })
+      this.name = 'TinIncompleteError'
+      this.unreadable = unreadable
+   }
+}
+
+/** A failed read, named with the file it was reading so the report says which one. */
+function readFailure(path: string, error: unknown): Error {
+   const detail = error instanceof Error ? error.message : String(error)
+   return new Error(`Could not read ${path}: ${detail}`, { cause: error })
 }
 
 /**
@@ -104,15 +123,21 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    /** The last path segment of a relative posix path (a `.mint` file name). */
    const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
-   /** The entry names already present at an ABSOLUTE directory. Missing directory reads as empty. */
-   const takenNamesAt = async (absoluteDir: string): Promise<Set<string>> => {
+   /** The entries of an ABSOLUTE directory, or none when it does not exist. Any other read failure throws:
+    *  reading it as empty would make every name look free, and a create could then reuse a taken one. */
+   const readDirOrNone = async (absoluteDir: string): Promise<Awaited<ReturnType<typeof readDir>>> => {
       try {
-         const entries = await readDir(absoluteDir)
-         return new Set(entries.map(entry => entry.name))
-      } catch {
-         return new Set()
+         return await readDir(absoluteDir)
+      } catch (error) {
+         // A failed existence check counts as present, so the read failure is the one thrown.
+         if (!(await exists(absoluteDir).catch(() => true))) return []
+         throw readFailure(absoluteDir, error)
       }
    }
+
+   /** The entry names already present at an ABSOLUTE directory. Missing directory reads as empty. */
+   const takenNamesAt = async (absoluteDir: string): Promise<Set<string>> =>
+      new Set((await readDirOrNone(absoluteDir)).map(entry => entry.name))
 
    /** The sanitized `.mint` stems already present at an ABSOLUTE directory: each basename minus the
     *  extension IS a sanitized stem, by the filename-policy invariant (stem === sanitizeForFilename(title)),
@@ -222,12 +247,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
     *  be excluded (the folder being renamed / moved within its current parent, so it does not collide with
     *  itself). Missing directory reads as empty. */
    const siblingFolderNames = async (relativeParentDir: string, excludeName?: string): Promise<Set<string>> => {
-      let entries
-      try {
-         entries = await readDir(absolutePath(relativeParentDir))
-      } catch {
-         return new Set()
-      }
+      const entries = await readDirOrNone(absolutePath(relativeParentDir))
       const names = new Set<string>()
       const excludeLower = excludeName?.toLowerCase()
       for (const entry of entries) {
@@ -253,12 +273,19 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const scannedDocuments: ScannedDocument[] = []
       const scannedDirectories: string[] = []
       const parsedByPath = new Map<string, ParsedMint>()
+      // Files and folders that exist but could not be read this pass (a lock, a permission). Their index rows
+      // are kept as they are, so a document someone has open elsewhere does not vanish from the Binder.
+      const unreadableFiles = new Set<string>()
+      const unreadableDirectories: string[] = []
 
       const walk = async (relativeDir: string): Promise<void> => {
          let entries
          try {
             entries = await readDir(absolutePath(relativeDir))
-         } catch {
+         } catch (error) {
+            if (relativeDir === '') throw readFailure(rootPosix, error)
+            unreadableDirectories.push(relativeDir)
+            reportError('binder.reconcile.read', readFailure(relativeDir, error), { binderOpen: true }, { kind: 'degraded' })
             return
          }
          for (const entry of entries) {
@@ -269,7 +296,15 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
                await walk(childDir)
             } else if (entry.isFile && entry.name.endsWith(MINT_EXTENSION)) {
                const path = joinRelative(relativeDir, entry.name)
-               const parsed = parseMint(await readTextFile(absolutePath(path)))
+               let text: string
+               try {
+                  text = await readTextFile(absolutePath(path))
+               } catch (error) {
+                  unreadableFiles.add(path)
+                  reportError('binder.reconcile.read', readFailure(path, error), { binderOpen: true, fileExtension: MINT_EXTENSION }, { kind: 'degraded' })
+                  continue
+               }
+               const parsed = parseMint(text)
                if (!parsed) continue
                parsedByPath.set(path, parsed)
                scannedDocuments.push({
@@ -288,7 +323,10 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       // lastOpenedAt from these, and the folder rebuild below reuses their sortOrder / createdAt.
       const existingRows    = await existingDocumentRows()
       const existingFolders = await index.getAllFolders()
-      const plan = reconcileDocuments(existingRows, scannedDocuments)
+      const isUnreadable = (path: string): boolean =>
+         unreadableFiles.has(path) || unreadableDirectories.some(directory => path.startsWith(`${directory}/`))
+      const heldRows = existingRows.filter(row => isUnreadable(row.path))
+      const plan = reconcileDocuments(existingRows.filter(row => !isUnreadable(row.path)), scannedDocuments)
 
       // Re-id: mint a fresh id and rewrite the file so the id persists inside it. Mutate the cached parse
       // so the record build below reads the consistent id + timestamps. This runs BEFORE record-building,
@@ -402,6 +440,20 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       // the UNIQUE(path) constraint no matter how survivors permuted their on-disk paths (an out-of-band
       // Explorer rename cycle, A<->B), which a per-row UPDATE loop against UNIQUE(path) could not survive.
       // The clear also subsumes stale-row deletion: nothing stale survives it.
+      // -- Unreadable this pass --
+      // Their rows go back as they were. The index's light record has no search text, so such a document
+      // drops out of text search until a pass reads it again.
+      const keptIds = new Set(documentRecords.map(item => item.record.id))
+      const heldRecords = heldRows.length === 0 ? [] : await index.queryDocuments({})
+      for (const row of heldRows) {
+         const record = heldRecords.find(candidate => candidate.id === row.id)
+         if (record !== undefined && !keptIds.has(record.id)) documentRecords.push({ record, path: row.path })
+      }
+      const keptFolderIds = new Set(folderRecords.map(folder => folder.id))
+      for (const folder of existingFolders) {
+         if (!keptFolderIds.has(folder.id) && isUnreadable(folder.id)) folderRecords.push(folder)
+      }
+
       await index.clear()
       for (const folder of folderRecords) await index.upsertFolder(folder)
       for (const item of documentRecords) await index.upsertDocument(item.record, item.path)
@@ -506,15 +558,23 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       return id
    }
 
+   /** The text of an indexed document file, or null when the file is gone. A file that exists but cannot be
+    *  read throws, naming it, so a lock or a permission never reads as a deleted document. */
+   const readDocumentText = async (path: string): Promise<string | null> => {
+      try {
+         return await readTextFile(absolutePath(path))
+      } catch (error) {
+         // A failed existence check counts as present, so the read failure is the one thrown.
+         if (!(await exists(absolutePath(path)).catch(() => true))) return null
+         throw readFailure(path, error)
+      }
+   }
+
    const loadDocument = async (id: string, options?: { touch?: boolean }): Promise<LoadedDocument | null> => {
       const path = await index.getPathById(id)
       if (path === null) return null
-      let text: string
-      try {
-         text = await readTextFile(absolutePath(path))
-      } catch {
-         return null
-      }
+      const text = await readDocumentText(path)
+      if (text === null) return null
       const parsed = parseMint(text)
       if (!parsed) return null
       if (options?.touch !== false) await index.touchLastOpened(id, new Date().toISOString())
@@ -820,21 +880,18 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
 
    /** Read every `.mintplate` under `.templates`, paired with its file name; `template` is null for a file this
     *  build cannot read (a newer or broken one), which still holds its name. Missing directory reads as empty;
-    *  an unreadable file is skipped, never fatal. */
+    *  an unreadable file is skipped and logged, never fatal. */
    const readTemplateFiles = async (): Promise<Array<{ template: LibraryTemplate | null; fileName: string }>> => {
-      let entries
-      try {
-         entries = await readDir(absolutePath(TEMPLATES_DIR))
-      } catch {
-         return []
-      }
+      const entries = await readDirOrNone(absolutePath(TEMPLATES_DIR))
       const result: Array<{ template: LibraryTemplate | null; fileName: string }> = []
       for (const entry of entries) {
          if (!entry.isFile || !entry.name.endsWith(MINTPLATE_EXTENSION)) continue
+         const path = joinRelative(TEMPLATES_DIR, entry.name)
          let text: string
          try {
-            text = await readTextFile(absolutePath(joinRelative(TEMPLATES_DIR, entry.name)))
-         } catch {
+            text = await readTextFile(absolutePath(path))
+         } catch (error) {
+            reportError('template.list', readFailure(path, error), { fileExtension: MINTPLATE_EXTENSION }, { kind: 'degraded' })
             continue
          }
          result.push({ template: parseTemplateFile(text), fileName: entry.name })
@@ -946,19 +1003,28 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       return { loaded, mint }
    }
 
-   /** Read one indexed document's file back into a TinDocument (full body, base64 kept). Reuses the
-    *  shared toTinDocument mapper so the exported record shape stays canonical. */
-   const readTinDocument = async (record: BinderDocumentRecord): Promise<TinDocument | null> => {
-      const path = await index.getPathById(record.id)
-      if (path === null) return null
-      let text: string
-      try {
-         text = await readTextFile(absolutePath(path))
-      } catch {
-         return null
+   /** Read the indexed documents' files back into TinDocuments (full body, base64 kept), through the shared
+    *  toTinDocument mapper so the exported record shape stays canonical. A file that cannot be read or no
+    *  longer parses stops the export with TinIncompleteError: a Tin missing a document must not pass for a
+    *  whole backup. */
+   const readTinDocuments = async (records: readonly BinderDocumentRecord[]): Promise<TinDocument[]> => {
+      const documents: TinDocument[] = []
+      const unreadable: string[] = []
+      const causes: unknown[] = []
+      for (const record of records) {
+         const path = await index.getPathById(record.id)
+         if (path === null) continue
+         try {
+            const parsed = parseMint(await readTextFile(absolutePath(path)))
+            if (parsed === null) throw new Error(`${path} is not a readable Documinter file`)
+            documents.push(toTinDocument(record, parsed.loaded))
+         } catch (error) {
+            unreadable.push(path)
+            causes.push(error)
+         }
       }
-      const parsed = parseMint(text)
-      return parsed ? toTinDocument(record, parsed.loaded) : null
+      if (unreadable.length > 0) throw new TinIncompleteError(unreadable, causes)
+      return documents
    }
 
    const collectBinderForTin = async (): Promise<TinFile> => {
@@ -966,11 +1032,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       const documentRecords = await index.queryDocuments({})
       const templates       = (await listTemplates()).filter(template => isTypstTemplate(template) || !template.builtIn).map(toTinTemplate)
 
-      const documents: TinDocument[] = []
-      for (const record of documentRecords) {
-         const tinDocument = await readTinDocument(record)
-         if (tinDocument) documents.push(tinDocument)
-      }
+      const documents = await readTinDocuments(documentRecords)
 
       return {
          documinterTin: true,
@@ -1011,12 +1073,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       }
 
       const documentRecords = await index.queryDocuments({})
-      const documents: TinDocument[] = []
-      for (const record of documentRecords) {
-         if (!folderIds.has(record.folderId)) continue
-         const tinDocument = await readTinDocument(record)
-         if (tinDocument) documents.push(tinDocument)
-      }
+      const documents = await readTinDocuments(documentRecords.filter(record => folderIds.has(record.folderId)))
 
       // A subtree Tin carries structure + documents only, never the app-wide templates.
       return {
@@ -1283,7 +1340,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       try {
          await reconcile()
       } catch (error) {
-         console.error('[binder] watcher reconcile failed:', error)
+         reportError('binder.watch.reconcile', error, { binderOpen: true })
       } finally {
          reconciling = false
       }
@@ -1367,7 +1424,7 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
    // is usable at once; if it fails the app just runs without live external-edit reconciliation.
    void watch(rootPosix, handleWatchEvent, { recursive: true, delayMs: WATCH_DEBOUNCE_MS })
       .then(stop => { if (disposed) stop(); else unwatch = stop })
-      .catch(error => console.error('[binder] failed to start the filesystem watcher:', error))
+      .catch(error => reportError('binder.watch.start', error, { binderOpen: true }))
 
    return backend
 }

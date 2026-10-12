@@ -241,6 +241,7 @@ export function TypstCanvasPage({
                   key={region.id}
                   type="button"
                   data-region-id={region.id}
+                  data-column-lines={region.columnLines?.join(' ')}
                   onPointerDown={event => onRegionPointerDown?.(region.id, event)}
                   onClick={event => { event.stopPropagation(); onSelect(region.id) }}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}

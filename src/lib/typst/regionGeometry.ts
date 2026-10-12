@@ -4,8 +4,10 @@
  * into its parent frame, so that width is gone from the laid-out pages. The emitter wrote every one of those
  * widths (page margins, a grid's tracks and gutter, a leaf's width and alignment), so they are resolved here the
  * way Typst resolves them: a node spans its container, a narrower leaf its share of it at its alignment, and a
- * figure keeps the size it was measured at. The vertical extent stays the compiler's. A placed item, and a node
- * inside a columns or placed body, whose column the compiler alone knows, keep their measured extent.
+ * figure keeps the size it was measured at. An `auto` grid column is as wide as its content, so its cells take the
+ * extent the page drew them at, from the lines the preview strokes such a grid with. The vertical extent stays the
+ * compiler's. A placed item, and a node inside a columns or placed body, whose column the compiler alone knows,
+ * keep their measured extent.
  */
 
 // -- Type Imports --
@@ -54,9 +56,20 @@ export function trackWidths(tracks: readonly TrackSize[], width: number, gutter:
    return tracks.map((_track, index) => fixed[index] ?? (fractionTotal > 0 ? remaining * fractions[index] / fractionTotal : 0))
 }
 
+/** Each column's extent as the page drew it, from the lines the preview strokes a grid with: one per edge
+ *  without a gutter, both sides of every column with one. Null when the lines do not give `count` columns. */
+export function drawnColumnSpans(lines: readonly number[] | undefined, count: number): Span[] | null {
+   if (lines === undefined || count < 1) return null
+   const edges = [...lines].sort((first, second) => first - second)
+   if (edges.length === count + 1) return edges.slice(0, -1).map((left, index) => ({ x: left, width: edges[index + 1] - left }))
+   if (edges.length === count * 2) return Array.from({ length: count }, (_, index) => ({ x: edges[index * 2], width: edges[index * 2 + 1] - edges[index * 2] }))
+   return null
+}
+
 /** The extent of one cell of a grid laid out across `grid`: cells fill the tracks row-major, a spanning cell
- *  covering its tracks and the gutters between them. */
-function cellSpan(node: GridNode, cellId: NodeId, grid: Span): Span | null {
+ *  covering its tracks and the gutters between them. `drawn` holds the columns as the page drew them, which an
+ *  `auto` column needs: without it, it takes a one-`fr` share. */
+function cellSpan(node: GridNode, cellId: NodeId, grid: Span, drawn: readonly Span[] | null): Span | null {
    const gutter = node.columnGap === undefined ? 0 : lengthToPt(node.columnGap)
    const widths = trackWidths(node.columns, grid.width, gutter)
    const columnCount = Math.max(1, widths.length)
@@ -65,6 +78,10 @@ function cellSpan(node: GridNode, cellId: NodeId, grid: Span): Span | null {
       const column = position % columnCount
       const span = Math.min(cell.colSpan ?? 1, columnCount - column)
       if (cell.id === cellId) {
+         if (drawn !== null && drawn.length === columnCount) {
+            const last = drawn[column + span - 1]
+            return { x: drawn[column].x, width: last.x + last.width - drawn[column].x }
+         }
          const x = grid.x + widths.slice(0, column).reduce((total, value) => total + value + gutter, 0)
          const width = widths.slice(column, column + span).reduce((total, value) => total + value, 0) + gutter * (span - 1)
          return { x, width }
@@ -74,9 +91,12 @@ function cellSpan(node: GridNode, cellId: NodeId, grid: Span): Span | null {
    return null
 }
 
+/** The columns of the grids with an `auto` column, as one page drew them. */
+type DrawnGrids = ReadonlyMap<NodeId, readonly Span[]>
+
 /** The extent a node is laid out in: the page's content area at the top of the flow and in a master's header
  *  and footer, a grid cell's extent inside a grid, or null inside a columns or placed body. */
-function containerSpan(document: TypstDocument, node: FlowNode, page: Span): Span | null {
+function containerSpan(document: TypstDocument, node: FlowNode, page: Span, drawnGrids: DrawnGrids): Span | null {
    const location = findNode(document, node.id)
    if (location === null) return null
    const { parent } = location
@@ -85,18 +105,33 @@ function containerSpan(document: TypstDocument, node: FlowNode, page: Span): Spa
    if (parent.kind === 'body') return null
    const grid = findNode(document, parent.gridId)
    if (grid === null || grid.node.kind !== 'grid') return null
-   const gridSpan = containerSpan(document, grid.node, page)
-   return gridSpan === null ? null : cellSpan(grid.node, parent.cellId, gridSpan)
+   const gridSpan = containerSpan(document, grid.node, page, drawnGrids)
+   return gridSpan === null ? null : cellSpan(grid.node, parent.cellId, gridSpan, drawnGrids.get(grid.node.id) ?? null)
 }
 
 /** The extent of an empty grid cell's box: the cell's own extent in its grid, or null when the grid's is only the
  *  compiler's to know. */
-function emptyCellSpan(document: TypstDocument, cellId: NodeId, page: Span): Span | null {
+function emptyCellSpan(document: TypstDocument, cellId: NodeId, page: Span, drawnGrids: DrawnGrids): Span | null {
    const location = findCell(document, cellId)
    const grid = location === null ? null : findNode(document, location.gridId)
    if (location === null || grid === null || grid.node.kind !== 'grid') return null
-   const gridSpan = containerSpan(document, grid.node, page)
-   return gridSpan === null ? null : cellSpan(grid.node, cellId, gridSpan)
+   const gridSpan = containerSpan(document, grid.node, page, drawnGrids)
+   return gridSpan === null ? null : cellSpan(grid.node, cellId, gridSpan, drawnGrids.get(grid.node.id) ?? null)
+}
+
+/** For each page, the columns the page drew of every grid with an `auto` column. */
+function drawnGridsByPage(clickMap: readonly ClickRegion[], document: TypstDocument): Map<number, Map<NodeId, Span[]>> {
+   const byPage = new Map<number, Map<NodeId, Span[]>>()
+   for (const region of clickMap) {
+      const node = findNode(document, region.id)?.node
+      if (node === undefined || node.kind !== 'grid' || !node.columns.some(track => track.kind === 'auto')) continue
+      const columns = drawnColumnSpans(region.columnLines, node.columns.length)
+      if (columns === null) continue
+      const grids = byPage.get(region.page) ?? new Map<NodeId, Span[]>()
+      grids.set(region.id, columns)
+      byPage.set(region.page, grids)
+   }
+   return byPage
 }
 
 // ##############
@@ -115,16 +150,19 @@ export function containerWidthOf(region: Pick<ClickRegion, 'width' | 'containerW
  *  nor a cell, whose page is unknown, or whose container only the compiler knows is left as it is. */
 export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDescriptor[], document: TypstDocument): ClickRegion[] {
    const areas = contentAreasOfPages(document, clickMap, pages)
+   const drawnGrids = drawnGridsByPage(clickMap, document)
+   const noGrids: DrawnGrids = new Map()
    return clickMap.map(region => {
       const location = findNode(document, region.id)
       const area = areas[region.page]
+      const pageGrids = drawnGrids.get(region.page) ?? noGrids
       if (location === null && area !== undefined) {
-         const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width })
+         const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width }, pageGrids)
          return cell === null ? region : { ...region, x: cell.x, width: cell.width, containerWidth: cell.width }
       }
       // A placed item sits where it was put, as wide as its own frame.
       if (location === null || area === undefined || location.node.kind === 'placed') return region
-      const container = containerSpan(document, location.node, { x: area.x, width: area.width })
+      const container = containerSpan(document, location.node, { x: area.x, width: area.width }, pageGrids)
       if (container === null) return region
       const own = location.node.kind === 'block' ? ownSpan(location.node, container) : container
       const span = own ?? { x: region.x, width: region.width }

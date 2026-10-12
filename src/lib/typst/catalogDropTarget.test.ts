@@ -76,6 +76,13 @@ describe('the boxes of the cells of a grid on the page', () => {
       ])
    })
 
+   it('boxes the cells of an auto column where the page drew it', () => {
+      const grid: GridNode = { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'auto' }], cells: [cell('left'), cell('number')] }
+      const drawn = [{ left: 100, right: 440 }, { left: 440, right: 500 }]
+      expect(gridCellBoxes(grid, gridBox, 2, () => [box(10, 40)], drawn).map(entry => [entry.box.left, entry.box.right])).toEqual([[100, 440], [440, 500]])
+      expect(gridCellBoxes(grid, gridBox, 2, () => [box(10, 40)]).map(entry => [entry.box.left, entry.box.right])).toEqual([[100, 300], [300, 500]])
+   })
+
    it('lets a spanning cell cover its tracks', () => {
       const grid: GridNode = { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'fr', value: 1 }], cells: [{ ...cell('wide'), colSpan: 2 }] }
       expect(gridCellBoxes(grid, gridBox, 2, () => [box(10, 40)])[0].box).toMatchObject({ left: 100, right: 500 })

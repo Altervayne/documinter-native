@@ -5,6 +5,8 @@ import { arrayMove } from '@dnd-kit/sortable'
 
 // -- Hook / Type Imports --
 import { useBinderBackend } from '../contexts/BinderBackendContext'
+import { useLang } from '../contexts/LangContext'
+import { reportError } from '../lib/errors'
 import { useBinderDocuments } from './useBinderDocuments'
 import { useBinderNav } from './useBinderNav'
 import type { BinderDocumentRecord, BinderFolderRecord } from '../types'
@@ -55,6 +57,7 @@ export function useBinderDragAndDrop({
    docs, nav, navigateTo, currentFolder, currentFolderId, manualSortActive, clearDocumentSelection,
 }: UseBinderDragAndDropOptions) {
    const backend = useBinderBackend()
+   const { t } = useLang()
    const { documents, handleMove, handleReorder } = docs
    const { subfolders, ancestors, moveFolder, reorderFolders } = nav
 
@@ -224,10 +227,16 @@ export function useBinderDragAndDrop({
    // Nest folder A into B, rejected if B is a descendant of A (a cycle). Visible siblings can't cycle,
    // but the full ancestor walk is validated regardless.
    const nestFolder = useCallback(async (folderId: string, targetParentId: string) => {
-      const folderAncestors = await backend.getFolderAncestors(targetParentId)
+      let folderAncestors
+      try {
+         folderAncestors = await backend.getFolderAncestors(targetParentId)
+      } catch (error) {
+         reportError('binder.folder.move', error, { surface: 'binder' }, { shown: t.moveFolderFailed })
+         return
+      }
       if (folderAncestors.some(ancestor => ancestor.id === folderId)) return
       await moveFolder(folderId, targetParentId)
-   }, [moveFolder, backend])
+   }, [moveFolder, backend, t])
 
    const handleDragEnd = useCallback((event: DragEndEvent) => {
       const droppedOnBack   = overBackRef.current

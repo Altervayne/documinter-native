@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
@@ -11,6 +12,16 @@ const { version: appVersion } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf-8'),
 )
 
+// The short commit id the bundle is built from, exposed as __APP_BUILD__ so an error report names the build
+// whose source maps match its stack. Empty outside a git checkout.
+function readAppBuild(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+
 export default defineConfig({
   // Relative asset URLs so the bundle resolves under the Tauri asset protocol, not just a web root.
   base: './',
@@ -18,6 +29,7 @@ export default defineConfig({
   clearScreen: false,
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_BUILD__: JSON.stringify(readAppBuild()),
   },
   optimizeDeps: {
     // Vite's dependency pre-bundler mangles Temml's LaTeX tokenizer, it truncates

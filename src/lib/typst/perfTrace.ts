@@ -82,6 +82,7 @@ export function isPerfTraceEnabled(): boolean {
    try {
       return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1'
    } catch {
+      // No storage, no trace.
       return false
    }
 }

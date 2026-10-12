@@ -5,7 +5,11 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../../contexts/LangContext'
+import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
+import { blankTypstDocument } from '../../lib/typst/model/blank'
+import { sequentialIds } from '../../lib/typst/model/fixtures'
 import { CatalogDragOverlay } from './CatalogDragOverlay'
+import { isRefusedCardDrop } from './useCatalogCardDrag'
 import type { CatalogCardDrag } from './useCatalogCardDrag'
 
 declare global {
@@ -28,7 +32,7 @@ afterEach(() => {
 })
 
 function renderDrag(isOverCanvas: boolean): void {
-   const drag: CatalogCardDrag = { kind: 'paragraph', pointerX: 300, pointerY: 200, cardWidth: 180, catalogWidth: 220, isOverCanvas, target: null }
+   const drag: CatalogCardDrag = { kind: 'paragraph', pointerX: 300, pointerY: 200, cardWidth: 180, catalogWidth: 220, isOverCanvas, target: null, isRefused: false }
    act(() => root.render(createElement(LangProvider, { lang: 'fr', setLang: () => {}, children: createElement(CatalogDragOverlay, { drag }) })))
 }
 
@@ -57,5 +61,28 @@ describe('a catalog card dragged toward the page', () => {
       expect(puck?.dataset.shown).toBe('true')
       expect(puck?.dataset.place).toBe('beside')
       expect(puck?.textContent).toBe('Paragraphe')
+   })
+})
+
+describe('a Placed item card over a document with no block to anchor to', () => {
+   it('refuses the drop only when the flow holds no block a placed item can move with', () => {
+      const blank = blankTypstDocument({ masterName: 'Page', newId: sequentialIds('n') })
+      const empty = { ...blank, flow: [] }
+      expect(isRefusedCardDrop(empty, 'placed', null, true)).toBe(true)
+      expect(isRefusedCardDrop(empty, 'placed', null, false)).toBe(false)
+      expect(isRefusedCardDrop(empty, 'placed', 'master', true)).toBe(false)
+      expect(isRefusedCardDrop(empty, 'paragraph', null, true)).toBe(false)
+      expect(isRefusedCardDrop(blank, 'placed', null, true)).toBe(false)
+   })
+
+   it('turns the puck to its refused tone with the reason on its pill', async () => {
+      const drag: CatalogCardDrag = { kind: 'placed', pointerX: 300, pointerY: 200, cardWidth: 180, catalogWidth: 220, isOverCanvas: true, target: null, isRefused: true }
+      const editing = { document: blankTypstDocument({ masterName: 'Page', newId: sequentialIds('n') }) } as unknown as TypstEditing
+      const overlay = createElement(TypstEditingProvider, { value: editing, children: createElement(CatalogDragOverlay, { drag }) })
+      act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: overlay })))
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 60)) })
+      const puck = document.body.querySelector<HTMLElement>('[data-drag-puck]')
+      expect(puck?.dataset.tone).toBe('refused')
+      expect(puck?.textContent).toContain('Add a block first')
    })
 })

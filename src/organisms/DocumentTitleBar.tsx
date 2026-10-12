@@ -7,13 +7,14 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities'
 
 // -- Icon Imports --
-import { X, ChevronLeft, ChevronRight, Database } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Database, History } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta, OpenDocument } from '../types'
 
 // -- Lib Imports --
 import { isEmptyDocument } from '../lib/document'
+import { fillShown } from '../lib/errors'
 import { valueFieldCount } from '../lib/typst/press/dataPanelRows'
 
 // -- Molecule Imports --
@@ -21,6 +22,7 @@ import { TabContextMenu } from '../molecules/TabContextMenu'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
+import { useRecovery } from '../contexts/RecoveryContext'
 
 // Keep the dragged overlay gliding along the rail (horizontal only); a tab never moves vertically.
 const RAIL_MODIFIERS: Modifier[] = [({ transform }) => ({ ...transform, y: 0 })]
@@ -49,20 +51,26 @@ interface TabChipContentProps {
    onDraftChange:  (value: string) => void
    onTitleBlur:    () => void
    onTitleKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
+   /** A recovery copy waits for this tab's document. */
+   holdsCopy?:     boolean
+   /** The tab shows a recovery copy, read only: the title of the document copied. */
+   copyOf?:        string
 }
 
 /** The inner chip visual (title / edit input, dirty dot, close x). Shared by the sortable row and the
  *  drag-overlay clone so the dragged tab looks identical without duplicating markup. */
 function TabChipContent({
    openDocument, isActive, isEditing, titleDraft, placeholder, editAriaLabel, closeAriaLabel,
-   inputRef, onClose, onDraftChange, onTitleBlur, onTitleKeyDown,
+   inputRef, onClose, onDraftChange, onTitleBlur, onTitleKeyDown, holdsCopy = false, copyOf,
 }: TabChipContentProps) {
    const { t } = useLang()
+   const isCopy  = copyOf !== undefined
    const isDirty = openDocument.saveStatus !== 'clean'
    // A scratch tab with real content was never saved (no record, no autosave): flag its dot red, the
-   // header's "Never saved" danger colour. A pristine blank scratch tab shows no dot, like a clean tab.
-   const neverSaved = openDocument.documentId === null && !isEmptyDocument(openDocument)
-   const title      = openDocument.meta.title || placeholder
+   // header's "Never saved" danger colour. A pristine blank scratch tab shows no dot, like a clean tab. A tab
+   // showing a recovery copy is never saved by design and shows none.
+   const neverSaved = !isCopy && openDocument.documentId === null && !isEmptyDocument(openDocument)
+   const title      = isCopy ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder
    // A Typst document filled from data says so on its tab: the pill gains the data glyph.
    const dataFieldCount = openDocument.kind === 'typst' ? valueFieldCount(openDocument.typst.press?.fields ?? []) : 0
 
@@ -103,6 +111,12 @@ function TabChipContent({
             ? <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-red" />
             : isDirty && <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-yellow" />}
 
+         {holdsCopy && (
+            <span title={t.recoveryTabMark} className="shrink-0 inline-flex text-accent">
+               <History size={12} />
+            </span>
+         )}
+
          <button
             type="button"
             aria-label={closeAriaLabel}
@@ -127,7 +141,8 @@ interface TabChipProps extends TabChipContentProps {
 }
 
 function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...contentProps }: TabChipProps) {
-   const { openDocument, isActive, placeholder } = contentProps
+   const { t } = useLang()
+   const { openDocument, isActive, placeholder, copyOf } = contentProps
    // A 5px drag threshold (the shared PointerSensor) keeps a plain click landing as activate.
    const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: openDocument.tabKey })
 
@@ -147,7 +162,7 @@ function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...content
          onClick={onChipClick}
          onDoubleClick={onChipDoubleClick}
          onContextMenu={onChipContextMenu}
-         title={openDocument.meta.title || placeholder}
+         title={copyOf !== undefined ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder}
          className={tabChipClassName(isActive)}
       >
          <TabChipContent {...contentProps} />
@@ -175,6 +190,7 @@ interface DocumentTitleBarProps {
  *  drag-reorderable via a DragOverlay clone that never changes the active tab or resizes the bar. */
 export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, onCloseTab, onReorderTabs, onDuplicateTab, onMetaChange }: DocumentTitleBarProps) {
    const { t } = useLang()
+   const recovery = useRecovery()
    // The tab being title-edited (null = none). Tracking the tabKey, not a boolean, means a tab switch
    // or closing the edited tab implicitly ends editing (the input renders only while it matches the
    // active tab), so no reset-on-switch effect is needed.
@@ -253,6 +269,8 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
    // Enter inline title-edit (double-click or context-menu Rename). Activates the tab first if needed;
    // editing renders only once it's active.
    function startEditing(tabKey: string) {
+      // A tab showing a recovery copy is read only.
+      if (recovery?.copyTabTitles.has(tabKey)) return
       if (tabKey !== activeTabKey) onActivateTab(tabKey)
       const target = openDocuments.find(openDocument => openDocument.tabKey === tabKey)
       setTitleDraft(target?.meta.title ?? '')
@@ -359,6 +377,8 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                      onDraftChange={setTitleDraft}
                      onTitleBlur={handleTitleBlur}
                      onTitleKeyDown={handleTitleKeyDown}
+                     holdsCopy={recovery?.tabMarks.has(openDocument.tabKey) ?? false}
+                     copyOf={recovery?.copyTabTitles.get(openDocument.tabKey)}
                   />
                ))}
             </SortableContext>
@@ -381,6 +401,8 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                         onDraftChange={() => {}}
                         onTitleBlur={() => {}}
                         onTitleKeyDown={() => {}}
+                        holdsCopy={recovery?.tabMarks.has(draggedTab.tabKey) ?? false}
+                        copyOf={recovery?.copyTabTitles.get(draggedTab.tabKey)}
                      />
                   </div>
                )}

@@ -149,6 +149,7 @@ export function isAnimatedImageBytes(bytes: Uint8Array, mimeType: string): boole
       }
       return false
    } catch {
+      // Bytes too short or odd to inspect are not an animation.
       return false
    }
 }

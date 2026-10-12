@@ -6,6 +6,7 @@
  */
 
 import { isSvgFile, isAnimatedImageBytes, readFileAsDataUrl } from './imageFormat'
+import { fileExtensionOf, reportError } from './errors'
 
 /** Default cap on the longest edge of a downscaled image, in device pixels. */
 export const DEFAULT_MAX_EDGE = 2048
@@ -98,4 +99,15 @@ export function decodeImageSize(src: string): Promise<{ width: number; height: n
       image.onerror = () => resolve({ width: 0, height: 0 })
       image.src = src
    })
+}
+
+/** downscaleImageToDataUrl for an image the writer picked: a file that does not load is reported with `shown`
+ *  and comes back as null, so the pick simply changes nothing. */
+export async function downscalePickedImage(file: File, shown: string, maxEdge = DEFAULT_MAX_EDGE): Promise<DownscaledImage | null> {
+   try {
+      return await downscaleImageToDataUrl(file, maxEdge)
+   } catch (error) {
+      reportError('image.pick', error, { fileExtension: fileExtensionOf(file.name) }, { shown })
+      return null
+   }
 }

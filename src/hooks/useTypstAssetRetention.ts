@@ -11,6 +11,7 @@ import { isTauri } from '../lib/platform'
 import { retainedAssetPaths } from '../lib/typst/assetRetention'
 import { computeAssetKey } from '../lib/typst/model/assetKeys'
 import { nativeAssetTable } from '../lib/typst/nativeAssetTable'
+import { reportError } from '../lib/errors'
 
 // Asset keys of Documint images by data URL, kept to the images of the latest pass so it never outgrows the open
 // documents.
@@ -57,8 +58,9 @@ export function useTypstAssetRetention(openDocuments: readonly OpenDocument[], a
    const hasJustSaved = activeSaveStatus === 'saved'
    useEffect(() => {
       if (!isTauri()) return
+      // Unused images stay in the compiler until the next moment that evicts; nothing the writer sees.
       retainOpenDocumentAssets(documentsRef.current).catch(error => {
-         console.warn('[typst] asset retention failed:', error)
+         reportError('typst.assets.retain', error, {}, { kind: 'degraded' })
       })
    }, [tabSet, activeTabKey, hasJustSaved])
 }

@@ -86,6 +86,33 @@ describe('regionsInContainers', () => {
       expect(spanOf(result[4])).toEqual([round(MARGIN + 120 + fraction), round(3 * fraction), round(3 * fraction)])
    })
 
+   it('spans a cell of an auto column as the page drew it, from the grid probe lines', () => {
+      const grid: GridNode = {
+         kind: 'grid', id: 'footer-grid', columns: [{ kind: 'fr', value: 1 }, { kind: 'auto' }],
+         cells: [{ id: 'cell-left', body: [text('left')] }, { id: 'cell-right', body: [text('number')] }],
+      }
+      const right = MARGIN + CONTENT
+      const autoLeft = right - 40
+      const drawnGrid: ClickRegion = { ...measured('footer-grid'), columnLines: [MARGIN, autoLeft, right] }
+      const result = regions([drawnGrid, measured('left'), measured('number', autoLeft, 38)], [grid])
+      expect(spanOf(result[1])).toEqual([round(MARGIN), round(autoLeft - MARGIN), round(autoLeft - MARGIN)])
+      expect(spanOf(result[2])).toEqual([round(autoLeft), 40, 40])
+      // Without the lines, the auto column takes a one-fr share: half the grid.
+      const undrawn = regions([measured('footer-grid'), measured('left'), measured('number', autoLeft, 38)], [grid])
+      expect(spanOf(undrawn[2])[1]).toEqual(round(CONTENT / 2))
+   })
+
+   it('reads both sides of each column from the lines of a grid with a gutter', () => {
+      const grid: GridNode = {
+         kind: 'grid', id: 'gutter-grid', columns: [{ kind: 'auto' }, { kind: 'fr', value: 1 }], columnGap: { unit: 'pt', value: 20 },
+         cells: [{ id: 'cell-a', body: [text('a')] }, { id: 'cell-b', body: [] }],
+      }
+      const drawnGrid: ClickRegion = { ...measured('gutter-grid'), columnLines: [MARGIN, MARGIN + 60, MARGIN + 80, MARGIN + CONTENT] }
+      const result = regions([drawnGrid, measured('a'), measured('cell-b', 300, 12)], [grid])
+      expect(spanOf(result[1])).toEqual([round(MARGIN), 60, 60])
+      expect(spanOf(result[2])).toEqual([round(MARGIN + 80), round(CONTENT - 80), round(CONTENT - 80)])
+   })
+
    it('gives a narrower leaf its real width at its alignment', () => {
       const flow = [
          text('center', { blockWidth: 50, align: 'center' }),

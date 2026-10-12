@@ -126,6 +126,7 @@ function atomBoxOf(region: ClickRegion): AtomBox | null {
       if (nodeId === undefined || !Number.isInteger(offset)) return null
       return { nodeId, field, offset, page: region.page, x: region.x, y: region.y, width: region.width, height: region.height }
    } catch {
+      // A label this build did not write is not an atom box.
       return null
    }
 }

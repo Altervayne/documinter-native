@@ -7,6 +7,7 @@ import { downloadTemplate, downloadTypstTemplate, loadTemplateFile } from '../li
 import { useToast } from '../contexts/ToastContext'
 import { useLang } from '../contexts/LangContext'
 import { useBinderBackend } from '../contexts/BinderBackendContext'
+import { fillShown, reportError } from '../lib/errors'
 
 /**
  * Loads the saved templates (newest-updated first) and exposes the template actions: save-from-chrome
@@ -23,6 +24,8 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
 
    const [stored, setStored]       = useState<LibraryTemplate[]>([])
    const [isLoading, setIsLoading] = useState(true)
+   // Bumped by a failed list's Try again.
+   const [listAttempt, setListAttempt] = useState(0)
 
    useEffect(() => {
       let active = true
@@ -31,11 +34,10 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
          .catch(error => {
             if (!active) return
             setIsLoading(false)
-            console.error('[templates] listTemplates failed:', error)
-            showToast(t.binderActionFailed, { type: 'error' })
+            reportError('template.list', error, { surface: 'binder' }, { shown: t.templateListFailed, retry: () => setListAttempt(attempt => attempt + 1) })
          })
       return () => { active = false }
-   }, [dataVersion, showToast, t, backend])
+   }, [dataVersion, listAttempt, t, backend])
 
    // Capture a live document's chrome into a named template and store it (values blanked, pages
    // stripped, presentation/format normalized by captureTemplate).
@@ -45,21 +47,28 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
          await backend.saveTemplate(template)
          onChanged()
          showToast(t.templateSaved, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('template.save', error, { target: 'template' }, { shown: fillShown(t.templateSaveFailed, { name }) })
       }
    }, [onChanged, showToast, t, backend])
 
    // Store a Typst template Save as template composed. `replaces` says it takes the place of a template of the
    // same name (it carries that template's id), for the toast.
    const handleSaveTypst = useCallback(async (template: TypstTemplate, replaces: boolean) => {
-      try {
-         await backend.saveTemplate(template)
-         onChanged()
-         showToast(replaces ? t.typstTemplateReplaced : t.templateSaved, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      const attempt = async (): Promise<void> => {
+         try {
+            await backend.saveTemplate(template)
+            onChanged()
+            showToast(replaces ? t.typstTemplateReplaced : t.templateSaved, { type: 'success' })
+         } catch (error) {
+            // Saving the same template, id included, again is harmless.
+            reportError('template.save-typst', error, { target: 'template', documentKind: 'typst' }, {
+               shown: fillShown(t.templateSaveFailed, { name: template.name }),
+               retry: () => { void attempt() },
+            })
+         }
       }
+      await attempt()
    }, [onChanged, showToast, t, backend])
 
    const handleRename = useCallback(async (id: string, name: string) => {
@@ -67,8 +76,9 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
          await backend.renameTemplate(id, name, Date.now())
          onChanged()
          showToast(t.templateRenamed, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('template.rename', error, { target: 'template' }, { shown: fillShown(t.templateRenameFailed, { name }) })
+         onChanged()
       }
    }, [onChanged, showToast, t, backend])
 
@@ -77,10 +87,12 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
          await backend.deleteTemplate(id)
          onChanged()
          showToast(t.templateDeleted, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         const name = stored.find(template => template.id === id)?.name ?? ''
+         reportError('template.delete', error, { target: 'template' }, { shown: fillShown(t.templateDeleteFailed, { name }) })
+         onChanged()
       }
-   }, [onChanged, showToast, t, backend])
+   }, [onChanged, showToast, t, backend, stored])
 
    // Duplicate any template (built-in or stored) into a fresh, editable, stored copy. The `builtIn`
    // flag is dropped so the copy is fully editable / deletable.
@@ -98,30 +110,41 @@ export function useTemplates(dataVersion: number, onChanged: () => void) {
          await backend.saveTemplate(copy)
          onChanged()
          showToast(t.templateDuplicated, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('template.duplicate', error, { target: 'template' }, { shown: fillShown(t.templateDuplicateFailed, { name: template.name }) })
       }
    }, [onChanged, showToast, t, backend])
 
    // Save a template as a portable file: a Documint one as `.documinter-template.json`, a Typst one as the
    // `.mintplate` the Binder stores it in.
-   const handleExport = useCallback(async (template: LibraryTemplate) => {
-      if (isTypstTemplate(template)) await downloadTypstTemplate(template)
-      else await downloadTemplate(template)
-      showToast(t.templateExported, { type: 'success' })
+   const handleExport = useCallback(async (template: LibraryTemplate): Promise<void> => {
+      const attempt = async (): Promise<void> => {
+         try {
+            if (isTypstTemplate(template)) await downloadTypstTemplate(template)
+            else await downloadTemplate(template)
+            showToast(t.templateExported, { type: 'success' })
+         } catch (error) {
+            reportError('template.export', error, { target: 'template' }, {
+               shown: fillShown(t.templateExportFailed, { name: template.name }),
+               retry: () => { void attempt() },
+            })
+         }
+      }
+      await attempt()
    }, [showToast, t])
 
-   // Import a template file: pick it, store it as a fresh template (new id + timestamps).
+   // Import a template file: pick it, store it as a fresh template (new id + timestamps). A file that is not a
+   // template is the file's problem and says so plainly; a failed read or write is reported.
    const handleImport = useCallback(() => {
-      void loadTemplateFile(
+      loadTemplateFile(
          imported => {
             const template = freshTemplateCopy(imported, crypto.randomUUID(), Date.now())
             backend.saveTemplate(template)
                .then(() => { onChanged(); showToast(t.templateImported, { type: 'success' }) })
-               .catch(() => showToast(t.binderActionFailed, { type: 'error' }))
+               .catch(error => reportError('template.import', error, { target: 'template' }, { shown: t.templateImportFailed }))
          },
          () => showToast(t.templateImportInvalid, { type: 'error' }),
-      ).catch(() => showToast(t.templateImportInvalid, { type: 'error' }))
+      ).catch(error => reportError('template.import', error, { target: 'template' }, { shown: t.readFileFailed }))
    }, [onChanged, showToast, t, backend])
 
    const templates: DocumentTemplate[] = [...BUILT_IN_TEMPLATES, ...stored.filter(isDocumintTemplate)]

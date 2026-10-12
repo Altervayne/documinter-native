@@ -97,6 +97,7 @@ function loadStorage(): DockStorage {
    try {
       return migrateFromLegacy()
    } catch {
+      // A legacy layout that cannot be migrated starts from the default dock.
       return { activeLayout: createDefaultDockLayout(newGroupId()), closedPanels: {}, floatingPanels: {} }
    }
 }

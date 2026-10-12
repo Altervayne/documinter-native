@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { blankTypstDocument } from './blank'
 import { documentLanguageOf, setDocumentLanguage, withDocumentLanguage } from './documentLanguage'
 import { buildPressFixture, sequentialIds } from './fixtures'
-import { addSeededField, newFieldPath, readableKey, seedSampleJson, seedValue, uniqueFieldKey } from './pressFieldSeeding'
+import { addSeededField, newFieldPath, readableKey, renameSeededField, seedSampleJson, seedValue, uniqueFieldKey, updateSeededField } from './pressFieldSeeding'
+import { setSampleValue } from './pressSampleOperations'
 import { readJsonObject } from './jsonText'
 import { importSample, seededSampleJson, uniqueSampleName } from './pressSampleImport'
 import type { DataField, TypstDocument } from './types'
@@ -82,6 +83,39 @@ describe('addSeededField', () => {
    it('refuses a taken key and changes nothing', () => {
       const document = buildPressFixture()
       expect(addSeededField(document, null, 0, { key: 'total', type: 'number' }, OPTIONS).document).toBe(document)
+   })
+})
+
+describe('a value still at its seed follows the field', () => {
+   function withNewField(): TypstDocument {
+      return addSeededField(blank(), null, 0, { key: 'field', type: 'string' }, OPTIONS).document
+   }
+
+   it('gives a retyped field the new type seed: "Field" never stays in a number', () => {
+      const result = updateSeededField(withNewField(), 'field', { type: 'number' }, OPTIONS.today)
+      expect(sampleValue(result.document, 'sample-1')).toEqual({ field: 1234.5 })
+   })
+
+   it('gives a renamed field the new key seed, then the type seed', () => {
+      const renamed = renameSeededField(withNewField(), 'field', 'discount', OPTIONS.today).document
+      expect(sampleValue(renamed, 'sample-1')).toEqual({ discount: 'Discount' })
+      const retyped = updateSeededField(renamed, 'discount', { type: 'date' }, OPTIONS.today).document
+      expect(sampleValue(retyped, 'sample-1')).toEqual({ discount: '2026-09-25' })
+   })
+
+   it('leaves a value the developer typed alone', () => {
+      const typed = setSampleValue(withNewField(), 'sample-1', ['field'], '"ACME"').document
+      const renamed = renameSeededField(typed, 'field', 'client', OPTIONS.today).document
+      expect(sampleValue(renamed, 'sample-1')).toEqual({ client: 'ACME' })
+      const retyped = updateSeededField(renamed, 'client', { type: 'number' }, OPTIONS.today).document
+      expect(sampleValue(retyped, 'sample-1')).toEqual({ client: 'ACME' })
+   })
+
+   it('reseeds every item of an array of objects', () => {
+      const document = addSeededField(buildPressFixture(), 'items', 4, { key: 'detail', type: 'string' }, OPTIONS).document
+      const result = updateSeededField(document, 'items[].detail', { type: 'boolean' }, OPTIONS.today)
+      const items = sampleValue(result.document, 'long').items as Record<string, unknown>[]
+      expect(items.every(item => item.detail === true)).toBe(true)
    })
 })
 

@@ -139,6 +139,7 @@ export function readMint(text: string): MintRead {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return { status: 'refused', reason: 'not-a-document' }
       raw = value as Record<string, unknown>
    } catch {
+      // Text that is not JSON is not a document: a refusal, said by the caller.
       return { status: 'refused', reason: 'not-a-document' }
    }
    if (!raw.meta) return { status: 'refused', reason: 'not-a-document' }

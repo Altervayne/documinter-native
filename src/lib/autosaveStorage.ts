@@ -30,6 +30,7 @@ export function readAutosave(): AutosaveData | null {
          docAccent: data.docAccent ?? '#2dcea8',
       }
    } catch {
+      // A malformed legacy autosave is treated as none.
       return null
    }
 }

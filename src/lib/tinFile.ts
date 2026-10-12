@@ -135,6 +135,7 @@ export function parseTin(text: string): TinFile | null {
          .filter((template): template is TinTemplate => template !== null)
       return { ...(raw as TinFile), templates, documents }
    } catch {
+      // Text that is not a Tin reads as none; the caller says so.
       return null
    }
 }

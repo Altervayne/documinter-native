@@ -98,6 +98,16 @@ describe('NumberField', () => {
    })
 })
 
+describe('NumberField raw text', () => {
+   it('clears raw text that is not a number when emptied, with no valid number typed first', () => {
+      const onCommit = vi.fn()
+      render(createElement(NumberField, { value: null, rawText: 'Field', allowEmpty: true, onCommit, ariaLabel: 'Discount' }))
+      type(input(), '')
+      blur(input())
+      expect(onCommit).toHaveBeenCalledWith(null)
+   })
+})
+
 describe('DateField', () => {
    it('commits an ISO date and refuses a date that does not exist', () => {
       const onCommit = vi.fn()
@@ -109,6 +119,22 @@ describe('DateField', () => {
       type(input(), '2026-11-02')
       key(input(), 'Enter')
       expect(onCommit).toHaveBeenCalledWith('2026-11-02')
+   })
+
+   it('clears raw text that is not a date when emptied', () => {
+      const onCommit = vi.fn()
+      render(createElement(DateField, { value: null, rawText: 'Field', allowEmpty: true, onCommit, ariaLabel: 'Due' }))
+      type(input(), '')
+      blur(input())
+      expect(onCommit).toHaveBeenCalledWith(null)
+   })
+
+   it('commits nothing when an empty field is left empty', () => {
+      const onCommit = vi.fn()
+      render(createElement(DateField, { value: null, allowEmpty: true, onCommit, ariaLabel: 'Due' }))
+      type(input(), '')
+      blur(input())
+      expect(onCommit).not.toHaveBeenCalled()
    })
 })
 

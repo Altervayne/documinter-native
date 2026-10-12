@@ -176,13 +176,21 @@ export function loneEmptyParagraph(list: readonly FlowNode[]): NodeId | null {
  * out in `gridBox` (`pxPerPt` converts the model's lengths). Down, a row spans the boxes its cells draw on the page
  * (`contentOf`: a cell's nodes, or the blank line a cell holding nothing keeps), from the grid's top for the first
  * row to its bottom for the last, rows meeting halfway between them. A cell whose row draws nothing on the page is
- * left out.
+ * left out. `drawnColumns` holds the screen extent of each column as the page drew it, which an `auto` column
+ * needs; without it, an `auto` column takes a one-`fr` share.
  */
-export function gridCellBoxes(grid: GridNode, gridBox: ScreenBox, pxPerPt: number, contentOf: (cell: GridCell) => readonly NodeBox[]): { cell: GridCell; box: ScreenBox }[] {
+export function gridCellBoxes(
+   grid:          GridNode,
+   gridBox:       ScreenBox,
+   pxPerPt:       number,
+   contentOf:     (cell: GridCell) => readonly NodeBox[],
+   drawnColumns:  readonly { left: number; right: number }[] | null = null,
+): { cell: GridCell; box: ScreenBox }[] {
    if (pxPerPt <= 0) return []
    const gutterPt = grid.columnGap === undefined ? 0 : lengthToPt(grid.columnGap)
    const widthsPt = trackWidths(grid.columns, (gridBox.right - gridBox.left) / pxPerPt, gutterPt)
    const columnCount = Math.max(1, widthsPt.length)
+   const drawn = drawnColumns !== null && drawnColumns.length === columnCount ? drawnColumns : null
 
    const cells: { cell: GridCell; row: number; left: number; right: number }[] = []
    const rowExtents = new Map<number, { top: number; bottom: number }>()
@@ -193,8 +201,8 @@ export function gridCellBoxes(grid: GridNode, gridBox: ScreenBox, pxPerPt: numbe
       const startPt = widthsPt.slice(0, column).reduce((total, width) => total + width + gutterPt, 0)
       const widthPt = widthsPt.slice(column, column + span).reduce((total, width) => total + width, 0) + gutterPt * (span - 1)
       const row = Math.floor(position / columnCount)
-      const left = gridBox.left + startPt * pxPerPt
-      cells.push({ cell, row, left, right: left + widthPt * pxPerPt })
+      const left = drawn === null ? gridBox.left + startPt * pxPerPt : drawn[column].left
+      cells.push({ cell, row, left, right: drawn === null ? left + widthPt * pxPerPt : drawn[column + span - 1].right })
       for (const box of contentOf(cell)) {
          const extent = rowExtents.get(row)
          rowExtents.set(row, extent === undefined

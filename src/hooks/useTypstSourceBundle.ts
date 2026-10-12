@@ -8,6 +8,7 @@ import { useLang } from '../contexts/LangContext'
 import { collectImageDataUrls, createTypstAssetTable, type AssetPathResolver } from '../lib/typst/assetTable'
 import { emitTypstDocument, projectEmitOptions, type TypstEnvelope } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
+import { reportError } from '../lib/errors'
 
 // -- Type Imports --
 import type { WrittenSource } from '../lib/typst/sourceWriter'
@@ -41,9 +42,9 @@ export function useTypstSourceBundle(
 
    useEffect(() => {
       let isCurrent = true
-      void sourceAssetTable.prepare(dataUrls).then(resolve => {
+      sourceAssetTable.prepare(dataUrls).then(resolve => {
          if (isCurrent) setResolved({ key, resolve })
-      })
+      }).catch(error => reportError('typst.source-pane', error, { documentKind: 'typst', paneId: 'typst-source' }))
       return () => { isCurrent = false }
       // dataUrls follows key: the effect reruns only when the document names other images.
       // eslint-disable-next-line react-hooks/exhaustive-deps

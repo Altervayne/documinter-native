@@ -10,6 +10,7 @@ import type { TypstEnvelope } from '../lib/typst/emitDocument'
 // -- Lib Imports --
 import { compileTypstPreview, failedPreviewResult, type TypstPreviewResult } from '../lib/typst/compilePreview'
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
+import { reportError } from '../lib/errors'
 import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
@@ -220,6 +221,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          },
          onFailure: (error, request) => {
             clearSlowTimer()
+            // Emitting or promoting the document threw before the compiler ran: an app failure, shown in the pane.
+            reportError('typst.compile.preview', error, { documentKind: request.source.kind })
             apply(request.documentKey, failedPreviewResult([String(error)]), null, request.source.kind === 'typst' ? request.source.document : null)
          },
          onIdle: () => {

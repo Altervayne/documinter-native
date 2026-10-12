@@ -9,6 +9,7 @@
 
 // -- Utils Imports --
 import { walkDocument } from './model/nodeIndex'
+import { reportError } from '../errors'
 
 // -- Type Imports --
 import type { TypstDocument } from './model/types'
@@ -90,6 +91,7 @@ export function decodeRasterDataUrl(dataUrl: string): RasterPayload | null {
    try {
       binary = atob(dataUrl.slice(comma + 1))
    } catch {
+      // Undecodable image data draws as a missing image.
       return null
    }
    const bytes = new Uint8Array(binary.length)
@@ -149,12 +151,16 @@ export function createTypstAssetTable(register: AssetRegistrar, evict?: AssetEvi
       if (pending !== undefined) return pending
       const startedGeneration = generation
       const bytes = bytesOf()
-      const registration = (bytes === null ? Promise.reject(new Error('undecodable asset')) : register(path, bytes)).then(
+      // Undecodable data draws as a missing image: the document's own state, not a failure.
+      const registration = bytes === null ? Promise.resolve(false) : register(path, bytes).then(
          () => {
             if (startedGeneration === generation) registeredPaths.add(path)
             return true
          },
-         () => false,
+         (error: unknown) => {
+            reportError('typst.assets.register', error)
+            return false
+         },
       )
       pendingRegistrations.set(path, registration)
       void registration.then(() => {
@@ -169,7 +175,10 @@ export function createTypstAssetTable(register: AssetRegistrar, evict?: AssetEvi
       if (identity === undefined) {
          decoded = decodeRasterDataUrl(dataUrl)
          const payload = decoded
-         identity = payload === null ? Promise.resolve(null) : hashedAssetPath(payload).catch(() => null)
+         identity = payload === null ? Promise.resolve(null) : hashedAssetPath(payload).catch((error: unknown) => {
+            reportError('typst.assets.register', error)
+            return null
+         })
          pathsByDataUrl.set(dataUrl, identity)
       }
       const path = await identity

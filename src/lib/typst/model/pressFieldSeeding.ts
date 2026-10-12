@@ -3,14 +3,15 @@
  * string takes its key made readable ("vat_number" gives "Vat number"), a number 1234.5, a date the day it was
  * made, a boolean true, an array three items. A value the developer's data already holds is never overwritten,
  * and a missing parent object is created on the way. The first field of a document also creates the first
- * sample and sets the document language, so the whole start of a Press is one undo step.
+ * sample and sets the document language, so the whole start of a Press is one undo step. A value still at its
+ * seed follows the field: a retype or a rename gives it the new seed, so "Field" never stays in a number.
  */
 
 // -- Utils Imports --
-import { childPath, fieldAt, isDataKey, parseDataPath } from './dataPath'
+import { childPath, fieldAt, isDataKey, lastKey, parentOf, parseDataPath } from './dataPath'
 import { withDocumentLanguage } from './documentLanguage'
 import { isJsonObject, readJsonText, setJsonValue } from './jsonText'
-import { addField } from './pressFieldOperations'
+import { addField, renameField, updateField } from './pressFieldOperations'
 import { holdsFields } from './pressFields'
 import { pressOf, withPress } from './pressLayer'
 import { addSample } from './pressSampleOperations'
@@ -18,6 +19,7 @@ import { addSample } from './pressSampleOperations'
 // -- Type Imports --
 import type { DataPathSegment } from './dataPath'
 import type { JsonStep, JsonValue } from './jsonText'
+import type { FieldPropertiesPatch } from './pressFieldOperations'
 import type { DataField, DataPath, DataSample, OperationResult, SampleId, TypstDocument } from './types'
 
 // #############
@@ -130,9 +132,51 @@ export function seedSampleJson(json: string, segments: readonly DataPathSegment[
    return text
 }
 
-// #############
-// # OPERATION #
-// #############
+/** The steps to every object the segments reach, each item of an array on the way. Nothing is created. */
+function objectLocations(root: JsonValue, segments: readonly DataPathSegment[]): JsonStep[][] {
+   let locations: JsonStep[][] = [[]]
+   for (const segment of segments) {
+      const next: JsonStep[][] = []
+      for (const steps of locations) {
+         const here = [...steps, segment.key]
+         const value = valueAtSteps(root, here)
+         if (segment.array && Array.isArray(value)) value.forEach((item, index) => { if (isJsonObject(item)) next.push([...here, index]) })
+         else if (!segment.array && isJsonObject(value)) next.push(here)
+      }
+      locations = next
+   }
+   return locations
+}
+
+/** A sample's text with every value of the field at `path` that still equals `before` set to `after`. */
+export function reseedSampleJson(json: string, path: DataPath, before: JsonValue, after: JsonValue): string {
+   const beforeText = JSON.stringify(before)
+   const afterText = JSON.stringify(after)
+   if (beforeText === afterText) return json
+   const read = readJsonText(json)
+   if (!read.ok) return json
+   const key = lastKey(path)
+   let text = json
+   for (const steps of objectLocations(read.value, (parseDataPath(path) ?? []).slice(0, -1))) {
+      if (JSON.stringify(valueAtSteps(read.value, [...steps, key])) !== beforeText) continue
+      text = setJsonValue(text, [...steps, key], afterText) ?? text
+   }
+   return text
+}
+
+function reseeded(result: OperationResult, path: DataPath, before: JsonValue, after: JsonValue): OperationResult {
+   const press = pressOf(result.document)
+   const samples = press.samples.map((sample): DataSample => {
+      const json = reseedSampleJson(sample.json, path, before, after)
+      return json === sample.json ? sample : { ...sample, json }
+   })
+   if (samples.every((sample, index) => sample === press.samples[index])) return result
+   return { ...result, document: withPress(result.document, { ...press, samples }) }
+}
+
+// ##############
+// # OPERATIONS #
+// ##############
 
 /** A key for a new field among `siblings`: `base`, else `base_2`, `base_3`... */
 export function uniqueFieldKey(siblings: readonly DataField[], base: string): string {
@@ -169,4 +213,25 @@ export function addSeededField(document: TypstDocument, parentPath: DataPath | n
 export function newFieldPath(document: TypstDocument, parentPath: DataPath | null, key: string): DataPath {
    const parent = parentPath === null ? null : fieldAt(pressOf(document).fields, parentPath)
    return childPath(parentPath, parent?.type === 'array', key)
+}
+
+/** updateField, with every sample value still at the old type's seed given the new type's. A value the
+ *  developer typed is left alone. */
+export function updateSeededField(document: TypstDocument, path: DataPath, patch: FieldPropertiesPatch, today: string): OperationResult {
+   const before = fieldAt(pressOf(document).fields, path)
+   const result = updateField(document, path, patch)
+   const after = fieldAt(pressOf(result.document).fields, path)
+   if (result.document === document || before === null || after === null) return result
+   return reseeded(result, path, seedValue(before, today), seedValue(after, today))
+}
+
+/** renameField, with every sample value still at the old key's seed ("Field") given the new key's
+ *  ("Discount"). A value the developer typed is left alone. */
+export function renameSeededField(document: TypstDocument, path: DataPath, key: string, today: string): OperationResult {
+   const field = fieldAt(pressOf(document).fields, path)
+   const result = renameField(document, path, key)
+   if (result.document === document || field === null) return result
+   const parent = parentOf(path)
+   const newPath = childPath(parent?.path ?? null, parent?.isArray ?? false, key)
+   return reseeded(result, newPath, seedValue(field, today), seedValue({ ...field, key }, today))
 }

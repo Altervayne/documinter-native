@@ -35,6 +35,7 @@ import { usePressActions } from '../../hooks/usePressActions'
 import { Button } from '../../atoms/Button'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { SampleForm } from './SampleForm'
+import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
 // -- Type Imports --
 import type { SampleWindowRequest } from '../../contexts/SampleWindowContext'
@@ -57,7 +58,11 @@ const MARGIN = 12
 export function SampleDataWindow() {
    const control = useSampleWindow()
    if (control.request === null) return null
-   return <OpenSampleWindow key={control.request.serial} request={control.request} onClose={control.close} />
+   return (
+      <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={control.close} resetKey={control.request.serial}>
+         <OpenSampleWindow key={control.request.serial} request={control.request} onClose={control.close} />
+      </FloatingWindowBoundary>
+   )
 }
 
 function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; onClose: () => void }) {

@@ -29,7 +29,7 @@ import {
    type PageMargins,
 } from '../lib/format'
 import { PAGE_NUMBER_STYLES } from '../lib/pageNumbering'
-import { downscaleImageToDataUrl } from '../lib/imageDownscale'
+import { downscalePickedImage } from '../lib/imageDownscale'
 import { HEADER_LOGO_MAX_EDGE } from '../lib/presentation'
 
 // #########
@@ -185,7 +185,8 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
    // Downscale a picked logo to base64 (capped small for a margin band), keeping any existing text.
    async function handleLogoFile(file: File | undefined): Promise<void> {
       if (!file || !file.type.startsWith('image/')) return
-      const image = await downscaleImageToDataUrl(file, HEADER_LOGO_MAX_EDGE)
+      const image = await downscalePickedImage(file, t.imagePickFailed, HEADER_LOGO_MAX_EDGE)
+      if (image === null) return
       commitHeader(headerNumber, { position: headerText.position, text: headerText.text, image })
    }
    // Footer: the credit always shows (auto-placed); the only control is an optional page number.

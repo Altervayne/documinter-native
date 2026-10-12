@@ -3,7 +3,7 @@
  * value, one opened in place for its settings; then the named sample sets, the one the page shows tagged. A
  * field row drags within the list to move the field (FieldList.tsx), onto a text as a chip and, for an array,
  * onto a table row to repeat it. A document with no field shows how to start: add a field, or read the fields
- * from a JSON file.
+ * from a JSON file. Samples left after the last field is deleted stay listed under it, since they hold data.
  */
 
 // -- React Imports --
@@ -102,16 +102,16 @@ export function TypstDataPanel() {
       }
    }
 
+   const emptyState = (
+      <DataEmptyState
+         isReading={isReading}
+         onAddField={() => setExpanded(actions.addField(null))}
+         onReadJson={() => void readFile(true)}
+      />
+   )
+
    if (fields.length === 0 && samples.length === 0) {
-      return (
-         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <DataEmptyState
-               isReading={isReading}
-               onAddField={() => setExpanded(actions.addField(null))}
-               onReadJson={() => void readFile(true)}
-            />
-         </div>
-      )
+      return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{emptyState}</div>
    }
 
    const rows = dataFieldRows(fields, collapsed, search)
@@ -165,19 +165,23 @@ export function TypstDataPanel() {
             </label>
          )}
 
-         <SectionHead label={t.typstDataFields} actionLabel={t.typstDataAddField} onAction={addField} />
-         <FieldList
-            rows={rows}
-            required={required}
-            expanded={expanded}
-            setExpanded={setExpanded}
-            collapsed={collapsed}
-            setCollapsed={setCollapsed}
-            isSearching={search.trim() !== ''}
-            scrollRef={scrollRef}
-            onToggleCollapse={toggleCollapse}
-            onRequestDelete={requestDelete}
-         />
+         {fields.length === 0 ? emptyState : (
+            <>
+               <SectionHead label={t.typstDataFields} actionLabel={t.typstDataAddField} onAction={addField} />
+               <FieldList
+                  rows={rows}
+                  required={required}
+                  expanded={expanded}
+                  setExpanded={setExpanded}
+                  collapsed={collapsed}
+                  setCollapsed={setCollapsed}
+                  isSearching={search.trim() !== ''}
+                  scrollRef={scrollRef}
+                  onToggleCollapse={toggleCollapse}
+                  onRequestDelete={requestDelete}
+               />
+            </>
+         )}
 
          <div className="h-2.5" />
          <SectionHead label={t.typstDataSamples} actionLabel={t.typstDataAddSample} onAction={() => sampleWindow.open(actions.newSample())} />

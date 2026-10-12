@@ -20,6 +20,7 @@ import { isTauri } from '../platform'
 import { placedLabel } from './emitNode'
 import { nowMs } from './perfTrace'
 import { msSince, traceLift } from './liftTrace'
+import { reportError } from '../errors'
 
 // #########
 // # TYPES #
@@ -68,6 +69,7 @@ export async function liftPlacedItem(pageHash: string, placedId: NodeId, pixelsP
       return pixels
    } catch (error) {
       traceLift('failed, the item stays drawn in place', { label, ms: msSince(startedAtMs), error: String(error) })
+      reportError('typst.lift', error, {}, { kind: 'degraded' })
       return null
    }
 }

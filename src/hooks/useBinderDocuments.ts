@@ -8,6 +8,15 @@ import { exportMarkdownFile } from '../lib/markdown'
 import { useToast } from '../contexts/ToastContext'
 import { useLang } from '../contexts/LangContext'
 import { useBinderBackend } from '../contexts/BinderBackendContext'
+import { fillShown, reportError } from '../lib/errors'
+import { reportImportFailures } from '../lib/importFailures'
+import type { LoadedDocument } from '../lib/documentRecord'
+import type { T } from '../lib/i18n'
+
+/** A Binder document's title for a failure line, from the records on screen. */
+function recordTitle(documents: readonly BinderDocumentRecord[], id: string, t: T): string {
+   return documents.find(record => record.id === id)?.meta.title || t.untitledDoc
+}
 
 /**
  * Loads the filtered/sorted document list for the current binder view (lightweight records
@@ -26,6 +35,8 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
 
    const [documents, setDocuments] = useState<BinderDocumentRecord[]>([])
    const [isLoading, setIsLoading] = useState(true)
+   // Bumped by a failed list's Try again.
+   const [listAttempt, setListAttempt] = useState(0)
 
    useEffect(() => {
       let active = true
@@ -34,14 +45,28 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
          .catch(error => {
             if (!active) return
             setIsLoading(false)
-            // Log and toast the failure: an unhandled throw here would just leave the binder looking empty.
-            console.error('[binder] listDocuments failed, grid will appear empty:', error)
-            showToast(t.binderActionFailed, { type: 'error' })
+            // Said out loud: the grid would otherwise just look empty.
+            reportError('binder.list-documents', error, { surface: 'binder' }, { shown: t.listDocumentsFailed, retry: () => setListAttempt(attempt => attempt + 1) })
          })
       return () => { active = false }
       // criteria is covered by criteriaKey (its serialized form); listing it too would re-run on identity churn.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [folderId, sortBy, sortDir, criteriaKey, dataVersion, showToast, t, backend])
+   }, [folderId, sortBy, sortDir, criteriaKey, dataVersion, listAttempt, t, backend])
+
+   // Puts a deleted document back from its snapshot, under its own id. Saving the same snapshot again is
+   // harmless, so a failure offers Try again.
+   const restoreDeleted = useCallback(async (id: string, snapshot: LoadedDocument): Promise<void> => {
+      const { state, presentation } = splitLoadedDocument(snapshot)
+      try {
+         await backend.saveDocument(state, presentation, id)
+         onChanged()
+      } catch (error) {
+         reportError('binder.document.delete-undo', error, { documentId: id, documentKind: snapshot.kind, documentTitle: snapshot.meta.title }, {
+            shown: fillShown(t.restoreDeletedFailed, { title: snapshot.meta.title || t.untitledDoc }),
+            retry: () => { void restoreDeleted(id, snapshot) },
+         })
+      }
+   }, [onChanged, t, backend])
 
    const handleDelete = useCallback(async (id: string) => {
       try {
@@ -52,37 +77,42 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
          showToast(t.binderDocumentDeleted, {
             type: 'success',
             action: snapshot
-               ? {
-                    label: t.undo,
-                    onClick: () => {
-                       const { state, presentation } = splitLoadedDocument(snapshot)
-                       void backend.saveDocument(state, presentation, id).then(onChanged)
-                    },
-                 }
+               ? { label: t.undo, onClick: () => { void restoreDeleted(id, snapshot) } }
                : undefined,
          })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         // No Try again: deleting is not repeated on the writer's behalf.
+         reportError('binder.document.delete', error, { documentId: id }, { shown: fillShown(t.deleteDocumentFailed, { title: recordTitle(documents, id, t) }) })
+         onChanged()
       }
-   }, [onChanged, showToast, t, backend])
+   }, [onChanged, showToast, t, backend, restoreDeleted, documents])
 
    // Import dropped JSON files as new documents in targetFolderId; non-JSON and non-backup files are
-   // skipped. Restored documents keep the theme + accent from their backup. One summary toast.
+   // skipped. Restored documents keep the theme + accent from their backup. One summary toast, and one
+   // failure for the files that could not be read or written.
    const handleImportJSON = useCallback(async (files: File[], targetFolderId: string) => {
       const jsonFiles = files.filter(file => file.name.toLowerCase().endsWith('.json'))
       if (jsonFiles.length === 0) { showToast(t.binderImportInvalid, { type: 'error' }); return }
       let imported = 0
+      let skipped = 0
+      const failures: unknown[] = []
       for (const file of jsonFiles) {
          try {
             const parsed = parseDocumentBackup(await file.text())
-            if (!parsed) continue
+            if (!parsed) { skipped++; continue }
             await backend.saveDocument(parsed.state, parsed.presentation, undefined, targetFolderId)
             imported++
-         } catch { /* skip this file, keep importing the rest */ }
+         } catch (error) {
+            failures.push(error)
+         }
       }
-      if (imported === 0) { showToast(t.binderImportInvalid, { type: 'error' }); return }
-      onChanged()
-      showToast(t.binderImportSuccess, { type: 'success' })
+      if (failures.length > 0) reportImportFailures('binder.import.json', failures, t)
+      if (imported > 0) {
+         onChanged()
+         showToast(t.binderImportSuccess, { type: 'success' })
+      } else if (skipped > 0) {
+         showToast(t.binderImportInvalid, { type: 'error' })
+      }
    }, [onChanged, showToast, t, backend])
 
    const handleDuplicate = useCallback(async (id: string) => {
@@ -90,19 +120,20 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
          await backend.duplicateDocument(id)
          onChanged()
          showToast(t.binderDocumentDuplicated, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('binder.document.duplicate', error, { documentId: id }, { shown: fillShown(t.duplicateFailed, { title: recordTitle(documents, id, t) }) })
       }
-   }, [onChanged, showToast, t, backend])
+   }, [onChanged, showToast, t, backend, documents])
 
    const handleMove = useCallback(async (id: string, targetFolderId: string) => {
       try {
          await backend.moveDocument(id, targetFolderId)
          onChanged()
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('binder.document.move', error, { documentId: id }, { shown: fillShown(t.moveDocumentFailed, { title: recordTitle(documents, id, t) }) })
+         onChanged()
       }
-   }, [onChanged, showToast, t, backend])
+   }, [onChanged, t, backend, documents])
 
    const handleReorder = useCallback(async (orderedIds: string[]) => {
       // Optimistic: reflect the new order in the drop's frame. The persist + re-read are async, so
@@ -117,33 +148,39 @@ export function useBinderDocuments(filter: DocumentListFilter, dataVersion: numb
       try {
          await backend.reorderDocuments(orderedIds)
          onChanged()
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('binder.document.reorder', error, { surface: 'binder' }, { shown: t.reorderFailed })
          onChanged()   // re-read restores the persisted order on failure
       }
-   }, [onChanged, showToast, t, backend])
+   }, [onChanged, t, backend])
 
-   const handleExportHtml = useCallback(async (id: string) => {
+   const handleExportHtml = useCallback(async (id: string): Promise<void> => {
       try {
          const loaded = await backend.loadDocument(id, { touch: false })
-         if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+         if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
          if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
          await downloadHTML(loaded.meta, loaded.sections, { theme: loaded.docTheme, accent: loaded.docAccent, lang })
          showToast(t.downloaded, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('export.binder.html', error, { documentId: id, target: 'html' }, {
+            shown: t.exportHtmlFailed,
+            retry: () => { void handleExportHtml(id) },
+         })
       }
    }, [showToast, t, lang, backend])
 
-   const handleExportMarkdown = useCallback(async (id: string) => {
+   const handleExportMarkdown = useCallback(async (id: string): Promise<void> => {
       try {
          const loaded = await backend.loadDocument(id, { touch: false })
-         if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+         if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
          if (loaded.kind === 'typst') { showToast(t.exportTypstUnavailable, { type: 'error' }); return }
          await exportMarkdownFile(loaded.sections, loaded.meta)
          showToast(t.markdownExported, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('export.binder.markdown', error, { documentId: id, target: 'markdown' }, {
+            shown: t.exportMarkdownFailed,
+            retry: () => { void handleExportMarkdown(id) },
+         })
       }
    }, [showToast, t, backend])
 

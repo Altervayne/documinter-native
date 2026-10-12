@@ -76,6 +76,7 @@ export function parseTemplateBackup(text: string): { name: string; chrome: Templ
          },
       }
    } catch {
+      // A file that is not a template reads as none; the caller says so.
       return null
    }
 }

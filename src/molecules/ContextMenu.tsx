@@ -5,6 +5,9 @@ import type { ReactElement, ReactNode } from 'react'
 // -- Library Imports --
 import { createPortal } from 'react-dom'
 
+// -- Icon Imports --
+import { Check } from 'lucide-react'
+
 // -- Hook Imports --
 import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
@@ -30,6 +33,8 @@ export interface ContextMenuItem {
    shortcut?: string
    /** The tooltip: the full reason behind a hint. */
    title?:    string
+   /** The current choice among the items around it, marked with a check at the end of the row. */
+   checked?:  boolean
 }
 
 /** A labelled row holding a small segmented choice (the document language), which the menu keeps open. */
@@ -204,6 +209,7 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                   ].join(' ')}
                   title={entry.title}
                   aria-label={entry.labelContent === undefined ? undefined : entry.label}
+                  aria-pressed={entry.checked}
                   onPointerEnter={() => !entry.disabled && setFocusedIndex(currentItemIndex)}
                   onClick={entry.disabled ? undefined : () => selectItem(entry)}
                >
@@ -213,6 +219,7 @@ export function ContextMenu({ position, entries, onClose, width, className }: Co
                   {entry.shortcut !== undefined && (
                      <span className={`${entry.hint ? '' : 'ml-auto '}shrink-0 pl-3 text-[11px] text-muted/70`}>{entry.shortcut}</span>
                   )}
+                  {entry.checked === true && <Check size={13} className="ml-auto shrink-0 pl-0.5 text-accent" aria-hidden="true" />}
                </button>
             )
          })}

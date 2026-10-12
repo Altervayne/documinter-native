@@ -15,6 +15,7 @@ import { subjectSite } from '../../lib/typst/rules/ruleSubject'
 
 // -- Component Imports --
 import { RuleFieldPicker } from '../../molecules/RuleFieldPicker'
+import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
 // -- Type Imports --
 import type { VisibilityPickerRequest } from '../../contexts/ruleBuilder'
@@ -26,7 +27,11 @@ export function VisibilityPicker() {
    const request = builder.visibilityPicker
    const site = request === null ? null : subjectSite(document, request.subject)
    if (request === null || site === null) return null
-   return <OpenVisibilityPicker request={request} site={site} />
+   return (
+      <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={builder.closeVisibilityPicker}>
+         <OpenVisibilityPicker request={request} site={site} />
+      </FloatingWindowBoundary>
+   )
 }
 
 function OpenVisibilityPicker({ request, site }: { request: VisibilityPickerRequest; site: RuleSite }) {

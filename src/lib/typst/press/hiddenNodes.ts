@@ -1,7 +1,7 @@
 /*
  * The nodes the active sample hides: a node whose visibility does not let it print with that sample's data.
  * Structure dims them with "Hidden in this sample", so a node selected there and missing from the page explains
- * itself.
+ * itself; the page keeps a place for each between the blocks around it, so a block can still land on either side.
  */
 
 // -- Utils Imports --
@@ -20,4 +20,12 @@ export function nodesHiddenInActiveSample(document: TypstDocument): ReadonlySet<
       if (outcome.visibility.of > 0 && outcome.visibility.matches === 0) hidden.add(outcome.site.target.nodeId)
    }
    return hidden
+}
+
+/** The indices in the main flow of the top-level nodes the active sample hides. */
+export function hiddenFlowIndices(document: TypstDocument): ReadonlySet<number> {
+   const hidden = nodesHiddenInActiveSample(document)
+   const indices = new Set<number>()
+   document.flow.forEach((node, index) => { if (hidden.has(node.id)) indices.add(index) })
+   return indices
 }

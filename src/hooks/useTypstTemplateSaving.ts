@@ -8,6 +8,7 @@ import type { SaveTypstTemplateChoice } from '../organisms/SaveTypstTemplateDial
 
 // -- Lib Imports --
 import { captureTypstTemplate } from '../lib/typst/templateLibrary/typstTemplate'
+import { fillShown, reportError } from '../lib/errors'
 
 // -- Context Imports --
 import { useToast } from '../contexts/ToastContext'
@@ -52,8 +53,10 @@ export function useTypstTemplateSaving(t: T, onSaved: () => void) {
          await backend.saveTemplate(template)
          onSaved()
          showToast(choice.replaces !== null ? t.typstTemplateReplaced : t.templateSaved, { type: 'success' })
-      } catch {
-         showToast(t.binderActionFailed, { type: 'error' })
+      } catch (error) {
+         reportError('template.save-typst', error, { target: 'template', documentKind: 'typst' }, {
+            shown: fillShown(t.templateSaveFailed, { name: choice.name }),
+         })
       }
    }, [request, backend, onSaved, showToast, t])
 

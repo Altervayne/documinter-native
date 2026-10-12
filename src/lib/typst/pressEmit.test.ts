@@ -76,6 +76,14 @@ describe('the preamble of a document with a Press', () => {
       expect(source.indexOf('#let field(')).toBeLessThan(source.indexOf('#set page('))
    })
 
+   it('writes no data in a Single .typ without its sample, and stops with a message when none is given', () => {
+      const source = typstDocumentSource(buildPressFixture(), TEST_ENVELOPE, undefined, false)
+      expect(source).not.toContain('bytes(')
+      expect(source).not.toContain(LONG_SAMPLE_JSON)
+      expect(source).toContain('#let data = if "data" in sys.inputs { json(sys.inputs.data) } else { panic("No data: compile with --input data=<file.json>") }\n')
+      expect(source).toContain('// Data: none written here. Compile with typst compile --input data=<file.json> doc.typ\n')
+   })
+
    it('reads data.json beside the source in the Folder', async () => {
       const { source } = await buildTypstFolder(buildPressFixture(), TEST_ENVELOPE)
       expect(source).toContain('#let data = json(sys.inputs.at("data", default: "data.json"))\n')

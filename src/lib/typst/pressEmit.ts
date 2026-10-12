@@ -252,9 +252,10 @@ const FIELD_CLOSE = String.raw`  else if type(value) == str { value }
 // #########
 
 /** Where the data comes from when no `--input data=<path>` is given: 'file' reads data.json beside the source
- *  (the preview bundle, the Folder); 'embedded' reads the active sample written inside the source (the Single
- *  .typ), so it compiles alone. */
-export type PressDataForm = 'file' | 'embedded'
+ *  (the preview bundle, the Folder); 'embedded' reads the active sample written inside the source (a Single
+ *  .typ that carries it), so it compiles alone; 'input' has none and stops with a message naming the option (a
+ *  Single .typ without its sample). */
+export type PressDataForm = 'file' | 'embedded' | 'input'
 
 /** The repeat a table row is written in: the array it repeats over, and the names its item and the item's
  *  1-based number are bound to. */
@@ -380,19 +381,31 @@ function ruleHelperParts(helpers: ReadonlySet<RuleHelper>, datesWritten: boolean
    ]
 }
 
+/** What a source with no data of its own says when compiled without `--input data=`. */
+const NO_DATA_MESSAGE = 'No data: compile with --input data=<file.json>'
+
+/** The comment and the `data` binding, each line ending with a newline. */
+function dataBinding(data: PressDataForm, sampleJson: string): string {
+   if (data === 'input') {
+      return `// Data: the JSON file named by \`--input data=<path>\` (relative to this file). Compiling without it stops.\n`
+         + `#let data = if "data" in sys.inputs { json(sys.inputs.data) } else { panic(${typstStringLiteral(NO_DATA_MESSAGE)}) }\n`
+   }
+   const fallback = data === 'file' ? 'data.json beside it' : 'the sample written here'
+   const source = data === 'file' ? typstStringLiteral('data.json') : `bytes(${typstStringLiteral(sampleJson)})`
+   return `// Data: the JSON file named by \`--input data=<path>\` (relative to this file), else ${fallback}.\n`
+      + `#let data = json(sys.inputs.at("data", default: ${source}))\n`
+}
+
 /** The data binding, the locale, the helpers the document uses and its named conditions, each line ending with
  *  a newline. */
 export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleOptions): string {
-   const fallback = data === 'file' ? 'data.json beside it' : 'the sample written here'
-   const source = data === 'file' ? typstStringLiteral('data.json') : `bytes(${typstStringLiteral(sampleJson)})`
    const writesLongDates = uses.formats.has('date')
    const writesShortDates = uses.formats.has('shortDate')
    const writesIsoDates = uses.formats.has('isoDate')
    const writesDates = writesLongDates || writesShortDates || writesIsoDates
    const conditions = conditionsSection(uses.conditions)
    const parts = [
-      `// Data: the JSON file named by \`--input data=<path>\` (relative to this file), else ${fallback}.\n`
-         + `#let data = json(sys.inputs.at("data", default: ${source}))\n`
+      dataBinding(data, sampleJson)
          + `// Numbers, amounts and dates are written the way this language writes them.\n`
          + `#let locale = ${typstStringLiteral(locale)}`,
       uses.itemItself || uses.helpers.has('item-itself') ? VALUE_AT_ITSELF : VALUE_AT,

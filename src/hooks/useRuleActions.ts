@@ -1,8 +1,9 @@
 /*
  * The rule edits every entry point shares (the Block panel, a row's gutter, a cell's handle, a chip or a
  * selection of text), each through the one commit path with its undo shape: Show when or Hide when (the field
- * picker, then "has a value"; a visibility already set only changes its mode), a new style rule (the Rule window
- * with its field picker open), Always, and the style rule menu's duplicate, delete and reorder.
+ * picker, then "has a value"; on a visibility already set, the picked mode and the Rule window open on it), a
+ * new style rule (the Rule window with its field picker open), Always, and the style rule menu's duplicate,
+ * delete and reorder.
  */
 
 // -- Context Imports --
@@ -22,8 +23,11 @@ import type { DataPath } from '../lib/typst/model/types'
 import type { RulePart, RuleSubject } from '../lib/typst/rules/ruleSubject'
 
 export interface RuleActions {
-   /** Show when or Hide when: the mode changes on a visibility already set, else the field picker opens. */
+   /** Show when or Hide when: on a visibility already set, the mode changes and the Rule window opens on it;
+    *  else the field picker opens. */
    startVisibility: (subject: RuleSubject, mode: VisibilityMode, anchorRect: DOMRect) => void
+   /** The mode of the visibility set on the subject, or null for Always. */
+   visibilityModeOf: (subject: RuleSubject) => VisibilityMode | null
    /** Sets "has a value" on the field picked in the two-click path. */
    setPresence:     (subject: RuleSubject, mode: VisibilityMode, path: DataPath) => void
    startStyleRule:  (subject: RuleSubject, anchorRect: DOMRect | null) => void
@@ -51,9 +55,14 @@ export function useRuleActions(): RuleActions {
          const current = ruleOfPart(editing.document, subject, { kind: 'visibility' })
          if (current !== null && 'mode' in current) {
             if (current.mode !== mode) commitWrite(subject, { kind: 'visibility' }, { ...current, mode })
+            builder.openRule(subject, { kind: 'visibility' }, { anchorRect })
             return
          }
          builder.openVisibilityPicker({ subject, mode, anchorRect })
+      },
+      visibilityModeOf: subject => {
+         const current = ruleOfPart(editing.document, subject, { kind: 'visibility' })
+         return current !== null && 'mode' in current ? current.mode : null
       },
       setPresence: (subject, mode, path) => commitWrite(subject, { kind: 'visibility' }, presenceVisibility(mode, path)),
       startStyleRule: (subject, anchorRect) => builder.openRule(subject, { kind: 'newStyle' }, { anchorRect, pickFirstField: true }),

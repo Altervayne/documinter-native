@@ -2,7 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // -- Library Imports --
-import { ExternalLink, Info, ChevronDown } from 'lucide-react'
+import { ExternalLink, Info, ChevronDown, ScrollText } from 'lucide-react'
+
+// -- Util Imports --
+import { openErrorLog } from '../lib/errors'
+
+// -- Hook Imports --
+import { useErrorAttention } from '../hooks/useErrorAttention'
 
 // -- Atom Imports --
 import { LogoColor, LogoMono } from '../atoms/Logo'
@@ -38,6 +44,12 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
    const [open, setOpen] = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const containerRef     = useRef<HTMLDivElement>(null)
+   const { unseen }       = useErrorAttention()
+
+   function handleOpenErrorLog() {
+      setOpen(false)
+      openErrorLog()
+   }
 
    useEffect(() => {
       if (!open) return
@@ -102,6 +114,22 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
                      {t.aboutLicense}
                      <ExternalLink size={10} className="shrink-0" />
                   </a>
+               </div>
+
+               {/* The error log, under the version a report needs, with the count of failures not yet seen. */}
+               <div className="h-px bg-border mx-2" />
+               <div className="py-1">
+                  <button
+                     type="button"
+                     onClick={handleOpenErrorLog}
+                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors cursor-pointer hover:bg-border/50 text-text"
+                  >
+                     <span className="text-muted"><ScrollText size={13} /></span>
+                     <span className="flex-1">{t.logMenuItem}</span>
+                     {unseen > 0 && (
+                        <span className="rounded px-[5px] font-mono text-[10px] leading-4 text-red bg-red/14">{unseen}</span>
+                     )}
+                  </button>
                </div>
             </div>
          )}

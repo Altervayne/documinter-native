@@ -3,6 +3,7 @@ import { GripVertical } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
 import type { PaneId, PaneLeaf, PaneSplit, PaneNode } from '../types'
 import { countVisiblePanels, relocatePanel, setSplitRatio } from '../lib/paneTree'
+import { WorkspacePaneBoundary } from './errors/WorkspacePaneBoundary'
 
 // ##################
 // # INTERNAL TYPES #
@@ -303,7 +304,9 @@ export function WorkspaceLayout({
                <DropZoneOverlay hoveredZone={isDragTarget ? hoveredDropInfo!.zone : null} />
             )}
             <div className="flex-1 min-h-0 overflow-auto">
-               {panels[node.paneId]}
+               <WorkspacePaneBoundary paneId={node.paneId} label={getPaneLabel(node.paneId)}>
+                  {panels[node.paneId]}
+               </WorkspacePaneBoundary>
             </div>
          </div>
       )

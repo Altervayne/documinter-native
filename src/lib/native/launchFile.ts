@@ -53,3 +53,8 @@ export function binderRelativePath(binderRoot: string, filePath: string): string
    if (!file.startsWith(`${root}/`)) return null
    return file.slice(root.length + 1).replace(/^\/+/, '')
 }
+
+/** The file name at the end of an absolute path, either separator. */
+export function fileNameOf(filePath: string): string {
+   return filePath.slice(Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')) + 1)
+}

@@ -61,8 +61,8 @@ export interface TypstEmitOptions {
    /** The file a rendered figure's SVG is written to, or null to embed it. Absent embeds every figure. */
    figurePathFor?: (svg: string) => string | null
    /** The standalone layout's default data for a document with a Press: 'embedded' (the default) writes the
-    *  active sample into the source, 'file' reads data.json beside it. The project layout always puts the
-    *  helpers in /press.typ and the active sample in /data.json. */
+    *  active sample into the source, 'file' reads data.json beside it, 'input' has none. The project layout
+    *  always puts the helpers in /press.typ and the active sample in /data.json. */
    pressData?:    PressDataForm
    /** The preview only: tables add transparent strokes where their lines print none, so the click map sees every
     *  column and row edge. Never set for a source that leaves the app. */
@@ -225,12 +225,15 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
 
 /** The document as one self-contained Typst source, the Single .typ export: the standalone layout under a
  *  header naming the fonts it expects, which cannot travel with it. A document with a Press carries its active
- *  sample as the default data, so it compiles alone. `quarantine` holds the nodes the export leaves out. */
+ *  sample as the default data, so it compiles alone, unless `includeSample` is false: it then reads only the file
+ *  `--input data=` names. `quarantine` holds the nodes the export leaves out. */
 export function typstDocumentSource(
-   document:    TypstDocument,
-   envelope:    TypstEnvelope,
-   quarantine?: ReadonlyMap<NodeId, QuarantinedNode>,
+   document:      TypstDocument,
+   envelope:      TypstEnvelope,
+   quarantine?:   ReadonlyMap<NodeId, QuarantinedNode>,
+   includeSample: boolean = true,
 ): string {
-   const header = typstExportHeader(document, typstExportSlug(envelope.title), null)
-   return header + emitTypstDocument(document, envelope, { layout: 'standalone', quarantine }).main
+   const pressData = includeSample ? 'embedded' : 'input'
+   const header = typstExportHeader(document, typstExportSlug(envelope.title), null, pressData)
+   return header + emitTypstDocument(document, envelope, { layout: 'standalone', quarantine, pressData }).main
 }

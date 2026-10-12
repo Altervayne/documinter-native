@@ -11,11 +11,12 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
 import { openTextFile, saveTextFile } from '../lib/platform/fileTransfer'
+import { fillShown, reportError } from '../lib/errors'
 import { slugify } from '../lib/text'
 import { todayIso } from '../lib/today'
-import { addInferredFields, removeField, renameField, updateField } from '../lib/typst/model/pressFieldOperations'
+import { addInferredFields, removeField } from '../lib/typst/model/pressFieldOperations'
 import { reparentField } from '../lib/typst/model/pressFieldMoves'
-import { addSeededField, uniqueFieldKey } from '../lib/typst/model/pressFieldSeeding'
+import { addSeededField, renameSeededField, uniqueFieldKey, updateSeededField } from '../lib/typst/model/pressFieldSeeding'
 import { withDocumentLanguage } from '../lib/typst/model/documentLanguage'
 import { readJsonObject } from '../lib/typst/model/jsonText'
 import { siblingsAt } from '../lib/typst/model/pressFields'
@@ -53,7 +54,8 @@ export interface PressActions {
    /** Declares the keys a sample holds that no field declares. */
    addSampleKeysAsFields: (sampleId: SampleId) => void
    /** Reads a JSON file into a new sample (and its fields, on a document with none); returns its id, or null
-    *  when the pick is cancelled, or 'refused' when the file is not a JSON object. */
+    *  when the pick is cancelled or the file could not be read (reported), or 'refused' when the file is not a
+    *  JSON object. */
    importSampleFile:  (withFields: boolean) => Promise<SampleId | 'refused' | null>
    exportSampleFile:  (sampleId: SampleId) => Promise<void>
 }
@@ -99,7 +101,13 @@ export function usePressActions(): PressActions {
    }
 
    async function importSampleFile(withFields: boolean): Promise<SampleId | 'refused' | null> {
-      const picked = await openTextFile({ filters: JSON_FILTERS })
+      let picked
+      try {
+         picked = await openTextFile({ filters: JSON_FILTERS })
+      } catch (error) {
+         reportError('typst.sample.import', error, { documentKind: 'typst', fileExtension: '.json' }, { shown: t.sampleImportFailed })
+         return null
+      }
       if (picked === null) return null
       const id = crypto.randomUUID()
       const stem = picked.name.replace(/\.json$/i, '')
@@ -112,14 +120,25 @@ export function usePressActions(): PressActions {
    async function exportSampleFile(sampleId: SampleId): Promise<void> {
       const sample = pressOf(document).samples.find(candidate => candidate.id === sampleId)
       if (sample === undefined) return
-      await saveTextFile({ suggestedName: `${slugify(sample.name) || 'sample'}.json`, contents: sample.json, filters: JSON_FILTERS })
+      const { name, json } = sample
+      const write = async (): Promise<void> => {
+         try {
+            await saveTextFile({ suggestedName: `${slugify(name) || 'sample'}.json`, contents: json, filters: JSON_FILTERS })
+         } catch (error) {
+            reportError('typst.sample.export', error, { documentKind: 'typst', fileExtension: '.json' }, {
+               shown: fillShown(t.sampleExportFailed, { name }),
+               retry: () => { void write() },
+            })
+         }
+      }
+      await write()
    }
 
    return {
       addField:        addFieldAction,
-      updateField:     (path, patch, property) => editing.commit(typstPressFieldUndoKind(path, property), current => updateField(current, path, patch)),
-      retypeField:     (path, patch) => commitStructure(current => updateField(current, path, patch)),
-      renameField:     (path, key) => commitStructure(current => renameField(current, path, key)),
+      updateField:     (path, patch, property) => editing.commit(typstPressFieldUndoKind(path, property), current => updateSeededField(current, path, patch, todayIso())),
+      retypeField:     (path, patch) => commitStructure(current => updateSeededField(current, path, patch, todayIso())),
+      renameField:     (path, key) => commitStructure(current => renameSeededField(current, path, key, todayIso())),
       moveField:       (path, parentPath, index) => commitStructure(current => reparentField(current, path, parentPath, index)),
       deleteField:     path => commitStructure(current => removeField(current, path)),
       showSample:      sampleId => editing.applyView(current => setActiveSample(current, sampleId)),

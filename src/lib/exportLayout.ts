@@ -20,6 +20,7 @@ import { generateExportHTML, renderBlocksToDocHtml, type ExportOptions } from '.
 import { measureHeightsFromContainer } from './domMeasure'
 import { paginateDocument, contentBoxWidthPx, EMPTY_HEIGHTS } from './pageLayout'
 import { slugify } from './text'
+import { reportError } from './errors'
 import { saveTextFile } from './platform/fileTransfer'
 import {
    A4_PORTRAIT_WIDTH_PX, A4_LANDSCAPE_WIDTH_PX, millimetresToPx, type Page,
@@ -88,6 +89,7 @@ async function settleFrameLayout(frameDocument: Document): Promise<void> {
    const docRender = frameDocument.querySelector<HTMLElement>('.doc-render')
    void (docRender ?? frameDocument.documentElement).offsetHeight
    const images = Array.from(frameDocument.querySelectorAll('img'))
+   // An image that does not decode measures at its laid-out size; the measure goes on without it.
    await Promise.all(images.map(image => (image.decode ? image.decode().catch(() => {}) : Promise.resolve())))
 }
 
@@ -395,7 +397,11 @@ export async function buildPagedExportHtml(meta: DocMeta, sections: Section[], o
    let pages: Page[] = []
    try {
       pages = (await computeDocumentPages(meta, sections, opts)).pages
-   } catch { pages = [] }
+   } catch (error) {
+      // Exported as one flowing page rather than not at all.
+      reportError('export.layout', error, { documentKind: 'documint', target: 'html' }, { kind: 'degraded' })
+      pages = []
+   }
    const finalOpts = pages.length > 0 ? { ...opts, pagedLayout: pages } : opts
    return generateExportHTML(meta, sections, finalOpts)
 }
@@ -417,7 +423,11 @@ export async function printDocument(meta: DocMeta, sections: Section[], opts: Ex
    let pages: Page[] = []
    try {
       pages = (await computeDocumentPages(meta, sections, opts)).pages
-   } catch { pages = [] }
+   } catch (error) {
+      // Printed as one flowing page rather than not at all.
+      reportError('export.layout', error, { documentKind: 'documint', target: 'pdf' }, { kind: 'degraded' })
+      pages = []
+   }
 
    const iframe = document.createElement('iframe')
    iframe.setAttribute('aria-hidden', 'true')

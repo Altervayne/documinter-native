@@ -77,7 +77,7 @@ export function mintBodyOf(document: OpenDocument): MintBody {
 /** A tab showing a loaded document: a fresh key, clean, in sync with the disk version it was read at. */
 export function tabFromLoaded(loaded: LoadedDocument, documentId: string | null): OpenDocument {
    return {
-      ...contentOfLoaded(loaded),
+      ...mintBodyOfLoaded(loaded),
       tabKey:                crypto.randomUUID(),
       documentId,
       saveStatus:            'clean',
@@ -88,10 +88,16 @@ export function tabFromLoaded(loaded: LoadedDocument, documentId: string | null)
    }
 }
 
+/** The tab holding a loaded document's content in place of its own, identity and save bookkeeping untouched: an
+ *  edit like any other, which autosave writes to the tab's file (a recovery copy restored into its file's tab). */
+export function withCopiedContent(document: OpenDocument, loaded: LoadedDocument): OpenDocument {
+   return withSnapshot(document, mintBodyOfLoaded(loaded))
+}
+
 /** The tab with a loaded document's content in place of its own, clean and synced to the loaded version. */
 export function withLoadedContent(document: OpenDocument, loaded: LoadedDocument): OpenDocument {
    return {
-      ...contentOfLoaded(loaded),
+      ...mintBodyOfLoaded(loaded),
       tabKey:                document.tabKey,
       documentId:            document.documentId,
       pendingNewDocFolderId: document.pendingNewDocFolderId,
@@ -100,7 +106,8 @@ export function withLoadedContent(document: OpenDocument, loaded: LoadedDocument
    }
 }
 
-function contentOfLoaded(loaded: LoadedDocument): MintBody {
+/** A loaded document's body, in the shape a tab's content and the standalone `.mint` take. */
+export function mintBodyOfLoaded(loaded: LoadedDocument): MintBody {
    const theme = { meta: loaded.meta, docTheme: loaded.docTheme, docAccent: loaded.docAccent }
    if (loaded.kind === 'typst') return { ...theme, kind: 'typst', typst: loaded.typst }
    return { ...theme, kind: 'documint', sections: loaded.sections, presentation: loaded.presentation, format: loaded.format }

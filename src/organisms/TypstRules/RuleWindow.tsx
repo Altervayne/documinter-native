@@ -37,6 +37,7 @@ import { RuleStyleStrip } from '../../molecules/RuleStyleStrip'
 import { RuleConditions } from './RuleConditions'
 import { RuleSamples } from './RuleSamples'
 import { RuleTypstCode } from './RuleTypstCode'
+import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
 // -- Type Imports --
 import type { ReactNode } from 'react'
@@ -93,7 +94,11 @@ function jsonOf(rule: Visibility | StyleRule | null): string | null {
 export function RuleWindow() {
    const builder = useRuleBuilder()
    if (builder.request === null) return null
-   return <OpenRuleWindow key={builder.request.serial} request={builder.request} />
+   return (
+      <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={builder.closeRule} resetKey={builder.request.serial}>
+         <OpenRuleWindow key={builder.request.serial} request={builder.request} />
+      </FloatingWindowBoundary>
+   )
 }
 
 function OpenRuleWindow({ request }: { request: RuleWindowRequest }) {

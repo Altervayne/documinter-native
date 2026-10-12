@@ -75,7 +75,8 @@ export function NumberField({
       const next = readNumberText(text)
       if (next.kind === 'invalid') return
       if (next.kind === 'empty') {
-         if (allowEmpty && value !== null) onCommit(null)
+         // Raw text that is not of the type clears too, so a bad value never has to be fixed before it can go.
+         if (allowEmpty && (value !== null || rawText !== undefined)) onCommit(null)
          return
       }
       const bounded = boundNumber(next.value, bounds)

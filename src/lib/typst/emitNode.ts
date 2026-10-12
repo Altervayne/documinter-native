@@ -34,6 +34,7 @@ import { contentAlignReach } from './model/placedContentAlign'
 import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { testScope } from './pressEmit'
+import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
@@ -267,7 +268,8 @@ function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode
    writer.syntax(']')
 }
 
-/** A grid, or the blank line a grid with no cell keeps under its anchor. */
+/** A grid, or the blank line a grid with no cell keeps under its anchor. In the preview a grid with an `auto`
+ *  column strokes its cells with lines nothing sees, so the page reports where that column was laid out. */
 function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContext, anchor: string | null): void {
    if (grid.cells.length === 0) {
       writer.syntax(`#hide[${blankLine(context, anchor)}]`)
@@ -278,6 +280,7 @@ function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContex
    if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
    if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
+   if (context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')) settings.push(`stroke: ${PROBE_STROKE}`)
    writer.syntax(`#grid(\n  ${settings.join(',\n  ')}`)
    for (const cell of grid.cells) {
       writer.syntax(',\n  ')

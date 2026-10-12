@@ -1,12 +1,22 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
-import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type React from 'react'
+
+import { addErrorSink, shouldToast } from '../lib/errors'
+import { closesAt, hoverLifetime, pinLifetime, restartLifetime, startLifetime, type ToastLifetime } from '../lib/toastLifetime'
+import type { ErrorEntry } from '../lib/errors'
 
 export type ToastType = 'success' | 'warning' | 'error' | 'neutral'
 
 export interface ToastAction {
    label:   string
    onClick: () => void
+}
+
+/** The failure an error toast shows, and how to repeat it where that is safe. */
+export interface ErrorToastData {
+   entry:  ErrorEntry
+   retry?: () => void
 }
 
 export interface ToastEntry {
@@ -16,6 +26,8 @@ export interface ToastEntry {
    action?:  ToastAction
    exiting:  boolean
    duration: number
+   /** Set on an error toast fed by the error channel. */
+   error?:   ErrorToastData
 }
 
 export interface ToastOptions {
@@ -27,11 +39,21 @@ export interface ToastOptions {
 interface ToastContextValue {
    toasts:                ToastEntry[]
    showToast:             (message: string, options?: ToastOptions) => string
+   /** Shows `entry` as an error toast, or updates the toast already showing it (a repeat restarts its time). */
+   showErrorToast:        (entry: ErrorEntry, retry?: () => void) => string
+   /** Pauses an error toast while the pointer is on it. */
+   holdToast:             (id: string, hovered: boolean) => void
+   /** Keeps an error toast until it is closed (its Details were opened). */
+   pinToast:              (id: string) => void
    dismissToast:          (id: string) => void
    dismissTopmostToast:   () => void
    dismissBottommostToast:() => void
    dismissAllToasts:      () => void
 }
+
+/** How long an error toast stays when nothing holds it. */
+export const ERROR_TOAST_MS = 10_000
+const EXIT_MS = 200
 
 const ToastContext = createContext<ToastContextValue>(null!)
 
@@ -44,10 +66,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
    // The dismiss helpers read this to avoid stale closures over `toasts`.
    const toastsRef = useRef<ToastEntry[]>([])
-   toastsRef.current = toasts
+   useEffect(() => { toastsRef.current = toasts })
 
    // toast id -> auto-dismiss timer, plus id+"-remove" -> removal timer.
    const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+
+   // Error toasts count down through a lifetime that hover and Details hold. Kept in refs, not in state, so
+   // two repeats of one failure in the same tick still find the toast the first one opened.
+   const lifetimes = useRef(new Map<string, ToastLifetime>())
+   const errorToastIds = useRef(new Map<string, string>())
 
    const markExiting = useCallback((id: string) => {
       const autoTimer = timers.current.get(id)
@@ -55,11 +82,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
          clearTimeout(autoTimer)
          timers.current.delete(id)
       }
+      lifetimes.current.delete(id)
+      for (const [entryId, toastId] of errorToastIds.current) {
+         if (toastId === id) errorToastIds.current.delete(entryId)
+      }
       setToasts(current => current.map(toast => toast.id === id ? { ...toast, exiting: true } : toast))
       const removeTimer = setTimeout(() => {
          setToasts(current => current.filter(toast => toast.id !== id))
          timers.current.delete(`${id}-remove`)
-      }, 200)
+      }, EXIT_MS)
       timers.current.set(`${id}-remove`, removeTimer)
    }, [])
 
@@ -73,6 +104,59 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       timers.current.set(id, timer)
       return id
    }, [markExiting])
+
+   // ==== Error toasts ====
+
+   /** Sets an error toast's lifetime and re-arms its timer for when it now closes. */
+   function applyLifetime(id: string, lifetime: ToastLifetime): void {
+      lifetimes.current.set(id, lifetime)
+      const previous = timers.current.get(id)
+      if (previous !== undefined) clearTimeout(previous)
+      timers.current.delete(id)
+      const closing = closesAt(lifetime)
+      if (closing === null) return
+      timers.current.set(id, setTimeout(() => markExiting(id), Math.max(0, closing - Date.now())))
+   }
+
+   function showErrorToast(entry: ErrorEntry, retry?: () => void): string {
+      const existingId = errorToastIds.current.get(entry.id)
+      const existingLifetime = existingId === undefined ? undefined : lifetimes.current.get(existingId)
+      if (existingId !== undefined && existingLifetime !== undefined) {
+         setToasts(current => current.map(toast => toast.id === existingId && toast.error
+            ? { ...toast, message: entry.shown ?? toast.message, error: { entry, retry: retry ?? toast.error.retry } }
+            : toast))
+         applyLifetime(existingId, restartLifetime(existingLifetime, ERROR_TOAST_MS, Date.now()))
+         return existingId
+      }
+      const id = crypto.randomUUID()
+      errorToastIds.current.set(entry.id, id)
+      setToasts(current => [...current, {
+         id, message: entry.shown ?? '', type: 'error', exiting: false, duration: ERROR_TOAST_MS, error: { entry, retry },
+      }])
+      applyLifetime(id, startLifetime(ERROR_TOAST_MS, Date.now()))
+      return id
+   }
+
+   function holdToast(id: string, hovered: boolean): void {
+      const lifetime = lifetimes.current.get(id)
+      if (lifetime !== undefined) applyLifetime(id, hoverLifetime(lifetime, hovered, Date.now()))
+   }
+
+   function pinToast(id: string): void {
+      const lifetime = lifetimes.current.get(id)
+      if (lifetime !== undefined) applyLifetime(id, pinLifetime(lifetime, Date.now()))
+   }
+
+   // The channel feeds every failure the writer is shown, registered once and reaching the latest
+   // showErrorToast. Deferred a microtask: a report can come from inside another component's render, where
+   // a state update is not allowed.
+   const showErrorToastRef = useRef(showErrorToast)
+   useEffect(() => { showErrorToastRef.current = showErrorToast })
+   useEffect(() => addErrorSink({
+      receive(entry, _repeated, actions) {
+         if (shouldToast(entry)) queueMicrotask(() => showErrorToastRef.current(entry, actions.retry))
+      },
+   }), [])
 
    const dismissToast = markExiting
 
@@ -96,6 +180,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <ToastContext.Provider value={{
          toasts,
          showToast,
+         showErrorToast,
+         holdToast,
+         pinToast,
          dismissToast,
          dismissTopmostToast,
          dismissBottommostToast,

@@ -17,6 +17,7 @@ import type { DockGroup, DockSide, PanelId } from '../lib/dockLayout'
 import type { DockStateResult } from '../hooks/useDockState'
 import { useLang } from '../contexts/LangContext'
 import type { T } from '../lib/i18n'
+import { PanelBoundary } from './errors/PanelBoundary'
 
 // #########
 // # TYPES #
@@ -296,7 +297,15 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
              group reads with the same header / body contrast as a popped-out panel window. */}
          {!group.collapsed && (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg">
-               {body}
+               {/* A crash replaces the body only: the header above still collapses, moves and closes it. */}
+               <PanelBoundary
+                  key={groupView.activePanel}
+                  operation="render.dock-panel"
+                  context={{ surface: 'dock-panel', panelId: groupView.activePanel }}
+                  shown={t.panelStopped.replace('{panel}', () => PANEL_REGISTRY[groupView.activePanel].title(t))}
+               >
+                  {body}
+               </PanelBoundary>
             </div>
          )}
 

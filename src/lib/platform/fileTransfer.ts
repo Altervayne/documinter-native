@@ -16,6 +16,9 @@ import { invoke } from '@tauri-apps/api/core'
 // -- Platform Imports --
 import { isTauri } from '../platform'
 
+// -- Utils Imports --
+import { reportError } from '../errors'
+
 /** A named extension group for a dialog filter. Extensions carry no leading dot (Tauri's shape); the
  *  web branch prefixes them for the `<input accept>` list. */
 export interface FileFilter {
@@ -74,7 +77,8 @@ function isWindows(): boolean {
  * Render the paged export `html` to a real PDF at a user-chosen path. Native + Windows: a save dialog for
  * the `.pdf` path, then a Rust command drives WebView2 to write the file with no OS print dialog. Anywhere
  * else, or if that render throws (a missing WebView2 feature, a COM failure, a denied path), `fallback`
- * runs the browser print instead, so PDF always works. A cancelled save dialog is a silent no-op.
+ * runs the browser print instead, so PDF always works; the native failure is logged as degraded first, so
+ * the reason the print dialog showed up is kept. A cancelled save dialog is a silent no-op.
  */
 export async function savePdf(opts: {
    suggestedName: string
@@ -88,7 +92,8 @@ export async function savePdf(opts: {
          if (!path) return
          await invoke('print_html_to_pdf', { html: opts.html, path, landscape: opts.landscape })
          return
-      } catch {
+      } catch (error) {
+         reportError('export.pdf.native', error, { target: 'pdf' }, { kind: 'degraded' })
          await opts.fallback()
          return
       }

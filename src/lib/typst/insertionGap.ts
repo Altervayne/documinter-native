@@ -69,30 +69,61 @@ function lineAt(y: number, box: NodeBox, index: number, pages: readonly PageCont
  * halfway between the two boxes; across a page boundary the gap has a line at the foot of one page and one at
  * the head of the next. A line spans its page's content area (`pages`, by page index). With nothing drawn, the
  * one spot is the end of the list, at the top of the content area of page `emptyPage`.
+ *
+ * A run of nodes the active sample hides (`hidden`, by index) prints nothing either, but has a place of its own:
+ * the space where it would print takes two lines, before the run and after it, so a node can land on either side
+ * of a hidden one.
  */
-export function insertionGaps(nodes: readonly FlowNodeBoxes[], listLength: number, pages: readonly PageContentArea[], emptyPage = 0): InsertionGap[] {
+export function insertionGaps(
+   nodes:      readonly FlowNodeBoxes[],
+   listLength: number,
+   pages:      readonly PageContentArea[],
+   emptyPage:  number = 0,
+   hidden:     ReadonlySet<number> = new Set(),
+): InsertionGap[] {
    const drawn = nodes.filter(node => node.boxes.length > 0)
    if (drawn.length === 0) {
       const area = pages[emptyPage]
       return area === undefined ? [] : [{ index: listLength, page: emptyPage, y: area.top, left: area.left, right: area.right }]
    }
+   /** The first and the last hidden index in [from, to), or null with none. */
+   const hiddenRun = (from: number, to: number): { first: number; last: number } | null => {
+      let first: number | null = null
+      let last: number | null = null
+      for (let index = from; index < to; index += 1) {
+         if (!hidden.has(index)) continue
+         first ??= index
+         last = index
+      }
+      return first === null || last === null ? null : { first, last }
+   }
    const gaps: InsertionGap[] = []
    const firstBox = drawn[0].boxes[0]
+   const leading = hiddenRun(0, drawn[0].index)
+   if (leading !== null) gaps.push(lineAt(firstBox.top - EDGE_OFFSET_PX * 3, firstBox, leading.first, pages))
    gaps.push(lineAt(firstBox.top - EDGE_OFFSET_PX, firstBox, drawn[0].index, pages))
    drawn.forEach((node, position) => {
       const lastBox = node.boxes[node.boxes.length - 1]
       const index = node.index + 1
       const next = drawn[position + 1]
+      const run = hiddenRun(index, next?.index ?? listLength)
       if (next === undefined) {
          gaps.push(lineAt(lastBox.bottom + EDGE_OFFSET_PX, lastBox, index, pages))
+         if (run !== null) gaps.push(lineAt(lastBox.bottom + EDGE_OFFSET_PX * 3, lastBox, run.last + 1, pages))
          return
       }
       const nextBox = next.boxes[0]
       if (nextBox.page === lastBox.page) {
-         gaps.push(lineAt((lastBox.bottom + nextBox.top) / 2, lastBox, index, pages))
+         const space = nextBox.top - lastBox.bottom
+         if (run === null) {
+            gaps.push(lineAt(lastBox.bottom + space / 2, lastBox, index, pages))
+         } else {
+            gaps.push(lineAt(lastBox.bottom + space / 3, lastBox, index, pages))
+            gaps.push(lineAt(lastBox.bottom + space * 2 / 3, lastBox, run.last + 1, pages))
+         }
       } else {
          gaps.push(lineAt(lastBox.bottom + EDGE_OFFSET_PX, lastBox, index, pages))
-         gaps.push(lineAt(nextBox.top - EDGE_OFFSET_PX, nextBox, index, pages))
+         gaps.push(lineAt(nextBox.top - EDGE_OFFSET_PX, nextBox, run === null ? index : run.last + 1, pages))
       }
    })
    return gaps

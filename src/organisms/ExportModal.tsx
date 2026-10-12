@@ -4,20 +4,14 @@ import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
 import { ExportTypstFilesGroup } from '../molecules/ExportTypstFilesGroup'
 import { ExportQuarantineDialog } from '../molecules/ExportQuarantineDialog'
-import type { Section } from '../types'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import type { NodeId } from '../lib/typst/model/types'
-import { generateExportHTML, type ExportOptions } from '../lib/export'
-import { downloadHTML, printDocument, computeDocumentPages, buildPagedExportHtml } from '../lib/exportLayout'
-import { savePdf } from '../lib/platform/fileTransfer'
-import { slugify } from '../lib/text'
-import { exportMarkdownFile } from '../lib/markdown'
-import { downloadMint } from '../lib/documentBackupFile'
-import { ensureTemmlReady } from '../lib/math'
+import type { ExportOptions } from '../lib/export'
 import type { Lang } from '../lib/i18n'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useTypstExport } from '../hooks/useTypstExport'
+import { useDocumintExport } from '../hooks/useDocumintExport'
 import { ACCENT_PRESETS, accentPresetName } from '../lib/constants'
 
 // #########
@@ -52,8 +46,6 @@ interface ExportModalProps {
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
 export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError, typstOverflowSlots = 0 }: ExportModalProps) {
    const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
-   // The Documint exports read sections; a Typst document offers none of them.
-   const sections: Section[] = body.kind === 'documint' ? body.sections : []
    const isTypst = body.kind === 'typst'
    // Typst has no HTML target, so its dialog opens on the native document file instead of HTML.
    const [format, setFormat] = useState<ExportFormat>(isTypst ? 'mint' : 'html')
@@ -84,59 +76,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
       onGoToError:   nodeId => onGoToTypstError?.(nodeId),
    })
 
-   // =========
-   //  Actions
-   // =========
-
-   // Await Temml readiness before generating (it loads as a raw asset, see lib/math.ts) so a fresh-load
-   // export renders equations rather than "still loading" errors.
-   async function handleHtmlDownload() {
-      await ensureTemmlReady()
-      await downloadHTML(meta, sections, opts)
-      showToast(t.downloaded, { type: 'success' })
-      onClose()
-   }
-
-   async function handleHtmlCopy() {
-      await ensureTemmlReady()
-      // Self-measure the paged layout so the copied HTML paginates from the model, not editor state.
-      const { pages } = await computeDocumentPages(meta, sections, opts)
-      const html = generateExportHTML(meta, sections, pages.length > 0 ? { ...opts, pagedLayout: pages } : opts)
-      navigator.clipboard.writeText(html).then(() => {
-         showToast(t.htmlCopied, { type: 'success' })
-         onClose()
-      })
-   }
-
-   // PDF: on native Windows, a save dialog then a WebView2 render straight to the file; everywhere else
-   // (and on any native failure) the browser print dialog over the same export HTML. Awaits Temml so
-   // equations lay out before either path renders. Paged documents only.
-   async function handlePdf() {
-      await ensureTemmlReady()
-      const html = await buildPagedExportHtml(meta, sections, opts)
-      await savePdf({
-         suggestedName: slugify(meta.title) + '.pdf',
-         html,
-         landscape:     docFormat?.kind === 'a4-landscape',
-         fallback:      () => printDocument(meta, sections, opts),
-      })
-      onClose()
-   }
-
-   // Markdown: pure serialize, then the save dialog.
-   async function handleMarkdownDownload() {
-      await exportMarkdownFile(sections, meta)
-      showToast(t.markdownExported, { type: 'success' })
-      onClose()
-   }
-
-   // Mint: the native, reopenable document file. Snapshots the DOCUMENT as it is, NOT the HTML-export
-   // overrides above.
-   async function handleMintDownload() {
-      await downloadMint(body)
-      showToast(t.downloaded, { type: 'success' })
-      onClose()
-   }
+   const documintExport = useDocumintExport(body, opts, onClose)
 
    // =======
    //  Render
@@ -196,7 +136,7 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
 
    return (
       <div
-         className="fixed inset-0 z-50 flex items-center justify-center"
+         className="fixed inset-0 z-[10000] flex items-center justify-center"
          onClick={() => { if (!typstExport.isBusy) onClose() }}
       >
          <div className="absolute inset-0 bg-black/50" />
@@ -303,6 +243,8 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                <ExportTypstFilesGroup
                   files={typstExport.files}
                   onChooseFiles={typstExport.chooseFiles}
+                  includesSample={typstExport.includesSample}
+                  onChooseIncludesSample={typstExport.chooseIncludesSample}
                   folderPreview={typstExport.folderPreview}
                   slug={typstExport.slug}
                   hasLatex={typstExport.hasLatex}
@@ -329,10 +271,10 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
             <div className="flex gap-2 pt-1">
                {format === 'html' && (
                   <>
-                     <Button variant="ghost" className="flex-1" onClick={handleHtmlCopy}>
+                     <Button variant="ghost" className="flex-1" onClick={() => void documintExport.copyHtml()}>
                         <Copy size={13} />{t.copyHtml}
                      </Button>
-                     <Button variant="primary" className="flex-1" onClick={handleHtmlDownload}>
+                     <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadHtml()}>
                         <Download size={13} />{t.download}
                      </Button>
                   </>
@@ -342,18 +284,18 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                      variant="primary"
                      className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
                      disabled={isTypst && typstExport.isBusy}
-                     onClick={isTypst ? typstExport.savePdf : handlePdf}
+                     onClick={isTypst ? typstExport.savePdf : () => void documintExport.savePdf()}
                   >
                      <Printer size={13} />{t.saveAsPdf}
                   </Button>
                )}
                {format === 'markdown' && (
-                  <Button variant="primary" className="flex-1" onClick={handleMarkdownDownload}>
+                  <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMarkdown()}>
                      <Download size={13} />{t.download}
                   </Button>
                )}
                {format === 'mint' && (
-                  <Button variant="primary" className="flex-1" onClick={handleMintDownload}>
+                  <Button variant="primary" className="flex-1" onClick={() => void documintExport.downloadMint()}>
                      <Download size={13} />{t.download}
                   </Button>
                )}

@@ -18,6 +18,7 @@ import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { pageImageUrl, pagePixelsPerPt } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
+import { reportError } from '../lib/errors'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 
 // #########
@@ -92,7 +93,9 @@ export function TypstPageImage({ page, renderedWidthPx, docTheme, pageLoads, onS
          image.src = url
          try {
             await image.decode()
-         } catch {
+         } catch (error) {
+            // The page keeps the image it shows.
+            reportError('typst.page-image', error)
             return
          } finally {
             loads.inFlight.delete(url)

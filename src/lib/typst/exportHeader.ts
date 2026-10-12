@@ -30,8 +30,8 @@ export function typstExportSlug(title: string): string {
 
 /** The opening comment of the exported `<fileStem>.typ`, blank line included. `fontFolder` is the folder shipped
  *  beside it holding the fonts, or null for a source that travels without them. A document filled from data
- *  also says where its data comes from: `data.json` and the contract files beside it ('file'), or the sample
- *  written inside it ('embedded'); either way `--input data=` names another file. */
+ *  also says where its data comes from: `data.json` and the contract files beside it ('file'), the sample
+ *  written inside it ('embedded'), or only the file `--input data=` names ('input'). */
 export function typstExportHeader(document: TypstDocument, fileStem: string, fontFolder: string | null, data: PressDataForm = 'embedded'): string {
    const fonts = `// Fonts: ${oneLine(document.styles.text?.font ?? BODY_FONT)} (text), ${MONO_FONT} (code), ${MATH_FONT} (equations).`
    const compile = fontFolder === null
@@ -43,6 +43,8 @@ export function typstExportHeader(document: TypstDocument, fileStem: string, fon
          `// Data: data.json beside this file, or another with typst compile --input data=<file.json> ${fileStem}.typ`,
          '// The data is described in data.schema.json and README.md; samples/ holds example files.',
       ]
-      : [`// Data: the sample written below, or a file with typst compile --input data=<file.json> ${fileStem}.typ`]
+      : data === 'input'
+         ? [`// Data: none written here. Compile with typst compile --input data=<file.json> ${fileStem}.typ`]
+         : [`// Data: the sample written below, or a file with typst compile --input data=<file.json> ${fileStem}.typ`]
    return `${fonts}\n${compile}\n${dataLines.join('\n')}\n\n`
 }

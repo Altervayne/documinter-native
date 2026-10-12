@@ -10,54 +10,34 @@
 // (\pi -> \p) and breaking all math. Loading the raw file at runtime sidesteps the transform.
 import temmlUrl from 'temml/dist/temml.mjs?url'
 
+// -- Utils Imports --
+import { reportError } from './errors'
+import { createTemmlLoader } from './temmlLoader'
+
 // #################
 // # TEMML LOADING #
 // #################
 
-/** The subset of Temml's module surface this file relies on. */
-interface TemmlModule {
-   renderToString(
-      latex: string,
-      options?: { displayMode?: boolean; throwOnError?: boolean },
-   ): string
-}
-
-/** The loaded Temml module, or null until the raw asset imports. The render path reads this singleton
- *  synchronously; callers gate on isTemmlReady / onTemmlReady. */
-let loadedTemml: TemmlModule | null = null
-
-/** Callbacks waiting for the one-time load, flushed and cleared when Temml is ready. */
-const readyCallbacks = new Set<() => void>()
-
 // @vite-ignore stops Vite analysing or transforming the dynamic import of the asset URL.
-const temmlReadyPromise: Promise<void> = import(/* @vite-ignore */ temmlUrl)
-   .then(module => {
-      loadedTemml = (module.default ?? module) as TemmlModule
-      readyCallbacks.forEach(callback => callback())
-      readyCallbacks.clear()
-   })
-   .catch(error => {
-      console.error('Failed to load Temml', error)
-   })
+const temml = createTemmlLoader(
+   () => import(/* @vite-ignore */ temmlUrl),
+   error => reportError('math.temml-load', error),
+)
 
-/** Resolve once the raw Temml asset has loaded. Await before any on-load string render. */
+/** Resolve once the raw Temml asset has loaded, or failed to. Await before any on-load string render. */
 export function ensureTemmlReady(): Promise<void> {
-   return temmlReadyPromise
+   return temml.settled
 }
 
+/** True once the load has settled: equations render, or show why they cannot. */
 export function isTemmlReady(): boolean {
-   return loadedTemml !== null
+   return temml.isSettled()
 }
 
-/** Subscribe to the one-time ready event. Fires immediately when already loaded (unsubscribe is then a
- *  no-op), else once on load. Returns an unsubscribe. */
+/** Subscribe to the one-time settle of the load. Fires immediately when already settled (unsubscribe is then
+ *  a no-op), else once on load or failure. Returns an unsubscribe. */
 export function onTemmlReady(callback: () => void): () => void {
-   if (loadedTemml !== null) {
-      callback()
-      return () => {}
-   }
-   readyCallbacks.add(callback)
-   return () => { readyCallbacks.delete(callback) }
+   return temml.onSettled(callback)
 }
 
 // #################
@@ -73,8 +53,10 @@ export type MathRenderResult =
  *  `{ ok: false, error }`. `displayMode` mirrors LaTeX display math. Synchronous, so before Temml loads
  *  it returns a transient "still loading" error; callers gate on isTemmlReady / onTemmlReady. */
 export function renderLatexToMathML(latex: string, displayMode = true): MathRenderResult {
+   const loadedTemml = temml.module()
    if (!loadedTemml) {
-      return { ok: false, error: 'Math renderer is still loading…' }
+      const failure = temml.failure()
+      return { ok: false, error: failure === null ? 'Math renderer is still loading...' : `The equation renderer could not be loaded: ${failure}` }
    }
    try {
       const mathml = loadedTemml.renderToString(latex, { displayMode, throwOnError: true })

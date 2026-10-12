@@ -526,7 +526,7 @@ describe('a catalog card dragged from the Blocks panel onto the real page', () =
       panelMount = document.createElement('div')
       container.appendChild(panelMount)
       panelRoot = createRoot(panelMount)
-      act(() => panelRoot.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(Panel) })))
+      act(() => panelRoot.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(ToastProvider, { children: createElement(Panel) }) })))
    })
 
    afterEach(() => {

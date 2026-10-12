@@ -19,6 +19,7 @@ import { focusBlockSourceLine } from '../lib/treeNavigation'
 import { findNode, walkDocument } from '../lib/typst/model/nodeIndex'
 import { addAsset, insertNodes, updateLeaf, updateNode, type LeafPatch } from '../lib/typst/model/operations'
 import { assetRecordFor, computeAssetKey } from '../lib/typst/model/assetKeys'
+import { reportError } from '../lib/errors'
 import { leafAsBlock, leafPatchFromBlockPatch } from '../lib/typst/model/leafBlock'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { typstNodeLabel } from '../lib/typst/nodeLabel'
@@ -223,13 +224,13 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
          commitLeaf(property, leafPatch)
          return
       }
-      void computeAssetKey(source).then(hash => {
+      computeAssetKey(source).then(hash => {
          editing.commit(typstPropertyUndoKind(nodeId, property), document => {
             const withAsset = addAsset(document, hash, assetRecordFor(source))
             const result = updateLeaf(withAsset.document, nodeId, { ...leafPatch, asset: hash })
             return { document: result.document, touched: [nodeId] } satisfies OperationResult
          })
-      })
+      }).catch(error => reportError('typst.image.insert', error, { documentKind: 'typst', surface: 'block-window' }, { shown: t.imageInsertFailed }))
    }
 
    function updateItems(update: (items: ListItem[]) => ListItem[], coalesce = false): void {

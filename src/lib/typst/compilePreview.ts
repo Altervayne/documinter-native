@@ -17,6 +17,7 @@ import type { TypstDocument } from './model/types'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
+import { reportError } from '../errors'
 
 // -- Emitter Imports --
 import { emitTypstDocument, previewEmitOptions, type TypstEnvelope } from './emitDocument'
@@ -253,6 +254,10 @@ function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, 
             lastCompileKey = null
             lastCompilePromise = null
          }
+         // The call itself failed (a crash, a lost command), not the document: logged, and shown in the pane
+         // like an error so the page says why it stopped updating. Lost images are sent again and retried
+         // first, so they are not a failure yet.
+         if (!isMissingAssetMessage(String(error))) reportError('typst.compile.preview', error)
          return failedPreviewResult([String(error)])
       }
    })()

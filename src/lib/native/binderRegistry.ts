@@ -106,6 +106,7 @@ export function readBinderRegistry(): BinderRegistry {
       const activePath = typeof parsed.activePath === 'string' ? parsed.activePath : null
       return { activePath, known }
    } catch {
+      // Unreadable storage starts with no known Binder.
       return { activePath: null, known: [] }
    }
 }

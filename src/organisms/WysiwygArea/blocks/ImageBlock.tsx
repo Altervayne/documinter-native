@@ -4,6 +4,7 @@ import { PlainEditable } from '../../../atoms/PlainEditable'
 import { NumberField } from '../../../atoms/NumberField'
 import { compressImage } from '../../../lib/image'
 import { decodeImageSize } from '../../../lib/imageDownscale'
+import { fileExtensionOf, reportError } from '../../../lib/errors'
 import { usePopAWindow } from 'react-pop-a-window'
 import { useLang } from '../../../contexts/LangContext'
 import { ImageMarkupEditor } from './ImageMarkupEditor'
@@ -35,7 +36,13 @@ function PlainImageBlock({ block, patch, readOnly }: ImageBlockProps) {
 
    async function handleFile(file: File | undefined) {
       if (!file || !file.type.startsWith('image/')) return
-      const src = await compressImage(file)
+      let src
+      try {
+         src = await compressImage(file)
+      } catch (error) {
+         reportError('image.pick', error, { fileExtension: fileExtensionOf(file.name) }, { shown: t.imagePickFailed })
+         return
+      }
       patch({ src })
    }
 

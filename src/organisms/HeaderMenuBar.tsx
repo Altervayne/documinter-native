@@ -11,6 +11,7 @@ import { LogoColor, LogoMono } from '../atoms/Logo'
 
 // -- Organism Imports --
 import { ExportModal } from './ExportModal'
+import { DialogBoundary } from './errors/DialogBoundary'
 
 // -- Molecule Imports --
 import { FileMenu } from '../molecules/FileMenu'
@@ -20,6 +21,9 @@ import { DocumentMenu } from '../molecules/DocumentMenu'
 import { AboutMenu } from '../molecules/AboutMenu'
 import { BinderSwitcher } from '../molecules/BinderSwitcher'
 import { WindowControls } from '../molecules/WindowControls'
+import { ErrorStatusItem } from '../molecules/errors/ErrorStatusItem'
+import { RecoveryStatusItem } from '../molecules/recovery/RecoveryStatusItem'
+import { SaveStatusIndicator } from '../molecules/SaveStatusIndicator'
 
 // -- Lib Imports --
 import { isTauri } from '../lib/platform'
@@ -30,9 +34,13 @@ import { refusalMessage } from '../lib/refusalMessage'
 import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
 import { importMarkdownFile } from '../lib/markdown'
 import { openTextFile } from '../lib/platform/fileTransfer'
+import { fileExtensionOf, fillShown, reportError } from '../lib/errors'
 
 // -- Icon Imports --
-import { Eye, Library, PanelLeftClose, CircleDot, Loader2, CircleCheck, TriangleAlert, Undo2, Redo2, Database } from 'lucide-react'
+import { Eye, Library, PanelLeftClose, Undo2, Redo2, Database } from 'lucide-react'
+
+// -- Hook Imports --
+import { useErrorAttention } from '../hooks/useErrorAttention'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -60,61 +68,6 @@ function detectOpenFormat(fileName: string, text: string): OpenFormat {
 // Everything detectOpenFormat can route; shared by Open (new tab) and Import (new binder record). A
 // `.mint` is the native document; `.json` still loads a legacy web-era backup.
 const OPEN_FILE_FILTERS = [{ name: 'Documinter document', extensions: ['mint', 'json', 'md', 'markdown', 'txt'] }]
-
-// #########################
-// # SAVE STATUS INDICATOR #
-// #########################
-
-interface SaveStatusIndicatorProps {
-   status:      SaveStatus
-   /** The active tab is a scratch document with real content that has never been saved to the binder.
-    *  Takes precedence over `status` and shows a persistent red warning that never fades. */
-   neverSaved:  boolean
-   labelDirty:  string
-   labelSaving: string
-   labelSaved:  string
-   labelNever:  string
-}
-
-function SaveStatusIndicator({ status, neverSaved, labelDirty, labelSaving, labelSaved, labelNever }: SaveStatusIndicatorProps) {
-   // Remember the last non-clean status so the pill keeps showing that label while it fades out after
-   // the status returns to 'clean' (React's adjust-state-during-render pattern).
-   const [displayed, setDisplayed] = useState<'dirty' | 'saving' | 'saved'>('dirty')
-
-   if (status !== 'clean' && status !== displayed) setDisplayed(status)
-
-   // A never-saved scratch tab is a standing risk, so its warning bypasses the fade state machine:
-   // always rendered, full opacity, red, until the doc is saved.
-   if (neverSaved) {
-      return (
-         <div className="flex items-center gap-1.5 font-mono text-xs select-none pointer-events-none text-red">
-            <TriangleAlert size={12} />
-            <span className="hdr-collapse">{labelNever}</span>
-         </div>
-      )
-   }
-
-   const isVisible = status !== 'clean'
-
-   return (
-      <div className={`flex items-center gap-1.5 font-mono text-xs select-none pointer-events-none transition-opacity duration-500 ${
-         isVisible ? 'opacity-100' : 'opacity-0'
-      } ${
-         displayed === 'dirty'  ? 'text-yellow' :
-         displayed === 'saving' ? 'text-muted'  :
-         'text-green'
-      }`}>
-         {displayed === 'dirty'  && <CircleDot   size={12} />}
-         {displayed === 'saving' && <Loader2     size={12} className="animate-spin" />}
-         {displayed === 'saved'  && <CircleCheck size={12} />}
-         <span className="hdr-collapse">
-            {displayed === 'dirty'  ? labelDirty  :
-             displayed === 'saving' ? labelSaving :
-             labelSaved}
-         </span>
-      </div>
-   )
-}
 
 // #########
 // # PROPS #
@@ -282,8 +235,10 @@ export function HeaderMenuBar({
    const isTypst        = kind === 'typst'
    const isMarkdownOnly = !isPanelVisible(paneLayout, 'wysiwyg')
 
-   // Title-bar responsive collapse, keyed on mode + lang (both resize the labels) so it re-measures.
-   const { compact, barRef, collapsibleRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}`)
+   // Title-bar responsive collapse, keyed on mode + lang (both resize the labels) and on the error status
+   // item showing (it widens the right group), so it re-measures.
+   const hasUnseenErrors = useErrorAttention().unseen > 0
+   const { compact, barRef, collapsibleRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}-${hasUnseenErrors}`)
 
    // Ctrl+E (Cmd+E) opens the Export dialog. Document mode only (export acts on the open document).
    useEffect(() => {
@@ -305,7 +260,13 @@ export function HeaderMenuBar({
    // Unified Open: one picker, format-detected and handed to the matching loader (JSON backup / Markdown).
    // Both paths land in the editor (leaving binder mode); the toast reflects the detected format.
    async function handleOpen() {
-      const picked = await openTextFile({ filters: OPEN_FILE_FILTERS })
+      let picked
+      try {
+         picked = await openTextFile({ filters: OPEN_FILE_FILTERS })
+      } catch (error) {
+         reportError('import.file', error, { trigger: 'menu' }, { shown: t.readFileFailed })
+         return
+      }
       if (!picked) return
       try {
          const format = detectOpenFormat(picked.name, picked.text)
@@ -318,8 +279,10 @@ export function HeaderMenuBar({
             await onImportMarkdownFile(picked.text)
             showToast(t.markdownImported, { type: 'success' })
          }
-      } catch {
-         showToast(t.importFailed, { type: 'error' })
+      } catch (error) {
+         reportError('import.file', error, { trigger: 'menu', fileExtension: fileExtensionOf(picked.name) }, {
+            shown: fillShown(t.openFileFailed, { name: picked.name }),
+         })
       }
    }
 
@@ -327,7 +290,13 @@ export function HeaderMenuBar({
    // binder record (saveDocument, no existingId) in the root instead of a tab. Never touches the open
    // tabs or leaves binder mode; the caller bumps the binder list so the card shows up right away.
    async function handleImport() {
-      const picked = await openTextFile({ filters: OPEN_FILE_FILTERS })
+      let picked
+      try {
+         picked = await openTextFile({ filters: OPEN_FILE_FILTERS })
+      } catch (error) {
+         reportError('import.binder', error, { trigger: 'menu' }, { shown: t.readFileFailed })
+         return
+      }
       if (!picked) return
       try {
          const format = detectOpenFormat(picked.name, picked.text)
@@ -342,8 +311,10 @@ export function HeaderMenuBar({
          }
          onDocumentImported()
          showToast(t.binderImportSuccess, { type: 'success' })
-      } catch {
-         showToast(t.importFailed, { type: 'error' })
+      } catch (error) {
+         reportError('import.binder', error, { trigger: 'menu', fileExtension: fileExtensionOf(picked.name) }, {
+            shown: fillShown(t.importFileFailed, { name: picked.name }),
+         })
       }
    }
 
@@ -460,17 +431,16 @@ export function HeaderMenuBar({
                 to icons under pressure, only after the spacer. */}
             <div ref={rightRef} data-tauri-drag-region className="flex items-center gap-1 shrink-0">
 
+            {/* Failures not yet seen in the error log; opens it. */}
+            <ErrorStatusItem />
+
+            {/* Recovery copies waiting for a decision, in any Binder; opens the Recovery copies window. */}
+            <RecoveryStatusItem />
+
             {/* The save-status pill is display-only. pointer-events-none here so its band drags the window;
                 its label folds away (hdr-collapse) when compact so it stops reserving width. */}
             <div className="shrink-0 flex items-center pointer-events-none">
-               <SaveStatusIndicator
-                  status={saveStatus}
-                  neverSaved={neverSaved}
-                  labelDirty={t.unsavedChanges}
-                  labelSaving={t.autosaving}
-                  labelSaved={t.saved}
-                  labelNever={t.neverSaved}
-               />
+               <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} />
             </div>
 
             {/* Document history: Undo / Redo, disabled at the ends of the stack. Ctrl+Z / Ctrl+Y live in
@@ -531,14 +501,16 @@ export function HeaderMenuBar({
          </div>
 
          {exportOpen && (
-            <ExportModal
-               body={activeDocument}
-               lang={lang}
-               onClose={onCloseExport}
-               onOpenPresentation={onOpenPresentation}
-               onGoToTypstError={onGoToTypstError}
-               typstOverflowSlots={typstOverflowSlots ?? 0}
-            />
+            <DialogBoundary onClose={onCloseExport} surface="export-dialog">
+               <ExportModal
+                  body={activeDocument}
+                  lang={lang}
+                  onClose={onCloseExport}
+                  onOpenPresentation={onOpenPresentation}
+                  onGoToTypstError={onGoToTypstError}
+                  typstOverflowSlots={typstOverflowSlots ?? 0}
+               />
+            </DialogBoundary>
          )}
       </>
    )

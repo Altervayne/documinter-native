@@ -36,6 +36,8 @@ import {
    type KnownBinder,
 } from '../lib/native/binderRegistry'
 import { takePendingLaunchFile, onLaunchFile, resolveBinderRoot } from '../lib/native/launchFile'
+import { restoreBinder } from '../lib/native/binderRestore'
+import { reportError, type ErrorOperation } from '../lib/errors'
 
 import type { BinderBackend } from '../lib/binderBackend'
 
@@ -45,8 +47,11 @@ import type { BinderBackend } from '../lib/binderBackend'
 
 type BinderPhase = 'loading' | 'welcome' | 'open'
 
-/** A code, not a baked string, so the Welcome screen renders it in the active language. */
-type BinderNotice = 'missing-folder'
+/** A code, not a baked string, so the Welcome screen renders it in the active language. A failed restore
+ *  carries the real message and the Binder to try again. */
+type BinderNotice =
+   | { kind: 'missing-folder' }
+   | { kind: 'restore-failed'; path: string; message: string }
 
 interface NativeBinder {
    phase:      BinderPhase
@@ -70,6 +75,16 @@ interface NativeBinder {
    dismissPendingImport(): void
 }
 
+/** Logs a failed Binder flow and returns the message the Welcome screen shows inline (no toast reaches it). */
+function reportBinderFailure(operation: ErrorOperation, failure: unknown): string {
+   return reportError(operation, failure, { surface: 'welcome' }).message
+}
+
+/** Closes a Binder's backend. A failure to close is logged and changes nothing for the writer. */
+function disposeQuietly(backend: BinderBackend): void {
+   backend.dispose().catch(error => reportError('binder.dispose', error, {}, { kind: 'degraded' }))
+}
+
 /** Owns the active-Binder state + the create / open / switch / launch-restore flows. Errors surface as
  *  state, never thrown, so a failed pick never dead-ends the Welcome screen. */
 function useNativeBinder(): NativeBinder {
@@ -85,7 +100,8 @@ function useNativeBinder(): NativeBinder {
    // open by the effect below once activePath is set (whether from launch-restore, create, or open).
    const [pendingImport, setPendingImport] = useState<{ kind: 'tin' | 'template'; filePath: string } | null>(null)
 
-   // Re-open the last-active Binder on launch; a missing folder falls back to Welcome. StrictMode
+   // Re-open the last-active Binder on launch. A folder gone from the disk falls back to Welcome and is no
+   // longer the active one; any other failure keeps it active and says what failed, with a retry. StrictMode
    // double-invokes this in dev, so a backend opened by a torn-down run is disposed in cleanup.
    useEffect(() => {
       let cancelled = false
@@ -93,33 +109,42 @@ function useNativeBinder(): NativeBinder {
 
       void (async () => {
          const registry = readBinderRegistry()
-         if (registry.activePath === null) {
+         const path = registry.activePath
+         if (path === null) {
             if (!cancelled) setPhase('welcome')
             return
          }
-         try {
-            // Grant-only (not create), so a folder deleted since last launch is not resurrected: the
-            // backend's exists check throws and we fall through to the missing-folder notice.
-            await invoke('allow_binder_directory', { path: registry.activePath })
-            const restored = await createFilesystemBackend(registry.activePath)
-            openedBackend = restored
+         const outcome = await restoreBinder(path, {
+            grant:  target => invoke('allow_binder_directory', { path: target }),
+            exists: target => exists(target),
+            open:   target => createFilesystemBackend(target),
+         })
+         if (outcome.kind === 'opened') {
+            openedBackend = outcome.backend
             if (cancelled) return
-            setBackend(restored)
-            setActivePathState(registry.activePath)
+            setBackend(outcome.backend)
+            setActivePathState(path)
             setPhase('open')
-         } catch {
+            return
+         }
+         if (outcome.kind === 'missing') {
             const cleared = setActivePath(registry, null)
             writeBinderRegistry(cleared)
             if (cancelled) return
             setKnown(cleared.known)
-            setNotice('missing-folder')
+            setNotice({ kind: 'missing-folder' })
             setPhase('welcome')
+            return
          }
+         const message = reportError('binder.restore', outcome.error, { surface: 'welcome', trigger: 'startup' }).message
+         if (cancelled) return
+         setNotice({ kind: 'restore-failed', path, message })
+         setPhase('welcome')
       })()
 
       return () => {
          cancelled = true
-         if (openedBackend) void openedBackend.dispose()
+         if (openedBackend) disposeQuietly(openedBackend)
       }
    }, [])
 
@@ -136,7 +161,7 @@ function useNativeBinder(): NativeBinder {
       setNotice(null)
       setError(null)
       setPhase('open')
-      if (previous && previous !== nextBackend) void previous.dispose()
+      if (previous && previous !== nextBackend) disposeQuietly(previous)
    }
 
    const createBinder = async (name: string, parentDir?: string): Promise<void> => {
@@ -153,7 +178,7 @@ function useNativeBinder(): NativeBinder {
          const nextBackend = await createFilesystemBackend(target)
          finishOpen(nextBackend, target, name)
       } catch (failure) {
-         setError(String(failure))
+         setError(reportBinderFailure('binder.create', failure))
       } finally {
          setBusy(false)
       }
@@ -172,7 +197,7 @@ function useNativeBinder(): NativeBinder {
          const nextBackend = await createFilesystemBackend(picked)
          finishOpen(nextBackend, picked)
       } catch (failure) {
-         setError(String(failure))
+         setError(reportBinderFailure('binder.open', failure))
       } finally {
          setBusy(false)
       }
@@ -192,7 +217,7 @@ function useNativeBinder(): NativeBinder {
          finishOpen(nextBackend, path)
          return true
       } catch (failure) {
-         setError(String(failure))
+         setError(reportBinderFailure('binder.switch', failure))
          return false
       } finally {
          setBusy(false)
@@ -267,7 +292,7 @@ function useNativeBinder(): NativeBinder {
          writeBinderRegistry(updated)
          setKnown(updated.known)
       } catch (failure) {
-         setError(String(failure))
+         setError(reportBinderFailure('binder.delete', failure))
       } finally {
          setBusy(false)
       }
@@ -319,12 +344,24 @@ function useNativeBinder(): NativeBinder {
          }
       }
 
+      // A launched file that cannot be followed is logged; the file stays where it is.
+      const followLaunch = async (filePath: string | null): Promise<void> => {
+         try {
+            if (filePath !== null) await handleLaunchPath(filePath)
+         } catch (error) {
+            reportError('launch.open', error, { trigger: 'launch' })
+         }
+      }
+
       void (async () => {
-         const pending = await takePendingLaunchFile()
-         if (pending !== null) await handleLaunchPath(pending)
+         try {
+            await followLaunch(await takePendingLaunchFile())
+         } catch (error) {
+            reportError('launch.open', error, { trigger: 'launch' })
+         }
       })()
 
-      const unsubscribe = onLaunchFile(filePath => { if (active) void handleLaunchPath(filePath) })
+      const unsubscribe = onLaunchFile(filePath => { if (active) void followLaunch(filePath) })
       return () => { active = false; unsubscribe() }
    }, [])
 
@@ -477,10 +514,14 @@ function WelcomeContent({ binder }: { binder: NativeBinder }) {
             <p className="mt-1">{t.welcomeBinderBody}</p>
          </div>
 
-         {binder.notice !== null && (
+         {binder.notice?.kind === 'missing-folder' && (
             <p className="w-full rounded border border-border bg-raised px-4 py-2 text-center text-sm text-muted">
                {t.welcomeNoticeMissingFolder}
             </p>
+         )}
+
+         {binder.notice?.kind === 'restore-failed' && (
+            <RestoreFailedNotice notice={binder.notice} busy={binder.busy} onRetry={binder.switchBinder} />
          )}
 
          {binder.pendingImportKind !== null && (
@@ -511,6 +552,29 @@ function WelcomeContent({ binder }: { binder: NativeBinder }) {
          {binder.error !== null && (
             <p className="w-full max-w-md text-center text-sm text-[var(--callout-danger-accent)]">{binder.error}</p>
          )}
+      </div>
+   )
+}
+
+/** The last Binder is still there but did not open: what failed, the real message and a retry. */
+function RestoreFailedNotice({ notice, busy, onRetry }: {
+   notice:  { path: string; message: string }
+   busy:    boolean
+   onRetry: (path: string) => Promise<void>
+}) {
+   const { t } = useLang()
+   return (
+      <div className="flex w-full flex-col gap-2 rounded border border-border bg-raised px-4 py-3 text-sm">
+         <p className="text-text">{t.binderRestoreFailed}</p>
+         <p className="truncate font-mono text-[11px] text-muted" title={notice.message}>{notice.message}</p>
+         <button
+            type="button"
+            onClick={() => void onRetry(notice.path)}
+            disabled={busy}
+            className="self-start rounded border border-border px-3 py-1 text-xs font-medium transition-colors hover:bg-el disabled:opacity-50 cursor-pointer"
+         >
+            {t.errorTryAgain}
+         </button>
       </div>
    )
 }

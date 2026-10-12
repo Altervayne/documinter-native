@@ -121,6 +121,7 @@ export function parseTemplateFile(text: string): LibraryTemplate | null {
          ...(format       ? { format }       : {}),
       }
    } catch {
+      // A file that is not a template reads as none; the caller says so.
       return null
    }
 }

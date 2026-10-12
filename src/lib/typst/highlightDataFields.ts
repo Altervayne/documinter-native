@@ -9,6 +9,7 @@ export function readHighlightDataFields(): boolean {
    try {
       return localStorage.getItem(STORAGE_KEY) !== 'off'
    } catch {
+      // Unreadable storage: highlighted, the default.
       return true
    }
 }

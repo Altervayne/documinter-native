@@ -27,7 +27,7 @@ import {
    type GeometricTool, type MarkupDrawStyle, type NormalizedPoint, type ResizeHandle,
 } from '../../../lib/imageMarkup/edit'
 import { imageBlockToMarkupSpec } from '../../../lib/imageMarkupBlock'
-import { downscaleImageToDataUrl } from '../../../lib/imageDownscale'
+import { downscalePickedImage } from '../../../lib/imageDownscale'
 import { PlainEditable } from '../../../atoms/PlainEditable'
 import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
 import { Checkbox } from '../../../atoms/Checkbox'
@@ -278,7 +278,9 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
    // ============
    async function handlePickFile(file: File | undefined): Promise<void> {
       if (!file || !file.type.startsWith('image/')) return
-      const { src, width, height } = await downscaleImageToDataUrl(file, IMAGE_MAX_EDGE)
+      const image = await downscalePickedImage(file, t.imagePickFailed, IMAGE_MAX_EDGE)
+      if (image === null) return
+      const { src, width, height } = image
       commit({ ...workingRef.current, src, width, height })
    }
    function handleRemoveImage(): void {

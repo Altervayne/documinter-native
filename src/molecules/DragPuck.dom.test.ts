@@ -37,9 +37,12 @@ function puck(): HTMLElement {
    return element
 }
 
-/** Lets the frames the puck waits for before it springs in go by. */
+/** Lets the frames the puck waits for before it springs in go by. Polls rather than waiting a fixed time, so a
+ *  loaded test run that delays jsdom's frames does not fail it. */
 async function frames(): Promise<void> {
-   await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 60)) })
+   for (let attempt = 0; attempt < 50 && puck().dataset.shown !== 'true'; attempt++) {
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 20)) })
+   }
 }
 
 describe('the drag puck', () => {

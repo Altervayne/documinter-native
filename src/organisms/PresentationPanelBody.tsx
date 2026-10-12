@@ -13,7 +13,7 @@ import { useLang } from '../contexts/LangContext'
 import { useStoredChoice } from '../hooks/useStoredChoice'
 
 // -- Lib Imports --
-import { downscaleImageToDataUrl } from '../lib/imageDownscale'
+import { downscalePickedImage } from '../lib/imageDownscale'
 import { PRESENTATION_SPACING_LINKED_CHOICE } from '../lib/panelSettings'
 import {
    makeWatermark,
@@ -118,7 +118,9 @@ function WatermarkSection({ watermark, onChange }: WatermarkSectionProps) {
 
    async function handleFile(file: File | undefined): Promise<void> {
       if (!file || !file.type.startsWith('image/')) return
-      const { src, width, height } = await downscaleImageToDataUrl(file)
+      const image = await downscalePickedImage(file, t.imagePickFailed)
+      if (image === null) return
+      const { src, width, height } = image
       const aspectRatio = height > 0 ? width / height : WATERMARK_DEFAULT_ASPECT_RATIO
       // Keep the existing settings when replacing; a fresh pick gets defaults. Either way the new
       // image's own aspect ratio wins.
@@ -332,7 +334,9 @@ function HeaderSection({ header, onChange }: HeaderSectionProps) {
    async function handleFile(file: File | undefined): Promise<void> {
       if (!file || !file.type.startsWith('image/')) return
       // A logo doesn't need the watermark's full-size cap; HEADER_LOGO_MAX_EDGE keeps it small.
-      const { src } = await downscaleImageToDataUrl(file, HEADER_LOGO_MAX_EDGE)
+      const image = await downscalePickedImage(file, t.imagePickFailed, HEADER_LOGO_MAX_EDGE)
+      if (image === null) return
+      const { src } = image
       // Keep the existing placement / align / maxHeight when replacing; a fresh pick gets defaults.
       onChange(header ? { ...header, src } : makeHeader(src))
    }

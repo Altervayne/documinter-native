@@ -5,6 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../../contexts/LangContext'
+import { ToastProvider } from '../../contexts/ToastContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { TypstBlocksPanel } from './index'
 import { flowDocument } from '../../lib/typst/emitTestDocuments'
@@ -24,7 +25,7 @@ function mount(): void {
    const editing = { document: flowDocument([]), selectedId: null, templateMode: null } as unknown as TypstEditing
    root = createRoot(container)
    act(() => root.render(createElement(LangProvider, {
-      lang: 'en', setLang: () => {}, children: createElement(TypstEditingProvider, { value: editing, children: createElement(TypstBlocksPanel) }),
+      lang: 'en', setLang: () => {}, children: createElement(ToastProvider, { children: createElement(TypstEditingProvider, { value: editing, children: createElement(TypstBlocksPanel) }) }),
    })))
 }
 

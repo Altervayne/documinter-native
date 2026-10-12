@@ -2,6 +2,18 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
+use crate::lock_recovery::lock_or_recover;
+
+// The error log file in the app log folder, written by the frontend's error channel.
+mod error_log;
+// Locking shared state so a panic in one holder does not poison every later caller.
+mod lock_recovery;
+// Every Rust panic written to the error log and announced to the frontend.
+mod panic_hook;
+// The system name and version for the Platform line of an error report.
+mod platform;
+// Recovery copies of unsaved documents, written when the whole app crashes.
+mod recovery_copy;
 // In-process Typst compiler backing the live document preview.
 mod typst_compile;
 // The fonts and licence texts the Typst Folder export ships beside the source.
@@ -81,7 +93,7 @@ async fn allow_binder_directory(app: tauri::AppHandle, path: String) -> Result<(
 // would need the not-yet-granted (and not-yet-existing) path already in scope.
 #[tauri::command]
 async fn create_binder_directory(app: tauri::AppHandle, path: String) -> Result<(), String> {
-  std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+  std::fs::create_dir_all(&path).map_err(|error| format!("Could not create {path}: {error}"))?;
   app
     .fs_scope()
     .allow_directory(&path, true)
@@ -104,7 +116,7 @@ fn delete_binder_directory(path: String) -> Result<(), String> {
       Ok(()) => return Ok(()),
       Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
       Err(error) => {
-        last_error = error.to_string();
+        last_error = format!("Could not delete {path}: {error}");
         if attempt < 4 {
           std::thread::sleep(std::time::Duration::from_millis(80));
         }
@@ -150,25 +162,25 @@ fn set_path_hidden(path: String) -> Result<(), String> {
 // Write a text export to the chosen path.
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
-  std::fs::write(&path, contents).map_err(|error| error.to_string())
+  std::fs::write(&path, contents).map_err(|error| format!("Could not write {path}: {error}"))
 }
 
 // Write binary bytes (the gzip Tin) to the chosen path.
 #[tauri::command]
 fn write_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
-  std::fs::write(&path, bytes).map_err(|error| error.to_string())
+  std::fs::write(&path, bytes).map_err(|error| format!("Could not write {path}: {error}"))
 }
 
 // Read a UTF-8 file at the chosen path (JSON / Markdown import).
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
-  std::fs::read_to_string(&path).map_err(|error| error.to_string())
+  std::fs::read_to_string(&path).map_err(|error| format!("Could not read {path}: {error}"))
 }
 
 // Read raw bytes at the chosen path (the gzip Tin, decompressed on the frontend).
 #[tauri::command]
 fn read_binary_file(path: String) -> Result<Vec<u8>, String> {
-  std::fs::read(&path).map_err(|error| error.to_string())
+  std::fs::read(&path).map_err(|error| format!("Could not read {path}: {error}"))
 }
 
 // ####################
@@ -201,7 +213,7 @@ fn first_launch_argument(args: &[String]) -> Option<String> {
 // pick up a cold-start file.
 #[tauri::command]
 fn take_launch_file(state: tauri::State<'_, LaunchFile>) -> Option<String> {
-  state.0.lock().ok().and_then(|mut slot| slot.take())
+  lock_or_recover(&state.0).take()
 }
 
 // The Binder root for a file: the nearest ancestor directory that holds a `.documinter/` folder, or None
@@ -406,9 +418,7 @@ pub fn run() {
     .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
       if let Some(path) = first_launch_argument(&argv) {
         if let Some(state) = app.try_state::<LaunchFile>() {
-          if let Ok(mut slot) = state.0.lock() {
-            *slot = Some(path.clone());
-          }
+          *lock_or_recover(&state.0) = Some(path.clone());
         }
         let _ = app.emit("launch-open-file", path);
       }
@@ -431,16 +441,27 @@ pub fn run() {
     // answered from the blocking pool, never on the thread that owns the webview.
     .register_asynchronous_uri_scheme_protocol(typst_pages::PAGE_SCHEME, |_context, request, responder| {
       let path = request.uri().path().to_string();
-      tauri::async_runtime::spawn_blocking(move || responder.respond(typst_pages::serve_page(&path)));
+      tauri::async_runtime::spawn_blocking(move || responder.respond(typst_pages::serve_page_guarded(&path)));
     })
     // Capture a cold-start launch argument (a double-click that launched this instance) before the
     // frontend mounts, so its take_launch_file call finds it.
     .setup(|app| {
       let args: Vec<String> = std::env::args().collect();
       if let Some(path) = first_launch_argument(&args) {
-        if let Ok(mut slot) = app.state::<LaunchFile>().0.lock() {
-          *slot = Some(path);
-        }
+        *lock_or_recover(&app.state::<LaunchFile>().0) = Some(path);
+      }
+      // From here on a panic reaches the error log and the frontend. Without a log folder it still reaches
+      // the default hook.
+      if let Ok(log_directory) = app.path().app_log_dir() {
+        let handle = app.handle().clone();
+        let app_version = app.package_info().version.to_string();
+        panic_hook::install_panic_hook(
+          log_directory,
+          app_version,
+          Box::new(move |record| {
+            let _ = handle.emit(panic_hook::PANIC_EVENT, record);
+          }),
+        );
       }
       Ok(())
     })
@@ -464,7 +485,14 @@ pub fn run() {
       typst_lift::typst_lift,
       typst_pages::typst_page_png,
       typst_export_fonts::typst_export_font_names,
-      typst_export_fonts::typst_export_font_file
+      typst_export_fonts::typst_export_font_file,
+      error_log::append_error_log,
+      error_log::read_error_log,
+      error_log::clear_error_log,
+      platform::platform_description,
+      recovery_copy::write_recovery_copy,
+      recovery_copy::read_recovery_copies,
+      recovery_copy::delete_recovery_copy
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

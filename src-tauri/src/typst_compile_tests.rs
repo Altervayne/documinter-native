@@ -828,6 +828,33 @@ fn reports_the_row_lines_of_transparent_probe_strokes_and_none_for_a_stroke_less
   assert!(json["rowLines"].is_array(), "in camel case: {json}");
 }
 
+// The preview probes a grid with an auto column (writeGrid in src/lib/typst/emitNode.ts); the frontend reads its
+// cells' extents back from the lines (drawnColumnSpans in src/lib/typst/regionGeometry.ts).
+#[test]
+fn reports_the_column_lines_of_a_probed_grid_one_per_edge_or_both_sides_of_each_column_with_a_gutter() {
+  let plain = "#grid(columns: (1fr, auto), stroke: rgb(0, 0, 0, 0), [Left side], [Page 1 of 9])";
+  let gutter = "#grid(columns: (auto, 1fr), column-gutter: 20pt, stroke: rgb(0, 0, 0, 0), [Number], [Right side])";
+  let source = format!("{COLUMN_TABLE_PAGE}{plain}\n\n{gutter}");
+  let nodes = vec![
+    node_over(&source, plain, "plain"),
+    node_over(&source, "Page 1 of 9", "number"),
+    node_over(&source, gutter, "gutter"),
+    node_over(&source, "Right side", "right"),
+  ];
+  let result = preview(&source, nodes);
+  assert!(result.ok, "the grids compile: {:?}", result.errors);
+  let plain_lines = region(&result, "plain").column_lines.clone().unwrap_or_else(|| panic!("a probed grid has lines: {:?}", region(&result, "plain")));
+  assert_eq!(plain_lines.len(), 3, "one line per edge: {plain_lines:?}");
+  assert!((plain_lines[0] - 20.0).abs() < 0.01 && (plain_lines[2] - 380.0).abs() < 0.01, "{plain_lines:?}");
+  let number = region(&result, "number");
+  assert!(number.x >= plain_lines[1] - 0.01 && number.x - plain_lines[1] < 1.0, "the auto column starts at its line: {plain_lines:?} {number:?}");
+  assert!(number.column_lines.is_none(), "a cell's text draws no line");
+  let gutter_lines = region(&result, "gutter").column_lines.clone().unwrap_or_else(|| panic!("a probed grid has lines: {:?}", region(&result, "gutter")));
+  assert_eq!(gutter_lines.len(), 4, "both sides of each column: {gutter_lines:?}");
+  assert!((gutter_lines[2] - gutter_lines[1] - 20.0).abs() < 0.01, "the gutter lies between the two inner lines: {gutter_lines:?}");
+  assert!((region(&result, "right").x - gutter_lines[2]).abs() < 1.0, "the second column starts after the gutter: {gutter_lines:?}");
+}
+
 // The frontend's quarantine error panel (errorPanelSource in src/lib/typst/emitBlock.ts), in the document colors
 // of each theme: a warning-glyph title, a message, a hint, and a message written to break out of its string. It
 // compiles, keeps its box at full width, and grows with its text.
@@ -1365,3 +1392,37 @@ fn boxes_an_upright_placed_item_by_its_frame_not_by_the_text_it_holds() {
   assert!(slot.y < item.y, "the text keeps its own box, reaching above the frame: {slot:?}");
 }
 
+
+// ####################
+// # POISONED WORLD
+// ####################
+
+#[test]
+fn a_world_poisoned_by_a_panicking_compile_drops_its_sources_and_compiles_again() {
+  let world = Mutex::new(CompileWorld::new());
+  {
+    let mut guard = lock_world(&world);
+    guard.set_files(&main_only("= Before the panic")).unwrap();
+    let asset = project_file_id(VirtualPath::new("/assets/held.png").unwrap());
+    guard.add_asset(asset, vec![1, 2, 3]);
+  }
+  let outcome = std::thread::scope(|scope| {
+    scope
+      .spawn(|| {
+        let _guard = world.lock();
+        panic!("a compile panicked while holding the world");
+      })
+      .join()
+  });
+  assert!(outcome.is_err());
+  assert!(world.is_poisoned());
+
+  let mut guard = lock_world(&world);
+  assert!(guard.sources.is_empty(), "a poisoned world keeps none of the aborted compile's sources");
+  assert_eq!(guard.assets.len(), 1, "a poisoned world keeps its registered assets");
+  guard.set_files(&main_only("= After the panic")).unwrap();
+  let document = typst::compile::<PagedDocument>(&*guard).output.expect("the recovered world compiles");
+  assert_eq!(document.pages().len(), 1);
+  drop(guard);
+  assert!(!world.is_poisoned());
+}

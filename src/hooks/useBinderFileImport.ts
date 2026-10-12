@@ -8,6 +8,8 @@ import { refusalMessage } from '../lib/refusalMessage'
 import type { MintRefusal } from '../lib/filesystem/mintFile'
 import { freshTemplateCopy } from '../lib/libraryTemplate'
 import { gunzipToString, parseTin, type TinFile } from '../lib/tinFile'
+import { reportError } from '../lib/errors'
+import { reportImportFailures } from '../lib/importFailures'
 
 // -- Context Imports --
 import { useToast } from '../contexts/ToastContext'
@@ -62,12 +64,19 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
       // One `.tin` per drop (the dialog is modal).
       const tinFile = dropped.find(file => file.name.toLowerCase().endsWith('.tin'))
       if (tinFile) {
+         let bytes
          try {
-            const tin = parseTin(await gunzipToString(await tinFile.arrayBuffer()))
+            bytes = await tinFile.arrayBuffer()
+         } catch (error) {
+            reportError('tin.open', error, { target: 'tin', trigger: 'drop' }, { shown: t.tinReadFailed })
+            return
+         }
+         try {
+            const tin = parseTin(await gunzipToString(bytes))
             if (!tin) { showToast(t.tinInvalid, { type: 'error' }); return }
             onTinDropped(tin, currentFolderId)
-         } catch {
-            showToast(t.tinInvalid, { type: 'error' })
+         } catch (error) {
+            reportError('tin.open', error, { target: 'tin', trigger: 'drop' }, { shown: t.tinInvalid })
          }
          return
       }
@@ -82,6 +91,9 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
       let templatesImported = 0
       // A Typst file this build cannot open says why, rather than reading as any other stray file.
       let typstRefusal: MintRefusal | null = null
+      // Files that could not be read or written, reported together; a file that is simply not a Documinter
+      // one is skipped.
+      const failures: unknown[] = []
       for (const file of files) {
          try {
             const text = await file.text()
@@ -100,12 +112,15 @@ export function useBinderFileImport({ currentFolderId, onImported, onTinDropped 
             }
             if (document.reason !== 'not-a-document') typstRefusal = document.reason
             // Not a Documinter file, skip it and keep importing the rest.
-         } catch { /* skip this file, keep importing the rest */ }
+         } catch (error) {
+            failures.push(error)
+         }
       }
 
+      reportImportFailures('binder.import.file', failures, t)
       if (typstRefusal !== null) showToast(refusalMessage(typstRefusal, t), { type: 'error' })
       if (documentsImported === 0 && templatesImported === 0) {
-         if (typstRefusal === null) showToast(t.binderImportInvalid, { type: 'error' })
+         if (typstRefusal === null && failures.length === 0) showToast(t.binderImportInvalid, { type: 'error' })
          return
       }
       onImported()

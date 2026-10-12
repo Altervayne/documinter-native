@@ -14,7 +14,7 @@ import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
 import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
-import type { FlowNode, Length, NodeId, ParentRef, TypstDocument } from '../../lib/typst/model/types'
+import type { FlowNode, GridNode, Length, NodeId, ParentRef, TypstDocument } from '../../lib/typst/model/types'
 import type { PageLine } from '../../lib/typst/heldMarks'
 import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
@@ -29,6 +29,7 @@ import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvas
 import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
 import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
+import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
 
 // #########
 // # TYPES #
@@ -49,6 +50,15 @@ function pageIndexOf(element: Element): number {
 function nodeBoxOf(element: Element): NodeBox {
    const rect = element.getBoundingClientRect()
    return { page: pageIndexOf(element), top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+}
+
+/** The screen extent of each column of a grid with an `auto` column as its page drew it, read from the lines
+ *  its region carries; null for a grid without one or when the lines do not match its columns. */
+function drawnColumnsOf(element: Element, grid: GridNode, frame: PageFrame): { left: number; right: number }[] | null {
+   if (!grid.columns.some(track => track.kind === 'auto')) return null
+   const lines = element.getAttribute('data-column-lines')
+   const columns = lines === null ? null : drawnColumnSpans(lines.split(' ').map(Number), grid.columns.length)
+   return columns?.map(column => ({ left: frame.left + column.x * frame.pxPerPt, right: frame.left + (column.x + column.width) * frame.pxPerPt })) ?? null
 }
 
 /** A region's box without the padding its ring is drawn with: the node's own extent. */
@@ -190,7 +200,7 @@ export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
          return
       }
       // A cell holding nothing is boxed under its own id.
-      const cells = gridCellBoxes(node, unpaddedBoxOf(element), frame.pxPerPt, cell => (cell.body.length === 0 ? boxesOn(cell.id) : cell.body.flatMap(child => boxesOn(child.id))))
+      const cells = gridCellBoxes(node, unpaddedBoxOf(element), frame.pxPerPt, cell => (cell.body.length === 0 ? boxesOn(cell.id) : cell.body.flatMap(child => boxesOn(child.id))), drawnColumnsOf(element, node, frame))
       for (const { cell, box } of cells) {
          bodies.push({
             parent:     { kind: 'cell', gridId: node.id, cellId: cell.id },

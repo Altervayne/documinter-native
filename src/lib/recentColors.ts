@@ -45,6 +45,7 @@ export function readRecentColors(): RecentColorsStore {
          highlight: isStringArray(parsed.highlight) ? parsed.highlight.slice(0, MAX_RECENTS) : [],
       }
    } catch {
+      // Malformed or unreadable storage starts with no recent colors.
       return { ...EMPTY_STORE }
    }
 }

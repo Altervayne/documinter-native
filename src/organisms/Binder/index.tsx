@@ -4,6 +4,8 @@ import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
 import { Folder, ArrowDown, ArrowUp, FilePlus, FileJson } from 'lucide-react'
 import type { BinderFolderRecord, BinderDocumentRecord } from '../../types'
 import { downloadTin, tinDownloadName, type TinFile } from '../../lib/tinFile'
+import { tinExportFailureText } from '../../lib/tinFailureMessage'
+import { fillShown, reportError } from '../../lib/errors'
 import type { DocumentSortBy } from '../../lib/binderSearch'
 import type { DocumentTemplate } from '../../lib/documentTemplate'
 import type { LibraryTemplate } from '../../lib/libraryTemplate'
@@ -169,8 +171,14 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
          setTemplateNameDialog({ mode: 'save', documentId: record.id, initialName: record.meta.title ?? '' })
          return
       }
-      const loaded = await backend.loadDocument(record.id, { touch: false })
-      if (loaded?.kind !== 'typst') { showToast(t.binderActionFailed, { type: 'error' }); return }
+      let loaded
+      try {
+         loaded = await backend.loadDocument(record.id, { touch: false })
+      } catch (error) {
+         reportError('template.save-typst', error, { documentId: record.id, documentKind: 'typst', documentTitle: record.meta.title }, { shown: t.binderOpenFailed })
+         return
+      }
+      if (loaded?.kind !== 'typst') { showToast(t.binderOpenFailed, { type: 'error' }); return }
       openTypstTemplateSave({
          source: { typst: loaded.typst, docTheme: loaded.docTheme, docAccent: loaded.docAccent },
          title:  loaded.meta.title,
@@ -183,8 +191,14 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
       if (!dialog) return
       if (dialog.mode === 'rename') { void templates.handleRename(dialog.templateId, name); return }
       // Save mode: capture only the document's chrome, no content.
-      const loaded = await backend.loadDocument(dialog.documentId, { touch: false })
-      if (!loaded) { showToast(t.binderActionFailed, { type: 'error' }); return }
+      let loaded
+      try {
+         loaded = await backend.loadDocument(dialog.documentId, { touch: false })
+      } catch (error) {
+         reportError('template.save', error, { documentId: dialog.documentId }, { shown: fillShown(t.templateSaveFailed, { name }) })
+         return
+      }
+      if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
       if (loaded.kind === 'typst') { showToast(t.templatesTypstUnavailable, { type: 'error' }); return }
       await templates.handleSave(name, {
          meta:         loaded.meta,
@@ -206,25 +220,32 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    // ===============
    const handleNewFolder = useCallback(async () => {
       const id = await nav.createFolder(currentFolderId, t.binderNewFolder)
-      setEditingFolderId(id)
+      if (id !== null) setEditingFolderId(id)
    }, [nav, currentFolderId, t])
 
    const handleNewSubfolder = useCallback(async (folder: BinderFolderRecord) => {
       const id = await nav.createFolder(folder.id, t.binderNewFolder)
+      if (id === null) return
       navigateTo(folder)          // drill into the parent so the new subfolder is visible
       setEditingFolderId(id)
    }, [nav, navigateTo, t])
 
    // Collect the folder + its whole subtree into a `.tin` bundle and download it. Carries no templates
    // (those are app-wide, not folder-scoped); the file is named from the folder.
-   const handleExportFolderTin = useCallback(async (folder: BinderFolderRecord) => {
-      try {
-         const tin = await backend.collectFolderSubtreeForTin(folder.id)
-         await downloadTin(tin, tinDownloadName(folder.name || t.binderNewFolder, tin.exportedAt))
-         showToast(t.tinFolderExported, { type: 'success' })
-      } catch {
-         showToast(t.tinExportFailed, { type: 'error' })
+   const handleExportFolderTin = useCallback(async (folder: BinderFolderRecord): Promise<void> => {
+      const attempt = async (): Promise<void> => {
+         try {
+            const tin = await backend.collectFolderSubtreeForTin(folder.id)
+            await downloadTin(tin, tinDownloadName(folder.name || t.binderNewFolder, tin.exportedAt))
+            showToast(t.tinFolderExported, { type: 'success' })
+         } catch (error) {
+            reportError('tin.export.folder', error, { target: 'tin' }, {
+               shown: tinExportFailureText(error, t),
+               retry: () => { void attempt() },
+            })
+         }
       }
+      await attempt()
    }, [showToast, t, backend])
 
    const handleConfirmDeleteFolder = useCallback((recursive: boolean) => {

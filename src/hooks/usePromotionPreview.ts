@@ -14,6 +14,7 @@ import { assetKeyLookup, prepareAssetKeys } from '../lib/typst/model/assetKeys'
 import { collectPromotionImageSources } from '../lib/typst/model/promote'
 import { promoteAsCopy } from '../lib/typst/model/promotionModes'
 import { typstPageWords } from '../lib/typst/pageWords'
+import { reportError } from '../lib/errors'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -59,7 +60,8 @@ export function usePromotionPreview(source: DocumintSource): PromotionPreview {
          )
          if (isCurrent && result.ok && result.pages.length > 0) setFirstPage(result.pages[0])
       }
-      prepare().catch(error => console.error('[promote] preview failed:', error))
+      // The dialog shows no preview; Promote still works.
+      prepare().catch(error => reportError('document.promote.preview', error, { documentKind: 'documint', surface: 'dialog' }, { kind: 'degraded' }))
       return () => { isCurrent = false }
    }, [source, t, lang])
 

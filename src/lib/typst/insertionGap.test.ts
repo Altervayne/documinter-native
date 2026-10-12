@@ -28,6 +28,26 @@ describe('insertion gaps from node boxes', () => {
       expect(gaps.map(gap => gap.index)).toEqual([0, 1, 3])
    })
 
+   it('keeps a place on each side of a block the active sample hides', () => {
+      const nodes = [
+         { index: 0, boxes: [box(0, 100, 140)] },
+         { index: 1, boxes: [] },
+         { index: 2, boxes: [box(0, 170, 200)] },
+      ]
+      const gaps = insertionGaps(nodes, 3, [], 0, new Set([1]))
+      expect(gaps.map(gap => [gap.index, gap.y])).toEqual([[0, 95], [1, 150], [2, 160], [3, 205]])
+   })
+
+   it('keeps a place past hidden blocks at the start and the end of the list', () => {
+      const nodes = [
+         { index: 0, boxes: [] },
+         { index: 1, boxes: [box(0, 100, 140)] },
+         { index: 2, boxes: [] },
+      ]
+      const gaps = insertionGaps(nodes, 3, [], 0, new Set([0, 2]))
+      expect(gaps.map(gap => [gap.index, gap.y])).toEqual([[0, 85], [1, 95], [2, 145], [3, 155]])
+   })
+
    it('draws a gap across pages at the foot of one page and the head of the next', () => {
       const gaps = insertionGaps([
          { index: 0, boxes: [box(0, 100, 900)] },

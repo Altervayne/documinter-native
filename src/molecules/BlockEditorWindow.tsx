@@ -8,6 +8,9 @@ import { PopAWindow, computeAnchoredPosition, usePopAWindowBounds, type WindowSi
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 
+// -- Component Imports --
+import { WindowBoundary } from '../organisms/errors/WindowBoundary'
+
 // #############
 // # CONSTANTS #
 // #############
@@ -64,7 +67,7 @@ export function BlockEditorWindow({ title, anchorRect, icon, focusOnOpen = true,
          stopContextMenuPropagation={true}
          onClose={onClose}
       >
-         {children}
+         <WindowBoundary onClose={onClose}>{children}</WindowBoundary>
       </PopAWindow>
    )
 }

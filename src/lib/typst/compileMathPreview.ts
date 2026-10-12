@@ -10,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
+import { reportError } from '../errors'
 
 // -- Seam Imports --
 import { NOT_TAURI_SENTINEL, type TypstCompileResult } from './compilePreview'
@@ -55,6 +56,7 @@ export async function compileTypstMath(typstMath: string): Promise<TypstCompileR
    try {
       return inheritTextColor(await invoke<TypstCompileResult>('compile_typst_to_svg', { source }))
    } catch (error) {
+      reportError('typst.compile.math', error)
       return { ok: false, pages: [], errors: [String(error)], warnings: [], clickMap: [] }
    }
 }

@@ -1809,7 +1809,7 @@
    and themes itself through the app-level --color-* tokens (which flip on html[data-theme]),
    this makes light + dark work for free without a .doc-dark ancestor. */
 .math-symbol-palette {
-  position: fixed; z-index: 9999;
+  position: fixed; z-index: 10001;
   display: flex; flex-direction: column; box-sizing: border-box;
   border: 1px solid var(--color-border); border-radius: 12px;
   background: var(--color-raised); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
@@ -2410,8 +2410,8 @@
 .doc-dark .doc-render .field-chip .field-chip-prefix, .doc-dark.doc-render .field-chip .field-chip-prefix { color: #8b949e; }
 
 /* The Typst table window's row gutter: the repeat button on hover, the bracket and label of a repeating row. The
-   window stays on the light paper in both app themes, so the deeper violet is used. */
-.doc-render .table-wrap.has-row-gutter { overflow: visible; }
+   window stays on the light paper in both app themes, so the deeper violet is used. The gutter is a column of the
+   table, so it scrolls sideways with it inside the wrap; its menu is portaled and never clipped. */
 .doc-render th.table-row-gutter, .doc-render td.table-row-gutter {
   position: relative; width: 34px; min-width: 34px; padding: 0; border-bottom: none; background: transparent;
 }

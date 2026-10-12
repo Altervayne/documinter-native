@@ -13,6 +13,7 @@ use typst::foundations::Label;
 use typst_layout::{Page, PagedDocument};
 pub use typst_raster::{render_page_png, visual_hash};
 
+use crate::lock_recovery::lock_or_recover;
 use crate::typst_lift::{lifted_page, parse_lift_path, LiftPart};
 
 // ####################
@@ -107,6 +108,7 @@ impl PageStore {
   }
 }
 
+// Every update inserts or drops whole pages, so a store poisoned by a panicking holder is kept as it is.
 fn page_store() -> &'static Mutex<PageStore> {
   static STORE: OnceLock<Mutex<PageStore>> = OnceLock::new();
   STORE.get_or_init(|| Mutex::new(PageStore::default()))
@@ -115,12 +117,12 @@ fn page_store() -> &'static Mutex<PageStore> {
 /// Keeps a preview compile's pages for the image requests that follow, and describes them for the frontend.
 /// `hashes` are the pages' visual hashes, in page order.
 pub fn remember_hashed_pages(document: &PagedDocument, hashes: &[u128]) -> Vec<PageDescriptor> {
-  page_store().lock().expect("the page store mutex is not poisoned").remember(document.pages(), hashes)
+  lock_or_recover(page_store()).remember(document.pages(), hashes)
 }
 
 /// A page of a retained compile by its visual hash.
 pub fn retained_page(hash: u128) -> Option<Page> {
-  page_store().lock().expect("the page store mutex is not poisoned").page(hash)
+  lock_or_recover(page_store()).page(hash)
 }
 
 #[cfg(test)]
@@ -161,6 +163,7 @@ impl PngCache {
   }
 }
 
+// Entries are whole encoded images, so a cache poisoned by a panicking holder is kept as it is.
 fn png_cache() -> &'static Mutex<PngCache> {
   static CACHE: OnceLock<Mutex<PngCache>> = OnceLock::new();
   CACHE.get_or_init(|| Mutex::new(PngCache::default()))
@@ -201,7 +204,7 @@ pub fn serve_page(path: &str) -> Response<Vec<u8>> {
     return plain_response(StatusCode::BAD_REQUEST, "page image density out of bounds");
   };
 
-  let cached = png_cache().lock().expect("the PNG cache mutex is not poisoned").get(key);
+  let cached = lock_or_recover(png_cache()).get(key);
   if let Some(bytes) = cached {
     return png_response(bytes.as_ref().clone());
   }
@@ -223,11 +226,18 @@ pub fn serve_page(path: &str) -> Response<Vec<u8>> {
   match render_page_png(&image, pixels_per_pt) {
     Ok(bytes) => {
       let bytes = Arc::new(bytes);
-      png_cache().lock().expect("the PNG cache mutex is not poisoned").insert(key, Arc::clone(&bytes));
+      lock_or_recover(png_cache()).insert(key, Arc::clone(&bytes));
       png_response(bytes.as_ref().clone())
     }
     Err(error) => plain_response(StatusCode::INTERNAL_SERVER_ERROR, &error),
   }
+}
+
+/// `serve_page`, answering 500 when it panics. A panic would otherwise drop the request unanswered and leave the
+/// page image waiting for good; the panic hook has written it to the error log by the time this answers.
+pub fn serve_page_guarded(path: &str) -> Response<Vec<u8>> {
+  std::panic::catch_unwind(|| serve_page(path))
+    .unwrap_or_else(|_| plain_response(StatusCode::INTERNAL_SERVER_ERROR, "the page image request panicked"))
 }
 
 /// The PNG of page `page_hash` of a retained compile at `pixels_per_pt`, the very image the scheme serves under

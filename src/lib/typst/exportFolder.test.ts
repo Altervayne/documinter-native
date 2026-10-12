@@ -206,7 +206,7 @@ describe('typstFolderZip', () => {
 describe('the Typst exports', () => {
    it('saves the Single .typ as the inline source, images embedded', async () => {
       const document = reportDocument()
-      await exportTypstFile(document, TEST_ENVELOPE)
+      await exportTypstFile(document, TEST_ENVELOPE, undefined, true)
       expect(saved.text).toHaveLength(1)
       expect(saved.text[0].suggestedName).toBe('doc.typ')
       expect(saved.text[0].contents).toBe(typstExportHeader(document, 'doc', null) + emitTypstDocument(document, TEST_ENVELOPE, { layout: 'standalone' }).main)

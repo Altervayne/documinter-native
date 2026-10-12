@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -23,8 +23,9 @@ use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
+use crate::lock_recovery::lock_or_reset;
 use crate::typst_pages::{remember_hashed_pages, visual_hash, PageDescriptor};
-use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, NodeTable};
+use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, NodeTable, RegionCache};
 
 // ####################
 // # EMBEDDED FONTS
@@ -202,6 +203,15 @@ fn compile_world() -> &'static Mutex<CompileWorld> {
   WORLD.get_or_init(|| Mutex::new(CompileWorld::new()))
 }
 
+/// Locks a compile world. `typst::compile` only reads the world, so the one write a panic can cut short is
+/// `set_files` replacing a source (its text updated, its tree not yet reparsed). A poisoned world therefore drops
+/// its sources and keeps the rest: the library, fonts and book are never written after `new`, assets are only
+/// added or dropped whole, and every compile sends its full bundle again. comemo needs no eviction, it stores a
+/// result only once the memoized call returns.
+fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
+  lock_or_reset(world, |world| world.sources.clear())
+}
+
 // ####################
 // # RESULT
 // ####################
@@ -276,7 +286,7 @@ struct Compiled {
 /// entries. The one place a compile happens, so the previews and the PDF export share it and keep the cache warm
 /// together. Refuses an invalid bundle before touching the world.
 fn compile_files(files: &[SourceFile]) -> Result<Compiled, String> {
-  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  let mut world = lock_world(compile_world());
   let started = Instant::now();
   world.set_files(files)?;
   let warned = typst::compile::<PagedDocument>(&*world);
@@ -336,7 +346,8 @@ pub fn compile_files_to_preview(files: &[SourceFile], nodes: Vec<NodeEntry>) -> 
     let pages = remember_hashed_pages(document, &hashes);
     let render_ms = elapsed_ms(render_started);
     let regions_started = Instant::now();
-    let mut cache = region_cache().lock().expect("the region cache mutex is not poisoned");
+    // A walk cut short by a panic can leave boxes of a half-walked page under the new table's fingerprint.
+    let mut cache = lock_or_reset(region_cache(), |cache| *cache = RegionCache::default());
     let (click_map, _walked) = node_regions(document, sources, &table, &hashes, &mut cache);
     (pages, click_map, render_ms, elapsed_ms(regions_started))
   })
@@ -495,7 +506,7 @@ pub fn register_asset(path: &str, bytes: Vec<u8>) -> Result<(), String> {
     return Err(format!("an asset path must sit in {ASSET_DIRECTORY}, got {path}"));
   }
   let id = project_file_id(vpath);
-  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  let mut world = lock_world(compile_world());
   world.add_asset(id, bytes);
   Ok(())
 }
@@ -516,7 +527,7 @@ fn asset_ids(paths: &[String]) -> HashSet<FileId> {
 /// lists every asset its open documents still name, so the store holds no image the session no longer shows.
 pub fn retain_assets(paths: &[String]) -> usize {
   let keep = asset_ids(paths);
-  let mut world = compile_world().lock().expect("the compile world mutex is not poisoned");
+  let mut world = lock_world(compile_world());
   world.retain_assets(&keep)
 }
 

@@ -18,11 +18,12 @@ import { buildTypstFolder, hasLatexEquation } from '../lib/typst/exportFolder'
 import { loadExportFontFiles } from '../lib/typst/exportFonts'
 import { typstExportSlug } from '../lib/typst/exportHeader'
 import { checkTypstExport, omittedStandIns } from '../lib/typst/exportQuarantine'
-import { readTypstExportFiles, writeTypstExportFiles, type TypstExportFiles } from '../lib/typst/exportFilesChoice'
+import { readTypstExportFiles, readTypstExportIncludesSample, writeTypstExportFiles, writeTypstExportIncludesSample, type TypstExportFiles } from '../lib/typst/exportFilesChoice'
 import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { quarantinePanelWording } from '../lib/typst/blockDiagnostics'
 import { typstPageWords } from '../lib/typst/pageWords'
 import { activeSampleOf } from '../lib/typst/press/sampleValues'
+import { reportError, type ErrorOperation, type ErrorTarget } from '../lib/errors'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -41,6 +42,13 @@ const EXPORTING_LABEL_DELAY_MS = 400
 
 type TypstExportTarget = 'single' | 'folder' | 'pdf'
 
+/** How a failed export of each target is logged and what the writer is told. */
+function exportFailure(target: TypstExportTarget, t: T): { operation: ErrorOperation; errorTarget: ErrorTarget; shown: string } {
+   if (target === 'pdf') return { operation: 'export.typst.pdf', errorTarget: 'pdf', shown: t.exportPdfFailed }
+   if (target === 'folder') return { operation: 'export.typst.folder', errorTarget: 'folder', shown: t.exportTypstFolderError }
+   return { operation: 'export.typst.file', errorTarget: 'typ', shown: t.exportTypFailed }
+}
+
 /** An export held back because the document has blocks that do not compile. */
 export interface TypstExportQuestion {
    issues:   ExportQuarantineIssue[]
@@ -54,6 +62,9 @@ interface PendingExport extends TypstExportQuestion {
 export interface TypstExportState {
    files:            TypstExportFiles
    chooseFiles:      (files: TypstExportFiles) => void
+   /** Whether a Single .typ of a document filled from data carries the active sample as its default data. */
+   includesSample:   boolean
+   chooseIncludesSample: (includes: boolean) => void
    /** The sample a document filled from data exports with (data.json, the PDF), or null for a document
     *  without data. */
    dataSampleName:   string | null
@@ -117,6 +128,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
    const { showToast } = useToast()
    const dataSampleName = body.kind === 'typst' && (body.typst.press?.fields.length ?? 0) > 0 ? activeSampleOf(body.typst.press)?.name ?? '' : null
    const [files, setFiles]                     = useState<TypstExportFiles>(() => readTypstExportFiles(dataSampleName === null ? 'single' : 'folder'))
+   const [includesSample, setIncludesSample]   = useState(readTypstExportIncludesSample)
    const [promoted, setPromoted]               = useState<TypstDocument | null>(null)
    const [folderPreview, setFolderPreview]     = useState<TypstFolder | null>(null)
    const [isBusy, setBusy]                     = useState(false)
@@ -133,7 +145,10 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       if (!isTypSelected || documintSections === null) return
       let isCurrent = true
       const source: DocumintSource = { meta, sections: documintSections, docTheme, docAccent, presentation, format }
-      void promoteDocumintForTypst(source, t.typstDefaultMasterName).then(document => { if (isCurrent) setPromoted(document) })
+      promoteDocumintForTypst(source, t.typstDefaultMasterName)
+         .then(document => { if (isCurrent) setPromoted(document) })
+         // The tab stays empty; exporting promotes again and says what fails.
+         .catch(error => reportError('export.typst.promote', error, { documentKind: 'documint', surface: 'export-dialog' }, { kind: 'degraded' }))
       return () => { isCurrent = false }
    }, [isTypSelected, documintSections, meta, docTheme, docAccent, presentation, format, t])
 
@@ -144,7 +159,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       void loadExportFontFiles()
          .then(fonts => buildTypstFolder(typstDocument, envelope, { fonts }))
          .then(folder => { if (isCurrent) setFolderPreview(folder) })
-         .catch((error: unknown) => console.error('[export] Typst folder preview failed:', error))
+         .catch((error: unknown) => reportError('export.typst.folder-preview', error, { surface: 'export-dialog', target: 'folder' }, { kind: 'degraded' }))
       return () => { isCurrent = false }
    }, [isTypSelected, typstDocument, meta.title, docTheme, docAccent, t])
 
@@ -155,6 +170,11 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
    function chooseFiles(next: TypstExportFiles): void {
       setFiles(next)
       writeTypstExportFiles(next)
+   }
+
+   function chooseIncludesSample(next: boolean): void {
+      setIncludesSample(next)
+      writeTypstExportIncludesSample(next)
    }
 
    function startBusy(target: TypstExportTarget): void {
@@ -179,7 +199,7 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       const envelope = envelopeOf(body, document, t, lang)
       if (target === 'pdf') await exportTypstPdf(document, envelope, quarantine)
       else if (target === 'folder') await exportTypstFolder(document, envelope, quarantine)
-      else await exportTypstFile(document, envelope, quarantine)
+      else await exportTypstFile(document, envelope, quarantine, includesSample)
    }
 
    /** Runs one export. Without `quarantine`, a Typst document is checked first and may stop on the question;
@@ -198,10 +218,13 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
          await write(target, document, quarantine)
          onExported()
       } catch (error) {
-         console.error('[export] Typst export failed:', error)
-         // A single .typ is plain text with nothing to compile or pack; its only failure is the write itself.
-         if (target === 'pdf') showToast(t.exportTypstPdfError, { type: 'error' })
-         else if (target === 'folder') showToast(t.exportTypstFolderError, { type: 'error' })
+         // The compiler's own diagnostics are the message of a PDF that does not compile: an export that was
+         // asked for and failed, so it is logged like any other.
+         const { operation, errorTarget, shown } = exportFailure(target, t)
+         reportError(operation, error, { documentKind: body.kind, documentTitle: meta.title, target: errorTarget, surface: 'export-dialog' }, {
+            shown,
+            retry: () => { void run(target, quarantine, known) },
+         })
       } finally {
          endBusy()
       }
@@ -211,6 +234,8 @@ export function useTypstExport({ body, isTypSelected, onExported, onGoToError }:
       files,
       dataSampleName,
       chooseFiles,
+      includesSample,
+      chooseIncludesSample,
       folderPreview,
       slug:             typstExportSlug(meta.title),
       hasLatex:         typstDocument !== null && hasLatexEquation(typstDocument),

@@ -150,6 +150,7 @@ function chipRulesOf(element: HTMLElement): TargetRules | undefined {
    try {
       return JSON.parse(text) as TargetRules
    } catch {
+      // Malformed rules in the markup read as no rules.
       return undefined
    }
 }

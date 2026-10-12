@@ -105,6 +105,7 @@ export function readStoredChoice<T>(choice: StoredChoice<T>): T {
       if (raw === null) return choice.fallback
       return choice.parse(JSON.parse(raw)) ?? choice.fallback
    } catch {
+      // Malformed or unreadable storage: the default choice.
       return choice.fallback
    }
 }

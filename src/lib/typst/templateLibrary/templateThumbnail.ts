@@ -9,6 +9,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 // -- Platform Imports --
 import { isTauri } from '../../platform'
+import { reportError } from '../../errors'
 
 // -- Utils Imports --
 import { PIXELS_PER_PT_STEP } from '../pageImage'
@@ -61,7 +62,8 @@ export async function capturePageThumbnail(page: TypstPageDescriptor): Promise<s
    try {
       const bytes = await invoke<ArrayBuffer>('typst_page_png', { pageHash: page.hash, pixelsPerPt })
       return pngDataUrl(new Uint8Array(bytes))
-   } catch {
+   } catch (error) {
+      reportError('template.thumbnail', error, { target: 'png' }, { kind: 'degraded' })
       return null
    }
 }

@@ -6,6 +6,9 @@ import type { ReactNode } from 'react'
 import type { TypstExportFiles } from '../lib/typst/exportFilesChoice'
 import type { TypstFolder } from '../lib/typst/exportFolder'
 
+// -- Component Imports --
+import { Checkbox } from '../atoms/Checkbox'
+
 // -- Lib / Context Imports --
 import { formatByteSize } from '../lib/byteSize'
 import { typstFolderAssetSummary, typstFolderContents } from '../lib/typst/exportFolder'
@@ -18,6 +21,9 @@ import { useLang } from '../contexts/LangContext'
 interface ExportTypstFilesGroupProps {
    files:         TypstExportFiles
    onChooseFiles: (files: TypstExportFiles) => void
+   /** Whether a Single .typ carries the sample; asked only for a document filled from data. */
+   includesSample: boolean
+   onChooseIncludesSample: (includes: boolean) => void
    /** The Folder form the summary and the contents box describe; null while it is being built. */
    folderPreview: TypstFolder | null
    slug:          string
@@ -31,10 +37,12 @@ interface ExportTypstFilesGroupProps {
 // # COMPONENT #
 // #############
 
-/** The .typ export's Files group: Single .typ or Folder (.zip), drawn like the dialog's Theme row, then the
- *  chosen form's description, the Folder contents, the image summary and, for a document with LaTeX math, the
- *  placeholder note. */
-export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slug, hasLatex, disabled, dataSampleName }: ExportTypstFilesGroupProps) {
+/** The .typ export's Files group: Single .typ or Folder (.zip), drawn like the dialog's Theme row, for a Single
+ *  .typ of a document filled from data whether it carries the sample, then the chosen form's description, the
+ *  Folder contents, the image summary and, for a document with LaTeX math, the placeholder note. */
+export function ExportTypstFilesGroup({
+   files, onChooseFiles, includesSample, onChooseIncludesSample, folderPreview, slug, hasLatex, disabled, dataSampleName,
+}: ExportTypstFilesGroupProps) {
    const { t } = useLang()
    const isFolder = files === 'folder'
 
@@ -77,12 +85,24 @@ export function ExportTypstFilesGroup({ files, onChooseFiles, folderPreview, slu
             </div>
          </div>
 
+         {!isFolder && dataSampleName !== null && (
+            <Checkbox
+               checked={includesSample}
+               onChange={onChooseIncludesSample}
+               disabled={disabled}
+               label={t.exportTypstIncludeSample.replace('{name}', () => dataSampleName)}
+               className="self-start text-xs text-text"
+            />
+         )}
+
          <p className="text-xs text-muted leading-relaxed">
             {dataSampleName === null
                ? (isFolder ? t.exportTypstFolderDescription : t.exportTypstSingleDescription)
                : withCommands(isFolder
                   ? t.exportTypstFolderDataDescription.replace('{file}', () => `${slug}.typ`)
-                  : t.exportTypstSingleDataDescription.replace('{name}', () => dataSampleName))}
+                  : includesSample
+                     ? t.exportTypstSingleDataDescription.replace('{name}', () => dataSampleName)
+                     : t.exportTypstSingleNoDataDescription)}
          </p>
 
          {isFolder && (

@@ -36,7 +36,8 @@ const GHOST_OPACITY = 0.86
 const ANCHOR_NAME_LENGTH = 32
 
 /** What a card drag draws over the app: a lifted copy of the card under the pointer and, over the page, where
- *  the block would land. Over the canvas the card collapses into the puck, so it never hides what it lands on.
+ *  the block would land, or the muted puck saying why it cannot. Over the canvas the card collapses into the puck,
+ *  so it never hides what it lands on.
  *  Portaled to the body so a docked or floating panel never clips it. */
 export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
    const { t } = useLang()
@@ -83,7 +84,13 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
                <BlockCard kind={drag.kind} variant="ghost" />
             </div>
          </div>
-         <TypstBlockPuck label={cardPuckLabel(drag.kind, t)} isShown={isOverCanvas} startX={drag.pointerX} startY={drag.pointerY} />
+         <TypstBlockPuck
+            label={cardPuckLabel(drag.kind, t)}
+            isShown={isOverCanvas}
+            startX={drag.pointerX}
+            startY={drag.pointerY}
+            refusal={drag.isRefused ? t.typstPlacedDropNoAnchor : undefined}
+         />
       </>,
       document.body,
    )

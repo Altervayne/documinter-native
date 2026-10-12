@@ -18,6 +18,7 @@ import {
 import { masterRegionParent } from '../../lib/typst/model/nodeIndex'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useToast } from '../../contexts/ToastContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
 import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
@@ -78,6 +79,7 @@ export function TypstBlocksPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const insert = useTypstInsertion()
+   const { showToast } = useToast()
    const [search, setSearch] = useState('')
    const [category, setCategory] = useStoredChoice(BLOCKS_CATEGORY_CHOICE)
    const [lastInserted, setLastInserted] = useState<CatalogBlockKind | null>(null)
@@ -89,7 +91,7 @@ export function TypstBlocksPanel() {
       const canvas = findCanvas()
       insert(kind, placeOfDrop(target), anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
-   const cardDrag = useCatalogCardDrag(editing.document, templateMasterId, handleDrop)
+   const cardDrag = useCatalogCardDrag(editing.document, templateMasterId, handleDrop, () => showToast(t.typstPlacedDropNoAnchorWhy, { type: 'warning' }))
 
    /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
     *  after the last flow block in view; at the end of the flow when the page is not on screen. */

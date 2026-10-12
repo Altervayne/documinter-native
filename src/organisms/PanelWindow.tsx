@@ -11,6 +11,7 @@ import { PopAWindow } from 'react-pop-a-window'
 import { PANEL_REGISTRY } from '../lib/panelRegistry'
 import type { PanelId, WindowPlacement } from '../lib/dockLayout'
 import { useLang } from '../contexts/LangContext'
+import { PanelBoundary } from './errors/PanelBoundary'
 
 // #############
 // # CONSTANTS #
@@ -91,7 +92,13 @@ export function PanelWindow({ panelId, placement, body, onPinPointerDown, draggi
             </button>
          }
       >
-         {body}
+         <PanelBoundary
+            operation="render.dock-panel"
+            context={{ surface: 'panel-window', panelId }}
+            shown={t.panelStopped.replace('{panel}', () => descriptor.title(t))}
+         >
+            {body}
+         </PanelBoundary>
       </PopAWindow>
    )
 }

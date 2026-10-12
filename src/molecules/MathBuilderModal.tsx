@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Minus, Plus } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Checkbox } from '../atoms/Checkbox'
@@ -280,9 +281,11 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
       return () => document.removeEventListener('keydown', onKeyDown)
    }, [onClose])
 
-   return (
+   // Portaled: an editor window keeps a transform after it opens, which would make it the box a fixed child
+   // centers in and clips to.
+   return createPortal(
       <div
-         className="fixed inset-0 z-50 flex items-center justify-center"
+         className="fixed inset-0 z-[10000] flex items-center justify-center"
          onClick={onClose}
       >
          <div className="absolute inset-0 bg-black/50" />
@@ -477,8 +480,8 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                </Button>
             </div>
 
-            {/* Portals to document.body (z 9999) so it renders above this modal (z-50).
-                showGenerators is false: a builder must never open another builder. */}
+            {/* Portals to document.body above this modal. showGenerators is false: a builder must never open
+                another builder. */}
             {paletteOpen && paletteAnchor && (
                <MathSymbolPalette
                   anchorRect={paletteAnchor}
@@ -489,6 +492,7 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
                />
             )}
          </div>
-      </div>
+      </div>,
+      document.body,
    )
 }

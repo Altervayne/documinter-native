@@ -50,6 +50,7 @@ function decodeDataUrl(dataUrl: string): string | null {
    try {
       return atob(dataUrl.slice(comma + 1))
    } catch {
+      // Undecodable image data has no size to read.
       return null
    }
 }

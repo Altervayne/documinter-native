@@ -16,15 +16,17 @@ import { typstExportSlug } from './exportHeader'
 import type { NodeId, TypstDocument } from './model/types'
 
 /** Saves the document as one .typ file, named from the title. Content-only: no binder identity is written.
- *  `quarantine` holds the nodes the export leaves out. */
+ *  `quarantine` holds the nodes the export leaves out; `includeSample` writes the active sample in as the
+ *  default data. */
 export async function exportTypstFile(
-   document:    TypstDocument,
-   envelope:    TypstEnvelope,
-   quarantine?: ReadonlyMap<NodeId, QuarantinedNode>,
+   document:      TypstDocument,
+   envelope:      TypstEnvelope,
+   quarantine:    ReadonlyMap<NodeId, QuarantinedNode> | undefined,
+   includeSample: boolean,
 ): Promise<void> {
    await saveTextFile({
       suggestedName: `${typstExportSlug(envelope.title)}.typ`,
-      contents:      typstDocumentSource(document, envelope, quarantine),
+      contents:      typstDocumentSource(document, envelope, quarantine, includeSample),
       filters:       [{ name: 'Typst source', extensions: ['typ'] }],
    })
 }
