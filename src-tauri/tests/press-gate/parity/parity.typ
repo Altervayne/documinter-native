@@ -40,11 +40,14 @@
   fr: (decimal: ",", group: "\u{202F}", minus: "\u{2212}", percent: "\u{202F}%"),
 )
 
+// The decimal pattern, built once: a regex built inside the helper is rebuilt on every call.
+#let decimal-pattern = regex("^[-\u{2212}]?[0-9]{1,15}([.][0-9]+)?$")
+
 // An exact decimal from a number or a decimal string ("1999.50"), or none. A float goes through its shortest
 // decimal text, never through its binary value, and noise past twelve decimals is cut.
 #let to-decimal(value) = {
   let text = if type(value) == int { str(value) } else if type(value) == float and calc.abs(value) < 1e15 { str(value) } else if type(value) == str { value } else { none }
-  if text == none or text.match(regex("^[-\u{2212}]?[0-9]{1,15}([.][0-9]+)?$")) == none { return none }
+  if text == none or text.match(decimal-pattern) == none { return none }
   let parts = text.split(".")
   if parts.len() == 2 and parts.at(1).len() > 12 { text = parts.at(0) + "." + parts.at(1).slice(0, 12) }
   decimal(text)
@@ -83,11 +86,14 @@
   else { none }
 }
 
+// The ISO date pattern, built once (see decimal-pattern).
+#let date-pattern = regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
 // A value as a calendar date, "2026-10-01" (a time part dropped), or none when it is not an ISO date that
 // exists. Dates compare as text.
 #let date-of(value) = {
   if type(value) != str { return none }
-  let found = value.match(regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})"))
+  let found = value.match(date-pattern)
   if found == none { return none }
   let (year, month, day) = found.captures.map(int)
   let leap = calc.rem(year, 4) == 0 and (calc.rem(year, 100) != 0 or calc.rem(year, 400) == 0)
