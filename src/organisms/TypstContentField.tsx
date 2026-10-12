@@ -1,9 +1,9 @@
 /*
  * The Block panel's Content field: a node's rich text, an app field rather than the page (it commits on blur and
- * the page recompiles). On a document filled from data its label row holds Field, which opens the field picker
- * at the caret (its title teaches the faster "{"), and Rules, enabled while a chip or some text is selected:
- * rules for "This field" or for "This text", which becomes a range of text. A click on a chip selects it whole;
- * a right-click on a selection offers the same rules. A range of text shows its tint, underline and, for a
+ * the page recompiles). On a document filled from data a label row over it holds Field, which opens the field
+ * picker at the caret (its title teaches the faster "{"), and Rules, enabled while a chip or some text is
+ * selected: rules for "This field" or for "This text", which becomes a range of text. A click on a chip selects it
+ * whole; a right-click on a selection offers the same rules. A range of text shows its tint, underline and, for a
  * visibility, its eye-off tab, dimmed where the active sample hides it.
  */
 
@@ -139,9 +139,9 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
 
    return (
       <div className="flex flex-col gap-1">
-         <div className="flex items-center justify-between gap-2">
-            <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstCanvasContent}</span>
-            {hasFields && (
+         {hasFields && (
+            <div className="flex items-center justify-between gap-2">
+               <span data-field-label="" className="text-[11.5px] leading-4 font-medium text-muted">{t.typstCanvasContent}</span>
                <span className="flex gap-1">
                   <button
                      type="button"
@@ -167,8 +167,8 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
                      <Paintbrush size={11} />{t.typstRulesButton}
                   </button>
                </span>
-            )}
-         </div>
+            </div>
+         )}
          <div ref={hostRef} onContextMenu={handleContextMenu} onClick={handleClick}>
             <RichEditable
                content={content}

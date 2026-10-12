@@ -1,8 +1,8 @@
 /*
- * The Block panel's Lines field of a table: All lines, Rows, Header only, None or Custom, icons only, each name in
- * its tooltip. Custom starts from the lines the table prints and opens the lines mode on the page; picked again, or
- * through Edit lines, it reopens the mode. A preset picked over custom lines replaces them at once, and says so
- * when lines were lost. One undo step per change; entering and leaving the mode are none.
+ * The Block panel's Lines field of a table: All lines, Rows (the default), Header only, None or Custom, icons only,
+ * each name in its tooltip. Custom starts from the lines the table prints and opens the lines mode on the page;
+ * picked again, or through Edit lines, it reopens the mode. A preset picked over custom lines replaces them at once,
+ * and says so when lines were lost. One undo step per change; entering and leaving the mode are none.
  */
 
 // -- Icon Imports --
@@ -54,7 +54,7 @@ export function TypstTableLinesField({ table }: { table: BlockNode }) {
    }
 
    return (
-      <TypstInspectorField label={t.typstTableLines}>
+      <TypstInspectorField label={t.typstTableLines} reset={choice === 'rows' ? null : { to: tableLinesChoiceLabel('rows', t), onReset: () => pick('rows') }}>
          <SegmentedIconToggle<TableLinesChoice>
             options={TABLE_LINES_CHOICES.map(option => {
                const isDisabled = option === 'header' && !hasHeader

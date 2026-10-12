@@ -12,10 +12,10 @@ import { flowDocument, leaf } from '../lib/typst/emitTestDocuments'
 import type { Lang } from '../lib/i18n'
 import type { BlockNode, FlowNode, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
 
-// The Block panel's Fill-in slot section over a stand-in editing seam that applies each commit: the box turning a
-// text block into a slot and back, its label (started from the block's name, focused and selected) and placeholder,
-// and its overflow rule only inside a fixed-size placed frame, each change one undo step, the block's text and
-// formatting untouched.
+// The Block panel's Fill-in slot section over a stand-in editing seam that applies each commit: nothing on a block
+// that is not a slot (the section's plus makes it one), then its placeholder and, only inside a fixed-size placed
+// frame, its overflow rule with the reset back to Warn, each change one undo step, the block's text and formatting
+// untouched.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -66,12 +66,6 @@ function render(lang: Lang = 'en'): void {
    act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: createElement(Harness) })))
 }
 
-function toggle(): HTMLButtonElement {
-   const button = container.querySelector<HTMLButtonElement>('[role="checkbox"]')
-   if (button === null) throw new Error('no slot switch')
-   return button
-}
-
 function input(label: string): HTMLInputElement {
    const field = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
    if (field === null) throw new Error(`no ${label} field`)
@@ -106,82 +100,47 @@ afterEach(() => {
 })
 
 describe('the Fill-in slot section', () => {
-   it('shows only its switch on a plain text block, and turns it into a slot in one undo step', () => {
+   it('shows nothing on a block that is not a slot', () => {
       scene.document = flowDocument([block()])
       render()
-      expect(container.textContent).toBe('Fill-in slot')
-      expect(toggle().getAttribute('aria-checked')).toBe('false')
-      expect(toggle().getAttribute('title')).toBe('Make it a slot each document fills in')
-      expect(container.querySelector('input')).toBeNull()
-      act(() => toggle().click())
-      expect(current().slot).toEqual({ label: 'Claire Vasseur', placeholder: '' })
-      expect(current()).toMatchObject({ type: 'p', align: 'right', richText: [{ text: 'Claire Vasseur' }] })
-      expect(commits).toEqual(['typst-prop:text:slot'])
-      expect(toggle().getAttribute('aria-checked')).toBe('true')
+      expect(container.textContent).toBe('')
+   })
+
+   it('commits the placeholder on leaving its field', () => {
+      scene.document = flowDocument([block({ slot: { label: 'Recipient', placeholder: '' } })])
+      render()
       expect(container.textContent).toContain('Each document fills it in; a template keeps it empty.')
-      expect(container.textContent).toContain('Its name in Structure.')
-      const label = input('Label')
-      expect(label.value).toBe('Claire Vasseur')
-      expect(document.activeElement).toBe(label)
-      expect([label.selectionStart, label.selectionEnd]).toEqual([0, 'Claire Vasseur'.length])
-      expect(input('Placeholder').value).toBe('')
-      expect(input('Placeholder').placeholder).toBe('Claire Vasseur')
-      expect(container.querySelector('[role="radiogroup"]')).toBeNull()
-   })
-
-   it('commits the label and the placeholder on leaving their field, never an empty label', () => {
-      scene.document = flowDocument([block({ slot: { label: 'Slot', placeholder: '' } })])
-      render()
-      typeInto(input('Label'), '  Recipient  ')
+      expect(input('Placeholder').placeholder).toBe('Recipient')
       typeInto(input('Placeholder'), 'Name and address')
-      typeInto(input('Label'), '   ')
       expect(current().slot).toEqual({ label: 'Recipient', placeholder: 'Name and address' })
-      expect(commits).toEqual(['typst-prop:text:slotLabel', 'typst-prop:text:slotPlaceholder'])
+      expect(current()).toMatchObject({ type: 'p', align: 'right', richText: [{ text: 'Claire Vasseur' }] })
+      expect(commits).toEqual(['typst-prop:text:slotPlaceholder'])
+      expect(container.querySelector('[role="radiogroup"]')).toBeNull()
    })
 
-   it('offers the overflow rule only inside a placed frame of a set height, Warn when turned on there', () => {
-      scene.document = inFrame(block(), { width: { unit: 'mm', value: 80 } })
+   it('offers the overflow rule only inside a placed frame of a set height, and resets it to Warn', () => {
+      scene.document = inFrame(block({ slot: { label: 'Slot', placeholder: '' } }), { width: { unit: 'mm', value: 80 } })
       render()
-      act(() => toggle().click())
-      expect(current().slot).toEqual({ label: 'Claire Vasseur', placeholder: '' })
       expect(container.querySelector('[role="radiogroup"]')).toBeNull()
 
-      scene.document = inFrame(block(), { width: { unit: 'mm', value: 80 }, height: { unit: 'mm', value: 20 } })
+      scene.document = inFrame(block({ slot: { label: 'Slot', placeholder: '', overflow: 'warn' } }), { width: { unit: 'mm', value: 80 }, height: { unit: 'mm', value: 20 } })
       render()
-      act(() => toggle().click())
-      expect(current().slot).toEqual({ label: 'Claire Vasseur', placeholder: '', overflow: 'warn' })
       expect(option('Warn').getAttribute('aria-checked')).toBe('true')
       act(() => option('Shrink text').click())
       expect(current().slot?.overflow).toBe('shrink')
       expect(container.textContent).toContain('Smallest size')
       expect(container.textContent).toContain('8 pt')
-      expect(commits.at(-1)).toBe('typst-prop:text:slotOverflow')
-   })
-
-   it('starts the label of an empty block from its kind', () => {
-      scene.document = flowDocument([leaf('text', 'h4', { richText: [] })])
-      render()
-      act(() => toggle().click())
-      expect(current().slot).toEqual({ label: 'Heading', placeholder: '' })
-   })
-
-   it('turns the slot back into a plain block in one undo step, its text and formatting kept', () => {
-      scene.document = flowDocument([block({ slot: { label: 'Client', placeholder: 'Name', overflow: 'clip' } })])
-      render()
-      act(() => toggle().click())
-      expect(current()).not.toHaveProperty('slot')
-      expect(current()).toMatchObject({ type: 'p', align: 'right', richText: [{ text: 'Claire Vasseur' }] })
-      expect(commits).toEqual(['typst-prop:text:slot'])
-      expect(container.querySelector('input')).toBeNull()
+      const reset = container.querySelector<HTMLButtonElement>('[data-field-reset]')
+      expect(reset?.title).toBe('Reset to Warn')
+      act(() => reset?.click())
+      expect(current().slot).toEqual({ label: 'Slot', placeholder: '' })
+      expect(commits).toEqual(['typst-prop:text:slotOverflow', 'typst-prop:text:slotOverflow'])
    })
 
    it('speaks French', () => {
       scene.document = flowDocument([block({ slot: { label: 'Client', placeholder: '' } })])
       render('fr')
-      expect(container.textContent).toContain('Zone à remplir')
       expect(container.textContent).toContain('Chaque document la remplit ; un modèle la garde vide.')
-      expect(container.textContent).toContain('Son nom dans Structure.')
-      expect(input('Libellé').value).toBe('Client')
       expect(input('Texte indicatif').value).toBe('')
    })
 })

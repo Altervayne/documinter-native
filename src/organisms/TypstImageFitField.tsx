@@ -33,6 +33,9 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
    const imageId = image.id
    const frameId = frame.id
    const refusal = frameFitRefusalText(frame, t)
+   const setFit = (fit: ImageFit): void => {
+      editing.commit(typstPropertyUndoKind(imageId, 'fit'), document => setImageFit(document, imageId, fit), { coalesce: false })
+   }
 
    return (
       <>
@@ -49,7 +52,10 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
             </Button>
             {frameFitRefusal(frame) === 'follows' && <span className="min-w-0 truncate text-[0.68rem] text-muted">{t.typstPlacedFollowsImage}</span>}
          </div>
-         <TypstInspectorField label={t.typstImageFit}>
+         <TypstInspectorField
+            label={t.typstImageFit}
+            reset={image.fit === undefined ? null : { to: t.typstImageFitCover, onReset: () => setFit('cover') }}
+         >
             <SegmentedIconToggle<ImageFit>
                options={[
                   { value: 'cover',   label: t.typstImageFitCover,   title: t.typstImageFitCoverTitle,   icon: <ImageFitGlyph fit="cover" size={14} /> },
@@ -57,7 +63,7 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
                   { value: 'stretch', label: t.typstImageFitStretch, title: t.typstImageFitStretchTitle, icon: <ImageFitGlyph fit="stretch" size={14} /> },
                ]}
                value={image.fit ?? 'cover'}
-               onChange={fit => editing.commit(typstPropertyUndoKind(imageId, 'fit'), document => setImageFit(document, imageId, fit), { coalesce: false })}
+               onChange={setFit}
                ariaLabel={t.typstImageFit}
                iconOnly
             />

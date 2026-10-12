@@ -1,8 +1,9 @@
 /*
  * The Block panel's Visibility field: Always, Show when or Hide when, then the condition's card. Choosing Show
  * when or Hide when on a target with no condition opens the field picker under the toggle, and picking a field
- * sets "has a value": two clicks, no window. Escape on the picker leaves it at Always. Always removes the
- * condition, and choosing Show when or Hide when again puts it back while the selection stays on this node.
+ * sets "has a value": two clicks, no window. Escape on the picker leaves it at Always. Always (or the field's reset)
+ * removes the condition, and choosing Show when or Hide when again puts it back while the selection stays on this
+ * node.
  */
 
 // -- React Imports --
@@ -22,6 +23,7 @@ import { subjectSite } from '../../lib/typst/rules/ruleSubject'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { RuleCardList } from './RuleCardList'
 
 // -- Type Imports --
@@ -61,8 +63,7 @@ export function VisibilityField({ target }: { target: RuleTarget }) {
    }
 
    return (
-      <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstVisibility}</span>
+      <TypstInspectorField label={t.typstVisibility} reset={visibility === null ? null : { to: t.typstShowAlways, onReset: () => choose('always') }}>
          <div ref={toggleRef}>
             <SegmentedIconToggle<VisibilityChoice>
                options={[
@@ -80,6 +81,6 @@ export function VisibilityField({ target }: { target: RuleTarget }) {
                <RuleCardList entries={[{ site, part: { kind: 'visibility' }, rule: visibility }]} />
             </div>
          )}
-      </div>
+      </TypstInspectorField>
    )
 }

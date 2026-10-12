@@ -11,9 +11,6 @@ import { nodeDisplayName } from '../lib/typst/blockKinds'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { anchoredRunOf } from '../lib/typst/model/placedAnchors'
 
-// -- Component Imports --
-import { TypstInspectorField } from '../molecules/TypstInspectorField'
-
 // #############
 // # CONSTANTS #
 // #############
@@ -26,8 +23,8 @@ const ENTRY_CLASS = 'flex min-w-0 items-center gap-1.5 self-start text-left text
 // # COMPONENT #
 // #############
 
-/** The placed items anchored to a node, one entry per item that selects it: the way to an item behind the text,
- *  which a click on the text never picks. Nothing for a node with no anchored item. */
+/** The placed items anchored to a node, in the Block panel's Placed items section: one entry per item that selects
+ *  it, the way to an item behind the text, which a click on the text never picks. Nothing for a node with none. */
 export function TypstAnchoredItemsField({ nodeId }: { nodeId: NodeId }) {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -45,7 +42,7 @@ export function TypstAnchoredItemsField({ nodeId }: { nodeId: NodeId }) {
    )
 
    return (
-      <TypstInspectorField label={t.typstPlacedItems}>
+      <div className="flex flex-col gap-1" data-anchored-items="">
          {items.length === 1
             ? entry(items[0].id, t.typstPlacedItemsOne.replace('{name}', () => items[0].name))
             : (
@@ -54,6 +51,6 @@ export function TypstAnchoredItemsField({ nodeId }: { nodeId: NodeId }) {
                   {items.map(item => entry(item.id, item.name))}
                </>
             )}
-      </TypstInspectorField>
+      </div>
    )
 }

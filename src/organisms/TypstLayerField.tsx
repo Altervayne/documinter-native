@@ -20,19 +20,26 @@ interface TypstLayerFieldProps {
    layer:  PlacedLayer | undefined
 }
 
-/** A placed item's Layer field: behind the text or in front of it, one undo step. */
+/** A placed item's Layer field: behind the text or in front of it (the default), one undo step. */
 export function TypstLayerField({ itemId, layer }: TypstLayerFieldProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const choose = (next: PlacedLayer): void => {
+      editing.commit(typstPropertyUndoKind(itemId, 'layer'), current => setPlacedLayer(current, itemId, next))
+   }
    return (
-      <TypstInspectorField label={t.typstTemplateLayer} help={t.typstTemplateLayerHelp}>
+      <TypstInspectorField
+         label={t.typstTemplateLayer}
+         help={t.typstTemplateLayerHelp}
+         reset={layer === undefined ? null : { to: t.typstTemplateLayerFront, onReset: () => choose('foreground') }}
+      >
          <SegmentedIconToggle<PlacedLayer>
             options={[
                { value: 'background', label: t.typstTemplateLayerBehind, icon: <SendToBack size={13} /> },
                { value: 'foreground', label: t.typstTemplateLayerFront,  icon: <BringToFront size={13} /> },
             ]}
             value={layer ?? 'foreground'}
-            onChange={next => editing.commit(typstPropertyUndoKind(itemId, 'layer'), current => setPlacedLayer(current, itemId, next))}
+            onChange={choose}
             ariaLabel={t.typstTemplateLayer}
          />
       </TypstInspectorField>

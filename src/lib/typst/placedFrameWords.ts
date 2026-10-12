@@ -1,20 +1,26 @@
 /*
- * The Block panel's words about where a placed frame is pinned: the point of the page a page item's offsets count
- * from, and, while a side of the frame fits its content, which way it grows and what stays put. The pinned point
+ * The Block panel's words about where a placed frame is pinned: the block a flow item is anchored to and on which
+ * side, the point of the page a page item's offsets count from, and, while a side of the frame fits its content, which way it grows and what stays put. The pinned point
  * is the one the offsets count from (a page item's alignment, a flow item's anchor side at the top), so a frame
  * pinned by its bottom-right corner grows to the left and upward.
  */
 
 // -- Utils Imports --
+import { nodeDisplayName } from './blockKinds'
+import { findNode } from './model/nodeIndex'
+import { anchorOf, sideOfNode } from './model/placedAnchors'
 import { isImageFrame } from './model/placedOperations'
 
 // -- Type Imports --
-import type { PlaceAlign, PlacedNode } from './model/types'
+import type { HorizontalSide } from './model/placedAnchors'
+import type { NodeId, PlaceAlign, PlacedNode, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
 // #############
 // # CONSTANTS #
 // #############
+
+const ANCHOR_NAME_LENGTH = 40
 
 // Row-major: the top, middle and bottom thirds of a frame, each left to right.
 const ALIGNS_BY_THIRD: readonly (readonly PlaceAlign[])[] = [
@@ -74,4 +80,13 @@ export function growthHint(node: PlacedNode, fractions: readonly [number, number
       fixed = [t.typstPlacedFixedTop, t.typstPlacedFixedMiddle, t.typstPlacedFixedBottom][down]
    }
    return t.typstPlacedGrows.replace('{directions}', () => directions).replace('{fixed}', () => fixed)
+}
+
+/** The block a flow item is anchored to, by name, and the side of it its offsets count from; null for an item
+ *  anchored to nothing. */
+export function anchorInfo(document: TypstDocument, placedId: NodeId, t: T): { name: string; side: HorizontalSide } | null {
+   const anchorId = anchorOf(document, placedId)
+   const anchor = anchorId === null ? undefined : findNode(document, anchorId)?.node
+   if (anchor === undefined) return null
+   return { name: nodeDisplayName(anchor, t, ANCHOR_NAME_LENGTH), side: sideOfNode(anchor) }
 }

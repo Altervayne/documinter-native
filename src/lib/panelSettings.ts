@@ -1,9 +1,10 @@
 /*
  * The choices made inside the dock panels that outlive the session: the Blocks catalog's category, the folded
- * sections of the Typst Structure panel and the folded fields of the Data panel, the Conditionals panel's
- * grouping, the Presentation panel's linked spacing, and the Rule window's Typst disclosure. One localStorage key
- * per choice, global to every document; a missing, unreadable or invalid stored value reads as the default. A fold
- * list keeps only its most recent entries, since fold keys name nodes and fields of many documents over time.
+ * sections of the Typst Structure panel, the collapsed sections of the Block panel and the folded fields of the Data
+ * panel, the Conditionals panel's grouping, the Presentation panel's linked spacing, and the Rule window's Typst
+ * disclosure. One localStorage key per choice, global to every document; a missing, unreadable or invalid stored
+ * value reads as the default. A fold list keeps only its most recent entries, since fold keys name nodes and
+ * fields of many documents over time.
  */
 
 // -- Lib Imports --
@@ -71,6 +72,9 @@ export const STRUCTURE_FOLDS_CHOICE = foldList('documinter-panel-structure-folds
 
 /** Paths of the folded fields of the Data panel. */
 export const DATA_FOLDS_CHOICE = foldList('documinter-panel-data-folds')
+
+/** Ids of the collapsed sections of the Block panel, the same for every node it shows. */
+export const BLOCK_PANEL_FOLDS_CHOICE = foldList('documinter-panel-block-folds')
 
 export const CONDITIONALS_GROUPING_CHOICE: StoredChoice<ConditionalsGrouping> = {
    key:       'documinter-panel-conditionals-grouping',

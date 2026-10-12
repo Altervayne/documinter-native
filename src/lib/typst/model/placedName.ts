@@ -8,11 +8,21 @@
 // -- Utils Imports --
 import { findNode } from './nodeIndex'
 import { unchanged } from './pressLayer'
-import { isSlotEligible, setSlot, slotOf } from './slotSetting'
+import { isSlot, isSlotEligible, setSlot, slotOf } from './slotSetting'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
 import type { BlockNode, FlowNode, NodeId, OperationResult, PlacedNode, SlotSetting, TypstDocument } from './types'
+
+// #########
+// # TYPES #
+// #########
+
+/** What the Block panel header renames: a slot's label (a slot block, or the lone slot of a placed item, which
+ *  names the item), or a placed item's own label, '' while it has none. */
+export type NameTarget =
+   | { kind: 'slot';   nodeId: NodeId; label: string }
+   | { kind: 'placed'; nodeId: NodeId; label: string }
 
 // ###########
 // # HELPERS #
@@ -93,4 +103,26 @@ export function setSlotKeepingName(document: TypstDocument, nodeId: NodeId, slot
    const label = storedLabel(slotOf(before)?.label ?? '')
    if (result.touched.length === 0 || label === holder.label) return result
    return { document: relabel(result.document, holder.id, label), touched: [...result.touched, holder.id] }
+}
+
+/** The name the Block panel header shows and renames for a node, the one placedOwnName reads: a placed item's lone
+ *  slot's label, else the item's label; a slot block's label. Null for a node that takes no name. */
+export function nameTargetOf(node: FlowNode): NameTarget | null {
+   if (node.kind === 'placed') {
+      const lone = node.body.length === 1 ? node.body[0] : null
+      if (lone !== null && isSlot(lone)) return { kind: 'slot', nodeId: lone.id, label: lone.slot.label }
+      return { kind: 'placed', nodeId: node.id, label: node.label ?? '' }
+   }
+   return isSlot(node) ? { kind: 'slot', nodeId: node.id, label: node.slot.label } : null
+}
+
+/** Renames a name target, trimmed. A slot always has a label, so an empty one is refused; an emptied placed label is
+ *  cleared and the item goes by its derived name again. */
+export function renameNameTarget(document: TypstDocument, target: NameTarget, name: string): OperationResult {
+   if (target.kind === 'placed') return setPlacedLabel(document, target.nodeId, name)
+   const node = findNode(document, target.nodeId)?.node
+   const slot = node === undefined ? undefined : slotOf(node)
+   const label = name.trim()
+   if (slot === undefined || label === '' || label === slot.label) return unchanged(document)
+   return setSlotKeepingName(document, target.nodeId, { ...slot, label })
 }

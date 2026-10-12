@@ -1,9 +1,9 @@
 /*
- * The Block panel's Align content field of a placed frame, opening its Frame group: where what the frame holds sits
+ * The Block panel's Align content field of a placed frame, in its Frame section: where what the frame holds sits
  * in it, left, centered or right, then top, middle or bottom, as two icon toggles on one row. Content can sit higher
  * or lower only in a frame taller than it, so the vertical toggle is disabled, keeping its value and saying why,
  * while the frame has no height. An image frame has no such field: its fit places its picture. Each change is one
- * undo step.
+ * undo step; the top left is the default.
  */
 
 // -- Type Imports --
@@ -36,7 +36,14 @@ export function TypstContentAlignField({ node }: { node: PlacedNode }) {
    }
 
    return (
-      <TypstInspectorField label={t.typstContentAlign} help={hasHeight ? undefined : t.typstContentAlignNoHeight}>
+      <TypstInspectorField
+         label={t.typstContentAlign}
+         help={hasHeight ? undefined : t.typstContentAlignNoHeight}
+         reset={node.contentAlign === undefined ? null : {
+            to:      `${t.typstContentLeft}, ${t.typstContentTop}`,
+            onReset: () => choose({ horizontal: 'left', vertical: 'top' }),
+         }}
+      >
          <ContentAlignToggles
             horizontal={current.horizontal}
             vertical={current.vertical}

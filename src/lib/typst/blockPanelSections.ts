@@ -1,0 +1,231 @@
+/*
+ * The sections of the Typst Block panel: one fixed order for every node, the sections a selected node shows in it,
+ * which of them are optional (one line with a plus until used), and which hold a value off its default. A value is
+ * off its default while the model stores it: the operations drop a value set back to its default, so presence is
+ * the whole test. The item's size and offsets are where it is, never a default, and set no mark.
+ *
+ * The panel speaks for the selected node and, for a placed item holding one text block, for that block too: its
+ * text, slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table,
+ * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section. Data never shows for a
+ * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
+ * document. Outside template mode, page template content shows only what filling it allows.
+ */
+
+// -- Lib Imports --
+import { nodeDisplayName } from './blockKinds'
+import { canEditContent, movableTargetOf } from './editPermissions'
+import { cellOfNode } from './model/cellAlign'
+import { findNode } from './model/nodeIndex'
+import { anchoredRunOf } from './model/placedAnchors'
+import { loneTextBlockOf } from './model/placedName'
+import { imageFrameHolding, isImageFrame } from './model/placedOperations'
+import { nodeRuleSites } from './model/ruleSites'
+import { isSlotEligible, slotFrameOf } from './model/slotSetting'
+import { templateEntryOf } from './templateMode'
+
+// -- Type Imports --
+import type { BlockNode, FlowNode, NodeId, PlacedNode, SlotSetting, TypstDocument } from './model/types'
+import type { T } from '../i18n'
+
+// #########
+// # TYPES #
+// #########
+
+export const BLOCK_PANEL_SECTIONS = [
+   'content', 'slot', 'columns', 'rowsLines', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
+] as const
+
+export type BlockPanelSectionId = typeof BLOCK_PANEL_SECTIONS[number]
+
+export interface BlockPanelContext {
+   /** Page template content outside template mode, where the template is filled, not built. */
+   isFilled:  boolean
+   /** The document reads data fields. */
+   hasFields: boolean
+}
+
+export interface BlockPanelSection {
+   id:      BlockPanelSectionId
+   /** An optional section in use. Always true for the others. */
+   used:    boolean
+   /** A value in it is off its default. */
+   changed: boolean
+}
+
+/** What filling a page template allows on a node: the text block whose text can be typed, and the image whose
+ *  picture shows (replaced when its lock allows). */
+export interface FilledContent {
+   text:  BlockNode | null
+   image: BlockNode | null
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+export const OPTIONAL_SECTIONS: ReadonlySet<BlockPanelSectionId> = new Set<BlockPanelSectionId>(['slot', 'frameStyle', 'placedItems', 'link'])
+
+// A new slot's label is the block's name as Structure shows it, cut to this length.
+const SLOT_LABEL_LENGTH = 60
+
+// ###########
+// # SUBJECT #
+// ###########
+
+/** The leaf whose own fields the panel shows: the selected leaf, or the text block a placed item holds alone. */
+export function panelLeafOf(node: FlowNode): BlockNode | null {
+   return node.kind === 'block' ? node : loneTextBlockOf(node)
+}
+
+/** The node Edit in window opens: a leaf or raw node, a placed item's lone text block, an image frame's image;
+ *  null for a node with no window. */
+export function windowTargetOf(node: FlowNode): NodeId | null {
+   if (node.kind === 'block' || node.kind === 'raw') return node.id
+   if (node.kind !== 'placed') return null
+   const lone = loneTextBlockOf(node)
+   if (lone !== null) return lone.id
+   return isImageFrame(node) ? node.body[0].id : null
+}
+
+/** A placed item anchored in the flow or on a page template: the two that place and frame themselves. */
+function placedItemOf(document: TypstDocument, node: FlowNode): PlacedNode | null {
+   if (node.kind !== 'placed') return null
+   const location = findNode(document, node.id)
+   if (location === null) return null
+   return location.region === 'flow' || location.parent.kind === 'masterRegion' ? node : null
+}
+
+function hasRepeat(leaf: BlockNode | null): boolean {
+   return leaf !== null && leaf.type === 'table' && (leaf.rowBindings ?? []).some(binding => binding.repeat !== undefined)
+}
+
+function holdsRules(node: FlowNode): boolean {
+   const lone = loneTextBlockOf(node)
+   return nodeRuleSites(node).length > 0 || (lone !== null && nodeRuleSites(lone).length > 0)
+}
+
+/** The setting that makes a text block a slot: its label starts from the block's name, and in a frame of a set
+ *  height its overflow rule starts at Warn, which never changes what prints. */
+export function newSlotSetting(document: TypstDocument, leaf: BlockNode, t: T): SlotSetting {
+   const label = nodeDisplayName(leaf, t, SLOT_LABEL_LENGTH)
+   return slotFrameOf(document, leaf.id) === null ? { label, placeholder: '' } : { label, placeholder: '', overflow: 'warn' }
+}
+
+// ##########
+// # FILLED #
+// ##########
+
+/** What filling a page template allows on `nodeId`: a page item holding one node is filled through it. */
+export function filledContentOf(document: TypstDocument, nodeId: NodeId): FilledContent {
+   const node = findNode(document, nodeId)?.node
+   if (node === undefined) return { text: null, image: null }
+   const itemId = movableTargetOf(document, nodeId)
+   const item = itemId === null ? undefined : findNode(document, itemId)?.node
+   const inner = item?.kind === 'placed' && item.id === nodeId && item.body.length === 1 ? item.body[0] : node
+   const text = isSlotEligible(inner) && canEditContent(document, inner.id, 'content') ? inner : null
+   const framed = item?.kind === 'placed' && isImageFrame(item) ? item.body[0] : null
+   const image = framed?.kind === 'block' ? framed : inner.kind === 'block' && inner.type === 'image' ? inner : null
+   return { text, image }
+}
+
+// ############
+// # SECTIONS #
+// ############
+
+/** Whether the node holds a value the Data section shows: never on a page break or a page number; on any other
+ *  node of a data document, or holding a repeat or rules, stale ones included. */
+export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
+   if (node.kind === 'break' || node.kind === 'pageNumber') return false
+   return hasFields || hasRepeat(panelLeafOf(node)) || holdsRules(node)
+}
+
+/** Whether the Content section has something for the node: a text block's text, a title, an image's picture, a
+ *  page number's style. A leaf edited in its window has none. */
+function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | null): boolean {
+   if (node.kind === 'title' || node.kind === 'pageNumber') return true
+   if (leaf !== null) return leaf.type === 'image' || isSlotEligible(leaf)
+   const item = placedItemOf(document, node)
+   return item !== null && isImageFrame(item)
+}
+
+function columnsChanged(node: FlowNode, leaf: BlockNode | null): boolean {
+   if (node.kind === 'grid') return node.columnGap !== undefined || node.verticalAlign !== undefined
+   if (leaf === null) return false
+   return (leaf.columnAlign ?? []).some(align => align !== 'left') || leaf.columnWidths !== undefined
+}
+
+function rowsLinesChanged(leaf: BlockNode): boolean {
+   return leaf.headerRow === false || leaf.headerRepeat === false || leaf.lines !== undefined
+}
+
+function layoutChanged(leaf: BlockNode): boolean {
+   return leaf.blockWidth !== undefined || leaf.align !== undefined || leaf.spaceAbove !== undefined
+      || leaf.spaceBelow !== undefined || leaf.imageHeight !== undefined
+}
+
+function frameChanged(document: TypstDocument, node: FlowNode, item: PlacedNode | null, leaf: BlockNode | null): boolean {
+   const cell = cellOfNode(document, node.id)?.cell
+   if (cell !== undefined && (cell.align !== undefined || cell.verticalAlign !== undefined)) return true
+   if (leaf?.type === 'image' && leaf.fit !== undefined) return true
+   if (item === null) return false
+   const image = isImageFrame(item) ? item.body[0] : null
+   return item.rotation !== undefined || item.contentAlign !== undefined || (image?.kind === 'block' && image.fit !== undefined)
+}
+
+/** The page template fields a template node has: the lock of the item around it, and the pages its list prints on
+ *  while it is the list's own node (or the item holding it). */
+export function templateFieldsOf(document: TypstDocument, nodeId: NodeId): { lockOf: PlacedNode | null; showsOn: boolean } {
+   const entry = templateEntryOf(document, nodeId)
+   if (entry === null) return { lockOf: null, showsOn: false }
+   const itemId = movableTargetOf(document, nodeId)
+   const item = itemId === null ? undefined : findNode(document, itemId)?.node
+   return {
+      lockOf:  item?.kind === 'placed' ? item : null,
+      showsOn: entry.nodeId === nodeId || entry.nodeId === itemId,
+   }
+}
+
+/** Whether "Place an item here" can anchor a new placed item to the node: a node of the main flow's top level. */
+export function canPlaceItemAt(document: TypstDocument, node: FlowNode): boolean {
+   if (node.kind === 'placed' || node.kind === 'pageNumber' || node.kind === 'break') return false
+   const location = findNode(document, node.id)
+   return location !== null && location.parent.kind === 'flow'
+}
+
+/** The sections the panel shows for `nodeId`, in the panel's order, each with its use and its changed mark. */
+export function blockPanelSections(document: TypstDocument, nodeId: NodeId, context: BlockPanelContext): BlockPanelSection[] {
+   const location = findNode(document, nodeId)
+   if (location === null) return []
+   const { node } = location
+   if (context.isFilled) {
+      const filled = filledContentOf(document, nodeId)
+      return filled.text !== null || filled.image !== null ? [{ id: 'content', used: true, changed: false }] : []
+   }
+
+   const leaf = panelLeafOf(node)
+   const item = placedItemOf(document, node)
+   const imageFrame = leaf?.type === 'image' ? imageFrameHolding(document, leaf.id) : null
+   const isTable = leaf?.type === 'table'
+   const template = location.region === 'flow' ? null : templateFieldsOf(document, nodeId)
+   const anchored = node.kind === 'placed' || node.kind === 'pageNumber' ? 0 : anchoredRunOf(document, nodeId).length
+
+   const sections: BlockPanelSection[] = []
+   const add = (id: BlockPanelSectionId, changed: boolean, used = true): void => { sections.push({ id, used, changed }) }
+
+   if (hasContent(document, node, leaf)) add('content', false)
+   if (leaf !== null && isSlotEligible(leaf)) add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)
+   if (isTable || node.kind === 'grid') add('columns', columnsChanged(node, leaf))
+   if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
+   if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
+   if (item !== null) add('placement', item.layer !== undefined)
+   if (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null) add('frame', frameChanged(document, node, item, leaf))
+   if (item !== null) add('frameStyle', item.frame !== undefined, item.frame !== undefined)
+   if (template !== null && (template.lockOf !== null || template.showsOn)) {
+      const entry = templateEntryOf(document, nodeId)
+      add('template', template.lockOf?.lock !== undefined || (template.showsOn && entry?.showsOn !== 'every'))
+   }
+   if (showsDataSection(node, context.hasFields)) add('data', holdsRules(node) || hasRepeat(leaf))
+   if (anchored > 0 || canPlaceItemAt(document, node)) add('placedItems', false, anchored > 0)
+   if (leaf !== null) add('link', leaf.handle !== undefined, leaf.handle !== undefined)
+   return sections
+}

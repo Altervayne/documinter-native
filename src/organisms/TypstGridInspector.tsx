@@ -1,11 +1,9 @@
 /*
- * The Block panel of a grid row: how many columns it has (lowering the count hands the removed cells' content to
- * the last cell kept in each row, never deleting it), the Column widths list tables share, the gap between the
- * columns in millimetres, and where the cells sit in a row taller than they are.
+ * The Columns section of a grid row: how many columns it has (lowering the count hands the removed cells' content
+ * to the last cell kept in each row, never deleting it), the Column widths list tables share, the gap between the
+ * columns in millimetres (none by default), and where the cells sit in a row taller than they are (the top by
+ * default).
  */
-
-// -- Icon Imports --
-import { Columns2 } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -20,7 +18,6 @@ import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
 import { NumberField } from '../atoms/NumberField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
-import { TypstPanelNote } from '../molecules/TypstPanelNote'
 import { TypstColumnWidthsField } from './TypstColumnWidthsField'
 
 // -- Type Imports --
@@ -75,7 +72,10 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
             />
          </TypstInspectorField>
          <TypstColumnWidthsField nodeId={grid.id} hint={t.typstGridWidthsHint} />
-         <TypstInspectorField label={t.typstGridGap}>
+         <TypstInspectorField
+            label={t.typstGridGap}
+            reset={grid.columnGap === undefined ? null : { to: '0 mm', onReset: () => operations.patchNode('grid', { columnGap: undefined }, 'columnGap') }}
+         >
             <NumberField
                value={gapMm}
                min={0}
@@ -87,7 +87,10 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
                className="w-full"
             />
          </TypstInspectorField>
-         <TypstInspectorField label={t.typstGridVerticalAlign}>
+         <TypstInspectorField
+            label={t.typstGridVerticalAlign}
+            reset={grid.verticalAlign === undefined ? null : { to: t.typstGridAlignTop, onReset: () => operations.patchNode('grid', { verticalAlign: undefined }, 'verticalAlign') }}
+         >
             <SegmentedIconToggle<VerticalAlign>
                options={[
                   { value: 'top',     label: t.typstGridAlignTop },
@@ -99,7 +102,6 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
                ariaLabel={t.typstGridVerticalAlign}
             />
          </TypstInspectorField>
-         <TypstPanelNote icon={<Columns2 size={13} />}>{t.typstGridNote}</TypstPanelNote>
       </>
    )
 }

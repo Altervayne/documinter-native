@@ -1949,7 +1949,7 @@ export default function App() {
             />
          ),
          blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
-         block:   kind === 'typst' ? <TypstBlockPanel /> : null,
+         block:   kind === 'typst' ? <TypstBlockPanel onShowInStructure={() => dock.revealPanel('structure')} /> : null,
          outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
          data:    kind === 'typst' ? <TypstDataPanel /> : null,
          conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,

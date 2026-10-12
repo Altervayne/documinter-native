@@ -8,6 +8,7 @@ import { LangProvider } from '../contexts/LangContext'
 import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
 import { flowDocument, testMaster } from '../lib/typst/emitTestDocuments'
 import { TypstTemplateSettings } from './TypstTemplateSettings'
+import { useBlockPanelFolds } from '../hooks/useBlockPanelFolds'
 import type { Lang } from '../lib/i18n'
 import type { NodeId, OperationResult, PageMaster, TypstDocument } from '../lib/typst/model/types'
 
@@ -41,7 +42,8 @@ function Harness() {
       commit: (undoKind: string, operation: (current: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
       canvasFacts: { pageMasterIds: ['letter'], warnOverflowCount: 0, columns: null },
    } as unknown as TypstEditing
-   return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstTemplateSettings, { masterId: 'letter' }) })
+   const folds = useBlockPanelFolds()
+   return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstTemplateSettings, { masterId: 'letter', folds }) })
 }
 
 function render(lang: Lang = 'en'): void {

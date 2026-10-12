@@ -1,0 +1,51 @@
+/*
+ * The Content section of page template content outside template mode, where the template is filled, not built: a
+ * slot block's text (always typeable), a page item's text when the frame's lock allows it, and an image's picture
+ * with Replace when the lock allows that. What the lock holds is said in the panel's notes.
+ */
+
+// -- Type Imports --
+import type { NodeId } from '../../lib/typst/model/types'
+
+// -- Lib / Context / Hook Imports --
+import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
+import { filledContentOf } from '../../lib/typst/blockPanelSections'
+import { canReplaceImage } from '../../lib/typst/editPermissions'
+
+// -- Component Imports --
+import { PANEL_TEXT_CLASS } from '../../molecules/typstPanelClasses'
+import { ImagePictureField } from './ImagePictureField'
+import { TypstContentField } from '../TypstContentField'
+
+interface FilledContentFieldsProps {
+   nodeId:       NodeId
+   onOpenEditor: (nodeId: NodeId, anchor: HTMLElement) => void
+}
+
+export function FilledContentFields({ nodeId, onOpenEditor }: FilledContentFieldsProps) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const { text, image } = filledContentOf(editing.document, nodeId)
+   const operations = useTypstNodeOperations(text?.id ?? null)
+
+   return (
+      <>
+         {text !== null && operations !== null && (
+            <TypstContentField
+               key={text.id}
+               nodeId={text.id}
+               field={{ kind: 'richText' }}
+               content={text.richText ?? []}
+               onCommit={richText => operations.patchText({ richText })}
+               placeholder={text.slot !== undefined && text.slot.placeholder.trim() !== '' ? text.slot.placeholder : t.typstCanvasContentPlaceholder}
+               className={PANEL_TEXT_CLASS}
+            />
+         )}
+         {image !== null && (
+            <ImagePictureField image={image} onOpenEditor={onOpenEditor} canReplace={canReplaceImage(editing.document, image.id, 'content')} />
+         )}
+      </>
+   )
+}

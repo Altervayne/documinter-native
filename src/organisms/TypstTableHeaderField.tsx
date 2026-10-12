@@ -1,7 +1,7 @@
 /*
  * The Block panel's Header row field of a table: with a header row or without one, then, while it has one, whether
- * it prints again at the top of every page the table runs onto or on its first page only. Turning the header row
- * off keeps its cells and lines for when it comes back. One undo step per change.
+ * it prints again at the top of every page the table runs onto (the default) or on its first page only. Turning the
+ * header row off keeps its cells and lines for when it comes back. One undo step per change.
  */
 
 // -- Context Imports --
@@ -29,8 +29,20 @@ export function TypstTableHeaderField({ table }: { table: BlockNode }) {
    const editing = useTypstEditing()
    const tableId = table.id
    const hasHeader = hasTableHeader(table)
+   const isDefault = table.headerRow !== false && table.headerRepeat !== false
+   // Back to a header row printing on every page, the two settings in one step.
+   const resetHeader = (): void => {
+      editing.commit(typstPropertyUndoKind(tableId, 'headerRow'), document => {
+         const shown = setTableHeaderRow(document, tableId, true)
+         const repeated = setTableHeaderRepeat(shown.document, tableId, true)
+         return { document: repeated.document, touched: [...new Set([...shown.touched, ...repeated.touched])] }
+      }, { coalesce: false })
+   }
    return (
-      <TypstInspectorField label={t.typstTableHeaderRow}>
+      <TypstInspectorField
+         label={t.typstTableHeaderRow}
+         reset={isDefault ? null : { to: `${t.typstTableHeaderWith}, ${t.typstTableHeaderRepeat}`, onReset: resetHeader }}
+      >
          <div className="flex flex-col items-start gap-1.5" data-table-header-row="">
             <SegmentedIconToggle<HeaderShown>
                options={[

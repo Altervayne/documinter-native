@@ -1,7 +1,7 @@
 /*
  * The Block panel's column alignment of a table: the column holding the caret in the table window (the first
- * column until one is chosen there), named by its header, aligned left, center or right. A column of numbers
- * reads best aligned right.
+ * column until one is chosen there), named by its header, aligned left (the default), center or right. A column
+ * of numbers reads best aligned right.
  */
 
 // -- Icon Imports --
@@ -18,6 +18,7 @@ import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { TypstInspectorField } from '../molecules/TypstInspectorField'
 
 // -- Type Imports --
 import type { BlockNode, ColumnAlign } from '../lib/typst/model/types'
@@ -31,9 +32,12 @@ export function TypstColumnAlignField({ table }: { table: BlockNode }) {
    const column = focusedCell !== null && focusedCell.tableId === table.id && focusedCell.column < columns ? focusedCell.column : 0
    const header = (table.richHeaders?.[column] ?? []).map(run => run.text).join('').trim()
    const name = header === '' ? String(column + 1) : header
+   const choose = (align: ColumnAlign): void => {
+      editing.commit(typstPropertyUndoKind(table.id, `columnAlign:${column}`), document => setColumnAlign(document, table.id, column, align))
+   }
+   const align = table.columnAlign?.[column] ?? 'left'
    return (
-      <div className="flex flex-col gap-1">
-         <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstTableColumnAlign}</span>
+      <TypstInspectorField label={t.typstTableColumnAlign} reset={align === 'left' ? null : { to: t.typstCanvasAlignLeft, onReset: () => choose('left') }}>
          <span className="text-xs text-muted">{t.typstTableColumnOf.replace('{name}', () => name)}</span>
          <SegmentedIconToggle<ColumnAlign>
             options={[
@@ -41,11 +45,11 @@ export function TypstColumnAlignField({ table }: { table: BlockNode }) {
                { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={13} /> },
                { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={13} /> },
             ]}
-            value={table.columnAlign?.[column] ?? 'left'}
-            onChange={align => editing.commit(typstPropertyUndoKind(table.id, `columnAlign:${column}`), document => setColumnAlign(document, table.id, column, align))}
+            value={align}
+            onChange={choose}
             ariaLabel={t.typstTableColumnAlign}
             iconOnly
          />
-      </div>
+      </TypstInspectorField>
    )
 }

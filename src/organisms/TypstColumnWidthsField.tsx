@@ -20,7 +20,7 @@ import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
 // -- Component Imports --
 import { NumberField } from '../atoms/NumberField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
-import { TypstInspectorField } from '../molecules/TypstInspectorField'
+import { TypstInspectorField, type FieldReset } from '../molecules/TypstInspectorField'
 
 // -- Type Imports --
 import type { NodeId, TrackSize } from '../lib/typst/model/types'
@@ -40,6 +40,7 @@ interface TypstColumnWidthsFieldProps {
    nodeId: NodeId
    /** The line under the list. */
    hint:   string
+   reset?: FieldReset | null
 }
 
 // ###########
@@ -79,7 +80,7 @@ function trackOfValue(track: TrackSize, value: number): TrackSize | null {
 // # COMPONENT #
 // #############
 
-export function TypstColumnWidthsField({ nodeId, hint }: TypstColumnWidthsFieldProps) {
+export function TypstColumnWidthsField({ nodeId, hint, reset }: TypstColumnWidthsFieldProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const node = findNode(editing.document, nodeId)?.node
@@ -96,7 +97,7 @@ export function TypstColumnWidthsField({ nodeId, hint }: TypstColumnWidthsFieldP
    }
 
    return (
-      <TypstInspectorField label={t.typstColumnWidths} help={hint}>
+      <TypstInspectorField label={t.typstColumnWidths} help={hint} reset={reset}>
          <div className="flex flex-col gap-1.5">
             {tracks.map((track, column) => {
                const { value, unit } = valueOf(track)

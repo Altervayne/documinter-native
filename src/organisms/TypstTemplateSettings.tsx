@@ -1,10 +1,14 @@
 /*
- * The Block panel of a page template itself, shown in template mode with nothing selected: its name, paper,
- * orientation, the four margins every page shares, where the text starts on the first page (from the paper's top
- * edge), and the pages that use it. Each field is one undo step through the master operations. A paper change
- * keeps the margins; when they leave little room for text on the new paper, a warning under them offers the
- * margins scaled to the paper.
+ * The Block panel of a page template itself, shown in template mode with nothing selected: its name in the header,
+ * renamed in place, then the Paper section (paper and orientation), the Margins section (the four margins every
+ * page shares and where the text starts on the first page, from the paper's top edge) and Used by. The sections
+ * collapse as the Block panel's do. Each field is one undo step through the master operations. A paper change keeps
+ * the margins; when they leave little room for text on the new paper, a warning under them offers the margins
+ * scaled to the paper, and marks Margins while it is collapsed.
  */
+
+// -- React Imports --
+import type { ReactNode } from 'react'
 
 // -- Icon Imports --
 import { FileText, LayoutTemplate, RectangleHorizontal, RectangleVertical, TriangleAlert } from 'lucide-react'
@@ -12,6 +16,7 @@ import { FileText, LayoutTemplate, RectangleHorizontal, RectangleVertical, Trian
 // -- Type Imports --
 import type { PageMargins } from '../lib/format'
 import type { NodeId } from '../lib/typst/model/types'
+import type { BlockPanelFolds } from '../hooks/useBlockPanelFolds'
 import type { Orientation } from '../lib/typst/paperCatalog'
 
 // -- Lib / Context Imports --
@@ -30,8 +35,10 @@ import { pagesUsing, usedByText } from '../lib/typst/templateMode'
 import { Button } from '../atoms/Button'
 import { NumberField } from '../atoms/NumberField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
+import { TypstEditableName } from '../molecules/TypstEditableName'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../molecules/TypstPanelNote'
+import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 // #############
@@ -40,13 +47,17 @@ import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 const MARGIN_MAX_MM = 100
 
-const INPUT_CLASS = 'w-full rounded-md border border-border bg-control px-2 py-1 text-xs text-text outline-none focus:border-accent-fill/60'
-
 // #############
 // # COMPONENT #
 // #############
 
-export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
+interface TypstTemplateSettingsProps {
+   masterId: NodeId
+   /** The Block panel's collapsed sections. */
+   folds:    BlockPanelFolds
+}
+
+export function TypstTemplateSettings({ masterId, folds }: TypstTemplateSettingsProps) {
    const { t, lang } = useLang()
    const editing = useTypstEditing()
    const master = findMaster(editing.document, masterId)
@@ -82,49 +93,51 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
       </TypstInspectorField>
    )
 
+   const isRoomSmall = isTextRoomSmall(textRoom)
+   const section = (id: string, title: string, children: ReactNode, warning = false) => (
+      <TypstPanelSection id={id} title={title} collapsed={folds.isCollapsed(id)} onToggle={() => folds.toggle(id)} warning={warning}>
+         {children}
+      </TypstPanelSection>
+   )
+
    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-         <div className="shrink-0 border-b border-border px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-muted">
+      <div className="flex min-h-0 flex-1 flex-col">
+         <div data-panel-header="" className="shrink-0 border-b border-border py-2 pr-2 pl-3">
+            <div className="flex items-center gap-1.5 text-[10.5px] leading-[13px] font-semibold tracking-wider text-muted uppercase">
                <LayoutTemplate size={12} className="shrink-0 text-template" />
                <span className="truncate">{t.typstModeTemplate}</span>
             </div>
-            <div className="mt-0.5 min-w-0 truncate text-sm font-semibold text-text">{master.name}</div>
+            <div className="mt-0.5 flex min-w-0">
+               <TypstEditableName
+                  key={master.name}
+                  name={master.name}
+                  value={master.name}
+                  placeholder={t.typstTemplateName}
+                  onCommit={name => editing.commit(typstMasterUndoKind(masterId, 'name'), document => renameMaster(document, masterId, name), { coalesce: false })}
+               />
+            </div>
          </div>
 
-         <div className="flex flex-col gap-4 px-3 py-3">
-            <TypstInspectorField label={t.typstTemplateName}>
-               <input
-                  key={master.name}
-                  type="text"
-                  defaultValue={master.name}
-                  aria-label={t.typstTemplateName}
-                  spellCheck={false}
-                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                  onBlur={event => {
-                     const name = event.currentTarget.value
-                     editing.commit(typstMasterUndoKind(masterId, 'name'), document => renameMaster(document, masterId, name), { coalesce: false })
-                  }}
-                  className={INPUT_CLASS}
-               />
-            </TypstInspectorField>
+         <div className="min-h-0 flex-1 overflow-y-auto">
+            {section('paper', t.typstTemplatePaper, (
+               <>
+                  <TypstTemplatePaperField master={master} />
+                  <TypstInspectorField label={t.typstTemplateOrientation}>
+                     <SegmentedIconToggle<Orientation>
+                        options={[
+                           { value: 'portrait', label: t.typstTemplatePortrait, icon: <RectangleVertical size={13} /> },
+                           { value: 'landscape', label: t.typstTemplateLandscape, icon: <RectangleHorizontal size={13} /> },
+                        ]}
+                        value={pageOrientation(page)}
+                        onChange={orientation => editing.commit(typstMasterUndoKind(masterId, 'orientation'), document => setMasterOrientation(document, masterId, orientation), { coalesce: false })}
+                        ariaLabel={t.typstTemplateOrientation}
+                     />
+                  </TypstInspectorField>
+               </>
+            ))}
 
-            <TypstTemplatePaperField master={master} />
-
-            <TypstInspectorField label={t.typstTemplateOrientation}>
-               <SegmentedIconToggle<Orientation>
-                  options={[
-                     { value: 'portrait', label: t.typstTemplatePortrait, icon: <RectangleVertical size={13} /> },
-                     { value: 'landscape', label: t.typstTemplateLandscape, icon: <RectangleHorizontal size={13} /> },
-                  ]}
-                  value={pageOrientation(page)}
-                  onChange={orientation => editing.commit(typstMasterUndoKind(masterId, 'orientation'), document => setMasterOrientation(document, masterId, orientation), { coalesce: false })}
-                  ariaLabel={t.typstTemplateOrientation}
-               />
-            </TypstInspectorField>
-
-            <TypstInspectorField label={t.typstTemplateMargins}>
-               <div className="flex flex-col gap-2">
+            {section('margins', t.typstTemplateMargins, (
+               <>
                   <div className="flex gap-2">
                      {marginField('top', t.typstTemplateMarginTop)}
                      {marginField('bottom', t.typstTemplateMarginBottom)}
@@ -133,7 +146,7 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
                      {marginField('left', t.typstTemplateMarginLeft)}
                      {marginField('right', t.typstTemplateMarginRight)}
                   </div>
-                  {isTextRoomSmall(textRoom) && (
+                  {isRoomSmall && (
                      <TypstPanelNote icon={<TriangleAlert size={12} />} tone="warning">
                         {t.typstPaperSmallRoom
                            .replace('{width}', formatMillimetres(Math.max(0, textRoom.width), lang))
@@ -148,35 +161,34 @@ export function TypstTemplateSettings({ masterId }: { masterId: NodeId }) {
                         </Button>
                      </TypstPanelNote>
                   )}
+                  <TypstInspectorField label={t.typstTemplateFirstTop} help={t.typstTemplateFirstTopHelp}>
+                     <NumberField
+                        value={firstTop}
+                        min={0}
+                        step={0.5}
+                        unit="mm"
+                        ariaLabel={t.typstTemplateFirstTop}
+                        invalidHint={t.fieldNotANumber}
+                        onCommit={value => {
+                           if (value === null) return
+                           editing.commit(typstMasterUndoKind(masterId, 'firstContentTop'), document => setFirstContentTop(document, masterId, { unit: 'mm', value }), { coalesce: false })
+                        }}
+                        className="w-full"
+                     />
+                  </TypstInspectorField>
+               </>
+            ), isRoomSmall)}
+
+            {usedBy !== null && section('usedBy', t.typstTemplateUsedBy, (
+               <div className="flex items-center gap-1.5 text-xs text-text">
+                  <FileText size={13} className="shrink-0 text-muted" />
+                  <span>{usedBy}</span>
                </div>
-            </TypstInspectorField>
+            ))}
 
-            <TypstInspectorField label={t.typstTemplateFirstTop} help={t.typstTemplateFirstTopHelp}>
-               <NumberField
-                  value={firstTop}
-                  min={0}
-                  step={0.5}
-                  unit="mm"
-                  ariaLabel={t.typstTemplateFirstTop}
-                  invalidHint={t.fieldNotANumber}
-                  onCommit={value => {
-                     if (value === null) return
-                     editing.commit(typstMasterUndoKind(masterId, 'firstContentTop'), document => setFirstContentTop(document, masterId, { unit: 'mm', value }), { coalesce: false })
-                  }}
-                  className="w-full"
-               />
-            </TypstInspectorField>
-
-            {usedBy !== null && (
-               <TypstInspectorField label={t.typstTemplateUsedBy}>
-                  <div className="flex items-center gap-1.5 text-xs text-text">
-                     <FileText size={13} className="shrink-0 text-muted" />
-                     <span>{usedBy}</span>
-                  </div>
-               </TypstInspectorField>
-            )}
-
-            <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>
+            <div className="px-3 py-3">
+               <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>
+            </div>
          </div>
       </div>
    )

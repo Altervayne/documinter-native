@@ -16,6 +16,7 @@ import { useRuleActions } from '../../hooks/useRuleActions'
 import { subjectSite } from '../../lib/typst/rules/ruleSubject'
 
 // -- Component Imports --
+import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { RuleCardList } from './RuleCardList'
 
 // -- Type Imports --
@@ -30,9 +31,9 @@ export function StyleRulesField({ target }: { target: RuleTarget }) {
    if (site === null) return null
    const entries: RuleEntry[] = (site.rules.styles ?? []).map((rule, index) => ({ site, part: { kind: 'style', index }, rule }))
    return (
-      <div className="flex flex-col gap-1">
-         <div className="flex items-center justify-between gap-2">
-            <span className="text-[0.68rem] font-medium uppercase tracking-wide text-muted">{t.typstStyleRules}</span>
+      <TypstInspectorField
+         label={t.typstStyleRules}
+         trailing={
             <button
                type="button"
                title={t.typstStyleRuleAddTitle}
@@ -41,8 +42,9 @@ export function StyleRulesField({ target }: { target: RuleTarget }) {
             >
                <Plus size={11} />{t.typstStyleRuleAdd}
             </button>
-         </div>
+         }
+      >
          {entries.length > 0 && <div className="mt-1"><RuleCardList entries={entries} /></div>}
-      </div>
+      </TypstInspectorField>
    )
 }
