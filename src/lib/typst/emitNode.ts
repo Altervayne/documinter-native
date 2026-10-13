@@ -115,7 +115,7 @@ export function slotOverflowIn(body: readonly FlowNode[]): SlotOverflow | undefi
       let found: SlotOverflow | undefined
       if (node.kind === 'block') found = node.slot?.overflow
       else if (node.kind === 'grid') found = node.cells.map(cell => slotOverflowIn(cell.body)).find(rule => rule !== undefined)
-      else if (node.kind === 'columns') found = slotOverflowIn(node.body)
+      else if (node.kind === 'columns' || node.kind === 'repeat') found = slotOverflowIn(node.body)
       if (found !== undefined) return found
    }
    return undefined
@@ -137,20 +137,22 @@ export function usesShrinkFit(nodes: readonly FlowNode[]): boolean {
    return nodes.some(node => {
       switch (node.kind) {
          case 'placed':  return frameFitOf(node) === 'shrink' || usesShrinkFit(node.body)
-         case 'columns': return usesShrinkFit(node.body)
+         case 'columns':
+         case 'repeat':  return usesShrinkFit(node.body)
          case 'grid':    return node.cells.some(cell => usesShrinkFit(cell.body))
          default:        return false
       }
    })
 }
 
-/** Whether a flow item sits among the nodes of the main flow, in a grid cell or columns at any depth, outside any
- *  placed item: one that leaves a marker. */
+/** Whether a flow item sits among the nodes of the main flow, in a grid cell, columns or a Repeat at any depth,
+ *  outside any placed item: one that leaves a marker. */
 export function holdsFlowItem(nodes: readonly FlowNode[]): boolean {
    return nodes.some(node => {
       switch (node.kind) {
          case 'placed':  return true
-         case 'columns': return holdsFlowItem(node.body)
+         case 'columns':
+         case 'repeat':  return holdsFlowItem(node.body)
          case 'grid':    return node.cells.some(cell => holdsFlowItem(cell.body))
          default:        return false
       }
@@ -408,6 +410,8 @@ function framed(writer: SourceWriter, fills: readonly string[], build: () => voi
  *  `side` is a flow placed item's anchor side. Returns whether it did. */
 function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitContext, leading: string | undefined, side: HorizontalSide): boolean {
    if (node.kind === 'block') return writeLeaf(writer, node, context, leading)
+   // TODO: write a Repeat as its loop over the array's printed items; until then it prints nothing.
+   if (node.kind === 'repeat') return false
    const quarantined = context.quarantine?.get(node.id)
    if (quarantined?.kind === 'omitted') return writeOmitted(writer, node.id, node.kind, quarantined.heightPt, leading)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {

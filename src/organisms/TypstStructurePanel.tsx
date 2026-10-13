@@ -80,7 +80,7 @@ export function TypstStructurePanel() {
    const rulesOf = (nodeId: NodeId): readonly RuleEntry[] => {
       if (chips?.hasFields !== true) return []
       const node = findNode(editing.document, nodeId)?.node
-      return node === undefined ? [] : nodeRuleEntries(node)
+      return node === undefined ? [] : nodeRuleEntries(editing.document, node)
    }
    const [collapsedSections, setCollapsedSections] = useStoredChoice(STRUCTURE_FOLDS_CHOICE)
    const scrollRef = useRef<HTMLDivElement>(null)

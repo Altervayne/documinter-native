@@ -10,7 +10,7 @@ import { blockKindLabel, kindOfNode } from '../blockKinds'
 import { findNode } from '../model/nodeIndex'
 import { valueTypeAt } from '../model/pressFields'
 import { conditionComparisons } from '../model/ruleChecks'
-import { contentAt, documentRuleSites, nodeRuleSites } from '../model/ruleSites'
+import { contentAt, documentRuleSites, nodeRuleSitesIn } from '../model/ruleSites'
 import { displayedRowNumber, placeName } from '../press/dataLabels'
 
 // -- Type Imports --
@@ -60,9 +60,9 @@ export function documentRuleEntries(document: TypstDocument): RuleEntry[] {
    return documentRuleSites(document).flatMap(siteEntries)
 }
 
-/** The rules of one node and of the rows, cells, chips and ranges inside it. */
-export function nodeRuleEntries(node: FlowNode): RuleEntry[] {
-   return nodeRuleSites(node).flatMap(siteEntries)
+/** The rules of one node of the document and of the rows, cells, chips and ranges inside it. */
+export function nodeRuleEntries(document: TypstDocument, node: FlowNode): RuleEntry[] {
+   return nodeRuleSitesIn(document, node).flatMap(siteEntries)
 }
 
 /** Whether a target is inside its node (a row, a cell, a chip, a range) rather than the node itself. */
@@ -75,9 +75,10 @@ export function sameTarget(first: RuleTarget, second: RuleTarget): boolean {
    return JSON.stringify(first) === JSON.stringify(second)
 }
 
-/** The rules inside a node grouped by target, in the node's order: rows, cells, then chips and ranges. */
-export function innerTargetGroups(node: FlowNode): { site: RuleSite; entries: RuleEntry[] }[] {
-   return nodeRuleSites(node).filter(site => isInnerTarget(site.target)).map(site => ({ site, entries: siteEntries(site) }))
+/** The rules inside a node of the document grouped by target, in the node's order: rows, cells, then chips and
+ *  ranges. */
+export function innerTargetGroups(document: TypstDocument, node: FlowNode): { site: RuleSite; entries: RuleEntry[] }[] {
+   return nodeRuleSitesIn(document, node).filter(site => isInnerTarget(site.target)).map(site => ({ site, entries: siteEntries(site) }))
 }
 
 /** The fields a rule reads, left and right, first one first. */

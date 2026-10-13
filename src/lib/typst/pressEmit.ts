@@ -9,7 +9,7 @@
  */
 
 // -- Utils Imports --
-import { arrayAncestors, itemValueArray, rowNumberArray } from './model/dataPath'
+import { itemPathOf, itemValueArray, rowNumberArray } from './model/dataPath'
 import { pathUsages } from './model/pressCascade'
 import { effectiveFormat, printingFieldAt } from './model/pressFields'
 import { isPathInScope } from './model/pressScope'
@@ -307,9 +307,9 @@ export function repeatScope(array: DataPath): RepeatScope {
 /** The path a lookup reads, relative to the item when it reads one (none for the item itself), and the `from:`
  *  argument that goes with it. */
 function lookupArguments(path: DataPath, scope: RepeatScope | null): string[] {
-   if (scope === null || arrayAncestors(path).length === 0) return [typstStringLiteral(path)]
-   if (itemValueArray(path) !== null) return ['none', `from: ${scope.item}`]
-   return [typstStringLiteral(path.slice(`${scope.array}[].`.length)), `from: ${scope.item}`]
+   const item = itemPathOf(path)
+   if (scope === null || item === null) return [typstStringLiteral(path)]
+   return [item.inItem === null ? 'none' : typstStringLiteral(item.inItem), `from: ${scope.item}`]
 }
 
 /** Where a test is written inside a repeat bound as `scope`, or outside every repeat (null). `filtering` is

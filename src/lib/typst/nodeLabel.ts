@@ -15,6 +15,7 @@ export function typstNodeLabel(node: FlowNode, t: T): string {
       case 'block':      return blockTypeLabel(node.type, t)
       case 'grid':       return t.typstNodeGrid
       case 'columns':    return t.typstNodeColumns
+      case 'repeat':     return t.typstNodeRepeat
       case 'placed':     return t.typstNodePlaced
       case 'break':      return t.typstNodeBreak
       case 'raw':        return t.typstNodeRaw

@@ -6,6 +6,11 @@
  * the main flow is dropped (page one would be blank). A placed node keeps only the fields its place allows: a
  * flow item loses its alignment, and a lock outside the page templates is dropped.
  *
+ * Repeats keep their placement (repeatPlacement.ts): a Repeat in page template content or inside another
+ * template is unwrapped, its template taking its place; a table row range or a grid row inside a template stops
+ * repeating, and so does a grid row in page template content or on a grid with spans or more than one row; a
+ * title, a page number or a page break inside a template moves out, right after the node holding the template.
+ *
  * On the Press: a row binding past the table's last row, overlapping an earlier one, or repeating a second
  * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
  * table's body are dropped, and so are custom line edges off its cell grid (the rest put in canonical order); a run naming a text range the node does not hold loses the reference, and a range
@@ -22,6 +27,7 @@ import { mapMasterLists, walkDocument } from './nodeIndex'
 import { pathUsages } from './pressCascade'
 import { valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
+import { canGridRepeat, canHoldRepeat, holdsTemplate, templateMayHold } from './repeatPlacement'
 import { referencedRanges } from './ruleSites'
 import { canonicalEdges, isEdgeOnTable } from './tableLines'
 
@@ -48,6 +54,10 @@ export type ValidationNotice =
    | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
    | { kind: 'leadingBreakDropped'; nodeId: NodeId }
    | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
+   | { kind: 'repeatUnwrapped'; nodeId: NodeId }
+   | { kind: 'rowRepeatDropped'; nodeId: NodeId; row: number }
+   | { kind: 'gridRepeatDropped'; nodeId: NodeId }
+   | { kind: 'movedOutOfTemplate'; nodeId: NodeId }
 
 export interface ValidationResult {
    /** The input itself when nothing needed repair. */
@@ -96,6 +106,7 @@ function replaceDuplicateIds(document: TypstDocument, newId: () => NodeId, notic
                return { ...cell, id: cellId, body: mapList(cell.body) }
             }) }
          case 'columns':
+         case 'repeat':
          case 'placed':
             return { ...node, id, body: mapList(node.body) }
          default:
@@ -150,7 +161,8 @@ function repairPlacedNode(node: FlowNode, isPageItem: boolean, region: RegionKin
          })
          return changed ? { ...node, cells } : node
       }
-      case 'columns': {
+      case 'columns':
+      case 'repeat': {
          const body = repairPlacedList(node.body, false, region, notices)
          return body === node.body ? node : { ...node, body: [...body] }
       }
@@ -172,6 +184,93 @@ function repairPlacedFields(document: TypstDocument, notices: ValidationNotice[]
       return next
    })
    const flow = repairPlacedList(document.flow, false, 'flow', notices)
+   if (!changed && flow === document.flow) return document
+   return { ...document, masters, flow: [...flow] }
+}
+
+// ###########
+// # REPEATS #
+// ###########
+
+/** A table whose row ranges no longer repeat: a range carrying rules stays, static. */
+function withoutRowRepeats(table: BlockNode, notices: ValidationNotice[]): BlockNode {
+   const bindings: TableRowBinding[] = []
+   for (const binding of table.rowBindings ?? []) {
+      if (binding.repeat === undefined) {
+         bindings.push(binding)
+         continue
+      }
+      notices.push({ kind: 'rowRepeatDropped', nodeId: table.id, row: binding.row })
+      const { repeat: _stopped, ...kept } = binding
+      if (kept.rules !== undefined) bindings.push(kept)
+   }
+   const { rowBindings: _previous, ...rest } = table
+   return bindings.length === 0 ? rest : { ...rest, rowBindings: bindings }
+}
+
+/** A list with its repeats placed by the rules, and the nodes inside it that a template cannot hold, to be moved
+ *  out right after the node holding their template. Returns the list itself when nothing changes. */
+function repairRepeatList(list: readonly FlowNode[], region: RegionKind, inTemplate: boolean, notices: ValidationNotice[]): { list: readonly FlowNode[]; hoisted: FlowNode[] } {
+   const kept: FlowNode[] = []
+   const hoisted: FlowNode[] = []
+   let changed = false
+   const pending = [...list]
+   while (pending.length > 0) {
+      const node = pending.shift() as FlowNode
+      if (node.kind === 'repeat' && !canHoldRepeat(region, inTemplate)) {
+         notices.push({ kind: 'repeatUnwrapped', nodeId: node.id })
+         pending.unshift(...node.body)
+         changed = true
+         continue
+      }
+      if (inTemplate && (node.kind === 'title' || node.kind === 'pageNumber' || node.kind === 'break')) {
+         notices.push({ kind: 'movedOutOfTemplate', nodeId: node.id })
+         hoisted.push(node)
+         changed = true
+         continue
+      }
+      let next = node
+      if (inTemplate && !templateMayHold(next) && next.kind === 'block') next = withoutRowRepeats(next, notices)
+      if (next.kind === 'grid' && next.repeat !== undefined && (!canHoldRepeat(region, inTemplate) || !canGridRepeat(next))) {
+         notices.push({ kind: 'gridRepeatDropped', nodeId: next.id })
+         const { repeat: _dropped, ...rest } = next
+         next = rest
+      }
+      const holder = holdsTemplate(next)
+      const inner = inTemplate || holder
+      const movedOut: FlowNode[] = []
+      const repairChild = (body: readonly FlowNode[]): FlowNode[] => {
+         const repaired = repairRepeatList(body, region, inner, notices)
+         movedOut.push(...repaired.hoisted)
+         return repaired.list as FlowNode[]
+      }
+      if (next.kind === 'columns' || next.kind === 'repeat' || next.kind === 'placed') {
+         const body = repairChild(next.body)
+         if (body !== next.body) next = { ...next, body }
+      } else if (next.kind === 'grid') {
+         const grid = next
+         const cells = grid.cells.map(cell => {
+            const body = repairChild(cell.body)
+            return body === cell.body ? cell : { ...cell, body }
+         })
+         if (cells.some((cell, index) => cell !== grid.cells[index])) next = { ...grid, cells }
+      }
+      if (next !== node) changed = true
+      kept.push(next)
+      if (holder) kept.push(...movedOut)
+      else hoisted.push(...movedOut)
+   }
+   return { list: changed ? kept : list, hoisted }
+}
+
+function repairRepeats(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   let changed = false
+   const masters = document.masters.map(master => {
+      const next = mapMasterLists(master, (list, region) => repairRepeatList(list, region, false, notices).list)
+      if (next !== master) changed = true
+      return next
+   })
+   const flow = repairRepeatList(document.flow, 'flow', false, notices).list
    if (!changed && flow === document.flow) return document
    return { ...document, masters, flow: [...flow] }
 }
@@ -340,7 +439,7 @@ export function validateTypstDocument(document: TypstDocument, newId: () => Node
       }
    }
 
-   next = repairPlacedFields(dropLeadingBreaks(next, notices), notices)
+   next = repairPlacedFields(dropLeadingBreaks(repairRepeats(next, notices), notices), notices)
 
    walkDocument(next, location => {
       const { node } = location

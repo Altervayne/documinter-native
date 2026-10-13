@@ -10,6 +10,7 @@
 // -- Utils Imports --
 import { tableAt, tableColumnCount, withColumnAlign, withRowBindings } from './bindingOperations'
 import { unchanged } from './pressLayer'
+import { enclosingArray } from './pressScope'
 import { linesWithColumnAppended, linesWithColumnRemoved, linesWithLastRowRemoved, linesWithRowAppended } from './tableLines'
 import { updateNodeById } from './treeUpdate'
 
@@ -55,7 +56,7 @@ export function removeLastTableRow(document: TypstDocument, nodeId: NodeId): Ope
          bindings.push(count - 1 > 1 ? { ...rest, rowCount: count - 1 } : rest)
       }
    }
-   return replaceTable(document, withRowBindings(shrunk, bindings))
+   return replaceTable(document, withRowBindings(shrunk, bindings, enclosingArray(document, nodeId)))
 }
 
 /** Appends a column with the given header text; the new column is left-aligned, 1fr wide when the table sets

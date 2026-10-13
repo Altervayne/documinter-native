@@ -94,12 +94,12 @@ function listGapAt(document: TypstDocument, canvas: Element, nodeId: NodeId, mod
 }
 
 /** Where a block held at the pointer lands, read off the live page: the cells and bodies of the mode, and the
- *  columns body the block sits in, which it may be reordered within. */
+ *  columns or Repeat body the block sits in, which it may be reordered within. */
 function targetAt(document: TypstDocument, canvas: Element, nodeId: NodeId, mode: CanvasMode, pointerX: number, pointerY: number): MoveDropTarget | null {
    const parent = findNode(document, nodeId)?.parent
    const bodies = readDropBodies(document, canvas, mode === 'template' ? 'template' : 'flow')
    const container = parent?.kind === 'body' ? findNode(document, parent.nodeId)?.node : undefined
-   if (container?.kind === 'columns') bodies.push(...readBodiesOf(canvas, container))
+   if (container?.kind === 'columns' || container?.kind === 'repeat') bodies.push(...readBodiesOf(canvas, container))
    return resolveMoveDrop(document, nodeId, mode, pointerX, pointerY, bodies, listGapAt(document, canvas, nodeId, mode, pointerY))
 }
 

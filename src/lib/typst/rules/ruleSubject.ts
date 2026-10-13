@@ -9,7 +9,7 @@
 // -- Utils Imports --
 import { findNode } from '../model/nodeIndex'
 import { unchanged } from '../model/pressLayer'
-import { repeatedArrayOf, rowBindingAt } from '../model/pressScope'
+import { enclosingArray, fieldRepeatSource, rowBindingAt } from '../model/pressScope'
 import { insertStyleRule, markTextRange, removeStyleRule, setVisibility, updateStyleRule } from '../model/ruleOperations'
 import { chipAt, contentAt, rangeScopeArray } from '../model/ruleSites'
 import { setRowBinding, tableAt } from '../model/bindingOperations'
@@ -81,34 +81,35 @@ export function subjectSite(document: TypstDocument, subject: RuleSubject): Rule
    const node = findNode(document, subjectNodeId(subject))?.node
    if (node === undefined || node.kind === 'break' || node.kind === 'pageNumber') return null
    const site = (target: RuleTarget, rules: TargetRules | undefined, scope: RuleScope, visibilityScope: RuleScope = scope): RuleSite => ({ target, rules: rules ?? {}, scope, visibilityScope })
+   const enclosing = enclosingArray(document, node.id)
    if (subject.kind === 'span') {
       const { span } = subject
       if (contentAt(node, span.field) === null) return null
-      return site({ kind: 'range', nodeId: span.nodeId, range: '' }, undefined, scopeAt(repeatedArrayOf(node, span.field)))
+      return site({ kind: 'range', nodeId: span.nodeId, range: '' }, undefined, scopeAt(fieldRepeatSource(node, span.field)?.array ?? enclosing))
    }
    const { target } = subject
    switch (target.kind) {
       case 'node':
-         return site(target, node.rules, scopeAt(null))
+         return site(target, node.rules, scopeAt(enclosing))
       case 'rows': {
          if (node.kind !== 'block' || node.type !== 'table' || target.row >= (node.richRows?.length ?? 0)) return null
          const binding = node.rowBindings?.find(candidate => candidate.row === target.row)
-         const array = binding?.repeat ?? null
-         return site(target, binding?.rules, scopeAt(array), scopeAt(array, array === null))
+         const array = binding?.repeat ?? enclosing
+         return site(target, binding?.rules, scopeAt(array), scopeAt(array, binding?.repeat === undefined))
       }
       case 'cell': {
          if (node.kind !== 'block' || node.type !== 'table' || node.richRows?.[target.row]?.[target.column] === undefined) return null
          const entry = node.cellRules?.find(candidate => candidate.row === target.row && candidate.column === target.column)
-         return site(target, entry?.rules, scopeAt(rowBindingAt(node.rowBindings, target.row)?.repeat ?? null))
+         return site(target, entry?.rules, scopeAt(rowBindingAt(node.rowBindings, target.row)?.repeat ?? enclosing))
       }
       case 'chip': {
          const content = contentAt(node, target.field)
          const chip = content === null ? null : chipAt(content, target.offset)
-         return chip === null ? null : site(target, chip.rules, scopeAt(repeatedArrayOf(node, target.field)))
+         return chip === null ? null : site(target, chip.rules, scopeAt(fieldRepeatSource(node, target.field)?.array ?? enclosing))
       }
       case 'range': {
          const entry = textRangesOf(node).find(candidate => candidate.id === target.range)
-         return entry === undefined ? null : site(target, entry.rules, scopeAt(rangeScopeArray(node, target.range)))
+         return entry === undefined ? null : site(target, entry.rules, scopeAt(rangeScopeArray(node, target.range, enclosing)))
       }
    }
 }

@@ -10,8 +10,9 @@
  * through with their shape unchecked, as the Documint reader does.
  *
  * Version 2 adds the Press (data fields and samples), chips in rich text, a title stored as rich text, rules
- * on nodes, row ranges, cells, chips and text ranges, and a table's row bindings and column alignment; a
- * version 1 payload carrying any of them is malformed, and a version 2 payload without a Press is too. Version
+ * on nodes, row ranges, cells, chips and text ranges, a table's row bindings and column alignment, and the array
+ * and item rules of a Repeat or a repeated grid row; a version 1 payload carrying any of them is malformed, and a
+ * version 2 payload without a Press is too. A sample's JSON nested deeper than the compiler reads is malformed. Version
  * 2 also checks every run key, which version 1 never did. A rule is checked for its shape only (a join, terms,
  * operators with the operand they take, valid effects); whether it fits the fields is flagged on read, never
  * refused, so a file whose field was deleted still opens. A title is read into its in-memory rich text whichever
@@ -21,8 +22,8 @@
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
-import { arrayAncestors, isDataKey, isDataPath } from './dataPath'
-import { readJsonObject } from './jsonText'
+import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
+import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
@@ -252,6 +253,10 @@ function expectDataPath(value: unknown, path: string): string {
    return value
 }
 
+function checkRepeatPath(value: unknown, path: string): void {
+   if (!isRootRepeatPath(expectDataPath(value, path))) fail(path, 'a repeat reads an array from the root of the data')
+}
+
 // #########
 // # RULES #
 // #########
@@ -430,9 +435,7 @@ function checkRowBindings(value: unknown, path: string): void {
       expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules'])
       if (!Number.isInteger(binding.row) || (binding.row as number) < 0) fail(`${bindingPath}.row`, 'expected a row index')
       optional(binding, 'rowCount', bindingPath, expectPositiveInteger)
-      optional(binding, 'repeat', bindingPath, (repeat, repeatPath) => {
-         if (arrayAncestors(expectDataPath(repeat, repeatPath)).length > 0) fail(repeatPath, 'a repeat reads an array from the root of the data')
-      })
+      optional(binding, 'repeat', bindingPath, checkRepeatPath)
       optional(binding, 'rules', bindingPath, checkTargetRules)
       if (!('repeat' in binding) && !('rules' in binding)) fail(bindingPath, 'a row binding repeats or carries rules')
    })
@@ -532,10 +535,22 @@ function checkColumnWidths(value: unknown, path: string, table: JsonObject): voi
    if (widths.length !== Math.max(headers.length, ...rows.map(row => row.length))) fail(path, 'expected one track per column')
 }
 
-/** A node kind's allowed keys, its rules (and text ranges, for a kind holding rich text) added in version 2. */
-function nodeKeys(keys: readonly string[], version: PayloadVersion, ranged = false): readonly string[] {
+/** A node kind's allowed keys, its rules (and text ranges, for a kind holding rich text) and the data keys it
+ *  names added in version 2. */
+function nodeKeys(keys: readonly string[], version: PayloadVersion, ranged = false, dataKeys: readonly string[] = []): readonly string[] {
    if (version === 1) return keys
-   return ranged ? [...keys, 'rules', 'ranges'] : [...keys, 'rules']
+   return [...keys, 'rules', ...(ranged ? ['ranges'] : []), ...dataKeys]
+}
+
+function checkItemRepeat(value: unknown, path: string): void {
+   const repeat = expectObject(value, path)
+   expectKeys(repeat, path, ['array', 'itemRules'])
+   checkRepeatPath(repeat.array, `${path}.array`)
+   optional(repeat, 'itemRules', path, checkTargetRules)
+}
+
+function checkCopiesPerLine(value: unknown, path: string): void {
+   if (!Number.isInteger(value) || (value as number) < 2 || (value as number) > 4) fail(path, 'expected 2 to 4 copies per line')
 }
 
 function checkNode(value: unknown, path: string, context: NodeContext): void {
@@ -549,7 +564,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkLeaf(node, path, version)
          return
       case 'grid':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'verticalAlign', 'cells'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'verticalAlign', 'cells'], version, false, ['repeat']))
          expectArray(node.columns, `${path}.columns`).forEach((track, index) => checkTrackSize(track, `${path}.columns[${index}]`))
          optional(node, 'rows', path, (rows, rowsPath) => expectArray(rows, rowsPath).forEach((track, index) => checkTrackSize(track, `${rowsPath}[${index}]`)))
          optional(node, 'columnGap', path, checkLength)
@@ -567,11 +582,22 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
             optional(cell, 'align', cellPath, (align, alignPath) => expectOneOf(align, alignPath, ALIGNS))
             optional(cell, 'verticalAlign', cellPath, (align, alignPath) => expectOneOf(align, alignPath, CONTENT_VERTICALS))
          })
+         optional(node, 'repeat', path, checkItemRepeat)
          return
       case 'columns':
          expectKeys(node, path, nodeKeys(['kind', 'id', 'count', 'gutter', 'body'], version))
          expectPositiveInteger(node.count, `${path}.count`)
          optional(node, 'gutter', path, checkLength)
+         checkNodeList(node.body, `${path}.body`, nested)
+         return
+      case 'repeat':
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'gap', 'spaceAbove', 'spaceBelow', 'body'], version, false, ['array', 'itemRules']))
+         optional(node, 'array', path, checkRepeatPath)
+         optional(node, 'itemRules', path, checkTargetRules)
+         optional(node, 'columns', path, checkCopiesPerLine)
+         optional(node, 'gap', path, checkNonNegativeLength)
+         optional(node, 'spaceAbove', path, expectNumber)
+         optional(node, 'spaceBelow', path, expectNumber)
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
@@ -782,7 +808,9 @@ function checkPress(value: unknown, path: string): void {
       expectKeys(sample, samplePath, ['id', 'name', 'json'])
       expectId(sample.id, `${samplePath}.id`)
       expectString(sample.name, `${samplePath}.name`)
-      if (readJsonObject(expectString(sample.json, `${samplePath}.json`)) === null) fail(`${samplePath}.json`, 'expected the text of a JSON object')
+      const read = readJsonText(expectString(sample.json, `${samplePath}.json`))
+      if (!read.ok && read.reason === 'tooDeep') fail(`${samplePath}.json`, `nested more than ${JSON_MAX_DEPTH} levels deep`)
+      if (!read.ok || !isJsonObject(read.value)) fail(`${samplePath}.json`, 'expected the text of a JSON object')
    })
    optional(press, 'activeSample', path, expectId)
 }

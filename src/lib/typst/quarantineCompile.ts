@@ -8,7 +8,7 @@
  */
 
 // -- Utils Imports --
-import { masterRegionLists } from './model/nodeIndex'
+import { childLists, masterRegionLists } from './model/nodeIndex'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPreviewResult, TypstDiagnostic } from './compilePreview'
@@ -128,13 +128,6 @@ export function regionHeightsPt(clickMap: ClickRegion[]): Map<string, number> {
    const heights = new Map<string, number>()
    for (const region of clickMap) heights.set(region.id, (heights.get(region.id) ?? 0) + region.height)
    return heights
-}
-
-/** A structured node's direct child lists: a grid's cell bodies, a columns or placed body. */
-function childLists(node: FlowNode): readonly (readonly FlowNode[])[] {
-   if (node.kind === 'grid') return node.cells.map(cell => cell.body)
-   if (node.kind === 'columns' || node.kind === 'placed') return [node.body]
-   return []
 }
 
 /** The last good nodes after a successful compile of `document`: every node that rendered as itself, and for

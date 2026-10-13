@@ -3,13 +3,15 @@
  * a node, a table row range, a table body cell, a chip and a range of text. A repeated row range tests its own
  * visibility on each item before the items are numbered (it decides which items print, and so their numbers),
  * so the row number is out of its reach; its looks, and every cell, chip and range inside it, see the numbered
- * items. A range of text reads the items of the repeat its text sits in, when all of its text sits in one.
+ * items. A range of text reads the items of the repeat its text sits in, when all of its text sits in one. Every
+ * target of a node inside the template of a Repeat or a repeated grid row reads that repeat's numbered items, unless
+ * a row range of its own repeats.
  */
 
 // -- Utils Imports --
 import { forEachInlineContent } from './inlineFields'
 import { walkDocument } from './nodeIndex'
-import { repeatedArrayOf, rowBindingAt } from './pressScope'
+import { enclosingArray, fieldRepeatSource, rowBindingAt } from './pressScope'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
@@ -70,13 +72,14 @@ function scopeAt(array: DataPath | null, numbered = true): RuleScope {
    return { array, numbered }
 }
 
-/** The array whose items a text range reads: the repeat all of its text sits in, else none. */
-export function rangeScopeArray(node: FlowNode, range: TextRangeId): DataPath | null {
+/** The array whose items a text range reads: the repeat all of its text sits in, else the one around the node
+ *  (`enclosing`, null outside every repeat). */
+export function rangeScopeArray(node: FlowNode, range: TextRangeId, enclosing: DataPath | null = null): DataPath | null {
    const arrays = new Set<DataPath | null>()
    forEachInlineContent(node, (content, field) => {
-      if (content.some(run => run.range === range)) arrays.add(repeatedArrayOf(node, field))
+      if (content.some(run => run.range === range)) arrays.add(fieldRepeatSource(node, field)?.array ?? enclosing)
    })
-   return arrays.size === 1 ? [...arrays][0] : null
+   return arrays.size === 1 ? [...arrays][0] : enclosing
 }
 
 /** The ids of the text ranges some run of the node names, in text order. */
@@ -93,22 +96,23 @@ export function referencedRanges(node: FlowNode): TextRangeId[] {
 // #########
 
 /** The rule sites of one node (not of the nodes inside it), in order: the node, its row ranges, its cells, then
- *  its chips and text ranges in text order. */
-export function nodeRuleSites(node: FlowNode): RuleSite[] {
+ *  its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
+ *  (null outside every template, pressScope.ts enclosingArray). */
+export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null): RuleSite[] {
    if (node.kind === 'break' || node.kind === 'pageNumber') return []
    const sites: RuleSite[] = []
    const add = (target: RuleTarget, rules: TargetRules, scope: RuleScope, visibilityScope: RuleScope = scope): void => {
       sites.push({ target, rules, scope, visibilityScope })
    }
-   if (node.rules !== undefined) add({ kind: 'node', nodeId: node.id }, node.rules, scopeAt(null))
+   if (node.rules !== undefined) add({ kind: 'node', nodeId: node.id }, node.rules, scopeAt(enclosing))
    if (node.kind === 'block') {
       for (const binding of node.rowBindings ?? []) {
          if (binding.rules === undefined) continue
-         const array = binding.repeat ?? null
-         add({ kind: 'rows', nodeId: node.id, row: binding.row }, binding.rules, scopeAt(array), scopeAt(array, array === null))
+         const array = binding.repeat ?? enclosing
+         add({ kind: 'rows', nodeId: node.id, row: binding.row }, binding.rules, scopeAt(array), scopeAt(array, binding.repeat === undefined))
       }
       for (const cell of node.cellRules ?? []) {
-         const array = rowBindingAt(node.rowBindings, cell.row)?.repeat ?? null
+         const array = rowBindingAt(node.rowBindings, cell.row)?.repeat ?? enclosing
          add({ kind: 'cell', nodeId: node.id, row: cell.row, column: cell.column }, cell.rules, scopeAt(array))
       }
    }
@@ -120,10 +124,10 @@ export function nodeRuleSites(node: FlowNode): RuleSite[] {
          if (run.range !== undefined && !listed.has(run.range)) {
             listed.add(run.range)
             const range = ranges.find(entry => entry.id === run.range)
-            if (range !== undefined) add({ kind: 'range', nodeId: node.id, range: range.id }, range.rules, scopeAt(rangeScopeArray(node, range.id)))
+            if (range !== undefined) add({ kind: 'range', nodeId: node.id, range: range.id }, range.rules, scopeAt(rangeScopeArray(node, range.id, enclosing)))
          }
          if (run.field !== undefined && run.rules !== undefined) {
-            add({ kind: 'chip', nodeId: node.id, field, offset }, run.rules, scopeAt(repeatedArrayOf(node, field)))
+            add({ kind: 'chip', nodeId: node.id, field, offset }, run.rules, scopeAt(fieldRepeatSource(node, field)?.array ?? enclosing))
          }
          offset += run.text.length
       }
@@ -131,9 +135,14 @@ export function nodeRuleSites(node: FlowNode): RuleSite[] {
    return sites
 }
 
+/** The rule sites of a node of the document, each in the scope the node sits in. */
+export function nodeRuleSitesIn(document: TypstDocument, node: FlowNode): RuleSite[] {
+   return nodeRuleSites(node, enclosingArray(document, node.id))
+}
+
 /** Every rule site of the document, masters included, in document order. */
 export function documentRuleSites(document: TypstDocument): RuleSite[] {
    const sites: RuleSite[] = []
-   walkDocument(document, ({ node }) => { sites.push(...nodeRuleSites(node)) })
+   walkDocument(document, ({ node }) => { sites.push(...nodeRuleSitesIn(document, node)) })
    return sites
 }

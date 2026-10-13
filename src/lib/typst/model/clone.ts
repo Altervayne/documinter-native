@@ -28,6 +28,7 @@ export function cloneNodeWithFreshIds(node: FlowNode, newId: () => NodeId): Flow
       case 'grid':
          return { ...node, id: newId(), cells: node.cells.map(cell => ({ ...cell, id: newId(), body: cloneList(cell.body) })) }
       case 'columns':
+      case 'repeat':
       case 'placed':
          return { ...node, id: newId(), body: cloneList(node.body) }
       default:

@@ -146,7 +146,7 @@ export function PanelHeader({ node, isFilled, hasRules, windowTarget, onShowInSt
                            onFocusTaken={() => editing.focusSlotLabel(null)}
                         />
                      )}
-                  {hasRules && <RuleIndicator entries={nodeRuleEntries(node)} />}
+                  {hasRules && <RuleIndicator entries={nodeRuleEntries(editing.document, node)} />}
                </div>
                {summary !== null && <div data-panel-summary="" className="mt-0.5 text-[11.5px] text-muted">{summary}</div>}
             </div>

@@ -173,10 +173,10 @@ export function readPageAreas(typstDocument: TypstDocument, canvas: Element): Pa
    return areas
 }
 
-/** The lists of one container node a drop can enter, on each page it is drawn on: a grid's cells, a placed item's
- *  or a columns node's body. Nothing for any other node. */
+/** The lists of one container node a drop can enter, on each page it is drawn on: a grid's cells, a placed item's,
+ *  a columns node's or a Repeat's body. Nothing for any other node. */
 export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
-   if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns') return []
+   if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns' && node.kind !== 'repeat') return []
    const bodies: DropBody[] = []
    canvas.querySelectorAll(regionSelector(node.id)).forEach(element => {
       const page = pageIndexOf(element)

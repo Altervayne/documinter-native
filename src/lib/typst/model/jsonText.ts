@@ -3,6 +3,8 @@
  * edited in place: renaming a key or replacing one value rewrites only those bytes and leaves the rest of
  * the developer's text (spacing, key order, number spelling, escapes) exactly as it was. The value it
  * returns equals JSON.parse's, except that a repeated key keeps its last value in the tree of spans too.
+ * Objects and arrays nested deeper than the Typst compiler's JSON reader goes are refused, so the app never
+ * accepts data the compile stops on, and a deep text reports a failure instead of overflowing the stack.
  */
 
 // #########
@@ -27,8 +29,9 @@ export type JsonNode =
 
 export type JsonTextResult =
    | { ok: true; value: JsonValue; tree: JsonNode }
-   /** `line` and `column` are 1-based. */
-   | { ok: false; offset: number; line: number; column: number }
+   /** `line` and `column` are 1-based. `reason` is 'tooDeep' for objects and arrays nested more than
+    *  `JSON_MAX_DEPTH` deep, absent for text that is not JSON. */
+   | { ok: false; reason?: 'tooDeep'; offset: number; line: number; column: number }
 
 /** One step into a JSON value: an object key or an array index. */
 export type JsonStep = string | number
@@ -37,12 +40,17 @@ export type JsonStep = string | number
 // # READER #
 // ##########
 
+/** The most objects and arrays nested in each other that the compiler's JSON reader (serde_json) takes. */
+export const JSON_MAX_DEPTH = 127
+
 class JsonSyntaxError extends Error {
    readonly offset: number
+   readonly isTooDeep: boolean
 
-   constructor(offset: number) {
+   constructor(offset: number, isTooDeep = false) {
       super('invalid JSON')
       this.offset = offset
+      this.isTooDeep = isTooDeep
    }
 }
 
@@ -56,6 +64,7 @@ export function setOwn(object: JsonObject, key: string, value: JsonValue): void 
 
 class Reader {
    private position = 0
+   private depth = 0
    private readonly text: string
 
    constructor(text: string) {
@@ -71,6 +80,17 @@ class Reader {
 
    private fail(): never {
       throw new JsonSyntaxError(this.position)
+   }
+
+   /** Enters an object or an array, refused past the deepest nesting the compiler reads. */
+   private enter(): void {
+      if (this.depth === JSON_MAX_DEPTH) throw new JsonSyntaxError(this.position, true)
+      this.depth += 1
+   }
+
+   private leave<Result>(result: Result): Result {
+      this.depth -= 1
+      return result
    }
 
    private skipWhitespace(): void {
@@ -134,13 +154,14 @@ class Reader {
 
    private readObject(): { value: JsonValue; tree: JsonNode } {
       const start = this.position
+      this.enter()
       this.expect('{')
       const value: JsonObject = {}
       const members: JsonMember[] = []
       this.skipWhitespace()
       if (this.text[this.position] === '}') {
          this.position += 1
-         return { value, tree: { kind: 'object', start, end: this.position, members } }
+         return this.leave({ value, tree: { kind: 'object', start, end: this.position, members } })
       }
       for (;;) {
          this.skipWhitespace()
@@ -160,19 +181,20 @@ class Reader {
             continue
          }
          this.expect('}')
-         return { value, tree: { kind: 'object', start, end: this.position, members } }
+         return this.leave({ value, tree: { kind: 'object', start, end: this.position, members } })
       }
    }
 
    private readArray(): { value: JsonValue; tree: JsonNode } {
       const start = this.position
+      this.enter()
       this.expect('[')
       const value: JsonValue[] = []
       const items: JsonNode[] = []
       this.skipWhitespace()
       if (this.text[this.position] === ']') {
          this.position += 1
-         return { value, tree: { kind: 'array', start, end: this.position, items } }
+         return this.leave({ value, tree: { kind: 'array', start, end: this.position, items } })
       }
       for (;;) {
          const item = this.readValue()
@@ -184,7 +206,7 @@ class Reader {
             continue
          }
          this.expect(']')
-         return { value, tree: { kind: 'array', start, end: this.position, items } }
+         return this.leave({ value, tree: { kind: 'array', start, end: this.position, items } })
       }
    }
 }
@@ -195,13 +217,14 @@ function lineAndColumn(text: string, offset: number): { line: number; column: nu
    return { line: before.split('\n').length, column: offset - lineStart + 1 }
 }
 
-/** Reads JSON text, strictly (RFC 8259: no comments, no trailing comma). */
+/** Reads JSON text, strictly (RFC 8259: no comments, no trailing comma), at most `JSON_MAX_DEPTH` objects and
+ *  arrays deep. */
 export function readJsonText(text: string): JsonTextResult {
    try {
       return { ok: true, ...new Reader(text).read() }
    } catch (error) {
       if (!(error instanceof JsonSyntaxError)) throw error
-      return { ok: false, offset: error.offset, ...lineAndColumn(text, error.offset) }
+      return { ok: false, ...(error.isTooDeep ? { reason: 'tooDeep' as const } : {}), offset: error.offset, ...lineAndColumn(text, error.offset) }
    }
 }
 

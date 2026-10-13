@@ -58,7 +58,7 @@ export function InsideBlockField({ node }: { node: FlowNode }) {
    const editing = useTypstEditing()
    const actions = useRuleActions()
    const lone = loneTextBlockOf(node)
-   const groups = [...innerTargetGroups(node), ...(lone === null ? [] : innerTargetGroups(lone))]
+   const groups = [...innerTargetGroups(editing.document, node), ...(lone === null ? [] : innerTargetGroups(editing.document, lone))]
    if (groups.length === 0 && lone === null) return null
 
    function reveal(target: RuleTarget, anchorRect: DOMRect): void {
@@ -90,9 +90,10 @@ export function InsideBlockField({ node }: { node: FlowNode }) {
 /** The text block a placed item holds alone, as a target: its header opens its own Visibility and Style rules. */
 function LoneBlockTarget({ block }: { block: BlockNode }) {
    const { t } = useLang()
+   const editing = useTypstEditing()
    const [isOpen, setIsOpen] = useState(false)
    const target = { kind: 'node', nodeId: block.id } as const
-   const ownEntries = nodeRuleEntries(block).filter(entry => entry.site.target.kind === 'node')
+   const ownEntries = nodeRuleEntries(editing.document, block).filter(entry => entry.site.target.kind === 'node')
    return (
       <div className="inside-group" data-inside-lone={block.id}>
          <button type="button" className="inside-target" aria-expanded={isOpen} onClick={() => setIsOpen(open => !open)}>

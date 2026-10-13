@@ -14,7 +14,7 @@
 import { mapInlineContents } from './inlineFields'
 import { findNode } from './nodeIndex'
 import { pressOf, unchanged } from './pressLayer'
-import { repeatedArrayOf, rowBindingAt } from './pressScope'
+import { enclosingArray, fieldRepeatSource, rowBindingAt } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
 import { chipAt, contentAt, rangeScopeArray, sameTextField } from './ruleSites'
 import { contentWithRange, isRangedNode, textRangesOf, withoutTextRange, withTextRanges } from './textRanges'
@@ -102,33 +102,34 @@ function isTableBodyCell(table: BlockNode, row: number, column: number): boolean
 function resolveTarget(document: TypstDocument, target: RuleTarget): ResolvedTarget | null {
    const node = findNode(document, target.nodeId)?.node
    if (node === undefined || node.kind === 'break' || node.kind === 'pageNumber') return null
+   const enclosing = enclosingArray(document, node.id)
    switch (target.kind) {
       case 'node':
-         return { node, rules: node.rules, scope: scopeAt(null), visibilityScope: scopeAt(null), write: rules => withNodeRules(node, rules) }
+         return { node, rules: node.rules, scope: scopeAt(enclosing), visibilityScope: scopeAt(enclosing), write: rules => withNodeRules(node, rules) }
       case 'rows': {
          if (node.kind !== 'block' || node.type !== 'table') return null
          const binding = node.rowBindings?.find(candidate => candidate.row === target.row)
          if (binding === undefined) return null
-         const array = binding.repeat ?? null
-         return { node, rules: binding.rules, scope: scopeAt(array), visibilityScope: scopeAt(array, array === null), write: rules => withBindingRules(node, target.row, rules) }
+         const array = binding.repeat ?? enclosing
+         return { node, rules: binding.rules, scope: scopeAt(array), visibilityScope: scopeAt(array, binding.repeat === undefined), write: rules => withBindingRules(node, target.row, rules) }
       }
       case 'cell': {
          if (node.kind !== 'block' || node.type !== 'table' || !isTableBodyCell(node, target.row, target.column)) return null
          const entry = node.cellRules?.find(candidate => candidate.row === target.row && candidate.column === target.column)
-         const scope = scopeAt(rowBindingAt(node.rowBindings, target.row)?.repeat ?? null)
+         const scope = scopeAt(rowBindingAt(node.rowBindings, target.row)?.repeat ?? enclosing)
          return { node, rules: entry?.rules, scope, visibilityScope: scope, write: rules => withCellRules(node, target.row, target.column, rules) }
       }
       case 'chip': {
          const content = contentAt(node, target.field)
          const chip = content === null ? null : chipAt(content, target.offset)
          if (chip === null) return null
-         const scope = scopeAt(repeatedArrayOf(node, target.field))
+         const scope = scopeAt(fieldRepeatSource(node, target.field)?.array ?? enclosing)
          return { node, rules: chip.rules, scope, visibilityScope: scope, write: rules => withChipRules(node, target.field, target.offset, rules) }
       }
       case 'range': {
          const entry = textRangesOf(node).find(candidate => candidate.id === target.range)
          if (entry === undefined) return null
-         const scope = scopeAt(rangeScopeArray(node, target.range))
+         const scope = scopeAt(rangeScopeArray(node, target.range, enclosing))
          return { node, rules: entry.rules, scope, visibilityScope: scope, write: rules => withRangeRules(node, target.range, rules) }
       }
    }
@@ -253,7 +254,7 @@ export function markTextRange(
    if (rules.visibility === undefined && (rules.styles === undefined || rules.styles.length === 0)) return unchanged(document)
    const marked = mapInlineContents(node, (candidateContent, candidate) => sameTextField(candidate, field) ? contentWithRange(candidateContent, start, end, range) : candidateContent)
    const next = withTextRanges(marked as typeof node, [...textRangesOf(node), { id: range, rules }])
-   const scope = scopeAt(rangeScopeArray(next, range))
+   const scope = scopeAt(rangeScopeArray(next, range, enclosingArray(document, nodeId)))
    const fields = pressOf(document).fields
    if (rules.visibility !== undefined && !isRuleComplete(fields, rules.visibility, scope)) return unchanged(document)
    if ((rules.styles ?? []).some(rule => !isRuleComplete(fields, rule, scope))) return unchanged(document)

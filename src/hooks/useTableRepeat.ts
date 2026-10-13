@@ -11,7 +11,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
 import { clearRowBinding, setRowBinding, tableAt } from '../lib/typst/model/bindingOperations'
-import { outOfScopeChipCount, rowBindingAt } from '../lib/typst/model/pressScope'
+import { enclosingArray, outOfScopeChipCount, rowBindingAt } from '../lib/typst/model/pressScope'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 
@@ -46,7 +46,7 @@ export function useTableRepeat(tableId: NodeId): TableRepeat {
    function stopRepeating(): void {
       if (table === null || repeating === null) return
       const remaining = (table.rowBindings ?? []).filter(binding => binding !== repeating)
-      const removed = outOfScopeChipCount(table, remaining)
+      const removed = outOfScopeChipCount(table, remaining, enclosingArray(editing.document, tableId))
       const rowNumber = String(displayedRowNumber(repeating.row))
       // A range that also carries rules stays, static; one that only repeated goes.
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {

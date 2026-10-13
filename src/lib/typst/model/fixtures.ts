@@ -2,7 +2,8 @@
  * Test fixtures for the Typst model: a Documint document exercising every block type and document feature
  * promotion maps, and a small Typst document exercising every node kind and master region. Ids are fixed
  * strings so assertions can name them. Non-ASCII text is built from escapes. The Press fixture is an
- * invoice filled from two samples kept as JSON text. Rules are written through the short builders below.
+ * invoice filled from two samples kept as JSON text, and the Repeat fixture adds a Repeat and a repeated grid row
+ * to it. Rules are written through the short builders below.
  */
 
 // -- Utils Imports --
@@ -12,7 +13,7 @@ import { FIELD_CHIP_TEXT } from '../../inline'
 import type { Block, InlineContent, InlineRun, ListItem } from '../../../types'
 import type { DocumintSource } from './promote'
 import type { Comparison, ComparisonOperand, ComparisonOperator, Condition, ConditionTerm, StyleEffects, StyleRule, TargetRules, VisibilityMode } from './ruleTypes'
-import type { DataField, DataPath, NodeId, TypstDocument } from './types'
+import type { BlockNode, DataField, DataPath, GridNode, NodeId, RepeatNode, TypstDocument } from './types'
 
 // A valid 1x1 grayscale PNG and the first 32 hex digits of its SHA-256 (the compiler's asset name).
 export const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
@@ -364,6 +365,34 @@ export function buildPressFixture(): TypstDocument {
          activeSample: 'long',
       },
    }
+}
+
+function paragraph(id: NodeId, ...runs: InlineRun[]): BlockNode {
+   return { kind: 'block', id, type: 'p', richText: runs }
+}
+
+/** The Press fixture with two more nodes over the items: a Repeat of cards, two per line, printing only the items
+ *  above 100 (its template a paragraph and a columns node holding a deeper one, reading the item and the root), and
+ *  a grid whose one row repeats (the item's number and description). */
+export function buildRepeatFixture(): TypstDocument {
+   const press = buildPressFixture()
+   const cards: RepeatNode = {
+      kind: 'repeat', id: 'cards', array: 'items', columns: 2, gap: { unit: 'mm', value: 4 }, spaceAbove: 1, spaceBelow: 0.5,
+      itemRules: visibility('showWhen', compare('items[].amount', 'greater', 100)),
+      body: [
+         paragraph('card-name', chip('items[].description')),
+         { kind: 'columns', id: 'card-columns', count: 2, body: [paragraph('card-deep', chip('items[].amount'), { text: ' ' }, chip('client.name'))] },
+      ],
+   }
+   const papers: GridNode = {
+      kind: 'grid', id: 'papers', columns: [{ kind: 'auto' }, { kind: 'fr', value: 1 }],
+      cells: [
+         { id: 'paper-number', body: [paragraph('paper-number-text', chip('items[].#'))] },
+         { id: 'paper-name', body: [paragraph('paper-name-text', chip('items[].description'))] },
+      ],
+      repeat: { array: 'items' },
+   }
+   return { ...press, flow: [...press.flow, cards, papers] }
 }
 
 // #######

@@ -100,6 +100,24 @@ export function arrayAncestors(path: DataPath): DataPath[] {
    return arrays
 }
 
+/** Whether a repeat can read the array at `path`: a path stepping into no array, so its items are read from the
+ *  root of the data. Every repeat (a table row range, a Repeat, a repeated grid row) goes through this one check. */
+export function isRootRepeatPath(path: DataPath): boolean {
+   return isDataPath(path) && arrayAncestors(path).length === 0
+}
+
+/** The innermost array a path steps into and the path inside one of its items (null when the path reads the item
+ *  itself), or null for a path through no array: 'sections[].rows[].amount' gives 'sections[].rows' and 'amount'. */
+export function itemPathOf(path: DataPath): { array: DataPath; inItem: DataPath | null } | null {
+   const segments = parseDataPath(path)
+   if (segments === null) return null
+   const last = segments.findLastIndex(segment => segment.array)
+   if (last === -1) return null
+   const array = formatDataPath([...segments.slice(0, last), { key: segments[last].key, array: false }])
+   const rest = segments.slice(last + 1)
+   return { array, inItem: rest.length === 0 ? null : formatDataPath(rest) }
+}
+
 /** The path of the array whose item itself `path` reads ('tags' for 'tags[]'), or null. */
 export function itemValueArray(path: DataPath): DataPath | null {
    return path.endsWith('[]') && isDataPath(path) ? path.slice(0, -2) : null

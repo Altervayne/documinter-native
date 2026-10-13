@@ -25,7 +25,7 @@ export type CatalogBlockKind =
    | 'math' | 'code' | 'raw'
 
 /** Every kind a node can read as: the catalog kinds, plus the nodes a document carries but never inserts. */
-export type TypstBlockKind = CatalogBlockKind | 'title'
+export type TypstBlockKind = CatalogBlockKind | 'title' | 'repeat'
 
 export type CatalogCategory = 'text' | 'layout' | 'media' | 'advanced'
 
@@ -86,6 +86,7 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
    switch (node.kind) {
       case 'grid':       return 'grid-row'
       case 'columns':    return 'columns'
+      case 'repeat':     return 'repeat'
       case 'placed':     return 'placed'
       case 'break':      return 'page-break'
       case 'raw':        return 'raw'
@@ -155,6 +156,7 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
       case 'code':        return t.typstCatalogCode
       case 'raw':         return t.typstCatalogRaw
       case 'title':       return t.typstNodeTitle
+      case 'repeat':      return t.typstNodeRepeat
       case 'page-number': return t.typstNodePageNumber
    }
 }

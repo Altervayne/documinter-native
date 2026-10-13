@@ -1,37 +1,132 @@
 /*
  * Where a data path can be read. A path through no array reads from the root of the data, anywhere. A path
- * through an array ('items[].qty') reads one item, so it is in scope only in the cells of a table row range
- * that repeats over that very array; nowhere else is there an item to read. Repeats do not nest, so an
- * in-scope path steps into exactly one array.
+ * through an array ('items[].qty') reads one item, so it is in scope only where something repeats over that very
+ * array: a table row range repeating over it, or the template of a Repeat or a repeated grid row holding the
+ * node. Scope is a property of position, so it is answered from the document: the repeat sources around a node,
+ * outermost first, then the table row range a text field sits in. The chain holds one source at most, since
+ * repeats do not nest (validate.ts), but every reader takes the chain so nesting stays additive.
  */
 
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
 import { arrayAncestors, fieldAt, isDataPath, itemValueArray, rowNumberArray } from './dataPath'
 import { mapInlineContents } from './inlineFields'
+import { findNode, hasBody } from './nodeIndex'
 import { isContainerType, plainItemType } from './pressFields'
 
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { TextFieldRef } from './textEdits'
-import type { BlockNode, DataPath, FlowNode, PressLayer, TableRowBinding } from './types'
+import type { BlockNode, DataPath, FlowNode, ItemRepeat, NodeId, PressLayer, TableRowBinding, TypstDocument } from './types'
+
+// #########
+// # TYPES #
+// #########
+
+/** What prints once per item of an array: a table's repeating row range, a Repeat or a repeated grid row. */
+export interface RepeatSource extends ItemRepeat {
+   /** The table, Repeat or grid that repeats. */
+   nodeId: NodeId
+}
+
+/** A node holding table row bindings: a table leaf, or its parts as the emitter holds them. */
+interface RowBound {
+   id:           NodeId
+   rowBindings?: readonly TableRowBinding[]
+}
+
+// ###########
+// # SOURCES #
+// ###########
 
 /** The row binding whose range holds a body row, or null. */
 export function rowBindingAt(bindings: readonly TableRowBinding[] | undefined, row: number): TableRowBinding | null {
    return bindings?.find(binding => row >= binding.row && row < binding.row + (binding.rowCount ?? 1)) ?? null
 }
 
-/** The array a text field repeats over: the repeat of the binding holding a table cell's row, else null. */
-export function repeatedArrayOf(node: FlowNode, field: TextFieldRef): DataPath | null {
-   if (node.kind !== 'block' || node.type !== 'table' || field.kind !== 'tableCell') return null
-   return rowBindingAt(node.rowBindings, field.row)?.repeat ?? null
+/** The repeat of the row range holding a table body row, or null when the row does not repeat. */
+export function rowRepeatSource(table: RowBound, row: number): RepeatSource | null {
+   const binding = rowBindingAt(table.rowBindings, row)
+   if (binding?.repeat === undefined) return null
+   return { nodeId: table.id, array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
 }
 
-/** Whether a path can be read where the array in scope is `repeated` (null outside every repeat). */
+/** The repeats a table's row ranges hold. */
+function tableRepeatSources(node: FlowNode): RepeatSource[] {
+   if (node.kind !== 'block' || node.type !== 'table') return []
+   return (node.rowBindings ?? []).flatMap(binding => rowRepeatSource(node, binding.row) ?? [])
+}
+
+/** The repeat a node's template reads: a Repeat's chosen array, or a grid's repeated row. Null for any other node
+ *  and for a Repeat with no array yet. */
+export function ownRepeatSource(node: FlowNode): RepeatSource | null {
+   if (node.kind === 'repeat' && node.array !== undefined) {
+      return { nodeId: node.id, array: node.array, ...(node.itemRules === undefined ? {} : { itemRules: node.itemRules }) }
+   }
+   if (node.kind === 'grid' && node.repeat !== undefined) return { nodeId: node.id, ...node.repeat }
+   return null
+}
+
+/** The repeat a text field of a node reads on top of the ones around the node: a table cell's row range. */
+export function fieldRepeatSource(node: FlowNode, field: TextFieldRef): RepeatSource | null {
+   if (node.kind !== 'block' || node.type !== 'table' || field.kind !== 'tableCell') return null
+   return rowRepeatSource(node, field.row)
+}
+
+/** The repeats whose templates hold a node, outermost first. A Repeat's or a grid's own repeat is not around it. */
+export function enclosingRepeatSources(document: TypstDocument, nodeId: NodeId): RepeatSource[] {
+   const location = findNode(document, nodeId)
+   if (location === null) return []
+   return location.ancestors.flatMap(id => {
+      const ancestor = findNode(document, id)?.node
+      return ancestor === undefined ? [] : ownRepeatSource(ancestor) ?? []
+   })
+}
+
+/** The repeats a node (or one text field of it) reads the items of, outermost first: the templates holding it,
+ *  then the table row range the field sits in. Empty outside every repeat. */
+export function repeatSourcesAt(document: TypstDocument, nodeId: NodeId, field?: TextFieldRef): RepeatSource[] {
+   const enclosing = enclosingRepeatSources(document, nodeId)
+   const node = field === undefined ? undefined : findNode(document, nodeId)?.node
+   const own = node === undefined || field === undefined ? null : fieldRepeatSource(node, field)
+   return own === null ? enclosing : [...enclosing, own]
+}
+
+/** The repeats around a node and those its own row ranges hold, outermost first: every source a rule target of
+ *  the node can read. */
+export function repeatSourcesOfNode(document: TypstDocument, nodeId: NodeId): RepeatSource[] {
+   const node = findNode(document, nodeId)?.node
+   if (node === undefined) return []
+   return [...enclosingRepeatSources(document, nodeId), ...tableRepeatSources(node)]
+}
+
+/** The array of the innermost repeat of a chain, or null for an empty chain. */
+export function innermostArray(sources: readonly RepeatSource[]): DataPath | null {
+   return sources.length === 0 ? null : sources[sources.length - 1].array
+}
+
+/** The array the templates around a node repeat over, or null outside every template. */
+export function enclosingArray(document: TypstDocument, nodeId: NodeId): DataPath | null {
+   return innermostArray(enclosingRepeatSources(document, nodeId))
+}
+
+// #########
+// # SCOPE #
+// #########
+
+/** The arrays in scope where `repeated` is the innermost one, outermost first: an item path names its enclosing
+ *  arrays, so the innermost array is the whole chain. */
+function arraysInScope(repeated: DataPath | null): DataPath[] {
+   return repeated === null ? [] : [...arrayAncestors(repeated), repeated]
+}
+
+/** Whether a path can be read where the innermost array in scope is `repeated` (null outside every repeat): every
+ *  array it steps into is in scope, outermost first. */
 export function isPathInScope(path: DataPath, repeated: DataPath | null): boolean {
    const arrays = arrayAncestors(path)
    if (arrays.length === 0) return true
-   return arrays.length === 1 && arrays[0] === repeated
+   const inScope = arraysInScope(repeated)
+   return arrays.length <= inScope.length && arrays.every((array, index) => array === inScope[index])
 }
 
 /** Whether a chip can name `path`: a declared field that prints a value (not an object or an array), the
@@ -49,25 +144,56 @@ export function isChipPath(press: PressLayer | undefined, path: DataPath): boole
    return field !== null && !isContainerType(field.type)
 }
 
+// ###########
+// # PRUNING #
+// ###########
+
 function withoutOutOfScopeChips(content: InlineContent, repeated: DataPath | null): InlineContent {
    if (!content.some(run => run.field !== undefined && !isPathInScope(run.field, repeated))) return content
    return mergeRuns(content.filter(run => run.field === undefined || isPathInScope(run.field, repeated)))
 }
 
-/** A table with every chip its cells cannot read removed: after a row binding changes, an item chip left
- *  in a row that no longer repeats over its array. Returns the node itself when every chip is in scope. */
-export function pruneOutOfScopeChips(node: BlockNode): BlockNode {
-   return mapInlineContents(node, (content, field) => withoutOutOfScopeChips(content, repeatedArrayOf(node, field))) as BlockNode
+/** Each rich text of a subtree with the array in scope there, where `enclosing` is the one around its root. */
+function mapScopedContents(node: FlowNode, enclosing: DataPath | null, map: (content: InlineContent, repeated: DataPath | null) => InlineContent): FlowNode {
+   const own = mapInlineContents(node, (content, field) => map(content, fieldRepeatSource(node, field)?.array ?? enclosing))
+   const inner = ownRepeatSource(own)?.array ?? enclosing
+   const mapList = (list: readonly FlowNode[]): FlowNode[] => {
+      const next = list.map(child => mapScopedContents(child, inner, map))
+      return next.every((child, index) => child === list[index]) ? (list as FlowNode[]) : next
+   }
+   if (hasBody(own)) {
+      const body = mapList(own.body)
+      return body === own.body ? own : { ...own, body }
+   }
+   if (own.kind === 'grid') {
+      const cells = own.cells.map(cell => {
+         const body = mapList(cell.body)
+         return body === cell.body ? cell : { ...cell, body }
+      })
+      return cells.every((cell, index) => cell === own.cells[index]) ? own : { ...own, cells }
+   }
+   return own
 }
 
-/** How many chips pruning would remove from a table under `bindings`, for a warning before the change. */
-export function outOfScopeChipCount(node: BlockNode, bindings: readonly TableRowBinding[] | undefined): number {
-   const candidate: BlockNode = { ...node, rowBindings: bindings === undefined ? undefined : [...bindings] }
+/** A subtree with every chip it cannot read where it sits removed, `enclosing` being the array in scope around
+ *  it (null outside every repeat): after a row binding changes, an item chip left in a row that no longer repeats
+ *  over its array. Returns the node itself when every chip is in scope. */
+export function pruneOutOfScopeChips<Node extends FlowNode>(node: Node, enclosing: DataPath | null = null): Node {
+   return mapScopedContents(node, enclosing, withoutOutOfScopeChips) as Node
+}
+
+/** How many chips of a subtree pruning would remove where `enclosing` is in scope around it. */
+export function outOfScopeChipCountIn(node: FlowNode, enclosing: DataPath | null): number {
    let count = 0
-   mapInlineContents(candidate, (content, field) => {
-      const repeated = repeatedArrayOf(candidate, field)
+   mapScopedContents(node, enclosing, (content, repeated) => {
       count += content.filter(run => run.field !== undefined && !isPathInScope(run.field, repeated)).length
       return content
    })
    return count
+}
+
+/** How many chips pruning would remove from a table under `bindings`, for a warning before the change. */
+export function outOfScopeChipCount(node: BlockNode, bindings: readonly TableRowBinding[] | undefined, enclosing: DataPath | null = null): number {
+   const candidate: BlockNode = { ...node, rowBindings: bindings === undefined ? undefined : [...bindings] }
+   return outOfScopeChipCountIn(candidate, enclosing)
 }

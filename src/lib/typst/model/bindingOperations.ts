@@ -7,10 +7,10 @@
  */
 
 // -- Utils Imports --
-import { arrayAncestors, fieldAt } from './dataPath'
+import { fieldAt, isRootRepeatPath } from './dataPath'
 import { findNode } from './nodeIndex'
 import { pressOf, unchanged } from './pressLayer'
-import { pruneOutOfScopeChips } from './pressScope'
+import { enclosingArray, pruneOutOfScopeChips } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
 import { updateNodeById } from './treeUpdate'
 
@@ -47,11 +47,12 @@ function overlaps(first: TableRowBinding, second: TableRowBinding): boolean {
    return first.row < rangeEnd(second) && second.row < rangeEnd(first)
 }
 
-/** The table with its bindings replaced (none: the key removed) and out-of-scope chips pruned. */
-export function withRowBindings(table: BlockNode, bindings: readonly TableRowBinding[]): BlockNode {
+/** The table with its bindings replaced (none: the key removed) and out-of-scope chips pruned, `enclosing` being
+ *  the array in scope around the table. */
+export function withRowBindings(table: BlockNode, bindings: readonly TableRowBinding[], enclosing: DataPath | null): BlockNode {
    const { rowBindings: _previous, ...rest } = table
    const next: BlockNode = bindings.length === 0 ? rest : { ...rest, rowBindings: [...bindings].sort((first, second) => first.row - second.row) }
-   return pruneOutOfScopeChips(next)
+   return pruneOutOfScopeChips(next, enclosing)
 }
 
 
@@ -81,7 +82,7 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (!Number.isInteger(row) || row < 0) return unchanged(document)
    if (rowCount !== undefined && (!Number.isInteger(rowCount) || rowCount < 1)) return unchanged(document)
    if (repeat === undefined && rules === undefined) return unchanged(document)
-   if (repeat !== undefined && (fieldAt(pressOf(document).fields, repeat)?.type !== 'array' || arrayAncestors(repeat).length > 0)) return unchanged(document)
+   if (repeat !== undefined && (!isRootRepeatPath(repeat) || fieldAt(pressOf(document).fields, repeat)?.type !== 'array')) return unchanged(document)
    const current = table.rowBindings?.find(existing => existing.row === row)
    if (rules !== undefined && rules !== current?.rules && !areRowRulesComplete(document, rules, repeat ?? null)) return unchanged(document)
 
@@ -95,7 +96,7 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (others.some(existing => overlaps(existing, normalized))) return unchanged(document)
    if (repeat !== undefined && others.some(existing => existing.repeat !== undefined)) return unchanged(document)
    if (current !== undefined && JSON.stringify(current) === JSON.stringify(normalized)) return unchanged(document)
-   return replaceNode(document, table, withRowBindings(table, [...others, normalized]))
+   return replaceNode(document, table, withRowBindings(table, [...others, normalized], enclosingArray(document, table.id)))
 }
 
 /** Removes the binding starting at `row`; the item chips of rows that stop repeating leave their cells in
@@ -104,7 +105,7 @@ export function clearRowBinding(document: TypstDocument, nodeId: NodeId, row: nu
    const table = tableAt(document, nodeId)
    const bindings = table?.rowBindings ?? []
    if (table === null || !bindings.some(binding => binding.row === row)) return unchanged(document)
-   return replaceNode(document, table, withRowBindings(table, bindings.filter(binding => binding.row !== row)))
+   return replaceNode(document, table, withRowBindings(table, bindings.filter(binding => binding.row !== row), enclosingArray(document, table.id)))
 }
 
 // #############

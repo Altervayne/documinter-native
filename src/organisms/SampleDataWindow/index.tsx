@@ -193,7 +193,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
             <div className="flex min-w-0 flex-1 flex-col gap-[3px] text-xs leading-4">
                {draftRead !== null && !draftRead.ok ? (
                   <span className="inline-flex items-center gap-1.5 self-start text-red">
-                     <TriangleAlert size={13} />{t.typstDataJsonInvalid.replace('{line}', String(draftRead.line))}
+                     <TriangleAlert size={13} />{draftRead.reason === 'tooDeep' ? t.typstDataJsonTooDeep : t.typstDataJsonInvalid.replace('{line}', String(draftRead.line))}
                   </span>
                ) : draftRead !== null && (draftRead.value === null || typeof draftRead.value !== 'object' || Array.isArray(draftRead.value)) ? (
                   <span className="inline-flex items-center gap-1.5 self-start text-red"><TriangleAlert size={13} />{t.typstDataJsonNotObject}</span>

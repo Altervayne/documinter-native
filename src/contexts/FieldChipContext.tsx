@@ -3,8 +3,8 @@
  * split for display, relative inside a repeated row, and its tooltip with the active sample's value), which
  * paths can be a chip where the text sits, the values the field picker shows, and creating a field from the
  * picker. A text with no provider above it (a Documint document) keeps its plain behavior, and "{" types a
- * brace. Where a text sits is read from the DOM: a table row repeating over an array carries it as
- * `data-field-scope`.
+ * brace. Where a text sits is read from the DOM: a table row repeating over an array, and the editor of a leaf in
+ * a Repeat's template, carry it as `data-field-scope`.
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
@@ -84,7 +84,7 @@ export function useFieldChips(): FieldChipSupport | null {
    return useContext(FieldChipContext)
 }
 
-/** The array a text element repeats over, read from its table row, or null. */
+/** The array a text element repeats over, read from the closest table row or leaf editor naming one, or null. */
 export function fieldScopeOf(element: Element | null): DataPath | null {
    return element?.closest('[data-field-scope]')?.getAttribute('data-field-scope') ?? null
 }

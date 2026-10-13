@@ -10,7 +10,7 @@
 import { findNode } from '../model/nodeIndex'
 import { resolveParent } from '../model/treeUpdate'
 import { tableAt } from '../model/bindingOperations'
-import { chipAt, contentAt, nodeRuleSites } from '../model/ruleSites'
+import { chipAt, contentAt, nodeRuleSitesIn } from '../model/ruleSites'
 
 // -- Type Imports --
 import type { AtomBox, RangeBox } from '../atomBoxes'
@@ -79,7 +79,7 @@ export function ruledPiecesOnPage(document: TypstDocument, nodeId: NodeId, atomB
    const node = findNode(document, nodeId)?.node
    if (node === undefined) return []
    const pieces: RuledPieces[] = []
-   for (const site of nodeRuleSites(node)) {
+   for (const site of nodeRuleSitesIn(document, node)) {
       const target = site.target
       if (target.kind === 'chip') {
          const boxes = atomBoxes.filter(box => {
@@ -104,7 +104,7 @@ export function ruledRowsOnPage(document: TypstDocument, tableId: NodeId, atomBo
    const table = tableAt(document, tableId)
    if (table === null) return []
    const rows: RuledRow[] = []
-   for (const site of nodeRuleSites(table)) {
+   for (const site of nodeRuleSitesIn(document, table)) {
       const target = site.target
       if (target.kind !== 'rows') continue
       const binding = table.rowBindings?.find(candidate => candidate.row === target.row)

@@ -74,7 +74,7 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
       const first = clickMap.find(region => region.id === nodeId)
       const node = findNode(document, nodeId)?.node
       if (first === undefined || first.page !== page || node === undefined) return null
-      const entries = nodeRuleEntries(node)
+      const entries = nodeRuleEntries(document, node)
       if (entries.length === 0) return null
       const box = paddedRegionBox(first, scale)
       return (

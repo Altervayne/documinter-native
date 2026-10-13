@@ -6,8 +6,8 @@
 
 // -- Type Imports --
 import type {
-   FlowNode, GridCell, MasterPages, MasterRegion, MasterRegions, NodeId, PageMaster, ParentRef, PlacedNode, RegionKind,
-   TypstDocument,
+   ColumnsNode, FlowNode, GridCell, MasterPages, MasterRegion, MasterRegions, NodeId, PageMaster, ParentRef, PlacedNode, RegionKind,
+   RepeatNode, TypstDocument,
 } from './types'
 
 // #########
@@ -19,7 +19,7 @@ export interface NodeLocation {
    parent:    ParentRef
    /** Position in the parent list. */
    index:     number
-   /** Enclosing ids, outermost first: a master id for master content, then any grid, cell, columns or
+   /** Enclosing ids, outermost first: a master id for master content, then any grid, cell, columns, Repeat or
     *  placed ids down to the parent. */
    ancestors: readonly NodeId[]
    region:    RegionKind
@@ -49,6 +49,17 @@ export type CellVisitor = (location: CellLocation) => void
 // # WALKER #
 // ##########
 
+/** Whether a node holds one list of nodes, its `body`, addressed as `{ kind: 'body', nodeId }`. */
+export function hasBody(node: FlowNode): node is ColumnsNode | RepeatNode | PlacedNode {
+   return node.kind === 'columns' || node.kind === 'repeat' || node.kind === 'placed'
+}
+
+/** A node's direct child lists: a grid's cell bodies, or a body. */
+export function childLists(node: FlowNode): readonly (readonly FlowNode[])[] {
+   if (node.kind === 'grid') return node.cells.map(cell => cell.body)
+   return hasBody(node) ? [node.body] : []
+}
+
 function walkList(
    list: readonly FlowNode[],
    parent: ParentRef,
@@ -60,7 +71,7 @@ function walkList(
    list.forEach((node, index) => {
       visitNode({ node, parent, index, ancestors, region })
       const inside = [...ancestors, node.id]
-      if (node.kind === 'columns' || node.kind === 'placed') {
+      if (hasBody(node)) {
          walkList(node.body, { kind: 'body', nodeId: node.id }, inside, region, visitNode, visitCell)
       } else if (node.kind === 'grid') {
          node.cells.forEach((cell, cellIndex) => {

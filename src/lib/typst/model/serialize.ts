@@ -97,6 +97,10 @@ function storedRules(node: FlowNode): FlowNode {
       if (next.rowBindings !== undefined) next = { ...next, rowBindings: next.rowBindings.map(storedBinding) }
       if (next.cellRules !== undefined) next = { ...next, cellRules: next.cellRules.map(canonicalCellRules) }
    }
+   if (next.kind === 'repeat' && next.itemRules !== undefined) next = { ...next, itemRules: canonicalTargetRules(next.itemRules) }
+   if (next.kind === 'grid' && next.repeat?.itemRules !== undefined) {
+      next = { ...next, repeat: { ...next.repeat, itemRules: canonicalTargetRules(next.repeat.itemRules) } }
+   }
    if ((next.kind === 'block' || next.kind === 'title') && next.ranges !== undefined) {
       const named = new Set(referencedRanges(next))
       const ranges = next.ranges.filter(range => named.has(range.id)).map(canonicalTextRange)
@@ -106,12 +110,14 @@ function storedRules(node: FlowNode): FlowNode {
    return next
 }
 
-/** Whether any node carries rules or text ranges. */
-function hasRules(document: TypstDocument): boolean {
+/** Whether any node carries rules, text ranges or a repeat over an array. */
+function usesData(document: TypstDocument): boolean {
    let found = false
    walkDocument(document, ({ node }) => {
       if (found || node.kind === 'break' || node.kind === 'pageNumber') return
       if (node.rules !== undefined) found = true
+      else if (node.kind === 'repeat' && (node.array !== undefined || node.itemRules !== undefined)) found = true
+      else if (node.kind === 'grid' && node.repeat !== undefined) found = true
       else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
       else if (node.kind === 'title' && node.ranges !== undefined) found = true
       else mapInlineContents(node, content => {
@@ -126,8 +132,8 @@ function hasRules(document: TypstDocument): boolean {
 export type StoredTypstPayload = TypstDocument & { version: 1 | 2 }
 
 /** The payload as it is written: fixed top-level key order, referenced assets only, sorted by key. The
- *  version is 2 when the document has a Press or rules and 1 otherwise, so a document without either writes
- *  exactly what a version 1 build wrote. Rules left after their last field was deleted keep the file on version
+ *  version is 2 when the document has a Press, rules or a repeat over an array, and 1 otherwise, so a document
+ *  without any of them writes exactly what a version 1 build wrote. Rules left after their last field was deleted keep the file on version
  *  2 with an empty Press, so they are never lost on save. The result is plain data, ready for JSON.stringify. */
 export function serializeTypstDocument(document: TypstDocument): StoredTypstPayload {
    const referenced = referencedAssetKeys(document)
@@ -135,7 +141,7 @@ export function serializeTypstDocument(document: TypstDocument): StoredTypstPayl
    for (const key of Object.keys(document.assets).sort()) {
       if (referenced.has(key)) assets[key] = document.assets[key]
    }
-   const hasData = document.press !== undefined || hasRules(document)
+   const hasData = document.press !== undefined || usesData(document)
    const stored = mapEveryNode(document, node => storedTitle(storedRules(node), hasData))
    const payload: StoredTypstPayload = {
       version: hasData ? 2 : 1,

@@ -16,17 +16,18 @@ import { isJsonObject, readJsonText } from './jsonText'
 import { findNode } from './nodeIndex'
 import { isPresentValue } from './pressData'
 import { plainItemType, valueTypeAt } from './pressFields'
-import { rowBindingAt } from './pressScope'
+import { repeatSourcesOfNode, rowRepeatSource } from './pressScope'
 import { comparisonProblem, isConditionWellFormed, isRuleComplete } from './ruleChecks'
 import { negatedOperator } from './ruleOperators'
 import { documentRuleSites } from './ruleSites'
 
 // -- Type Imports --
 import type { JsonValue } from './jsonText'
+import type { RepeatSource } from './pressScope'
 import type { RuleScope } from './ruleChecks'
 import type { RuleSite } from './ruleSites'
 import type { Comparison, ComparisonOperand, Condition, StyleRule, Visibility } from './ruleTypes'
-import type { DataField, DataFieldType, DataPath, TableRowBinding, TypstDocument } from './types'
+import type { DataField, DataFieldType, DataPath, ItemRepeat, TableRowBinding, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -219,30 +220,43 @@ function itemsAt(root: JsonValue, array: DataPath): JsonValue[] {
    return Array.isArray(value) ? value : []
 }
 
-/** The items of a repeated row range that print, numbered from 1: filtered by the range's own visibility. */
-export function printedItems(fields: readonly DataField[], binding: TableRowBinding, root: JsonValue): EvaluationContext[] {
-   if (binding.repeat === undefined) return []
-   const array = binding.repeat
-   const visibility = binding.rules?.visibility
+/** The items of a repeat that print, numbered from 1: filtered by its item visibility. */
+function printedRepeatItems(fields: readonly DataField[], repeat: ItemRepeat, root: JsonValue): EvaluationContext[] {
+   const { array } = repeat
+   const visibility = repeat.itemRules?.visibility
    const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
    return itemsAt(root, array)
       .filter(item => !filtering || isShown(fields, visibility, { root, array, item }))
       .map((item, index) => ({ root, array, item, itemNumber: index + 1 }))
 }
 
+/** The items of a repeated row range that print, numbered from 1: filtered by the range's own visibility. */
+export function printedItems(fields: readonly DataField[], binding: TableRowBinding, root: JsonValue): EvaluationContext[] {
+   if (binding.repeat === undefined) return []
+   return printedRepeatItems(fields, { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }, root)
+}
+
+/** The repeat a site's numbered scope reads: the innermost source over the scope's array among those around the
+ *  target's node, a table cell's (or row's) own row range first. */
+function sourceOfSite(document: TypstDocument, site: RuleSite, array: DataPath): RepeatSource | null {
+   const target = site.target
+   const node = findNode(document, target.nodeId)?.node
+   const row = target.kind === 'rows' || target.kind === 'cell' ? target.row
+      : target.kind === 'chip' && target.field.kind === 'tableCell' ? target.field.row
+      : null
+   const own = node === undefined || row === null ? null : rowRepeatSource({ id: target.nodeId, rowBindings: node.kind === 'block' ? node.rowBindings : undefined }, row)
+   if (own !== null) return own.array === array ? own : null
+   const sources = repeatSourcesOfNode(document, target.nodeId)
+   for (let index = sources.length - 1; index >= 0; index -= 1) if (sources[index].array === array) return sources[index]
+   return null
+}
+
 /** The contexts a site's rules are tested in: the root, or each printed item of the repeat in scope. */
 export function siteInstances(document: TypstDocument, fields: readonly DataField[], site: RuleSite, scope: RuleScope, root: JsonValue): EvaluationContext[] {
    if (scope.array === null) return [{ root }]
    if (!scope.numbered) return itemsAt(root, scope.array).map(item => ({ root, array: scope.array ?? undefined, item }))
-   const node = findNode(document, site.target.nodeId)?.node
-   if (node?.kind !== 'block') return []
-   const row = site.target.kind === 'rows' || site.target.kind === 'cell' ? site.target.row
-      : site.target.kind === 'chip' && site.target.field.kind === 'tableCell' ? site.target.field.row
-      : null
-   const binding = row === null
-      ? node.rowBindings?.find(candidate => candidate.repeat === scope.array)
-      : rowBindingAt(node.rowBindings, row)
-   return binding === undefined || binding === null ? [] : printedItems(fields, binding, root)
+   const source = sourceOfSite(document, site, scope.array)
+   return source === null ? [] : printedRepeatItems(fields, source, root)
 }
 
 /** How often a rule holds over the given instances, where `scope` is in force. */

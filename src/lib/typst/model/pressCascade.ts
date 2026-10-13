@@ -1,9 +1,10 @@
 /*
- * The places a data path is written in the tree: chips in rich text, the repeat of table row bindings, and the
- * conditions of every rule (on nodes, row ranges, cells, chips and text ranges). One mapper rewrites them all, so
- * renaming a field reaches every copy of its path in one step, masters included. Deleting removes chips and
- * repeats only: a chip removed from its text lets the runs around it merge again, and a row binding left with
- * neither a repeat nor rules is dropped. A condition is rewritten by a rename and never by a delete: a comparison
+ * The places a data path is written in the tree: chips in rich text, the array of every repeat (a table row
+ * binding, a Repeat, a repeated grid row), and the conditions of every rule (on nodes, row ranges, cells, chips,
+ * text ranges and a repeat's items). One mapper rewrites them all, so renaming a field reaches every copy of its
+ * path in one step, masters included. Deleting removes chips and repeats only: a chip removed from its text lets
+ * the runs around it merge again, a row binding left with neither a repeat nor rules is dropped, a Repeat keeps
+ * its template with no array, and a grid stops repeating. A condition is rewritten by a rename and never by a delete: a comparison
  * on a deleted field stays, flagged incomplete on read, since dropping it would silently widen or narrow its rule.
  */
 
@@ -19,7 +20,7 @@ import type { RuleTarget } from './ruleSites'
 import type {
    CellRules, Comparison, ComparisonGroup, Condition, ConditionTerm, StyleRule, TargetRules, TextRange, Visibility,
 } from './ruleTypes'
-import type { BlockNode, DataPath, FlowNode, NodeId, TableRowBinding, TypstDocument } from './types'
+import type { BlockNode, DataPath, FlowNode, GridNode, NodeId, RepeatNode, TableRowBinding, TypstDocument } from './types'
 
 /** The new path, the same path to keep it, or null to remove what holds it. */
 export type PathMap = (path: DataPath) => DataPath | null
@@ -158,6 +159,24 @@ function mapRanges(node: FlowNode, mapPath: PathMap): FlowNode {
    return ranges.every((range, index) => range === current[index]) ? node : { ...node, ranges }
 }
 
+function mapRepeatNode(node: RepeatNode, mapPath: PathMap): RepeatNode {
+   const array = node.array === undefined ? undefined : mapPath(node.array) ?? undefined
+   const itemRules = node.itemRules === undefined ? undefined : mapTargetRules(node.itemRules, mapPath)
+   if (array === node.array && itemRules === node.itemRules) return node
+   const { array: _array, itemRules: _itemRules, ...rest } = node
+   return { ...rest, ...(array === undefined ? {} : { array }), ...(itemRules === undefined ? {} : { itemRules }) }
+}
+
+function mapGridRepeat(node: GridNode, mapPath: PathMap): GridNode {
+   if (node.repeat === undefined) return node
+   const array = mapPath(node.repeat.array)
+   const itemRules = node.repeat.itemRules === undefined ? undefined : mapTargetRules(node.repeat.itemRules, mapPath)
+   if (array === node.repeat.array && itemRules === node.repeat.itemRules) return node
+   const { repeat: _stopped, ...rest } = node
+   if (array === null) return rest
+   return { ...rest, repeat: { array, ...(itemRules === undefined ? {} : { itemRules }) } }
+}
+
 function mapNodeRules(node: FlowNode, mapPath: PathMap): FlowNode {
    if (node.kind === 'break' || node.kind === 'pageNumber' || node.rules === undefined) return node
    const rules = mapTargetRules(node.rules, mapPath)
@@ -170,6 +189,8 @@ export function mapNodePaths(node: FlowNode, mapPath: PathMap): FlowNode {
    let next = mapInlineContents(node, content => mapRuns(content, mapPath))
    next = mapNodeRules(next, mapPath)
    if (next.kind === 'block') next = mapCellRules(mapBindings(next, mapPath), mapPath)
+   if (next.kind === 'repeat') next = mapRepeatNode(next, mapPath)
+   if (next.kind === 'grid') next = mapGridRepeat(next, mapPath)
    return mapRanges(next, mapPath)
 }
 
@@ -207,6 +228,8 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
       if (node.kind === 'block') {
          for (const binding of node.rowBindings ?? []) if (binding.repeat !== undefined) record('repeat', binding.repeat)
       }
+      if (node.kind === 'repeat' && node.array !== undefined) record('repeat', node.array)
+      if (node.kind === 'grid' && node.repeat !== undefined) record('repeat', node.repeat.array)
       for (const site of nodeRuleSites(node)) {
          if (site.rules.visibility !== undefined) {
             for (const path of conditionPaths(site.rules.visibility.condition)) record('visibility', path, site.target)

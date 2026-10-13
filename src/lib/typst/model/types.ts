@@ -330,6 +330,9 @@ export interface GridNode extends Ruled {
    verticalAlign?: 'horizon' | 'bottom'
    /** Row-major. Spans are stored so a span UI needs no migration. */
    cells:      GridCell[]
+   /** The grid's one row printed once per item, its columns shared by every item. A grid with spans or more than
+    *  one row never repeats. */
+   repeat?:    ItemRepeat
 }
 
 export interface GridCell {
@@ -342,6 +345,36 @@ export interface GridCell {
    align?:   'left' | 'center' | 'right'
    /** Where what the cell holds sits down it. Absent = the grid's `verticalAlign`. */
    verticalAlign?: 'top' | 'horizon' | 'bottom'
+}
+
+/** What a Repeat and a repeated grid row share: the array whose items they print, read from the root of the data,
+ *  and the rules tested on each item. */
+export interface ItemRepeat {
+   array:      DataPath
+   /** Visibility picks the items that print, before they are numbered; style rules give each item its looks.
+    *  Never an empty object. */
+   itemRules?: TargetRules
+}
+
+/**
+ * A template printed once per printed item of an array. The body is the template of one item: its chips and rules
+ * read the item, and an edit to it is an edit to every copy. Its own `rules` read the root and apply to the whole
+ * group. A Repeat lives in the main flow's content (never in a page template) and never inside another template.
+ */
+export interface RepeatNode extends Ruled {
+   kind:        'repeat'
+   id:          NodeId
+   /** Absent while no array is chosen: the Repeat prints nothing. */
+   array?:      DataPath
+   itemRules?:  TargetRules
+   /** Copies per line, side by side, from 2 to 4. Absent = 1, one under the other. */
+   columns?:    number
+   /** The space between copies, both ways. Absent = the flow's block spacing. */
+   gap?:        Length
+   /** In em, as on a leaf. */
+   spaceAbove?: number
+   spaceBelow?: number
+   body:        FlowNode[]
 }
 
 export interface ColumnsNode extends Ruled {
@@ -442,7 +475,7 @@ export interface TitleNode extends Ruled, Ranged {
 }
 
 export type FlowNode =
-   | BlockNode | GridNode | ColumnsNode | PlacedNode | BreakNode
+   | BlockNode | GridNode | ColumnsNode | RepeatNode | PlacedNode | BreakNode
    | RawNode | PageNumberNode | TitleNode
 
 export type FlowNodeKind = FlowNode['kind']
@@ -451,7 +484,7 @@ export type FlowNodeKind = FlowNode['kind']
 // # ADDRESSING #
 // ##############
 
-/** Where a list of nodes lives. `body` addresses a columns or placed node's body; a master region without
+/** Where a list of nodes lives. `body` addresses a columns, Repeat or placed node's body; a master region without
  *  `pages` is its every-page list. */
 export type ParentRef =
    | { kind: 'flow' }

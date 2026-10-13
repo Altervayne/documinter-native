@@ -45,7 +45,7 @@ import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb, typstTrackList } from './documintStyle'
 import { rowNumberArray } from './model/dataPath'
-import { rowBindingAt } from './model/pressScope'
+import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { conditionComparisons } from './model/ruleChecks'
 import { isEmptyLeaf } from './emptyNodes'
 import { repeatScope, testScope } from './pressEmit'
@@ -615,7 +615,8 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
    let rowIndex = 0
    while (rowIndex < rows.length) {
       const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
-      const scope = binding?.repeat === undefined ? null : repeatScope(binding.repeat)
+      const source = press === undefined ? null : rowRepeatSource({ id: block.id, rowBindings: bindings.rowBindings }, rowIndex)
+      const scope = source === null ? null : repeatScope(source.array)
       const between = scope === null ? [] : lines.betweenLines
       const opening = press === undefined || binding === null || binding.row !== rowIndex
          ? null

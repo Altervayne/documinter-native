@@ -2,11 +2,12 @@
  * The structural-sharing core under every node operation: resolve a parent reference to its list, rewrite
  * that list, and copy only the chain of objects above it. Every rewrite returns the input document itself
  * when the list comes back unchanged, which is what lets an operation report "nothing changed" by identity.
- * Also holds the placement rules a list must keep (break, page number, master items and placed fields).
+ * Also holds the placement rules a list must keep (break, page number, master items, placed fields and repeats).
  */
 
 // -- Utils Imports --
-import { collectSubtreeIds, findMaster, findNode, isIdInUse, mapMasterLists, masterList, walkNodes, withMasterList } from './nodeIndex'
+import { collectSubtreeIds, findMaster, findNode, hasBody, isIdInUse, mapMasterLists, masterList, walkNodes, withMasterList } from './nodeIndex'
+import { repeatsFitList } from './repeatPlacement'
 
 // -- Type Imports --
 import type { FlowNode, NodeId, ParentRef, PlacedNode, RegionKind, TypstDocument } from './types'
@@ -46,7 +47,7 @@ export function resolveParent(document: TypstDocument, parent: ParentRef): Paren
          const location = findNode(document, parent.nodeId)
          if (location === null) return null
          const { node } = location
-         if (node.kind !== 'columns' && node.kind !== 'placed') return null
+         if (!hasBody(node)) return null
          return { parent, region: location.region, list: node.body, ancestors: [...location.ancestors, node.id] }
       }
       case 'cell': {
@@ -84,7 +85,7 @@ export function updateParentList(document: TypstDocument, parent: ParentRef, upd
       }
       case 'body':
          return updateNodeById(document, parent.nodeId, node => {
-            if (node.kind !== 'columns' && node.kind !== 'placed') return node
+            if (!hasBody(node)) return node
             const body = update(node.body)
             return body === node.body ? node : { ...node, body }
          })
@@ -143,6 +144,7 @@ export function mapEveryNode(document: TypstDocument, map: (node: FlowNode) => F
             return changed ? { ...node, cells } : node
          }
          case 'columns':
+         case 'repeat':
          case 'placed': {
             const body = mapList(node.body)
             return body === node.body ? node : { ...node, body }
@@ -175,11 +177,13 @@ export function placedFitsPlace(node: PlacedNode, isPageItem: boolean, region: R
 
 /** Whether these nodes may sit in the given list: master items take placed nodes only, a break sits at the
  *  top level of the main flow and names an existing master if any, a page number sits in page template content,
- *  and every placed node carries the fields its place allows. */
+ *  every placed node carries the fields its place allows, and repeats and templates keep their rules
+ *  (repeatPlacement.ts). */
 export function nodesFitParent(document: TypstDocument, nodes: readonly FlowNode[], context: ParentContext): boolean {
    if (context.parent.kind === 'masterRegion' && context.parent.region === 'items') {
       if (!nodes.every(node => node.kind === 'placed')) return false
    }
+   if (!repeatsFitList(document, nodes, context.region, context.ancestors)) return false
    let fits = true
    walkNodes(nodes, context.parent, context.ancestors, context.region, location => {
       const { node } = location

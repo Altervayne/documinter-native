@@ -31,6 +31,8 @@ export type JsonKind = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'ar
 
 export type SampleProblem =
    | { kind: 'invalidJson'; line: number; column: number }
+   /** Objects and arrays nested deeper than the compiler reads (jsonText.ts JSON_MAX_DEPTH). */
+   | { kind: 'tooDeep' }
    | { kind: 'notAnObject' }
    /** `path` names the value with item indices ('items[3].qty'); `fieldPath` names the field. */
    | { kind: 'missing'; path: string; fieldPath: DataPath }
@@ -243,7 +245,7 @@ function checkObject(fields: readonly ResolvedField[], object: JsonObject, value
 /** The problems of a sample's JSON text against the fields, in field order. Empty = it matches. */
 export function validateSample(press: PressLayer, json: string): SampleProblem[] {
    const read = readJsonText(json)
-   if (!read.ok) return [{ kind: 'invalidJson', line: read.line, column: read.column }]
+   if (!read.ok) return [read.reason === 'tooDeep' ? { kind: 'tooDeep' } : { kind: 'invalidJson', line: read.line, column: read.column }]
    if (!isJsonObject(read.value)) return [{ kind: 'notAnObject' }]
    const problems: SampleProblem[] = []
    checkObject(resolveFields(press), read.value, null, problems)
