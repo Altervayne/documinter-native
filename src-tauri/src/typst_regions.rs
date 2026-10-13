@@ -15,6 +15,15 @@
 // of its labeled frame runs past the frame's bottom edge, measured in the frame's own upright coordinates. What a
 // clipping group hides grows no box: content is boxed only as far as it shows inside every clip around it, so a
 // picture a frame crops is boxed as the frame.
+//
+// A repeat (a row flagged `repeat`) prints one copy of its template per item, each copy a group labeled
+// `rep-<repeat id>-<trail>`, the trail being the item's index in its array (the indices of the enclosing items
+// first, joined by dots, once repeats nest). A node of the template drawn inside a copy is boxed per copy: its
+// boxes, frames, grid lines, baselines and overflow are keyed by the node and the copy's trail, so N copies of a
+// template node on a page give N boxes carrying their trail. The repeat itself keeps its one box per page, plus a
+// box per copy (the bounds of that copy's groups) reporting how far the copy's ink runs past its frame, which a
+// copy taller than its page does. Labels never reach a page's visual hash and a trail can change with no pixel
+// changing (an item filtered out earlier is removed from the data), so the region cache keys a page by both.
 
 use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
@@ -50,7 +59,7 @@ pub struct NodeEntry {
   #[serde(default)]
   pub measures_overflow: bool,
   /// The row is a Repeat or a repeated grid row: in the preview, each of its copies is a group labeled
-  /// `rep-<id>-<index>`, the index being the item's place in its array.
+  /// `rep-<id>-<trail>`, the trail being the item's place in its array.
   #[serde(default)]
   pub repeat: bool,
 }
@@ -70,6 +79,10 @@ pub struct NodeTable {
   /// Atom rows per file, sorted by start: (start, end, id).
   atoms: HashMap<FileId, Vec<(usize, usize, String)>>,
   fingerprint: u64,
+  node_index: HashMap<String, usize>,
+  repeats: HashSet<usize>,
+  /// Per node, the innermost repeat holding it, itself excluded.
+  repeat_of: Vec<Option<usize>>,
 }
 
 /// The interned id of a virtual path, the same one the compile world gives the file.
@@ -161,6 +174,11 @@ impl NodeTable {
     let measures_overflow =
       entries.iter().enumerate().filter(|(_, entry)| entry.measures_overflow && entry.anchor.is_some()).map(|(row, _)| node_of_entry[row]).collect();
 
+    let repeats: HashSet<usize> = entries.iter().enumerate().filter(|(_, entry)| entry.repeat).map(|(row, _)| node_of_entry[row]).collect();
+    // A lineage lists a node's enclosing nodes innermost first.
+    let repeat_of =
+      lineage.iter().enumerate().map(|(node, nodes)| nodes.iter().copied().find(|&member| member != node && repeats.contains(&member))).collect();
+
     let mut hasher = DefaultHasher::new();
     for (row, entry) in entries.iter().enumerate() {
       (&entry.id, &entry.file, &entry.anchor, entry.measures_overflow, entry.repeat, parent[row]).hash(&mut hasher);
@@ -170,7 +188,20 @@ impl NodeTable {
     }
     let fingerprint = hasher.finish();
 
-    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, measures_overflow, atoms, fingerprint }
+    Self { entries, node_of_entry, node_ids, by_file, parent, lineage, anchors, measures_overflow, atoms, fingerprint, node_index, repeats, repeat_of }
+  }
+
+  /// The repeat and the trail a copy label names, or `None` for any other label. Node ids hold dashes, a trail
+  /// does not, so the trail is what follows the last dash.
+  fn copy_of_label(&self, label: Label) -> Option<(usize, Vec<u32>)> {
+    let name = label.resolve();
+    let (id, trail) = name.as_str().strip_prefix(COPY_LABEL_PREFIX)?.rsplit_once('-')?;
+    let repeat = *self.node_index.get(id)?;
+    if !self.repeats.contains(&repeat) {
+      return None;
+    }
+    let trail = trail.split('.').map(|index| index.parse().ok()).collect::<Option<Vec<u32>>>()?;
+    Some((repeat, trail))
   }
 
   /// The id of the atom holding a byte of a file.
@@ -206,6 +237,8 @@ impl NodeTable {
   }
 }
 
+const COPY_LABEL_PREFIX: &str = "rep-";
+
 // ####################
 // # REGIONS
 // ####################
@@ -237,6 +270,10 @@ pub struct ClickRegion {
   /// The page y of the baseline of the topmost upright line of text the node (or a node inside it) prints here.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub baseline: Option<f64>,
+  /// The trail of the copy this box belongs to: for a node of a repeat's template drawn in one of its copies, and
+  /// for the repeat's own box of that copy.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub copy: Option<Vec<u32>>,
 }
 
 /// How far the content of a fixed-height frame runs past the frame's bottom edge: from that edge to the lowest ink,
@@ -381,12 +418,28 @@ fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<(f64, f64)>) {
   }
 }
 
-/// The boxes of the last walk, by page visual hash, valid for one node-table shape. A page that looks the same
-/// and a table of the same shape resolve to the same boxes, so such a page is not walked again.
+/// The boxes of the last walk, by page visual hash and label signature, valid for one node-table shape. A page
+/// that looks the same and holds the same labels, read through a table of the same shape, resolves to the same
+/// boxes, so such a page is not walked again.
 #[derive(Default)]
 pub struct RegionCache {
   fingerprint: u64,
-  pages: HashMap<u128, Vec<ClickRegion>>,
+  pages: HashMap<(u128, u64), Vec<ClickRegion>>,
+}
+
+/// A hash of every group label on a page, in walk order: the copy trails, which the visual hash never sees.
+pub fn label_signature(frame: &Frame) -> u64 {
+  fn feed(frame: &Frame, hasher: &mut DefaultHasher) {
+    for (_, item) in frame.items() {
+      if let FrameItem::Group(group) = item {
+        group.label.hash(hasher);
+        feed(&group.frame, hasher);
+      }
+    }
+  }
+  let mut hasher = DefaultHasher::new();
+  feed(frame, &mut hasher);
+  hasher.finish()
 }
 
 /// The process-wide cache the preview command walks through.
@@ -424,12 +477,18 @@ pub fn node_regions(
     overflows: HashMap::new(),
     baselines: HashMap::new(),
     clip: None,
+    copies: Vec::new(),
+    copy_labels: HashMap::new(),
+    trails: Vec::new(),
   };
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
   let mut walked = 0;
+  // Without a repeat no label changes a box, so a document with none never pays for the signature.
+  let labels_matter = !table.repeats.is_empty();
   for (index, page) in document.pages().iter().enumerate() {
-    let hash = page_hashes.get(index).copied();
+    let signature = if labels_matter { label_signature(&page.frame) } else { 0 };
+    let hash = page_hashes.get(index).map(|&hash| (hash, signature));
     let cached = hash.and_then(|hash| cache.pages.get(&hash)).cloned();
     let page_regions = match cached {
       Some(page_regions) => page_regions,
@@ -512,28 +571,72 @@ struct Walk<'a> {
   spans: HashMap<Span, Option<usize>>,
   /// Each span's atom, resolved once per walk.
   atom_spans: HashMap<Span, Option<String>>,
-  /// The atom boxes of the page being walked, one per glyph run.
-  atom_boxes: Vec<(String, Bounds)>,
+  /// The atom boxes of the page being walked, one per glyph run, with the copy it was drawn in.
+  atom_boxes: Vec<(String, Option<usize>, Bounds)>,
   /// The oriented frames of the page being walked, per rotated anchored node.
-  frames: HashMap<usize, OrientedFrame>,
+  frames: HashMap<Key, OrientedFrame>,
   /// What each node draws itself on the page being walked, the nodes it holds left out.
-  own_boxes: HashMap<usize, Bounds>,
+  own_boxes: HashMap<Key, Bounds>,
   /// The x of each vertical grid line of the page being walked, per node drawing it.
-  column_lines: HashMap<usize, Vec<f64>>,
+  column_lines: HashMap<Key, Vec<f64>>,
   /// The y of each horizontal grid line of the page being walked, per node drawing it.
-  row_lines: HashMap<usize, Vec<f64>>,
-  /// The overflow of the page being walked, per node measuring its frame whose content runs past it.
-  overflows: HashMap<usize, FrameOverflow>,
+  row_lines: HashMap<Key, Vec<f64>>,
+  /// The overflow of the page being walked, per node measuring its frame whose content runs past it and per copy
+  /// of a repeat whose ink runs past the copy.
+  overflows: HashMap<Key, FrameOverflow>,
   /// The topmost baseline of upright text on the page being walked, per node printing it or holding a node that
   /// does.
-  baselines: HashMap<usize, f64>,
+  baselines: HashMap<Key, f64>,
   /// The page-space bounds of every clip around the frame being walked, intersected; `None` outside any clip.
   clip: Option<Bounds>,
+  /// The copies around the frame being walked, outermost first.
+  copies: Vec<OpenCopy>,
+  /// Each label's copy, resolved once per walk.
+  copy_labels: HashMap<Label, Option<OpenCopy>>,
+  /// The trails of the copy labels met, which an `OpenCopy` and a `Key` point into.
+  trails: Vec<Vec<u32>>,
 }
 
+/// A copy being walked: its repeat, its trail as an index into the walk's trails, and the lowest bottom of the
+/// lines of text walked in it so far, in page points.
+#[derive(Clone, Copy)]
+struct OpenCopy {
+  repeat: usize,
+  trail: usize,
+  lowest_text: f64,
+}
+
+/// A box's key: the node, and the trail (an index into the walk's trails) of the copy it was drawn in when the node
+/// lies in that copy's repeat.
+type Key = (usize, Option<usize>);
+
 impl Walk<'_> {
+  /// The key a member's box grows under: per copy when the innermost open copy of the member's repeat is around
+  /// the frame being walked.
+  fn key(&self, member: usize) -> Key {
+    let trail = self.table.repeat_of[member].and_then(|repeat| self.copies.iter().rev().find(|copy| copy.repeat == repeat)).map(|copy| copy.trail);
+    (member, trail)
+  }
+
+  /// Whether a member lies in a repeat none of whose copies is open: content the repeat draws around its copies.
+  fn is_outside_its_copies(&self, member: usize) -> bool {
+    self.table.repeat_of[member].is_some() && self.key(member).1.is_none()
+  }
+
+  fn copy_of(&mut self, label: Label) -> Option<OpenCopy> {
+    if let Some(known) = self.copy_labels.get(&label) {
+      return *known;
+    }
+    let resolved = self.table.copy_of_label(label).map(|(repeat, trail)| {
+      self.trails.push(trail);
+      OpenCopy { repeat, trail: self.trails.len() - 1, lowest_text: f64::NEG_INFINITY }
+    });
+    self.copy_labels.insert(label, resolved);
+    resolved
+  }
+
   fn page(&mut self, frame: &Frame) -> Vec<ClickRegion> {
-    let mut boxes: HashMap<usize, Bounds> = HashMap::new();
+    let mut boxes: HashMap<Key, Bounds> = HashMap::new();
     self.atom_boxes.clear();
     self.frames.clear();
     self.own_boxes.clear();
@@ -542,11 +645,17 @@ impl Walk<'_> {
     self.overflows.clear();
     self.baselines.clear();
     self.clip = None;
+    self.copies.clear();
     self.frame(frame, Transform::identity(), &mut boxes);
-    let mut nodes: Vec<usize> = boxes.keys().copied().collect();
-    nodes.sort_unstable();
+    let trails = &self.trails;
+    let trail_of = |trail: Option<usize>| trail.map(|index| trails[index].clone());
+    let mut keys: Vec<Key> = boxes.keys().copied().collect();
+    keys.sort_unstable_by(|first, second| {
+      let trail = |key: &Key| key.1.map(|index| trails[index].as_slice());
+      first.0.cmp(&second.0).then_with(|| trail(first).cmp(&trail(second)))
+    });
     let anchored: HashSet<usize> = self.table.anchors.values().copied().collect();
-    let region = |id: String, bounds: Bounds| ClickRegion {
+    let region = |id: String, copy: Option<Vec<u32>>, bounds: Bounds| ClickRegion {
       id,
       page: 0,
       x: bounds.min_x,
@@ -558,26 +667,27 @@ impl Walk<'_> {
       row_lines: None,
       overflow: None,
       baseline: None,
+      copy,
     };
-    let mut regions: Vec<ClickRegion> = nodes
+    let mut regions: Vec<ClickRegion> = keys
       .into_iter()
-      .map(|node| {
-        let frame = self.frames.remove(&node);
+      .map(|key| {
+        let frame = self.frames.remove(&key);
         // An upright anchored node (a placed item) is boxed by its labelled frame and what it draws itself, its
         // border's outer half included. What it holds has boxes of its own: a line of text set in the frame reaches
         // past it by its font's ascender and descender, which would put the box off the frame.
-        let own = self.own_boxes.get(&node).copied().filter(|_| frame.is_none() && anchored.contains(&node));
+        let own = self.own_boxes.get(&key).copied().filter(|_| frame.is_none() && anchored.contains(&key.0));
         ClickRegion {
           frame,
-          column_lines: self.column_lines.remove(&node).map(distinct_ascending),
-          row_lines: self.row_lines.remove(&node).map(distinct_ascending),
-          overflow: self.overflows.remove(&node),
-          baseline: self.baselines.remove(&node),
-          ..region(self.table.node_ids[node].clone(), own.unwrap_or(boxes[&node]))
+          column_lines: self.column_lines.remove(&key).map(distinct_ascending),
+          row_lines: self.row_lines.remove(&key).map(distinct_ascending),
+          overflow: self.overflows.remove(&key),
+          baseline: self.baselines.remove(&key),
+          ..region(self.table.node_ids[key.0].clone(), trail_of(key.1), own.unwrap_or(boxes[&key]))
         }
       })
       .collect();
-    regions.extend(self.atom_boxes.drain(..).map(|(id, bounds)| region(id, bounds)));
+    regions.extend(self.atom_boxes.drain(..).map(|(id, copy, bounds)| region(id, trail_of(copy), bounds)));
     regions
   }
 
@@ -595,16 +705,19 @@ impl Walk<'_> {
   }
 
   /// Ends a run of glyphs sharing a span: grows its node's box, notes its baseline (None for turned text), and
-  /// gives its atom a box of its own.
+  /// gives its atom a box of its own, in the innermost copy around it.
   fn close_run(
     &mut self,
-    boxes: &mut HashMap<usize, Bounds>,
+    boxes: &mut HashMap<Key, Bounds>,
     touched: &mut HashSet<usize>,
     span: Span,
     node: Option<usize>,
     bounds: Bounds,
     baseline: Option<f64>,
   ) {
+    for copy in &mut self.copies {
+      copy.lowest_text = copy.lowest_text.max(bounds.max_y);
+    }
     if let Some(node) = node {
       self.grow(boxes, node, bounds);
       touched.insert(node);
@@ -614,7 +727,8 @@ impl Walk<'_> {
     }
     if !self.table.atoms.is_empty() {
       if let (Some(atom), Some(shown)) = (self.atom_of(span), self.shown(bounds)) {
-        self.atom_boxes.push((atom, shown));
+        let copy = self.copies.last().map(|copy| copy.trail);
+        self.atom_boxes.push((atom, copy, shown));
       }
     }
   }
@@ -639,31 +753,37 @@ impl Walk<'_> {
     resolved
   }
 
-  fn grow(&mut self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
+  fn grow(&mut self, boxes: &mut HashMap<Key, Bounds>, node: usize, bounds: Bounds) {
     let Some(bounds) = self.shown(bounds) else {
       return;
     };
-    self.own_boxes.entry(node).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
+    let own = self.key(node);
+    self.own_boxes.entry(own).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
     for &member in &self.table.lineage[node] {
-      boxes.entry(member).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
+      boxes.entry(self.key(member)).and_modify(|existing| *existing = existing.union(bounds)).or_insert(bounds);
     }
   }
 
   /// Keeps the topmost baseline for a node and every node holding it.
   fn note_baseline(&mut self, node: usize, baseline: f64) {
     for &member in &self.table.lineage[node] {
-      self.baselines.entry(member).and_modify(|existing| *existing = existing.min(baseline)).or_insert(baseline);
+      let key = self.key(member);
+      self.baselines.entry(key).and_modify(|existing| *existing = existing.min(baseline)).or_insert(baseline);
     }
   }
 
-  /// Grows the boxes' vertical extent only; a node with no box yet takes the bounds whole.
-  fn grow_vertically(&self, boxes: &mut HashMap<usize, Bounds>, node: usize, bounds: Bounds) {
+  /// Grows the boxes' vertical extent only; a node with no box yet takes the bounds whole. A block holding every
+  /// copy of a template node is not that node's block: the node is left to its copies.
+  fn grow_vertically(&self, boxes: &mut HashMap<Key, Bounds>, node: usize, bounds: Bounds) {
     let Some(bounds) = self.shown(bounds) else {
       return;
     };
     for &member in &self.table.lineage[node] {
+      if self.is_outside_its_copies(member) {
+        continue;
+      }
       boxes
-        .entry(member)
+        .entry(self.key(member))
         .and_modify(|existing| {
           existing.min_y = existing.min_y.min(bounds.min_y);
           existing.max_y = existing.max_y.max(bounds.max_y);
@@ -672,8 +792,32 @@ impl Walk<'_> {
     }
   }
 
+  /// Gives a repeat its box of one copy, the bounds of a group of that copy, and the copy's overflow when its ink
+  /// runs past the group (a copy that never breaks, taller than its page, is cut at the page's body). The ink is
+  /// measured only when a line's descender reaches past the group, which no copy that fits does.
+  fn grow_copy(&mut self, boxes: &mut HashMap<Key, Bounds>, copy: OpenCopy, group: &GroupItem, bounds: Bounds) {
+    let key = (copy.repeat, Some(copy.trail));
+    if let Some(shown) = self.shown(bounds) {
+      boxes.entry(key).and_modify(|existing| *existing = existing.union(shown)).or_insert(shown);
+    }
+    if copy.lowest_text <= bounds.max_y + VISIBLE_OVERFLOW_PT {
+      return;
+    }
+    if let Some(overflow) = FrameOverflow::of_group(group) {
+      self
+        .overflows
+        .entry(key)
+        .and_modify(|existing| {
+          if overflow.overflow_pt > existing.overflow_pt {
+            *existing = overflow;
+          }
+        })
+        .or_insert(overflow);
+    }
+  }
+
   /// Walks one frame, growing the boxes, and returns the innermost nodes its items resolved to.
-  fn frame(&mut self, frame: &Frame, ts: Transform, boxes: &mut HashMap<usize, Bounds>) -> HashSet<usize> {
+  fn frame(&mut self, frame: &Frame, ts: Transform, boxes: &mut HashMap<Key, Bounds>) -> HashSet<usize> {
     let mut touched = HashSet::new();
     for (position, item) in frame.items() {
       let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
@@ -681,6 +825,12 @@ impl Walk<'_> {
         FrameItem::Group(group) => {
           let group_ts = item_ts.pre_concat(group.transform);
           let outer_clip = self.clip;
+          // The copy opens before its frame is walked and closes after the hard-frame rule below, so the copy's
+          // own block grows the boxes of that copy.
+          let copy = group.label.and_then(|label| self.copy_of(label));
+          if let Some(copy) = copy {
+            self.copies.push(copy);
+          }
           if let Some(curve) = &group.clip {
             let rect = curve.bbox(None);
             let own = Bounds::of(group_ts, rect.min, rect.max);
@@ -693,13 +843,14 @@ impl Walk<'_> {
           if let Some(node) = group.label.and_then(|label| self.table.anchors.get(&label).copied()) {
             self.grow(boxes, node, bounds);
             touched.insert(node);
-            if let Entry::Vacant(slot) = self.frames.entry(node) {
+            let key = self.key(node);
+            if let Entry::Vacant(slot) = self.frames.entry(key) {
               if let Some(oriented) = OrientedFrame::of_group(group, item_ts) {
                 slot.insert(oriented);
               }
             }
             if self.table.measures_overflow.contains(&node) {
-              if let Entry::Vacant(slot) = self.overflows.entry(node) {
+              if let Entry::Vacant(slot) = self.overflows.entry(key) {
                 if let Some(overflow) = FrameOverflow::of_group(group) {
                   slot.insert(overflow);
                 }
@@ -715,6 +866,11 @@ impl Walk<'_> {
             if let Some(&node) = inner.iter().next() {
               self.grow_vertically(boxes, node, bounds);
             }
+          }
+          // The copy as walked, its lines' lowest bottom noted.
+          let walked_copy = if copy.is_some() { self.copies.pop() } else { None };
+          if let Some(copy) = walked_copy {
+            self.grow_copy(boxes, copy, group, bounds);
           }
           touched.extend(inner);
         }
@@ -755,10 +911,12 @@ impl Walk<'_> {
               let vertical = width < SAME_LINE_PT && height >= SAME_LINE_PT;
               let horizontal = height < SAME_LINE_PT && width >= SAME_LINE_PT;
               if vertical && shape.stroke.is_some() {
-                self.column_lines.entry(node).or_default().push(start.x.to_pt());
+                let key = self.key(node);
+                self.column_lines.entry(key).or_default().push(start.x.to_pt());
               }
               if horizontal && shape.stroke.is_some() {
-                self.row_lines.entry(node).or_default().push(start.y.to_pt());
+                let key = self.key(node);
+                self.row_lines.entry(key).or_default().push(start.y.to_pt());
               }
             }
           }

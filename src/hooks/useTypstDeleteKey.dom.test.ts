@@ -80,6 +80,7 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       setShowGuides:       () => {},
       selectedId,
       selectedPage:        null,
+      selectedCopy:        null,
       select:              () => {},
       reveal:              () => {},
       revealRequest:       null,

@@ -5,7 +5,7 @@ import { act, createElement, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { useTypstEditingState, type TypstEditingState } from './useTypstEditingState'
-import { buildTypstFixture } from '../lib/typst/model/fixtures'
+import { buildRepeatFixture, buildTypstFixture } from '../lib/typst/model/fixtures'
 import { removeMaster } from '../lib/typst/model/masters'
 import { setTableLines } from '../lib/typst/model/tableLines'
 import { addGuide, removeGuide } from '../lib/typst/model/guideOperations'
@@ -176,5 +176,46 @@ describe('a selected guide as tab state', () => {
       act(() => state.focusGuideField('totals'))
       render('other', guided)
       expect([state.selectedGuide, state.guideFieldFocus]).toEqual([null, null])
+   })
+})
+
+describe('the copy of a repeat the selection was picked in', () => {
+   it('is set by a pick on the page, kept while its node stays selected from elsewhere, and cleared with another node', () => {
+      const typst = buildRepeatFixture()
+      render('tab', typst)
+      act(() => state.select('card-name', 0, [2]))
+      expect([state.selectedId, state.selectedPage, state.selectedCopy]).toEqual(['card-name', 0, [2]])
+      act(() => state.select('card-name'))
+      expect(state.selectedCopy).toEqual([2])
+      act(() => state.select('card-name', 1, [4]))
+      expect(state.selectedCopy).toEqual([4])
+      act(() => state.select('card-deep'))
+      expect([state.selectedId, state.selectedCopy]).toEqual(['card-deep', null])
+      act(() => state.select('card-deep', 0, [1]))
+      act(() => state.select(null))
+      expect([state.selectedId, state.selectedCopy]).toEqual([null, null])
+   })
+
+   it('goes with a reveal of another node, a guide, template mode and another tab', () => {
+      const typst = buildRepeatFixture()
+      render('tab', typst)
+      act(() => state.select('card-name', 0, [1]))
+      act(() => state.reveal('card-deep'))
+      expect(state.selectedCopy).toBeNull()
+      act(() => state.select('card-name', 0, [1]))
+      act(() => state.enterTemplate('master-main'))
+      expect(state.selectedCopy).toBeNull()
+      act(() => state.leaveTemplate())
+      act(() => state.select('card-name', 0, [1]))
+      render('other', typst)
+      expect(state.selectedCopy).toBeNull()
+   })
+
+   it('is view state alone: picking a copy leaves the document as it was', () => {
+      const typst = buildRepeatFixture()
+      const before = JSON.stringify(typst)
+      render('tab', typst)
+      act(() => state.select('card-name', 0, [2]))
+      expect(JSON.stringify(typst)).toBe(before)
    })
 })

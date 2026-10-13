@@ -191,6 +191,17 @@ describe('regionHeightsPt', () => {
       ])
       expect(heights).toEqual(new Map([['a', 100], ['b', 12]]))
    })
+
+   it('counts one copy of a block printed in every copy of a repeat, and a repeat as a whole', () => {
+      const heights = regionHeightsPt([
+         { id: 'cards', page: 0, x: 0, y: 100, width: 400, height: 90 },
+         { id: 'cards', page: 0, x: 0, y: 100, width: 400, height: 40, copy: [0] },
+         { id: 'cards', page: 0, x: 0, y: 150, width: 400, height: 40, copy: [1] },
+         { id: 'name', page: 0, x: 0, y: 100, width: 400, height: 14, copy: [0] },
+         { id: 'name', page: 0, x: 0, y: 150, width: 400, height: 14, copy: [1] },
+      ])
+      expect(heights).toEqual(new Map([['cards', 90], ['name', 14]]))
+   })
 })
 
 describe('nextLastGoodNodes', () => {

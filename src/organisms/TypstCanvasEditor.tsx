@@ -13,6 +13,7 @@ import type { ServedCompile } from '../lib/typst/heldMarks'
 import type { SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
 import type { TableLineStyle } from '../lib/typst/model/types'
 import type { OrientedFrame } from '../lib/typst/compilePreview'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -71,6 +72,7 @@ import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
+import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -136,7 +138,7 @@ interface TypstCanvasEditorProps {
 export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const { document: typst, selectedId } = editing
+   const { document: typst, selectedId, selectedCopy } = editing
    // While a column divider is dragged the page compiles the dragged widths, not the document: a preview, which
    // the release commits or Escape drops.
    const [columnPreview, setColumnPreview] = useState<TypstDocument | null>(null)
@@ -209,9 +211,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // click on a region button does not focus it on every platform, and the button goes away with its node. A
    // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
    // A right-click selects the same way, without the gestures' clicks to give back.
-   function selectOnPage(nodeId: NodeId, page?: number): void {
+   function selectOnPage(nodeId: NodeId, page?: number, copy?: CopyTrail | null): void {
       if (placed.takeClick() || columns.takeClick()) return
-      canvasMenu.selectFromPage(nodeId, page)
+      canvasMenu.selectFromPage(nodeId, page, copy)
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
@@ -244,12 +246,13 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       if (revealRequest === null || revealRequest.serial === handledRevealSerial.current) return
       if (revealRequest.nodeId !== selectedId) return
       const scroller = scrollRef.current
-      const id = CSS.escape(revealRequest.nodeId)
-      const region = scroller?.querySelector(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`) ?? null
+      const region = scroller === null
+         ? null
+         : regionElementOf(scroller, revealRequest.nodeId, selectedCopy) ?? scroller.querySelector(`[data-break-marker-id="${CSS.escape(revealRequest.nodeId)}"]`)
       if (scroller === null || region === null) return
       handledRevealSerial.current = revealRequest.serial
       scrollToCenterWithin(scroller, region, { horizontal: true })
-   }, [revealRequest, selectedId, lastGoodResult])
+   }, [revealRequest, selectedId, selectedCopy, lastGoodResult])
 
    /** Opens a node's editor window beside `anchorRect`, for a node that has one. A placed item holding one block
     *  opens that block's. */
@@ -260,7 +263,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
-      return scrollRef.current?.querySelector(`[data-region-id="${CSS.escape(nodeId)}"]`)?.getBoundingClientRect() ?? null
+      const scroller = scrollRef.current
+      return scroller === null ? null : regionElementOf(scroller, nodeId, nodeId === selectedId ? selectedCopy : null)?.getBoundingClientRect() ?? null
    }
 
    // What the page holds after an edit made on it, until the page carrying the edit is on screen.
@@ -345,7 +349,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // canvas corner instead of beside it. Page template content read-only here opens in template mode.
    function handleGoToError(nodeId: NodeId): void {
       const scroller = scrollRef.current
-      const region   = scroller?.querySelector(`[data-region-id="${nodeId}"]`) ?? null
+      const region   = scroller === null ? null : regionElementOf(scroller, nodeId, null)
       const masterId = masterOfNode(typst, nodeId)
       if (masterId !== null && !canEditContent(typst, nodeId, mode)) editing.enterTemplate(masterId, nodeId)
       else editing.select(nodeId)
@@ -368,7 +372,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // A table's lines changed and the page does not print them yet.
    const selectedTable = selectedId === null ? null : tableAt(typst, selectedId)
    const drawnTable = selectedId === null || lastGoodDocument === null ? null : tableAt(lastGoodDocument, selectedId)
-   const tablePage = lastGoodResult?.clickMap.find(region => region.id === selectedId)?.page ?? 0
+   const tablePage = (selectedId === null ? undefined : regionOf(lastGoodResult?.clickMap ?? [], selectedId, null, selectedCopy))?.page ?? 0
    const linesActivity = selectedTable !== null && drawnTable !== null && !sameTableLines(selectedTable, drawnTable)
       ? t.typstTableLinesCompiling.replace('{page}', String(tablePage + 1))
       : null
@@ -470,6 +474,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const rulerSelection = rulerSelectionOf({
       selectedId:   selectionChrome === 'shown' ? selectedId : null,
       selectedPage: editing.selectedPage,
+      selectedCopy,
       regions:      lastGoodResult?.clickMap ?? [],
       movingFrames,
    })
@@ -617,9 +622,10 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  }}
                                  breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                                  selectedId={selectedId}
+                                 selectedCopy={selectedCopy}
                                  previewId={editing.previewRingId}
                                  // An empty grid cell's region stands for its grid.
-                                 onSelect={regionId => selectOnPage(regionNodeId(typst, regionId), pageIndex)}
+                                 onSelect={(regionId, copy) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy)}
                                  onEdit={(regionId, anchorRect) => {
                                     const nodeId = regionNodeId(typst, regionId)
                                     if (!template.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
@@ -634,7 +640,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        />
                                     )
                                     : undefined}
-                                 onRegionPointerDown={(regionId, event) => placed.beginPress(regionNodeId(typst, regionId), pageIndex, event)}
+                                 onRegionPointerDown={(regionId, event, copy) => placed.beginPress(regionNodeId(typst, regionId), pageIndex, event, copy)}
                                  toolbar={toolbar}
                                  toolbarClearance={toolbarClearance}
                                  toolbarClearanceBelow={isPlacedTargetSelected ? FRAME_HANDLE_CLEARANCE_PX : 0}
@@ -692,7 +698,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onGoToError={handleGoToError}
                                  overlay={(scale, hoveredId) => {
                                     const bracket = repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
-                                    const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions) : null
+                                    const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions, selectedCopy) : null
                                     return (
                                        <>
                                           {cellBox !== null && (

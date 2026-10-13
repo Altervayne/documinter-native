@@ -7,8 +7,10 @@
 
 // -- Utils Imports --
 import { pageAtY } from './canvasPages'
+import { regionElementOf } from './copyRegions'
 
 // -- Type Imports --
+import type { CopyTrail } from './copyRegions'
 import type { MenuPage } from './menuHitTest'
 import type { NodeId } from './model/types'
 
@@ -74,11 +76,12 @@ export function isInView(box: ScreenBox, view: ScreenBox): boolean {
 // # ELEMENTS ON PAGES #
 // #####################
 
-/** The first element standing for the node on the page: a region, a page break's marker or a hidden node's
- *  hairline. Null while the page draws none (a node added since the last compile). */
-export function nodeElementOf(canvas: Element, nodeId: NodeId): Element | null {
+/** The first element standing for the node on the page: a region (of `copy` for a node of a repeat's template), a
+ *  page break's marker or a hidden node's hairline. Null while the page draws none (a node added since the last
+ *  compile). */
+export function nodeElementOf(canvas: Element, nodeId: NodeId, copy: CopyTrail | null = null): Element | null {
    const id = CSS.escape(nodeId)
-   return canvas.querySelector(`[data-region-id="${id}"], [data-break-marker-id="${id}"], [data-hidden-node-id="${id}"]`)
+   return regionElementOf(canvas, nodeId, copy) ?? canvas.querySelector(`[data-break-marker-id="${id}"], [data-hidden-node-id="${id}"]`)
 }
 
 /** The page drawn at the middle of the canvas column's view, or the nearest one; null with no page. */

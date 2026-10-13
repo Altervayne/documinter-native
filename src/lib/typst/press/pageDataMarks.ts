@@ -7,6 +7,7 @@
 // -- Utils Imports --
 import { chipPathOfBox } from '../atomBoxes'
 import { tableAt } from '../model/bindingOperations'
+import { regionOf } from '../copyRegions'
 
 // -- Type Imports --
 import type { AtomBox } from '../atomBoxes'
@@ -61,7 +62,7 @@ export function repeatBracketOnPage(
       && box.field.row >= binding.row && box.field.row < binding.row + (binding.rowCount ?? 1)
    const repeated = atomBoxes.filter(inRepeat)
    const here = repeated.filter(box => box.page === page)
-   const region = clickMap.find(candidate => candidate.id === selectedId && candidate.page === page)
+   const region = regionOf(clickMap, selectedId, page, null)
    if (here.length === 0 || region === undefined) return null
    return {
       x:           region.x,

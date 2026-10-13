@@ -18,6 +18,7 @@ import type { BlockNode, ImageFit, NodeId, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { LiftedPixels } from './pageLift'
 import type { PlacedCanvasTarget } from './placedCanvasTarget'
+import type { CopyTrail } from './copyRegions'
 import type { PlacedReference } from './placedGeometry'
 import type { FrameHandle, SnapGuide } from './placedTransform'
 import type { HorizontalSide } from './model/placedAnchors'
@@ -25,6 +26,7 @@ import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
+import { regionOf } from './copyRegions'
 import { sideOfNode } from './model/placedAnchors'
 import { formatLengthPt } from '../lengthUnits'
 import { placedPaintLayer } from './model/placedLayer'
@@ -183,10 +185,11 @@ function translatedRect(rect: PageRect, shift: { x: number; y: number }): PageRe
    return { ...rect, x: rect.x + shift.x, y: rect.y + shift.y }
 }
 
-/** The pin from a frame to its anchor on one page, or null when the anchor draws nothing there. */
-function pinTo(input: PlacedChromeInput, anchorId: NodeId | null, page: number, frame: OrientedFrame, reference: PlacedReference | null): PinView | null {
+/** The pin from a frame to its anchor on one page (in `copy` for an anchor in a repeat's template), or null when the
+ *  anchor draws nothing there. */
+function pinTo(input: PlacedChromeInput, anchorId: NodeId | null, page: number, frame: OrientedFrame, reference: PlacedReference | null, copy: CopyTrail | null): PinView | null {
    if (anchorId === null) return null
-   const anchorBox = input.regions.find(region => region.id === anchorId && region.page === page)
+   const anchorBox = regionOf(input.regions, anchorId, page, copy)
    const anchor = findNode(input.drawnDocument, anchorId)?.node
    if (anchorBox === undefined || anchor === undefined) return null
    const point = reference ?? anchorReference(input.drawnDocument, anchorId, anchorBox)
@@ -298,10 +301,12 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    const source = viewOn(target.page)
    const box = target.box
    const center = centerOf(box)
+   // An item in a repeat's template counts from its anchor in its own copy.
+   const copy = target.region.copy ?? null
 
    if (gesture === null) {
       source.handles = handlesOn(input, box)
-      source.pin = pinTo(input, target.anchorId, target.page, box, target.reference)
+      source.pin = pinTo(input, target.anchorId, target.page, box, target.reference, copy)
       source.overlaps = overlapsOf(input, box, target.page)
       return views
    }
@@ -313,7 +318,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       if (pixels !== null) source.lifted = liftedAt(pixels, pixels.layer, gesture.rotation - box.rotation, center)
       const bounds = boundsOf(frame)
       source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right', across: 0 }
-      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
+      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference, copy)
       source.overlaps = overlapsOf(input, frame, target.page)
       return views
    }
@@ -332,7 +337,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
          placement: 'below',
          across:    bounds.height,
       }
-      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
+      source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference, copy)
       source.overlaps = overlapsOf(input, frame, target.page)
       return views
    }
@@ -342,12 +347,12 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    const dropFrame = orientedFrameOf(gesture.dropRect, box.rotation)
    drop.ring = placedRingFrame(target.drawn, dropFrame)
    const keepsReference = gesture.dropPage === target.page && gesture.wouldAnchor === target.anchorId
-   const anchorBox = gesture.wouldAnchor === null ? undefined : input.regions.find(region => region.id === gesture.wouldAnchor && region.page === gesture.dropPage)
+   const anchorBox = gesture.wouldAnchor === null ? undefined : regionOf(input.regions, gesture.wouldAnchor, gesture.dropPage, copy)
    const reference = keepsReference
       ? target.reference
       : anchorBox === undefined || gesture.wouldAnchor === null ? null : anchorReference(input.drawnDocument, gesture.wouldAnchor, anchorBox)
    drop.guides = gesture.guides
-   drop.pin = pinTo(input, gesture.wouldAnchor, gesture.dropPage, dropFrame, reference)
+   drop.pin = pinTo(input, gesture.wouldAnchor, gesture.dropPage, dropFrame, reference, copy)
    drop.overlaps = overlapsOf(input, dropFrame, gesture.dropPage)
    const { measure, readout } = moveReadouts(input, gesture.dropPage, gesture.dropRect, reference)
    drop.measure = measure

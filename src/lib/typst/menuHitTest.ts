@@ -13,6 +13,7 @@
 
 // -- Utils Imports --
 import { chipPathOfBox, textFieldOf } from './atomBoxes'
+import { regionsOfCopy } from './copyRegions'
 import { tableAt } from './model/bindingOperations'
 import { findNode } from './model/nodeIndex'
 import { repeatedRangeOf } from './model/tableLines'
@@ -135,10 +136,9 @@ export function tableCellUnder(
    const shape = document === null ? null : tableShapeKey(document, tableId)
    if (document === null || table === null || shape === null) return null
    const linesShape = tableLinesShapeOf(table, document.press !== undefined)
-   let regions = drawn.clickMap.filter(region => region.id === tableId)
-   const here = regions.filter(region => region.page === page)
    // A table in a Repeat's template prints once per copy: the copy under the pointer is read as a table of its own.
-   if (here.length > 1) regions = here.filter(region => contains(region, point)).slice(0, 1)
+   const under = drawn.clickMap.find(region => region.id === tableId && region.page === page && contains(region, point))
+   const regions = regionsOfCopy(drawn.clickMap, tableId, under?.copy ?? null)
    const array = linesShape.range === null ? undefined : repeatedRangeOf(table)?.repeat
    const parts = tableLinesParts(linesShape, regions, cellTextsOf(drawn.atomBoxes, tableId), array === undefined ? 0 : itemCount(array))
    const printed = cellAt(parts, page, point.x, point.y, false)

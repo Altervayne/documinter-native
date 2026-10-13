@@ -8,9 +8,11 @@
 import { gridCellBoxes } from './catalogDropTarget'
 import { cellOfNode } from './model/cellAlign'
 import { drawnColumnSpans } from './regionGeometry'
+import { regionOf, sameCopy } from './copyRegions'
 
 // -- Type Imports --
 import type { ClickRegion } from './compilePreview'
+import type { CopyTrail } from './copyRegions'
 import type { NodeBox } from './insertionGap'
 import type { GridCell, NodeId, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
@@ -19,14 +21,15 @@ function boxOf(region: ClickRegion): NodeBox {
    return { page: region.page, left: region.x, right: region.x + region.width, top: region.y, bottom: region.y + region.height }
 }
 
-/** The cell `selectedId` sits straight in, boxed from one page's regions; null outside a cell or off this page. */
-export function selectedCellBox(document: TypstDocument, selectedId: NodeId | null, regions: readonly ClickRegion[]): PageRect | null {
+/** The cell `selectedId` sits straight in, boxed from one page's regions (of `copy` for a grid in a repeat's
+ *  template); null outside a cell or off this page. */
+export function selectedCellBox(document: TypstDocument, selectedId: NodeId | null, regions: readonly ClickRegion[], copy: CopyTrail | null = null): PageRect | null {
    if (selectedId === null) return null
    const home = cellOfNode(document, selectedId)
-   const gridRegion = home === null ? undefined : regions.find(region => region.id === home.grid.id)
+   const gridRegion = home === null ? undefined : regionOf(regions, home.grid.id, null, copy)
    if (home === null || gridRegion === undefined) return null
    const contentOf = (cell: GridCell): NodeBox[] => (cell.body.length === 0 ? [cell.id] : cell.body.map(node => node.id))
-      .flatMap(id => regions.filter(region => region.id === id).map(boxOf))
+      .flatMap(id => regions.filter(region => region.id === id && (gridRegion.copy === undefined || sameCopy(region.copy, gridRegion.copy))).map(boxOf))
    const drawn = home.grid.columns.some(track => track.kind === 'auto')
       ? drawnColumnSpans(gridRegion.columnLines, home.grid.columns.length)?.map(span => ({ left: span.x, right: span.x + span.width })) ?? null
       : null

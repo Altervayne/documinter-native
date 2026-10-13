@@ -24,7 +24,8 @@ import type { DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
 // # TYPES #
 // #########
 
-/** One printed piece of a bound value on one page, in Typst points. */
+/** One printed piece of a bound value on one page, in Typst points, with the trail of the repeat's copy it printed
+ *  in when it did. */
 export interface AtomBox {
    nodeId: NodeId
    field:  LeafField
@@ -35,9 +36,11 @@ export interface AtomBox {
    y:      number
    width:  number
    height: number
+   copy?:  number[]
 }
 
-/** One printed piece of a range of text carrying rules, on one page, in Typst points. */
+/** One printed piece of a range of text carrying rules, on one page, in Typst points, with the trail of the repeat's
+ *  copy it printed in when it did. */
 export interface RangeBox {
    nodeId: NodeId
    range:  TextRangeId
@@ -46,6 +49,7 @@ export interface RangeBox {
    y:      number
    width:  number
    height: number
+   copy?:  number[]
 }
 
 // #############
@@ -119,13 +123,17 @@ export function rangeAtomTable(map: SourceMap, document: TypstDocument): NodeTab
 // # READING #
 // ###########
 
+function copyOf(region: ClickRegion): { copy?: number[] } {
+   return region.copy === undefined ? {} : { copy: region.copy }
+}
+
 function atomBoxOf(region: ClickRegion): AtomBox | null {
    const [nodeId, fieldText, offsetText] = region.id.slice(ATOM_PREFIX.length).split(SEPARATOR)
    try {
       const field = JSON.parse(fieldText) as LeafField
       const offset = Number(offsetText)
       if (nodeId === undefined || !Number.isInteger(offset)) return null
-      return { nodeId, field, offset, page: region.page, x: region.x, y: region.y, width: region.width, height: region.height }
+      return { nodeId, field, offset, page: region.page, x: region.x, y: region.y, width: region.width, height: region.height, ...copyOf(region) }
    } catch {
       // A label this build did not write is not an atom box.
       return null
@@ -140,7 +148,7 @@ export function splitAtomBoxes(regions: readonly ClickRegion[]): { clickMap: Cli
    for (const region of regions) {
       if (region.id.startsWith(RANGE_PREFIX)) {
          const [nodeId, range] = region.id.slice(RANGE_PREFIX.length).split(SEPARATOR)
-         if (nodeId !== undefined && range !== undefined) rangeBoxes.push({ nodeId, range, page: region.page, x: region.x, y: region.y, width: region.width, height: region.height })
+         if (nodeId !== undefined && range !== undefined) rangeBoxes.push({ nodeId, range, page: region.page, x: region.x, y: region.y, width: region.width, height: region.height, ...copyOf(region) })
          continue
       }
       if (!region.id.startsWith(ATOM_PREFIX)) {

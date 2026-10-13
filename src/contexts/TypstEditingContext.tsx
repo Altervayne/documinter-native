@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import type { NodeId, OperationResult, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -110,7 +111,12 @@ export interface TypstEditing {
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */
    selectedPage:  number | null
-   select:        (nodeId: NodeId | null, page?: number) => void
+   /** The copy of a repeat the selection was clicked in, whose region gets the selection's chrome; null outside a
+    *  repeat or when the selection was made off the page. View state: never part of an edit or an undo step. */
+   selectedCopy:  CopyTrail | null
+   /** Selects a node, on `page` and in `copy` when picked on the page. A copy left out is kept while the same node
+    *  stays selected and cleared with another. */
+   select:        (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
    /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
    reveal:        (nodeId: NodeId) => void
    revealRequest: TypstRevealRequest | null

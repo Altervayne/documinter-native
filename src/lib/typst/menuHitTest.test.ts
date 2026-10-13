@@ -79,8 +79,10 @@ describe('the table cell under the pointer', () => {
       const repeat = buildRepeatFixture()
       const stand = { kind: 'block', id: 'stand', type: 'table', richRows: [[[{ text: 'Stand' }], [{ text: 'B12' }]], [[{ text: 'Hall' }], [{ text: '2' }]]] } as BlockNode
       const document: TypstDocument = updateNodeById(repeat, 'cards', node => (node.kind === 'repeat' ? { ...node, body: [...node.body, stand] } : node))
-      const copy = (x: number): ClickRegion => ({ id: 'stand', page: 0, x: x - 0.5, y: 299.5, width: 141, height: 41, columnLines: [x, x + 70, x + 140], rowLines: [300, 320, 340] })
-      const copies: DrawnBoxes = { document, clickMap: [copy(50), copy(220)], atomBoxes: [] }
+      const copy = (x: number, index: number): ClickRegion => ({
+         id: 'stand', page: 0, x: x - 0.5, y: 299.5, width: 141, height: 41, columnLines: [x, x + 70, x + 140], rowLines: [300, 320, 340], copy: [index],
+      })
+      const copies: DrawnBoxes = { document, clickMap: [copy(50, 0), copy(220, 1)], atomBoxes: [] }
       const standShape = tableShapeKey(document, 'stand')
       expect(tableCellUnder(copies, 'stand', 0, { x: 300, y: 330 }, fourItems)?.cell).toEqual({ row: 1, column: 1, shape: standShape })
       expect(tableCellUnder(copies, 'stand', 0, { x: 60, y: 310 }, fourItems)?.cell).toEqual({ row: 0, column: 0, shape: standShape })

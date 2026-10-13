@@ -9,6 +9,7 @@
 
 // -- Utils Imports --
 import { childLists, masterRegionLists } from './model/nodeIndex'
+import { regionsOfCopy } from './copyRegions'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPreviewResult, TypstDiagnostic } from './compilePreview'
@@ -123,10 +124,16 @@ export async function compileWithQuarantine(
 // ###########
 
 /** Each block's total rendered height in pt from a click map, summing the pieces of a block split across
- *  pages. */
+ *  pages; a block of a repeat's template counts one copy, the copies all being the one block. */
 export function regionHeightsPt(clickMap: ClickRegion[]): Map<string, number> {
+   const byNode = new Map<string, ClickRegion[]>()
+   for (const region of clickMap) {
+      const regions = byNode.get(region.id)
+      if (regions === undefined) byNode.set(region.id, [region])
+      else regions.push(region)
+   }
    const heights = new Map<string, number>()
-   for (const region of clickMap) heights.set(region.id, (heights.get(region.id) ?? 0) + region.height)
+   for (const [id, regions] of byNode) heights.set(id, regionsOfCopy(regions, id, null).reduce((total, region) => total + region.height, 0))
    return heights
 }
 

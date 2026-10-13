@@ -7,6 +7,7 @@
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { CopyTrail } from './copyRegions'
 import type { BlockNode, ImageFit, NodeId, PlacedNode, TypstDocument } from './model/types'
 import type { PlacedReference } from './placedGeometry'
 
@@ -16,6 +17,7 @@ import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
 import { imageFrameAspect, isImageFrame } from './model/placedOperations'
 import { drawnReference, placedLayoutBox } from './placedGeometry'
+import { regionOf } from './copyRegions'
 
 // #########
 // # TYPES #
@@ -48,7 +50,8 @@ export interface PlacedCanvasTarget {
 // ##############
 
 /** The movable frame of the selection on the page, or null when the selection has none, may not move in `mode`, or
- *  is not drawn. `selectedPage` picks the instance of an item drawn on several pages; without it, the first. */
+ *  is not drawn. `selectedPage` picks the instance of an item drawn on several pages; without it, the first.
+ *  `selectedCopy` picks the copy of an item in a repeat's template. */
 export function placedCanvasTarget(
    document:      TypstDocument,
    drawnDocument: TypstDocument | null,
@@ -56,14 +59,14 @@ export function placedCanvasTarget(
    selectedPage:  number | null,
    regions:       readonly ClickRegion[],
    mode:          CanvasMode = 'content',
+   selectedCopy:  CopyTrail | null = null,
 ): PlacedCanvasTarget | null {
    if (selectedId === null || drawnDocument === null) return null
    const id = movableTargetOf(document, selectedId)
    if (id === null || !canMove(document, id, mode)) return null
    const drawn = findNode(drawnDocument, id)?.node
    if (drawn === undefined || drawn.kind !== 'placed') return null
-   const region = regions.find(candidate => candidate.id === id && (selectedPage === null || candidate.page === selectedPage))
-      ?? regions.find(candidate => candidate.id === id)
+   const region = regionOf(regions, id, selectedPage, selectedCopy) ?? regionOf(regions, id, null, selectedCopy)
    if (region === undefined) return null
    const box = placedLayoutBox(drawn, region)
    const reference = drawnReference(drawnDocument, id, box)

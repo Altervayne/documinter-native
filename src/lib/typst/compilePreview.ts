@@ -60,7 +60,10 @@ export interface FrameOverflow {
  *  kept as `drawnSpan`. A node split across pages has one region per page. A turned placed item carries its
  *  `frame`; a table drawing its own lines, the page x of its vertical ones in `columnLines` and the page y of its
  *  horizontal ones in `rowLines`; a placed item with a fixed height, its `overflow` while its content runs past the
- *  frame; a node printing upright text, the page y of its first line's baseline in `baseline`. */
+ *  frame; a node printing upright text, the page y of its first line's baseline in `baseline`. A node of a
+ *  repeat's template has one region per copy on a page, `copy` holding the copy's trail (copyRegions.ts); the repeat
+ *  has one region per page without it and one per copy with it, whose `overflow` tells how far the copy's ink runs
+ *  past its frame. */
 export interface ClickRegion {
    id:     string
    page:   number
@@ -75,6 +78,7 @@ export interface ClickRegion {
    overflow?:       FrameOverflow
    drawnSpan?:      { x: number; width: number }
    baseline?:       number
+   copy?:           number[]
 }
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math

@@ -10,12 +10,15 @@ import type {
    TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
 } from '../contexts/TypstEditingContext'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 
 export interface TypstEditingState {
    selectedId:       NodeId | null
    /** The page the selection was clicked on; null when it was made elsewhere (a panel, an undo). */
    selectedPage:     number | null
-   select:           (nodeId: NodeId | null, page?: number) => void
+   /** The copy of a repeat the selection was clicked in; null outside a repeat or when made off the page. */
+   selectedCopy:     CopyTrail | null
+   select:           (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
    reveal:           (nodeId: NodeId) => void
    revealRequest:    TypstRevealRequest | null
    goToError:        (nodeId: NodeId) => void
@@ -79,6 +82,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
    const [selectedPage, setSelectedPage]         = useState<number | null>(null)
+   const [selectedCopy, setSelectedCopy]         = useState<CopyTrail | null>(null)
    const [revealRequest, setRevealRequest]       = useState<TypstRevealRequest | null>(null)
    const [goToErrorRequest, setGoToErrorRequest] = useState<TypstRevealRequest | null>(null)
    const [editor, setEditor]                     = useState<TypstEditorRequest | null>(null)
@@ -100,6 +104,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setOwner(tabKey)
       setSelectedId(null)
       setSelectedPage(null)
+      setSelectedCopy(null)
       setRevealRequest(null)
       setGoToErrorRequest(null)
       setEditor(null)
@@ -132,10 +137,13 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const shownEditor = isOwner && editor !== null && (document === null || showsEditorWindow(document, editor.nodeId, canvasModeOf(templateMode)))
       ? editor
       : null
-   const selectOn = (nodeId: NodeId | null, page: number | null): void => {
+   // A copy picked on the page stays while its node stays selected from elsewhere (a panel row): only another node
+   // or a pick in another copy changes it.
+   const selectOn = (nodeId: NodeId | null, page: number | null, copy?: CopyTrail | null): void => {
       setSelectedGuide(null)
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
+      if (copy !== undefined || nodeId !== selectedId) setSelectedCopy(nodeId === null ? null : copy ?? null)
       setDeleteRefused(null)
       setPositionNote(current => (current !== null && current.itemId === nodeId ? current : null))
       if (document !== null && leavesTemplateMode(document, nodeId)) setTemplateMasterId(null)
@@ -143,7 +151,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    return {
       selectedId:    isOwner ? selectedId : null,
       selectedPage:  isOwner ? selectedPage : null,
-      select:        (nodeId, page) => selectOn(nodeId, page ?? null),
+      selectedCopy:  isOwner ? selectedCopy : null,
+      select:        (nodeId, page, copy) => selectOn(nodeId, page ?? null, copy),
       reveal:        nodeId => {
          selectOn(nodeId, null)
          setRevealRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1 }))
@@ -173,6 +182,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
          setEditor(null)
          setSelectedId(selectId)
          setSelectedPage(selectId === null ? null : page ?? null)
+         setSelectedCopy(null)
          setDeleteRefused(null)
          setPositionNote(current => (current !== null && current.itemId === selectId ? current : null))
       },
@@ -182,6 +192,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
          setEditor(null)
          setSelectedId(null)
          setSelectedPage(null)
+         setSelectedCopy(null)
          setDeleteRefused(null)
       },
       linesMode,
@@ -213,6 +224,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
          if (guide === null) return
          setSelectedId(null)
          setSelectedPage(null)
+         setSelectedCopy(null)
          setDeleteRefused(null)
          setPositionNote(null)
       },

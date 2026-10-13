@@ -8,6 +8,7 @@
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { CopyTrail } from './copyRegions'
 import type { CanvasMode } from './editPermissions'
 import type { HorizontalSide } from './model/placedAnchors'
 import type { FlowNode, Length, NodeId, PlaceAlign, PlacedNode, TypstDocument } from './model/types'
@@ -20,6 +21,7 @@ import { findNode, regionNodeId } from './model/nodeIndex'
 import { anchorOf, canAnchor, flowItemSide, sideOfNode } from './model/placedAnchors'
 import { outermostPlacedOf, placedPaintLayer } from './model/placedLayer'
 import { lengthToPt, ptToMm } from './pageContentArea'
+import { regionOf } from './copyRegions'
 
 // #########
 // # TYPES #
@@ -107,14 +109,15 @@ export function flowItemReference(side: HorizontalSide, anchor: PageRect): Place
    return { x: anchor.x + anchor.width * fractionX, y: anchor.y, fractionX, fractionY: 0 }
 }
 
-/** The reference a placed item's offsets count from on one page, or null when it has none there: a flow item
- *  anchored to nothing, or whose anchor drew no box on that page. */
+/** The reference a placed item's offsets count from on one page (in `copy` for an item in a repeat's template), or
+ *  null when it has none there: a flow item anchored to nothing, or whose anchor drew no box on that page. */
 export function placedReference(
    document:  TypstDocument,
    placedId:  NodeId,
    pageIndex: number,
    page:      PageSize,
    regions:   readonly ClickRegion[],
+   copy:      CopyTrail | null = null,
 ): PlacedReference | null {
    const location = findNode(document, placedId)
    if (location === null || location.node.kind !== 'placed') return null
@@ -123,7 +126,7 @@ export function placedReference(
    }
    const anchorId = anchorOf(document, placedId)
    const side = flowItemSide(document, placedId)
-   const anchor = regions.find(region => region.id === anchorId && region.page === pageIndex)
+   const anchor = anchorId === null ? undefined : regionOf(regions, anchorId, pageIndex, copy)
    return anchor === undefined || side === null ? null : flowItemReference(side, rectOf(anchor))
 }
 

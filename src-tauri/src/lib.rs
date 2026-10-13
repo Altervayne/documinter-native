@@ -77,6 +77,10 @@ mod typst_paper_tests;
 #[cfg(test)]
 mod typst_repeat_gate_tests;
 
+// The node boxes of a repeat's copies: one box per copy for each template node, keyed by the copy's trail.
+#[cfg(test)]
+mod typst_repeat_regions_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

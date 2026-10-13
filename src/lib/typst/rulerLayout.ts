@@ -8,12 +8,14 @@
 // -- Type Imports --
 import type { CSSProperties } from 'react'
 import type { ClickRegion, OrientedFrame } from './compilePreview'
+import type { CopyTrail } from './copyRegions'
 import type { PageMaster } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
 
 // -- Utils Imports --
 import { contentAreaOfPage, PT_PER_MM } from './pageContentArea'
 import { rotatedBounds, unrotatedRect } from './placedGeometry'
+import { regionsOfCopy } from './copyRegions'
 import { RULER_SIZE_PX } from './rulerScale'
 
 // #############
@@ -79,6 +81,8 @@ interface RulerSelectionInput {
    selectedId:   string | null
    /** The page the selection was clicked on, when it was clicked on the page. */
    selectedPage: number | null
+   /** The copy of a repeat the selection was clicked in, whose boxes the rulers show. */
+   selectedCopy?: CopyTrail | null
    regions:      readonly ClickRegion[]
    /** The frame a placed item is carried, resized or turned to, on each page that draws it, while that runs. */
    movingFrames: ReadonlyMap<number, OrientedFrame>
@@ -166,11 +170,10 @@ export function rulerBodiesOf(pages: readonly PageSize[], masters: readonly Page
 
 /** The selection's boxes for the rulers: the frame a placed item is moving to while it moves, else the regions the
  *  selected node draws, as its rings show them. */
-export function rulerSelectionOf({ selectedId, selectedPage, regions, movingFrames }: RulerSelectionInput): RulerSelection {
+export function rulerSelectionOf({ selectedId, selectedPage, selectedCopy = null, regions, movingFrames }: RulerSelectionInput): RulerSelection {
    const boxes: RulerSelectionBox[] = movingFrames.size > 0
       ? Array.from(movingFrames, ([page, frame]) => ({ page, rect: rotatedBounds(unrotatedRect(frame), frame.rotation) }))
-      : selectedId === null ? [] : regions
-         .filter(region => region.id === selectedId)
+      : selectedId === null ? [] : regionsOfCopy(regions, selectedId, selectedCopy)
          .map(region => ({ page: region.page, rect: { x: region.x, y: region.y, width: region.width, height: region.height } }))
    if (boxes.length === 0) return { boxes, topPage: null }
    const clicked = boxes.find(box => box.page === selectedPage)

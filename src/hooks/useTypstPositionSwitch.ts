@@ -46,7 +46,7 @@ export function useTypstPositionSwitch({ drawnDocument, pages, regions, pageMast
       if (location === null || location.node.kind !== 'placed' || drawnDocument === null) return
       const isFlowItem = location.region === 'flow'
       if (isFlowItem !== (to === 'page')) return
-      const item = placedCanvasTarget(document, drawnDocument, itemId, editing.selectedPage, regions, isFlowItem ? 'content' : 'template')
+      const item = placedCanvasTarget(document, drawnDocument, itemId, editing.selectedPage, regions, isFlowItem ? 'content' : 'template', editing.selectedCopy)
       if (item === null) return
 
       if (to === 'page') {

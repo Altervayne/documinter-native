@@ -22,6 +22,7 @@ import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
 import { hiddenMarkersOnPage, ruledPiecesOnPage, ruledRowsOnPage } from '../lib/typst/press/pageRuleMarks'
 import { activeSampleOf } from '../lib/typst/press/sampleValues'
 import { paddedRegionBox } from '../lib/typst/svgMetrics'
+import { regionOf } from '../lib/typst/copyRegions'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
@@ -68,10 +69,11 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
       if (first !== undefined) actions.openRule({ kind: 'target', target: first.site.target }, first.part, event.currentTarget.getBoundingClientRect())
    }
 
-   /** The indicator at a block's corner, on the first page the block prints on. */
+   /** The indicator at a block's corner, on the first page the block prints on (in the selected copy for the
+    *  selection in a repeat's template). */
    function blockBadge(nodeId: NodeId | null, key: string) {
       if (nodeId === null) return null
-      const first = clickMap.find(region => region.id === nodeId)
+      const first = regionOf(clickMap, nodeId, null, nodeId === selectedId ? editing.selectedCopy : null)
       const node = findNode(document, nodeId)?.node
       if (first === undefined || first.page !== page || node === undefined) return null
       const entries = nodeRuleEntries(document, node)
@@ -84,7 +86,7 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
       )
    }
 
-   const selectedRegion = selectedId === null ? undefined : clickMap.find(region => region.id === selectedId && region.page === page)
+   const selectedRegion = selectedId === null ? undefined : regionOf(clickMap, selectedId, page, editing.selectedCopy)
    const pieces = selectedId === null ? [] : ruledPiecesOnPage(document, selectedId, atomBoxes, rangeBoxes, page)
    const rows = selectedId === null ? [] : ruledRowsOnPage(document, selectedId, atomBoxes, page)
    const sample = activeSampleOf(document.press)

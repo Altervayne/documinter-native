@@ -26,6 +26,7 @@ import { canvasMenuTargetAt, subTargetsAt } from '../lib/typst/menuHitTest'
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
 import { FLOW_INSERT_KINDS, TEMPLATE_INSERT_KINDS } from '../lib/typst/nodeMenuEntries'
 import { canvasModeOf, clickSelection } from '../lib/typst/templateMode'
+import { copyOfAttribute } from '../lib/typst/copyRegions'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { catalogDropAt } from '../organisms/TypstBlocksPanel/useCatalogCardDrag'
 
@@ -33,6 +34,7 @@ import { catalogDropAt } from '../organisms/TypstBlocksPanel/useCatalogCardDrag'
 import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 import type { CatalogBlockKind } from '../lib/typst/blockKinds'
 import type { CatalogDropTarget } from '../lib/typst/catalogDropTarget'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { DrawnBoxes, MenuPage, SubTargetHit, SubTargetMark } from '../lib/typst/menuHitTest'
 import type { DataPath, NodeId } from '../lib/typst/model/types'
 import type { GuideMenuRequest } from '../organisms/TypstGuideMenu'
@@ -70,8 +72,9 @@ interface CanvasMenuOptions {
 export interface TypstCanvasMenu {
    menu:              CanvasMenu | null
    close:             () => void
-   /** Selects what a left click on a node of the page selects, and returns it (null when nothing is). */
-   selectFromPage:    (nodeId: NodeId, page?: number) => NodeId | null
+   /** Selects what a left click on a node of the page (in a repeat's `copy`) selects, and returns it (null when
+    *  nothing is). */
+   selectFromPage:    (nodeId: NodeId, page?: number, copy?: CopyTrail | null) => NodeId | null
    /** The canvas column's right-click. */
    handleContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
    /** A guide strip's right-click: the guide is selected and its menu opens. */
@@ -92,10 +95,10 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
    const [menu, setMenu] = useState<CanvasMenu | null>(null)
    const open = (opened: OpenedMenu): void => setMenu(current => ({ ...opened, serial: (current?.serial ?? 0) + 1 }))
 
-   function selectFromPage(nodeId: NodeId, page?: number): NodeId | null {
+   function selectFromPage(nodeId: NodeId, page?: number, copy?: CopyTrail | null): NodeId | null {
       scrollRef.current?.focus({ preventScroll: true })
       const target = clickSelection(editing.document, nodeId, canvasModeOf(editing.templateMode), editing.selectedId)
-      if (target !== null) editing.select(target, page)
+      if (target !== null) editing.select(target, page, copy)
       return target
    }
 
@@ -146,7 +149,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
                editing.select(target.id, target.at.page)
                selected = target.id
             } else {
-               selected = selectFromPage(regionNodeId(editing.document, target.id), target.at.page)
+               selected = selectFromPage(regionNodeId(editing.document, target.id), target.at.page, copyOfAttribute(target.element.getAttribute('data-region-copy')))
             }
             // A node a click there does not select (the flow under the veil of an open page template) is page space.
             if (selected === null) {
@@ -186,7 +189,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
       const nodeId = editing.selectedId
       if (nodeId !== null) {
          const openNodeMenu = (): void => {
-            const box = nodeElementOf(canvas, nodeId)?.getBoundingClientRect() ?? null
+            const box = nodeElementOf(canvas, nodeId, editing.selectedCopy)?.getBoundingClientRect() ?? null
             open({
                kind:    'node',
                request: {
@@ -202,7 +205,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
          }
          // A node scrolled out of the view is brought back first, so its menu opens beside it. A menu closes on any
          // scroll outside it, so it opens once that scroll has landed (at once when the column could not move).
-         const element = nodeElementOf(canvas, nodeId)
+         const element = nodeElementOf(canvas, nodeId, editing.selectedCopy)
          if (element !== null && !isInView(element.getBoundingClientRect(), view)) {
             const before = { top: canvas.scrollTop, left: canvas.scrollLeft }
             canvas.addEventListener('scroll', openNodeMenu, { once: true })

@@ -12,11 +12,13 @@ import type { HorizontalSide } from '../lib/typst/model/placedAnchors'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
 import type { PageGuidesProps } from './TypstPageGuides'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 
 // -- Lib Imports --
 import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 import { toolbarTop } from '../lib/typst/toolbarPlacement'
+import { copyAttribute, regionKey, regionsOfCopy } from '../lib/typst/copyRegions'
 
 // -- Hook Imports --
 import { useTypstToolbarSide } from '../hooks/useTypstToolbarSide'
@@ -51,14 +53,16 @@ interface TypstCanvasPageProps {
    /** The page breaks this page ends, drawn as selectable markers. */
    breakMarkers: readonly PageBreakMarker[]
    selectedId: string | null
+   /** The copy of a repeat the selection was picked in: of a node with copies, that copy's region alone is selected. */
+   selectedCopy?: CopyTrail | null
    /** A node a menu row previews (Select): its regions get a dashed ring beside the selection's. */
    previewId?: string | null
-   /** Select a region on click. */
-   onSelect:   (regionId: string) => void
+   /** Select a region on click, with the copy it belongs to. */
+   onSelect:   (regionId: string, copy?: CopyTrail | null) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
    onEdit:     (regionId: string, anchorRect: DOMRect) => void
-   /** A press on a region, which may start moving the placed item it belongs to. */
-   onRegionPointerDown?: (regionId: string, event: PointerEvent<HTMLElement>) => void
+   /** A press on a region (in a repeat's `copy`), which may start moving the placed item it belongs to. */
+   onRegionPointerDown?: (regionId: string, event: PointerEvent<HTMLElement>, copy: CopyTrail | null) => void
    /** The floating toolbar for the currently selected node, positioned above its region or its break marker
     *  when that is on this page, or below it when the room above is out of the visible canvas. Null when nothing
     *  is selected. */
@@ -203,7 +207,7 @@ const DENSITY_SETTLE_MS = 200
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides,
 }: TypstCanvasPageProps) {
@@ -230,7 +234,9 @@ export function TypstCanvasPage({
    const scale = layoutWidth > 0 ? layoutWidth / page.widthPt : 0
    const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
 
-   const selectedRegion = selectedId === null ? null : regions.find(region => region.id === selectedId) ?? null
+   // A node of a repeat's template is selected in one copy: the one picked, else the first drawn here.
+   const selectedRegions = selectedId === null ? [] : regionsOfCopy(regions, selectedId, selectedCopy)
+   const selectedRegion = selectedRegions[0] ?? null
 
    // The padded selection box, where the toolbar floats.
    const box = scale > 0 && selectedRegion !== null ? paddedRegionBox(selectedRegion, scale) : null
@@ -270,18 +276,19 @@ export function TypstCanvasPage({
             <TypstGuideStrips {...guides} scale={scale} pageWidthPt={page.widthPt} pageHeightPt={page.heightPt} onHover={setHoveredGuideId} />
          )}
          {scale > 0 && regions.map(region => {
-            const isSelected = selectedId === region.id
+            const isSelected = selectedRegions.includes(region)
             const isAside = isSelected && isChromeAside
             // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
             const isErrorPanel = quarantine.get(region.id)?.state === 'error'
             return (
                <button
-                  key={region.id}
+                  key={regionKey(region)}
                   type="button"
                   data-region-id={region.id}
+                  data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
-                  onPointerDown={event => onRegionPointerDown?.(region.id, event)}
-                  onClick={event => { event.stopPropagation(); onSelect(region.id) }}
+                  onPointerDown={event => onRegionPointerDown?.(region.id, event, region.copy ?? null)}
+                  onClick={event => { event.stopPropagation(); onSelect(region.id, region.copy ?? null) }}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
@@ -295,7 +302,7 @@ export function TypstCanvasPage({
          })}
          {scale > 0 && previewId !== null && regions.filter(region => region.id === previewId).map(region => (
             <div
-               key={`preview-${region.id}`}
+               key={`preview-${regionKey(region)}`}
                aria-hidden="true"
                data-preview-ring={region.id}
                className="pointer-events-none absolute rounded-[2px] outline-dashed outline-2 outline-offset-[3px] outline-accent-fill"
@@ -331,7 +338,7 @@ export function TypstCanvasPage({
             if (summary === undefined) return null
             return (
                <TypstQuarantineFrame
-                  key={`quarantine-${region.id}`}
+                  key={`quarantine-${regionKey(region)}`}
                   box={paddedRegionBox(region, scale)}
                   state={summary.state}
                   onGoToError={() => onGoToError(nodeId)}
@@ -362,7 +369,7 @@ export function TypstCanvasPage({
          )}
          {canResize && selectedRegion !== null && selectedWidth !== null && (
             <TypstWidthHandles
-               key={selectedRegion.id}
+               key={regionKey(selectedRegion)}
                region={selectedRegion}
                side={selectedWidth.side}
                widthPercent={selectedWidth.percent}

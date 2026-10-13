@@ -30,6 +30,7 @@ import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
 import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
+import { copyOfAttribute, regionElementsOf, regionOf, regionSelector } from '../../lib/typst/copyRegions'
 
 // #########
 // # TYPES #
@@ -38,10 +39,6 @@ import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
 // ###########
 // # HELPERS #
 // ###########
-
-function regionSelector(nodeId: NodeId): string {
-   return `[data-region-id="${CSS.escape(nodeId)}"]`
-}
 
 function pageIndexOf(element: Element): number {
    return Number(element.closest('[data-page-index]')?.getAttribute('data-page-index') ?? 0)
@@ -125,9 +122,17 @@ function readRegions(canvas: Element): ClickRegion[] {
       const frame = pageFrameOf(canvas, page)
       if (frame === null) return
       const rect = toPageRect(frame, unpaddedBoxOf(element))
-      regions.push({ id: element.getAttribute('data-region-id') ?? '', page, ...rect })
+      const copy = copyOfAttribute(element.getAttribute('data-region-copy'))
+      regions.push({ id: element.getAttribute('data-region-id') ?? '', page, ...rect, ...(copy === null ? {} : { copy }) })
    })
    return regions
+}
+
+/** The elements standing for a node on the pages, in page order: its regions (one copy of a node of a repeat's
+ *  template), or a page break's marker. */
+function nodeElementsOf(canvas: Element, nodeId: NodeId): Element[] {
+   const regions = regionElementsOf(canvas, nodeId, null)
+   return regions.length > 0 ? regions : Array.from(canvas.querySelectorAll(`[data-break-marker-id="${CSS.escape(nodeId)}"]`))
 }
 
 function toPageLine(frame: PageFrame, line: { left: number; right: number; y: number }): PageLine {
@@ -143,14 +148,12 @@ export function findCanvas(): Element | null {
    return window.document.querySelector('[data-typst-canvas]')
 }
 
-/** The screen boxes of every top-level flow node. `withoutPlaced` leaves the placed items out: they sit wherever
- *  they were put, not where the text runs. */
+/** The screen boxes of every top-level flow node (a Repeat's as a whole, not its copies'). `withoutPlaced` leaves
+ *  the placed items out: they sit wherever they were put, not where the text runs. */
 export function readFlowBoxes(typstDocument: TypstDocument, canvas: Element, withoutPlaced = false): FlowNodeBoxes[] {
    return typstDocument.flow.flatMap((node, index) => {
       if (withoutPlaced && node.kind === 'placed') return []
-      const boxes: NodeBox[] = []
-      canvas.querySelectorAll(regionSelector(node.id)).forEach(element => boxes.push(nodeBoxOf(element)))
-      return [{ index, boxes }]
+      return [{ index, boxes: regionElementsOf(canvas, node.id, null).map(nodeBoxOf) }]
    })
 }
 
@@ -173,19 +176,24 @@ export function readPageAreas(typstDocument: TypstDocument, canvas: Element): Pa
    return areas
 }
 
-/** The lists of one container node a drop can enter, on each page it is drawn on: a grid's cells, a placed item's,
- *  a columns node's or a Repeat's body. Nothing for any other node. */
+/** The lists of one container node a drop can enter, on each page it is drawn on (in each copy for a node of a
+ *  repeat's template): a grid's cells, a placed item's, a columns node's or a Repeat's body, a Repeat's in each of
+ *  its copies. Nothing for any other node. */
 export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
    if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns' && node.kind !== 'repeat') return []
    const bodies: DropBody[] = []
-   canvas.querySelectorAll(regionSelector(node.id)).forEach(element => {
+   const elements = Array.from(canvas.querySelectorAll(regionSelector(node.id)))
+   const bodyElements = node.kind === 'repeat' ? elements.filter(element => element.hasAttribute('data-region-copy')) : elements
+   bodyElements.forEach(element => {
       const page = pageIndexOf(element)
       const pageElement = element.closest('[data-page-index]')
       const frame = pageFrameOf(canvas, page)
       if (pageElement === null || frame === null) return
+      // What the body holds is read in the body's own copy.
+      const copy = copyOfAttribute(element.getAttribute('data-region-copy'))
       const boxesOn = (nodeId: NodeId): NodeBox[] => {
          const boxes: NodeBox[] = []
-         pageElement.querySelectorAll(regionSelector(nodeId)).forEach(child => boxes.push(nodeBoxOf(child)))
+         pageElement.querySelectorAll(regionSelector(nodeId, copy)).forEach(child => boxes.push(nodeBoxOf(child)))
          return boxes
       }
       if (node.kind !== 'grid') {
@@ -233,11 +241,7 @@ export function readListGap(typstDocument: TypstDocument, canvas: Element, paren
    const list = resolveParent(typstDocument, parent)?.list
    const pageElement = canvas.querySelector(`[data-page-index="${page}"]`)
    if (list === undefined || pageElement === null) return null
-   const children = list.map((node, index) => {
-      const boxes: NodeBox[] = []
-      pageElement.querySelectorAll(regionSelector(node.id)).forEach(element => boxes.push(nodeBoxOf(element)))
-      return { index, boxes }
-   })
+   const children = list.map((node, index) => ({ index, boxes: regionElementsOf(pageElement, node.id, null).map(nodeBoxOf) }))
    return nearestInsertionGap(insertionGaps(children, list.length, readPageAreas(typstDocument, canvas), page), pointerY)
 }
 
@@ -262,8 +266,7 @@ export function holdOfDrop(canvas: Element, target: CatalogDropTarget): Insertio
 /** The line an insert above or below a node holds on the page until the page shows the new block: along the top
  *  edge of the node's first box, or the bottom edge of its last. Null when the node draws nothing on screen. */
 export function besideHold(canvas: Element, nodeId: NodeId, side: 'above' | 'below'): InsertionHold | null {
-   const id = CSS.escape(nodeId)
-   const elements = canvas.querySelectorAll(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`)
+   const elements = nodeElementsOf(canvas, nodeId)
    const element = side === 'above' ? elements[0] : elements[elements.length - 1]
    if (element === undefined) return null
    const page = pageIndexOf(element)
@@ -286,8 +289,7 @@ export function anchorRectOfDrop(target: CatalogDropTarget): DOMRect {
 
 /** The page a node's last box is drawn on, or null when it draws nothing on screen. */
 export function lastPageOf(canvas: Element, nodeId: NodeId): number | null {
-   const id = CSS.escape(nodeId)
-   const elements = canvas.querySelectorAll(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`)
+   const elements = nodeElementsOf(canvas, nodeId)
    return elements.length === 0 ? null : pageIndexOf(elements[elements.length - 1])
 }
 
@@ -309,7 +311,7 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
    const targets = [area, { x: 0, y: 0, width: size.widthPt, height: size.heightPt }, ...flowBoxes]
    const snapped = keptOnPaper(snapMove(placedDropFrame(pointer), targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
    const drop = planPlacedDrop(typstDocument, page, snapped.rect, regions)
-   const anchor = drop === null ? undefined : regions.find(region => region.id === drop.anchorId && region.page === page)
+   const anchor = drop === null ? undefined : regionOf(regions, drop.anchorId, page, null)
    if (drop === null || anchor === undefined) return null
    return {
       page,

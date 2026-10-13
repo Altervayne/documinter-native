@@ -12,6 +12,7 @@ import { findNode } from '../model/nodeIndex'
 import { resolveParent } from '../model/treeUpdate'
 import { tableAt } from '../model/bindingOperations'
 import { chipAt, contentAt, nodeRuleSitesIn } from '../model/ruleSites'
+import { regionOf } from '../copyRegions'
 
 // -- Type Imports --
 import type { AtomBox, RangeBox } from '../atomBoxes'
@@ -112,17 +113,17 @@ export function ruledRowsOnPage(document: TypstDocument, tableId: NodeId, atomBo
  *  this page, else just below the one before it. */
 export function hiddenMarkersOnPage(document: TypstDocument, hidden: ReadonlySet<NodeId>, clickMap: readonly ClickRegion[], page: number): HiddenMarker[] {
    const markers: HiddenMarker[] = []
-   const regionOf = (nodeId: NodeId): ClickRegion | undefined => clickMap.find(region => region.id === nodeId && region.page === page)
+   const regionOn = (nodeId: NodeId): ClickRegion | undefined => regionOf(clickMap, nodeId, page, null)
    for (const nodeId of hidden) {
       const location = findNode(document, nodeId)
       const list = location === null ? null : resolveParent(document, location.parent)?.list ?? null
       if (location === null || list === null) continue
-      const after = list.slice(location.index + 1).map(node => regionOf(node.id)).find(region => region !== undefined)
+      const after = list.slice(location.index + 1).map(node => regionOn(node.id)).find(region => region !== undefined)
       if (after !== undefined) {
          markers.push({ nodeId, x: after.x, y: after.y - MARKER_GAP, width: after.width })
          continue
       }
-      const before = list.slice(0, location.index).reverse().map(node => regionOf(node.id)).find(region => region !== undefined)
+      const before = list.slice(0, location.index).reverse().map(node => regionOn(node.id)).find(region => region !== undefined)
       if (before !== undefined) markers.push({ nodeId, x: before.x, y: before.y + before.height + MARKER_GAP, width: before.width })
    }
    return markers

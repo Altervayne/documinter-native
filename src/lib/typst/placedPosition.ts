@@ -15,6 +15,7 @@ import type { PlacedCanvasTarget } from './placedCanvasTarget'
 
 // -- Utils Imports --
 import { anchorReference, offsetsForRect, pageItemReference, reanchorTarget, unrotatedRect } from './placedGeometry'
+import { regionOf } from './copyRegions'
 
 // #########
 // # TYPES #
@@ -45,7 +46,7 @@ export function planMoveWithText(drawnDocument: TypstDocument, item: PlacedCanva
    const rect = unrotatedRect(item.box)
    const anchorId = reanchorTarget(drawnDocument, item.page, rect.y, regions)
    if (anchorId === null) return null
-   const anchorBox = regions.find(region => region.id === anchorId && region.page === item.page)
+   const anchorBox = regionOf(regions, anchorId, item.page, null)
    const reference = anchorBox === undefined ? null : anchorReference(drawnDocument, anchorId, anchorBox)
    if (reference === null) return null
    return { target: { kind: 'anchor', anchorId }, position: offsetsForRect(reference, rect) }

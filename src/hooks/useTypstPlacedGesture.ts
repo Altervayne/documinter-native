@@ -30,6 +30,7 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { LiftedPixels } from '../lib/typst/pageLift'
 import type { PageFrame } from '../lib/typst/canvasPages'
 import type { PlacedCanvasTarget } from '../lib/typst/placedCanvasTarget'
+import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { PlacedChromeView, PlacedGestureState } from '../lib/typst/placedChromeView'
 import type { PlacedGeometry } from '../lib/typst/model/placedOperations'
 import type { BaselineSnap, FrameHandle } from '../lib/typst/placedTransform'
@@ -88,8 +89,9 @@ export interface TypstPlacedGesture {
    activity:    string | null
    /** The chrome drawn on a page, null when it draws nothing there. */
    viewOn:      (page: number) => PlacedChromeView | null
-   /** A press on a region of the page: it becomes a move of the item the region belongs to, once it travels. */
-   beginPress:  (regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>) => void
+   /** A press on a region of the page (in a repeat's `copy`): it becomes a move of the item the region belongs to,
+    *  once it travels. */
+   beginPress:  (regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>, copy?: CopyTrail | null) => void
    beginResize: (handle: FrameHandle, event: ReactPointerEvent<HTMLElement>) => void
    beginRotate: (event: ReactPointerEvent<HTMLElement>) => void
    /** A double-click on a handle: the axis it drags goes back to fitting the content, or an image frame fits its
@@ -174,7 +176,7 @@ export function useTypstPlacedGesture({
       liftRef.current = lift
    })
 
-   const target = placedCanvasTarget(document, drawnDocument, editing.selectedId, editing.selectedPage, regions, mode)
+   const target = placedCanvasTarget(document, drawnDocument, editing.selectedId, editing.selectedPage, regions, mode, editing.selectedCopy)
    const pageHash = target === null ? null : pages[target.page]?.hash ?? null
 
    // The selected item's pixels are lifted off its page as soon as it is selected, so they are there when a drag
@@ -280,7 +282,7 @@ export function useTypstPlacedGesture({
 
    // ==== Move ====
 
-   function beginPress(regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>): void {
+   function beginPress(regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>, copy: CopyTrail | null = null): void {
       const canvas = canvasRef.current
       if (event.button !== 0 || canvas === null || drawnDocument === null) return
       const itemId = movableTargetOf(document, regionId)
@@ -319,7 +321,7 @@ export function useTypstPlacedGesture({
       function onMove(moveEvent: PointerEvent): void {
          if (item === null) {
             if (Math.abs(moveEvent.clientX - startX) + Math.abs(moveEvent.clientY - startY) < ACTIVATION_PX) return
-            const found = placedCanvasTarget(documentRef.current, snapshot.drawnDocument, itemId, page, snapshot.regions, mode)
+            const found = placedCanvasTarget(documentRef.current, snapshot.drawnDocument, itemId, page, snapshot.regions, mode, copy)
             const frame = canvas === null ? null : pageFrameOf(canvas, page)
             if (found === null || frame === null) return
             item = found

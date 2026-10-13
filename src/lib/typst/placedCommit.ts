@@ -19,6 +19,7 @@ import type { FrameHandle } from './placedTransform'
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
 import { anchorReference, offsetsForRect, reanchorTarget, unrotatedRect } from './placedGeometry'
+import { regionOf } from './copyRegions'
 import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
 import { PLACED_DEFAULT_WIDTH } from './catalogInsertion'
 
@@ -63,10 +64,10 @@ export interface PlacedDrop {
 // # HELPERS #
 // ###########
 
-/** The reference a flow item anchored to `anchorId` would count from on `page`, or null when the anchor draws
- *  nothing there. */
+/** The reference a flow item anchored to `anchorId` (a node of the main flow, a Repeat by its box as a whole) would
+ *  count from on `page`, or null when the anchor draws nothing there. */
 function referenceOn(document: TypstDocument, anchorId: NodeId, page: number, regions: readonly ClickRegion[]): PlacedReference | null {
-   const box = regions.find(region => region.id === anchorId && region.page === page)
+   const box = regionOf(regions, anchorId, page, null)
    return box === undefined ? null : anchorReference(document, anchorId, box)
 }
 

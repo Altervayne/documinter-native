@@ -11,6 +11,7 @@ import type { DocumintSource } from '../lib/typst/model/promote'
 import { NOT_TAURI_SENTINEL, type ClickRegion, type TypstPageDescriptor } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById, type QuarantineSummary } from '../lib/typst/blockDiagnostics'
 import { paddedRegionBox } from '../lib/typst/svgMetrics'
+import { regionKey } from '../lib/typst/copyRegions'
 import { createPageLoadScheduler, type PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { focusBlockSourceLine, scrollAndFlash, scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
@@ -82,7 +83,7 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
                const isErrorPanel = quarantine.get(region.id)?.state === 'error'
                return (
                   <button
-                     key={region.id}
+                     key={regionKey(region)}
                      type="button"
                      data-preview-region-id={region.id}
                      onClick={() => onSelect(region.id)}
@@ -102,7 +103,7 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
                if (summary === undefined) return null
                return (
                   <TypstQuarantineFrame
-                     key={`quarantine-${region.id}`}
+                     key={`quarantine-${regionKey(region)}`}
                      box={paddedRegionBox(region, scale)}
                      state={summary.state}
                      onGoToError={() => onGoToError(blockId)}

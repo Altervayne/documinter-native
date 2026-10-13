@@ -493,6 +493,15 @@ pub(crate) fn compile_bundle_for_tests(files: &[SourceFile]) -> Result<PagedDocu
   compiled.warned.output.map_err(|errors| diagnostic_messages(&errors))
 }
 
+/// Compiles a bundle through the app's own compile and hands back the document with the sources it was compiled
+/// from, for tests that walk the node boxes through a cache of their own.
+#[cfg(test)]
+pub(crate) fn compile_bundle_with_sources_for_tests(files: &[SourceFile]) -> Result<(PagedDocument, HashMap<FileId, Source>), Vec<String>> {
+  let compiled = compile_files(files).map_err(|message| vec![message])?;
+  let sources = compiled.sources;
+  compiled.warned.output.map(|document| (document, sources)).map_err(|errors| diagnostic_messages(&errors))
+}
+
 // ####################
 // # ASSETS
 // ####################

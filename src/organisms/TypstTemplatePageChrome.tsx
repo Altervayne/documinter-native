@@ -31,6 +31,7 @@ import { isEmptyTemplate, templateEntryOf } from '../lib/typst/templateMode'
 import { emptyMarginZones, firstTopMm, veilRect } from '../lib/typst/templateVeil'
 import { lockLabel, scopeChipText, showsOnLabel } from '../lib/typst/templateWords'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
+import { regionOf } from '../lib/typst/copyRegions'
 
 // -- Component Imports --
 import { TypstCanvasLabel } from '../molecules/TypstCanvasLabel'
@@ -80,7 +81,8 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
    const { document, selectedId } = editing
    const isTemplate = template.mode === 'template'
    const selectedItem = selectedId === null ? null : movableTargetOf(document, selectedId)
-   const regionOf = (nodeId: string): ClickRegion | undefined => regions.find(region => region.id === nodeId)
+   // Page template content never sits in a repeat, so a node's one region on the page is its region as a whole.
+   const regionOn = (nodeId: string): ClickRegion | undefined => regionOf(regions, nodeId, null, null)
    const isSlotId = (nodeId: string): boolean => {
       const node = findNode(document, nodeId)?.node
       return node !== undefined && isSlot(node)
@@ -88,12 +90,12 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
 
    // The hovered template node's hint sits by the box of the node its template list holds.
    const hoveredEntry = !isTemplate && hoveredId !== null ? templateEntryOf(document, hoveredId) : null
-   const hoveredBox = hoveredEntry === null ? undefined : regionOf(hoveredEntry.nodeId) ?? regionOf(hoveredId ?? '')
+   const hoveredBox = hoveredEntry === null ? undefined : regionOn(hoveredEntry.nodeId) ?? regionOn(hoveredId ?? '')
    const hoveredIsSlot = hoveredId !== null && isSlotId(hoveredId)
 
    const refusal = template.refusal.refusal
    const note = editing.positionNote
-   const notedBox = isTemplate && note !== null && note.kind === 'page' && note.itemId === selectedId ? regionOf(note.itemId) : undefined
+   const notedBox = isTemplate && note !== null && note.kind === 'page' && note.itemId === selectedId ? regionOn(note.itemId) : undefined
    const notedEntry = notedBox === undefined ? null : templateEntryOf(document, notedBox.id)
 
    const draggedMm = template.firstTop.draggedMm
