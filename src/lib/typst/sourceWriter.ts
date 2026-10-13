@@ -68,6 +68,7 @@ interface NodeDraft {
    parent:     number
    anchor?:    string
    measuresOverflow?: true
+   repeat?:    true
 }
 
 /** Every file of a bundle, the main source first. */
@@ -196,12 +197,12 @@ export class SourceWriter {
     *  child writer; when it writes nothing, nothing is written (not even `leading`) and false comes back.
     *  `leading` is syntax written before the node, outside its range (a separator). `anchor` is the label the
     *  node's source ends with, for a node with nothing drawable to hit; `measuresOverflow` asks the compiler how far
-    *  the content of that labeled box runs past it. */
+    *  the content of that labeled box runs past it; `repeat` marks a node whose copies carry copy labels. */
    node(
       nodeId:  string,
       kind:    string,
       build:   (writer: SourceWriter) => void,
-      options: { leading?: string; anchor?: string; measuresOverflow?: boolean } = {},
+      options: { leading?: string; anchor?: string; measuresOverflow?: boolean; repeat?: boolean } = {},
    ): boolean {
       const child = this.child()
       build(child)
@@ -216,6 +217,7 @@ export class SourceWriter {
          parent:     -1,
          ...(options.anchor === undefined ? {} : { anchor: options.anchor }),
          ...(options.measuresOverflow === true ? { measuresOverflow: true } : {}),
+         ...(options.repeat === true ? { repeat: true } : {}),
       })
       this.append(child, index)
       return true
@@ -269,6 +271,7 @@ export class SourceWriter {
                parent:           draft.parent === -1 ? -1 : draft.parent + base,
                ...(draft.anchor === undefined ? {} : { anchor: draft.anchor }),
                ...(draft.measuresOverflow === undefined ? {} : { measuresOverflow: draft.measuresOverflow }),
+               ...(draft.repeat === undefined ? {} : { repeat: draft.repeat }),
             })
          }
       }

@@ -49,7 +49,8 @@ export interface LeafMap {
 /** The bytes one model node produced in one file. A node emitting a side file has one span in the file that
  *  names it and one covering the side file. `parent` indexes the enclosing span in the same file, -1 at a file's
  *  top level. `anchor` is the label on the box that stands for the node (a quarantine stub, an empty node, a
- *  placed item's outer box); `measuresOverflow` asks how far the content of that box runs past it. */
+ *  placed item's outer box); `measuresOverflow` asks how far the content of that box runs past it; `repeat` marks
+ *  a Repeat or a repeated grid row, whose copies carry the labels `rep-<id>-<index>` in the preview. */
 export interface NodeSpan {
    nodeId:           string
    kind:             string
@@ -61,6 +62,7 @@ export interface NodeSpan {
    parent:           number
    anchor?:          string
    measuresOverflow?: true
+   repeat?:          true
 }
 
 /** Bytes owned by no node: `template` for the preamble and show rules, `document` for the title, its fields and
@@ -90,6 +92,8 @@ export interface NodeTableEntry {
    atom?:   boolean
    /** The anchor's box has a fixed height the compiler measures the content against (a placed item's frame). */
    measuresOverflow?: true
+   /** The node prints its template once per item, each copy labeled `rep-<id>-<index>` in the preview. */
+   repeat?:  true
 }
 
 // ##############
@@ -102,6 +106,7 @@ export function nodeTable(map: SourceMap): NodeTableEntry[] {
       id: span.nodeId, file: span.file, start: span.start, end: span.end,
       ...(span.anchor === undefined ? {} : { anchor: span.anchor }),
       ...(span.measuresOverflow === undefined ? {} : { measuresOverflow: span.measuresOverflow }),
+      ...(span.repeat === undefined ? {} : { repeat: span.repeat }),
    }))
 }
 

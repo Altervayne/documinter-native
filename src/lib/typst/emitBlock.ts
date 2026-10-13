@@ -47,7 +47,7 @@ import { typstRgb, typstTrackList } from './documintStyle'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
 import { isEmptyLeaf } from './emptyNodes'
-import { repeatScope, testScope } from './pressEmit'
+import { repeatLoopHead, repeatScope, testScope } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 import { tableLinesForm } from './tableLinesEmit'
 
@@ -205,6 +205,14 @@ export interface BlockEmitContext {
    imageFrame?:   ImageFrameContext
    /** Inside a header or footer band: the room its figures and blank boxes keep to (bandFit.ts). */
    band?:         BandFit
+   /** Inside a grid cell of an `auto` column: a full-width block there takes all the free width of the grid and
+    *  squeezes the other columns, so a blank line keeps to its one hidden glyph. */
+   autoColumn?:   boolean
+   /** Inside the template of a Repeat or a repeated grid row: the item its chips and rules read. */
+   repeat?:       RepeatScope
+   /** The preview only: each copy of a Repeat or a repeated grid row carries its copy label (pressEmit.ts
+    *  copyLabel), the box the click map finds the copy by. Never set for a source that leaves the app. */
+   copyLabels?:   boolean
 }
 
 /** Sizing and placement for an embedded image: each size given is written, then the fit; `align` wraps the image
@@ -225,6 +233,11 @@ export interface TypstImageOptions {
  *  apart from user `<handle>` anchors. */
 export function anchorLabel(blockId: string): string {
    return `blk-${blockId}`
+}
+
+/** The repeat whose template holds what is being written, or null outside every template. */
+export function templateScope(context: BlockEmitContext): RepeatScope | null {
+   return context.repeat ?? null
 }
 
 /** How the chips of a leaf print where `scope` is the repeat in force; undefined without a data layer. */
@@ -447,7 +460,7 @@ function writeList(
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(index === 0 ? '[' : ', [')
-      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, null, item.richText))
+      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, templateScope(context), item.richText))
       if (item.children.length > 0) {
          writer.syntax(' ')
          writeList(writer, blockId, item.children, markerOrDefault(item.childMarker), itemPath, context)
@@ -463,7 +476,7 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(`${index === 0 ? '' : ', '}[${item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED} `)
-      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, null, item.richText))
+      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, templateScope(context), item.richText))
       if (item.children.length > 0) {
          writer.syntax(' ')
          writeChecklist(writer, blockId, item.children, itemPath, context)
@@ -477,27 +490,26 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 // # TABLES #
 // ##########
 
-/** The test picking the items of a repeat that print, as the argument of `filter`: a condition's own name when
- *  it is shown by it, else a function of the item. */
-function itemFilter(test: string, mode: 'showWhen' | 'hideWhen', item: string): string {
-   if (mode === 'showWhen' && test.endsWith(`(${item})`) && !test.slice(0, -item.length - 2).includes('(')) return test.slice(0, -item.length - 2)
-   return `${item} => ${shownTest(test, mode)}`
-}
-
 /** The opening of a bound row range, spread into the table's cells: a loop over the array's printed items, or
- *  an `if` around a static range. The cells follow as one array, which the loop joins across items. Null when
- *  the range is written as plain rows (static, with no visibility that applies). */
-function boundRangeOpening(binding: TableRowBinding, scope: RepeatScope | null, numbered: boolean, press: PressEmitter): { open: string; close: string } | null {
+ *  an `if` around a static range, tested in the template around the table (`enclosing`). The cells follow as one
+ *  array, which the loop joins across items. Null when the range is written as plain rows (static, with no
+ *  visibility that applies). */
+function boundRangeOpening(
+   binding:   TableRowBinding,
+   scope:     RepeatScope | null,
+   enclosing: RepeatScope | null,
+   numbered:  boolean,
+   press:     PressEmitter,
+): { open: string; close: string } | null {
    const visibility = binding.rules?.visibility
-   const filtering = testScope(scope, true)
-   const test = visibility === undefined ? null : press.test(visibility, filtering)
    if (scope === null) {
+      const test = visibility === undefined ? null : press.test(visibility, testScope(enclosing))
       if (test === null || visibility === undefined) return null
       return { open: `..if ${shownTest(test, visibility.mode)} {(`, close: '\n  )}' }
    }
-   const names = numbered ? `(${scope.number}, ${scope.item})` : scope.item
-   const filter = test === null || visibility === undefined ? '' : `.filter(${itemFilter(test, visibility.mode, filtering.item)})`
-   return { open: `..for ${names} in rows(${typstStringLiteral(scope.array)})${filter}${numbered ? '.enumerate(start: 1)' : ''} {(`, close: '\n  )}' }
+   const test = visibility === undefined ? null : press.test(visibility, testScope(scope, true))
+   const head = repeatLoopHead(scope, test === null || visibility === undefined ? null : { test, mode: visibility.mode }, { numbered, indexed: false })
+   return { open: `..for ${head.binding} in ${head.printed}${head.numbering} {(`, close: '\n  )}' }
 }
 
 /** One body cell: its leaf inside `[...]`, or a `table.cell` carrying its custom vertical lines and the fills of its
@@ -515,7 +527,8 @@ function writeBodyCell(
    stroke:    string | null,
 ): void {
    const press = context.press
-   const where = testScope(scope)
+   const reads = scope ?? templateScope(context)
+   const where = testScope(reads)
    const settings = [
       ...(scope === null ? [] : ['breakable: false']),
       ...(stroke === null ? [] : [`stroke: ${stroke}`]),
@@ -527,7 +540,7 @@ function writeBodyCell(
    const outer = hideTest === null || visibility === undefined ? [] : [hideOpening(hideTest, visibility.mode)]
    const inner = [...styleLookOpenings(press, rowRules?.styles, where, false), ...styleLookOpenings(press, cellRules?.rules.styles, where, false)]
    writer.syntax(settings.length > 0 ? `table.cell(${settings.join(', ')})[` : '[')
-   writeLeafText(writer, context, blockId, { kind: 'cell', row: position.row, column: position.column, header: false }, leafRunsAt(context, scope, cell), outer, inner)
+   writeLeafText(writer, context, blockId, { kind: 'cell', row: position.row, column: position.column, header: false }, leafRunsAt(context, reads, cell), outer, inner)
    writer.syntax(']')
 }
 
@@ -565,7 +578,7 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       headers.forEach((header, column) => {
          const stroke = lines.cellStroke('header', column)
          writer.syntax(`${column === 0 ? '' : ', '}${stroke === null ? '[' : `table.cell(stroke: ${stroke})[`}`)
-         writeLeafText(writer, context, block.id, { kind: 'cell', row: 0, column, header: true }, leafRunsAt(context, null, header))
+         writeLeafText(writer, context, block.id, { kind: 'cell', row: 0, column, header: true }, leafRunsAt(context, templateScope(context), header))
          writer.syntax(']')
       })
       writeLines(lines.headerLines, ', ')
@@ -579,11 +592,11 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
    while (rowIndex < rows.length) {
       const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
       const source = press === undefined ? null : rowRepeatSource({ id: block.id, rowBindings: bindings.rowBindings }, rowIndex)
-      const scope = source === null ? null : repeatScope(source.array)
+      const scope = source === null ? null : repeatScope(source.array, (context.repeat?.depth ?? -1) + 1)
       const between = scope === null ? [] : lines.betweenLines
       const opening = press === undefined || binding === null || binding.row !== rowIndex
          ? null
-         : boundRangeOpening(binding, scope, scope !== null && (between.length > 0 || rangeNumbersItems(rows, binding, scope.array, bindings)), press)
+         : boundRangeOpening(binding, scope, templateScope(context), scope !== null && (between.length > 0 || rangeNumbersItems(rows, binding, scope.array, bindings)), press)
       if (opening === null) {
          writer.syntax(',\n  ')
          for (let column = 0; column < columnCount; column += 1) {
@@ -640,7 +653,7 @@ function codeRaw(block: Block, code: string): string {
 
 /** A block's source before its layout wrapper. Writes nothing for a block with nothing to show. */
 function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
-   const body = (): void => writeLeafText(writer, context, block.id, { kind: 'body' }, leafRunsAt(context, null, block.richText))
+   const body = (): void => writeLeafText(writer, context, block.id, { kind: 'body' }, leafRunsAt(context, templateScope(context), block.richText))
    switch (block.type) {
       case 'p':
          body()
@@ -789,11 +802,12 @@ function withLooks(context: BlockEmitContext, content: string): string {
 }
 
 /** One blank line holding `content` (the hidden glyph by default, in the text looks of the node), as wide as its
- *  container, for an empty node to write inside a `#hide`. With an anchor it ends with the node's label, the box
- *  the click map finds; its metadata tag keeps the labeled frame alive, since `#hide` drops every frame left with
- *  nothing but hidden content. */
+ *  container (in an `auto` grid column, as wide as its content), for an empty node to write inside a `#hide`. With
+ *  an anchor it ends with the node's label, the box the click map finds; its metadata tag keeps the labeled frame
+ *  alive, since `#hide` drops every frame left with nothing but hidden content. */
 export function blankLine(context: BlockEmitContext, anchor: string | null, content: string = withLooks(context, HIDDEN_GLYPH)): string {
-   return anchor === null ? `#block(width: 100%)[${content}]` : `#block(width: 100%)[${content}#metadata(none)] <${anchor}>`
+   const block = context.autoColumn === true ? '#block' : '#block(width: 100%)'
+   return anchor === null ? `${block}[${content}]` : `${block}[${content}#metadata(none)] <${anchor}>`
 }
 
 /** A blank box `height` tall and `width` wide, under the anchor label when there is one. It draws nothing. */
@@ -883,7 +897,7 @@ export function writeOmitted(writer: SourceWriter, nodeId: NodeId, kind: string,
 /** The context of the nodes inside a node, and of its own leaves: its text looks added to the inherited ones,
  *  and its text ranges. */
 export function nodeContext<Context extends BlockEmitContext>(context: Context, rules: TargetRules | undefined, ranges: readonly TextRange[] | undefined): Context {
-   const looks = styleLookOpenings(context.press, rules?.styles, testScope(null), false)
+   const looks = styleLookOpenings(context.press, rules?.styles, testScope(templateScope(context)), false)
    return { ...context, looks: [...(context.looks ?? []), ...looks], ranges }
 }
 
@@ -908,12 +922,13 @@ export function writeBlockNode(
    // An image filling a frame with a height takes no spacing: there is nothing around it to space it from.
    const fills = context.imageFrame !== undefined && context.imageFrame.sides !== 'width'
    const spaced = fills ? { ...emitted.block, spaceAbove: undefined, spaceBelow: undefined } : emitted.block
-   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, testScope(null)))
+   const where = testScope(templateScope(context))
+   const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, where))
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
    const isEmpty = isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
    return writer.node(block.id, emitted.block.type, node => {
-      writeConditioned(node, visibilityTest(context.press, rules, testScope(null)), conditioned => {
+      writeConditioned(node, visibilityTest(context.press, rules, where), conditioned => {
          conditioned.wrapped(open, close, core => {
             if (isEmpty) writeEmptyCore(core, emitted.block, inner, anchor)
             else writeCore(core, emitted.block, inner, emitted.bindings)

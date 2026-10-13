@@ -7,6 +7,9 @@
  * the nodes inside it; its background is an outset block around it (inside a placed item, around its body, so
  * the placement stays the page's). A flow item of the main flow leaves a marker at its anchor, and the page rule
  * draws it on its layer, behind the text or in front of it; anywhere else it is placed in the flow at its anchor.
+ * A Repeat and a repeated grid row write their template once, inside a loop over the items of their array that
+ * print, bound once and tested so an empty array prints nothing and takes no room; each copy is kept whole on its
+ * page and, in the preview only, labeled by its item's index in the array.
  */
 
 // -- Type Imports --
@@ -15,14 +18,16 @@ import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
-   PlacedNode, SlotOverflow, TypstAsset, TypstStyles,
+   PlacedNode, RepeatNode, SlotOverflow, TypstAsset, TypstStyles,
 } from './model/types'
+import type { RepeatSource } from './model/pressScope'
+import type { RepeatLoopHead, RepeatScope } from './pressEmit'
 import type { PageNumberStyle } from '../format'
 
 // -- Utils Imports --
 import {
-   blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, visibilityTest, writeBlockNode,
-   writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
+   blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, styleLookOpenings, templateScope,
+   visibilityTest, writeBlockNode, writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
 } from './emitBlock'
 import { blankHeightIn, nestedBandFit } from './bandFit'
 import { isBlankText, isEmptyNode } from './emptyNodes'
@@ -33,7 +38,9 @@ import { leafAsBlock, leafBindings } from './model/leafBlock'
 import { contentAlignReach } from './model/placedContentAlign'
 import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
-import { testScope } from './pressEmit'
+import { repeatNumbersItems } from './model/itemNumbering'
+import { ownRepeatSource } from './model/pressScope'
+import { copyLabel, repeatLoopHead, repeatScope, testScope } from './pressEmit'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
@@ -44,6 +51,15 @@ import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // A node id used verbatim in a side-file path; anything else is spelled out in hex.
 const PATH_SAFE_ID = /^[A-Za-z0-9-]+$/
+
+// Typst's default space between two blocks, which no document setting changes: the space between the copies of a
+// Repeat with no gap of its own, as between the blocks of the flow.
+const FLOW_BLOCK_SPACING = '1.2em'
+
+// The padding of every copy of a Repeat whose item style rules set a background, so a tinted copy's text lines up
+// with the others', and the rounding of its corners, a node background's.
+const COPY_INSET = '2.5mm'
+const COPY_RADIUS = '2pt'
 
 const PLACE_ALIGNMENTS: Record<PlaceAlign, string> = {
    'top-left':     'top + left',
@@ -263,45 +279,199 @@ function cellAlignment(cell: GridCell, rowVertical: GridNode['verticalAlign']): 
    return parts.length === 0 ? null : parts.join(' + ')
 }
 
+/** What a cell of a repeated grid row adds for its item: the fills of the item style rules, after the cell's own
+ *  so they win, and the name the copy label is bound to (null when the copy carries none). */
+interface CellCopy {
+   fills: readonly string[]
+   label: string | null
+}
+
+/** Whether each cell of a grid, in row-major order, spans an `auto` column, its place found past the cells that
+ *  span rows into it. */
+function autoColumnCells(grid: GridNode): boolean[] {
+   const columnCount = grid.columns.length
+   const taken = new Set<string>()
+   let row = 0
+   let column = 0
+   const advance = (by: number): void => {
+      column += by
+      if (column >= columnCount) {
+         column = 0
+         row += 1
+      }
+   }
+   return grid.cells.map(cell => {
+      if (columnCount === 0) return false
+      while (taken.has(`${row}:${column}`)) advance(1)
+      const columnSpan = Math.min(cell.colSpan ?? 1, columnCount - column)
+      for (let spannedRow = row; spannedRow < row + (cell.rowSpan ?? 1); spannedRow += 1) {
+         for (let spannedColumn = column; spannedColumn < column + columnSpan; spannedColumn += 1) taken.add(`${spannedRow}:${spannedColumn}`)
+      }
+      const auto = grid.columns.slice(column, column + columnSpan).some(track => track.kind === 'auto')
+      advance(columnSpan)
+      return auto
+   })
+}
+
+/** The context of a cell's content: an `auto` column's when the cell spans one. */
+function cellContext(context: FlowEmitContext, autoColumn: boolean): FlowEmitContext {
+   return autoColumn ? { ...context, autoColumn: true } : context
+}
+
 /** One grid cell, at its own alignment. A cell holding nothing is an empty node of its own: it keeps one hidden
  *  line under its own anchor, recorded under the cell's id, so the page boxes the cell, draws its placeholder and
- *  takes a drop into it; nothing prints. */
-function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext): void {
+ *  takes a drop into it; nothing prints. A cell of a repeated row holds its content in a plain block, the box its
+ *  copy label goes on (a label on a grid cell never reaches the page; a full-width block would widen an `auto`
+ *  column). */
+function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext, copy?: CellCopy): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
    if (cell.rowSpan !== undefined && cell.rowSpan > 1) settings.push(`rowspan: ${cell.rowSpan}`)
    if (cell.fill !== undefined) settings.push(`fill: ${typstRgb(cell.fill)}`)
+   if (copy !== undefined) settings.push(...copy.fills)
    const alignment = cellAlignment(cell, verticalAlign)
    if (alignment !== null) settings.push(`align: ${alignment}`)
    writer.syntax(settings.length > 0 ? `grid.cell(${settings.join(', ')})[` : '[')
+   if (copy !== undefined) writer.syntax('#block[')
    if (cell.body.length === 0) {
       const anchor = blankAnchor(context, cell.id)
       writer.node(cell.id, 'cell', target => target.syntax(`#hide[${blankLine(context, anchor)}]`), anchor === null ? {} : { anchor })
    } else {
       writeFlowSequence(writer, cell.body, context)
    }
+   if (copy !== undefined) writer.syntax(copy.label === null ? ']' : `]#${copy.label}`)
    writer.syntax(']')
 }
 
-/** A grid, or the blank line a grid with no cell keeps under its anchor. In the preview a grid with an `auto`
- *  column strokes its cells with lines nothing sees, so the page reports where that column was laid out. */
-function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContext, anchor: string | null): void {
-   if (grid.cells.length === 0) {
-      writer.syntax(`#hide[${blankLine(context, anchor)}]`)
-      return
-   }
+/** A grid's own arguments: its tracks, gaps and alignment. In the preview a grid with an `auto` column strokes its
+ *  cells with lines nothing sees, so the page reports where that column was laid out. */
+function gridSettings(grid: GridNode, context: FlowEmitContext): string[] {
    const settings = [`columns: ${typstTrackList(grid.columns)}`]
    if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
    if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
    if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
    if (context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')) settings.push(`stroke: ${PROBE_STROKE}`)
-   writer.syntax(`#grid(\n  ${settings.join(',\n  ')}`)
-   for (const cell of grid.cells) {
-      writer.syntax(',\n  ')
-      writeCell(writer, cell, grid.verticalAlign, context)
+   return settings
+}
+
+/** A grid, or the blank line a grid with no cell keeps under its anchor. */
+function writeGrid(writer: SourceWriter, grid: GridNode, context: FlowEmitContext, anchor: string | null): void {
+   if (grid.cells.length === 0) {
+      writer.syntax(`#hide[${blankLine(context, anchor)}]`)
+      return
    }
+   writer.syntax(`#grid(\n  ${gridSettings(grid, context).join(',\n  ')}`)
+   const autoColumns = autoColumnCells(grid)
+   grid.cells.forEach((cell, index) => {
+      writer.syntax(',\n  ')
+      writeCell(writer, cell, grid.verticalAlign, cellContext(context, autoColumns[index]))
+   })
    writer.syntax(',\n)')
+}
+
+// ###########
+// # REPEATS #
+// ###########
+
+/** How a Repeat or a repeated grid row writes its template once per printed item: the scope its template reads,
+ *  the loop over the printed items, the context of its template (the item looks on top of the node's own), and
+ *  the fills of the item style rules. */
+interface ItemLoop {
+   scope:    RepeatScope
+   head:     RepeatLoopHead
+   template: FlowEmitContext
+   fills:    string[]
+}
+
+/** The loop of a node repeating over `source`: the item filter picks the printed items before they are numbered,
+ *  the number is bound only when something reads it, and the index (before the filter) only when the copies are
+ *  labeled. Null without a data layer, where the template is written once, as a table's row range is. */
+function itemLoop(node: RepeatNode | GridNode, source: RepeatSource, context: FlowEmitContext): ItemLoop | null {
+   const press = context.press
+   if (press === undefined) return null
+   const scope = repeatScope(source.array, (context.repeat?.depth ?? -1) + 1)
+   const visibility = source.itemRules?.visibility
+   const test = visibility === undefined ? null : press.test(visibility, testScope(scope, true))
+   const filter = test === null || visibility === undefined ? null : { test, mode: visibility.mode }
+   const head = repeatLoopHead(scope, filter, { numbered: repeatNumbersItems(node, source), indexed: context.copyLabels === true })
+   const where = testScope(scope)
+   const looks = styleLookOpenings(press, source.itemRules?.styles, where, false)
+   return {
+      scope,
+      head,
+      template: { ...context, repeat: scope, looks: [...(context.looks ?? []), ...looks] },
+      fills:    fillSpreads(press, source.itemRules?.styles, where),
+   }
+}
+
+/** Binds the items that print once and writes what `build` writes only when there is one: an empty array prints
+ *  nothing, not even the block spacing an empty grid would still take. */
+function writeGuarded(writer: SourceWriter, loop: ItemLoop, build: () => void): void {
+   writer.syntax(`#{\n  let ${loop.scope.printed} = ${loop.head.printed}\n  if ${loop.scope.printed}.len() > 0 [`)
+   build()
+   writer.syntax(']\n}')
+}
+
+/** The `for` spreading one item's cells into a grid, up to the body it binds them in. */
+function loopOpening(loop: ItemLoop): string {
+   return `..for ${loop.head.binding} in ${loop.scope.printed}${loop.head.numbering} {`
+}
+
+/** Writes what `build` writes inside the block of a Repeat's space above and below, or as it is without one. */
+function spaced(writer: SourceWriter, repeat: RepeatNode, build: () => void): void {
+   const spacing = [
+      ...(repeat.spaceAbove === undefined ? [] : [`above: ${repeat.spaceAbove}em`]),
+      ...(repeat.spaceBelow === undefined ? [] : [`below: ${repeat.spaceBelow}em`]),
+   ]
+   if (spacing.length > 0) writer.syntax(`#block(width: 100%, ${spacing.join(', ')})[`)
+   build()
+   if (spacing.length > 0) writer.syntax(']')
+}
+
+/** A Repeat over an array: its template once per printed item, each copy an unbreakable full-width block filled by
+ *  the item's background, the copies in a grid of `columns` equal shares, a line of copies moving to the next page
+ *  whole. Its own rules and background are the node's, tested on the document's data; its spacing and background
+ *  print only with a copy. An empty template keeps its blank line once, under the Repeat's anchor. */
+function writeRepeat(writer: SourceWriter, repeat: RepeatNode, source: RepeatSource, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
+   const loop = repeat.body.length === 0 ? null : itemLoop(repeat, source, context)
+   if (loop === null) {
+      spaced(writer, repeat, () => framed(writer, fills, () => writeBody(writer, repeat.body, context, anchor)))
+      return
+   }
+   const columns = repeat.columns ?? 1
+   const settings = ['breakable: false', 'width: 100%', ...(loop.fills.length > 0 ? [`inset: ${COPY_INSET}`, `radius: ${COPY_RADIUS}`] : []), ...loop.fills]
+   const label = context.copyLabels === true ? `#${copyLabel(repeat.id, loop.scope.depth)}` : ''
+   writeGuarded(writer, loop, () => spaced(writer, repeat, () => framed(writer, fills, () => {
+      writer.syntax(`#grid(\n  columns: ${columns === 1 ? '(1fr,)' : `(1fr,) * ${columns}`},\n  gutter: ${repeat.gap === undefined ? FLOW_BLOCK_SPACING : typstLength(repeat.gap)},\n`)
+      writer.syntax(`  ${loopOpening(loop)}(\n    [#block(${settings.join(', ')})[`)
+      writeFlowSequence(writer, repeat.body, loop.template)
+      writer.syntax(`]${label}],\n  )},\n)`)
+   })))
+}
+
+/** A grid whose one row prints once per printed item, its columns shared by every item. In the preview the copy
+ *  label is bound once per item and set on every cell; each cell takes the item's background as its fill. */
+function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatSource, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
+   const loop = grid.cells.length === 0 ? null : itemLoop(grid, source, context)
+   if (loop === null) {
+      framed(writer, fills, () => writeGrid(writer, grid, context, anchor))
+      return
+   }
+   const labeled = context.copyLabels === true
+   const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null }
+   writeGuarded(writer, loop, () => framed(writer, fills, () => {
+      writer.syntax(`#grid(\n  ${gridSettings(grid, context).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
+      if (labeled) writer.syntax(`    let ${loop.scope.copy} = ${copyLabel(grid.id, loop.scope.depth)}\n`)
+      writer.syntax('    (')
+      const autoColumns = autoColumnCells(grid)
+      grid.cells.forEach((cell, index) => {
+         writer.syntax('\n      ')
+         writeCell(writer, cell, grid.verticalAlign, cellContext(loop.template, autoColumns[index]), copy)
+         writer.syntax(',')
+      })
+      writer.syntax('\n    )\n  },\n)')
+   }))
 }
 
 /** The opening of a placed item, up to its outer box. A page item sits at its alignment on the page. A flow item
@@ -385,7 +555,7 @@ function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineConten
       return
    }
    writer.syntax(opening)
-   writeLeafText(writer, context, nodeId, { kind: 'body' }, leafRunsAt(context, null, richText))
+   writeLeafText(writer, context, nodeId, { kind: 'body' }, leafRunsAt(context, templateScope(context), richText))
    writer.syntax(closing)
 }
 
@@ -410,8 +580,6 @@ function framed(writer: SourceWriter, fills: readonly string[], build: () => voi
  *  `side` is a flow placed item's anchor side. Returns whether it did. */
 function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitContext, leading: string | undefined, side: HorizontalSide): boolean {
    if (node.kind === 'block') return writeLeaf(writer, node, context, leading)
-   // TODO: write a Repeat as its loop over the array's printed items; until then it prints nothing.
-   if (node.kind === 'repeat') return false
    const quarantined = context.quarantine?.get(node.id)
    if (quarantined?.kind === 'omitted') return writeOmitted(writer, node.id, node.kind, quarantined.heightPt, leading)
    if (quarantined?.kind === 'stub' || quarantined?.kind === 'errorPanel') {
@@ -422,14 +590,22 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
    const ranges = emitted.kind === 'title' ? emitted.ranges : undefined
    // A figure inside a container of a band no longer spans the band's width.
    const inner = { ...nodeContext(context, rules, ranges), band: nestedBandFit(context.band) }
-   const fills = fillSpreads(context.press, rules?.styles, testScope(null))
+   const where = testScope(templateScope(context))
+   const fills = fillSpreads(context.press, rules?.styles, where)
    const anchor = emitted.kind === 'placed'
       ? (context.layout === 'project' ? placedLabel(node.id) : null)
       : writesBlank(emitted) ? blankAnchor(context, node.id) : null
    const measuresOverflow = emitted.kind === 'placed' && anchor !== null && emitted.height !== undefined
-   return writer.node(node.id, node.kind, target => writeConditioned(target, visibilityTest(context.press, rules, testScope(null)), conditioned => {
+   // A Repeat with no array yet prints nothing; the canvas shows its hairline.
+   const source = ownRepeatSource(emitted)
+   const repeats = source !== null && context.press !== undefined
+   return writer.node(node.id, node.kind, target => writeConditioned(target, visibilityTest(context.press, rules, where), conditioned => {
       switch (emitted.kind) {
-         case 'grid':       framed(conditioned, fills, () => writeGrid(conditioned, emitted, inner, anchor)); return
+         case 'grid':
+            if (source !== null) writeRepeatedGrid(conditioned, emitted, source, inner, fills, anchor)
+            else framed(conditioned, fills, () => writeGrid(conditioned, emitted, inner, anchor))
+            return
+         case 'repeat':     if (source !== null) writeRepeat(conditioned, emitted, source, inner, fills, anchor); return
          case 'columns':
             framed(conditioned, fills, () => {
                conditioned.syntax(`#columns(${emitted.count}${emitted.gutter === undefined ? '' : `, gutter: ${typstLength(emitted.gutter)}`})[`)
@@ -443,7 +619,7 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
          case 'pageNumber': conditioned.syntax(`#context { ${pageNumberExpression(emitted.style, context.pageWords)} }`); return
          case 'title':      writeTitle(conditioned, emitted.id, emitted.richText, inner, fills, anchor); return
       }
-   }), { leading, ...(anchor === null ? {} : { anchor }), ...(measuresOverflow ? { measuresOverflow } : {}) })
+   }), { leading, ...(anchor === null ? {} : { anchor }), ...(measuresOverflow ? { measuresOverflow } : {}), ...(repeats ? { repeat: true } : {}) })
 }
 
 /** Nodes one after another, a blank line between each two that write anything, `firstLeading` before the

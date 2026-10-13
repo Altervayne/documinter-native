@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guide des exposants",
+  "type": "object",
+  "properties": {
+    "fair": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "dates": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "city",
+        "dates"
+      ]
+    },
+    "exhibitors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "stand": {
+            "type": "string"
+          },
+          "hall": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "offer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "featured": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "stand",
+          "hall",
+          "description"
+        ]
+      }
+    },
+    "papers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "weights": {
+            "type": "string"
+          },
+          "price": {
+            "description": "Money in major units (EUR), printed with 2 decimals and the currency sign.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "maker",
+          "weights",
+          "price"
+        ]
+      }
+    }
+  },
+  "required": [
+    "fair",
+    "exhibitors",
+    "papers"
+  ]
+}

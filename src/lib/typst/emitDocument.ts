@@ -4,7 +4,7 @@
  * then the first master's page setup with its header, footer and placed items), then the main flow, opened by
  * the first page's own content start. Pure and deterministic. The preview and the PDF compile the project layout
  * (the template module, the master lists, equations and raw sources in side files, rasters named by asset path)
- * and differ only by the quarantine stand-ins and the tables' line probes the preview passes; the .typ export is the standalone layout of the
+ * and differ only by the quarantine stand-ins, the tables' line probes and the copy labels the preview passes; the .typ export is the standalone layout of the
  * same document, every side file written in place.
  */
 
@@ -68,6 +68,9 @@ export interface TypstEmitOptions {
    /** The preview only: tables add transparent strokes where their lines print none, so the click map sees every
     *  column and row edge. Never set for a source that leaves the app. */
    lineProbes?:   boolean
+   /** The preview only: each copy of a Repeat or a repeated grid row carries its copy label, so the click map
+    *  tells the copies apart. Never set for a source that leaves the app. */
+   copyLabels?:   boolean
 }
 
 /** How a Typst document prints, whatever theme and accent its tab carries: light, on paper, in the default accent.
@@ -87,12 +90,12 @@ export function projectEmitOptions(
    return { layout: 'project', assetMode: 'table', assetPathFor, quarantine }
 }
 
-/** The options of the live preview: the PDF's, with the tables' line probes. */
+/** The options of the live preview: the PDF's, with the tables' line probes and the copy labels. */
 export function previewEmitOptions(
    assetPathFor: (dataUrl: string) => string | null,
    quarantine?:  ReadonlyMap<NodeId, QuarantinedNode>,
 ): TypstEmitOptions {
-   return { ...projectEmitOptions(assetPathFor, quarantine), lineProbes: true }
+   return { ...projectEmitOptions(assetPathFor, quarantine), lineProbes: true, copyLabels: true }
 }
 
 // ############
@@ -195,6 +198,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       figurePathFor:  options.figurePathFor,
       quarantine:     options.quarantine,
       lineProbes:     options.lineProbes,
+      copyLabels:     options.copyLabels,
       press,
       assets:         document.assets,
       styles:         document.styles,

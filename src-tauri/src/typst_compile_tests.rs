@@ -18,7 +18,7 @@ fn file(path: &str, text: &str) -> SourceFile {
 }
 
 fn entry(id: &str, path: &str, start: usize, end: usize) -> NodeEntry {
-  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None, atom: false, measures_overflow: false }
+  NodeEntry { id: id.to_string(), file: path.to_string(), start, end, anchor: None, atom: false, measures_overflow: false, repeat: false }
 }
 
 /// The atom row covering the first occurrence of `fragment` in the main source.

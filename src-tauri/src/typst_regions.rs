@@ -49,6 +49,10 @@ pub struct NodeEntry {
   /// The anchor's frame has a fixed height, and the content running past its bottom edge is reported.
   #[serde(default)]
   pub measures_overflow: bool,
+  /// The row is a Repeat or a repeated grid row: in the preview, each of its copies is a group labeled
+  /// `rep-<id>-<index>`, the index being the item's place in its array.
+  #[serde(default)]
+  pub repeat: bool,
 }
 
 /// The node table, indexed for lookups: rows per file sorted by start, each row's enclosing row, and per node
@@ -159,7 +163,7 @@ impl NodeTable {
 
     let mut hasher = DefaultHasher::new();
     for (row, entry) in entries.iter().enumerate() {
-      (&entry.id, &entry.file, &entry.anchor, entry.measures_overflow, parent[row]).hash(&mut hasher);
+      (&entry.id, &entry.file, &entry.anchor, entry.measures_overflow, entry.repeat, parent[row]).hash(&mut hasher);
     }
     for atom in &atom_entries {
       (&atom.id, &atom.file, atom.start, atom.end).hash(&mut hasher);

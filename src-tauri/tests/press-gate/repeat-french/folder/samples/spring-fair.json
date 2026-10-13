@@ -1,0 +1,102 @@
+{
+  "fair": {
+    "name": "Paper & Print Fair 2026",
+    "city": "Lyon",
+    "dates": "12-14 March 2026"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli",
+      "stand": "12",
+      "hall": "A",
+      "description": "Folded books and pop-up cards, made by hand in Lyon.",
+      "offer": "10% off every pop-up card",
+      "featured": true
+    },
+    {
+      "name": "Encres Delorme",
+      "stand": "7",
+      "hall": "B",
+      "description": "Inks ground from mineral pigments, sold by the gram.",
+      "featured": false
+    },
+    {
+      "name": "Reliure Ferrand",
+      "stand": "21",
+      "hall": "A",
+      "description": "Leather and cloth bindings, restored or new.",
+      "offer": "Initials gilded for free",
+      "featured": false
+    },
+    {
+      "name": "Papeterie du Rhône",
+      "stand": "3",
+      "hall": "B",
+      "description": "Paper made from cotton rag, in forty colors.",
+      "featured": true
+    },
+    {
+      "name": "Studio Grain",
+      "stand": "15",
+      "hall": "A",
+      "description": "Letterpress posters printed on a Heidelberg platen.",
+      "offer": ""
+    },
+    {
+      "name": "Les Cahiers Bleus",
+      "stand": "9",
+      "hall": "C",
+      "description": "Notebooks sewn by hand, every one numbered."
+    }
+  ],
+  "papers": [
+    {
+      "name": "Rives BFK",
+      "maker": "Arches",
+      "weights": "250 g, 280 g",
+      "price": 4.8
+    },
+    {
+      "name": "Munken Pure",
+      "maker": "Arctic Paper",
+      "weights": "120 g, 150 g, 300 g",
+      "price": 1.2
+    },
+    {
+      "name": "Tintoretto Gesso",
+      "maker": "Fedrigoni",
+      "weights": "250 g",
+      "price": 3.4
+    },
+    {
+      "name": "Somerset Velvet",
+      "maker": "St Cuthberts Mill",
+      "weights": "250 g, 300 g",
+      "price": 6.5
+    },
+    {
+      "name": "Pop’Set",
+      "maker": "Arjowiggins",
+      "weights": "170 g, 240 g",
+      "price": 2.1
+    },
+    {
+      "name": "Washi Kozo",
+      "maker": "Awagami",
+      "weights": "45 g",
+      "price": 7.9
+    },
+    {
+      "name": "Conqueror Laid",
+      "maker": "Antalis",
+      "weights": "100 g, 120 g",
+      "price": 1.6
+    },
+    {
+      "name": "Keaykolour",
+      "maker": "Arjowiggins",
+      "weights": "120 g, 300 g",
+      "price": 2.9
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+import { describe, it, expect } from 'vitest'
+
+import { emitTypstDocument, previewEmitOptions, typstDocumentSource, type TypstEnvelope } from './emitDocument'
+import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exportFolder'
+import { typstExportSlug } from './exportHeader'
+import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
+import {
+   buildEmptyCellDocument, buildExhibitorDocument, buildPapersDocument, CARDS_ID, EMPTY_SAMPLE_JSON, EXHIBITOR_SAMPLES, exhibitorEnvelope, LONG_SAMPLE_JSON,
+   PAPERS_ID, papersTitle, SPRING_SAMPLE_JSON,
+} from './pressGate/exhibitorDocument'
+import { nodeTable } from './sourceMap'
+import { bundleFiles } from './sourceWriter'
+import type { TypstDocument } from './model/types'
+
+// The repeat pass test, first half: the exhibitor guide (a Repeat of cards, then a grid row repeated
+// over the papers) and its variants, each written to a checked-in folder that the native suite
+// (typst_repeat_gate_tests.rs) compiles the way stock Typst does and with the app's own compile. Each folder holds
+// the preview bundle (copy labels and line probes on, the active sample as data.json) and the Single .typ with its
+// sample; the cards, the papers and the French guide add their Folder export, the first two the Single .typ without
+// its sample and the preview's node table. Run with UPDATE_PRESS_GATE=1 to write the folders again after a
+// deliberate change.
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+// The fonts folder is packed by the app from the native side; only the names reach the source's opening comment.
+const FONT_FILES: TypstFolderAsset[] = [
+   { path: 'fonts/Inter[opsz,wght].ttf', bytes: new Uint8Array() },
+   { path: 'fonts/Inter-OFL.txt', bytes: new Uint8Array() },
+   { path: 'fonts/JetBrainsMono[wght].ttf', bytes: new Uint8Array() },
+   { path: 'fonts/JetBrainsMono-OFL.txt', bytes: new Uint8Array() },
+]
+
+/** One golden folder: its document, its envelope, and which forms beside the preview and the Single .typ it holds. */
+interface RepeatCase {
+   folder:      string
+   document:    TypstDocument
+   envelope:    TypstEnvelope
+   folderForm?: boolean
+   inputForm?:  boolean
+}
+
+const CASES: RepeatCase[] = [
+   { folder: 'repeat-cards', document: buildExhibitorDocument(), envelope: exhibitorEnvelope(), folderForm: true, inputForm: true },
+   { folder: 'repeat-stacked', document: buildExhibitorDocument({ columns: 1 }), envelope: exhibitorEnvelope() },
+   { folder: 'repeat-filter', document: buildExhibitorDocument({ filtered: true }), envelope: exhibitorEnvelope() },
+   { folder: 'repeat-empty', document: buildExhibitorDocument({ activeSample: EXHIBITOR_SAMPLES.empty }), envelope: exhibitorEnvelope() },
+   { folder: 'repeat-no-array', document: buildExhibitorDocument({ noArray: true }), envelope: exhibitorEnvelope() },
+   { folder: 'repeat-grid-row', document: buildPapersDocument(), envelope: exhibitorEnvelope('en', papersTitle()), folderForm: true, inputForm: true },
+   { folder: 'repeat-french', document: buildExhibitorDocument({ language: 'fr' }), envelope: exhibitorEnvelope('fr'), folderForm: true },
+   { folder: 'repeat-auto-cell', document: buildEmptyCellDocument(), envelope: exhibitorEnvelope('en', papersTitle()) },
+]
+
+// ###########
+// # HELPERS #
+// ###########
+
+function previewBundle(repeatCase: RepeatCase): ReturnType<typeof emitTypstDocument> {
+   return emitTypstDocument(repeatCase.document, repeatCase.envelope, previewEmitOptions(() => null))
+}
+
+function exportFolder(repeatCase: RepeatCase): Promise<TypstFolder> {
+   return buildTypstFolder(repeatCase.document, repeatCase.envelope, { fonts: FONT_FILES })
+}
+
+/** Every file of a case's golden folder, by path. */
+async function caseFiles(repeatCase: RepeatCase): Promise<Map<string, Uint8Array>> {
+   const slug = typstExportSlug(repeatCase.envelope.title)
+   const bundle = previewBundle(repeatCase)
+   const files = new Map<string, Uint8Array>(bundleFiles(bundle).map(file => [`preview${file.path}`, encoder.encode(file.text)]))
+   files.set(`single/${slug}.typ`, encoder.encode(typstDocumentSource(repeatCase.document, repeatCase.envelope)))
+   if (repeatCase.inputForm === true) {
+      files.set(`single-input/${slug}.typ`, encoder.encode(typstDocumentSource(repeatCase.document, repeatCase.envelope, undefined, false)))
+      files.set('nodes.json', encoder.encode(`${JSON.stringify(nodeTable(bundle.sourceMap), null, 2)}\n`))
+   }
+   if (repeatCase.folderForm === true) {
+      const folder = await exportFolder(repeatCase)
+      files.set(`folder/${slug}.typ`, encoder.encode(folder.source))
+      for (const file of [...folder.dataFiles, ...folder.assets]) files.set(`folder/${file.path}`, file.bytes)
+   }
+   return files
+}
+
+/** The exported sources of a case: every `.typ` that leaves the app. */
+async function exportedSources(repeatCase: RepeatCase): Promise<string[]> {
+   const sources = [typstDocumentSource(repeatCase.document, repeatCase.envelope), typstDocumentSource(repeatCase.document, repeatCase.envelope, undefined, false)]
+   if (repeatCase.folderForm === true) sources.push((await exportFolder(repeatCase)).source)
+   return sources
+}
+
+// #########
+// # TESTS #
+// #########
+
+describe.each(CASES)('the repeat golden folder $folder', repeatCase => {
+   it('is the checked-in folder: the preview bundle, the Single .typ and, where it applies, the Folder export', async () => {
+      expectGolden(new URL(`${repeatCase.folder}/`, GATE_FOLDER), await caseFiles(repeatCase))
+   })
+
+   it('writes no copy label into any source that leaves the app', async () => {
+      for (const source of await exportedSources(repeatCase)) {
+         expect(source).not.toContain('label(')
+         expect(source).not.toContain('rep-')
+      }
+   })
+})
+
+describe('the repeat golden folders', () => {
+   it('label each copy in the preview only, by the Repeat or the grid and the item index', () => {
+      const cards = previewBundle(CASES[0]).main
+      expect(cards).toContain(`#label("rep-${CARDS_ID}-" + str(row-index))]`)
+      expect(cards).toContain(`let row-copy = label("rep-${PAPERS_ID}-" + str(row-index))`)
+      expect(cards).toContain('let printed-rows = rows("exhibitors").enumerate()\n')
+      expect(previewBundle(CASES[2]).main).toContain('let printed-rows = rows("exhibitors").enumerate().filter(((_, item)) => hall-a(item))\n')
+   })
+
+   it('mark the Repeat and the repeated grid in the node table, and no other row', () => {
+      const rows = nodeTable(previewBundle(CASES[0]).sourceMap).filter(row => row.repeat === true).map(row => row.id)
+      expect(rows).toEqual([CARDS_ID, PAPERS_ID])
+   })
+
+   it('write nothing for a Repeat with no array', () => {
+      const bundle = previewBundle(CASES[4])
+      expect(bundle.main).not.toContain('rows("exhibitors")')
+      expect(nodeTable(bundle.sourceMap).map(row => row.id)).not.toContain(CARDS_ID)
+   })
+
+   it('give the preview the active sample, and the Folder every sample', async () => {
+      const data = (repeatCase: RepeatCase): string | undefined => bundleFiles(previewBundle(repeatCase)).find(file => file.path === '/data.json')?.text
+      expect(data(CASES[0])).toBe(SPRING_SAMPLE_JSON)
+      expect(data(CASES[3])).toBe(EMPTY_SAMPLE_JSON)
+      const folder = await exportFolder(CASES[0])
+      expect(folder.dataFiles.map(file => file.path)).toEqual([
+         'data.json', 'data.schema.json', 'samples/spring-fair.json', 'samples/long-texts.json', 'samples/no-exhibitors.json', 'README.md',
+      ])
+      expect(decoder.decode(folder.dataFiles[3].bytes)).toBe(LONG_SAMPLE_JSON)
+   })
+})

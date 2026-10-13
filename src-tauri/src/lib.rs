@@ -73,6 +73,10 @@ mod typst_band_overflow_tests;
 #[cfg(test)]
 mod typst_paper_tests;
 
+// The repeating group: a Repeat and a repeated grid row exported and previewed, each copy labeled in the preview only.
+#[cfg(test)]
+mod typst_repeat_gate_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

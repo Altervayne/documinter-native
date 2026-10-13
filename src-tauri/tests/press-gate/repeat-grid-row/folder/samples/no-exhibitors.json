@@ -1,0 +1,58 @@
+{
+  "fair": {
+    "name": "Paper & Print Fair 2026",
+    "city": "Lyon",
+    "dates": "12-14 March 2026"
+  },
+  "exhibitors": [],
+  "papers": [
+    {
+      "name": "Rives BFK",
+      "maker": "Arches",
+      "weights": "250 g, 280 g",
+      "price": 4.8
+    },
+    {
+      "name": "Munken Pure",
+      "maker": "Arctic Paper",
+      "weights": "120 g, 150 g, 300 g",
+      "price": 1.2
+    },
+    {
+      "name": "Tintoretto Gesso",
+      "maker": "Fedrigoni",
+      "weights": "250 g",
+      "price": 3.4
+    },
+    {
+      "name": "Somerset Velvet",
+      "maker": "St Cuthberts Mill",
+      "weights": "250 g, 300 g",
+      "price": 6.5
+    },
+    {
+      "name": "Pop’Set",
+      "maker": "Arjowiggins",
+      "weights": "170 g, 240 g",
+      "price": 2.1
+    },
+    {
+      "name": "Washi Kozo",
+      "maker": "Awagami",
+      "weights": "45 g",
+      "price": 7.9
+    },
+    {
+      "name": "Conqueror Laid",
+      "maker": "Antalis",
+      "weights": "100 g, 120 g",
+      "price": 1.6
+    },
+    {
+      "name": "Keaykolour",
+      "maker": "Arjowiggins",
+      "weights": "120 g, 300 g",
+      "price": 2.9
+    }
+  ]
+}

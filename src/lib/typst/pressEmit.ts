@@ -14,12 +14,13 @@ import { pathUsages } from './model/pressCascade'
 import { effectiveFormat, printingFieldAt } from './model/pressFields'
 import { isPathInScope } from './model/pressScope'
 import { typstStringLiteral } from './inlineTypst'
-import { conditionsSection, ruleEmitter } from './ruleEmit'
+import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
 
 // -- Type Imports --
 import type { RuleSite } from './model/ruleSites'
 import type { StyleRule, Visibility } from './model/ruleTypes'
-import type { DataFieldFormat, DataPath, PressLayer, TypstDocument, TypstStyles } from './model/types'
+import type { DataFieldFormat, DataPath, NodeId, PressLayer, TypstDocument, TypstStyles } from './model/types'
+import type { VisibilityMode } from './model/ruleTypes'
 import type { ConditionDefinition, RuleHelper, TestScope } from './ruleEmit'
 
 // #############
@@ -38,13 +39,6 @@ export const PRESS_IMPORT = `#import ${typstStringLiteral(PRESS_FILE)}: *`
 const DEFAULT_LOCALE = 'en'
 
 const DEFAULT_CURRENCY = 'EUR'
-
-// The names a repeat binds its item and the item's 1-based number to. Repeats never nest, so one pair serves.
-const ITEM_NAME = 'row'
-const ITEM_NUMBER_NAME = 'row-number'
-
-// The name the test picking a repeat's printed items binds each item to.
-const FILTER_ITEM_NAME = 'item'
 
 // ==== Helper text ====
 // Written as raw strings: the backslash escapes (`\u{202F}`) are Typst's, so the exported source stays ASCII
@@ -263,12 +257,36 @@ const FIELD_CLOSE = String.raw`  else if type(value) == str { value }
  *  Single .typ without its sample). */
 export type PressDataForm = 'file' | 'embedded' | 'input'
 
-/** The repeat a table row is written in: the array it repeats over, and the names its item and the item's
- *  1-based number are bound to. */
-export interface RepeatScope {
-   array:  DataPath
-   item:   string
-   number: string
+/** The names a repeat's loop binds, one set per depth so a repeat inside a repeat never shadows the outer one. */
+export interface LoopNames {
+   /** The item. */
+   item:       string
+   /** Its 1-based number among the items that print. */
+   number:     string
+   /** Its index in the array, taken before the filter. */
+   index:      string
+   /** The item while the filter tests it. */
+   filterItem: string
+   /** The items that print, bound once so an empty array writes nothing at all. */
+   printed:    string
+   /** The copy label, bound once per item of a repeated grid row and set on each of its cells. */
+   copy:       string
+}
+
+/** The repeat a template, or a table row range, is written in: the array it repeats over, its depth (0 outside
+ *  every other repeat) and the names its loop binds. */
+export interface RepeatScope extends LoopNames {
+   array: DataPath
+   depth: number
+}
+
+/** The loop of a repeat over the items of its array that print: `printed`, the expression of those items
+ *  (indexed first when the loop reads the index, then filtered); `binding`, what one of them binds; `numbering`,
+ *  the call numbering them after the filter, or ''. */
+export interface RepeatLoopHead {
+   printed:   string
+   binding:   string
+   numbering: string
 }
 
 /** What a document's Press needs from the helpers, and its named conditions. */
@@ -299,9 +317,56 @@ export function pressLocale(styles: TypstStyles): string {
    return /^[a-z]+$/.test(primary) ? primary : DEFAULT_LOCALE
 }
 
-/** The scope of a repeat over `array`. */
-export function repeatScope(array: DataPath): RepeatScope {
-   return { array, item: ITEM_NAME, number: ITEM_NUMBER_NAME }
+/** The names the loop of a repeat at `depth` binds: `row`, `row-number`, `row-index` and the filter's `item` at
+ *  depth 0, then `row-2`, `row-2-number`, ... one level in. */
+export function loopNames(depth: number): LoopNames {
+   const suffix = depth === 0 ? '' : `-${depth + 1}`
+   return {
+      item:       `row${suffix}`,
+      number:     `row${suffix}-number`,
+      index:      `row${suffix}-index`,
+      filterItem: `item${suffix}`,
+      printed:    `printed-rows${suffix}`,
+      copy:       `row${suffix}-copy`,
+   }
+}
+
+/** The scope of a repeat over `array` at `depth`. */
+export function repeatScope(array: DataPath, depth = 0): RepeatScope {
+   return { array, depth, ...loopNames(depth) }
+}
+
+/** The argument of `filter` keeping the items a visibility shows, its test written on `item`: a condition's own
+ *  name when it is shown by it and the items are not indexed, else a function of the item (of the index and the
+ *  item when they are). */
+function itemFilter(test: string, mode: VisibilityMode, item: string, indexed: boolean): string {
+   if (!indexed && mode === 'showWhen' && test.endsWith(`(${item})`) && !test.slice(0, -item.length - 2).includes('(')) return test.slice(0, -item.length - 2)
+   return `${indexed ? `((_, ${item}))` : item} => ${shownTest(test, mode)}`
+}
+
+/** The loop over the items of `scope`'s array that print, `filter` the item filter's test and mode (null keeps
+ *  every item). `numbered` binds each item's number among the printed items; `indexed` its index in the array,
+ *  taken before the filter, which a copy label reads. A table's row range is never indexed. */
+export function repeatLoopHead(
+   scope:   RepeatScope,
+   filter:  { test: string; mode: VisibilityMode } | null,
+   options: { numbered: boolean; indexed: boolean },
+): RepeatLoopHead {
+   const { numbered, indexed } = options
+   const item = indexed ? `(${scope.index}, ${scope.item})` : scope.item
+   return {
+      printed:   `rows(${typstStringLiteral(scope.array)})${indexed ? '.enumerate()' : ''}${filter === null ? '' : `.filter(${itemFilter(filter.test, filter.mode, scope.filterItem, indexed)})`}`,
+      binding:   numbered ? `(${scope.number}, ${item})` : item,
+      numbering: numbered ? '.enumerate(start: 1)' : '',
+   }
+}
+
+/** The label of the copy of the Repeat or repeated grid `nodeId` written for the current item: `rep-<id>-` and
+ *  the item's index in its array, preceded at depth > 0 by the indices of the items around it, joined with dots
+ *  (`rep-<id>-0.2`). The preview only: an exported source carries no copy label. */
+export function copyLabel(nodeId: NodeId, depth: number): string {
+   const trail = Array.from({ length: depth + 1 }, (_unused, level) => `str(${loopNames(level).index})`).join(' + "." + ')
+   return `label(${typstStringLiteral(`rep-${nodeId}-`)} + ${trail})`
 }
 
 /** The path a lookup reads, relative to the item when it reads one (none for the item itself), and the `from:`
@@ -315,8 +380,11 @@ function lookupArguments(path: DataPath, scope: RepeatScope | null): string[] {
 /** Where a test is written inside a repeat bound as `scope`, or outside every repeat (null). `filtering` is
  *  the test that picks the items that print, which binds the item as `item` and has no number yet. */
 export function testScope(scope: RepeatScope | null, filtering = false): TestScope {
-   if (scope === null) return { array: null, item: ITEM_NAME, number: ITEM_NUMBER_NAME }
-   return filtering ? { array: scope.array, item: FILTER_ITEM_NAME, number: null } : { array: scope.array, item: scope.item, number: scope.number }
+   if (scope === null) {
+      const names = loopNames(0)
+      return { array: null, item: names.item, number: names.number }
+   }
+   return filtering ? { array: scope.array, item: scope.filterItem, number: null } : { array: scope.array, item: scope.item, number: scope.number }
 }
 
 /** The expression printing the chip at `path` where `scope` is the repeat in force: the lookup formatted by its

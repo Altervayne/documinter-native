@@ -489,7 +489,10 @@ describe('structured nodes', () => {
       }])
       expect(out).toContain('columns: (auto, 30mm),\n  rows: (1fr,),\n  row-gutter: 4pt')
       expect(out).toContain('grid.cell(colspan: 2, fill: rgb("#eeeeee"), align: center)[A]')
-      expect(out).toContain(',\n  [#hide[#block(width: 100%)[X]]],\n)')
+      // In an `auto` column the blank line keeps to its glyph; a full-width one would take the grid's free width.
+      expect(out).toContain(',\n  [#hide[#block[X]]],\n)')
+      const fixed = emit([{ kind: 'grid', id: 'g', columns: [{ kind: 'auto' }, { kind: 'length', length: { unit: 'mm', value: 30 } }], cells: [{ id: 'c1', body: [text('a', 'A')] }, { id: 'c2', body: [] }] }])
+      expect(fixed).toContain('  [A],\n  [#hide[#block(width: 100%)[X]]],\n)')
    })
 
    it('sits the cells of a taller row at the grid\'s vertical alignment, a cell\'s own alignment keeping it', () => {
