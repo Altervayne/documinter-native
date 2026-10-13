@@ -24,7 +24,7 @@ import { edgePositionKey, editTableLineEdges, positionOf, printedEdges, sameLine
 import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
 import {
-   cellAt, edgeAt, edgeSegments, printedItemCount, rangeBoxes, rangeEdges, rangeFrom, sameRange, tableLinesParts, tableLinesShapeOf,
+   cellAt, cellTextsOf, edgeAt, edgeSegments, printedItemCount, rangeBoxes, rangeEdges, rangeFrom, sameRange, tableLinesParts, tableLinesShapeOf,
 } from '../lib/typst/tableLinesGeometry'
 import { edgeLabel, rangeLabel } from '../lib/typst/tableLinesWords'
 
@@ -34,7 +34,7 @@ import type { ClickRegion } from '../lib/typst/compilePreview'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { NodeId, TableEdgePosition, TableLineColor, TableLineEdge, TableLineStyle, TableLineWeight, TypstDocument } from '../lib/typst/model/types'
 import type {
-   BorderAction, CellRange, CellText, EdgeSegment, PrintedCell, RangeBox, TableLinesPart, TableLinesShape,
+   BorderAction, CellRange, EdgeSegment, PrintedCell, RangeBox, TableLinesPart, TableLinesShape,
 } from '../lib/typst/tableLinesGeometry'
 
 // #########
@@ -138,15 +138,6 @@ function partBounds(part: TableLinesPart): PageRect {
    return { x, y, width: part.columns[part.columns.length - 1] - x, height: (part.rows[part.rows.length - 1]?.bottom ?? y) - y }
 }
 
-function cellTexts(atomBoxes: readonly AtomBox[], tableId: NodeId): CellText[] {
-   const texts: CellText[] = []
-   for (const box of atomBoxes) {
-      if (box.nodeId !== tableId || box.field.kind !== 'cell') continue
-      texts.push({ page: box.page, row: box.field.header ? 'header' : box.field.row, centerY: box.y + box.height / 2 })
-   }
-   return texts
-}
-
 // ########
 // # HOOK #
 // ########
@@ -188,7 +179,7 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
    const repeatArray = drawnTable?.rowBindings?.find(binding => binding.repeat !== undefined)?.repeat
    const parts = shape === null || tableId === null
       ? []
-      : tableLinesParts(shape, regions.filter(region => region.id === tableId), cellTexts(atomBoxes, tableId), repeatArray === undefined ? 0 : itemCount(repeatArray))
+      : tableLinesParts(shape, regions.filter(region => region.id === tableId), cellTextsOf(atomBoxes, tableId), repeatArray === undefined ? 0 : itemCount(repeatArray))
    const style = styleWith(weight, color, customHex)
    const breaks = parts.length > 1
    const columnNames = table === null ? [] : columnNamesOf(table, number => t.typstColumnFallbackName.replace('{number}', String(number)))

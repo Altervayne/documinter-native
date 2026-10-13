@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { gutterMenuEntries, nodeMenuEntries, type NodeMenuCommands, type NodeMenuInput } from './nodeMenuEntries'
-import { buildPressFixture } from './model/fixtures'
+import { buildPressFixture, buildRepeatFixture } from './model/fixtures'
+import { setColumnAlign } from './model/bindingOperations'
+import { tableShapeKey } from './model/tableShape'
 import { updateNodeById } from './model/treeUpdate'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { translations, type T } from '../i18n'
 import type { RuleActions } from '../../hooks/useRuleActions'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
 import type { CanvasMode } from './editPermissions'
-import type { FlowNode, GridNode, PlacedNode, RepeatNode, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, GridNode, PlacedNode, RepeatNode, TypstDocument } from './model/types'
+import type { NodeMenuSubTargets } from './nodeMenuEntries'
 
 // The node menu per target, against the accepted scene's table of entries: the order, what is left out, what is
 // disabled with its reason, and every entry acting on the node the menu was built for.
@@ -438,5 +441,178 @@ describe('the row gutter\'s slice', () => {
    it('is empty for a table the document no longer holds, and speaks French', () => {
       expect(gutter(0, flowDocument([])).entries).toEqual([])
       expect(lines(gutter(1, unbound(), french).entries).slice(0, 4)).toEqual(['# Ligne 2', 'Insérer une ligne au-dessus', 'Insérer une ligne en-dessous', 'Supprimer cette ligne'])
+   })
+})
+
+// ###############
+// # SUB-TARGETS #
+// ###############
+
+describe('the canvas sub-targets: a table row and cell, a printed field', () => {
+   const ROW_RULES = ['Show when...', 'Hide when...', 'Style rule...']
+   const press = buildPressFixture()
+   const shape = tableShapeKey(press, 'items-table') ?? ''
+   const cellAt = (row: number | 'header', column: number, document: TypstDocument = press): NodeMenuSubTargets => (
+      { cell: { row, column, shape: tableShapeKey(document, document === press ? 'items-table' : 'stand') ?? '' } }
+   )
+   const descriptionChip: NonNullable<NodeMenuSubTargets['field']> = {
+      target: { kind: 'chip', nodeId: 'items-table', field: { kind: 'tableCell', row: 0, column: 1 }, offset: 0 },
+      path:   'items[].description',
+   }
+
+   /** The menu the canvas opens on a data document, with the rule items' subjects recorded. */
+   function canvas(nodeId: string, sub: NodeMenuSubTargets, document: TypstDocument = press, lang: T = t): { entries: ContextMenuEntry[]; calls: Call[] } {
+      const { commands, calls } = recorder()
+      const recordingRules = {
+         visibilityModeOf: () => null,
+         startVisibility:  (subject: unknown, mode: unknown) => calls.push({ name: 'startVisibility', args: [subject, mode] }),
+         startStyleRule:   (subject: unknown) => calls.push({ name: 'startStyleRule', args: [subject] }),
+      } as unknown as RuleActions
+      const counts: Record<string, number> = { items: 4 }
+      const input: NodeMenuInput = {
+         t: lang, document, nodeId, mode: 'content', surface: 'canvas', sub, hasFields: true, itemCount: array => counts[array] ?? 0,
+         anchorRect: ANCHOR, commands, rules: recordingRules,
+      }
+      return { entries: nodeMenuEntries(input), calls }
+   }
+
+   it('names a body row in the title, edits it and its column under Rows and columns, and puts it first in Data', () => {
+      expect(shape).not.toBe('')
+      expect(lines(canvas('items-table', cellAt(1, 1)).entries)).toEqual([
+         'title Table, row 2', 'Edit in window', 'Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert below >',
+         '---', '# Rows and columns', 'Insert row above', 'Insert row below', 'Delete this row', 'Column 2 >', 'Edit lines',
+         '---', '# Layout', 'Place an item here',
+         '---', '# Row 2', 'Repeat for each item of > (d)', ...ROW_RULES, 'This cell >', 'Table >',
+         ...TAIL,
+      ])
+   })
+
+   it('holds the column\'s inserts, its alignment and its delete in the column submenu', () => {
+      expect(lines(submenu(canvas('items-table', cellAt(1, 1)).entries, 'column'))).toEqual([
+         'Insert column left', 'Insert column right', '---', '[Alignment: left]', '---', 'Delete this column',
+      ])
+      expect(lines(submenu(canvas('items-table', cellAt(0, 2)).entries, 'column'))[3]).toBe('[Alignment: right]')
+   })
+
+   it('offers the repeating row its arrays, the current one checked, and This cell and Table their rules', () => {
+      const { entries } = canvas('items-table', cellAt(0, 1))
+      expect(lines(entries)[0]).toBe('title Table, row 1')
+      expect(lines(submenu(entries, 'repeat'))).toEqual(['items [x]', '---', 'Stop repeating'])
+      expect(lines(submenu(entries, 'thisCell'))).toEqual(ROW_RULES)
+      expect(lines(submenu(entries, 'nodeData'))).toEqual(ROW_RULES)
+   })
+
+   it('names the header row, refusing what only a body row takes', () => {
+      const { entries } = canvas('items-table', cellAt('header', 0))
+      const rows = lines(entries)
+      expect(rows[0]).toBe('title Table, header row')
+      expect(rows.slice(rows.indexOf('# Rows and columns'), rows.indexOf('# Rows and columns') + 6)).toEqual([
+         '# Rows and columns', 'Insert row above (d)', 'Insert row below', 'Delete this row (d) Not on the header row', 'Column 1 >', 'Edit lines',
+      ])
+      expect(rows.slice(rows.indexOf('# Header row'))).toEqual([
+         '# Header row', 'Repeat for each item of > (d)', 'Show when... (d)', 'Hide when... (d)', 'Style rule... (d)', 'This cell > (d)', 'Table >', ...TAIL,
+      ])
+      expect(item(entries, 'Insert row above').title).toBe('Not on the header row')
+   })
+
+   it('puts a printed field first in Data, the paragraph\'s own rules in its submenu', () => {
+      const field: NodeMenuSubTargets = { field: { target: { kind: 'chip', nodeId: 'bill-to', field: { kind: 'richText' }, offset: 9 }, path: 'client.name' } }
+      const { entries } = canvas('bill-to', field)
+      const rows = lines(entries)
+      expect(rows[0]).toBe('title Paragraph')
+      expect(rows.slice(rows.indexOf('# This field: client.name'))).toEqual(['# This field: client.name', ...ROW_RULES, 'Paragraph >', ...TAIL])
+   })
+
+   it('keeps Rows and columns on a field\'s row in a table, the field first in Data, then its row, cell and table', () => {
+      const { entries } = canvas('items-table', { ...cellAt(0, 1), field: descriptionChip })
+      const rows = lines(entries)
+      expect(rows[0]).toBe('title Table, row 1')
+      expect(rows).toContain('# Rows and columns')
+      expect(rows.slice(rows.indexOf('# This field: items[].description'))).toEqual([
+         '# This field: items[].description', ...ROW_RULES, 'Row 1 >', 'This cell >', 'Table >', ...TAIL,
+      ])
+      expect(lines(submenu(entries, 'rowData'))).toEqual(['Repeat for each item of >', ...ROW_RULES])
+   })
+
+   it('refuses the row\'s Repeat for a cell of a table inside a Repeat, and selects the Repeat by its array', () => {
+      const stand = { kind: 'block', id: 'stand', type: 'table', richRows: [[[{ text: 'Stand' }], [{ text: 'B12' }]]] } as BlockNode
+      const document: TypstDocument = updateNodeById(buildRepeatFixture(), 'cards', node => (node.kind === 'repeat' ? { ...node, body: [...node.body, stand] } : node))
+      const { entries } = canvas('stand', cellAt(0, 1, document), document)
+      const rows = lines(entries)
+      expect(rows[0]).toBe('title Table, row 1')
+      expect(rows.slice(rows.indexOf('# Row 1'), rows.indexOf('# Row 1') + 7)).toEqual(['# Row 1', 'Repeat for each item of > (d)', ...ROW_RULES, 'This cell >', 'Table >'])
+      expect(entries.find(entry => 'type' in entry && entry.type === 'submenu' && entry.id === 'repeat')).toMatchObject({ hint: 'Inside a Repeat' })
+      expect(lines(submenu(entries, 'select'))).toEqual(['For each: items'])
+   })
+
+   it('acts at the pointer\'s row and column, each entry on the table it was built for', () => {
+      const { entries, calls } = canvas('items-table', cellAt(1, 1))
+      for (const label of ['Insert row above', 'Insert row below', 'Delete this row']) item(entries, label).onSelect()
+      const column = submenu(entries, 'column')
+      for (const label of ['Insert column left', 'Insert column right', 'Delete this column']) item(column, label).onSelect()
+      const alignment = column.find(entry => 'type' in entry && entry.type === 'segmented')
+      if (alignment === undefined || !('type' in alignment) || alignment.type !== 'segmented') throw new Error('no alignment')
+      alignment.onChange('center')
+      expect(calls).toEqual([
+         { name: 'insertRow', args: ['items-table', 1] },
+         { name: 'insertRow', args: ['items-table', 2] },
+         { name: 'removeRow', args: ['items-table', 1] },
+         { name: 'insertColumn', args: ['items-table', 1] },
+         { name: 'insertColumn', args: ['items-table', 2] },
+         { name: 'removeColumn', args: ['items-table', 1] },
+         { name: 'setColumnAlign', args: ['items-table', 1, 'center'] },
+      ])
+      const header = canvas('items-table', cellAt('header', 0))
+      item(header.entries, 'Insert row below').onSelect()
+      expect(header.calls).toEqual([{ name: 'insertRow', args: ['items-table', 0] }])
+   })
+
+   it('opens each rule on its own target: the field, the row, the cell, the table', () => {
+      const { entries, calls } = canvas('items-table', { ...cellAt(1, 2), field: { target: { kind: 'chip', nodeId: 'items-table', field: { kind: 'tableCell', row: 1, column: 2 }, offset: 0 }, path: 'total' } })
+      item(entries, 'Show when...').onSelect()
+      item(submenu(entries, 'rowData'), 'Hide when...').onSelect()
+      item(submenu(entries, 'thisCell'), 'Style rule...').onSelect()
+      item(submenu(entries, 'nodeData'), 'Show when...').onSelect()
+      expect(calls.map(call => call.args[0])).toEqual([
+         { kind: 'target', target: { kind: 'chip', nodeId: 'items-table', field: { kind: 'tableCell', row: 1, column: 2 }, offset: 0 } },
+         { kind: 'target', target: { kind: 'rows', nodeId: 'items-table', row: 1 } },
+         { kind: 'target', target: { kind: 'cell', nodeId: 'items-table', row: 1, column: 2 } },
+         { kind: 'target', target: { kind: 'node', nodeId: 'items-table' } },
+      ])
+   })
+
+   it('drops a cell once the table\'s shape changed and a field once its chip is gone: the plain menu', () => {
+      const stale = canvas('items-table', { cell: { row: 1, column: 1, shape: '9x9' } })
+      expect(lines(stale.entries)[0]).toBe('title Table')
+      expect(lines(stale.entries)).not.toContain('Insert row above')
+      expect(lines(stale.entries)).toContain('# Data')
+      const moved = canvas('bill-to', { field: { target: { kind: 'chip', nodeId: 'bill-to', field: { kind: 'richText' }, offset: 3 }, path: 'client.name' } })
+      expect(lines(moved.entries)).toContain('# Data')
+      expect(lines(moved.entries)).not.toContain('# This field: client.name')
+      // An edit that keeps the table's shape keeps the cell.
+      expect(lines(canvas('items-table', cellAt(1, 1), setColumnAlign(press, 'items-table', 0, 'right').document).entries)[0]).toBe('title Table, row 2')
+   })
+
+   it('leaves Data out on a document without fields, keeping Rows and columns', () => {
+      const plain = flowDocument([leaf('plainTable', 'table', { richHeaders: [[{ text: 'A' }], [{ text: 'B' }]], richRows: [[[], []], [[], []]] })])
+      const { commands } = recorder()
+      const entries = nodeMenuEntries({
+         t, document: plain, nodeId: 'plainTable', mode: 'content', surface: 'canvas', hasFields: false, itemCount: () => 0, anchorRect: ANCHOR, commands, rules,
+         sub: { cell: { row: 0, column: 0, shape: tableShapeKey(plain, 'plainTable') ?? '' } },
+      })
+      expect(lines(entries)).toEqual([
+         'title Table, row 1', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         '---', '# Rows and columns', 'Insert row above', 'Insert row below', 'Delete this row', 'Column 1 >', 'Edit lines',
+         '---', '# Layout', 'Place an item here', ...TAIL,
+      ])
+   })
+
+   it('speaks French', () => {
+      const rows = lines(canvas('items-table', cellAt('header', 1), press, french).entries)
+      expect(rows[0]).toBe('title Tableau, ligne d\'en-tête')
+      expect(rows).toContain('# Lignes et colonnes')
+      expect(rows).toContain('Colonne 2 >')
+      expect(rows).toContain('Supprimer cette ligne (d) Pas sur la ligne d\'en-tête')
+      expect(lines(canvas('items-table', cellAt(1, 0), press, french).entries)[0]).toBe('title Tableau, ligne 2')
    })
 })

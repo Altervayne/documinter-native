@@ -4,7 +4,9 @@
  * so the Block panel and the toolbar follow; empty page space opens the page's menu and clears the selection as a
  * click there does, the canvas around the pages Page view and the Document menu. A guide's strip opens the guide's
  * menu through here too, so a guide menu and a node menu are never open together. The rulers and the Custom lines
- * chrome keep their own menus: they take the press before it reaches the canvas column.
+ * chrome keep their own menus: they take the press before it reaches the canvas column. Inside the node, the table
+ * row and cell and the printed field under the pointer are read from the last good compile's boxes and outlined on
+ * the page while the menu is open.
  */
 
 // -- React Imports --
@@ -16,7 +18,8 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { CATALOG_DENSITY, isOfferedAt } from '../lib/typst/blockKinds'
-import { canvasMenuTargetAt } from '../lib/typst/menuHitTest'
+import { pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
+import { canvasMenuTargetAt, subTargetsAt } from '../lib/typst/menuHitTest'
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
 import { FLOW_INSERT_KINDS, TEMPLATE_INSERT_KINDS } from '../lib/typst/nodeMenuEntries'
 import { canvasModeOf, clickSelection } from '../lib/typst/templateMode'
@@ -26,8 +29,8 @@ import { catalogDropAt } from '../organisms/TypstBlocksPanel/useCatalogCardDrag'
 import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 import type { CatalogBlockKind } from '../lib/typst/blockKinds'
 import type { CatalogDropTarget } from '../lib/typst/catalogDropTarget'
-import type { MenuPage } from '../lib/typst/menuHitTest'
-import type { NodeId } from '../lib/typst/model/types'
+import type { DrawnBoxes, MenuPage, SubTargetHit, SubTargetMark } from '../lib/typst/menuHitTest'
+import type { DataPath, NodeId } from '../lib/typst/model/types'
 import type { GuideMenuRequest } from '../organisms/TypstGuideMenu'
 import type { NodeMenuRequest } from '../organisms/TypstNodeMenu'
 import type { PageMenuRequest } from '../organisms/TypstPageMenu'
@@ -37,7 +40,8 @@ import type { PageMenuRequest } from '../organisms/TypstPageMenu'
 // #########
 
 type OpenedMenu =
-   | { kind: 'node'; request: NodeMenuRequest }
+   /** `marks` outline its sub-targets on their page while it is open. */
+   | { kind: 'node'; request: NodeMenuRequest; marks: SubTargetMark[] }
    | { kind: 'page'; request: PageMenuRequest }
    | { kind: 'guide'; request: GuideMenuRequest }
 
@@ -53,6 +57,10 @@ interface CanvasMenuOptions {
    isBusy:       boolean
    /** What a left click on empty canvas does: clears the selection, or the lines mode's range. */
    onEmptyClick: () => void
+   /** The last good compile, where a row, a cell or a field under the pointer is read. */
+   drawn:        DrawnBoxes
+   /** How many items an array holds in the active sample. */
+   itemCount:    (array: DataPath) => number
 }
 
 export interface TypstCanvasMenu {
@@ -64,13 +72,15 @@ export interface TypstCanvasMenu {
    handleContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
    /** A guide strip's right-click: the guide is selected and its menu opens. */
    openGuideMenu:     (guide: TypstGuideRef, event: ReactMouseEvent<HTMLElement>) => void
+   /** The open node menu's sub-targets on a page, outlined while it is open. */
+   subTargetMarksOn:  (page: number) => SubTargetMark[]
 }
 
 // ########
 // # HOOK #
 // ########
 
-export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick }: CanvasMenuOptions): TypstCanvasMenu {
+export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick, drawn, itemCount }: CanvasMenuOptions): TypstCanvasMenu {
    const editing = useTypstEditing()
    const [menu, setMenu] = useState<CanvasMenu | null>(null)
    const open = (opened: OpenedMenu): void => setMenu(current => ({ ...opened, serial: (current?.serial ?? 0) + 1 }))
@@ -87,6 +97,14 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick 
    function dropsAt(x: number, y: number): Map<CatalogBlockKind, CatalogDropTarget | null> {
       const kinds = editing.templateMode === null ? FLOW_INSERT_KINDS : TEMPLATE_INSERT_KINDS
       return new Map(kinds.filter(kind => isOfferedAt(kind, CATALOG_DENSITY)).map(kind => [kind, catalogDropAt(editing.document, editing.templateMode, kind, x, y, false)]))
+   }
+
+   /** What the pointer is on inside the selected node, at a screen point over its page. */
+   function subTargetsOf(nodeId: NodeId, at: MenuPage, point: { x: number; y: number }): SubTargetHit {
+      const canvas = scrollRef.current
+      const frame = canvas === null ? null : pageFrameOf(canvas, at.page)
+      if (frame === null) return { sub: {}, marks: [] }
+      return subTargetsAt(editing.document, drawn, nodeId, at.page, pagePointOf(frame, point.x, point.y), itemCount)
    }
 
    function openPageMenu(at: MenuPage | null, point: { x: number; y: number }): void {
@@ -128,7 +146,13 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick 
                openPageMenu(target.at, point)
                return
             }
-            open({ kind: 'node', request: { nodeId: selected, surface: 'canvas', sub: {}, point, anchorRect: target.element.getBoundingClientRect() } })
+            // A hidden node prints nothing, so its hairline has nothing inside it to point at.
+            const hit: SubTargetHit = target.direct ? { sub: {}, marks: [] } : subTargetsOf(selected, target.at, point)
+            open({
+               kind:    'node',
+               request: { nodeId: selected, surface: 'canvas', sub: hit.sub, point, anchorRect: target.element.getBoundingClientRect() },
+               marks:   hit.marks,
+            })
          }
       }
    }
@@ -140,5 +164,12 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick 
       open({ kind: 'guide', request: { guide, x: event.clientX, y: event.clientY } })
    }
 
-   return { menu, close: () => setMenu(null), selectFromPage, handleContextMenu, openGuideMenu }
+   return {
+      menu,
+      close:            () => setMenu(null),
+      selectFromPage,
+      handleContextMenu,
+      openGuideMenu,
+      subTargetMarksOn: page => (menu?.kind === 'node' ? menu.marks.filter(mark => mark.page === page) : []),
+   }
 }

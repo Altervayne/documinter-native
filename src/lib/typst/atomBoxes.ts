@@ -17,6 +17,7 @@ import type { InlineContent, ListItem } from '../../types'
 import type { ClickRegion } from './compilePreview'
 import type { LeafField, NodeTableEntry, SourceMap } from './sourceMap'
 import type { TextRangeId } from './model/ruleTypes'
+import type { TextFieldRef } from './model/textEdits'
 import type { DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
 
 // #########
@@ -170,6 +171,15 @@ function leafContent(node: FlowNode, field: LeafField): InlineContent | null {
       case 'body': return node.richText ?? null
       case 'cell': return (field.header ? node.richHeaders?.[field.column] : node.richRows?.[field.row]?.[field.column]) ?? null
       case 'item': return itemAt(node.items ?? [], field.path)?.richText ?? null
+   }
+}
+
+/** The text field a compiled leaf stands for in its node, or null for a list item (no chip rule is placed there). */
+export function textFieldOf(node: FlowNode, field: LeafField): TextFieldRef | null {
+   switch (field.kind) {
+      case 'body': return node.kind === 'title' ? { kind: 'title' } : { kind: 'richText' }
+      case 'cell': return field.header ? { kind: 'tableHeader', column: field.column } : { kind: 'tableCell', row: field.row, column: field.column }
+      case 'item': return null
    }
 }
 

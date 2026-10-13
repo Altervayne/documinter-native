@@ -10,8 +10,9 @@
  */
 
 // -- Type Imports --
+import type { AtomBox } from './atomBoxes'
 import type { ClickRegion } from './compilePreview'
-import type { BlockNode, TableEdgePosition, TableEdgeRow, TableRowBoundary } from './model/types'
+import type { BlockNode, NodeId, TableEdgePosition, TableEdgeRow, TableRowBoundary } from './model/types'
 
 // -- Utils Imports --
 import { tableColumnCount } from './model/bindingOperations'
@@ -198,6 +199,16 @@ export function tableLinesShapeOf(table: BlockNode, hasData: boolean): TableLine
       columns:       tableColumnCount(table),
       range:         range === null ? null : { start: range.row, end: range.row + (range.rowCount ?? 1) },
    }
+}
+
+/** Where the page drew the text of a table's cells: the boxes of the values printed in them. */
+export function cellTextsOf(atomBoxes: readonly AtomBox[], tableId: NodeId): CellText[] {
+   const texts: CellText[] = []
+   for (const box of atomBoxes) {
+      if (box.nodeId !== tableId || box.field.kind !== 'cell') continue
+      texts.push({ page: box.page, row: box.field.header ? 'header' : box.field.row, centerY: box.y + box.height / 2 })
+   }
+   return texts
 }
 
 /**

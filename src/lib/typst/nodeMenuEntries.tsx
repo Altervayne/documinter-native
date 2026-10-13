@@ -2,10 +2,12 @@
  * The context menu of a Typst node, one list for every surface that opens it: the Block panel's More menu and
  * header, a Structure row, and the canvas; and the slice of it a table body row's gutter opens in the table window. The order is fixed: a title naming the node, the frequent verbs with no
  * header, the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
- * Data, then Select and Show in Structure, and Delete last on its own. What never applies to the node is left out;
- * what applies but not here or not now stays, disabled, its reason as the row's hint and its tooltip. The rules
- * behind every entry are the model's own (editPermissions.ts, repeatPlacement.ts, blockPanelSections.ts, a dry run
- * of the operation itself), never restated here.
+ * Data, then Select and Show in Structure, and Delete last on its own. On the canvas, what the pointer is on inside
+ * the node (a table's row and cell, a printed field) names the title, takes its row and column edits under Rows and
+ * columns, and comes first in Data, inline; what holds it (the row, the cell, the node) follows as one submenu each.
+ * What never applies to the node is left out; what applies but not here or not now stays, disabled, its reason as
+ * the row's hint and its tooltip. The rules behind every entry are the model's own (editPermissions.ts,
+ * repeatPlacement.ts, blockPanelSections.ts, a dry run of the operation itself), never restated here.
  *
  * Pure: no hooks and no reads of the selection. Every entry acts through `commands` on the ids captured in the
  * input, so a menu acts on the node it was opened for whatever is selected by the time it is chosen. The list is
@@ -18,9 +20,9 @@ import type { ReactElement, ReactNode } from 'react'
 // -- Icon Imports --
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
-   BetweenHorizontalStart, Blocks, Brackets, BringToFront, Check, ChevronsDownUp, ChevronsUpDown, Copy, ImageUp, LayoutTemplate,
-   ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin, Ratio, Repeat, SendToBack, SquarePen, TextCursorInput,
-   Trash2, X,
+   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, Brackets, BringToFront, Check, ChevronsDownUp,
+   ChevronsUpDown, Columns3, Copy, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
+   Ratio, Repeat, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
 
 // -- Lib Imports --
@@ -37,9 +39,10 @@ import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
 import { rowBindingAt } from './model/pressScope'
+import { chipAt, contentAt } from './model/ruleSites'
 import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
-import { repeatedRangeOf } from './model/tableLines'
-import { removeTableRow } from './model/tableShape'
+import { hasTableHeader, repeatedRangeOf } from './model/tableLines'
+import { removeTableColumn, removeTableRow, tableShapeKey } from './model/tableShape'
 import { displayedRowNumber, itemCountLabel } from './press/dataLabels'
 import { ruleMenuEntries } from './rules/ruleMenuEntries'
 import { rowTarget } from './rules/ruleSubject'
@@ -70,8 +73,9 @@ export type NodeMenuSurface = 'canvas' | 'panel' | 'structure' | 'gutter'
 export interface NodeMenuSubTargets {
    /** A printed field: its chip as a rule target, and its path. */
    field?: { target: Extract<RuleTarget, { kind: 'chip' }>; path: DataPath }
-   /** A table cell: the body row (or the header) and the column. */
-   cell?:  { row: number | 'header'; column: number }
+   /** A table cell: the body row (or the header) and the column, read while the table had `shape`
+    *  (`tableShapeKey`); once its rows or columns change, the indexes may name another cell and are dropped. */
+   cell?:  { row: number | 'header'; column: number; shape: string }
 }
 
 /** The edits the menu runs, each on the ids it is given, each the existing edit with its existing undo step. */
@@ -164,6 +168,8 @@ interface MenuTarget {
    /** Page template content outside template mode: filled, not built. */
    isFilled:   boolean
    isPageItem: boolean
+   /** The sub-targets that still name what they named when the menu opened. */
+   sub:        NodeMenuSubTargets
 }
 
 // #############
@@ -210,12 +216,36 @@ function inTemplateRefusal(t: T): Pick<ContextMenuItem, 'disabled' | 'hint' | 't
    return { disabled: true, hint: t.typstMenuInTemplate, title: t.typstTemplateDeleteRefused }
 }
 
+/** The sub-targets that still name a cell and a chip of the node as it is now: the menu stays open across an edit
+ *  made with it (a column's alignment) or an undo, and its entries are rebuilt from the current document. */
+function liveSubTargets(document: TypstDocument, node: FlowNode, sub: NodeMenuSubTargets): NodeMenuSubTargets {
+   const live: NodeMenuSubTargets = {}
+   const { cell, field } = sub
+   if (cell !== undefined && node.kind === 'block' && node.type === 'table' && tableShapeKey(document, node.id) === cell.shape
+      && (cell.row !== 'header' || hasTableHeader(node))) live.cell = cell
+   const content = field === undefined || field.target.nodeId !== node.id ? null : contentAt(node, field.target.field)
+   if (field !== undefined && content !== null && chipAt(content, field.target.offset)?.field === field.path) live.field = field
+   return live
+}
+
+/** "Row 2", or "Header row". */
+function rowName(row: number | 'header', t: T): string {
+   return row === 'header' ? t.typstTableHeaderRow : t.typstRuleTargetRow.replace('{row}', () => String(displayedRowNumber(row)))
+}
+
 // ##########
 // # GROUPS #
 // ##########
 
-function titleEntry({ input, node, isPageItem }: MenuTarget): ContextMenuEntry {
-   return { type: 'title', label: nodeKindLabel(node, isPageItem, input.t), icon: <TypstBlockIcon kind={kindOfNode(node)} size={14} /> }
+/** The node's kind; a table adds the row under the pointer, "Table, row 2" or "Table, header row". */
+function titleEntry({ input, node, isPageItem, sub }: MenuTarget): ContextMenuEntry {
+   const { t } = input
+   const kind = nodeKindLabel(node, isPageItem, t)
+   const row = sub.cell?.row
+   const label = row === undefined ? kind
+      : row === 'header' ? t.typstMenuTitleHeaderRow.replace('{kind}', () => kind)
+      : t.typstMenuTitleRow.replace('{kind}', () => kind).replace('{row}', () => String(displayedRowNumber(row)))
+   return { type: 'title', label, icon: <TypstBlockIcon kind={kindOfNode(node)} size={14} /> }
 }
 
 /** The kinds Insert above or below offers beside the node, each refused where the model refuses it. */
@@ -299,11 +329,72 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
    return entries
 }
 
-/** A table's Rows and columns: Edit lines. */
-function tableGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
+/** The row and the column under the pointer: insert and delete them, and the column's alignment. The header row
+ *  takes neither an insert above it nor a delete. */
+function rowColumnEntries(table: BlockNode, cell: NonNullable<NodeMenuSubTargets['cell']>, input: NodeMenuInput): ContextMenuEntry[] {
+   const { t, document, nodeId, commands } = input
+   const isHeader = cell.row === 'header'
+   const row = cell.row === 'header' ? 0 : cell.row
+   const column = cell.column
+   const cannotRemoveRow = !isHeader && removeTableRow(document, nodeId, row).touched.length === 0
+   const cannotRemoveColumn = removeTableColumn(document, nodeId, column).touched.length === 0
+   return [
+      {
+         id:       'insertRowAbove',
+         label:    t.insertRowAbove,
+         icon:     <BetweenHorizontalStart size={ICON} />,
+         disabled: isHeader,
+         title:    isHeader ? t.typstMenuNotHeaderRow : undefined,
+         onSelect: () => commands.insertRow(nodeId, row),
+      },
+      { id: 'insertRowBelow', label: t.insertRowBelow, icon: <BetweenHorizontalEnd size={ICON} />, onSelect: () => commands.insertRow(nodeId, isHeader ? 0 : row + 1) },
+      {
+         id:       'deleteRow',
+         label:    t.deleteTableRow,
+         icon:     <Trash2 size={ICON} />,
+         danger:   true,
+         disabled: isHeader || cannotRemoveRow,
+         hint:     isHeader ? t.typstMenuNotHeaderRow : undefined,
+         title:    isHeader ? t.typstMenuNotHeaderRow : undefined,
+         onSelect: () => commands.removeRow(nodeId, row),
+      },
+      {
+         type:    'submenu',
+         id:      'column',
+         label:   t.typstMenuColumn.replace('{column}', () => String(column + 1)),
+         icon:    <Columns3 size={ICON} />,
+         entries: [
+            { id: 'insertColumnLeft', label: t.insertColLeft, icon: <BetweenVerticalStart size={ICON} />, onSelect: () => commands.insertColumn(nodeId, column) },
+            { id: 'insertColumnRight', label: t.insertColRight, icon: <BetweenVerticalEnd size={ICON} />, onSelect: () => commands.insertColumn(nodeId, column + 1) },
+            { type: 'separator' },
+            {
+               type:     'segmented',
+               label:    t.typstCanvasImageAlign,
+               value:    table.columnAlign?.[column] ?? 'left',
+               options:  alignOptions(t),
+               iconOnly: true,
+               onChange: value => commands.setColumnAlign(nodeId, column, value as ColumnAlign),
+            },
+            { type: 'separator' },
+            {
+               id:       'deleteColumn',
+               label:    t.deleteTableCol,
+               icon:     <Trash2 size={ICON} />,
+               danger:   true,
+               disabled: cannotRemoveColumn,
+               onSelect: () => commands.removeColumn(nodeId, column),
+            },
+         ],
+      },
+   ]
+}
+
+/** A table's Rows and columns: the row and the column under the pointer, then Edit lines. */
+function tableGroup({ input, node, isFilled, sub }: MenuTarget): ContextMenuEntry[] {
    const { t, document, nodeId, mode, commands } = input
    if (node.kind !== 'block' || node.type !== 'table' || isFilled || !canEditContent(document, nodeId, mode)) return []
    return menuGroup(t.typstMenuRowsColumns, [
+      ...sub.cell === undefined ? [] : rowColumnEntries(node, sub.cell, input),
       { id: 'editLines', label: t.typstTableLinesEdit, icon: <PencilRuler size={ICON} />, onSelect: () => commands.enterLines(nodeId) },
    ])
 }
@@ -421,11 +512,77 @@ function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: Men
    return entries
 }
 
-/** The node's three rules, where the Block panel shows its Data section. A Repeat's own Data is its own. */
-function dataGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
+/** The three rule items, each refused on the header row. */
+function headerRefused(entries: readonly ContextMenuEntry[], t: T): ContextMenuEntry[] {
+   return entries.map(entry => ('type' in entry ? entry : { ...entry, checked: false, disabled: true, title: t.typstMenuNotHeaderRow }))
+}
+
+/** The Data of the row under the pointer: Repeat for each item of and its three rules, refused on the header. */
+function rowDataEntries(cell: NonNullable<NodeMenuSubTargets['cell']>, input: NodeMenuInput): ContextMenuEntry[] {
+   const { t, document, nodeId, itemCount, anchorRect, commands, rules } = input
+   if (cell.row === 'header') {
+      const repeat: ContextMenuEntry[] = repeatableArrays(document).length === 0 ? [] : [{
+         type: 'submenu', id: 'repeat', label: t.typstRepeatForEach, icon: <Repeat size={ICON} />, entries: [],
+         disabled: true, hint: t.typstMenuNotHeaderRow, title: t.typstMenuNotHeaderRow,
+      }]
+      return [...repeat, ...headerRefused(ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), t)]
+   }
+   const row = cell.row
+   return [
+      ...rowRepeatEntry({ t, document, tableId: nodeId, row, itemCount, anchorRect, commands, rules }),
+      ...ruleMenuEntries(t, { kind: 'target', target: rowTarget(document, nodeId, row) }, anchorRect, rules),
+   ]
+}
+
+/** This cell >: the cell's three rules, refused on the header. */
+function cellDataEntry(cell: NonNullable<NodeMenuSubTargets['cell']>, input: NodeMenuInput): ContextMenuEntry {
+   const { t, nodeId, anchorRect, rules } = input
+   const base = { type: 'submenu', id: 'thisCell', label: t.typstRulesThisCell, icon: <Square size={ICON} /> } as const
+   if (cell.row === 'header') return { ...base, entries: [], disabled: true, hint: t.typstMenuNotHeaderRow, title: t.typstMenuNotHeaderRow }
+   return { ...base, entries: ruleMenuEntries(t, { kind: 'target', target: { kind: 'cell', nodeId, row: cell.row, column: cell.column } }, anchorRect, rules) }
+}
+
+/**
+ * Data, where the Block panel shows its Data section. With nothing under the pointer: the node's three rules. On a
+ * printed field: "This field: {path}" and its rules inline, then the row and the cell holding it (in a table) and
+ * the node, one submenu each. On a table row: "Row n" (or "Header row") inline, then This cell and the table. A
+ * Repeat's own Data is its own.
+ */
+function dataGroup({ input, node, isFilled, isPageItem, sub }: MenuTarget): ContextMenuEntry[] {
    const { t, nodeId, hasFields, anchorRect, rules } = input
    if (isFilled || node.kind === 'repeat' || !showsDataSection(node, hasFields)) return []
-   return menuGroup(t.typstSectionData, ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules))
+   const ownRules = ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules)
+   const { cell, field } = sub
+   if (cell === undefined && field === undefined) return menuGroup(t.typstSectionData, ownRules)
+   const ownEntry: ContextMenuEntry = {
+      type:    'submenu',
+      id:      'nodeData',
+      label:   nodeKindLabel(node, isPageItem, t),
+      icon:    <TypstBlockIcon kind={kindOfNode(node)} size={ICON} />,
+      entries: ownRules,
+   }
+   if (field === undefined) {
+      return cell === undefined ? [] : menuGroup(rowName(cell.row, t), [...rowDataEntries(cell, input), cellDataEntry(cell, input), ownEntry])
+   }
+   const holders: ContextMenuEntry[] = []
+   if (cell !== undefined) {
+      const isHeader = cell.row === 'header'
+      holders.push({
+         type:     'submenu',
+         id:       'rowData',
+         label:    rowName(cell.row, t),
+         icon:     <BetweenHorizontalStart size={ICON} />,
+         entries:  isHeader ? [] : rowDataEntries(cell, input),
+         disabled: isHeader,
+         hint:     isHeader ? t.typstMenuNotHeaderRow : undefined,
+         title:    isHeader ? t.typstMenuNotHeaderRow : undefined,
+      }, cellDataEntry(cell, input))
+   }
+   return menuGroup(t.typstRulesThisField.replace('{path}', () => field.path), [
+      ...ruleMenuEntries(t, { kind: 'target', target: field.target }, anchorRect, rules),
+      ...holders,
+      ownEntry,
+   ])
 }
 
 /** How Select names a node holding the target: a Repeat by its array, a placed item by its name. */
@@ -552,6 +709,7 @@ export function nodeMenuEntries(input: NodeMenuInput): ContextMenuEntry[] {
       node:       location.node,
       isFilled:   location.region !== 'flow' && input.mode === 'content',
       isPageItem: location.node.kind === 'placed' && location.parent.kind === 'masterRegion',
+      sub:        liveSubTargets(input.document, location.node, input.sub),
    }
    return tidyMenu([
       titleEntry(target),

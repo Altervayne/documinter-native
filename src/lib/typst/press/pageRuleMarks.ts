@@ -7,6 +7,7 @@
  */
 
 // -- Utils Imports --
+import { textFieldOf } from '../atomBoxes'
 import { findNode } from '../model/nodeIndex'
 import { resolveParent } from '../model/treeUpdate'
 import { tableAt } from '../model/bindingOperations'
@@ -16,9 +17,7 @@ import { chipAt, contentAt, nodeRuleSitesIn } from '../model/ruleSites'
 import type { AtomBox, RangeBox } from '../atomBoxes'
 import type { ClickRegion } from '../compilePreview'
 import type { RuleSite } from '../model/ruleSites'
-import type { TextFieldRef } from '../model/textEdits'
-import type { LeafField } from '../sourceMap'
-import type { FlowNode, NodeId, TypstDocument } from '../model/types'
+import type { NodeId, TypstDocument } from '../model/types'
 
 // #########
 // # TYPES #
@@ -60,15 +59,6 @@ const MARKER_GAP = 3
 // ##############
 // # PUBLIC API #
 // ##############
-
-/** The text field a compiled leaf stands for in its node, or null for a list item (no chip rule is placed there). */
-function textFieldOf(node: FlowNode, field: LeafField): TextFieldRef | null {
-   switch (field.kind) {
-      case 'body': return node.kind === 'title' ? { kind: 'title' } : { kind: 'richText' }
-      case 'cell': return field.header ? { kind: 'tableHeader', column: field.column } : { kind: 'tableCell', row: field.row, column: field.column }
-      case 'item': return null
-   }
-}
 
 function boxOf(box: PageBox): PageBox {
    return { x: box.x, y: box.y, width: box.width, height: box.height }

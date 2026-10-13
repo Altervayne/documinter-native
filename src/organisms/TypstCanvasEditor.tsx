@@ -80,6 +80,7 @@ import {
 } from '../molecules/TypstFloatingToolbar'
 import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
+import { TypstMenuTargetMarks } from '../molecules/TypstMenuTargetMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
 import { TypstCellOutline } from '../molecules/TypstCellOutline'
@@ -325,6 +326,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       isEnabled:    !isDesktopOnly,
       isBusy:       placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null,
       onEmptyClick: clickEmpty,
+      drawn:        { document: lastGoodDocument, clickMap: lastGoodResult?.clickMap ?? [], atomBoxes },
+      itemCount:    array => chips?.itemCount(array) ?? 0,
    })
 
    // A node missing from the last good render (added since) has no region, so its window opens at the
@@ -724,6 +727,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                              selectedId={selectedId}
                                              onSelect={selectOnPage}
                                           />
+                                          <TypstMenuTargetMarks marks={canvasMenu.subTargetMarksOn(pageIndex)} scale={scale} />
                                        </>
                                     )
                                  }}

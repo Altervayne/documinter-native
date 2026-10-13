@@ -18,6 +18,9 @@ import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { guideMillimetres, guidesOf } from '../lib/typst/model/guideOperations'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { setColumnAlign } from '../lib/typst/model/bindingOperations'
+import { updateLeaf } from '../lib/typst/model/operations'
+import { insertTableColumn, insertTableRow, removeTableRow } from '../lib/typst/model/tableShape'
 import { pageGuideLayer } from '../lib/typst/guideView'
 import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
@@ -25,6 +28,7 @@ import { rulerBodiesOf } from '../lib/typst/rulerLayout'
 import { tickPlan } from '../lib/typst/rulerScale'
 import { catalogDropAt } from './TypstBlocksPanel/useCatalogCardDrag'
 import { DocumentMenu } from '../molecules/DocumentMenu'
+import { TypstMenuTargetMarks } from '../molecules/TypstMenuTargetMarks'
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
@@ -32,6 +36,7 @@ import { TypstCanvasMenus } from './TypstCanvasMenus'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { translations } from '../lib/i18n'
 import type { TypstShellMenus } from '../contexts/typstShell'
+import type { AtomBox } from '../lib/typst/atomBoxes'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import type { BlockNode, FlowNode, OperationResult, PageMaster, PlacedNode, TypstDocument } from '../lib/typst/model/types'
@@ -40,7 +45,9 @@ import type { BlockNode, FlowNode, OperationResult, PageMaster, PlacedNode, Typs
 // desktop): real pages, guide strips, data underlines, hidden hairlines and rulers, the menus of TypstCanvasMenus.
 // The menu belongs to what a left click there selects (a placed item before what it holds) and the right-click selects
 // it; the guide, the rulers and the Custom lines keep their own menus; empty page space opens the page's menu, whose
-// Insert here and Add a guide here are one undo step each.
+// Insert here and Add a guide here are one undo step each. Inside the node, the table row and cell and the printed
+// field under the pointer come from the last good compile's boxes, offered only while that compile drew the node as
+// it is now.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -58,6 +65,22 @@ const REGIONS: ClickRegion[] = [
    { id: 'items-table', page: 0, x: 60, y: 130, width: 480, height: 80 },
    { id: 'sticker', page: 0, x: 380, y: 230, width: 120, height: 60 },
    { id: 'stickerText', page: 0, x: 385, y: 235, width: 110, height: 20 },
+]
+
+// What the last good compile boxed: the table with its probed column and row edges (a header band, the items row
+// printed for two items, the Total row), and the values printed in it and in the bill-to paragraph.
+const COLUMN_EDGES = [60, 100, 400, 540]
+const DRAWN_REGIONS: ClickRegion[] = REGIONS.map(region => (region.id === 'items-table' ? { ...region, columnLines: COLUMN_EDGES, rowLines: [130, 150, 170, 190, 210] } : region))
+
+function atom(nodeId: string, field: AtomBox['field'], offset: number, x: number, y: number, width: number): AtomBox {
+   return { nodeId, field, offset, page: 0, x, y, width, height: 12 }
+}
+
+const ATOM_BOXES: AtomBox[] = [
+   atom('items-table', { kind: 'cell', row: 0, column: 1, header: false }, 0, 110, 154, 100),
+   atom('items-table', { kind: 'cell', row: 0, column: 1, header: false }, 0, 110, 174, 100),
+   atom('items-table', { kind: 'cell', row: 1, column: 2, header: false }, 0, 450, 194, 60),
+   atom('bill-to', { kind: 'body' }, 9, 120, 102, 80),
 ]
 
 const idleLoads: PageLoadScheduler = { attach: () => {}, detach: () => {}, watch: () => () => {}, loadNow: () => {}, loadAtIdle: () => () => {} }
@@ -109,8 +132,12 @@ interface Stage {
    commits: string[]
    show:    (document: TypstDocument) => void
    editing: TypstEditing | null
+   /** The document the shown page was compiled from; null: the current one. */
+   drawn:   TypstDocument | null
+   /** The page on screen: its top (scrolled) and how many pixels a point takes (zoom). */
+   view:    { top: number; scale: number }
 }
-const stage: Stage = { current: invoice(), history: [], commits: [], show: () => {}, editing: null }
+const stage: Stage = { current: invoice(), history: [], commits: [], show: () => {}, editing: null, drawn: null, view: { top: 0, scale: 1 } }
 
 function applyCommit(undoKind: string, operation: (document: TypstDocument) => OperationResult, show: (document: TypstDocument) => void): readonly string[] {
    const result = operation(stage.current)
@@ -144,6 +171,8 @@ function Canvas() {
       isEnabled:    true,
       isBusy:       false,
       onEmptyClick: () => { if (isLinesMode) lines.clearRange(); else editing.select(null) },
+      drawn:        { document: stage.drawn ?? editing.document, clickMap: DRAWN_REGIONS, atomBoxes: ATOM_BOXES },
+      itemCount:    () => 2,
    })
    useEffect(() => { stage.editing = editing })
    const master = editing.document.masters[0]
@@ -192,6 +221,7 @@ function Canvas() {
             selectedId:   editing.selectedId,
             onSelect:     nodeId => canvasMenu.selectFromPage(nodeId),
          }),
+         createElement(TypstMenuTargetMarks, { key: 'targets', marks: canvasMenu.subTargetMarksOn(0), scale }),
       ],
    })
    const column = createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onContextMenu: canvasMenu.handleContextMenu }, page)
@@ -235,6 +265,8 @@ function render(document: TypstDocument): void {
    stage.current = document
    stage.history = []
    stage.commits = []
+   stage.drawn = null
+   stage.view = { top: 0, scale: 1 }
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(ToastProvider, { children:
       createElement(TypstShellProvider, { revealPanel: () => {}, menus, children: createElement(Harness) }) }) })))
 }
@@ -260,7 +292,7 @@ function pixels(value: string): number {
 /** Boxes on screen: the canvas, the page 100 px in, and everything placed on the page by its style. */
 function layoutRect(element: HTMLElement): DOMRect {
    if (element.hasAttribute('data-typst-canvas')) return rect(0, 0, 2000, 2000)
-   if (element.hasAttribute('data-page-index')) return rect(PAGE_LEFT, 0, PAGE.widthPt, PAGE.heightPt)
+   if (element.hasAttribute('data-page-index')) return rect(PAGE_LEFT, stage.view.top, PAGE.widthPt * stage.view.scale, PAGE.heightPt * stage.view.scale)
    if (element.parentElement?.hasAttribute('data-page-index') === true && element.style.position !== 'relative') {
       return rect(PAGE_LEFT + pixels(element.style.left), pixels(element.style.top), pixels(element.style.width), pixels(element.style.height))
    }
@@ -501,5 +533,128 @@ describe('an action from the canvas menu', () => {
       expect(pending?.nodeId).toBe(editing().selectedId)
       expect(pending?.page).toBe(0)
       expect(pending?.shape).toEqual({ kind: 'line', line: { x: 60, y: 120, width: 480 } })
+   })
+})
+
+// ###############
+// # SUB-TARGETS #
+// ###############
+
+describe('what the pointer is on inside the node', () => {
+   const table = (): HTMLElement => find('[data-region-id="items-table"]')
+
+   it('names the body row under the pointer and offers its row and column edits', () => {
+      render(invoice())
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      expect(editing().selectedId).toBe('items-table')
+      const lines = menuLines()
+      expect(lines[0]).toBe('title Table, row 2')
+      expect(lines.slice(lines.indexOf('# Rows and columns'), lines.indexOf('# Rows and columns') + 6))
+         .toEqual(['# Rows and columns', 'Insert row above', 'Insert row below', 'Delete this row', 'Column 2', 'Edit lines'])
+      expect(lines).toContain('# Row 2')
+      expect(find('[data-menu-target-mark="row"]').style.top).toBe('190px')
+      expect(find('[data-menu-target-mark="cell"]').style.left).toBe('100px')
+   })
+
+   it('inserts a row above the pointer\'s row in one step, where the gutter\'s Insert row above lands', () => {
+      render(invoice())
+      const before = stage.current
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      choose('insertRowAbove')
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.current).toEqual(insertTableRow(before, 'items-table', 1).document)
+      expect(menuLevel()).toBeNull()
+      expect(document.body.querySelector('[data-menu-target-mark]')).toBeNull()
+   })
+
+   it('inserts a row below the pointer\'s row in one step', () => {
+      render(invoice())
+      const before = stage.current
+      rightClick(table(), PAGE_LEFT + 250, 160)
+      expect(menuLines()[0]).toBe('title Table, row 1')
+      choose('insertRowBelow')
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.current).toEqual(insertTableRow(before, 'items-table', 1).document)
+   })
+
+   it('deletes the pointer\'s row in one step', () => {
+      render(invoice())
+      const before = stage.current
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      choose('deleteRow')
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.current).toEqual(removeTableRow(before, 'items-table', 1).document)
+   })
+
+   it('inserts a column right of the pointer\'s column in one step', () => {
+      render(invoice())
+      const before = stage.current
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      choose('column')
+      choose('insertColumnRight')
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.current).toEqual(insertTableColumn(before, 'items-table', 2, [{ text: t.newColumn }]).document)
+   })
+
+   it('sets the pointer\'s column alignment from its submenu in one step, the menu staying open', () => {
+      render(invoice())
+      const before = stage.current
+      rightClick(table(), PAGE_LEFT + 450, 200)
+      expect(menuLines()).toContain('Column 3')
+      choose('column')
+      act(() => menuLevel(1)!.querySelector<HTMLElement>('[title="Align center"]')!.click())
+      expect(stage.commits).toHaveLength(1)
+      expect(stage.current).toEqual(setColumnAlign(before, 'items-table', 2, 'center').document)
+      expect(menuLevel()).not.toBeNull()
+   })
+
+   it('names the header row, with what only a body row takes refused', () => {
+      render(invoice())
+      rightClick(table(), PAGE_LEFT + 250, 140)
+      const lines = menuLines()
+      expect(lines[0]).toBe('title Table, header row')
+      expect(lines).toContain('Delete this rowNot on the header row')
+      expect(row('insertRowAbove').getAttribute('aria-disabled')).toBe('true')
+      expect(lines).toContain('# Header row')
+   })
+
+   it('reads the row the same way zoomed in and scrolled', () => {
+      render(invoice())
+      act(() => { stage.view = { top: -300, scale: 2 } })
+      // Page point (250, 160): the items row, first item.
+      rightClick(table(), PAGE_LEFT + 250 * 2, -300 + 160 * 2)
+      expect(menuLines()[0]).toBe('title Table, row 1')
+      rightClick(table(), PAGE_LEFT + 250 * 2, -300 + 140 * 2)
+      expect(menuLines()[0]).toBe('title Table, header row')
+   })
+
+   it('puts the printed field under the pointer first in Data, from its data underline', () => {
+      render(invoice())
+      rightClick(find('[data-mark-node-id="bill-to"]'), PAGE_LEFT + 150, 106)
+      const lines = menuLines()
+      expect(lines[0]).toBe('title Paragraph')
+      const data = lines.indexOf('# This field: client.name')
+      expect(lines.slice(data, data + 5)).toEqual(['# This field: client.name', 'Show when...', 'Hide when...', 'Style rule...', 'Paragraph'])
+      expect(find('[data-menu-target-mark="field"]').style.left).toBe('120px')
+   })
+
+   it('offers no sub-target while the page trails an edit of the node: the plain table menu', () => {
+      render(invoice())
+      // The page still shows the table as it was before its alignment changed.
+      act(() => { stage.drawn = stage.current })
+      act(() => { editing().commit('test', document => setColumnAlign(document, 'items-table', 0, 'right')) })
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      expect(menuLines()[0]).toBe('title Table')
+      expect(menuLines()).not.toContain('Insert row above')
+      expect(document.body.querySelector('[data-menu-target-mark]')).toBeNull()
+   })
+
+   it('keeps the sub-targets while only another node changed since the compile', () => {
+      render(invoice())
+      act(() => { stage.drawn = stage.current })
+      act(() => { editing().commit('test', document => updateLeaf(document, 'bill-to', { richText: [{ text: 'Client' }] })) })
+      expect(stage.current).not.toBe(stage.drawn)
+      rightClick(table(), PAGE_LEFT + 250, 200)
+      expect(menuLines()[0]).toBe('title Table, row 2')
    })
 })

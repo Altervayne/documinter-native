@@ -55,6 +55,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/TypstFloatingToolbar.tsx':                     { uses: 2,  roles: ['active'] },
    'molecules/TypstGuideDragLabels.tsx':                     { uses: 1,  roles: ['active'] },
    'molecules/TypstLinesBanner.tsx':                         { uses: 1,  roles: ['active'] },
+   'molecules/TypstMenuTargetMarks.tsx':                     { uses: 1,  roles: ['selection'] },
    'molecules/TypstPageBreakMarker.tsx':                     { uses: 3,  roles: ['selection'] },
    'molecules/TypstPageMark.tsx':                            { uses: 8,  roles: ['selection', 'active'] },
    'molecules/TypstPanelSection.tsx':                        { uses: 1,  roles: ['active'] },
