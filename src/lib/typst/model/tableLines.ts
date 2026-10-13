@@ -237,44 +237,81 @@ export function editTableLineEdges(
 
 // ==== Shape edits ====
 
-/** The lines of a table that just gained a body row at the end (its row count already counts it): the new row
- *  takes the lines of the row above it, its top edge only when that row's top is between two body rows. */
-export function linesWithRowAppended(table: BlockNode): BlockNode {
+/** The lines of a table that just gained body row `at` (its row count already counts it). The new row takes the
+ *  lines of the row above it (of the row below it when it is the first): its vertical edges, and that row's bottom
+ *  edge as its own bottom edge. A new last row keeps the table's bottom edge at the bottom and takes, between it and
+ *  the row above, the line above that row when that line is between two body rows. */
+export function linesWithRowInserted(table: BlockNode, at: number): BlockNode {
    const edges = table.lineEdges
-   const added = tableBodyRowCount(table) - 1
-   if (edges === undefined || added < 1) return table
-   const above = added - 1
-   const takesTop = above >= 1
-   const next = edges.filter(entry => !(takesTop && entry.axis === 'horizontal' && entry.line === added))
+   const before = tableBodyRowCount(table) - 1
+   if (edges === undefined || before < 1 || !Number.isInteger(at) || at < 0 || at > before) return table
+   const source = at === 0 ? 0 : at - 1
+   // The line under the new row copies this one: the source row's bottom edge.
+   const copiedLine = at === 0 ? 1 : at
+   const isAppended = at === before
+   const takesTop = isAppended && at - 1 >= 1
+   const next: TableLineEdge[] = []
    for (const entry of edges) {
-      if (entry.axis === 'vertical' && entry.row === above) next.push({ ...entry, row: added })
-      if (entry.axis === 'horizontal' && entry.line === added) next.push({ ...entry, line: added + 1 })
-      if (takesTop && entry.axis === 'horizontal' && entry.line === above) next.push({ ...entry, line: added })
+      if (entry.axis === 'vertical') {
+         next.push(typeof entry.row === 'number' && entry.row >= at ? { ...entry, row: entry.row + 1 } : entry)
+      } else if (typeof entry.line === 'number' && entry.line > (at === 0 ? 0 : at)) {
+         next.push({ ...entry, line: entry.line + 1 })
+      } else if (!(takesTop && entry.line === at)) {
+         next.push(entry)
+      }
+   }
+   for (const entry of edges) {
+      if (entry.axis === 'vertical' && entry.row === source) next.push({ ...entry, row: at })
+      if (entry.axis === 'horizontal' && entry.line === copiedLine) next.push({ ...entry, line: at + 1 })
+      if (takesTop && entry.axis === 'horizontal' && entry.line === at - 1) next.push({ ...entry, line: at })
    }
    return withLineEdges(table, next)
 }
 
-/** The lines of a table that just lost its last body row (`removed` is its index): the row's bottom edge and its
- *  vertical edges go with it. */
-export function linesWithLastRowRemoved(table: BlockNode, removed: number): BlockNode {
+/** The lines of a table that just lost body row `removed`: its bottom edge and its vertical edges go with it, and
+ *  the edges below it move up a row. */
+export function linesWithRowRemoved(table: BlockNode, removed: number): BlockNode {
    const edges = table.lineEdges
    if (edges === undefined) return table
-   return withLineEdges(table, edges.filter(entry => (entry.axis === 'horizontal' ? entry.line !== removed + 1 : entry.row !== removed)))
+   const next: TableLineEdge[] = []
+   for (const entry of edges) {
+      if (entry.axis === 'vertical') {
+         if (entry.row === removed) continue
+         next.push(typeof entry.row === 'number' && entry.row > removed ? { ...entry, row: entry.row - 1 } : entry)
+      } else if (typeof entry.line !== 'number' || entry.line <= removed) {
+         next.push(entry)
+      } else if (entry.line > removed + 1) {
+         next.push({ ...entry, line: entry.line - 1 })
+      }
+   }
+   return withLineEdges(table, next)
 }
 
-/** The lines of a table that just gained a column at the end (its column count already counts it): the new column
- *  takes the lines of the column left of it, its left edge only when that column's left edge is between columns. */
-export function linesWithColumnAppended(table: BlockNode): BlockNode {
+/** The lines of a table that just gained column `at` (its column count already counts it), as a row does: the new
+ *  column takes the lines of the column left of it (of the column right of it when it is the first), that column's
+ *  right edge as its own right edge, and a new last column keeps the table's right edge at the right. */
+export function linesWithColumnInserted(table: BlockNode, at: number): BlockNode {
    const edges = table.lineEdges
-   const added = tableColumnCount(table) - 1
-   if (edges === undefined || added < 1) return table
-   const left = added - 1
-   const takesLeft = left >= 1
-   const next = edges.filter(entry => !(takesLeft && entry.axis === 'vertical' && entry.boundary === added))
+   const before = tableColumnCount(table) - 1
+   if (edges === undefined || before < 1 || !Number.isInteger(at) || at < 0 || at > before) return table
+   const source = at === 0 ? 0 : at - 1
+   const copiedBoundary = at === 0 ? 1 : at
+   const isAppended = at === before
+   const takesLeft = isAppended && at - 1 >= 1
+   const next: TableLineEdge[] = []
    for (const entry of edges) {
-      if (entry.axis === 'horizontal' && entry.column === left) next.push({ ...entry, column: added })
-      if (entry.axis === 'vertical' && entry.boundary === added) next.push({ ...entry, boundary: added + 1 })
-      if (takesLeft && entry.axis === 'vertical' && entry.boundary === left) next.push({ ...entry, boundary: added })
+      if (entry.axis === 'horizontal') {
+         next.push(entry.column >= at ? { ...entry, column: entry.column + 1 } : entry)
+      } else if (entry.boundary > (at === 0 ? 0 : at)) {
+         next.push({ ...entry, boundary: entry.boundary + 1 })
+      } else if (!(takesLeft && entry.boundary === at)) {
+         next.push(entry)
+      }
+   }
+   for (const entry of edges) {
+      if (entry.axis === 'horizontal' && entry.column === source) next.push({ ...entry, column: at })
+      if (entry.axis === 'vertical' && entry.boundary === copiedBoundary) next.push({ ...entry, boundary: at + 1 })
+      if (takesLeft && entry.axis === 'vertical' && entry.boundary === at - 1) next.push({ ...entry, boundary: at })
    }
    return withLineEdges(table, next)
 }

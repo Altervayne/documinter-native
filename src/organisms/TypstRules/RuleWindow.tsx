@@ -2,8 +2,9 @@
  * The Rule window: one rule at a time, a window of its own beside the table window. It edits a draft of the
  * rule and writes the draft back each time it reads as a whole rule, so every change commits like the rest of
  * the app and there is no OK or Cancel; a half-built rule stays in the window only. An undo or an edit
- * elsewhere reloads the draft, and the window closes when its rule or its target is gone. A new rule nobody
- * gave a field is never written, so closing it leaves nothing behind.
+ * elsewhere reloads the draft, and the window closes when its rule or its target is gone, or when the table
+ * holding its row or cell by index gains or loses a row or a column (the index would then name another row). A
+ * new rule nobody gave a field is never written, so closing it leaves nothing behind.
  */
 
 // -- React Imports --
@@ -24,8 +25,9 @@ import { useRuleActions } from '../../hooks/useRuleActions'
 // -- Lib Imports --
 import { kindOfNode } from '../../lib/typst/blockKinds'
 import { findNode } from '../../lib/typst/model/nodeIndex'
+import { tableShapeKey } from '../../lib/typst/model/tableShape'
 import { draftFromStyleRule, draftFromVisibility, newStyleDraft, ruleFromDraft, setEffect } from '../../lib/typst/rules/ruleDraft'
-import { partScope, ruleOfPart, subjectSite, writeRule, writeUndoKind } from '../../lib/typst/rules/ruleSubject'
+import { indexedTableOf, partScope, ruleOfPart, subjectSite, writeRule, writeUndoKind } from '../../lib/typst/rules/ruleSubject'
 import { ownerLabel, targetLabel } from '../../lib/typst/rules/ruleTargets'
 import { conflictHint, effectsWords } from '../../lib/typst/rules/ruleText'
 import { ruleNameFromTyped, ruleTypstPreview } from '../../lib/typst/rules/ruleTypstPreview'
@@ -119,12 +121,19 @@ function OpenRuleWindow({ request }: { request: RuleWindowRequest }) {
       : computeAnchoredPosition(request.anchorRect, SIZE, bounds, { gap: ANCHOR_GAP, margin: MARGIN })))
    const [state, setState] = useState(() => ({ draft: draftOf(modelRule), syncedJson: modelJson }))
    const [nameDraft, setNameDraft] = useState<string | null>(null)
+   // The table the rule is held in by index, as it was when the window opened.
+   const [indexed] = useState(() => {
+      const tableId = indexedTableOf(subject)
+      return tableId === null ? null : { tableId, shape: tableShapeKey(document, tableId) }
+   })
+   const isReshaped = indexed !== null && tableShapeKey(document, indexed.tableId) !== indexed.shape
 
    // An undo, or an edit made elsewhere, changed the rule under the window: the draft follows it.
    if (modelJson !== state.syncedJson && modelRule !== null) setState({ draft: draftOf(modelRule), syncedJson: modelJson })
 
-   // Gone: its target deleted, or the rule itself removed (a written rule, not the new one being built).
-   const isGone = site === null || (part.kind !== 'newStyle' && subject.kind === 'target' && modelRule === null)
+   // Gone: its target deleted, its table reshaped, or the rule itself removed (a written rule, not the new one
+   // being built).
+   const isGone = site === null || isReshaped || (part.kind !== 'newStyle' && subject.kind === 'target' && modelRule === null)
    const { closeRule } = builder
    useEffect(() => { if (isGone) closeRule() }, [isGone, closeRule])
    if (site === null || isGone) return null

@@ -169,3 +169,29 @@ describe('table shape', () => {
       expect(table(document).columnWidths).toEqual([{ kind: 'auto' }, { kind: 'percent', value: 20 }, { kind: 'fr', value: 1 }])
    })
 })
+
+// ################
+// # PRUNED CHIPS #
+// ################
+
+describe('item chips a row binding change removes', () => {
+   /** The fixture with a second root array, so the repeated row can switch to it. */
+   function twoArrays(): TypstDocument {
+      const press = buildPressFixture()
+      const fields = [...(press.press?.fields ?? []), { key: 'papers', type: 'array' as const, itemType: 'object' as const, fields: [{ key: 'name', type: 'string' as const }] }]
+      return { ...press, press: press.press === undefined ? undefined : { ...press.press, fields } }
+   }
+
+   it('are counted in the same result when the row switches to another array, and none is counted otherwise', () => {
+      const switched = setRowBinding(twoArrays(), 'items-table', { row: 0, repeat: 'papers' })
+      expect(switched.pruned).toBe(3)
+      expect(table(switched.document).richRows?.[0].flat().filter(run => run.field !== undefined)).toEqual([])
+      expect(setRowBinding(twoArrays(), 'items-table', { row: 1, rules: shownWhenPresent('total') }).pruned).toBeUndefined()
+   })
+
+   it('are counted when the repeat stops', () => {
+      const stopped = clearRowBinding(buildPressFixture(), 'items-table', 0)
+      expect(stopped.pruned).toBe(3)
+      expect(clearRowBinding(stopped.document, 'items-table', 0).pruned).toBeUndefined()
+   })
+})

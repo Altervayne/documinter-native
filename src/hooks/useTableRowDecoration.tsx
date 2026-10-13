@@ -1,7 +1,8 @@
 /*
- * The decorations of a Typst table's body rows in its window: each row gets its gutter (repeat and rules), a
- * repeating row its tint and the data scope its texts read (so "{" offers the item's fields), a cell carrying
- * rules its corner mark, and every row accepts an array dropped from the Data panel, which makes it repeat.
+ * The decorations of a Typst table's body rows in its window: each row gets its gutter (its menu, the repeat and
+ * rules), every row of a repeating range its tint and the data scope its texts read (so "{" offers the item's
+ * fields), a cell carrying rules its corner mark, and every row accepts an array dropped from the Data panel, which
+ * makes its range repeat.
  */
 
 // -- Context / Hook Imports --
@@ -11,6 +12,7 @@ import { useTableRepeat } from './useTableRepeat'
 
 // -- Lib Imports --
 import { tableAt } from '../lib/typst/model/bindingOperations'
+import { rowBindingAt } from '../lib/typst/model/pressScope'
 
 // -- Component Imports --
 import { RowGutter } from '../organisms/TypstRowGutter'
@@ -29,20 +31,21 @@ function repeatableArrays(fields: readonly DataField[]): string[] {
 export function useTableRowDecoration(tableId: NodeId): ((rowIndex: number) => TableRowDecoration) | undefined {
    const chips = useFieldChips()
    const { document } = useTypstEditing()
-   const repeat = useTableRepeat(tableId)
+   const repeat = useTableRepeat()
    const arrays = repeatableArrays(chips?.fields ?? [])
    if (chips === null || !chips.hasFields) return undefined
-   const cellRules = tableAt(document, tableId)?.cellRules ?? []
+   const table = tableAt(document, tableId)
+   const cellRules = table?.cellRules ?? []
    return rowIndex => {
-      const isRepeating = repeat.repeating?.row === rowIndex
+      const repeated = rowBindingAt(table?.rowBindings, rowIndex)?.repeat
       return {
          cellClassName: columnIndex => (cellRules.some(entry => entry.row === rowIndex && entry.column === columnIndex) ? 'has-cell-rules' : undefined),
-         className:  isRepeating ? 'is-repeat-row' : undefined,
-         fieldScope: isRepeating ? repeat.repeating?.repeat : undefined,
-         gutter:     <RowGutter row={rowIndex} arrays={arrays} tableId={tableId} />,
+         className:  repeated === undefined ? undefined : 'is-repeat-row',
+         fieldScope: repeated,
+         gutter:     <RowGutter row={rowIndex} tableId={tableId} />,
          acceptsDrop: true,
          rowRef:     row => listenForFieldDrop(row, ({ path }) => {
-            if (arrays.includes(path)) repeat.repeatRow(rowIndex, path)
+            if (arrays.includes(path)) repeat.repeatRow(tableId, rowIndex, path)
          }),
       }
    }

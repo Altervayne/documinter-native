@@ -1,16 +1,18 @@
 /*
  * Pure operations binding a table to the data: its row bindings (a row range that repeats over an array and
  * carries rules), its column alignment and whether its header row prints and repeats. A row binding change also
- * removes the item chips its rows can no longer read, in the same step, so a table never keeps a chip that has no
- * item to print from. Rules are kept: a comparison reading items the rows no longer repeat over is flagged
+ * removes the item chips its rows can no longer read, in the same step, and counts them (`pruned`), so a table never
+ * keeps a chip that has no item to print from and none goes silently. Rules are kept: a comparison reading items the rows no longer repeat over is flagged
  * incomplete on read and reads as missing data.
  */
 
 // -- Utils Imports --
 import { fieldAt, isRootRepeatPath } from './dataPath'
 import { findNode } from './nodeIndex'
+import { withPruned } from './operations'
 import { pressOf, unchanged } from './pressLayer'
-import { enclosingArray, pruneOutOfScopeChips } from './pressScope'
+import { isInTemplate } from './repeatPlacement'
+import { enclosingArray, outOfScopeChipCount, pruneOutOfScopeChips } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
 import { updateNodeById } from './treeUpdate'
 
@@ -68,12 +70,26 @@ function areRowRulesComplete(document: TypstDocument, rules: TargetRules, array:
    return (rules.styles ?? []).every(rule => isRuleComplete(fields, rule, { array, numbered: true }))
 }
 
+/** The table under new bindings, with the item chips its rows can no longer read removed and counted. */
+function rebound(document: TypstDocument, table: BlockNode, bindings: readonly TableRowBinding[]): OperationResult {
+   const enclosing = enclosingArray(document, table.id)
+   return withPruned(replaceNode(document, table, withRowBindings(table, bindings, enclosing)), outOfScopeChipCount(table, [...bindings], enclosing))
+}
+
+/** Whether a table's rows may repeat where it sits: not inside the template of a Repeat or a repeated grid row,
+ *  since repeats do not nest. */
+export function canRowRepeatIn(document: TypstDocument, nodeId: NodeId): boolean {
+   const location = findNode(document, nodeId)
+   return location !== null && !isInTemplate(document, location.ancestors)
+}
+
 /** Binds a range of body rows: it repeats over an array and / or carries rules (a static range with a
  *  visibility is a line printed only when the data says so). A binding starting at the same row is replaced;
  *  any other overlap is refused, as is a second repeat in one table (one repeating range per table) and a
- *  binding with neither a repeat nor rules. `repeat` names a declared array read from the root. New rules must
- *  be complete where the range reads; the binding's own rules kept through a change of range or repeat are not
- *  checked again (a rule reading items the rows no longer repeat over is flagged on read). Undo: structural. */
+ *  binding with neither a repeat nor rules, and a repeat in a table inside a Repeat (repeats do not nest).
+ *  `repeat` names a declared array read from the root. New rules must be complete where the range reads; the
+ *  binding's own rules kept through a change of range or repeat are not checked again (a rule reading items the
+ *  rows no longer repeat over is flagged on read). Undo: structural. */
 export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: TableRowBinding): OperationResult {
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
@@ -83,6 +99,7 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (rowCount !== undefined && (!Number.isInteger(rowCount) || rowCount < 1)) return unchanged(document)
    if (repeat === undefined && rules === undefined) return unchanged(document)
    if (repeat !== undefined && (!isRootRepeatPath(repeat) || fieldAt(pressOf(document).fields, repeat)?.type !== 'array')) return unchanged(document)
+   if (repeat !== undefined && !canRowRepeatIn(document, nodeId)) return unchanged(document)
    const current = table.rowBindings?.find(existing => existing.row === row)
    if (rules !== undefined && rules !== current?.rules && !areRowRulesComplete(document, rules, repeat ?? null)) return unchanged(document)
 
@@ -96,7 +113,7 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (others.some(existing => overlaps(existing, normalized))) return unchanged(document)
    if (repeat !== undefined && others.some(existing => existing.repeat !== undefined)) return unchanged(document)
    if (current !== undefined && JSON.stringify(current) === JSON.stringify(normalized)) return unchanged(document)
-   return replaceNode(document, table, withRowBindings(table, [...others, normalized], enclosingArray(document, table.id)))
+   return rebound(document, table, [...others, normalized])
 }
 
 /** Removes the binding starting at `row`; the item chips of rows that stop repeating leave their cells in
@@ -105,7 +122,7 @@ export function clearRowBinding(document: TypstDocument, nodeId: NodeId, row: nu
    const table = tableAt(document, nodeId)
    const bindings = table?.rowBindings ?? []
    if (table === null || !bindings.some(binding => binding.row === row)) return unchanged(document)
-   return replaceNode(document, table, withRowBindings(table, bindings.filter(binding => binding.row !== row), enclosingArray(document, table.id)))
+   return rebound(document, table, bindings.filter(binding => binding.row !== row))
 }
 
 // #############

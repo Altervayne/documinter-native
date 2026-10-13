@@ -1,7 +1,7 @@
 /*
  * The Block panel's column alignment of a table: the column holding the caret in the table window (the first
- * column until one is chosen there), named by its header, aligned left (the default), center or right. A column
- * of numbers reads best aligned right.
+ * column until one is chosen there, and again once a row or a column comes or goes), named by its header, aligned
+ * left (the default), center or right. A column of numbers reads best aligned right.
  */
 
 // -- Icon Imports --
@@ -10,10 +10,12 @@ import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 // -- Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
 import { useRuleBuilder } from '../contexts/ruleBuilder'
+import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 
 // -- Lib Imports --
 import { tableColumnCount } from '../lib/typst/model/bindingOperations'
+import { tableShapeKey } from '../lib/typst/model/tableShape'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
@@ -26,9 +28,11 @@ export function TypstColumnAlignField({ table }: { table: BlockNode }) {
    const { t } = useLang()
    const commands = useTypstNodeCommands()
    const { focusedCell } = useRuleBuilder()
+   const { document } = useTypstEditing()
    const columns = tableColumnCount(table)
    if (columns === 0) return null
-   const column = focusedCell !== null && focusedCell.tableId === table.id && focusedCell.column < columns ? focusedCell.column : 0
+   const isFocused = focusedCell !== null && focusedCell.tableId === table.id && focusedCell.shape === tableShapeKey(document, table.id)
+   const column = isFocused && focusedCell.column < columns ? focusedCell.column : 0
    const header = (table.richHeaders?.[column] ?? []).map(run => run.text).join('').trim()
    const name = header === '' ? String(column + 1) : header
    const choose = (align: ColumnAlign): void => commands.setColumnAlign(table.id, column, align)

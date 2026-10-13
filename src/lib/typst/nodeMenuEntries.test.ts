@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { nodeMenuEntries, type NodeMenuCommands, type NodeMenuInput } from './nodeMenuEntries'
+import { gutterMenuEntries, nodeMenuEntries, type NodeMenuCommands, type NodeMenuInput } from './nodeMenuEntries'
+import { buildPressFixture } from './model/fixtures'
+import { updateNodeById } from './model/treeUpdate'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { translations, type T } from '../i18n'
 import type { RuleActions } from '../../hooks/useRuleActions'
@@ -364,5 +366,77 @@ describe('the entries act on the node they were built for', () => {
 
    it('is empty for a node the document no longer holds', () => {
       expect(menu('gone').entries).toEqual([])
+   })
+})
+
+// ##############
+// # ROW GUTTER #
+// ##############
+
+describe('the row gutter\'s slice', () => {
+   /** The press fixture: its table's first body row repeats over the items, the second holds the total. */
+   function gutter(row: number, document: TypstDocument = buildPressFixture(), lang: T = t): { entries: ContextMenuEntry[]; calls: Call[] } {
+      const { commands, calls } = recorder()
+      const counts: Record<string, number> = { items: 2 }
+      return { entries: gutterMenuEntries({ t: lang, document, tableId: 'items-table', row, itemCount: array => counts[array] ?? 0, anchorRect: ANCHOR, commands, rules }), calls }
+   }
+   const unbound = (): TypstDocument => updateNodeById(buildPressFixture(), 'items-table', node => {
+      if (node.kind !== 'block') return node
+      const { rowBindings: _bindings, ...rest } = node
+      return rest
+   })
+   const repeatOf = (entries: readonly ContextMenuEntry[]): ContextMenuEntry | undefined => entries.find(entry => 'type' in entry && entry.type === 'submenu' && entry.id === 'repeat')
+   const ROW_RULES = ['Show when...', 'Hide when...', 'Style rule...']
+
+   it('names the row, then inserts and deletes it, then Repeat for each item of and its three rules', () => {
+      expect(lines(gutter(1, unbound()).entries)).toEqual([
+         '# Row 2', 'Insert row above', 'Insert row below', 'Delete this row', '---', 'Repeat for each item of >', ...ROW_RULES,
+      ])
+   })
+
+   it('lists the arrays in the Repeat submenu, with their item counts, none checked on a row that does not repeat', () => {
+      const arrays = submenu(gutter(1, unbound()).entries, 'repeat')
+      expect(lines(arrays)).toEqual(['items'])
+      expect(item(arrays, 'items')).toMatchObject({ hint: '2 items', checked: false })
+   })
+
+   it('checks the array a repeating row repeats over and ends with Stop repeating', () => {
+      expect(lines(submenu(gutter(0).entries, 'repeat'))).toEqual(['items [x]', '---', 'Stop repeating'])
+   })
+
+   it('refuses Repeat on a row while another row of the table repeats, the reason as its tooltip', () => {
+      expect(repeatOf(gutter(1).entries)).toMatchObject({ disabled: true, title: t.typstRepeatOnlyOne, entries: [] })
+   })
+
+   it('refuses Repeat on a row of a table inside a Repeat', () => {
+      const press = unbound()
+      const inner = leaf('inner', 'table', { richHeaders: [[{ text: 'A' }]], richRows: [[[{ text: 'a' }]]] })
+      const document: TypstDocument = { ...press, flow: [...press.flow, { kind: 'repeat', id: 'cards', array: 'items', body: [inner] }] }
+      const { commands } = recorder()
+      const entries = gutterMenuEntries({ t, document, tableId: 'inner', row: 0, itemCount: () => 0, anchorRect: ANCHOR, commands, rules })
+      expect(repeatOf(entries)).toMatchObject({ disabled: true, hint: 'Inside a Repeat', title: 'Inside a Repeat' })
+   })
+
+   it('leaves Repeat out with no array to repeat over, and disables Delete on a table\'s last row', () => {
+      const document = flowDocument([leaf('items-table', 'table', { richHeaders: [[{ text: 'A' }]], richRows: [[[{ text: 'a' }]]] })])
+      expect(lines(gutter(0, document).entries)).toEqual(['# Row 1', 'Insert row above', 'Insert row below', 'Delete this row (d)', '---', ...ROW_RULES])
+   })
+
+   it('runs every entry on the table and the row it was opened for', () => {
+      const { entries, calls } = gutter(1, unbound())
+      for (const label of ['Insert row above', 'Insert row below', 'Delete this row']) item(entries, label).onSelect()
+      item(submenu(entries, 'repeat'), 'items').onSelect()
+      item(submenu(gutter(0).entries, 'repeat'), 'Stop repeating').onSelect()
+      expect(calls.slice(0, 4)).toEqual([
+         { name: 'insertRow', args: ['items-table', 1] },
+         { name: 'insertRow', args: ['items-table', 2] },
+         { name: 'removeRow', args: ['items-table', 1] },
+         { name: 'repeatTableRow', args: ['items-table', 1, 'items'] },
+      ])
+   })
+
+   it('is empty for a table the document no longer holds, and speaks French', () => {
+      expect(gutter(0, flowDocument([])).entries).toEqual([])
+      expect(lines(gutter(1, unbound(), french).entries).slice(0, 4)).toEqual(['# Ligne 2', 'Insérer une ligne au-dessus', 'Insérer une ligne en-dessous', 'Supprimer cette ligne'])
    })
 })

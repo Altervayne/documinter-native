@@ -2,7 +2,8 @@
  * The rules of a table's body cells, in the table window: while the caret is in a cell, a small handle at the
  * cell's corner opens its menu ("This cell", and "This field" when a chip is selected in it: Show when, Hide
  * when, Style rule), and a right-click on a cell opens the same menu. The cell holding the caret is also the
- * column the Block panel's column alignment sets. Chrome of the window, never printed.
+ * column the Block panel's column alignment sets. A row or a column coming or going lets the cell go (its indexes
+ * may name another cell), until the caret enters one again. Chrome of the window, never printed.
  */
 
 // -- React Imports --
@@ -16,10 +17,12 @@ import { Paintbrush } from 'lucide-react'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useRuleBuilder } from '../contexts/ruleBuilder'
+import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useRuleActions } from '../hooks/useRuleActions'
 
 // -- Lib Imports --
 import { clsx } from '../lib/clsx'
+import { tableShapeKey } from '../lib/typst/model/tableShape'
 import { richSelectionIn, selectChipElement } from '../lib/typst/rules/textSelection'
 import { ruleMenuEntries } from '../lib/typst/rules/ruleMenuEntries'
 
@@ -41,6 +44,8 @@ interface CellPlace {
    /** The handle's place in the wrapper, at the cell's top-right corner. */
    top:    number
    left:   number
+   /** The table's shape when the caret entered the cell. */
+   shape:  string | null
 }
 
 // #############
@@ -73,10 +78,14 @@ export function TypstTableCellRules({ tableId, children }: { tableId: NodeId; ch
    const { t } = useLang()
    const chips = useFieldChips()
    const builder = useRuleBuilder()
+   const { document } = useTypstEditing()
    const actions = useRuleActions()
    const wrapperRef = useRef<HTMLDivElement>(null)
-   const [focused, setFocused] = useState<CellPlace | null>(null)
-   const [menu, setMenu] = useState<{ x: number; y: number; entries: ContextMenuEntry[] } | null>(null)
+   const [caretCell, setCaretCell] = useState<CellPlace | null>(null)
+   const shape = tableShapeKey(document, tableId)
+   const focused = caretCell !== null && caretCell.shape === shape ? caretCell : null
+   const [openMenu, setMenu] = useState<{ x: number; y: number; entries: ContextMenuEntry[]; shape: string | null } | null>(null)
+   const menu = openMenu !== null && openMenu.shape === shape ? openMenu : null
    const hasFields = chips?.hasFields === true
 
    function placeOf(element: Element | null): CellPlace | null {
@@ -91,6 +100,7 @@ export function TypstTableCellRules({ tableId, children }: { tableId: NodeId; ch
          column: found.column,
          top:    cellRect.top - wrapperRect.top + HANDLE_INSET,
          left:   cellRect.right - wrapperRect.left - HANDLE_SIZE - HANDLE_INSET,
+         shape,
       }
    }
 
@@ -108,13 +118,13 @@ export function TypstTableCellRules({ tableId, children }: { tableId: NodeId; ch
    function handleFocus(event: FocusEvent<HTMLDivElement>): void {
       const place = placeOf(event.target)
       if (place === null) return
-      setFocused(place)
-      builder.setFocusedCell({ tableId, row: place.row, column: place.column })
+      setCaretCell(place)
+      builder.setFocusedCell({ tableId, row: place.row, column: place.column, shape })
    }
 
    function handleBlur(event: FocusEvent<HTMLDivElement>): void {
       const next = event.relatedTarget as Node | null
-      if (next === null || !wrapperRef.current?.contains(next)) setFocused(null)
+      if (next === null || !wrapperRef.current?.contains(next)) setCaretCell(null)
    }
 
    function handleContextMenu(event: MouseEvent<HTMLDivElement>): void {
@@ -124,7 +134,7 @@ export function TypstTableCellRules({ tableId, children }: { tableId: NodeId; ch
       const chip = (event.target as Element).closest<HTMLElement>('[data-field]')
       if (chip !== null && place.cell.contains(chip)) selectChipElement(chip)
       event.preventDefault()
-      setMenu({ x: event.clientX, y: event.clientY, entries: menuEntries(place, new DOMRect(event.clientX, event.clientY, 0, 0)) })
+      setMenu({ x: event.clientX, y: event.clientY, entries: menuEntries(place, new DOMRect(event.clientX, event.clientY, 0, 0)), shape })
    }
 
    return (
@@ -141,7 +151,7 @@ export function TypstTableCellRules({ tableId, children }: { tableId: NodeId; ch
                onMouseDown={event => event.preventDefault()}
                onClick={event => {
                   const rect = event.currentTarget.getBoundingClientRect()
-                  setMenu({ x: rect.right + 4, y: rect.top, entries: menuEntries(focused, rect) })
+                  setMenu({ x: rect.right + 4, y: rect.top, entries: menuEntries(focused, rect), shape })
                }}
             >
                <Paintbrush size={10} />

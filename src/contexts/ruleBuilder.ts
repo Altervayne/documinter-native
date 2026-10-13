@@ -39,6 +39,9 @@ export interface FocusedCell {
    tableId: NodeId
    row:     number
    column:  number
+   /** The table's shape when the caret entered the cell (tableShapeKey): once a row or a column comes or goes, the
+    *  indexes may name another cell, and the cell is let go. */
+   shape:   string | null
 }
 
 export interface RuleBuilder {

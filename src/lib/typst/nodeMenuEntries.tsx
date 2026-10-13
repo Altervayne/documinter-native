@@ -1,6 +1,6 @@
 /*
  * The context menu of a Typst node, one list for every surface that opens it: the Block panel's More menu and
- * header, a Structure row, and the canvas. The order is fixed: a title naming the node, the frequent verbs with no
+ * header, a Structure row, and the canvas; and the slice of it a table body row's gutter opens in the table window. The order is fixed: a title naming the node, the frequent verbs with no
  * header, the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
  * Data, then Select and Show in Structure, and Delete last on its own. What never applies to the node is left out;
  * what applies but not here or not now stays, disabled, its reason as the row's hint and its tooltip. The rules
@@ -17,9 +17,10 @@ import type { ReactElement, ReactNode } from 'react'
 
 // -- Icon Imports --
 import {
-   AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, Blocks, BringToFront, Check,
-   ChevronsDownUp, ChevronsUpDown, Copy, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler,
-   Pin, Ratio, SendToBack, SquarePen, TextCursorInput, Trash2,
+   AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
+   BetweenHorizontalStart, Blocks, Brackets, BringToFront, Check, ChevronsDownUp, ChevronsUpDown, Copy, ImageUp, LayoutTemplate,
+   ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin, Ratio, Repeat, SendToBack, SquarePen, TextCursorInput,
+   Trash2, X,
 } from 'lucide-react'
 
 // -- Lib Imports --
@@ -29,13 +30,19 @@ import { canDelete, canEditContent, canReplaceImage, canResize, effectiveLock, m
 import { canPlaceItemAt, showsDataSection, windowTargetOf } from './blockPanelSections'
 import { frameFitRefusalText } from './imageFrameWords'
 import { insertRefusal } from './insertRefusal'
+import { canRowRepeatIn, tableAt } from './model/bindingOperations'
 import { cellAlignOf, cellOfNode } from './model/cellAlign'
 import { findNode } from './model/nodeIndex'
 import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
+import { rowBindingAt } from './model/pressScope'
 import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
+import { repeatedRangeOf } from './model/tableLines'
+import { removeTableRow } from './model/tableShape'
+import { displayedRowNumber, itemCountLabel } from './press/dataLabels'
 import { ruleMenuEntries } from './rules/ruleMenuEntries'
+import { rowTarget } from './rules/ruleSubject'
 import { masterOfNode } from './templateMode'
 
 // -- Component Imports --
@@ -101,6 +108,15 @@ export interface NodeMenuCommands {
    leaveTemplate:   () => void
    /** Opens the Custom lines mode on a table, turning its lines Custom first. */
    enterLines:      (tableId: NodeId) => void
+   /** Inserts an empty body row at `at` (the row count appends). */
+   insertRow:       (tableId: NodeId, at: number) => void
+   removeRow:       (tableId: NodeId, row: number) => void
+   /** Inserts a column at `at` (the column count appends). */
+   insertColumn:    (tableId: NodeId, at: number) => void
+   removeColumn:    (tableId: NodeId, column: number) => void
+   /** Repeats the row range holding the body row over an array (a table repeats one range). */
+   repeatTableRow:  (tableId: NodeId, row: number, array: DataPath) => void
+   stopTableRepeat: (tableId: NodeId) => void
 }
 
 /** The Block panel's own entries, after the node's. */
@@ -124,6 +140,20 @@ export interface NodeMenuInput {
    commands:   NodeMenuCommands
    rules:      RuleActions
    panel?:     NodeMenuPanelTail
+}
+
+/** A table body row's gutter in the table window: the row's slice of the table's menu. */
+export interface GutterMenuInput {
+   t:          T
+   document:   TypstDocument
+   tableId:    NodeId
+   /** The body row, an index into the table's rows. */
+   row:        number
+   itemCount:  (array: DataPath) => number
+   /** Where a field picker or a rule window opens once the menu has closed. */
+   anchorRect: DOMRect
+   commands:   NodeMenuCommands
+   rules:      RuleActions
 }
 
 /** What every group reads about the node. */
@@ -450,6 +480,62 @@ function panelTail({ input }: MenuTarget): ContextMenuEntry[] {
       { id: 'collapseAll', label: t.typstPanelCollapseAll, icon: <ChevronsDownUp size={ICON} />, onSelect: panel.collapseAll },
       { id: 'expandAll', label: t.typstPanelExpandAll, icon: <ChevronsUpDown size={ICON} />, onSelect: panel.expandAll },
    ]
+}
+
+// ##############
+// # TABLE ROWS #
+// ##############
+
+/** The arrays a table row can repeat over: the root arrays of the document's fields (repeats do not nest). */
+function repeatableArrays(document: TypstDocument): DataPath[] {
+   return (document.press?.fields ?? []).filter(field => field.type === 'array').map(field => field.key)
+}
+
+/** A body row's Repeat for each item of: the arrays with their item counts, the one the row's range repeats over
+ *  checked (another changes it), then Stop repeating. Refused inside a Repeat's template and while another range of
+ *  the table repeats; left out with no array to repeat over. */
+export function rowRepeatEntry(input: GutterMenuInput): ContextMenuEntry[] {
+   const { t, document, tableId, row, itemCount, commands } = input
+   const table = tableAt(document, tableId)
+   if (table === null) return []
+   const base = { type: 'submenu', id: 'repeat', label: t.typstRepeatForEach, icon: <Repeat size={ICON} /> } as const
+   if (!canRowRepeatIn(document, tableId)) return [{ ...base, entries: [], disabled: true, hint: t.typstMenuInsideRepeat, title: t.typstMenuInsideRepeat }]
+   const range = rowBindingAt(table.rowBindings, row)
+   const repeating = repeatedRangeOf(table)
+   if (repeating !== null && repeating !== range) return [{ ...base, entries: [], disabled: true, title: t.typstRepeatOnlyOne }]
+   const arrays = repeatableArrays(document)
+   const current = range?.repeat
+   if (arrays.length === 0 && current === undefined) return []
+   const entries: ContextMenuEntry[] = arrays.map(array => ({
+      id:           `repeat:${array}`,
+      label:        array,
+      labelContent: <code className="font-mono text-[11.5px]">{array}</code>,
+      icon:         <Brackets size={ICON} />,
+      hint:         itemCountLabel(itemCount(array), t),
+      checked:      current === array,
+      onSelect:     () => commands.repeatTableRow(tableId, row, array),
+   }))
+   if (current !== undefined) {
+      entries.push({ type: 'separator' }, { id: 'stopRepeat', label: t.typstRepeatStop, icon: <X size={ICON} />, onSelect: () => commands.stopTableRepeat(tableId) })
+   }
+   return [{ ...base, entries }]
+}
+
+/** The gutter's menu of one table body row: Row n, Insert row above and below, Delete this row, then Repeat for
+ *  each item of and the row's three rules. */
+export function gutterMenuEntries(input: GutterMenuInput): ContextMenuEntry[] {
+   const { t, document, tableId, row, anchorRect, commands, rules } = input
+   if (tableAt(document, tableId) === null) return []
+   const cannotRemove = removeTableRow(document, tableId, row).touched.length === 0
+   return tidyMenu([
+      { type: 'header', label: t.typstRuleTargetRow.replace('{row}', () => String(displayedRowNumber(row))) },
+      { id: 'insertRowAbove', label: t.insertRowAbove, icon: <BetweenHorizontalStart size={ICON} />, onSelect: () => commands.insertRow(tableId, row) },
+      { id: 'insertRowBelow', label: t.insertRowBelow, icon: <BetweenHorizontalEnd size={ICON} />, onSelect: () => commands.insertRow(tableId, row + 1) },
+      { id: 'deleteRow', label: t.deleteTableRow, icon: <Trash2 size={ICON} />, danger: true, disabled: cannotRemove, onSelect: () => commands.removeRow(tableId, row) },
+      { type: 'separator' },
+      ...rowRepeatEntry(input),
+      ...ruleMenuEntries(t, { kind: 'target', target: rowTarget(document, tableId, row) }, anchorRect, rules),
+   ])
 }
 
 // ##############

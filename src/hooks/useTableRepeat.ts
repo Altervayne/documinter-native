@@ -1,7 +1,8 @@
 /*
- * Making a table body row repeat for each item of an array, and stopping it. Stopping removes the item chips
- * the row can no longer read in the same undo step, and a toast says how many went. A table repeats one row:
- * asking for a second says so instead.
+ * Making a table body row repeat for each item of an array, and stopping it, on whichever table the caller names
+ * (the row gutter's menu and an array dropped on a row both come here). Stopping, or switching to another array,
+ * removes the item chips the rows can no longer read in the same undo step (the operation's `pruned`), and a toast
+ * says how many went. A table repeats one row range: asking for a second says so instead.
  */
 
 // -- Context Imports --
@@ -11,53 +12,64 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
 import { clearRowBinding, setRowBinding, tableAt } from '../lib/typst/model/bindingOperations'
-import { enclosingArray, outOfScopeChipCount, rowBindingAt } from '../lib/typst/model/pressScope'
+import { rowBindingAt } from '../lib/typst/model/pressScope'
+import { repeatedRangeOf } from '../lib/typst/model/tableLines'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 
 // -- Type Imports --
-import type { DataPath, NodeId, TableRowBinding } from '../lib/typst/model/types'
+import type { DataPath, NodeId, OperationResult, TableRowBinding, TypstDocument } from '../lib/typst/model/types'
 
 export interface TableRepeat {
-   /** The binding that repeats, or null. */
-   repeating:     TableRowBinding | null
-   repeatRow:     (row: number, array: DataPath) => void
-   stopRepeating: () => void
+   /** Repeats the range holding `row` (the row alone when no range holds it) over `array`, one undo step. */
+   repeatRow:     (tableId: NodeId, row: number, array: DataPath) => void
+   /** Stops the table's repeating range, one undo step. */
+   stopRepeating: (tableId: NodeId) => void
 }
 
-export function useTableRepeat(tableId: NodeId): TableRepeat {
-   const { t } = useLang()
+export function useTableRepeat(): TableRepeat {
+   // Read when a toast is due, not before: a surface may run the commands without them.
+   const lang = useLang()
    const editing = useTypstEditing()
-   const { showToast } = useToast()
-   const table = tableAt(editing.document, tableId)
-   const repeating = table?.rowBindings?.find(binding => binding.repeat !== undefined) ?? null
+   const toast = useToast()
 
-   function repeatRow(row: number, array: DataPath): void {
+   function repeatRow(tableId: NodeId, row: number, array: DataPath): void {
+      const table = tableAt(editing.document, tableId)
       if (table === null) return
-      if (repeating !== null && repeating.row !== row) {
-         showToast(t.typstRepeatOnlyOne, { type: 'warning' })
+      const repeating = repeatedRangeOf(table)
+      const current = rowBindingAt(table.rowBindings, row)
+      if (repeating !== null && repeating !== current) {
+         toast.showToast(lang.t.typstRepeatOnlyOne, { type: 'warning' })
          return
       }
-      const current = rowBindingAt(table.rowBindings, row)
-      const binding: TableRowBinding = current === null || current.row !== row ? { row, repeat: array } : { ...current, repeat: array }
+      const binding: TableRowBinding = current === null ? { row, repeat: array } : { ...current, repeat: array }
+      const pruned = setRowBinding(editing.document, tableId, binding).pruned ?? 0
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => setRowBinding(document, tableId, binding), { coalesce: false })
+      if (pruned > 0) {
+         toast.showToast(lang.t.typstRepeatSwitched
+            .replace('{row}', String(displayedRowNumber(binding.row)))
+            .replace('{array}', () => array)
+            .replace('{count}', String(pruned)), { type: 'success' })
+      }
    }
 
-   function stopRepeating(): void {
+   function stopRepeating(tableId: NodeId): void {
+      const table = tableAt(editing.document, tableId)
+      const repeating = table === null ? null : repeatedRangeOf(table)
       if (table === null || repeating === null) return
-      const remaining = (table.rowBindings ?? []).filter(binding => binding !== repeating)
-      const removed = outOfScopeChipCount(table, remaining, enclosingArray(editing.document, tableId))
       const rowNumber = String(displayedRowNumber(repeating.row))
       // A range that also carries rules stays, static; one that only repeated goes.
-      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
+      const stop = (document: TypstDocument): OperationResult => {
          if (repeating.rules === undefined) return clearRowBinding(document, tableId, repeating.row)
          const { repeat: _stopped, ...kept } = repeating
          return setRowBinding(document, tableId, kept)
-      }, { coalesce: false })
-      showToast(removed === 0
-         ? t.typstRepeatStoppedClean.replace('{row}', rowNumber)
-         : t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed)), { type: 'success' })
+      }
+      const removed = stop(editing.document).pruned ?? 0
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, stop, { coalesce: false })
+      toast.showToast(removed === 0
+         ? lang.t.typstRepeatStoppedClean.replace('{row}', rowNumber)
+         : lang.t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed)), { type: 'success' })
    }
 
-   return { repeating, repeatRow, stopRepeating }
+   return { repeatRow, stopRepeating }
 }

@@ -13,6 +13,7 @@ import { useFieldChips } from '../../contexts/FieldChipContext'
 import { useTableRepeat } from '../../hooks/useTableRepeat'
 
 // -- Lib Imports --
+import { repeatedRangeOf } from '../../lib/typst/model/tableLines'
 import { displayedRowNumber } from '../../lib/typst/press/dataLabels'
 
 // -- Component Imports --
@@ -47,8 +48,8 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
 function RepeatsField({ table }: { table: BlockNode }) {
    const { t } = useLang()
    const chips = useFieldChips()
-   const repeat = useTableRepeat(table.id)
-   const binding = repeat.repeating
+   const repeat = useTableRepeat()
+   const binding = repeatedRangeOf(table)
    if (binding === null || binding.repeat === undefined) return null
    const array = binding.repeat
    const summary = t.typstRepeatSummary
@@ -62,7 +63,7 @@ function RepeatsField({ table }: { table: BlockNode }) {
             <span>{before}<b className="font-mono font-medium text-data">{array}</b>{after}</span>
          </div>
          <div>
-            <Button variant="ghost" size="sm" onClick={repeat.stopRepeating}><X size={13} />{t.typstRepeatStop}</Button>
+            <Button variant="ghost" size="sm" onClick={() => repeat.stopRepeating(table.id)}><X size={13} />{t.typstRepeatStop}</Button>
          </div>
       </TypstInspectorField>
    )

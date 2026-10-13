@@ -71,6 +71,14 @@ export function subjectNodeId(subject: RuleSubject): NodeId {
    return subject.kind === 'target' ? subject.target.nodeId : subject.span.nodeId
 }
 
+/** The table holding the subject by a row or column index (a row range, a body cell, a chip or a span of text in a
+ *  cell or a header cell), or null when it is addressed some other way. */
+export function indexedTableOf(subject: RuleSubject): NodeId | null {
+   if (subject.kind === 'target' && (subject.target.kind === 'rows' || subject.target.kind === 'cell')) return subject.target.nodeId
+   const field = subject.kind === 'span' ? subject.span.field : subject.target.kind === 'chip' ? subject.target.field : null
+   return field !== null && (field.kind === 'tableCell' || field.kind === 'tableHeader') ? subjectNodeId(subject) : null
+}
+
 function scopeAt(array: string | null, numbered = true): RuleScope {
    return { array, numbered }
 }

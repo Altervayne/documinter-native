@@ -11,6 +11,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstShell } from '../contexts/typstShell'
 
 // -- Hook Imports --
+import { useTableRepeat } from './useTableRepeat'
 import { useTypstInsertion } from './useTypstInsertion'
 import { nodeOperationsOf } from './useTypstNodeOperations'
 
@@ -26,7 +27,8 @@ import { setSlotKeepingName } from '../lib/typst/model/placedName'
 import { fitFrameToImage, setPlacedLayer, setPlacedLock } from '../lib/typst/model/placedOperations'
 import { isSlotEligible } from '../lib/typst/model/slotSetting'
 import { setTableLines } from '../lib/typst/model/tableLines'
-import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
+import { insertTableColumn, insertTableRow, removeTableColumn, removeTableRow } from '../lib/typst/model/tableShape'
+import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { selectionAfterRemoval } from '../lib/typst/nodeDeleteKey'
 import { canvasModeOf, isTemplateNode } from '../lib/typst/templateMode'
 
@@ -44,6 +46,18 @@ const STRUCTURAL: TypstCommitOptions = { coalesce: false }
 // A placed item made by Place an item here sits on its anchor.
 const AT_ANCHOR = { unit: 'mm', value: 0 } as const
 
+// ###########
+// # HELPERS #
+// ###########
+
+/** Ends the typing in a text field holding the caret (a table cell in its window), so its text is written before
+ *  the rows or columns move under it: a cell keeps its element by index, and would write its old text into the
+ *  row that took its place. */
+function finishTyping(): void {
+   const active = globalThis.document?.activeElement
+   if (active instanceof HTMLElement && (active.isContentEditable || active.getAttribute('contenteditable') === 'true')) active.blur()
+}
+
 // ########
 // # HOOK #
 // ########
@@ -54,12 +68,17 @@ export function useTypstNodeCommands(): NodeMenuCommands {
    const lang = useLang()
    const toast = useToast()
    const insertBlock = useTypstInsertion()
+   const tableRepeat = useTableRepeat()
    const shell = useTypstShell()
    const mode = canvasModeOf(editing.templateMode)
 
    const operationsOf = (nodeId: NodeId) => nodeOperationsOf(editing, lang, toast, nodeId)
    const commitProperty = (nodeId: NodeId, property: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions): void => {
       editing.commit(typstPropertyUndoKind(nodeId, property), operation, options)
+   }
+   const commitShape = (operation: (document: TypstDocument) => OperationResult): void => {
+      finishTyping()
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, STRUCTURAL)
    }
    const focusName = (nodeId: NodeId): void => {
       editing.focusName(nodeId)
@@ -126,5 +145,11 @@ export function useTypstNodeCommands(): NodeMenuCommands {
          commitProperty(tableId, 'lines', document => setTableLines(document, tableId, 'custom').result, STRUCTURAL)
          editing.enterLines(tableId)
       },
+      insertRow: (tableId, at) => commitShape(document => insertTableRow(document, tableId, at)),
+      removeRow: (tableId, row) => commitShape(document => removeTableRow(document, tableId, row)),
+      insertColumn: (tableId, at) => commitShape(document => insertTableColumn(document, tableId, at, [{ text: lang.t.newColumn }])),
+      removeColumn: (tableId, column) => commitShape(document => removeTableColumn(document, tableId, column)),
+      repeatTableRow: (tableId, row, array) => tableRepeat.repeatRow(tableId, row, array),
+      stopTableRepeat: tableId => tableRepeat.stopRepeating(tableId),
    }
 }
