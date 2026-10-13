@@ -10,7 +10,7 @@ import { Plus } from 'lucide-react'
 // -- Context / Hook Imports --
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useLang } from '../../contexts/LangContext'
-import { useTypstInsertion } from '../../hooks/useTypstInsertion'
+import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 
 // -- Lib Imports --
 import { canPlaceItemAt } from '../../lib/typst/blockPanelSections'
@@ -23,19 +23,13 @@ import { TypstAnchoredItemsField } from '../TypstAnchoredItemsField'
 import type { FlowNode } from '../../lib/typst/model/types'
 
 // #############
-// # CONSTANTS #
-// #############
-
-const AT_ANCHOR = { unit: 'mm', value: 0 } as const
-
-// #############
 // # COMPONENT #
 // #############
 
 export function PlacedItemsFields({ node }: { node: FlowNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const insert = useTypstInsertion()
+   const commands = useTypstNodeCommands()
    return (
       <>
          <TypstAnchoredItemsField nodeId={node.id} />
@@ -44,7 +38,7 @@ export function PlacedItemsFields({ node }: { node: FlowNode }) {
                <Button
                   variant="default"
                   size="sm"
-                  onClick={event => insert('placed', { kind: 'anchored', anchorId: node.id, dx: AT_ANCHOR, dy: AT_ANCHOR }, event.currentTarget.getBoundingClientRect(), null)}
+                  onClick={event => commands.placeItemHere(node.id, event.currentTarget.getBoundingClientRect())}
                >
                   <Plus size={13} />{t.typstPlaceItemHere}
                </Button>

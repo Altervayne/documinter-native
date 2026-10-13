@@ -11,6 +11,7 @@ import { mkBlock } from '../document'
 import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
+import { anchoredIndicesIn } from './model/placedAnchors'
 import { insertMasterItem } from './model/placedOperations'
 import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
@@ -154,6 +155,16 @@ export function isLoneEmptyNode(document: TypstDocument, nodeId: NodeId, parent:
    const location = findNode(document, nodeId)
    return location !== null && isSameParent(location.parent, parent) && isEmptyNode(location.node)
       && resolveParent(document, parent)?.list.length === 1
+}
+
+/** Where Insert above or Insert below puts a new node: in the node's own list (the flow, a cell, a body, a page
+ *  template's header or footer), above the placed items anchored to it or right after it. Null for an unknown id. */
+export function besidePlace(document: TypstDocument, nodeId: NodeId, side: 'above' | 'below'): Extract<InsertionPlace, { kind: 'body' }> | null {
+   const location = findNode(document, nodeId)
+   if (location === null) return null
+   const list = resolveParent(document, location.parent)?.list ?? []
+   const index = side === 'below' ? location.index + 1 : Math.min(location.index, ...anchoredIndicesIn(list, location.index))
+   return { kind: 'body', parent: location.parent, index, replaces: null }
 }
 
 /** Puts a node in place of the lone empty node of `parent`, as one change. Inserts at `index` instead when that

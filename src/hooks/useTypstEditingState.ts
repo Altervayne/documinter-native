@@ -42,8 +42,10 @@ export interface TypstEditingState {
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null
    notePosition:     (note: TypstPositionNote | null) => void
-   slotLabelFocus:   NodeId | null
-   focusSlotLabel:   (nodeId: NodeId | null) => void
+   nameFocus:        NodeId | null
+   focusName:        (nodeId: NodeId | null) => void
+   previewRingId:    NodeId | null
+   previewRing:      (nodeId: NodeId | null) => void
    selectedGuide:    TypstGuideRef | null
    selectGuide:      (guide: TypstGuideRef | null) => void
    guideFieldFocus:  string | null
@@ -67,10 +69,10 @@ function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
  *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
- *  their boxes), a Position switch asked from a panel and the slot Label to focus, of the active tab, cleared when
- *  the tab changes: node ids belong to one document. Template mode reads as off once its template is gone, and
- *  selecting a node of the main flow leaves it. The editor window shows only where the mode lets its node be typed.
- *  The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
+ *  their boxes), a Position switch asked from a panel, the name to focus and the ring a menu previews, of the
+ *  active tab, cleared when the tab changes: node ids belong to one document. Template mode reads as off once its
+ *  template is gone, and selecting a node of the main flow leaves it. The editor window shows only where the mode
+ *  lets its node be typed. The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
  *  and a selected node exclude each other; the guide's selection ends with template mode and when the guide goes
  *  (an undo). */
 export function useTypstEditingState(tabKey: string | null, document: TypstDocument | null): TypstEditingState {
@@ -88,7 +90,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [canvasFacts, setCanvasFacts]           = useState<TypstCanvasFacts | null>(null)
    const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
    const [positionNote, setPositionNote]         = useState<TypstPositionNote | null>(null)
-   const [slotLabelFocus, setSlotLabelFocus]     = useState<NodeId | null>(null)
+   const [nameFocus, setNameFocus]               = useState<NodeId | null>(null)
+   const [previewRingId, setPreviewRingId]       = useState<NodeId | null>(null)
    const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
    const [guideFieldFocus, setGuideFieldFocus]   = useState<string | null>(null)
 
@@ -108,7 +111,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setCanvasFacts(null)
       setPositionRequest(null)
       setPositionNote(null)
-      setSlotLabelFocus(null)
+      setNameFocus(null)
+      setPreviewRingId(null)
       setSelectedGuide(null)
       setGuideFieldFocus(null)
    }
@@ -199,8 +203,10 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       requestPosition:   (itemId, to) => setPositionRequest(current => ({ itemId, to, serial: (current?.serial ?? 0) + 1 })),
       positionNote:      isOwner ? positionNote : null,
       notePosition:      setPositionNote,
-      slotLabelFocus:    isOwner ? slotLabelFocus : null,
-      focusSlotLabel:    setSlotLabelFocus,
+      nameFocus:         isOwner ? nameFocus : null,
+      focusName:         setNameFocus,
+      previewRingId:     isOwner ? previewRingId : null,
+      previewRing:       setPreviewRingId,
       selectedGuide:     shownGuide,
       selectGuide:       guide => {
          setSelectedGuide(guide)

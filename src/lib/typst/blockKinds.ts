@@ -77,6 +77,10 @@ export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout',
 
 const DENSITY_RANK: Record<CatalogDensity, number> = { focused: 0, standard: 1, pro: 2 }
 
+/** The density every insert surface offers (the Blocks panel, the Insert menus). Density levels are not chosen yet,
+ *  so it is the Standard set: every block but Raw Typst. */
+export const CATALOG_DENSITY: CatalogDensity = 'standard'
+
 // #########
 // # NODES #
 // #########
@@ -161,6 +165,12 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
    }
 }
 
+/** The kind a node's chrome names: a placed item in a page template's items is a page item. */
+export function nodeKindLabel(node: FlowNode, isPageItem: boolean, t: T): string {
+   if (node.kind === 'placed') return isPageItem ? t.typstPanelPageItem : t.typstCatalogPlaced
+   return blockKindLabel(kindOfNode(node), t)
+}
+
 /** The name a node goes by in the chrome: its text, a placed item's name, a slot's label, an image's caption, else
  *  its kind. */
 export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
@@ -227,6 +237,11 @@ function foldForSearch(text: string): string {
 /** The search text a query matches: a leading slash is the insert shortcut, not part of the query. */
 export function normalizedCatalogQuery(query: string): string {
    return query.trim().replace(/^\//, '').trim()
+}
+
+/** Whether the catalog offers a kind at a density. */
+export function isOfferedAt(kind: CatalogBlockKind, density: CatalogDensity): boolean {
+   return CATALOG_ENTRIES.some(entry => entry.kind === kind && DENSITY_RANK[entry.density] <= DENSITY_RANK[density])
 }
 
 /** The entries offered at a density, in a category, whose name or description holds the query. */

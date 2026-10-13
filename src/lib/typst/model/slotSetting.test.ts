@@ -5,7 +5,7 @@ import { findNode } from './nodeIndex'
 import { updateLeaf } from './operations'
 import { parseTypstDocument } from './parse'
 import { serializeTypstDocument } from './serialize'
-import { isSlot, isSlotEligible, setSlot, slotFrameOf, slotOf } from './slotSetting'
+import { canBeSlot, isSlot, isSlotEligible, setSlot, slotFrameOf, slotOf } from './slotSetting'
 import type { BlockNode, FlowNode, PlacedNode, SlotSetting, TypstDocument } from './types'
 
 // The fill-in slot setting of a text leaf: which leaves carry it, turning a leaf into a slot and back with its text
@@ -102,5 +102,25 @@ describe('the stored slot setting', () => {
       const parsed = parseTypstDocument(stored)
       expect(parsed.status === 'ok' && parsed.document).toEqual(document)
       expect(parsed.status === 'ok' && (nodeOf(parsed.document, 'address') as BlockNode).slot).toEqual({ label: 'Address', placeholder: 'Recipient' })
+   })
+})
+
+describe('a slot inside a Repeat', () => {
+   const repeated = (): TypstDocument => flowDocument([
+      leaf('intro', 'p', { richText: [{ text: 'Exhibitors' }] }),
+      { kind: 'repeat', id: 'cards', array: 'exhibitors', body: [leaf('card', 'p', { richText: [] }), leaf('kept', 'p', { richText: [], slot: RECIPIENT })] },
+   ])
+
+   it('is refused: the template prints once per item, a slot is filled once', () => {
+      const document = repeated()
+      expect(canBeSlot(document, 'intro')).toBe(true)
+      expect(canBeSlot(document, 'card')).toBe(false)
+      expect(setSlot(document, 'card', RECIPIENT).touched).toEqual([])
+   })
+
+   it('still lets an existing one change or go', () => {
+      const document = repeated()
+      expect(setSlot(document, 'kept', { ...RECIPIENT, label: 'Name' }).touched).toEqual(['kept'])
+      expect(setSlot(document, 'kept', null).touched).toEqual(['kept'])
    })
 })

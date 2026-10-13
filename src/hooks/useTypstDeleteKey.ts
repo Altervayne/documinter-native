@@ -3,12 +3,10 @@ import type { KeyboardEvent } from 'react'
 
 // -- Context / Hook Imports --
 import { useTypstEditing } from '../contexts/TypstEditingContext'
-import { useTypstNodeOperations } from './useTypstNodeOperations'
+import { useTypstNodeCommands } from './useTypstNodeCommands'
 
 // -- Utils Imports --
-import { canDelete } from '../lib/typst/editPermissions'
-import { isNodeDeleteKey, selectionAfterRemoval } from '../lib/typst/nodeDeleteKey'
-import { canvasModeOf, isTemplateNode } from '../lib/typst/templateMode'
+import { isNodeDeleteKey } from '../lib/typst/nodeDeleteKey'
 
 // -- Type Imports --
 import type { NodeId } from '../lib/typst/model/types'
@@ -21,23 +19,15 @@ import type { NodeId } from '../lib/typst/model/types'
  *  is gone with its node. */
 export function useTypstDeleteKey(select: (nodeId: NodeId | null) => void): (event: KeyboardEvent<HTMLElement>) => void {
    const editing = useTypstEditing()
-   const operations = useTypstNodeOperations(editing.selectedId)
-   const mode = canvasModeOf(editing.templateMode)
+   const commands = useTypstNodeCommands()
    return event => {
-      if (operations === null) return
-      if (!isNodeDeleteKey(event.nativeEvent, event.currentTarget)) return
-      const nodeId = operations.location.node.id
-      if (!canDelete(editing.document, nodeId, mode)) {
-         if (mode === 'content' && isTemplateNode(editing.document, nodeId)) {
-            event.preventDefault()
-            editing.noteDeleteRefused(nodeId)
-         }
-         return
-      }
+      const nodeId = editing.selectedId
+      if (nodeId === null || !isNodeDeleteKey(event.nativeEvent, event.currentTarget)) return
+      // The removal lands after this handler, so the surface takes the focus while the removed node's row or
+      // region still holds it.
+      const outcome = commands.remove(nodeId, select)
+      if (outcome === 'none') return
       event.preventDefault()
-      const next = selectionAfterRemoval(operations.siblings, operations.location.index)
-      event.currentTarget.focus({ preventScroll: true })
-      operations.remove()
-      select(next)
+      if (outcome === 'removed') event.currentTarget.focus({ preventScroll: true })
    }
 }

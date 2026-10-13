@@ -25,10 +25,10 @@ import { useFieldChips } from '../../contexts/FieldChipContext'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useBlockPanelFolds } from '../../hooks/useBlockPanelFolds'
+import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
-import { BLOCK_PANEL_SECTIONS, blockPanelSections, newSlotSetting, OPTIONAL_SECTIONS, panelLeafOf, windowTargetOf } from '../../lib/typst/blockPanelSections'
+import { BLOCK_PANEL_SECTIONS, blockPanelSections, OPTIONAL_SECTIONS, panelLeafOf, windowTargetOf } from '../../lib/typst/blockPanelSections'
 import { updateLeaf } from '../../lib/typst/model/operations'
-import { setSlotKeepingName } from '../../lib/typst/model/placedName'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
 import { anchoredRunOf } from '../../lib/typst/model/placedAnchors'
 import { typstColumnWidthsUndoKind, typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
@@ -87,15 +87,11 @@ function framedItemOf(node: FlowNode, region: string, parentKind: string): Place
 // # COMPONENT #
 // #############
 
-interface TypstBlockPanelProps {
-   /** Brings the Structure panel forward, its row of the selected node in view. */
-   onShowInStructure?: () => void
-}
-
-export function TypstBlockPanel({ onShowInStructure }: TypstBlockPanelProps) {
+export function TypstBlockPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
    const operations = useTypstNodeOperations(editing.selectedId)
+   const commands = useTypstNodeCommands()
    const chips = useFieldChips()
    const folds = useBlockPanelFolds()
    // Optional sections opened with their plus while they hold nothing yet, per node, for the session.
@@ -152,13 +148,11 @@ export function TypstBlockPanel({ onShowInStructure }: TypstBlockPanelProps) {
    }
 
    function addSlot(block: BlockNode): void {
-      const fresh = newSlotSetting(editing.document, block, t)
-      editing.commit(typstPropertyUndoKind(block.id, 'slot'), document => setSlotKeepingName(document, block.id, fresh), { coalesce: false })
-      editing.focusSlotLabel(block.id)
+      commands.setSlot(block.id, true)
       folds.expand('slot')
    }
    function removeSlot(block: BlockNode): void {
-      editing.commit(typstPropertyUndoKind(block.id, 'slot'), document => setSlotKeepingName(document, block.id, null), { coalesce: false })
+      commands.setSlot(block.id, false)
    }
    function clearFrameStyle(): void {
       markAdded('frameStyle', false)
@@ -213,7 +207,6 @@ export function TypstBlockPanel({ onShowInStructure }: TypstBlockPanelProps) {
             isFilled={isFilled}
             hasRules={hasFields}
             windowTarget={windowTargetOf(node)}
-            onShowInStructure={() => onShowInStructure?.()}
             onCollapseAll={() => folds.setAll(BLOCK_PANEL_SECTIONS, true)}
             onExpandAll={() => folds.setAll(BLOCK_PANEL_SECTIONS, false)}
          />

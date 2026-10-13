@@ -21,10 +21,10 @@ import { useRuleActions } from '../hooks/useRuleActions'
 // -- Lib Imports --
 import { clsx } from '../lib/clsx'
 import { richSelectionIn, selectChipElement } from '../lib/typst/rules/textSelection'
+import { ruleMenuEntries } from '../lib/typst/rules/ruleMenuEntries'
 
 // -- Component Imports --
 import { ContextMenu } from '../molecules/ContextMenu'
-import { ruleMenuEntries } from './TypstRules/ruleMenuEntries'
 
 // -- Type Imports --
 import type { ContextMenuEntry } from '../molecules/ContextMenu'

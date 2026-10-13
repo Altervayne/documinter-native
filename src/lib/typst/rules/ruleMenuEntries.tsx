@@ -8,10 +8,10 @@
 import { Eye, EyeOff, Paintbrush } from 'lucide-react'
 
 // -- Type Imports --
-import type { RuleActions } from '../../hooks/useRuleActions'
-import type { RuleSubject } from '../../lib/typst/rules/ruleSubject'
-import type { ContextMenuEntry } from '../../molecules/ContextMenu'
-import type { T } from '../../lib/i18n'
+import type { RuleActions } from '../../../hooks/useRuleActions'
+import type { RuleSubject } from './ruleSubject'
+import type { ContextMenuEntry } from '../../../molecules/ContextMenu'
+import type { T } from '../../i18n'
 
 /** The rule items for a subject; `header` names it, or is left out. `anchorRect` is where the field picker or
  *  the Rule window opens. */

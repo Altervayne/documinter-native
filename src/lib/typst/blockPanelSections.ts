@@ -20,7 +20,7 @@ import { anchoredRunOf } from './model/placedAnchors'
 import { loneTextBlockOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
 import { nodeRuleSites } from './model/ruleSites'
-import { isSlotEligible, slotFrameOf } from './model/slotSetting'
+import { canBeSlot, isSlotEligible, slotFrameOf } from './model/slotSetting'
 import { templateEntryOf } from './templateMode'
 
 // -- Type Imports --
@@ -77,14 +77,11 @@ export function panelLeafOf(node: FlowNode): BlockNode | null {
    return node.kind === 'block' ? node : loneTextBlockOf(node)
 }
 
-/** The node Edit in window opens: a leaf or raw node, a placed item's lone text block, an image frame's image;
- *  null for a node with no window. */
+/** The node Edit in window opens: a leaf or raw node, or the one leaf or raw node a placed item holds (its text
+ *  block, an image frame's image); null for a node with no window. */
 export function windowTargetOf(node: FlowNode): NodeId | null {
-   if (node.kind === 'block' || node.kind === 'raw') return node.id
-   if (node.kind !== 'placed') return null
-   const lone = loneTextBlockOf(node)
-   if (lone !== null) return lone.id
-   return isImageFrame(node) ? node.body[0].id : null
+   const opened = node.kind === 'placed' && node.body.length === 1 ? node.body[0] : node
+   return opened.kind === 'block' || opened.kind === 'raw' ? opened.id : null
 }
 
 /** A placed item anchored in the flow or on a page template: the two that place and frame themselves. */
@@ -213,7 +210,10 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    const add = (id: BlockPanelSectionId, changed: boolean, used = true): void => { sections.push({ id, used, changed }) }
 
    if (hasContent(document, node, leaf)) add('content', false)
-   if (leaf !== null && isSlotEligible(leaf)) add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)
+   // Inside a repeat's template no slot can be made: the section stays only to take an existing one off.
+   if (leaf !== null && isSlotEligible(leaf) && (leaf.slot !== undefined || canBeSlot(document, leaf.id))) {
+      add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)
+   }
    if (isTable || node.kind === 'grid') add('columns', columnsChanged(node, leaf))
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))

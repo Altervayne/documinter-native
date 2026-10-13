@@ -175,11 +175,12 @@ describe('the Data section', () => {
 })
 
 describe('the header', () => {
-   it('opens the window of a leaf, a raw node, a placed item\'s lone text and an image frame\'s image', () => {
+   it('opens the window of a leaf, a raw node, and the one block a placed item holds', () => {
       expect(windowTargetOf(table())).toBe('table')
       expect(windowTargetOf({ kind: 'raw', id: 'raw', source: '' })).toBe('raw')
       expect(windowTargetOf(frame([paragraph()]))).toBe('text')
       expect(windowTargetOf(frame([imageLeaf('image', 'a.png')]))).toBe('image')
+      expect(windowTargetOf(frame([table()]))).toBe('table')
       expect(windowTargetOf(frame([paragraph(), leaf('second', 'p')]))).toBeNull()
       expect(windowTargetOf({ kind: 'title', id: 'title', richText: [] })).toBeNull()
    })
@@ -208,5 +209,16 @@ describe('the header', () => {
       expect(renameNameTarget(slotted, slotTarget, '   ').touched).toEqual([])
       const renamed = renameNameTarget(slotted, slotTarget, 'Client').document
       expect((findNode(renamed, 'text')?.node as BlockNode).slot).toEqual({ label: 'Client', placeholder: 'Name' })
+   })
+})
+
+describe('the Slot section inside a Repeat', () => {
+   it('is not offered, as the node menu refuses it, and stays to take an existing slot off', () => {
+      const document = flowDocument([
+         { kind: 'repeat', id: 'cards', array: 'exhibitors', body: [paragraph(), leaf('kept', 'p', { richText: [], slot: { label: 'Name', placeholder: '' } })] },
+      ])
+      expect(ids(document, 'text')).not.toContain('slot')
+      expect(ids(document, 'kept')).toContain('slot')
+      expect(ids(flowDocument([paragraph()]), 'text')).toContain('slot')
    })
 })

@@ -25,10 +25,10 @@ import { itemCountLabel } from '../lib/typst/press/dataLabels'
 import { isRuleFlagged } from '../lib/typst/rules/ruleStatus'
 import { rowTarget, subjectSite } from '../lib/typst/rules/ruleSubject'
 import { ruleSentence } from '../lib/typst/rules/ruleText'
+import { ruleMenuEntries } from '../lib/typst/rules/ruleMenuEntries'
 
 // -- Component Imports --
 import { ContextMenu } from '../molecules/ContextMenu'
-import { ruleMenuEntries } from './TypstRules/ruleMenuEntries'
 
 // -- Type Imports --
 import type { ContextMenuEntry } from '../molecules/ContextMenu'

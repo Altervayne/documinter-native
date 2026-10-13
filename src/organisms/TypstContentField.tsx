@@ -27,11 +27,11 @@ import { activeOutcome } from '../lib/typst/rules/ruleStatus'
 import { subjectSite } from '../lib/typst/rules/ruleSubject'
 import { ruleSentence } from '../lib/typst/rules/ruleText'
 import { richSelectionIn, selectChipElement } from '../lib/typst/rules/textSelection'
+import { ruleMenuEntries } from '../lib/typst/rules/ruleMenuEntries'
 
 // -- Component Imports --
 import { RichEditable } from '../atoms/RichEditable'
 import { ContextMenu } from '../molecules/ContextMenu'
-import { ruleMenuEntries } from './TypstRules/ruleMenuEntries'
 
 // -- Type Imports --
 import type { InlineContent } from '../types'

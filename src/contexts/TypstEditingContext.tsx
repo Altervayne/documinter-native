@@ -147,10 +147,14 @@ export interface TypstEditing {
    requestPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    positionNote:     TypstPositionNote | null
    notePosition:     (note: TypstPositionNote | null) => void
-   /** The slot block whose Label field takes the focus the next time the Block panel shows it: a slot just made,
-    *  from the catalog or the Fill-in slot switch. */
-   slotLabelFocus:   NodeId | null
-   focusSlotLabel:   (nodeId: NodeId | null) => void
+   /** The node whose name field in the Block panel header takes the focus the next time the panel shows it: a slot
+    *  just made (its label), a placed item or a slot renamed from a menu. Keyed by the node the name is written on
+    *  (placedName.ts nameTargetOf). */
+   nameFocus:        NodeId | null
+   focusName:        (nodeId: NodeId | null) => void
+   /** The node a menu's Select entry previews: the page rings it, dashed, beside the selection. Never an undo step. */
+   previewRingId:    NodeId | null
+   previewRing:      (nodeId: NodeId | null) => void
    /** The selected guide, null when none is. A guide and a node are never selected together: selecting either
     *  clears the other. */
    selectedGuide:    TypstGuideRef | null

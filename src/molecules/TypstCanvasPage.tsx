@@ -51,6 +51,8 @@ interface TypstCanvasPageProps {
    /** The page breaks this page ends, drawn as selectable markers. */
    breakMarkers: readonly PageBreakMarker[]
    selectedId: string | null
+   /** A node a menu row previews (Select): its regions get a dashed ring beside the selection's. */
+   previewId?: string | null
    /** Select a region on click. */
    onSelect:   (regionId: string) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
@@ -201,7 +203,7 @@ const DENSITY_SETTLE_MS = 200
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides,
 }: TypstCanvasPageProps) {
@@ -291,6 +293,15 @@ export function TypstCanvasPage({
                />
             )
          })}
+         {scale > 0 && previewId !== null && regions.filter(region => region.id === previewId).map(region => (
+            <div
+               key={`preview-${region.id}`}
+               aria-hidden="true"
+               data-preview-ring={region.id}
+               className="pointer-events-none absolute rounded-[2px] outline-dashed outline-2 outline-offset-[3px] outline-accent-fill"
+               style={regionButtonStyle(region, scale, page)}
+            />
+         ))}
          {scale > 0 && breakMarkers.map(marker => (
             <TypstPageBreakMarker
                key={`break-${marker.nodeId}`}

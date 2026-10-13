@@ -11,7 +11,7 @@ import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEdi
 import { useRuleActions } from '../../hooks/useRuleActions'
 import { translations } from '../../lib/i18n'
 import { buildPressFixture } from '../../lib/typst/model/fixtures'
-import { ruleMenuEntries } from './ruleMenuEntries'
+import { ruleMenuEntries } from '../../lib/typst/rules/ruleMenuEntries'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
 import type { RuleWindowRequest } from '../../contexts/ruleBuilder'
 import type { OperationResult, TypstDocument } from '../../lib/typst/model/types'

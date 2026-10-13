@@ -16,12 +16,13 @@ import type { LockChoice, LockedContent } from '../../lib/typst/templateWords'
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 import { templateFieldsOf } from '../../lib/typst/blockPanelSections'
 import { findNode } from '../../lib/typst/model/nodeIndex'
-import { isImageFrame, setPlacedLock } from '../../lib/typst/model/placedOperations'
+import { isImageFrame } from '../../lib/typst/model/placedOperations'
 import { isSlot } from '../../lib/typst/model/slotSetting'
 import { setShowsOn } from '../../lib/typst/model/templateOperations'
-import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { templateEntryOf } from '../../lib/typst/templateMode'
 import { lockHelp } from '../../lib/typst/templateWords'
 
@@ -38,6 +39,7 @@ import { TypstLayerField } from '../TypstLayerField'
 export function PageTemplateFields({ nodeId }: { nodeId: NodeId }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const commands = useTypstNodeCommands()
    const { document } = editing
    const entry = templateEntryOf(document, nodeId)
    const { lockOf: item, showsOn } = templateFieldsOf(document, nodeId)
@@ -48,9 +50,7 @@ export function PageTemplateFields({ nodeId }: { nodeId: NodeId }) {
    const lock: LockChoice = item?.lock ?? 'free'
    const justStayed = item !== null && editing.positionNote?.kind === 'page' && editing.positionNote.itemId === item.id
    const setLock = (next: LockChoice): void => {
-      if (item === null) return
-      const itemId = item.id
-      editing.commit(typstPropertyUndoKind(itemId, 'lock'), current => setPlacedLock(current, itemId, next === 'free' ? null : next))
+      if (item !== null) commands.setLock(item.id, next)
    }
    const setPages = (next: ShowsOn): void => {
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, current => setShowsOn(current, entry.nodeId, next), { coalesce: false })

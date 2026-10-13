@@ -12,6 +12,7 @@ import { moveNodeInto } from '../lib/typst/nodeMoves'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Type Imports --
+import type { TypstEditing } from '../contexts/TypstEditingContext'
 import type { FlowNodeKind, NodeId, ParentRef } from '../lib/typst/model/types'
 
 /** Every edit the canvas, its toolbar and its inspector make on one node, bound to it. Structural edits
@@ -43,10 +44,15 @@ function newNodeId(): NodeId {
 /** The operations of the node `nodeId`, or null when it is not in the active document (nothing selected,
  *  or a selection that outlived its node). */
 export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | null {
-   const editing = useTypstEditing()
-   // Read when a delete carries anchored items, not before: a surface may run without the language or toasts.
-   const lang = useLang()
-   const toast = useToast()
+   return nodeOperationsOf(useTypstEditing(), useLang(), useToast(), nodeId)
+}
+
+/** The operations of the node `nodeId` over an editing seam, for a caller that picks the node per call (a menu
+ *  acting on the node it was opened for). The language and the toasts are read only when a delete carries
+ *  anchored items: a surface may run without them. */
+export function nodeOperationsOf(
+   editing: TypstEditing, lang: ReturnType<typeof useLang>, toast: ReturnType<typeof useToast>, nodeId: NodeId | null,
+): NodeOperations | null {
    const location = nodeId === null ? null : findNode(editing.document, nodeId)
    if (nodeId === null || location === null) return null
 

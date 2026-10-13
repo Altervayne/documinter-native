@@ -68,7 +68,9 @@ export interface ContextMenuSegmentedEntry {
    /** The label names the choice for screen readers only, a header above already saying it. */
    hidesLabel?: boolean
    value:    string
-   options:  { value: string; label: string; title?: string }[]
+   options:  { value: string; label: string; title?: string; icon?: ReactNode }[]
+   /** Shows the options' icons alone, each label kept for the tooltip and screen readers (an alignment). */
+   iconOnly?: boolean
    onChange: (value: string) => void
 }
 
@@ -228,7 +230,7 @@ export function MenuSegmentedRow({ entry, focused = false }: { entry: ContextMen
          ].join(' ')}
       >
          {!entry.hidesLabel && <span className="text-xs text-muted">{entry.label}</span>}
-         <SegmentedIconToggle options={entry.options} value={entry.value} onChange={entry.onChange} ariaLabel={entry.label} />
+         <SegmentedIconToggle options={entry.options} value={entry.value} onChange={entry.onChange} ariaLabel={entry.label} iconOnly={entry.iconOnly} />
       </div>
    )
 }

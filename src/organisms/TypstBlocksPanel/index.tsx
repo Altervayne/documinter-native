@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // -- Icon Imports --
 import { LayoutTemplate, Search } from 'lucide-react'
@@ -13,11 +13,12 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import {
-   CATALOG_CATEGORIES, catalogCategoryLabel, filterCatalog, isTemplateOnlyKind, normalizedCatalogQuery, type CatalogDensity,
+   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isTemplateOnlyKind, normalizedCatalogQuery,
 } from '../../lib/typst/blockKinds'
 import { masterRegionParent } from '../../lib/typst/model/nodeIndex'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstShell } from '../../contexts/typstShell'
 import { useToast } from '../../contexts/ToastContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
 import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
@@ -33,13 +34,6 @@ import { CatalogDragOverlay } from './CatalogDragOverlay'
 
 // -- Style Imports --
 import './blockCardPreviews.css'
-
-// #############
-// # CONSTANTS #
-// #############
-
-// Density levels are not chosen yet, so the catalog offers the Standard set: every block but Raw Typst.
-const DENSITY: CatalogDensity = 'standard'
 
 // ###########
 // # HELPERS #
@@ -74,7 +68,7 @@ function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
  *  placed item; a Placed item card lands where it is held, anchored to the block under it. While the page template
  *  is open every card goes into it: into its header or footer, or as an item of the page where it is held (a click,
  *  at the center of the page in view), and the Page number card, offered only then, joins them. The head stays put
- *  while the cards scroll. */
+ *  while the cards scroll; All blocks... in a node's Insert menu brings the panel forward with its search focused. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -83,6 +77,17 @@ export function TypstBlocksPanel() {
    const [search, setSearch] = useState('')
    const [category, setCategory] = useStoredChoice(BLOCKS_CATEGORY_CHOICE)
    const [lastInserted, setLastInserted] = useState<CatalogBlockKind | null>(null)
+   const searchRef = useRef<HTMLInputElement>(null)
+
+   // All blocks... in an Insert menu asks for the search, which this panel may only take once it is shown.
+   const shell = useTypstShell()
+   const isSearchRequested = shell?.catalogSearchRequested === true
+   useEffect(() => {
+      if (!isSearchRequested || searchRef.current === null) return
+      searchRef.current.focus()
+      searchRef.current.select()
+      shell?.takeCatalogSearch()
+   }, [isSearchRequested, shell])
 
    const templateMasterId = editing.templateMode
 
@@ -125,7 +130,7 @@ export function TypstBlocksPanel() {
       insert(kind, placement.place, card.getBoundingClientRect(), placement.hold)
    }
 
-   const entries = filterCatalog({ density: DENSITY, category, query: search }, t)
+   const entries = filterCatalog({ density: CATALOG_DENSITY, category, query: search }, t)
    const categories: (CatalogCategory | 'all')[] = ['all', ...CATALOG_CATEGORIES]
 
    return (
@@ -134,6 +139,7 @@ export function TypstBlocksPanel() {
             <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-control px-[11px] text-muted focus-within:border-accent-fill/60">
                <Search size={15} className="shrink-0" />
                <input
+                  ref={searchRef}
                   type="text"
                   value={search}
                   onChange={event => setSearch(event.target.value)}

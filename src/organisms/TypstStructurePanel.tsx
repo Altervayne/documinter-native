@@ -1,5 +1,6 @@
 // -- React Imports --
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 
 // -- Icon Imports --
 import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus } from 'lucide-react'
@@ -9,6 +10,7 @@ import type { StructureRow, StructureTag, StructureTemplate, StructureTemplateSe
 import type { RuleEntry } from '../lib/typst/rules/ruleTargets'
 import type { NodeId } from '../lib/typst/model/types'
 import type { T } from '../lib/i18n'
+import type { NodeMenuRequest } from './TypstNodeMenu'
 
 // -- Lib / Context Imports --
 import { blockKindLabel } from '../lib/typst/blockKinds'
@@ -29,6 +31,7 @@ import { STRUCTURE_FOLDS_CHOICE } from '../lib/panelSettings'
 // -- Component Imports --
 import { TypstBlockIcon } from '../atoms/TypstBlockIcon'
 import { RuleIndicator } from '../molecules/RuleIndicator'
+import { TypstNodeMenu } from './TypstNodeMenu'
 
 // #############
 // # CONSTANTS #
@@ -67,8 +70,8 @@ function tagLabel(tag: StructureTag, t: T): string {
  *  placed parent. A click on a flow row selects the node and brings it into view on the page (a node that prints
  *  nothing yet, an empty paragraph, is reachable here), leaving template mode; a click on a template's name opens
  *  it in template mode with nothing selected (its settings), on a template row with that node selected. A
- *  double-click opens a leaf's editor window; Delete removes the selected node where its mode allows. A section's
- *  chevron folds it. */
+ *  double-click opens a leaf's editor window, a right-click the node's menu; Delete removes the selected node where
+ *  its mode allows. A section's chevron folds it. */
 export function TypstStructurePanel() {
    const { t } = useLang()
    const lengthFormat = useLengthFormat()
@@ -84,6 +87,7 @@ export function TypstStructurePanel() {
    }
    const [collapsedSections, setCollapsedSections] = useStoredChoice(STRUCTURE_FOLDS_CHOICE)
    const scrollRef = useRef<HTMLDivElement>(null)
+   const [menu, setMenu] = useState<NodeMenuRequest | null>(null)
 
    // The panel holds focus once a row is clicked, so Delete reaches its key handler: a clicked row button does
    // not take focus on every platform, and it goes away with its node.
@@ -143,8 +147,17 @@ export function TypstStructurePanel() {
             isSelected={editing.selectedId === row.nodeId}
             onSelect={() => selectTemplateRow(template.masterId, row.nodeId)}
             onOpen={anchor => openEditor(row, anchor)}
+            onContextMenu={event => openMenu(row.nodeId, () => selectTemplateRow(template.masterId, row.nodeId), event)}
          />
       ))
+   }
+
+   /** A right-click on a row does what its click does (a template row opens its template), then opens the node's
+    *  menu, built in the mode that click leaves. */
+   function openMenu(nodeId: NodeId, select: () => void, event: ReactMouseEvent<HTMLElement>): void {
+      event.preventDefault()
+      select()
+      setMenu({ nodeId, surface: 'structure', sub: {}, point: { x: event.clientX, y: event.clientY }, anchorRect: event.currentTarget.getBoundingClientRect() })
    }
 
    function openEditor(row: StructureRow, anchor: HTMLElement): void {
@@ -209,8 +222,10 @@ export function TypstStructurePanel() {
                isSelected={editing.selectedId === row.nodeId}
                onSelect={() => selectRow(row.nodeId)}
                onOpen={anchor => openEditor(row, anchor)}
+               onContextMenu={event => openMenu(row.nodeId, () => selectRow(row.nodeId), event)}
             />
          ))}
+         {menu !== null && <TypstNodeMenu request={menu} onClose={() => setMenu(null)} />}
       </div>
    )
 }
@@ -224,17 +239,18 @@ function GroupLabel({ text }: { text: string }) {
 }
 
 interface StructureRowButtonProps {
-   row:        StructureRow
+   row:            StructureRow
    /** The active sample does not print it: dimmed and tagged. */
-   isHidden:   boolean
+   isHidden:       boolean
    /** The rules on the node and inside it, shown as its indicator chip. */
-   rules:      readonly RuleEntry[]
-   isSelected: boolean
-   onSelect:   () => void
-   onOpen?:    (anchor: HTMLElement) => void
+   rules:          readonly RuleEntry[]
+   isSelected:     boolean
+   onSelect:       () => void
+   onOpen?:        (anchor: HTMLElement) => void
+   onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void
 }
 
-function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen }: StructureRowButtonProps) {
+function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen, onContextMenu }: StructureRowButtonProps) {
    const { t } = useLang()
    const unnamed = row.tableSize === null ? blockKindLabel(row.kind, t) : tableSizeLabel(row.tableSize, t)
    const label = row.preview !== '' ? row.preview : row.name !== '' ? row.name : unnamed
@@ -244,6 +260,7 @@ function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen
          data-structure-row={row.nodeId}
          onClick={onSelect}
          onDoubleClick={event => onOpen?.(event.currentTarget)}
+         onContextMenu={onContextMenu}
          title={blockKindLabel(row.kind, t)}
          className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
             isSelected ? 'bg-accent-fill/14 text-text' : 'text-muted hover:bg-hover hover:text-text'

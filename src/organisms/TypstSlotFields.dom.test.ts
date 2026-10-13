@@ -51,12 +51,12 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
 
 function Harness() {
    const [document, setDocument] = useState(scene.document)
-   const [slotLabelFocus, focusSlotLabel] = useState<string | null>(null)
+   const [nameFocus, focusName] = useState<string | null>(null)
    const editing = {
       document,
       commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
-      slotLabelFocus,
-      focusSlotLabel,
+      nameFocus,
+      focusName,
    } as unknown as TypstEditing
    return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstSlotFields, { leaf: findNode(document, 'text')?.node as BlockNode }) })
 }

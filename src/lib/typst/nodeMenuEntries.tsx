@@ -1,0 +1,479 @@
+/*
+ * The context menu of a Typst node, one list for every surface that opens it: the Block panel's More menu and
+ * header, a Structure row, and the canvas. The order is fixed: a title naming the node, the frequent verbs with no
+ * header, the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
+ * Data, then Select and Show in Structure, and Delete last on its own. What never applies to the node is left out;
+ * what applies but not here or not now stays, disabled, its reason as the row's hint and its tooltip. The rules
+ * behind every entry are the model's own (editPermissions.ts, repeatPlacement.ts, blockPanelSections.ts, a dry run
+ * of the operation itself), never restated here.
+ *
+ * Pure: no hooks and no reads of the selection. Every entry acts through `commands` on the ids captured in the
+ * input, so a menu acts on the node it was opened for whatever is selected by the time it is chosen. The list is
+ * rebuilt on every render from the current document.
+ */
+
+// -- React Imports --
+import type { ReactElement, ReactNode } from 'react'
+
+// -- Icon Imports --
+import {
+   AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, Blocks, BringToFront, Check,
+   ChevronsDownUp, ChevronsUpDown, Copy, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler,
+   Pin, Ratio, SendToBack, SquarePen, TextCursorInput, Trash2,
+} from 'lucide-react'
+
+// -- Lib Imports --
+import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeDisplayName, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
+import { besidePlace } from './catalogInsertion'
+import { canDelete, canEditContent, canReplaceImage, canResize, effectiveLock, movableTargetOf, type CanvasMode } from './editPermissions'
+import { canPlaceItemAt, showsDataSection, windowTargetOf } from './blockPanelSections'
+import { frameFitRefusalText } from './imageFrameWords'
+import { insertRefusal } from './insertRefusal'
+import { cellAlignOf, cellOfNode } from './model/cellAlign'
+import { findNode } from './model/nodeIndex'
+import { moveNodeStep } from './model/operations'
+import { nameTargetOf } from './model/placedName'
+import { imageFrameHolding, isImageFrame } from './model/placedOperations'
+import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
+import { ruleMenuEntries } from './rules/ruleMenuEntries'
+import { masterOfNode } from './templateMode'
+
+// -- Component Imports --
+import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
+
+// -- Type Imports --
+import type { InsertionPlace } from './catalogInsertion'
+import type { CellAlignChange, CellHorizontal } from './model/cellAlign'
+import type { NodeLocation } from './model/nodeIndex'
+import type { PlacedLayer } from './model/placedLayer'
+import type { RuleTarget } from './model/ruleSites'
+import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
+import type { LockChoice } from './templateWords'
+import type { RuleActions } from '../../hooks/useRuleActions'
+import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
+import type { T } from '../i18n'
+
+// #########
+// # TYPES #
+// #########
+
+export type NodeMenuSurface = 'canvas' | 'panel' | 'structure' | 'gutter'
+
+/** What the pointer is on inside the target node. The canvas alone finds sub-targets. */
+export interface NodeMenuSubTargets {
+   /** A printed field: its chip as a rule target, and its path. */
+   field?: { target: Extract<RuleTarget, { kind: 'chip' }>; path: DataPath }
+   /** A table cell: the body row (or the header) and the column. */
+   cell?:  { row: number | 'header'; column: number }
+}
+
+/** The edits the menu runs, each on the ids it is given, each the existing edit with its existing undo step. */
+export interface NodeMenuCommands {
+   /** Opens the node's editor window (windowTargetOf: a placed item holding one block opens that block's). */
+   openEditor:      (nodeId: NodeId, anchorRect: DOMRect) => void
+   replaceImage:    (imageId: NodeId, anchorRect: DOMRect) => void
+   /** Focuses the name field in the Block panel header: `nodeId` is the node the name is written on. */
+   focusName:       (nodeId: NodeId) => void
+   duplicate:       (nodeId: NodeId) => void
+   move:            (nodeId: NodeId, direction: 'up' | 'down') => void
+   /** Removes the node and selects the one that took its place. Refused (and noted for the panel) where the mode
+    *  does not allow it. */
+   remove:          (nodeId: NodeId, select?: (nodeId: NodeId | null) => void) => 'removed' | 'refused' | 'none'
+   insert:          (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect) => void
+   /** Shows the Blocks panel with its search focused. */
+   revealCatalog:   () => void
+   showInStructure: (nodeId: NodeId) => void
+   select:          (nodeId: NodeId) => void
+   /** Rings a node on the page, dashed, while a menu row naming it holds the focus; null clears it. */
+   previewRing:     (nodeId: NodeId | null) => void
+   setImageAlign:   (imageId: NodeId, align: NonNullable<BlockNode['align']>) => void
+   placeItemHere:   (nodeId: NodeId, anchorRect: DOMRect) => void
+   setLayer:        (itemId: NodeId, layer: PlacedLayer) => void
+   switchPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
+   fitFrame:        (frameId: NodeId) => void
+   setCellAlign:    (cellId: NodeId, change: CellAlignChange) => void
+   setColumnAlign:  (tableId: NodeId, column: number, align: ColumnAlign) => void
+   setSlot:         (nodeId: NodeId, on: boolean) => void
+   setLock:         (itemId: NodeId, lock: LockChoice) => void
+   enterTemplate:   (masterId: NodeId, nodeId: NodeId) => void
+   leaveTemplate:   () => void
+   /** Opens the Custom lines mode on a table, turning its lines Custom first. */
+   enterLines:      (tableId: NodeId) => void
+}
+
+/** The Block panel's own entries, after the node's. */
+export interface NodeMenuPanelTail {
+   collapseAll: () => void
+   expandAll:   () => void
+}
+
+export interface NodeMenuInput {
+   t:          T
+   document:   TypstDocument
+   nodeId:     NodeId
+   mode:       CanvasMode
+   surface:    NodeMenuSurface
+   sub:        NodeMenuSubTargets
+   /** The document has data fields (a data document). */
+   hasFields:  boolean
+   itemCount:  (array: DataPath) => number
+   /** Where a window, a field picker or a rule window opens once the menu has closed. */
+   anchorRect: DOMRect
+   commands:   NodeMenuCommands
+   rules:      RuleActions
+   panel?:     NodeMenuPanelTail
+}
+
+/** What every group reads about the node. */
+interface MenuTarget {
+   input:      NodeMenuInput
+   location:   NodeLocation
+   node:       FlowNode
+   /** Page template content outside template mode: filled, not built. */
+   isFilled:   boolean
+   isPageItem: boolean
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+const ICON = 13
+
+/** The kinds Insert offers in the main flow and its containers, then in page template content, at most. */
+const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'placed', 'page-break']
+const TEMPLATE_INSERT_KINDS: readonly CatalogBlockKind[] = ['page-number', 'paragraph', 'image', 'placed']
+
+// A name in a Select row or a title stays this short.
+const NAME_LENGTH = 40
+
+// ###########
+// # HELPERS #
+// ###########
+
+function group(header: string, items: readonly ContextMenuEntry[]): ContextMenuEntry[] {
+   return items.length === 0 ? [] : [{ type: 'separator' }, { type: 'header', label: header }, ...items]
+}
+
+/** Drops a separator right under the title (which draws its own rule) and a separator after another. */
+function tidy(entries: readonly ContextMenuEntry[]): ContextMenuEntry[] {
+   return entries.filter((entry, index) => {
+      if (!('type' in entry) || entry.type !== 'separator') return true
+      const previous = entries[index - 1]
+      if (previous === undefined) return false
+      return !('type' in previous) || (previous.type !== 'title' && previous.type !== 'separator')
+   })
+}
+
+/** The image whose picture Replace changes: an image leaf, or an image frame's image. */
+function imageOf(node: FlowNode): BlockNode | null {
+   if (node.kind === 'block' && node.type === 'image') return node
+   if (node.kind === 'placed' && isImageFrame(node) && node.body[0].kind === 'block') return node.body[0]
+   return null
+}
+
+function inTemplateRefusal(t: T): Pick<ContextMenuItem, 'disabled' | 'hint' | 'title'> {
+   return { disabled: true, hint: t.typstMenuInTemplate, title: t.typstTemplateDeleteRefused }
+}
+
+// ##########
+// # GROUPS #
+// ##########
+
+function titleEntry({ input, node, isPageItem }: MenuTarget): ContextMenuEntry {
+   return { type: 'title', label: nodeKindLabel(node, isPageItem, input.t), icon: <TypstBlockIcon kind={kindOfNode(node)} size={14} /> }
+}
+
+/** The kinds Insert above or below offers beside the node, each refused where the model refuses it. */
+function insertEntries(target: MenuTarget, side: 'above' | 'below'): ContextMenuEntry[] {
+   const { input, location } = target
+   const { t, document, commands, anchorRect } = input
+   const place = besidePlace(document, input.nodeId, side)
+   if (place === null) return []
+   const kinds = location.region === 'flow' ? FLOW_INSERT_KINDS : TEMPLATE_INSERT_KINDS
+   const items: ContextMenuEntry[] = []
+   for (const kind of kinds) {
+      if (!isOfferedAt(kind, CATALOG_DENSITY)) continue
+      const refusal = insertRefusal(document, kind, place.parent, place.index, t)
+      if (refusal === 'other') continue
+      const reason = refusal === 'topLevelOnly' ? t.typstMenuTopLevelOnly : refusal === 'insideRepeat' ? t.typstMenuInsideRepeat : undefined
+      items.push({
+         id:       `insert:${kind}`,
+         label:    blockKindLabel(kind, t),
+         icon:     <TypstBlockIcon kind={kind} size={ICON} />,
+         disabled: reason !== undefined,
+         hint:     reason,
+         title:    reason,
+         onSelect: () => commands.insert(kind, place, anchorRect),
+      })
+   }
+   items.push({ type: 'separator' }, { id: 'insert:all', label: t.typstMenuAllBlocks, icon: <Blocks size={ICON} />, onSelect: commands.revealCatalog })
+   return items
+}
+
+/** Edit in window, Replace, Rename, Duplicate, Move up and down, Insert above and below. */
+function verbEntries(target: MenuTarget): ContextMenuEntry[] {
+   const { input, node, isFilled, isPageItem } = target
+   const { t, document, nodeId, mode, commands, anchorRect } = input
+   const entries: ContextMenuEntry[] = []
+
+   const windowTarget = windowTargetOf(node)
+   if (windowTarget !== null && !isFilled && canEditContent(document, windowTarget, mode)) {
+      const isRaw = findNode(document, windowTarget)?.node.kind === 'raw'
+      entries.push({
+         id:       'edit',
+         label:    isRaw ? t.typstCanvasEditSource : t.typstPanelEditInWindow,
+         icon:     <SquarePen size={ICON} />,
+         onSelect: () => commands.openEditor(nodeId, anchorRect),
+      })
+   }
+
+   const image = imageOf(node)
+   if (image !== null) {
+      const imageId = image.id
+      const refused = canReplaceImage(document, imageId, mode) ? {}
+         : effectiveLock(document, imageId) === 'locked' ? { disabled: true, hint: t.typstTemplateLockLocked, title: t.typstTemplateLockLocked }
+         : inTemplateRefusal(t)
+      entries.push({ id: 'replace', label: t.typstTemplateReplace, icon: <ImageUp size={ICON} />, ...refused, onSelect: () => commands.replaceImage(imageId, anchorRect) })
+   }
+
+   const nameTarget = nameTargetOf(node)
+   if (nameTarget !== null && !isFilled && !isPageItem) {
+      entries.push({ id: 'rename', label: t.typstPanelRename, icon: <Pencil size={ICON} />, onSelect: () => commands.focusName(nameTarget.nodeId) })
+   }
+
+   if (node.kind !== 'pageNumber' || !isFilled) {
+      entries.push({
+         id:    'duplicate',
+         label: t.typstCanvasDuplicate,
+         icon:  <Copy size={ICON} />,
+         ...isFilled ? inTemplateRefusal(t) : {},
+         onSelect: () => commands.duplicate(nodeId),
+      })
+   }
+
+   // A placed item moves on the page and a page number in its band, never one step in a list.
+   if (node.kind !== 'placed' && node.kind !== 'pageNumber' && !isFilled) {
+      const stays = (direction: 'up' | 'down'): boolean => moveNodeStep(document, nodeId, direction).touched.length === 0
+      entries.push(
+         { id: 'moveUp', label: t.typstCanvasMoveUp, icon: <ArrowUp size={ICON} />, disabled: stays('up'), onSelect: () => commands.move(nodeId, 'up') },
+         { id: 'moveDown', label: t.typstCanvasMoveDown, icon: <ArrowDown size={ICON} />, disabled: stays('down'), onSelect: () => commands.move(nodeId, 'down') },
+         { type: 'submenu', id: 'insertAbove', label: t.typstMenuInsertAbove, icon: <ArrowUpFromLine size={ICON} />, entries: insertEntries(target, 'above') },
+         { type: 'submenu', id: 'insertBelow', label: t.typstMenuInsertBelow, icon: <ArrowDownToLine size={ICON} />, entries: insertEntries(target, 'below') },
+      )
+   }
+   return entries
+}
+
+/** A table's Rows and columns: Edit lines. */
+function tableGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, mode, commands } = input
+   if (node.kind !== 'block' || node.type !== 'table' || isFilled || !canEditContent(document, nodeId, mode)) return []
+   return group(t.typstMenuRowsColumns, [
+      { id: 'editLines', label: t.typstTableLinesEdit, icon: <PencilRuler size={ICON} />, onSelect: () => commands.enterLines(nodeId) },
+   ])
+}
+
+/** The Align content of the grid cell the node sits straight in. */
+function gridCellGroup({ input, isFilled }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, commands } = input
+   const home = isFilled ? null : cellOfNode(document, nodeId)
+   if (home === null) return []
+   const cellId = home.cell.id
+   return group(t.typstBlockLivesOnCell, [{
+      type:     'segmented',
+      label:    t.typstCanvasImageAlign,
+      value:    cellAlignOf(home.cell, home.grid).horizontal,
+      options:  alignOptions(t),
+      iconOnly: true,
+      onChange: value => commands.setCellAlign(cellId, { horizontal: value as CellHorizontal }),
+   }])
+}
+
+function alignOptions(t: T): { value: string; label: string; icon: ReactNode }[] {
+   return [
+      { value: 'left',   label: t.typstCanvasAlignLeft,   icon: <AlignLeft size={ICON} /> },
+      { value: 'center', label: t.typstCanvasAlignCenter, icon: <AlignCenter size={ICON} /> },
+      { value: 'right',  label: t.typstCanvasAlignRight,  icon: <AlignRight size={ICON} /> },
+   ]
+}
+
+/** An image's alignment, a placed item's layer and position, an image frame's fit, and an item placed here. */
+function layoutGroup({ input, location, node, isFilled, isPageItem }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, mode, commands, anchorRect } = input
+   if (isFilled) return []
+   const items: ContextMenuEntry[] = []
+   if (node.kind === 'block' && node.type === 'image' && movableTargetOf(document, nodeId) === null) {
+      items.push({
+         type:     'segmented',
+         label:    t.typstCanvasImageAlign,
+         value:    node.align ?? 'center',
+         options:  alignOptions(t),
+         iconOnly: true,
+         onChange: value => commands.setImageAlign(nodeId, value as NonNullable<BlockNode['align']>),
+      })
+   }
+   const isFlowItem = node.kind === 'placed' && location.region === 'flow'
+   if (node.kind === 'placed' && (isFlowItem || isPageItem)) {
+      items.push({
+         type:     'segmented',
+         label:    t.typstTemplateLayer,
+         value:    node.layer ?? 'foreground',
+         options:  [
+            { value: 'background', label: t.typstTemplateLayerBehind, icon: <SendToBack size={ICON} /> },
+            { value: 'foreground', label: t.typstTemplateLayerFront,  icon: <BringToFront size={ICON} /> },
+         ],
+         onChange: value => commands.setLayer(nodeId, value as PlacedLayer),
+      })
+   }
+   if (isFlowItem) {
+      items.push(
+         { id: 'stayOnPage', label: t.typstPlacedStayOnPage, icon: <Pin size={ICON} />, checked: false, onSelect: () => commands.switchPosition(nodeId, 'page') },
+         { id: 'moveWithText', label: t.typstPlacedMoveWithText, icon: <Anchor size={ICON} />, checked: true, onSelect: () => {} },
+      )
+   }
+   const frame = imageFrameHolding(document, nodeId)
+   if (frame !== null && canResize(document, frame.id, mode)) {
+      const refusal = frameFitRefusalText(frame, t)
+      const frameId = frame.id
+      items.push({ id: 'fitFrame', label: t.typstImageFitFrame, icon: <Ratio size={ICON} />, disabled: refusal !== null, title: refusal ?? undefined, onSelect: () => commands.fitFrame(frameId) })
+   }
+   if (canPlaceItemAt(document, node)) {
+      items.push({ id: 'placeItem', label: t.typstPlaceItemHere, icon: <TypstBlockIcon kind="placed" size={ICON} />, onSelect: () => commands.placeItemHere(nodeId, anchorRect) })
+   }
+   return group(t.typstSectionLayout, items)
+}
+
+/** Fill-in slot on a text block, refused inside a repeat's template. */
+function templateGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, commands } = input
+   if (!isSlotEligible(node) || isFilled) return []
+   const isOn = isSlot(node)
+   const refused = !isOn && !canBeSlot(document, nodeId)
+   return group(t.typstMenuTemplateGroup, [{
+      id:       'slot',
+      label:    t.typstSlotSection,
+      icon:     <TextCursorInput size={ICON} />,
+      checked:  isOn,
+      disabled: refused,
+      hint:     refused ? t.typstMenuInsideRepeat : undefined,
+      title:    refused ? t.typstMenuInsideRepeat : undefined,
+      onSelect: () => commands.setSlot(nodeId, !isOn),
+   }])
+}
+
+/** A page item's lock in template mode (the three states, the menu staying open), then Done or Edit page template. */
+function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, mode, commands } = input
+   if (location.region === 'flow') return []
+   const entries: ContextMenuEntry[] = []
+   if (node.kind === 'placed' && isPageItem && mode === 'template') {
+      const current: LockChoice = node.lock ?? 'free'
+      const lockItem = (lock: LockChoice, label: string, icon: ReactElement): ContextMenuItem => ({
+         id: `lock:${lock}`, label, icon, checked: current === lock, keepsOpen: true, onSelect: () => commands.setLock(nodeId, lock),
+      })
+      entries.push(...group(t.typstTemplateLock, [
+         lockItem('free', t.typstTemplateLockFree, <LockOpen size={ICON} />),
+         lockItem('position', t.typstTemplateLockPosition, <TextCursorInput size={ICON} />),
+         lockItem('locked', t.typstTemplateLockLocked, <Lock size={ICON} />),
+      ]))
+   }
+   const masterId = masterOfNode(document, nodeId)
+   if (masterId === null) return entries
+   entries.push(...group(t.typstModeTemplate, [isFilled
+      ? { id: 'editTemplate', label: t.typstEditPageTemplate, icon: <LayoutTemplate size={ICON} />, onSelect: () => commands.enterTemplate(masterId, nodeId) }
+      : { id: 'templateDone', label: t.typstTemplateDone, icon: <Check size={ICON} />, shortcut: t.typstTemplateBannerKey, onSelect: commands.leaveTemplate },
+   ]))
+   return entries
+}
+
+/** The node's three rules, where the Block panel shows its Data section. A Repeat's own Data is its own. */
+function dataGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
+   const { t, nodeId, hasFields, anchorRect, rules } = input
+   if (isFilled || node.kind === 'repeat' || !showsDataSection(node, hasFields)) return []
+   return group(t.typstSectionData, ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules))
+}
+
+/** How Select names a node holding the target: a Repeat by its array, a placed item by its name. */
+function holderLabel(holder: FlowNode, t: T): string {
+   if (holder.kind === 'repeat' && holder.array !== undefined) return t.typstRepeatBracket.replace('{array}', () => holder.array ?? '')
+   if (holder.kind !== 'placed') return blockKindLabel(kindOfNode(holder), t)
+   const name = nodeDisplayName(holder, t, NAME_LENGTH)
+   return t.typstMenuTitleNamed.replace('{kind}', () => t.typstCatalogPlaced).replace('{name}', () => name)
+}
+
+/** Select (what holds the node, innermost first, each previewing its ring) and Show in Structure. */
+function whereEntries({ input, location }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, commands } = input
+   const holders = [...location.ancestors].reverse().flatMap(id => {
+      const holder = findNode(document, id)?.node
+      return holder === undefined ? [] : [holder]
+   })
+   const entries: ContextMenuEntry[] = [{ type: 'separator' }]
+   if (holders.length > 0) {
+      entries.push({
+         type:    'submenu',
+         id:      'select',
+         label:   t.typstMenuSelect,
+         icon:    <MousePointerClick size={ICON} />,
+         entries: holders.map(holder => ({
+            id:        `select:${holder.id}`,
+            label:     holderLabel(holder, t),
+            icon:      <TypstBlockIcon kind={kindOfNode(holder)} size={ICON} />,
+            onSelect:  () => commands.select(holder.id),
+            onPreview: (previewing: boolean) => commands.previewRing(previewing ? holder.id : null),
+         })),
+      })
+   }
+   entries.push({ id: 'showInStructure', label: t.typstPanelShowInStructure, icon: <ListTree size={ICON} />, onSelect: () => commands.showInStructure(nodeId) })
+   return entries
+}
+
+function deleteEntries({ input, isFilled }: MenuTarget): ContextMenuEntry[] {
+   const { t, document, nodeId, mode, commands } = input
+   const refused = canDelete(document, nodeId, mode) ? {} : isFilled ? inTemplateRefusal(t) : { disabled: true }
+   return [
+      { type: 'separator' },
+      { id: 'delete', label: t.typstCanvasDelete, icon: <Trash2 size={ICON} />, danger: true, shortcut: t.shortcutDeleteKey, ...refused, onSelect: () => commands.remove(nodeId) },
+   ]
+}
+
+function panelTail({ input }: MenuTarget): ContextMenuEntry[] {
+   const { t, panel } = input
+   if (panel === undefined) return []
+   return [
+      { type: 'separator' },
+      { id: 'collapseAll', label: t.typstPanelCollapseAll, icon: <ChevronsDownUp size={ICON} />, onSelect: panel.collapseAll },
+      { id: 'expandAll', label: t.typstPanelExpandAll, icon: <ChevronsUpDown size={ICON} />, onSelect: panel.expandAll },
+   ]
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The menu of a node, in the scene's order; empty for a node the document no longer holds. */
+export function nodeMenuEntries(input: NodeMenuInput): ContextMenuEntry[] {
+   const location = findNode(input.document, input.nodeId)
+   if (location === null) return []
+   const target: MenuTarget = {
+      input,
+      location,
+      node:       location.node,
+      isFilled:   location.region !== 'flow' && input.mode === 'content',
+      isPageItem: location.node.kind === 'placed' && location.parent.kind === 'masterRegion',
+   }
+   return tidy([
+      titleEntry(target),
+      ...verbEntries(target),
+      ...tableGroup(target),
+      ...gridCellGroup(target),
+      ...layoutGroup(target),
+      ...templateGroup(target),
+      ...pageTemplateGroups(target),
+      ...dataGroup(target),
+      ...whereEntries(target),
+      ...deleteEntries(target),
+      ...panelTail(target),
+   ])
+}

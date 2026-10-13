@@ -8,10 +8,11 @@
 // -- Icon Imports --
 import { Pencil } from 'lucide-react'
 
-// -- Context Imports --
+// -- Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 
 // -- Lib Imports --
 import { hasTableHeader, setTableLines, tableLinesChoice, TABLE_LINES_CHOICES, type TableLinesChoice } from '../lib/typst/model/tableLines'
@@ -30,6 +31,7 @@ import type { BlockNode } from '../lib/typst/model/types'
 export function TypstTableLinesField({ table }: { table: BlockNode }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const commands = useTypstNodeCommands()
    const { showToast } = useToast()
    const tableId = table.id
    const choice = tableLinesChoice(table)
@@ -38,8 +40,7 @@ export function TypstTableLinesField({ table }: { table: BlockNode }) {
 
    function pick(next: TableLinesChoice): void {
       if (next === 'custom') {
-         if (choice !== 'custom') editing.commit(undoKind, document => setTableLines(document, tableId, 'custom').result, { coalesce: false })
-         editing.enterLines(tableId)
+         commands.enterLines(tableId)
          return
       }
       if (next === choice) return
@@ -73,7 +74,7 @@ export function TypstTableLinesField({ table }: { table: BlockNode }) {
          />
          {choice === 'custom' && editing.linesMode !== tableId && (
             <div>
-               <Button variant="ghost" size="sm" onClick={() => editing.enterLines(tableId)}><Pencil size={13} />{t.typstTableLinesEdit}</Button>
+               <Button variant="ghost" size="sm" onClick={() => commands.enterLines(tableId)}><Pencil size={13} />{t.typstTableLinesEdit}</Button>
             </div>
          )}
       </TypstInspectorField>

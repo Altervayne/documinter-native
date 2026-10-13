@@ -73,6 +73,7 @@ import { useToast } from './contexts/ToastContext'
 import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
+import { TypstShellProvider } from './contexts/TypstShellContext'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
 import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
@@ -1996,7 +1997,7 @@ export default function App() {
             />
          ),
          blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
-         block:   kind === 'typst' ? <TypstBlockPanel onShowInStructure={() => dock.revealPanel('structure')} /> : null,
+         block:   kind === 'typst' ? <TypstBlockPanel /> : null,
          outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
          data:    kind === 'typst' ? <TypstDataPanel /> : null,
          conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,
@@ -2197,6 +2198,7 @@ export default function App() {
                moveSecDown:       sectionMutations.moveSecDown,
                toggleSec:         sectionMutations.toggleSec,
             }}>
+               <TypstShellProvider revealPanel={dock.revealPanel}>
                <TypstWorkspace editing={typstEditing}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
                   {!hasDocument ? (
@@ -2276,6 +2278,7 @@ export default function App() {
                   )}
                </DockedWorkspace>
                </TypstWorkspace>
+               </TypstShellProvider>
             </DocumentMutationsContext.Provider>
           </>
          )}

@@ -24,6 +24,7 @@ import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstCompile } from '../hooks/useTypstCompile'
+import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 import { useTypstNodeOperations } from '../hooks/useTypstNodeOperations'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { usePressActions } from '../hooks/usePressActions'
@@ -56,9 +57,9 @@ import { sameTableLines } from '../lib/typst/model/tableLines'
 import { columnTracksOf } from '../lib/typst/columnDividers'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
-import { fitFrameToImage, imageFrameHolding, setPlacedLock } from '../lib/typst/model/placedOperations'
+import { imageFrameHolding } from '../lib/typst/model/placedOperations'
 import { frameFitRefusalText } from '../lib/typst/imageFrameWords'
-import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
+import { windowTargetOf } from '../lib/typst/blockPanelSections'
 import { veilRect } from '../lib/typst/templateVeil'
 import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
@@ -141,6 +142,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       { kind: 'typst', document: columnPreview ?? typst, title: meta.title },
    )
    const operations = useTypstNodeOperations(selectedId)
+   const commands = useTypstNodeCommands()
    const pressActions = usePressActions()
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
@@ -245,9 +247,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
     *  opens that block's. */
    function openEditor(nodeId: NodeId, anchorRect: DOMRect, focusLine: number | null = null): void {
       const node = findNode(typst, nodeId)?.node
-      const opened = node?.kind === 'placed' && node.body.length === 1 ? node.body[0] : node
-      if (opened === undefined || (opened.kind !== 'block' && opened.kind !== 'raw')) return
-      editing.openEditor({ nodeId: opened.id, anchorRect, focusLine })
+      const opened = node === undefined ? null : windowTargetOf(node)
+      if (opened !== null) editing.openEditor({ nodeId: opened, anchorRect, focusLine })
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
@@ -353,11 +354,11 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap, selectedId)
 
    const selectedNode = operations?.location.node ?? null
-   const editedNode = selectedNode?.kind === 'placed' && selectedNode.body.length === 1 ? selectedNode.body[0] : selectedNode
-   const editAction: ToolbarEditAction | undefined = editedNode !== null && (editedNode.kind === 'block' || editedNode.kind === 'raw') && canEditContent(typst, editedNode.id, mode)
+   const windowTarget = selectedNode === null ? null : windowTargetOf(selectedNode)
+   const editAction: ToolbarEditAction | undefined = selectedNode !== null && windowTarget !== null && canEditContent(typst, windowTarget, mode)
       ? {
-           variant: editedNode.kind === 'raw' ? 'source' : 'edit',
-           onEdit:  () => openEditor(editedNode.id, regionRect(selectedNode?.id ?? editedNode.id) ?? new DOMRect()),
+           variant: findNode(typst, windowTarget)?.node.kind === 'raw' ? 'source' : 'edit',
+           onEdit:  () => commands.openEditor(selectedNode.id, regionRect(selectedNode.id) ?? new DOMRect()),
         }
       : undefined
 
@@ -374,41 +375,34 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       title:    isPageItem
          ? t.typstPlacedStaysButton
          : t.typstPlacedAnchoredButton.replace('{name}', () => (anchorNode === undefined ? '' : nodeDisplayName(anchorNode, t, 32))),
-      onToggle: () => template.switchPosition(selectedNode.id, isPageItem ? 'flow' : 'page'),
+      onToggle: () => commands.switchPosition(selectedNode.id, isPageItem ? 'flow' : 'page'),
    }
    const lockValue = selectedNode?.kind === 'placed' ? selectedNode.lock ?? 'free' : 'free'
    const lockAction: ToolbarLockAction | undefined = selectedNode === null || !isPageItem || mode !== 'template' ? undefined : {
       isLocked: lockValue !== 'free',
       title:    t.typstTemplateLockButton.replace('{state}', lockLabel(lockValue, t)),
-      onCycle:  () => {
-         const next = nextLock(lockValue)
-         const itemId = selectedNode.id
-         editing.commit(typstPropertyUndoKind(itemId, 'lock'), document => setPlacedLock(document, itemId, next === 'free' ? null : next))
-      },
+      onCycle:  () => commands.setLock(selectedNode.id, nextLock(lockValue)),
    }
    // An image frame, selected by itself or by its image, offers Fit frame to image, disabled with its reason while
    // it has nothing to do.
    const imageFrame = selectedNode === null ? null : imageFrameHolding(typst, selectedNode.id)
    const fitFrameAction: ToolbarFitFrameAction | undefined = imageFrame === null || !canResize(typst, imageFrame.id, mode) ? undefined : {
       refusal: frameFitRefusalText(imageFrame, t),
-      onFit:   () => {
-         const frameId = imageFrame.id
-         editing.commit(typstPropertyUndoKind(frameId, 'fit-frame'), document => fitFrameToImage(document, frameId), { coalesce: false })
-      },
+      onFit:   () => commands.fitFrame(imageFrame.id),
    }
    const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode
       ? (
          <TypstFloatingToolbar
-            onMoveUp={isPlacedSelected ? undefined : operations.moveUp}
-            onMoveDown={isPlacedSelected ? undefined : operations.moveDown}
-            onDuplicate={operations.duplicate}
-            onDelete={operations.remove}
+            onMoveUp={isPlacedSelected ? undefined : () => commands.move(selectedNode.id, 'up')}
+            onMoveDown={isPlacedSelected ? undefined : () => commands.move(selectedNode.id, 'down')}
+            onDuplicate={() => commands.duplicate(selectedNode.id)}
+            onDelete={() => commands.remove(selectedNode.id)}
             edit={editAction}
             position={positionAction}
             lock={lockAction}
             fitFrame={fitFrameAction}
             imageAlign={selectedNode.kind === 'block' && selectedNode.type === 'image' && movableTargetOf(typst, selectedNode.id) === null
-               ? { value: selectedNode.align ?? 'center', onChange: align => operations.patchLeaf({ align }, 'align') }
+               ? { value: selectedNode.align ?? 'center', onChange: align => commands.setImageAlign(selectedNode.id, align) }
                : undefined}
             reorder={isPlacedSelected ? undefined : blockMove}
          />
@@ -602,6 +596,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  }}
                                  breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                                  selectedId={selectedId}
+                                 previewId={editing.previewRingId}
                                  // An empty grid cell's region stands for its grid.
                                  onSelect={regionId => selectOnPage(regionNodeId(typst, regionId), pageIndex)}
                                  onEdit={(regionId, anchorRect) => {

@@ -7,14 +7,13 @@
 // -- Icon Imports --
 import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 
-// -- Context Imports --
+// -- Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
 import { useRuleBuilder } from '../contexts/ruleBuilder'
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 
 // -- Lib Imports --
-import { setColumnAlign, tableColumnCount } from '../lib/typst/model/bindingOperations'
-import { typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
+import { tableColumnCount } from '../lib/typst/model/bindingOperations'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
@@ -25,16 +24,14 @@ import type { BlockNode, ColumnAlign } from '../lib/typst/model/types'
 
 export function TypstColumnAlignField({ table }: { table: BlockNode }) {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const commands = useTypstNodeCommands()
    const { focusedCell } = useRuleBuilder()
    const columns = tableColumnCount(table)
    if (columns === 0) return null
    const column = focusedCell !== null && focusedCell.tableId === table.id && focusedCell.column < columns ? focusedCell.column : 0
    const header = (table.richHeaders?.[column] ?? []).map(run => run.text).join('').trim()
    const name = header === '' ? String(column + 1) : header
-   const choose = (align: ColumnAlign): void => {
-      editing.commit(typstPropertyUndoKind(table.id, `columnAlign:${column}`), document => setColumnAlign(document, table.id, column, align))
-   }
+   const choose = (align: ColumnAlign): void => commands.setColumnAlign(table.id, column, align)
    const align = table.columnAlign?.[column] ?? 'left'
    return (
       <TypstInspectorField label={t.typstTableColumnAlign} reset={align === 'left' ? null : { to: t.typstCanvasAlignLeft, onReset: () => choose('left') }}>

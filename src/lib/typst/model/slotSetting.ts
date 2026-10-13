@@ -7,6 +7,7 @@
 
 // -- Utils Imports --
 import { findNode } from './nodeIndex'
+import { isInTemplate } from './repeatPlacement'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
@@ -34,11 +35,20 @@ function sameSlot(first: SlotSetting | undefined, second: SlotSetting | undefine
    return first.label === second.label && first.placeholder === second.placeholder && first.overflow === second.overflow
 }
 
+/** Whether a node can be made a slot where it sits: a text leaf outside a repeat's template. A slot is filled once,
+ *  by the person filling the template, so it has no meaning in what prints once per item. */
+export function canBeSlot(document: TypstDocument, nodeId: NodeId): boolean {
+   const location = findNode(document, nodeId)
+   return location !== null && isSlotEligible(location.node) && !isInTemplate(document, location.ancestors)
+}
+
 /** Sets a text leaf's slot setting, or turns the slot back into a plain leaf (null). Its text and formatting stay
- *  as they are. Refused on any other node; the input comes back when nothing changes. */
+ *  as they are. Refused on any other node, and turning a leaf into a slot where canBeSlot says no; the input comes
+ *  back when nothing changes. */
 export function setSlot(document: TypstDocument, nodeId: NodeId, slot: SlotSetting | null): OperationResult {
    const node = findNode(document, nodeId)?.node
    if (node === undefined || !isSlotEligible(node) || sameSlot(node.slot, slot ?? undefined)) return { document, touched: [] }
+   if (slot !== null && node.slot === undefined && !canBeSlot(document, nodeId)) return { document, touched: [] }
    const { slot: _previous, ...plain } = node
    if (slot === null) return { document: updateNodeById(document, nodeId, () => plain), touched: [nodeId] }
    const stored: SlotSetting = { label: slot.label, placeholder: slot.placeholder, ...slot.overflow === undefined ? {} : { overflow: slot.overflow } }

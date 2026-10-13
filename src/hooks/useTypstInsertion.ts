@@ -23,16 +23,17 @@ export interface InsertionHold {
  *  editor window too, beside the block once the page shows it; until then the page holds `hold`'s mark. Without a
  *  page on screen the window opens beside `anchorRect` at once. */
 export function useTypstInsertion(): (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect, hold: InsertionHold | null) => void {
-   const { t } = useLang()
+   // Read when a block is inserted, not before: a surface may run without the language.
+   const lang = useLang()
    const editing = useTypstEditing()
 
    return (kind, place, anchorRect, hold) => {
-      const node = newCatalogNode(kind, t, () => crypto.randomUUID())
+      const node = newCatalogNode(kind, lang.t, () => crypto.randomUUID())
       const before = editing.document
       const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => insertCatalogNode(document, node, place), { coalesce: false })
       if (touched.length === 0) return
       editing.reveal(node.id)
-      if (isSlot(node)) editing.focusSlotLabel(node.id)
+      if (isSlot(node)) editing.focusName(node.id)
       const opensEditor = opensEditorOnInsert(node)
       if (hold === null || window.document.querySelector('[data-typst-canvas]') === null) {
          if (opensEditor) editing.openEditor({ nodeId: node.id, anchorRect })

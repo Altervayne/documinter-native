@@ -8,13 +8,13 @@
 // -- Icon Imports --
 import { Rows3 } from 'lucide-react'
 
-// -- Context Imports --
+// -- Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 
 // -- Lib Imports --
-import { cellAlignOf, cellOfNode, setCellAlign, type CellAlignChange } from '../../lib/typst/model/cellAlign'
-import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
+import { cellAlignOf, cellOfNode, type CellAlignChange } from '../../lib/typst/model/cellAlign'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
@@ -27,14 +27,13 @@ import type { NodeId } from '../../lib/typst/model/types'
 export function CellAlignField({ nodeId }: { nodeId: NodeId }) {
    const { t } = useLang()
    const editing = useTypstEditing()
+   const commands = useTypstNodeCommands()
    const home = cellOfNode(editing.document, nodeId)
    if (home === null) return null
    const cellId = home.cell.id
    const align = cellAlignOf(home.cell, home.grid)
 
-   const change = (next: CellAlignChange): void => {
-      editing.commit(typstPropertyUndoKind(cellId, 'cell-align'), document => setCellAlign(document, cellId, next), { coalesce: false })
-   }
+   const change = (next: CellAlignChange): void => commands.setCellAlign(cellId, next)
 
    return (
       <TypstInspectorField

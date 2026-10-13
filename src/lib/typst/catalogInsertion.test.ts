@@ -2,13 +2,16 @@ import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
 import { CATALOG_ENTRIES, isTemplateOnlyKind } from './blockKinds'
-import { insertCatalogNode, newCatalogNode, opensEditorOnInsert } from './catalogInsertion'
+import { besidePlace, insertCatalogNode, newCatalogNode, opensEditorOnInsert } from './catalogInsertion'
+import { flowDocument, leaf, testMaster } from './emitTestDocuments'
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
 import { findNode, masterRegionParent } from './model/nodeIndex'
 import { updateLeaf } from './model/operations'
 import { blankTypstDocument } from './model/blank'
 import { parseTypstDocument } from './model/parse'
 import { serializeTypstDocument } from './model/serialize'
+
+import type { PlacedNode, TypstDocument } from './model/types'
 
 const t = translations.en
 
@@ -205,5 +208,42 @@ describe('a catalog card inserted while the page template is open', () => {
       const document = blank()
       const pageBreak = newCatalogNode('page-break', t, sequentialIds('break'))
       expect(insertCatalogNode(document, pageBreak, { kind: 'pageItem', masterId: 'blank-1', itemId: 'x', ...at }).document).toBe(document)
+   })
+})
+
+describe('Insert above and Insert below', () => {
+   const stamp: PlacedNode = { kind: 'placed', id: 'stamp', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [leaf('stamp-text', 'p')] }
+   const guide = (): TypstDocument => flowDocument(
+      [leaf('first', 'p'), stamp, leaf('second', 'p'), { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [leaf('in-cell', 'p')] }] }],
+      { masters: [testMaster({ header: [leaf('band', 'p'), leaf('band-2', 'p')] })] },
+   )
+
+   it('land in the node\'s own list: above the items anchored to it, or right after it', () => {
+      const document = guide()
+      expect(besidePlace(document, 'second', 'above')).toEqual({ kind: 'body', parent: { kind: 'flow' }, index: 1, replaces: null })
+      expect(besidePlace(document, 'second', 'below')).toEqual({ kind: 'body', parent: { kind: 'flow' }, index: 3, replaces: null })
+      expect(besidePlace(document, 'in-cell', 'below')).toEqual({ kind: 'body', parent: { kind: 'cell', gridId: 'grid', cellId: 'cell' }, index: 1, replaces: null })
+      expect(besidePlace(document, 'gone', 'below')).toBeNull()
+   })
+
+   it('keep page template content in its band, where "after" sends it to the end of the flow', () => {
+      const document = guide()
+      const node = newCatalogNode('paragraph', t, sequentialIds('new'))
+      const place = besidePlace(document, 'band', 'below')
+      if (place === null) throw new Error('no place')
+      const inserted = insertCatalogNode(document, node, place)
+      expect(inserted.document.masters[0].header?.map(entry => entry.id)).toEqual(['band', node.id, 'band-2'])
+      expect(inserted.document.flow).toBe(document.flow)
+      const after = insertCatalogNode(document, node, { kind: 'after', nodeId: 'band' })
+      expect(after.document.flow.at(-1)?.id).toBe(node.id)
+   })
+
+   it('put a block inserted above a node clear of the items anchored to it', () => {
+      const document = guide()
+      const node = newCatalogNode('table', t, sequentialIds('new'))
+      const place = besidePlace(document, 'second', 'above')
+      if (place === null) throw new Error('no place')
+      const inserted = insertCatalogNode(document, node, place)
+      expect(inserted.document.flow.map(entry => entry.id)).toEqual(['first', node.id, 'stamp', 'second', 'grid'])
    })
 })

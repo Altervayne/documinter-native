@@ -87,7 +87,7 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
 
 function Harness() {
    const [document, setDocument] = useState(scene.document)
-   const [slotLabelFocus, focusSlotLabel] = useState<string | null>(null)
+   const [nameFocus, focusName] = useState<string | null>(null)
    const [selectedId, select] = useState<string | null>(scene.selectedId)
    const editing = {
       document,
@@ -97,8 +97,8 @@ function Harness() {
       positionNote: null,
       overlappingItem: scene.overlappingItem,
       deleteRefused: null,
-      slotLabelFocus,
-      focusSlotLabel,
+      nameFocus,
+      focusName,
       selectedGuide: selectedId === null ? scene.selectedGuide : null,
       selectGuide: () => {},
       guideFieldFocus: null,
