@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { X, Download, Copy, Image, Sun, Moon, Printer, TriangleAlert } from 'lucide-react'
+import { Download, Copy, Image, Sun, Moon, Printer, TriangleAlert } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { AccentSwatchGrid, type AccentSwatchOption, type AccentCustomSwatchOption } from '../molecules/AccentSwatchGrid'
 import { ExportTypstFilesGroup } from '../molecules/ExportTypstFilesGroup'
 import { ExportQuarantineDialog } from '../molecules/ExportQuarantineDialog'
 import { ModalFrame } from '../molecules/ModalFrame'
+import { ModalHeader } from '../molecules/ModalHeader'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import type { NodeId } from '../lib/typst/model/types'
 import type { ExportOptions } from '../lib/export'
@@ -188,21 +189,10 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
          onDismiss={closeUnlessBusy}
          label={t.exportOptions}
          className="w-96 max-w-full"
-         header={
-            <div className="flex items-center justify-between px-5 pt-5">
-               <span className="text-sm font-semibold text-text">{t.exportOptions}</span>
-               <button
-                  onClick={closeUnlessBusy}
-                  className="text-muted hover:text-text transition-colors rounded p-0.5"
-               >
-                  <X size={14} />
-               </button>
-            </div>
-         }
-         footer={<div className="flex gap-2 px-5 pt-1 pb-5">{actions}</div>}
-      >
-         <div className="flex flex-col gap-4 px-5 py-4">
-            <div className="flex flex-col gap-2">
+         header={<ModalHeader title={t.exportOptions} className="px-5" onClose={closeUnlessBusy} closeLabel={t.close} />}
+         // The format comes first and reshapes the rest of the dialog: the primary strip under the header.
+         strip={
+            <div className="flex flex-col gap-2 px-5 py-3">
                <span className="font-mono text-xs text-muted uppercase tracking-wider">{t.exportFormat}</span>
                <div className="flex flex-col gap-2">
                   {FORMAT_ROWS.map((row, rowIndex) => (
@@ -215,9 +205,9 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                               // PDF option (disabled elements swallow title hovers).
                               aria-disabled={formatOption.disabled || undefined}
                               onClick={() => { if (!formatOption.disabled && !typstExport.isBusy) setFormat(formatOption.value) }}
-                              className={`flex-1 py-1.5 rounded-lg border text-xs font-medium transition-colors
+                              className={`flex-1 py-1.5 rounded-lg border bg-raised text-xs font-medium transition-colors
                                  ${format === formatOption.value
-                                    ? 'bg-raised border-accent-fill text-text'
+                                    ? 'border-accent-fill text-text'
                                     : 'border-border text-muted hover:text-text'
                                  }
                                  ${formatOption.disabled ? ' opacity-40 cursor-not-allowed hover:text-muted' : ''}`}
@@ -229,6 +219,10 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                   ))}
                </div>
             </div>
+         }
+         footer={<div className="flex gap-2 border-t border-border px-5 py-3">{actions}</div>}
+      >
+         <div className="flex flex-col gap-4 px-5 py-4">
 
             {/* Styling options ride only the Documint HTML / PDF exports. The Typst PDF snapshots the
                 document's own theme / accent / format through the emitter, so it shows a description
@@ -242,9 +236,9 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                            <button
                               key={themeOption}
                               onClick={() => setTheme(themeOption)}
-                              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg border text-xs font-medium transition-colors capitalize
+                              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg border bg-raised text-xs font-medium transition-colors capitalize
                                  ${theme === themeOption
-                                    ? 'bg-raised border-accent-fill text-text'
+                                    ? 'border-accent-fill text-text'
                                     : 'border-border text-muted hover:text-text'
                                  }`}
                            >

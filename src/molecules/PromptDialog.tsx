@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 // -- Component Imports --
 import { Button } from '../atoms/Button'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 
 interface PromptDialogProps {
    title:         string
@@ -48,7 +49,7 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
          onDismiss={onCancel}
          label={title}
          className="w-full max-w-sm"
-         header={<div className="px-4 pt-4 pb-3 text-sm font-semibold text-text">{title}</div>}
+         header={<ModalHeader title={title} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
@@ -64,7 +65,7 @@ export function PromptDialog({ title, label, initialValue = '', placeholder, con
             </div>
          }
       >
-         <div className="px-4 pb-3">
+         <div className="px-4 py-3">
             <label className="block text-xs text-muted mb-1">{label}</label>
             <input
                ref={inputRef}

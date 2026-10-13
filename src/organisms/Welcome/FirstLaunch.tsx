@@ -38,7 +38,7 @@ export function FirstLaunch({ binder, pickFolder }: FirstLaunchProps) {
             <p className="max-w-[520px] text-[13.5px] leading-relaxed text-muted">{t.welcomeFirstLead}</p>
          </div>
 
-         <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-panel p-4">
+         <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-sheet p-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-text">
                <Library size={16} className="text-muted" />
                {t.welcomeFirstTitle}
@@ -49,7 +49,7 @@ export function FirstLaunch({ binder, pickFolder }: FirstLaunchProps) {
          <WelcomeNotices binder={binder} />
 
          <div className="grid gap-3 sm:grid-cols-2">
-            <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-panel p-4">
+            <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-sheet p-4">
                <h2 className="flex items-center gap-2 text-sm font-semibold text-text">
                   <FolderPlus size={16} className="text-muted" />
                   {t.welcomeCreateTitle}
@@ -58,7 +58,7 @@ export function FirstLaunch({ binder, pickFolder }: FirstLaunchProps) {
                <CreateBinderForm busy={binder.busy} pickFolder={pickFolder} onCreate={(name, parent) => void binder.createBinder(name, parent)} />
             </section>
 
-            <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-panel p-4">
+            <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-sheet p-4">
                <h2 className="flex items-center gap-2 text-sm font-semibold text-text">
                   <FolderOpen size={16} className="text-muted" />
                   {t.welcomeOpenFolder}

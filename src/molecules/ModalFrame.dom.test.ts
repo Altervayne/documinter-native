@@ -81,9 +81,29 @@ describe('ModalFrame', () => {
 
    it('draws its own card unless the content brings one', () => {
       render({ children: 'Body' })
-      expect((scrims()[0].firstElementChild as HTMLElement).classList.contains('bg-raised')).toBe(true)
+      expect((scrims()[0].firstElementChild as HTMLElement).classList.contains('bg-dialog')).toBe(true)
       render({ children: 'Body', bare: true })
-      expect((scrims()[0].firstElementChild as HTMLElement).classList.contains('bg-raised')).toBe(false)
+      expect((scrims()[0].firstElementChild as HTMLElement).classList.contains('bg-dialog')).toBe(false)
+   })
+
+   it('puts the header on the band, the strip between the header and the body, the footer in front', () => {
+      render({ children: 'Body', header: 'Title', strip: 'Choice', footer: 'Buttons' })
+      const panel = scrims()[0].firstElementChild as HTMLElement
+      const parts = [...panel.children] as HTMLElement[]
+      expect(parts.map(part => Object.keys(part.dataset)[0])).toEqual(['modalHeader', 'modalStrip', 'modalBody', 'modalFooter'])
+      const [header, strip, , footer] = parts
+      expect(header.classList.contains('bg-band')).toBe(true)
+      expect(header.classList.contains('text-band-text')).toBe(true)
+      for (const name of ['shrink-0', 'bg-strip', 'border-b', 'border-border']) expect(strip.classList.contains(name)).toBe(true)
+      expect(strip.textContent).toBe('Choice')
+      expect(footer.classList.contains('bg-footer')).toBe(true)
+   })
+
+   it('draws no surface of its own around bare content', () => {
+      render({ children: 'Body', bare: true })
+      const panel = scrims()[0].firstElementChild as HTMLElement
+      expect(panel.querySelector('[data-modal-header], [data-modal-strip], [data-modal-footer]')).toBeNull()
+      for (const name of ['bg-dialog', 'bg-band', 'bg-strip', 'bg-footer']) expect(panel.classList.contains(name)).toBe(false)
    })
 
    it('dismisses on a press on the scrim only, never on one inside the dialog', () => {

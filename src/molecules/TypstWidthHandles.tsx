@@ -26,6 +26,7 @@ import {
 } from '../lib/typst/widthResize'
 
 // -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
 import { TypstPageMark } from './TypstPageMark'
 
 // #########
@@ -160,13 +161,14 @@ export function TypstWidthHandles({ region, side, widthPercent, scalesHeight, sc
             />
          ))}
          {drag !== null && (
-            <span
+            <TypstCanvasLabel
                aria-hidden="true"
                className="pointer-events-none absolute z-[35] -translate-x-1/2 whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg"
                style={{ left: edgeX(drag.handle), top: box.top + box.height + READOUT_GAP_PX }}
+               flip={{ side: 'below', gap: READOUT_GAP_PX, across: box.height }}
             >
                {widthReadout(t.typstWidthReadout, drag.preview.percent, outline.width, lengthFormat)}
-            </span>
+            </TypstCanvasLabel>
          )}
       </>
    )

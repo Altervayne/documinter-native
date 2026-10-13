@@ -15,7 +15,7 @@ import { Button } from '../../atoms/Button'
 /** A section of the list, with its count. */
 export function LogSectionLabel({ label, count }: { label: string; count: string }) {
    return (
-      <div className="flex items-baseline gap-2 px-3 pt-3 pb-1.5 text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted">
+      <div className="flex items-baseline gap-2 border-border bg-panel-head px-3 py-2 text-[0.6rem] font-semibold leading-none tracking-[.05em] uppercase text-muted not-first:border-t">
          {label}
          <span className="text-[11px] font-medium normal-case tracking-normal">{count}</span>
       </div>
@@ -23,7 +23,7 @@ export function LogSectionLabel({ label, count }: { label: string; count: string
 }
 
 export function LogFooter({ children }: { children: ReactNode }) {
-   return <div className="flex shrink-0 items-center gap-2 border-t border-border bg-raised px-3 py-2">{children}</div>
+   return <div className="flex shrink-0 items-center gap-2 border-t border-border bg-footer px-3 py-2">{children}</div>
 }
 
 /** Where the list is kept and what it never holds; takes the footer's free width. */

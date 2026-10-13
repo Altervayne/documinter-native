@@ -4,6 +4,9 @@ import type { PointerEvent } from 'react'
 // -- Icon Imports --
 import { GripVertical } from 'lucide-react'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 interface TypstVeilHandleProps {
    /** The veil's top edge on page one, in page points, and the page's width. */
    topPt:       number
@@ -39,12 +42,12 @@ export function TypstVeilHandle({ topPt, pageWidthPt, scale, readout, title, isD
             <GripVertical size={12} className="rotate-90" />
          </button>
          {readout !== null && (
-            <span
+            <TypstCanvasLabel
                className="pointer-events-none absolute z-[35] -translate-y-1/2 whitespace-nowrap rounded bg-template px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-template shadow-lg"
                style={{ left: centerX + 26, top }}
             >
                {readout}
-            </span>
+            </TypstCanvasLabel>
          )}
       </>
    )

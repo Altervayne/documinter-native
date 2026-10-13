@@ -251,16 +251,16 @@ function SampleGrid({ entry, sample, locale, problemKeys, onWrite }: SampleGridP
             <table className="w-full border-collapse text-[11.5px]">
                <thead>
                   <tr>
-                     <th className="sticky top-0 z-[1] w-[22px] border-b border-border bg-raised" />
+                     <th className="sticky top-0 z-[1] w-[22px] border-b border-border bg-window" />
                      {entry.columns.map(column => (
                         <th
                            key={column.key}
-                           className={`sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-raised px-1.5 py-1 font-mono text-[10.5px] font-medium leading-[14px] text-muted ${column.type === 'number' ? 'text-right' : 'text-left'}`}
+                           className={`sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-window px-1.5 py-1 font-mono text-[10.5px] font-medium leading-[14px] text-muted ${column.type === 'number' ? 'text-right' : 'text-left'}`}
                         >
                            {column.key}
                         </th>
                      ))}
-                     <th className="sticky top-0 z-[1] w-[22px] border-b border-border bg-raised" />
+                     <th className="sticky top-0 z-[1] w-[22px] border-b border-border bg-window" />
                   </tr>
                </thead>
                <tbody>

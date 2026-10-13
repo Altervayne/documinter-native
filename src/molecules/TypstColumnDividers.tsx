@@ -19,6 +19,9 @@ import type { ColumnDividerMark, ColumnDividersView } from '../lib/typst/columnD
 // -- Lib Imports --
 import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #########
 // # TYPES #
 // #########
@@ -91,13 +94,13 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                         style={{ left, top, height }}
                      />
                      {hoveredIndex === divider.index && (
-                        <span
+                        <TypstCanvasLabel
                            className="pointer-events-none absolute z-[35] flex items-center gap-1 whitespace-nowrap rounded border border-border bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-muted shadow-lg"
                            style={{ left: left + HINT_OFFSET_PX, top: top + HINT_DROP_PX }}
                         >
                            <Info size={11} />
                            {unresolvedHint}
-                        </span>
+                        </TypstCanvasLabel>
                      )}
                   </div>
                )
@@ -126,22 +129,22 @@ export function TypstColumnDividers({ view, scale, dividerTitle, unresolvedHint,
                   </div>
                   {chipTop !== null && (
                      <>
-                        <span className={CHIP_CLASS} style={{ left: left - CHIP_GAP_PX, top: chipTop, transform: 'translate(-100%, -50%)' }}>{divider.leftChip}</span>
-                        <span className={CHIP_CLASS} style={{ left: left + CHIP_GAP_PX, top: chipTop, transform: 'translate(0, -50%)' }}>{divider.rightChip}</span>
+                        <TypstCanvasLabel className={CHIP_CLASS} style={{ left: left - CHIP_GAP_PX, top: chipTop, transform: 'translate(-100%, -50%)' }}>{divider.leftChip}</TypstCanvasLabel>
+                        <TypstCanvasLabel className={CHIP_CLASS} style={{ left: left + CHIP_GAP_PX, top: chipTop, transform: 'translate(0, -50%)' }}>{divider.rightChip}</TypstCanvasLabel>
                      </>
                   )}
                </div>
             )
          })}
          {view.columnChips.map((chip, index) => (
-            <span
+            <TypstCanvasLabel
                key={`chip-${index}`}
                data-column-chip={index}
                className={CHIP_CLASS}
                style={{ left: chip.centerX * scale, top: bottom, transform: 'translate(-50%, -50%)' }}
             >
                {chip.text}
-            </span>
+            </TypstCanvasLabel>
          ))}
       </>
    )

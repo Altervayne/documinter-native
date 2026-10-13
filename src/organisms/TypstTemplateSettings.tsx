@@ -110,7 +110,7 @@ export function TypstTemplateSettings({ masterId, folds, guidesOnly = false }: T
 
    return (
       <div className="flex min-h-0 flex-1 flex-col">
-         <div data-panel-header="" className="shrink-0 border-b border-border py-2 pr-2 pl-3">
+         <div data-panel-header="" className="shrink-0 border-b border-border bg-panel-head py-2 pr-2 pl-3">
             <div className="flex items-center gap-1.5 text-[10.5px] leading-[13px] font-semibold tracking-wider text-muted uppercase">
                <LayoutTemplate size={12} className="shrink-0 text-template" />
                <span className="truncate">{t.typstModeTemplate}</span>

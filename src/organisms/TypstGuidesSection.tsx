@@ -160,7 +160,7 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
                      event.stopPropagation()
                      commitGuides(document => removeGuide(document, masterId, guide.id))
                   }}
-                  className="flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-0 bg-transparent text-muted transition-colors enabled:hover:bg-control enabled:hover:text-text disabled:cursor-default disabled:text-faint"
+                  className="flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-0 bg-transparent text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-text disabled:cursor-default disabled:text-faint"
                >
                   <X size={14} />
                </button>

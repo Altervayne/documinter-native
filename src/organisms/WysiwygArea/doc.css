@@ -770,7 +770,8 @@
   --graph-hairline:     var(--color-border);
   --graph-card:         var(--color-raised);
   --graph-input:        var(--color-control);
-  --graph-band:         var(--color-control);
+  /* One step under the white card, so the sticky head reads as a band (control is white in light). */
+  --graph-band:         var(--color-dialog);
   display: flex; flex-direction: column; min-height: 0; height: 100%;
   font-family: var(--font-sans); font-size: 14px; line-height: 1.5; color: var(--color-text);
 }
@@ -1234,17 +1235,15 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 60%, transparent);
 }
 
-/* A popped-out panel window's body: it matches the block editor windows, a raised surface. The panel role
-   maps to raised inside it, so a panel body's own panel-toned rows (a sticky footer) match the window it
-   floats in. The panel body brings its own scroll, so this stays bare apart from the fill + background; the
-   diagonal-hatch resize grip from the shared shell then reads against this surface. */
+/* A popped-out panel window's body: the window role, which equals the panel grey, so the panel looks the same
+   floating as docked and its own panel-toned rows (a sticky footer) need no remap. The panel body brings its own
+   scroll, so this stays bare apart from the fill + background; the diagonal-hatch resize grip from the shared
+   shell then reads against this surface. */
 .panel-window-body {
-  --color-panel: var(--color-raised);
-  --color-panel-head: var(--color-raised);
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
   overflow: hidden;
-  background: var(--color-raised);
+  background: var(--color-window);
 }
 
 /* The graph editor is app-chrome (its `.graph-editor` rule owns the app tokens + font + the
@@ -1264,8 +1263,8 @@
    scrollbar-gutter:auto reset as the palette above (overflow:hidden does NOT release the base gutter). */
 .paw-window-body:has(.graph-editor) { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
 /* The document settings editors (Page setup / Presentation / Document nav) share one body with their
-   docked side panels: the `.doc-settings-panel` scroll wrapper owns the scroll + padding so the panel
-   form is not flush to the edges, and it must be the ONLY scroller. Neutralize the window body the same
+   docked side panels: the `.doc-settings-panel` scroll wrapper owns the scroll, and it must be the ONLY
+   scroller (each `.presentation-section` pads itself under its full-width header bar). Neutralize the window body the same
    way as the graph / palette above, including the scrollbar-gutter:auto reset (overflow:hidden does NOT
    release the base rule's `stable both-edges` gutter, which would otherwise inset the panel scrollbar). */
 .paw-window-body:has(.doc-settings-panel) { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
@@ -1277,14 +1276,24 @@
    PREVIEW is the watermark behind the document sheet, not anything in here.
    ############################################################ */
 .presentation-editor {
-  display: flex; flex-direction: column; gap: 1rem;
-  padding: 0.1rem;
+  display: flex; flex-direction: column;
   font-family: var(--font-sans); font-size: 14px; line-height: 1.5; color: var(--color-text);
 }
-.presentation-section { display: flex; flex-direction: column; gap: 0.7rem; }
+.presentation-section {
+  display: flex; flex-direction: column; gap: 0.7rem;
+  padding: 0 0.95rem 1rem; border-bottom: 1px solid var(--color-border);
+}
 .presentation-section-label {
   font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--color-muted); font-weight: 600;
+}
+/* A section's title row is a header bar in the front layer (`panel-head`), full width over the grey panel: the
+   negative margins undo the section's side padding. */
+.presentation-section > .presentation-section-label,
+.presentation-nav-head {
+  display: flex; align-items: center; min-height: 32px;
+  margin: 0 -0.95rem; padding: 0 0.95rem;
+  background: var(--color-panel-head); border-bottom: 1px solid var(--color-border);
 }
 
 /* Empty state: the picker + a hint. */
@@ -1388,7 +1397,7 @@
 }
 
 /* Nav editor: a reorderable list of section / custom-link / divider rows. */
-.presentation-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.presentation-nav-head { justify-content: space-between; gap: 0.5rem; }
 .presentation-nav-reset {
   display: inline-flex; align-items: center; gap: 0.25rem;
   padding: 0.2rem 0.45rem; border-radius: 5px;
@@ -1935,6 +1944,18 @@
   border-color: color-mix(in srgb, var(--color-accent-fill) 65%, transparent);
   color: var(--color-accent-text);
   background: color-mix(in srgb, var(--color-accent-fill) 12%, transparent);
+}
+/* The f(x) toggle sits in the dialog header, on the band: a band control (the pair Button draws for `band` and
+   `band-active`), never the accent, which reads about 1:1 there. */
+.math-builder-bracket-btn.is-band {
+  border-color: var(--color-band-border);
+  background: transparent;
+  color: var(--color-band-muted);
+}
+.math-builder-bracket-btn.is-band:hover,
+.math-builder-bracket-btn.is-band.is-active {
+  background: var(--color-band-hover);
+  color: var(--color-band-text);
 }
 
 /* Dimension stepper (Rows / Columns): label above a [-] value [+] control. */

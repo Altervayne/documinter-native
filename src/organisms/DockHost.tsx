@@ -252,7 +252,7 @@ function DockGroupContent({ groupView, side, view, body, actions, drag }: DockGr
       >
          <DockGroupHeader groupView={groupView} side={side} view={view} actions={actions} drag={drag} />
 
-         {/* Header and body share the panel tone, split by the header's hairline. */}
+         {/* The header is the front tone, the body the panel grey a step behind it, split by the header's hairline. */}
          {!group.collapsed && (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-panel">
                {/* A crash replaces the body only: the header above still collapses, moves and closes it. */}

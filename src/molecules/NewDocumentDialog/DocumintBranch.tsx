@@ -63,7 +63,7 @@ export function DocumintBranch({ templates, isLoading, value, onChange }: Documi
 
    return (
       <>
-         <div className="w-56 shrink-0 border-r border-border overflow-y-auto p-2 flex flex-col gap-1">
+         <div className="w-56 shrink-0 border-r border-border bg-dialog-side overflow-y-auto p-2 flex flex-col gap-1">
             <TemplateRow
                label={t.newDocumentBlank}
                icon={<FilePlus size={14} className="shrink-0 text-muted" />}
@@ -83,7 +83,7 @@ export function DocumintBranch({ templates, isLoading, value, onChange }: Documi
             ))}
          </div>
 
-         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+         <div className="flex-1 overflow-y-auto bg-window p-4 flex flex-col gap-4">
             <div>
                <div className="text-xs font-medium text-muted mb-1.5">{t.newDocumentFields}</div>
                {scaffoldFields.length > 0 ? (

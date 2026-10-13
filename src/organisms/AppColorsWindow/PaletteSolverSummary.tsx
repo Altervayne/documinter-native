@@ -33,6 +33,21 @@ function roleLabel(role: Role, t: T): string {
       case 'red':         return t.roleRed
       case 'yellow':      return t.roleYellow
       case 'green':       return t.roleGreen
+      case 'frame':
+      case 'canvas':
+      case 'start':
+      case 'panel':
+      case 'panelHead':
+      case 'dialog':
+      case 'dialogSide':
+      case 'strip':
+      case 'footer':
+      case 'window':
+      case 'sheet':
+      case 'raised':
+      case 'control':
+      case 'hover':
+      case 'tabActive':   return t.roleSurfaces
       default:            return t.roleText
    }
 }

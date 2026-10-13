@@ -340,7 +340,10 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
 
    return (
       <>
-      <div className="shrink-0 flex items-end h-9 pt-1 px-2 gap-1 bg-band z-100">
+      {/* The strip continues the band, so its empty background drags the window and a double-click on it
+          maximizes, like the title bar. The bare attribute only acts on a press that lands on the element
+          itself: the tabs, their close buttons, the arrows and New tab keep their own clicks and drags. */}
+      <div data-tauri-drag-region className="shrink-0 flex items-end h-9 pt-1 px-2 gap-1 bg-band z-100">
          {/* Both arrow slots render together once the strip overflows, so disabling one (opacity-0)
              never shifts the tabs; no slots at all when there's room. */}
          {hasOverflow && (
@@ -357,6 +360,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
 
          <div
             ref={scrollContainerRef}
+            data-tauri-drag-region
             className="flex items-end gap-1 flex-1 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
          >
             <DndContext

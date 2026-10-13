@@ -132,7 +132,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
          stopContextMenuPropagation={true}
          onClose={onClose}
       >
-         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-panel-head px-3.5 py-2.5">
             <SegmentedIconToggle<'form' | 'json'>
                options={[
                   { value: 'form', label: t.typstDataForm, icon: <LayoutTemplate size={13} /> },
@@ -189,7 +189,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
             )}
          </div>
 
-         <div className="flex shrink-0 items-start gap-2 border-t border-border bg-raised px-3.5 py-2.5">
+         <div className="flex shrink-0 items-start gap-2 border-t border-border bg-footer px-3.5 py-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-[3px] text-xs leading-4">
                {draftRead !== null && !draftRead.ok ? (
                   <span className="inline-flex items-center gap-1.5 self-start text-red">

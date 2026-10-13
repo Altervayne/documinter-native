@@ -33,12 +33,16 @@ import { lockLabel, scopeChipText, showsOnLabel } from '../lib/typst/templateWor
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
 
 // -- Component Imports --
+import { TypstCanvasLabel } from '../molecules/TypstCanvasLabel'
 import { TypstLockRefusalLabel } from '../molecules/TypstLockRefusalLabel'
 import { TypstOverflowCue } from '../molecules/TypstOverflowCue'
 import { TypstPageItemPin } from '../molecules/TypstPageItemPin'
 import { TypstTemplateHint } from '../molecules/TypstTemplateHint'
 import { TypstTemplateMarginZones } from '../molecules/TypstTemplateMarginZones'
 import { TypstVeilHandle } from '../molecules/TypstVeilHandle'
+
+// A slot's tag sits this far above its block's right end.
+const SLOT_TAG_GAP_PX = 3
 
 // ###########
 // # HELPERS #
@@ -145,14 +149,15 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
             />
          ))}
          {isTemplate && regions.map(region => isSlotId(region.id) && (
-            <span
+            <TypstCanvasLabel
                key={`slot-${region.id}`}
                className="pointer-events-none absolute z-20 flex -translate-x-full -translate-y-full items-center gap-1 whitespace-nowrap rounded bg-template px-1.5 text-[10px] font-semibold leading-4 text-on-template"
-               style={{ left: (region.x + region.width) * scale, top: region.y * scale - 3 }}
+               style={{ left: (region.x + region.width) * scale, top: region.y * scale - SLOT_TAG_GAP_PX }}
+               flip={{ side: 'above', gap: SLOT_TAG_GAP_PX, across: region.height * scale }}
             >
                <TextCursorInput size={11} />
                {t.typstStructureTagSlot}
-            </span>
+            </TypstCanvasLabel>
          ))}
          {notedBox !== undefined && notedEntry !== null && (
             <TypstPageItemPin

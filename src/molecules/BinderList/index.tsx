@@ -74,7 +74,7 @@ export function BinderList({ controls, entries, query, highlightedPath }: Binder
 
    if (entries.length === 0) {
       return (
-         <div className="rounded-lg border border-border bg-panel px-4 py-6 text-center text-[13px] text-muted">
+         <div className="rounded-lg border border-border bg-sheet px-4 py-6 text-center text-[13px] text-muted">
             {t.welcomeNoMatch.replace('{query}', query.trim())}
          </div>
       )
@@ -82,7 +82,7 @@ export function BinderList({ controls, entries, query, highlightedPath }: Binder
 
    return (
       <>
-         <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-panel">
+         <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-sheet">
             {entries.map(entry => entry.path === renamingPath ? (
                <BinderRenameRow
                   key={entry.path}

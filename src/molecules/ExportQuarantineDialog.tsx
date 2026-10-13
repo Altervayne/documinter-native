@@ -17,6 +17,7 @@ import { useLang } from '../contexts/LangContext'
 // -- Component Imports --
 import { Button } from '../atoms/Button'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 import { TypstDiagnosticsStrip } from './TypstDiagnosticsStrip'
 
 // #############
@@ -102,11 +103,7 @@ export function ExportQuarantineDialog({ title, issues, typstDocument, onGoToErr
          onDismiss={onCancel}
          label={isMany ? fill(t.exportQuarantineTitleMany, { count: issues.length }) : t.exportQuarantineTitleOne}
          className="w-full max-w-[480px]"
-         header={
-            <div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">
-               {isMany ? fill(t.exportQuarantineTitleMany, { count: issues.length }) : t.exportQuarantineTitleOne}
-            </div>
-         }
+         header={<ModalHeader title={isMany ? fill(t.exportQuarantineTitleMany, { count: issues.length }) : t.exportQuarantineTitleOne} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onGoToError}>

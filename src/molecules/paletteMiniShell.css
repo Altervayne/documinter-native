@@ -9,9 +9,11 @@
 .palette-mini-strip i { display: block; width: 18px; height: 6px; border-radius: 2px 2px 0 0; }
 .palette-mini-strip i.is-active { height: 8px; }
 .palette-mini-body { flex: 1; display: flex; min-height: 0; }
+.palette-mini-rail { width: 5px; flex: none; }
 .palette-mini-panel { width: 32%; display: flex; flex-direction: column; gap: 3px; padding: 5px 4px; }
 .palette-mini-panel i { display: block; height: 3px; border-radius: 1px; }
-.palette-mini-button { width: 14px; height: 5px; border-radius: 2px; margin-top: auto; }
+.palette-mini-card { margin-top: auto; display: flex; flex-direction: column; gap: 3px; padding: 3px; border-radius: 2px; }
+.palette-mini-button { width: 14px; height: 5px; border-radius: 2px; }
 .palette-mini-canvas { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; }
 .palette-mini-page {
   width: 40%; height: 30px; background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);

@@ -303,7 +303,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    const fileImport = useBinderFileImport({ currentFolderId, onImported: bumpData, onTinDropped })
 
    return (
-      <div className="flex flex-col flex-1 min-h-0 bg-frame">
+      <div className="flex flex-col flex-1 min-h-0 bg-panel">
          {/* pointerWithin: the drop target is whatever sits directly under the cursor, so a card lands
              in the folder it is over, not the nearest-center one. */}
          <DndContext

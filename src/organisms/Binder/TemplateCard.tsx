@@ -132,7 +132,7 @@ export function TemplateCard({ template, onUse, onApply, onDuplicate, onExport, 
                   />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text">{displayName}</span>
                   {template.builtIn && (
-                     <span className="shrink-0 flex items-center gap-1 rounded-md bg-control px-1.5 py-0.5 text-[0.6rem] font-mono font-semibold text-muted">
+                     <span className="shrink-0 flex items-center gap-1 rounded-md border border-border bg-control px-1.5 py-0.5 text-[0.6rem] font-mono font-semibold text-muted">
                         <LayoutTemplate size={10} />
                         {t.templateBuiltIn}
                      </span>

@@ -472,7 +472,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    return (
       <div className="flex h-full overflow-hidden">
          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border px-2 py-1.5">
+            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border bg-frame px-2 py-1.5">
                <div className="flex min-w-0 items-center gap-2">
                   <button
                      type="button"
@@ -553,7 +553,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   onKeyDown={event => { if (!isLinesMode) handleKeyDown(event) }}
                >
                   {isDesktopOnly ? (
-                     <EmptyNote icon={<ScanEye size={20} className="text-faint" />} text={t.typstPreviewDesktopOnly} />
+                     <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
                   ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
                      // Pages and click-map come from the newest good compile (one that quarantined nodes included),
                      // so a failed one never blanks the canvas; its errors sit in a strip above the pages.
@@ -733,7 +733,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                         <TypstDiagnosticsStrip tone="error" title={errorStrip.title} lines={errorStrip.lines} onGoToError={handleGoToError} />
                      </div>
                   ) : (
-                     <EmptyNote icon={<ScanEye size={20} className="text-faint" />} text={t.typstPreviewEmpty} />
+                     <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewEmpty} />
                   )}
                </div>
             </TypstRuledArea>

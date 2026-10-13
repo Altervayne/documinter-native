@@ -170,7 +170,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
    return (
       <div className="h-full flex flex-col overflow-hidden">
          {/* Toolbar: the manual refresh plus the compile status. */}
-         <div className="shrink-0 flex items-center justify-between gap-2 px-2 py-1.5 border-b border-border">
+         <div className="shrink-0 flex items-center justify-between gap-2 px-2 py-1.5 border-b border-border bg-frame">
             <button
                type="button"
                onClick={recompile}
@@ -187,7 +187,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
          <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
             {isDesktopOnly ? (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
-                  <ScanEye size={20} className="text-faint" />
+                  <ScanEye size={20} className="text-muted" />
                   <span className="text-xs font-medium text-muted">{t.typstPreviewDesktopOnly}</span>
                </div>
             ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
@@ -222,7 +222,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
                </div>
             ) : (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
-                  <ScanEye size={20} className="text-faint" />
+                  <ScanEye size={20} className="text-muted" />
                   <span className="text-xs font-medium text-muted">{t.typstPreviewEmpty}</span>
                </div>
             )}

@@ -74,7 +74,7 @@ export function TypstEditableName({ name, value, placeholder, onCommit, focusReq
          type="button"
          title={t.typstPanelRename}
          onClick={() => setIsEditing(true)}
-         className="group/name -ml-1 flex h-6 min-w-0 max-w-full cursor-text items-center gap-1 rounded-[5px] border border-transparent bg-transparent px-1 text-left hover:border-border hover:bg-control"
+         className="group/name -ml-1 flex h-6 min-w-0 max-w-full cursor-text items-center gap-1 rounded-[5px] border border-transparent bg-transparent px-1 text-left hover:border-border hover:bg-hover"
       >
          <span data-panel-name="" className="min-w-0 truncate text-sm font-semibold text-text">{name}</span>
          <Pencil size={12} className="shrink-0 text-faint group-hover/name:text-muted" />

@@ -15,6 +15,9 @@ import { Repeat } from 'lucide-react'
 import type { NodeId } from '../lib/typst/model/types'
 import type { DataMark, RepeatBracket } from '../lib/typst/press/pageDataMarks'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 interface TypstDataMarksProps {
    marks:      readonly DataMark[]
    /** The tooltip of a mark: its field and value. */
@@ -29,6 +32,9 @@ interface TypstDataMarksProps {
 
 // The page is paper in both app themes, so page chrome uses the violet that reads on it (index.css).
 const PAPER_DATA = 'var(--paper-data)'
+
+// The tooltip's distance above its value.
+const TOOLTIP_GAP_PX = 8
 
 export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, selectedId, onSelect }: TypstDataMarksProps) {
    const [hovered, setHovered] = useState<number | null>(null)
@@ -56,12 +62,13 @@ export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, s
             )
          })}
          {hoveredMark !== null && (
-            <span
-               className="pointer-events-none absolute z-40 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-raised px-2 py-[3px] text-xs leading-4 text-text shadow-lg"
-               style={{ left: (hoveredMark.x + hoveredMark.width / 2) * scale, top: hoveredMark.y * scale, transform: 'translate(-50%, calc(-100% - 8px))' }}
+            <TypstCanvasLabel
+               className="pointer-events-none absolute z-40 whitespace-nowrap rounded-md border border-border bg-raised px-2 py-[3px] text-xs leading-4 text-text shadow-lg"
+               style={{ left: (hoveredMark.x + hoveredMark.width / 2) * scale, top: hoveredMark.y * scale, transform: `translate(-50%, calc(-100% - ${TOOLTIP_GAP_PX}px))` }}
+               flip={{ side: 'above', gap: TOOLTIP_GAP_PX, across: hoveredMark.height * scale }}
             >
                {titleOf(hoveredMark)}
-            </span>
+            </TypstCanvasLabel>
          )}
          {bracket !== null && (
             <>
@@ -79,12 +86,12 @@ export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, s
                      borderRadius: bracket.opensTop ? '0 0 0 3px' : bracket.opensBottom ? '3px 0 0 0' : '3px 0 0 3px',
                   }}
                />
-               <span
+               <TypstCanvasLabel
                   className="pointer-events-none absolute z-[6] inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 font-mono text-[10.5px] font-semibold leading-4 text-white"
                   style={{ left: bracket.x * scale - 16, top: bracket.top * scale + 12, transform: 'translate(-100%, -50%)', background: PAPER_DATA }}
                >
                   <Repeat size={11} />{bracketLabel}
-               </span>
+               </TypstCanvasLabel>
             </>
          )}
       </>

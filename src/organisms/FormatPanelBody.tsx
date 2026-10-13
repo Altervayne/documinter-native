@@ -62,7 +62,7 @@ const MARGIN_MAX_MM = 40
  *
  * Margins are always four independent values on the model; the editor offers three ways to edit them,
  * derived from the current values on open and held as local UI state (see deriveMarginMode).
- * `.doc-settings-panel` owns the scroll + padding so the body fills its host (padding neutralized in doc.css).
+ * `.doc-settings-panel` owns the scroll so the body fills its host; each section pads itself under its header bar.
  */
 export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
    const { t } = useLang()
@@ -274,7 +274,7 @@ export function FormatPanelBody({ format, onChange }: FormatPanelBodyProps) {
    const currentChoice: WidthChoice = isCustom ? 'custom' : width
 
    return (
-      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto" style={{ padding: '0.85rem 0.95rem' }}>
+      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto">
          <div className="presentation-editor">
             <section className="presentation-section">
                <span className="presentation-section-label">{t.formatKindLabel}</span>

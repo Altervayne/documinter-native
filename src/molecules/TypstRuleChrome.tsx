@@ -26,6 +26,7 @@ import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
 import { RuleIndicator } from './RuleIndicator'
+import { TypstCanvasLabel } from './TypstCanvasLabel'
 
 // -- Type Imports --
 import type { MouseEvent } from 'react'
@@ -77,9 +78,9 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
       if (entries.length === 0) return null
       const box = paddedRegionBox(first, scale)
       return (
-         <span key={key} className="page-rule-badge" style={{ left: box.left + box.width + 4, top: box.top - 4 }}>
+         <TypstCanvasLabel key={key} className="page-rule-badge" style={{ left: box.left + box.width + 4, top: box.top - 4 }}>
             <RuleIndicator entries={entries} paper onClick={event => openFirst(entries, event)} />
-         </span>
+         </TypstCanvasLabel>
       )
    }
 
@@ -102,27 +103,27 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
                   {piece.boxes.map((box, index) => (
                      <div key={index} className="rule-outline" style={{ left: box.x * scale - 1, top: box.y * scale - 1, width: box.width * scale + 2, height: box.height * scale + 2 }} />
                   ))}
-                  <span
+                  <TypstCanvasLabel
                      className={isRange ? 'page-rule-badge is-inline' : 'page-rule-badge'}
                      style={isRange
                         ? { left: (last.x + last.width) * scale + 5, top: (last.y + last.height / 2) * scale }
                         : { left: (last.x + last.width) * scale + 3, top: last.y * scale - 1 }}
                   >
                      <RuleIndicator entries={entries} paper onClick={event => openFirst(entries, event)} />
-                  </span>
+                  </TypstCanvasLabel>
                </span>
             )
          })}
          {selectedRegion !== undefined && rows.map(row => {
             const entries = siteEntries(row.site)
             return (
-               <span
+               <TypstCanvasLabel
                   key={JSON.stringify(row.site.target)}
                   className="page-rule-badge is-inline"
                   style={{ left: (selectedRegion.x + selectedRegion.width) * scale + 12, top: row.y * scale }}
                >
                   <RuleIndicator entries={entries} paper onClick={event => openFirst(entries, event)} />
-               </span>
+               </TypstCanvasLabel>
             )
          })}
          {markers.map(marker => {

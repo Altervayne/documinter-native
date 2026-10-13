@@ -8,12 +8,18 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 // -- Lib Imports --
 import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #############
 // # CONSTANTS #
 // #############
 
 // The clip marker sits on the frame's bottom edge, a quarter of the way in, clear of the text's first words.
 const CLIP_MARKER_ACROSS = 0.26
+
+// The line's distance from the frame.
+const LINE_GAP_PX = 6
 
 const LABEL_CLASS = 'pointer-events-none absolute z-[25] flex items-center gap-1.5 whitespace-nowrap rounded border border-yellow/45 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-yellow shadow-lg'
 
@@ -41,19 +47,23 @@ export function TypstOverflowCue({ cue, box, scale, text, isActive, lineSide = '
    if (cue.kind === 'clip') {
       if (!isActive) return null
       return (
-         <span className={`${LABEL_CLASS} -translate-x-1/2 -translate-y-1/2`} style={{ left: left + width * CLIP_MARKER_ACROSS, top: top + height }}>
+         <TypstCanvasLabel className={`${LABEL_CLASS} -translate-x-1/2 -translate-y-1/2`} style={{ left: left + width * CLIP_MARKER_ACROSS, top: top + height }}>
             <Scissors size={12} />
             {text}
-         </span>
+         </TypstCanvasLabel>
       )
    }
    return (
       <>
          <div className="pointer-events-none absolute rounded-[2px] shadow-[inset_0_0_0_1.5px_var(--color-yellow)]" style={{ left, top, width, height }} />
-         <span className={`${LABEL_CLASS}${lineSide === 'above' ? ' -translate-y-full' : ''}`} style={{ left, top: lineSide === 'above' ? top - 6 : top + height + 6 }}>
+         <TypstCanvasLabel
+            className={`${LABEL_CLASS}${lineSide === 'above' ? ' -translate-y-full' : ''}`}
+            style={{ left, top: lineSide === 'above' ? top - LINE_GAP_PX : top + height + LINE_GAP_PX }}
+            flip={{ side: lineSide, gap: LINE_GAP_PX, across: height }}
+         >
             <TriangleAlert size={12} />
             {text}
-         </span>
+         </TypstCanvasLabel>
       </>
    )
 }

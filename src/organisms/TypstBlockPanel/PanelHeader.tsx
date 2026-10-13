@@ -125,7 +125,7 @@ export function PanelHeader({ node, isFilled, hasRules, windowTarget, onShowInSt
                event.preventDefault()
                setMenu({ x: event.clientX, y: event.clientY, fromMore: false })
             }}
-            className="group flex shrink-0 items-start gap-1.5 border-b border-border py-2 pr-2 pl-3"
+            className="group flex shrink-0 items-start gap-1.5 border-b border-border bg-panel-head py-2 pr-2 pl-3"
          >
             <div className="min-w-0 flex-1">
                <div className="flex items-center gap-1.5 text-[10.5px] leading-[13px] font-semibold tracking-wider text-muted uppercase">

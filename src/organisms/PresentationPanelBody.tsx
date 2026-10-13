@@ -65,7 +65,7 @@ interface PresentationPanelBodyProps {
  * PresentationWindow (Document -> Presentation...) and a docked side panel. Its controls mutate the
  * document's `presentation` object; the live preview is the watermark rendered behind the sheet, so
  * there is deliberately no in-editor preview. Navigation lives in its own NavPanelBody, so this body
- * covers Watermark + Header only. `.doc-settings-panel` owns the scroll + padding (neutralized in doc.css).
+ * covers Watermark + Header only. `.doc-settings-panel` owns the scroll; each section pads itself under its header bar.
  */
 export function PresentationPanelBody({ presentation, onChange }: PresentationPanelBodyProps) {
    const watermark = presentation?.watermark
@@ -87,7 +87,7 @@ export function PresentationPanelBody({ presentation, onChange }: PresentationPa
    }
 
    return (
-      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto" style={{ padding: '0.85rem 0.95rem' }}>
+      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto">
          <div className="presentation-editor">
             <WatermarkSection watermark={watermark} onChange={updateWatermark} />
             <HeaderSection header={header} onChange={updateHeader} />

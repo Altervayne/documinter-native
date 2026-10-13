@@ -46,7 +46,7 @@ export function TypstLibraryList({ templates, isLoading, selectedId, page, onSel
    const scale = Math.min(THUMBNAIL_BOX_WIDTH_PX / size.width, THUMBNAIL_BOX_HEIGHT_PX / size.height)
 
    return (
-      <div role="listbox" aria-label={t.binderTemplates} data-new-document-library="" className="w-62 shrink-0 border-r border-border overflow-y-auto p-2 flex flex-col gap-1">
+      <div role="listbox" aria-label={t.binderTemplates} data-new-document-library="" className="w-62 shrink-0 border-r border-border bg-dialog-side overflow-y-auto p-2 flex flex-col gap-1">
          <LibraryRow
             name={t.newDocumentBlank}
             meta={paperTag(page.paper, page.landscape, t, lengthFormat)}

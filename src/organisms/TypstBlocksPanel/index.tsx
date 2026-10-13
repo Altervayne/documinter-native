@@ -130,7 +130,7 @@ export function TypstBlocksPanel() {
 
    return (
       <div data-catalog="" className="@container flex min-h-0 flex-1 flex-col">
-         <div className="flex shrink-0 flex-col gap-2 border-b border-border px-2 pb-[9px] pt-2">
+         <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-panel-head px-2 pb-[9px] pt-2">
             <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-control px-[11px] text-muted focus-within:border-accent-fill/60">
                <Search size={15} className="shrink-0" />
                <input
@@ -155,7 +155,7 @@ export function TypstBlocksPanel() {
                         onClick={() => setCategory(candidate)}
                         className={`h-[26px] whitespace-nowrap rounded-full border px-[9px] text-xs font-medium transition-colors cursor-pointer ${
                            isSelected
-                              ? 'border-[color-mix(in_srgb,var(--color-text)_24%,var(--color-panel))] bg-[color-mix(in_srgb,var(--color-text)_13%,var(--color-panel))] text-text'
+                              ? 'border-[color-mix(in_srgb,var(--color-text)_24%,var(--color-panel-head))] bg-[color-mix(in_srgb,var(--color-text)_13%,var(--color-panel-head))] text-text'
                               : 'border-border text-muted hover:border-faint hover:text-text'
                         }`}
                      >

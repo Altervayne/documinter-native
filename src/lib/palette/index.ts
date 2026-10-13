@@ -7,8 +7,8 @@ export { PROTECTED_HUES, nearestSafeAccent, protectedHueClash } from './protecte
 export type { ProtectedHue, ProtectedHueId } from './protectedHues'
 export { DEFAULT_TABLES, MONO_BANDS, ROLES, defaultTable, roleVariable } from './roles'
 export type { PaletteTheme, Role, RoleTable } from './roles'
-export { CHECK_RULES, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
-export type { CheckId, PaletteAdjustment, PaletteCheck, SolvedPalette } from './solver'
+export { CHECK_RULES, STEP_FLOORS, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
+export type { CheckId, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheckId, StepName } from './solver'
 export { decodePalette, encodePalette } from './shareString'
 export { PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 export {

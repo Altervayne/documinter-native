@@ -3,6 +3,7 @@ import { GitMerge, RefreshCw } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { useLang } from '../contexts/LangContext'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 
 interface TinImportDialogProps {
    /** Counts from the parsed Tin, shown so the user knows what is in the bundle. */
@@ -40,23 +41,18 @@ export function TinImportDialog({ templates, folders, documents, onMerge, onRepl
          onDismiss={onCancel}
          label={t.tinImportModeTitle}
          className="w-full max-w-sm"
-         header={
-            <div className="px-4 pt-4 pb-3">
-               <div className="text-sm font-semibold text-text mb-1">{t.tinImportModeTitle}</div>
-               <div className="text-xs font-mono text-muted">{counts}</div>
-            </div>
-         }
+         header={<ModalHeader title={t.tinImportModeTitle} subtitle={<span className="font-mono">{counts}</span>} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.tinImportCancel}</Button>
             </div>
          }
       >
-         <div className="flex flex-col gap-2 px-4 pb-2">
+         <div className="flex flex-col gap-2 px-4 py-3">
             <button
                type="button"
                onClick={onMerge}
-               className="flex items-start gap-2.5 rounded-md border border-border p-3 text-left
+               className="flex items-start gap-2.5 rounded-md border border-border bg-raised p-3 text-left
                   transition-colors cursor-pointer hover:border-faint hover:bg-hover"
             >
                <GitMerge size={15} className="text-muted shrink-0 mt-0.5" />
@@ -69,7 +65,7 @@ export function TinImportDialog({ templates, folders, documents, onMerge, onRepl
             <button
                type="button"
                onClick={onReplace}
-               className="flex items-start gap-2.5 rounded-md border border-border p-3 text-left
+               className="flex items-start gap-2.5 rounded-md border border-border bg-raised p-3 text-left
                   transition-colors cursor-pointer hover:border-red/50 hover:bg-red/5"
             >
                <RefreshCw size={15} className="text-red shrink-0 mt-0.5" />

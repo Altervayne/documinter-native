@@ -46,7 +46,7 @@ interface TypstPanelSectionProps {
 // # CONSTANTS #
 // #############
 
-const ACTION_CLASS = 'flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-0 bg-transparent text-muted transition-colors hover:bg-control hover:text-text'
+const ACTION_CLASS = 'flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text'
 
 // #############
 // # COMPONENT #
@@ -59,7 +59,7 @@ export function TypstPanelSection({ id, title, collapsed, onToggle, changed = fa
 
    return (
       <section data-panel-section={id} data-collapsed={used && collapsed ? '' : undefined} className="border-b border-border">
-         <div className="flex h-8 items-center gap-1 pl-2 pr-1.5 hover:bg-hover">
+         <div className={clsx('flex h-8 items-center gap-1 bg-panel-head pl-2 pr-1.5 hover:bg-hover', isOpen && 'border-b border-border')}>
             <button
                type="button"
                aria-expanded={used ? isOpen : undefined}

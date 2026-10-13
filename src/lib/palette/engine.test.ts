@@ -72,6 +72,10 @@ describe('the default tables', () => {
       expect(monoRule('html[data-theme="light"][data-band="mono"]')).toEqual(MONO_BANDS.light)
    })
 
+   it('give the paper marks the light template blue', () => {
+      expect(INDEX_CSS.match(/--paper-template:\s*(#[0-9a-f]{6})/)?.[1]).toBe(DEFAULT_TABLES.light.template)
+   })
+
    it('name their custom properties in kebab case', () => {
       expect(roleVariable('panelHead')).toBe('--color-panel-head')
       expect(roleVariable('tabIdleHover')).toBe('--color-tab-idle-hover')

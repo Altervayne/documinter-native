@@ -10,6 +10,9 @@ import { Copy, LayoutTemplate, Pin } from 'lucide-react'
 // -- Type Imports --
 import type { PageRect } from '../lib/typst/pageContentArea'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #############
 // # CONSTANTS #
 // #############
@@ -46,20 +49,21 @@ export function TypstPageItemPin({ bounds, scale, label, scope }: TypstPageItemP
          <span className="pointer-events-none absolute left-0 top-0 z-20 flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-template bg-raised text-template shadow-lg">
             <Pin size={12} />
          </span>
-         <span
+         <TypstCanvasLabel
             className="pointer-events-none absolute z-20 inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-template/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-template shadow-lg"
             style={{ left: LABEL_LEFT_PX, top: LABEL_TOP_PX }}
          >
             <LayoutTemplate size={11} />
             {label}
-         </span>
-         <span
+         </TypstCanvasLabel>
+         <TypstCanvasLabel
             className="pointer-events-none absolute z-20 inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-template/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-template shadow-lg"
             style={{ left: center.x, top: chipTop, transform: 'translateX(-50%)' }}
+            flip={{ side: 'below', gap: CHIP_DROP_PX, across: bounds.height * scale }}
          >
             <Copy size={11} />
             {scope}
-         </span>
+         </TypstCanvasLabel>
       </>
    )
 }

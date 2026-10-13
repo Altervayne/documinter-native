@@ -27,7 +27,7 @@ export function MarkdownPanel({ sections, meta, onCommit }: MarkdownPanelProps) 
    })
 
    return (
-      <div className="h-full flex flex-col bg-panel overflow-hidden">
+      <div className="h-full flex flex-col bg-sheet overflow-hidden">
          <HighlightedTextarea
             value={text}
             language="markdown"

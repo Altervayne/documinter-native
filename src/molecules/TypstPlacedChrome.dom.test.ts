@@ -103,7 +103,7 @@ describe('the chrome of a placed item', () => {
       render(view({
          lifted:  { baseUrl: 'base.png', layerUrl: 'layer.png', layer: { x: 436, y: 100, width: 88, height: 50 }, rotation: -5, pivot: { x: 480, y: 125 } },
          guides:  [{ orientation: 'vertical', position: 57 }],
-         readout: { text: '-15 deg', at: { x: 530, y: 100 }, placement: 'right' },
+         readout: { text: '-15 deg', at: { x: 530, y: 100 }, placement: 'right', across: 0 },
       }))
       const images = Array.from(container.querySelectorAll('img')).map(image => image.getAttribute('src'))
       expect(images).toEqual(['base.png', 'layer.png'])

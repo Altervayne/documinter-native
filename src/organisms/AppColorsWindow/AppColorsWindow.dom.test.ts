@@ -195,6 +195,14 @@ describe('the App colors window', () => {
       expect(windowElement().querySelector('[data-palette-legible]')).not.toBeNull()
    })
 
+   it('names a surface step the solver moved, and draws a card in each mini shell', () => {
+      act(() => setAppPalette({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: -1 }))
+      openWindow()
+      const adjusted = [...windowElement().querySelectorAll('[data-palette-adjustment]')].map(row => row.textContent)
+      expect(adjusted.some(row => row?.includes('Surfaces ('))).toBe(true)
+      expect(windowElement().querySelectorAll('[data-palette-mini-card]').length).toBeGreaterThan(0)
+   })
+
    it('applies a pasted palette string and names one that is not', () => {
       openWindow()
       const paste = input('Paste a palette')

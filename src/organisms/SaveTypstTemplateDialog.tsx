@@ -22,6 +22,7 @@ import { useLengthFormat } from '../hooks/useLengthFormat'
 import { Button } from '../atoms/Button'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { ModalFrame } from '../molecules/ModalFrame'
+import { ModalHeader } from '../molecules/ModalHeader'
 import { TypstTemplateThumbnail } from '../molecules/TypstTemplateThumbnail'
 
 // Page one's preview is fitted in this box, in its paper's shape.
@@ -99,7 +100,7 @@ export function SaveTypstTemplateDialog({ source, title, onSave, onCancel }: Sav
          label={t.saveAsTemplateTitle}
          dataAttributes={{ 'data-save-typst-template': '' }}
          className="w-full max-w-[560px]"
-         header={<div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.saveAsTemplateTitle}</div>}
+         header={<ModalHeader title={t.saveAsTemplateTitle} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>

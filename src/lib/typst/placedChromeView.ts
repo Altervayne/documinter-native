@@ -64,11 +64,13 @@ export interface HandlesView {
    titles:    { corner: string; side: string } | null
 }
 
-/** A readout pill at a page point, on one side of it. */
+/** A readout pill at a page point, on one side of it. `across` is the frame's height between the point and the
+ *  frame's other edge, in page points, where an above or below readout goes when its side runs out of view. */
 export interface ReadoutView {
    text:      string
    at:        Point
    placement: 'above' | 'below' | 'right'
+   across:    number
 }
 
 /** The gap to the nearest box: a measure line along `axis` from `start` to `end` at `across`, and its text. */
@@ -260,7 +262,7 @@ function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, re
       return { measure: { axis: measured.axis, start: measured.start, end: measured.end, across: measured.across, text }, readout: null }
    }
    const text = offsetsReadout(words.offsetsReadout, measured.dxPt, measured.dyPt, words.lengthFormat)
-   return { measure: null, readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above' } }
+   return { measure: null, readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above', across: rect.height } }
 }
 
 // ##############
@@ -310,7 +312,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       source.ring = placedRingFrame(target.drawn, frame)
       if (pixels !== null) source.lifted = liftedAt(pixels, pixels.layer, gesture.rotation - box.rotation, center)
       const bounds = boundsOf(frame)
-      source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right' }
+      source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right', across: 0 }
       source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
       source.overlaps = overlapsOf(input, frame, target.page)
       return views
@@ -328,6 +330,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
          text:      sizeReadout(gesture.followsPicture ? words.pictureReadout : words.sizeReadout, frame.width, frame.height, words.lengthFormat),
          at:        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height },
          placement: 'below',
+         across:    bounds.height,
       }
       source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference)
       source.overlaps = overlapsOf(input, frame, target.page)

@@ -50,7 +50,7 @@ export function NewDocumentTypeCards({ value, onChange }: NewDocumentTypeCardsPr
    }
 
    return (
-      <div role="radiogroup" aria-label={t.newDocKindLabel} className="shrink-0 grid grid-cols-2 gap-2.5 px-4 py-3 border-b border-border">
+      <div role="radiogroup" aria-label={t.newDocKindLabel} className="grid grid-cols-2 gap-2.5 px-4 py-3">
          {cards.map(card => {
             const isSelected = card.kind === value
             return (
@@ -74,12 +74,12 @@ export function NewDocumentTypeCards({ value, onChange }: NewDocumentTypeCardsPr
                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fill',
                      isSelected
                         ? 'border-accent-fill bg-raised shadow-[inset_0_0_0_1px_var(--color-accent-fill)]'
-                        : 'border-border hover:border-faint',
+                        : 'border-border bg-raised hover:border-faint',
                   )}
                >
                   <span className={clsx(
                      'flex-none size-9 inline-flex items-center justify-center rounded-md',
-                     isSelected ? 'bg-accent-fill/14 text-accent-text' : 'bg-control text-muted',
+                     isSelected ? 'bg-accent-fill/14 text-accent-text' : 'bg-window text-muted',
                   )}>
                      {card.icon}
                   </span>

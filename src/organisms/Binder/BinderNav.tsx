@@ -51,7 +51,7 @@ export function BinderNav({
    const isTemplates = view === 'templates'
 
    return (
-      <div ref={rootRef} className="w-60 shrink-0 flex flex-col min-h-0 border-r border-border bg-panel">
+      <div ref={rootRef} className="w-60 shrink-0 flex flex-col min-h-0 border-r border-border bg-frame">
          {/* Toggles to the Documents view keeping whichever folder was open, so a trip to Templates
              and back returns to it. Going up a level is the Back row's job, below. */}
          <button
@@ -129,7 +129,7 @@ export function BinderNav({
                   </span>
                </button>
             ) : (
-               <div className="sticky bottom-0 mt-1 bg-panel">
+               <div className="sticky bottom-0 mt-1 bg-frame">
                   <button
                      type="button"
                      onClick={onNewFolder}

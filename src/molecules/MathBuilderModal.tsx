@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { X, Minus, Plus } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Checkbox } from '../atoms/Checkbox'
 import {
@@ -13,6 +13,7 @@ import { renderLatexToMathML, ensureTemmlStyles, isTemmlReady, onTemmlReady } fr
 import { buildSnippetInsertion } from '../lib/mathSymbols'
 import { MathSymbolPalette } from './MathSymbolPalette'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 import { useLang } from '../contexts/LangContext'
 
 // #############
@@ -290,30 +291,26 @@ export function MathBuilderModal({ kind, bracket, onInsert, onClose }: MathBuild
          panelRef={modalRef}
          className="w-[28rem] max-w-full"
          header={
-            <div className="flex items-center justify-between px-5 pt-5">
-               <span className="text-sm font-semibold text-text">{title}</span>
-               <div className="flex items-center gap-1.5">
+            <ModalHeader
+               title={title}
+               className="px-5"
+               onClose={onClose}
+               closeLabel={t.mathBuilderCancel}
+               actions={
                   <button
                      type="button"
-                     className={`math-builder-bracket-btn${paletteOpen ? ' is-active' : ''}`}
+                     className={`math-builder-bracket-btn is-band${paletteOpen ? ' is-active' : ''}`}
                      // Mousedown + preventDefault keeps the cell focused so its selection stays snapshotable.
                      onMouseDown={toggleCellPalette}
                      aria-label={t.blockMathInsertSymbol}
                      aria-expanded={paletteOpen}
                      title={t.blockMathInsertSymbol}
                   >ƒ(x)</button>
-                  <button
-                     onClick={onClose}
-                     className="text-muted hover:text-text transition-colors rounded p-0.5"
-                     aria-label={t.mathBuilderCancel}
-                  >
-                     <X size={14} />
-                  </button>
-               </div>
-            </div>
+               }
+            />
          }
          footer={
-            <div className="flex gap-2 px-5 pt-1 pb-5">
+            <div className="flex gap-2 border-t border-border px-5 py-3">
                <Button variant="ghost" className="flex-1" onClick={onClose}>
                   {t.mathBuilderCancel}
                </Button>

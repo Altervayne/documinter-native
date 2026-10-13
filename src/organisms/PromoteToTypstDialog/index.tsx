@@ -19,6 +19,7 @@ import { useLang } from '../../contexts/LangContext'
 import { Button } from '../../atoms/Button'
 import { Checkbox } from '../../atoms/Checkbox'
 import { ModalFrame } from '../../molecules/ModalFrame'
+import { ModalHeader } from '../../molecules/ModalHeader'
 import { DocumintPageThumbnail } from './DocumintPageThumbnail'
 import { TypstPageThumbnail } from './TypstPageThumbnail'
 
@@ -110,7 +111,7 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
          onDismiss={onCancel}
          label={t.documentPromoteToTypst}
          className="w-full max-w-[620px]"
-         header={<div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.documentPromoteToTypst}</div>}
+         header={<ModalHeader title={t.documentPromoteToTypst} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Checkbox

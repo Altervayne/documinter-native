@@ -50,7 +50,7 @@ export function TypstBranch({ templates, isLoading, value, onChange, onCreate }:
             onCreate={onCreate}
          />
 
-         <div className="flex-1 min-w-0 overflow-y-auto px-4 py-3.5 flex flex-col gap-2.5">
+         <div className="flex-1 min-w-0 overflow-y-auto bg-window px-4 py-3.5 flex flex-col gap-2.5">
             <div className="shrink-0 flex items-center justify-between gap-3">
                <span className="text-xs font-medium text-text">{t.typstTemplatePaper}</span>
                <SegmentedIconToggle<Orientation>

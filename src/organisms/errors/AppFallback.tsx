@@ -107,7 +107,7 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
    const hasFolder = isTauri() && readBinderRegistry().activePath !== null
 
    return (
-      <div className="flex h-full min-h-0 flex-col bg-frame text-text">
+      <div className="flex h-full min-h-0 flex-col bg-canvas text-text">
          <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
             <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
                <LogoMono className="h-6 w-auto text-band-text" />

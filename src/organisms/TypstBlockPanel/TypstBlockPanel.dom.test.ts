@@ -327,6 +327,16 @@ describe('collapsed sections', () => {
       toggle('placement')
       expect(section('placement').querySelector('[data-section-warning]')?.getAttribute('title')).toBe('Holds a warning')
    })
+
+   it('draw the panel header and every section header in the front layer, a hairline under an open one', () => {
+      show(flowDocument([paragraph()]), 'text')
+      expect(container.querySelector('[data-panel-header]')?.classList.contains('bg-panel-head')).toBe(true)
+      const headerOf = (id: string): Element | null => section(id).firstElementChild
+      expect(sections().every(id => headerOf(id)?.classList.contains('bg-panel-head'))).toBe(true)
+      expect(headerOf('layout')?.classList.contains('border-b')).toBe(true)
+      toggle('layout')
+      expect(headerOf('layout')?.classList.contains('border-b')).toBe(false)
+   })
 })
 
 describe('changed values', () => {

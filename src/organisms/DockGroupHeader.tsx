@@ -81,7 +81,7 @@ export function DockGroupHeader({ groupView, side, view, actions, drag }: DockGr
       <div
          data-dock-group-header={group.id}
          onContextMenu={openFromContextMenu}
-         className={`group flex items-center h-[34px] pl-0.5 pr-1 gap-0.5 shrink-0 bg-panel-head${group.collapsed ? '' : ' border-b border-border'}`}
+         className={`group flex items-center h-[34px] pl-0.5 pr-1 gap-0.5 shrink-0 bg-panel-head ${group.collapsed ? '' : 'border-b border-border'}`}
       >
          <HeaderGrip label={t.dragToMove} onPointerDown={event => drag.onTabPointerDown(activePanel, group.id, event)} />
 

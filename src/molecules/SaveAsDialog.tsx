@@ -11,6 +11,7 @@ import type { BinderFolderRecord } from '../types'
 import { BinderBreadcrumb } from '../organisms/Binder/BinderBreadcrumb'
 import { Button } from '../atoms/Button'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -63,7 +64,7 @@ export function SaveAsDialog({ initialFolder, onConfirm, onCancel }: SaveAsDialo
          onDismiss={onCancel}
          label={t.saveAsTitle}
          className="w-full max-w-md"
-         header={<div className="px-4 pt-4 pb-3 text-sm font-semibold text-text">{t.saveAsTitle}</div>}
+         header={<ModalHeader title={t.saveAsTitle} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>
@@ -71,7 +72,7 @@ export function SaveAsDialog({ initialFolder, onConfirm, onCancel }: SaveAsDialo
             </div>
          }
       >
-         <div className="px-4 pb-3">
+         <div className="px-4 py-3">
             <label className="block text-xs text-muted mb-1">{t.saveAsDestination}</label>
             <div className="rounded border border-border bg-control">
                <div className="px-2 py-1.5 border-b border-border">

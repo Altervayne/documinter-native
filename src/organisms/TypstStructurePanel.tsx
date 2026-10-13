@@ -220,7 +220,7 @@ export function TypstStructurePanel() {
 // #########
 
 function GroupLabel({ text }: { text: string }) {
-   return <div className="px-1 pb-1 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">{text}</div>
+   return <div className="-mx-2 mb-1 flex h-7 shrink-0 items-center border-y border-border bg-panel-head px-3 text-[0.6rem] font-semibold uppercase tracking-wider text-muted first:-mt-2 first:border-t-0">{text}</div>
 }
 
 interface StructureRowButtonProps {

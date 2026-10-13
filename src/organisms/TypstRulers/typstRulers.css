@@ -13,9 +13,9 @@
    --ruler-body:   color-mix(in srgb, var(--color-text) 15%, var(--color-panel));
 }
 html[data-theme="light"] .typst-ruled {
-   --ruler-off:    color-mix(in srgb, var(--color-text) 7%, var(--color-canvas));
-   --ruler-margin: var(--color-hover);
-   --ruler-body:   var(--color-panel);
+   --ruler-off:    var(--color-canvas);
+   --ruler-margin: var(--color-panel);
+   --ruler-body:   var(--color-raised);
 }
 
 /* ==== The corner box: the unit, and the ruler menu ==== */

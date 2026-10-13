@@ -11,16 +11,20 @@ import type { GuideDragView } from '../hooks/useTypstGuideDrag'
 // -- Utils Imports --
 import { formatLength } from '../lib/lengthUnits'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #############
 // # CONSTANTS #
 // #############
 
-// The labels' distance from the pointer, and the second label's under the first.
+// The labels' distance from the pointer.
 const POINTER_GAP_PX = 14
-const SECOND_LINE_PX = 22
 
-const PILL_CLASS = 'pointer-events-none fixed z-[50] whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg'
-const LABEL_CLASS = 'pointer-events-none fixed z-[50] flex items-center gap-1.5 whitespace-nowrap rounded border border-border bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 shadow-lg'
+// The labels stack under the pointer, 4 px apart, and move together to stay in the window.
+const STACK_CLASS = 'pointer-events-none fixed z-[50] flex flex-col items-start gap-1 whitespace-nowrap'
+const PILL_CLASS = 'rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg'
+const LABEL_CLASS = 'flex items-center gap-1.5 rounded border border-border bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 shadow-lg'
 
 // #############
 // # COMPONENT #
@@ -31,27 +35,30 @@ const LABEL_CLASS = 'pointer-events-none fixed z-[50] flex items-center gap-1.5 
 export function TypstGuideDragLabels({ drag }: { drag: GuideDragView }) {
    const { t } = useLang()
    const format = useLengthFormat()
-   const left = drag.clientX + POINTER_GAP_PX
-   const top = drag.clientY + POINTER_GAP_PX
-   if (drag.removing) {
-      return (
-         <span data-guide-label="remove" className={`${LABEL_CLASS} text-text`} style={{ left, top }}>
-            <Trash2 size={12} className="text-red" />
-            {t.typstGuideRelease}
-         </span>
-      )
-   }
-   if (drag.mm === null) return null
+   if (!drag.removing && drag.mm === null) return null
    const readout = (drag.axis === 'vertical' ? t.typstGuideReadoutX : t.typstGuideReadoutY).replace('{length}', () => formatLength(drag.mm ?? 0, format))
    return (
-      <>
-         <span data-guide-label="readout" className={PILL_CLASS} style={{ left, top }}>{readout}</span>
-         {drag.kind === 'create' && (
-            <span data-guide-label="template" className={`${LABEL_CLASS} text-muted`} style={{ left, top: top + SECOND_LINE_PX }}>
-               <LayoutTemplate size={12} />
-               {t.typstGuideOnEveryPage.replace('{template}', () => drag.templateName)}
+      <TypstCanvasLabel
+         className={STACK_CLASS}
+         style={{ left: drag.clientX + POINTER_GAP_PX, top: drag.clientY + POINTER_GAP_PX }}
+         flip={{ side: 'below', gap: POINTER_GAP_PX, across: 0 }}
+      >
+         {drag.removing ? (
+            <span data-guide-label="remove" className={`${LABEL_CLASS} text-text`}>
+               <Trash2 size={12} className="text-red" />
+               {t.typstGuideRelease}
             </span>
+         ) : (
+            <>
+               <span data-guide-label="readout" className={PILL_CLASS}>{readout}</span>
+               {drag.kind === 'create' && (
+                  <span data-guide-label="template" className={`${LABEL_CLASS} text-muted`}>
+                     <LayoutTemplate size={12} />
+                     {t.typstGuideOnEveryPage.replace('{template}', () => drag.templateName)}
+                  </span>
+               )}
+            </>
          )}
-      </>
+      </TypstCanvasLabel>
    )
 }

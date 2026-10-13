@@ -1,7 +1,11 @@
 /*
  * The frame every dialog sits in: portaled to the body, one 40% scrim on the modal layer, the dialog centered on
- * the window with 32 px clear on every side, its height capped at the window less 64 px. The header and the
- * footer stay put; only the body scrolls. Each dialog keeps its own content, keys and buttons.
+ * the window with 32 px clear on every side, its height capped at the window less 64 px. The header, the strip and
+ * the footer stay put; only the body scrolls. Each dialog keeps its own content, keys and buttons.
+ *
+ * Surfaces: the header slot is the band (a `ModalHeader`, nothing else, or the band paints it), the strip is the
+ * front surface (the dialog's first choice, under the header), the body is the dialog's light grey, the footer the
+ * front again.
  */
 
 // -- React Imports --
@@ -20,8 +24,10 @@ import { clsx } from '../lib/clsx'
 interface ModalFrameProps {
    /** The body; it scrolls when the window is too short for it. */
    children:        ReactNode
-   /** Above the body, never scrolled away. */
+   /** Above the body, never scrolled away, on the band: a `ModalHeader`. */
    header?:         ReactNode
+   /** Between the header and the body, never scrolled away: the primary choice that reshapes the dialog. */
+   strip?:          ReactNode
    /** Under the body, never scrolled away. */
    footer?:         ReactNode
    /** A press on the scrim itself; without it the scrim does not dismiss. */
@@ -44,7 +50,7 @@ interface ModalFrameProps {
 // #############
 
 export function ModalFrame({
-   children, header, footer, onDismiss, className, bodyClassName, scrollBody = true, bare = false,
+   children, header, strip, footer, onDismiss, className, bodyClassName, scrollBody = true, bare = false,
    label, panelRef, onKeyDown, dataAttributes,
 }: ModalFrameProps) {
    // Only a press that starts on the scrim dismisses: a press in a dialog stacked on this one bubbles through the
@@ -67,7 +73,7 @@ export function ModalFrame({
             aria-label={label}
             className={clsx(
                'flex max-h-full flex-col',
-               !bare && 'overflow-hidden rounded-lg border border-border bg-raised shadow-2xl',
+               !bare && 'overflow-hidden rounded-lg border border-border bg-dialog shadow-2xl',
                className,
             )}
             style={{ animation: 'menu-in 120ms ease-out both' }}
@@ -75,14 +81,15 @@ export function ModalFrame({
             onMouseDown={event => event.stopPropagation()}
             onKeyDown={onKeyDown}
          >
-            {header !== undefined && <div data-modal-header="" className="shrink-0">{header}</div>}
+            {header !== undefined && <div data-modal-header="" className="shrink-0 bg-band text-band-text">{header}</div>}
+            {strip !== undefined && <div data-modal-strip="" className="shrink-0 border-b border-border bg-strip">{strip}</div>}
             <div
                data-modal-body=""
                className={clsx('min-h-0', scrollBody ? 'overflow-y-auto' : 'flex flex-col overflow-hidden', bodyClassName)}
             >
                {children}
             </div>
-            {footer !== undefined && <div data-modal-footer="" className="shrink-0">{footer}</div>}
+            {footer !== undefined && <div data-modal-footer="" className="shrink-0 bg-footer">{footer}</div>}
          </div>
       </div>,
       document.body,

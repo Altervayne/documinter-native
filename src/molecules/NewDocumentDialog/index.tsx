@@ -25,6 +25,7 @@ import { blankTypstChoice } from '../../lib/typst/newTypstChoice'
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { ModalFrame } from '../ModalFrame'
+import { ModalHeader } from '../ModalHeader'
 import { DocumintBranch } from './DocumintBranch'
 import { NewDocumentTypeCards } from './NewDocumentTypeCards'
 import { TypstBranch } from './TypstBranch'
@@ -93,12 +94,8 @@ export function NewDocumentDialog({ initialKind, onCreate, onCancel }: NewDocume
          className="w-[880px] max-w-full"
          onKeyDown={handleKeyDown}
          scrollBody={false}
-         header={
-            <>
-               <div className="px-4 pt-4 pb-3 border-b border-border text-sm font-semibold text-text">{t.newDocument}</div>
-               <NewDocumentTypeCards value={kind} onChange={setKind} />
-            </>
-         }
+         header={<ModalHeader title={t.newDocument} />}
+         strip={<NewDocumentTypeCards value={kind} onChange={setKind} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost" onClick={onCancel}>{t.binderUnsavedCancel}</Button>

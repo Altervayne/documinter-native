@@ -55,7 +55,7 @@ interface NavPanelBodyProps {
  * The document-level Navigation editor body, chrome-free so the same form serves the floating NavWindow
  * (Document -> Navigation...) and a docked side panel. Its controls mutate `presentation.nav`, which
  * bakes the exported sidebar nav only (no effect on the live editor sheet, an export-only surface).
- * `.doc-settings-panel` owns the scroll + padding so the body fills its host (padding neutralized in doc.css).
+ * `.doc-settings-panel` owns the scroll so the body fills its host; each section pads itself under its header bar.
  */
 export function NavPanelBody({ presentation, sections, onChange }: NavPanelBodyProps) {
    // Patch the nav field, collapsing an emptied extras object back to undefined so no empty shell lingers.
@@ -67,7 +67,7 @@ export function NavPanelBody({ presentation, sections, onChange }: NavPanelBodyP
    }
 
    return (
-      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto" style={{ padding: '0.85rem 0.95rem' }}>
+      <div className="doc-settings-panel flex-1 min-h-0 overflow-y-auto">
          <div className="presentation-editor">
             <NavSection nav={presentation?.nav} sections={sections} onChange={updateNav} />
          </div>

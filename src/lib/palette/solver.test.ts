@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { contrast, hexToOklch } from './color'
+import { contrast, hexToOklch, luminance } from './color'
 import { DEFAULT_INPUTS, type ContrastStep, type PaletteInputs } from './inputs'
 import { PRESETS } from './presets'
 import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, type PaletteTheme } from './roles'
-import { TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
+import { STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
 
 // The stress set: a blue, a yellow and a near-black accent, at no tint and full tint, each contrast step, in
 // Color and Mono, light and dark; then every preset the same way. Every case must pass every minimum, and what
@@ -77,8 +77,8 @@ describe('the stress set', () => {
       for (const inputs of [...stressCases().slice(0, 40), ...presetCases()]) {
          for (const theme of THEMES) {
             const solved = solvePalette(inputs, theme)
-            expect(solved.checks).toEqual(checkPalette(solved.table))
-            expect(solved.unmet).toEqual(solved.checks.filter(check => check.ratio < check.minimum))
+            expect(solved.checks).toEqual(checkPalette(solved.table, theme))
+            expect(solved.unmet).toEqual(solved.checks.filter(check => !check.pass))
          }
       }
    })
@@ -117,7 +117,11 @@ describe('the solver', () => {
 
    it('keeps the tint a hint: no neutral surface past the chroma cap', () => {
       const solved = solvePalette({ ...DEFAULT_INPUTS, accent: '#d9468f', tintHue: 350, tintStrength: 100 }, 'light')
-      for (const role of ['frame', 'canvas', 'panel', 'raised', 'control', 'hover', 'border'] as const) {
+      const surfaces = [
+         'frame', 'canvas', 'panel', 'raised', 'control', 'hover', 'border',
+         'dialog', 'dialogSide', 'strip', 'footer', 'window', 'sheet',
+      ] as const
+      for (const role of surfaces) {
          expect(hexToOklch(solved.table[role]).c, role).toBeLessThan(TINT_CHROMA_CAP + 0.004)
       }
    })
@@ -144,7 +148,72 @@ describe('the solver', () => {
 
    it('flags an unmet check honestly', () => {
       const broken = { ...DEFAULT_TABLES.light, muted: '#d0d0d0' }
-      const failing = checkPalette(broken).filter(check => !check.pass).map(check => check.id)
+      const failing = checkPalette(broken, 'light').filter(check => !check.pass).map(check => check.id)
       expect(failing).toContain('muted')
+   })
+})
+
+describe('the surface steps', () => {
+   const allCases = (): PaletteInputs[] => [...stressCases(), ...presetCases()]
+
+   it('give every role of a group one value in each default table', () => {
+      for (const theme of THEMES) {
+         for (const roles of Object.values(STEP_GROUPS[theme])) {
+            const values = new Set(roles.map(role => DEFAULT_TABLES[theme][role]))
+            expect(values.size, `${theme} ${roles.join(' ')}`).toBe(1)
+         }
+      }
+   })
+
+   it('pass in the default tables', () => {
+      for (const theme of THEMES) {
+         const steps = checkPalette(DEFAULT_TABLES[theme], theme).filter(check => check.id.startsWith('step'))
+         expect(steps).toHaveLength(5)
+         for (const step of steps) expect(step.pass, `${theme} ${step.id} ${step.ratio.toFixed(3)}`).toBe(true)
+      }
+   })
+
+   it('fail when a step is inverted, even at a high ratio', () => {
+      const inverted = { ...DEFAULT_TABLES.light, dialog: '#ffffff', dialogSide: '#ffffff', start: '#ffffff', frame: '#d8d8dc' }
+      const failing = checkPalette(inverted, 'light').filter(check => !check.pass).map(check => check.id)
+      expect(failing).toContain('stepFrontSide')
+   })
+
+   it('keep the light front white at every contrast step with no tint', () => {
+      for (const contrastStep of CONTRASTS) {
+         for (const mono of [false, true]) {
+            const table = solvePalette({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: contrastStep, mono }, 'light').table
+            for (const role of STEP_GROUPS.light.front) expect(table[role], `${role} ${contrastStep}`).toBe('#ffffff')
+         }
+      }
+   })
+
+   it('keep every group one value after any solve', () => {
+      for (const inputs of allCases()) {
+         for (const theme of THEMES) {
+            const table = solvePalette(inputs, theme).table
+            for (const roles of Object.values(STEP_GROUPS[theme])) {
+               expect(new Set(roles.map(role => table[role])).size, `${describeCase(inputs, theme)} ${roles[0]}`).toBe(1)
+            }
+         }
+      }
+   })
+
+   it('keep the inactive tab chip darker than the active tab', () => {
+      for (const inputs of allCases()) {
+         for (const theme of THEMES) {
+            const table = solvePalette(inputs, theme).table
+            expect(luminance(table.tabIdle), describeCase(inputs, theme)).toBeLessThan(luminance(table.tabActive))
+         }
+      }
+   })
+
+   it('list each role at most once among the adjustments', () => {
+      for (const inputs of allCases()) {
+         for (const theme of THEMES) {
+            const roles = solvePalette(inputs, theme).adjustments.map(adjustment => adjustment.role)
+            expect(new Set(roles).size, describeCase(inputs, theme)).toBe(roles.length)
+         }
+      }
    })
 })

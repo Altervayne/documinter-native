@@ -48,7 +48,7 @@ export function TypstInspectorField({ label, children, help, reset, trailing }: 
                   title={resetTitle}
                   aria-label={`${label}: ${resetTitle}`}
                   onClick={reset.onReset}
-                  className="ml-auto inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-control hover:text-text"
+                  className="ml-auto inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text"
                >
                   <RotateCcw size={12} />
                </button>

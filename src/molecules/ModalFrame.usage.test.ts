@@ -23,6 +23,9 @@ const DIALOGS = [
 
 const FRAME = '/src/molecules/ModalFrame.tsx'
 
+// Draws its own crash card and no header.
+const BARE_DIALOG = '/src/organisms/errors/DialogBoundary.tsx'
+
 describe('the dialogs', () => {
    it('each render in ModalFrame', () => {
       for (const path of DIALOGS) {
@@ -30,6 +33,17 @@ describe('the dialogs', () => {
          expect(source, path).toBeDefined()
          expect(source, path).toMatch(/import \{ ModalFrame \} from '[./]+(molecules\/)?ModalFrame'/)
          expect(source, path).toContain('<ModalFrame')
+      }
+   })
+
+   it('title their band header with ModalHeader, never the plain text tone or a hairline of their own', () => {
+      for (const path of DIALOGS.filter(path => path !== BARE_DIALOG)) {
+         const source = SOURCES[path]
+         expect(source, path).toMatch(/import \{ ModalHeader \} from '[./]+(molecules\/)?ModalHeader'/)
+         const header = source.match(/header=\{([\s\S]*?)\}\s*\n\s*(strip|footer|>|\/\/)/)?.[1]
+         expect(header, path).toBeDefined()
+         expect(header, path).toContain('<ModalHeader')
+         expect(header, path).not.toMatch(/text-text|border-b/)
       }
    })
 

@@ -14,6 +14,7 @@ import type { PointerEvent } from 'react'
 import { RotateCw } from 'lucide-react'
 
 // -- Type Imports --
+import type { LabelFlip } from '../lib/typst/canvasLabelPlacement'
 import type { OrientedFrame } from '../lib/typst/compilePreview'
 import type { MeasureView, PlacedChromeView, ReadoutView } from '../lib/typst/placedChromeView'
 import type { FrameHandle } from '../lib/typst/placedTransform'
@@ -24,6 +25,7 @@ import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 
 // -- Component Imports --
 import { TypstAnchorPin } from './TypstAnchorPin'
+import { TypstCanvasLabel } from './TypstCanvasLabel'
 import { TypstLiftedPixels } from './TypstLiftedPixels'
 
 // #########
@@ -77,6 +79,11 @@ function frameStyle(frame: OrientedFrame, scale: number, padding: number): { lef
       height:    frame.height * scale + padding * 2,
       transform: frame.rotation === 0 ? undefined : `rotate(${frame.rotation}deg)`,
    }
+}
+
+/** An above or below readout flips over the frame to the other side; one beside its point stays beside it. */
+function readoutFlip(readout: ReadoutView, scale: number): LabelFlip | undefined {
+   return readout.placement === 'right' ? undefined : { side: readout.placement, gap: READOUT_GAP_PX, across: readout.across * scale }
 }
 
 function readoutTransform(placement: ReadoutView['placement']): string {
@@ -191,13 +198,14 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
             </div>
          )}
          {readout !== null && (
-            <span
+            <TypstCanvasLabel
                aria-hidden="true"
                className={PILL_CLASS}
                style={{ left: readout.at.x * scale, top: readout.at.y * scale, transform: readoutTransform(readout.placement) }}
+               flip={readoutFlip(readout, scale)}
             >
                {readout.text}
-            </span>
+            </TypstCanvasLabel>
          )}
       </>
    )
@@ -221,15 +229,16 @@ function MeasureLine({ measure, scale }: { measure: MeasureView; scale: number }
             <span className={`absolute ${tick} ${isHorizontal ? 'left-0' : 'top-0'}`} />
             <span className={`absolute ${tick} ${isHorizontal ? 'right-0' : 'bottom-0'}`} />
          </div>
-         <span
+         <TypstCanvasLabel
             aria-hidden="true"
             className={PILL_CLASS}
             style={isHorizontal
                ? { left: (measure.start * scale) + length / 2, top: measure.across * scale + MEASURE_LABEL_GAP_PX, transform: 'translateX(-50%)' }
                : { left: measure.across * scale + MEASURE_LABEL_GAP_PX, top: (measure.start * scale) + length / 2, transform: 'translateY(-50%)' }}
+            flip={isHorizontal ? { side: 'below', gap: MEASURE_LABEL_GAP_PX, across: 0 } : undefined}
          >
             {measure.text}
-         </span>
+         </TypstCanvasLabel>
       </>
    )
 }

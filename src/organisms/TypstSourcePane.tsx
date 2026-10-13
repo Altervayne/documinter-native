@@ -103,14 +103,14 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
    }
 
    if (bundle === null) {
-      return <div className="flex h-full items-center justify-center bg-panel text-xs text-muted">{t.typstSourcePreparing}</div>
+      return <div className="flex h-full items-center justify-center bg-sheet text-xs text-muted">{t.typstSourcePreparing}</div>
    }
 
    const lineCount = text.split('\n').length
    const lineNumbers = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n')
 
    return (
-      <div className="flex h-full min-h-0 flex-col bg-panel">
+      <div className="flex h-full min-h-0 flex-col bg-sheet">
          <div className="flex shrink-0 items-center gap-1 border-b border-border bg-frame px-2 py-1.5">
             <div role="tablist" aria-label={t.typstSourceFiles} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
                {files.map(file => {
@@ -141,7 +141,7 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
 
          <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
             <div className="flex min-w-max font-mono text-xs leading-[18px]">
-               <pre aria-hidden="true" className="sticky left-0 shrink-0 select-none border-r border-border bg-panel px-2 py-2 text-right text-faint">
+               <pre aria-hidden="true" className="sticky left-0 shrink-0 select-none border-r border-border bg-sheet px-2 py-2 text-right text-faint">
                   {lineNumbers}
                </pre>
                <pre ref={codeRef} onMouseUp={handleMouseUp} className="flex-1 whitespace-pre px-3 py-2 text-text">

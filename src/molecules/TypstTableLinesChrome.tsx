@@ -17,6 +17,9 @@ import { Eraser, Grid2x2, Pencil } from 'lucide-react'
 import type { LinesChip, LinesMark, LinesPageView, LinesTool } from '../hooks/useTypstTableLinesMode'
 import type { TableLineStyle, TableLineWeight } from '../lib/typst/model/types'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #########
 // # TYPES #
 // #########
@@ -166,10 +169,15 @@ export function TypstTableLinesChrome({
             onDoubleClick={event => event.stopPropagation()}
          />
          {chip !== null && (
-            <span data-lines-chip="" className={CHIP_CLASS} style={chipStyle(chip, scale)}>
+            <TypstCanvasLabel
+               data-lines-chip=""
+               className={CHIP_CLASS}
+               style={chipStyle(chip, scale)}
+               flip={chip.side === 'above' ? { side: 'above', gap: CHIP_GAP_PX, across: 0 } : undefined}
+            >
                {chip.icon === 'range' ? <Grid2x2 size={11} /> : chip.icon === 'eraser' ? <Eraser size={11} /> : <Pencil size={11} />}
                {chip.text}
-            </span>
+            </TypstCanvasLabel>
          )}
       </>
    )

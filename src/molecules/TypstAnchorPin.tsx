@@ -11,6 +11,9 @@ import { Anchor } from 'lucide-react'
 // -- Type Imports --
 import type { HorizontalSide } from '../lib/typst/model/placedAnchors'
 
+// -- Component Imports --
+import { TypstCanvasLabel } from './TypstCanvasLabel'
+
 // #########
 // # TYPES #
 // #########
@@ -48,7 +51,7 @@ interface TypstAnchorPinProps {
 const LINE_MARGIN_PX = 4
 const OUTLINE_GAP_PX = 2
 // The chip sits this far above the anchor (or below it) and in from its aligned end.
-const CHIP_RISE_PX = 24
+const CHIP_RISE_PX = 2
 const CHIP_DROP_PX = 6
 const CHIP_INSET_PX = 16
 
@@ -62,6 +65,7 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
    const lineTop = Math.min(itemCenter.y, anchorPoint.y) - LINE_MARGIN_PX
    const chipLeft = side === 'right' ? anchorBox.left + anchorBox.width - CHIP_INSET_PX : anchorBox.left + CHIP_INSET_PX
    const chipTop = chipBelow ? anchorBox.top + anchorBox.height + CHIP_DROP_PX : anchorBox.top - CHIP_RISE_PX
+   const chipFlip = { side: chipBelow ? 'below' : 'above', gap: chipBelow ? CHIP_DROP_PX : CHIP_RISE_PX, across: anchorBox.height } as const
    return (
       <>
          <div
@@ -100,13 +104,14 @@ export function TypstAnchorPin({ itemCenter, anchorPoint, anchorBox, label, side
          >
             <Anchor size={12} />
          </span>
-         <span
-            className={`pointer-events-none ${layer} inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-accent-fill/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-accent-text shadow-lg ${side === 'right' ? '-translate-x-full' : ''}`}
+         <TypstCanvasLabel
+            className={`pointer-events-none ${layer} inline-flex items-center gap-[5px] whitespace-nowrap rounded border border-accent-fill/50 bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 text-accent-text shadow-lg ${side === 'right' ? '-translate-x-full' : ''} ${chipBelow ? '' : '-translate-y-full'}`}
             style={{ left: chipLeft, top: chipTop }}
+            flip={chipFlip}
          >
             <Anchor size={11} />
             {label}
-         </span>
+         </TypstCanvasLabel>
       </>
    )
 }

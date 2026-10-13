@@ -15,6 +15,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Component Imports --
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 
 interface DeleteBinderDialogProps {
    binderName: string
@@ -35,12 +36,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
          onKeyDown={event => { if (event.key === 'Escape') onCancel() }}
          label={t.deleteBinderTitle}
          className="w-full max-w-md"
-         header={
-            <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-[var(--callout-danger-accent)]">
-               <AlertTriangle size={18} className="shrink-0" />
-               <h2 className="font-semibold">{t.deleteBinderTitle}</h2>
-            </div>
-         }
+         header={<ModalHeader title={t.deleteBinderTitle} icon={<AlertTriangle size={17} />} />}
          footer={
             <div className="flex justify-end gap-2 border-t border-border px-4 py-3">
                <button
@@ -54,7 +50,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
                   type="button"
                   onClick={onConfirm}
                   disabled={!confirmed || busy}
-                  className="rounded bg-[var(--callout-danger-accent)] px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="rounded bg-red px-3 py-1.5 text-sm font-medium text-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                >
                   {t.deleteBinderConfirm}
                </button>
@@ -76,7 +72,7 @@ export function DeleteBinderDialog({ binderName, binderPath, busy, onConfirm, on
                onChange={event => setTyped(event.target.value)}
                onKeyDown={event => { if (event.key === 'Enter' && confirmed && !busy) onConfirm() }}
                placeholder={binderName}
-               className="mt-1 w-full rounded border border-border bg-control px-2 py-1.5 text-sm text-text outline-none focus:border-[var(--callout-danger-accent)]"
+               className="mt-1 w-full rounded border border-border bg-control px-2 py-1.5 text-sm text-text outline-none focus:border-red"
             />
          </div>
       </ModalFrame>

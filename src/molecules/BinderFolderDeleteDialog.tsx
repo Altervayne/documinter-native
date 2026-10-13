@@ -4,6 +4,7 @@ import { Button } from '../atoms/Button'
 import { Checkbox } from '../atoms/Checkbox'
 import { useLang } from '../contexts/LangContext'
 import { ModalFrame } from './ModalFrame'
+import { ModalHeader } from './ModalHeader'
 
 interface BinderFolderDeleteDialogProps {
    /** Confirm the deletion. recursive=true permanently deletes the contents too. */
@@ -30,7 +31,7 @@ export function BinderFolderDeleteDialog({ onConfirm, onCancel }: BinderFolderDe
          onDismiss={onCancel}
          label={t.binderDeleteFolder}
          className="w-full max-w-sm"
-         header={<div className="px-4 pt-4 pb-1.5 text-sm font-semibold text-text">{t.binderDeleteFolder}</div>}
+         header={<ModalHeader title={t.binderDeleteFolder} />}
          footer={
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                <Button size="sm" variant="ghost"  onClick={onCancel}>{t.binderUnsavedCancel}</Button>
@@ -38,7 +39,7 @@ export function BinderFolderDeleteDialog({ onConfirm, onCancel }: BinderFolderDe
             </div>
          }
       >
-         <div className="px-4 pb-3">
+         <div className="px-4 py-3">
             <div className="text-sm text-muted leading-relaxed mb-3">
                {recursive ? t.binderDeleteFolderRecursiveWarning : t.binderDeleteFolderWarning}
             </div>
