@@ -96,6 +96,8 @@ export interface ContextMenuProps {
    width?:     number
    /** Overrides the default `min-w-[172px]` sizing wrapper when a menu needs its own width. */
    className?: string
+   /** Opens with the first row focused, in the keyboard's look: a menu opened from the keys (Shift+F10). */
+   focusFirst?: boolean
 }
 
 // #############
@@ -107,14 +109,14 @@ export interface ContextMenuProps {
  * Home / End, Right / Left, Enter, Esc, a letter) and dismissal on an outside press or a scroll outside the menu.
  * Selecting an item runs its `onSelect` and closes the menu, unless the item `keepsOpen`.
  */
-export function ContextMenu({ position, entries, onClose, width, className }: ContextMenuProps) {
+export function ContextMenu({ position, entries, onClose, width, className, focusFirst = false }: ContextMenuProps) {
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({
       type: 'point',
       x: position.x,
       y: position.y,
    })
    const treeId = useId()
-   const navigation = useContextMenuNavigation({ entries, treeId, onClose })
+   const navigation = useContextMenuNavigation({ entries, treeId, onClose, focusFirst })
 
    return createPortal(
       <>

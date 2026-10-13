@@ -39,6 +39,8 @@ export interface NodeMenuRequest {
    point:      { x: number; y: number }
    /** The element it was opened from, where a window or a picker opens once the menu has closed. */
    anchorRect: DOMRect
+   /** Opened from the keys (Shift+F10, the Menu key): the first row takes the focus. */
+   keyboard?:  boolean
 }
 
 interface TypstNodeMenuProps {
@@ -80,5 +82,5 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
       rules,
       panel,
    })
-   return <ContextMenu position={request.point} entries={entries} onClose={onClose} />
+   return <ContextMenu position={request.point} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }

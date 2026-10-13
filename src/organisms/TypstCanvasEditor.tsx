@@ -70,6 +70,7 @@ import { guideSnapBoxes, pageGuideLayer, splitLitGuides } from '../lib/typst/gui
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
+import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -213,8 +214,15 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       canvasMenu.selectFromPage(nodeId, page)
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
+   // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
+   // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+      if (isLinesMode) {
+         canvasKeys(event)
+         return
+      }
       if (guideKeys.handleKey(event)) return
+      if (canvasKeys(event)) return
       if (placed.handleKey(event)) return
       handleDeleteKey(event)
    }
@@ -320,15 +328,18 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       else editing.select(null)
    }
 
-   // The right-click: the menu of what a click there selects, of the page, or of the canvas around the pages.
+   // The right-click and Shift+F10: the menu of what a click there selects (of the selection, from the keys), of the
+   // page, or of the canvas around the pages.
+   const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null
    const canvasMenu = useTypstCanvasMenu({
       scrollRef,
       isEnabled:    !isDesktopOnly,
-      isBusy:       placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null,
+      isBusy:       isPageBusy,
       onEmptyClick: clickEmpty,
       drawn:        { document: lastGoodDocument, clickMap: lastGoodResult?.clickMap ?? [], atomBoxes },
       itemCount:    array => chips?.itemCount(array) ?? 0,
    })
+   const canvasKeys = useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy: isPageBusy || isLinesMode })
 
    // A node missing from the last good render (added since) has no region, so its window opens at the
    // canvas corner instead of beside it. Page template content read-only here opens in template mode.
@@ -560,8 +571,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      if (isLinesMode || (!placed.takeClick() && !columns.takeClick() && !guideDrag.takeClick())) clickEmpty()
                   }}
                   onContextMenu={canvasMenu.handleContextMenu}
-                  // In the lines mode the keys are the mode's: Delete never removes the table under it.
-                  onKeyDown={event => { if (!isLinesMode) handleKeyDown(event) }}
+                  onKeyDown={handleKeyDown}
                >
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />

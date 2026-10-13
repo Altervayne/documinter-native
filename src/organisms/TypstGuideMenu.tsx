@@ -27,6 +27,8 @@ export interface GuideMenuRequest {
    guide: TypstGuideRef
    x:     number
    y:     number
+   /** Opened from the keys (Shift+F10, the Menu key): the first row takes the focus. */
+   keyboard?: boolean
 }
 
 interface TypstGuideMenuProps {
@@ -80,5 +82,5 @@ export function TypstGuideMenu({ request, onClose }: TypstGuideMenuProps) {
          onSelect: () => { editing.commit(typstMasterUndoKind(masterId, 'guidesLocked'), document => setGuidesLocked(document, masterId, !isLocked), { coalesce: false }) },
       },
    ]
-   return <ContextMenu position={{ x: request.x, y: request.y }} entries={entries} onClose={onClose} />
+   return <ContextMenu position={{ x: request.x, y: request.y }} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }

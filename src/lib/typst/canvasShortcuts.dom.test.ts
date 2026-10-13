@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { canvasShortcutOf, type CanvasShortcut } from './canvasShortcuts'
+
+// Real keydown events dispatched on real elements, read by a listener on the surface the way the page canvas reads
+// them.
+
+let surface: HTMLDivElement
+
+beforeEach(() => {
+   surface = document.createElement('div')
+   surface.tabIndex = -1
+   document.body.appendChild(surface)
+})
+
+afterEach(() => {
+   document.body.innerHTML = ''
+})
+
+function place(markup: string, parent: Element = surface): HTMLElement {
+   const holder = document.createElement('div')
+   holder.innerHTML = markup
+   const element = holder.firstElementChild as HTMLElement
+   parent.appendChild(element)
+   return element
+}
+
+function press(target: Element, init: KeyboardEventInit): CanvasShortcut | null {
+   let shortcut: CanvasShortcut | null = null
+   const listener = (event: KeyboardEvent): void => { shortcut = canvasShortcutOf(event, surface) }
+   document.addEventListener('keydown', listener)
+   target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+   document.removeEventListener('keydown', listener)
+   return shortcut
+}
+
+describe('canvasShortcutOf', () => {
+   it('reads each shortcut on the canvas and on a region', () => {
+      const region = place('<button type="button" data-region-id="para">region</button>')
+      for (const target of [surface, region]) {
+         expect(press(target, { key: 'F10', code: 'F10', shiftKey: true })).toBe('menu')
+         expect(press(target, { key: 'ContextMenu', code: 'ContextMenu' })).toBe('menu')
+         expect(press(target, { key: 'Enter', code: 'Enter' })).toBe('edit')
+         expect(press(target, { key: 'd', code: 'KeyD', ctrlKey: true })).toBe('duplicate')
+         expect(press(target, { key: 'ArrowUp', code: 'ArrowUp', altKey: true })).toBe('moveUp')
+         expect(press(target, { key: 'ArrowDown', code: 'ArrowDown', altKey: true })).toBe('moveDown')
+      }
+   })
+
+   it('finds Ctrl+D by its letter on AZERTY, and by its place on a layout without Latin letters', () => {
+      expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true })).toBe('duplicate')
+      expect(press(surface, { key: 'D', code: 'KeyD', metaKey: true })).toBe('duplicate')
+      expect(press(surface, { key: String.fromCodePoint(0x432), code: 'KeyD', ctrlKey: true })).toBe('duplicate')
+      // On a layout whose key in D's place types another Latin letter, that letter's own key wins.
+      expect(press(surface, { key: 'e', code: 'KeyD', ctrlKey: true })).toBeNull()
+   })
+
+   it('leaves Ctrl+Shift+D to the pane toggle and AltGr combinations alone', () => {
+      expect(press(surface, { key: 'D', code: 'KeyD', ctrlKey: true, shiftKey: true })).toBeNull()
+      expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true, altKey: true })).toBeNull()
+   })
+
+   it('takes no Enter, arrow, D or F10 with the wrong modifiers', () => {
+      expect(press(surface, { key: 'Enter', shiftKey: true })).toBeNull()
+      expect(press(surface, { key: 'Enter', ctrlKey: true })).toBeNull()
+      expect(press(surface, { key: 'ArrowUp' })).toBeNull()
+      expect(press(surface, { key: 'ArrowUp', altKey: true, shiftKey: true })).toBeNull()
+      expect(press(surface, { key: 'd' })).toBeNull()
+      expect(press(surface, { key: 'F10' })).toBeNull()
+   })
+
+   it('runs no window or copy again on a held key, but moves again', () => {
+      expect(press(surface, { key: 'Enter', repeat: true })).toBeNull()
+      expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true, repeat: true })).toBeNull()
+      expect(press(surface, { key: 'ArrowDown', altKey: true, repeat: true })).toBe('moveDown')
+      expect(press(surface, { key: 'ContextMenu', repeat: true })).toBe('menu')
+   })
+
+   it('never acts while typing in a field or editable text, or from a menu', () => {
+      const input = place('<input type="text">')
+      const editable = place('<div contenteditable="true"><span>text</span></div>').firstElementChild as Element
+      const menu = place('<div role="menu"><button type="button">item</button></div>').firstElementChild as Element
+      for (const target of [input, editable, menu]) {
+         expect(press(target, { key: 'Enter' })).toBeNull()
+         expect(press(target, { key: 'd', code: 'KeyD', ctrlKey: true })).toBeNull()
+         expect(press(target, { key: 'ArrowUp', altKey: true })).toBeNull()
+         expect(press(target, { key: 'F10', shiftKey: true })).toBeNull()
+      }
+   })
+
+   it('never acts from a portaled window or a panel outside the canvas', () => {
+      const editorWindow = place('<div role="dialog" aria-modal="false"><button type="button">Close</button></div>', document.body)
+      const dataPanel = place('<div><span tabindex="-1">field</span></div>', document.body)
+      for (const target of [editorWindow.firstElementChild as Element, dataPanel.firstElementChild as Element]) {
+         expect(press(target, { key: 'ArrowUp', altKey: true })).toBeNull()
+         expect(press(target, { key: 'd', code: 'KeyD', ctrlKey: true })).toBeNull()
+      }
+   })
+
+   it('leaves Enter to a button of the page\'s chrome, which it activates', () => {
+      const toolbar = place('<div data-selection-toolbar=""><button type="button">Duplicate</button></div>')
+      const button = toolbar.firstElementChild as Element
+      expect(press(button, { key: 'Enter' })).toBeNull()
+      expect(press(button, { key: 'd', code: 'KeyD', ctrlKey: true })).toBe('duplicate')
+      expect(press(place('<div data-break-marker-id="brk"><span>marker</span></div>').firstElementChild as Element, { key: 'Enter' })).toBe('edit')
+   })
+
+   it('stands down for a press something inside already handled, or one being composed', () => {
+      const inner = place('<span>inner</span>')
+      inner.addEventListener('keydown', event => event.preventDefault())
+      expect(press(inner, { key: 'Enter' })).toBeNull()
+      expect(press(surface, { key: 'Enter', isComposing: true })).toBeNull()
+   })
+})

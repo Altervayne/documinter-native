@@ -288,6 +288,7 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
          id:       'edit',
          label:    isRaw ? t.typstCanvasEditSource : t.typstPanelEditInWindow,
          icon:     <SquarePen size={ICON} />,
+         shortcut: t.shortcutEditInWindow,
          onSelect: () => commands.openEditor(nodeId, anchorRect),
       })
    }
@@ -308,9 +309,10 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
 
    if (node.kind !== 'pageNumber' || !isFilled) {
       entries.push({
-         id:    'duplicate',
-         label: t.typstCanvasDuplicate,
-         icon:  <Copy size={ICON} />,
+         id:       'duplicate',
+         label:    t.typstCanvasDuplicate,
+         icon:     <Copy size={ICON} />,
+         shortcut: t.shortcutDuplicate,
          ...isFilled ? inTemplateRefusal(t) : {},
          onSelect: () => commands.duplicate(nodeId),
       })
@@ -320,8 +322,8 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
    if (node.kind !== 'placed' && node.kind !== 'pageNumber' && !isFilled) {
       const stays = (direction: 'up' | 'down'): boolean => moveNodeStep(document, nodeId, direction).touched.length === 0
       entries.push(
-         { id: 'moveUp', label: t.typstCanvasMoveUp, icon: <ArrowUp size={ICON} />, disabled: stays('up'), onSelect: () => commands.move(nodeId, 'up') },
-         { id: 'moveDown', label: t.typstCanvasMoveDown, icon: <ArrowDown size={ICON} />, disabled: stays('down'), onSelect: () => commands.move(nodeId, 'down') },
+         { id: 'moveUp', label: t.typstCanvasMoveUp, icon: <ArrowUp size={ICON} />, shortcut: t.shortcutMoveUp, disabled: stays('up'), onSelect: () => commands.move(nodeId, 'up') },
+         { id: 'moveDown', label: t.typstCanvasMoveDown, icon: <ArrowDown size={ICON} />, shortcut: t.shortcutMoveDown, disabled: stays('down'), onSelect: () => commands.move(nodeId, 'down') },
          { type: 'submenu', id: 'insertAbove', label: t.typstMenuInsertAbove, icon: <ArrowUpFromLine size={ICON} />, entries: insertEntries(target, 'above') },
          { type: 'submenu', id: 'insertBelow', label: t.typstMenuInsertBelow, icon: <ArrowDownToLine size={ICON} />, entries: insertEntries(target, 'below') },
       )

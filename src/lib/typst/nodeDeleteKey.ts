@@ -1,9 +1,11 @@
 /*
  * When Delete or Backspace removes the selected Typst node. The key is bound on the surface that selects nodes
- * (the page canvas, the Structure panel), never on the whole window, and it still stands down whenever the press
- * could be typing or belongs to something open over the surface: a text field, a menu, a list, a modal. Framework
- * free, so the rules are tested on plain DOM.
+ * (the page canvas, the Structure panel), never on the whole window, and it stands down by the surface's rules
+ * (surfaceKeys.ts) whenever the press could be typing or belongs to something open over the surface.
  */
+
+// -- Utils Imports --
+import { isOverlayOpen, isSurfaceKeyTarget } from './surfaceKeys'
 
 // -- Type Imports --
 import type { NodeId } from './model/types'
@@ -13,24 +15,6 @@ import type { NodeId } from './model/types'
 // #############
 
 const DELETE_KEYS: ReadonlySet<string> = new Set(['Delete', 'Backspace'])
-
-const TEXT_ENTRY_TAGS: ReadonlySet<string> = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
-
-// Roles that take the keyboard for themselves: text entry, menus, lists and pickers, and modal dialogs.
-const KEYBOARD_ROLES: ReadonlySet<string> = new Set([
-   'textbox', 'searchbox', 'combobox', 'spinbutton', 'slider',
-   'menu', 'menubar', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'listbox', 'option',
-   'alertdialog',
-])
-
-// The app's menus, popovers and modals render on these layers, portaled outside the surfaces. They rarely take
-// focus, so an open one is found by its layer. Toasts and drag ghosts share a layer but never take the pointer.
-const OPEN_OVERLAY_SELECTOR = [
-   '.z-\\[9999\\]:not(.pointer-events-none)',
-   '.z-\\[10000\\]:not(.pointer-events-none)',
-   '.z-\\[10001\\]:not(.pointer-events-none)',
-   '[aria-modal="true"]',
-].join(', ')
 
 // #########
 // # TYPES #
@@ -49,23 +33,6 @@ export interface NodeDeleteKeyEvent {
    target:           EventTarget | null
 }
 
-// ###########
-// # HELPERS #
-// ###########
-
-// jsdom has no isContentEditable, so the attribute is read too.
-function isEditable(element: Element): boolean {
-   if (TEXT_ENTRY_TAGS.has(element.tagName)) return true
-   if ((element as HTMLElement).isContentEditable === true) return true
-   const editable = element.getAttribute('contenteditable')
-   return editable !== null && editable !== 'false'
-}
-
-function takesKeyboard(element: Element): boolean {
-   const role = element.getAttribute('role')
-   return isEditable(element) || (role !== null && KEYBOARD_ROLES.has(role)) || element.getAttribute('aria-modal') === 'true'
-}
-
 // ##############
 // # PUBLIC API #
 // ##############
@@ -77,12 +44,7 @@ export function isNodeDeleteKey(event: NodeDeleteKeyEvent, surface: Element): bo
    if (!DELETE_KEYS.has(event.key)) return false
    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false
    if (event.repeat || event.isComposing || event.defaultPrevented) return false
-   const target = event.target
-   if (!(target instanceof Element) || !surface.contains(target)) return false
-   for (let element: Element | null = target; element !== null && element !== surface; element = element.parentElement) {
-      if (takesKeyboard(element)) return false
-   }
-   return surface.ownerDocument.querySelector(OPEN_OVERLAY_SELECTOR) === null
+   return isSurfaceKeyTarget(event.target, surface) && !isOverlayOpen(surface.ownerDocument)
 }
 
 /** The node selected once the node at `index` of `siblings` is removed: the next sibling, else the previous one,

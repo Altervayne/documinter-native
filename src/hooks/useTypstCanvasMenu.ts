@@ -6,7 +6,9 @@
  * menu through here too, so a guide menu and a node menu are never open together. The rulers and the Custom lines
  * chrome keep their own menus: they take the press before it reaches the canvas column. Inside the node, the table
  * row and cell and the printed field under the pointer are read from the last good compile's boxes and outlined on
- * the page while the menu is open.
+ * the page while the menu is open. Shift+F10 and the Menu key open the same menus from the keyboard, first row
+ * focused: the selection's under its first box on the page, the selected guide's beside its strip, else the menu of
+ * the page in view.
  */
 
 // -- React Imports --
@@ -19,10 +21,12 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 // -- Utils Imports --
 import { CATALOG_DENSITY, isOfferedAt } from '../lib/typst/blockKinds'
 import { pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
+import { guideStripOf, isInView, nodeElementOf, pageInView, pointBelow, pointInside } from '../lib/typst/keyboardMenuAnchor'
 import { canvasMenuTargetAt, subTargetsAt } from '../lib/typst/menuHitTest'
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
 import { FLOW_INSERT_KINDS, TEMPLATE_INSERT_KINDS } from '../lib/typst/nodeMenuEntries'
 import { canvasModeOf, clickSelection } from '../lib/typst/templateMode'
+import { scrollToCenterWithin } from '../lib/treeNavigation'
 import { catalogDropAt } from '../organisms/TypstBlocksPanel/useCatalogCardDrag'
 
 // -- Type Imports --
@@ -72,6 +76,9 @@ export interface TypstCanvasMenu {
    handleContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
    /** A guide strip's right-click: the guide is selected and its menu opens. */
    openGuideMenu:     (guide: TypstGuideRef, event: ReactMouseEvent<HTMLElement>) => void
+   /** Shift+F10 or the Menu key: the menu of the selection, of the selected guide, or of the page in view, its
+    *  first row focused. The selection is left as it is. */
+   openFromKeys:      () => void
    /** The open node menu's sub-targets on a page, outlined while it is open. */
    subTargetMarksOn:  (page: number) => SubTargetMark[]
 }
@@ -107,13 +114,13 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
       return subTargetsAt(editing.document, drawn, nodeId, at.page, pagePointOf(frame, point.x, point.y), itemCount)
    }
 
-   function openPageMenu(at: MenuPage | null, point: { x: number; y: number }): void {
+   function openPageMenu(at: MenuPage | null, point: { x: number; y: number }, keyboard = false): void {
       onEmptyClick()
       open({
          kind:    'page',
          request: at === null
-            ? { place: { kind: 'outside' }, point, drops: new Map() }
-            : { place: { kind: 'page', page: at.page, masterId: at.masterId }, point, drops: dropsAt(point.x, point.y) },
+            ? { place: { kind: 'outside' }, point, drops: new Map(), keyboard }
+            : { place: { kind: 'page', page: at.page, masterId: at.masterId }, point, drops: dropsAt(point.x, point.y), keyboard },
       })
    }
 
@@ -164,12 +171,59 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
       open({ kind: 'guide', request: { guide, x: event.clientX, y: event.clientY } })
    }
 
+   function openFromKeys(): void {
+      const canvas = scrollRef.current
+      if (canvas === null || !isEnabled || isBusy) return
+      const view = canvas.getBoundingClientRect()
+      const guide = editing.selectedGuide
+      if (guide !== null) {
+         const strip = guideStripOf(canvas, guide.masterId, guide.guideId)
+         if (strip === null) return
+         const point = pointInside(strip.getBoundingClientRect(), view)
+         open({ kind: 'guide', request: { guide, x: point.x, y: point.y, keyboard: true } })
+         return
+      }
+      const nodeId = editing.selectedId
+      if (nodeId !== null) {
+         const openNodeMenu = (): void => {
+            const box = nodeElementOf(canvas, nodeId)?.getBoundingClientRect() ?? null
+            open({
+               kind:    'node',
+               request: {
+                  nodeId,
+                  surface:    'canvas',
+                  sub:        {},
+                  point:      box === null ? pointInside(view, view) : pointBelow(box, view),
+                  anchorRect: box ?? view,
+                  keyboard:   true,
+               },
+               marks:   [],
+            })
+         }
+         // A node scrolled out of the view is brought back first, so its menu opens beside it. A menu closes on any
+         // scroll outside it, so it opens once that scroll has landed (at once when the column could not move).
+         const element = nodeElementOf(canvas, nodeId)
+         if (element !== null && !isInView(element.getBoundingClientRect(), view)) {
+            const before = { top: canvas.scrollTop, left: canvas.scrollLeft }
+            canvas.addEventListener('scroll', openNodeMenu, { once: true })
+            scrollToCenterWithin(canvas, element, { horizontal: true, behavior: 'instant' })
+            if (canvas.scrollTop !== before.top || canvas.scrollLeft !== before.left) return
+            canvas.removeEventListener('scroll', openNodeMenu)
+         }
+         openNodeMenu()
+         return
+      }
+      const page = pageInView(canvas)
+      openPageMenu(page?.at ?? null, pointInside(page?.element.getBoundingClientRect() ?? view, view), true)
+   }
+
    return {
       menu,
       close:            () => setMenu(null),
       selectFromPage,
       handleContextMenu,
       openGuideMenu,
+      openFromKeys,
       subTargetMarksOn: page => (menu?.kind === 'node' ? menu.marks.filter(mark => mark.page === page) : []),
    }
 }

@@ -1892,6 +1892,7 @@ export default function App() {
       zoom:        canZoom ? runZoomCommand : null,
       toggleRulers,
       toggleGuides,
+      takesDuplicateKey: canZoom,
       togglePane:  togglePanel,
       undo,
       redo,

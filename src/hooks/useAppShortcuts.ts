@@ -9,6 +9,7 @@
  *   Ctrl+= / Ctrl++, Ctrl+-, Ctrl+0, Ctrl+1   the page zoom of a Typst document (in, out, fit width, actual size)
  *   Ctrl+R          the rulers of a Typst page; taken even with no page shown, since the webview would reload
  *   Ctrl+;          the guides of a Typst page
+ *   Ctrl+D          kept from the webview while a Typst page is shown; the page duplicates its selected node
  * With no document open the document shortcuts do nothing, and a bound key never reaches the webview's own
  * handling (a browser save or a new window). Ctrl+N and Ctrl+O wait while a dialog is open.
  */
@@ -42,6 +43,8 @@ export interface AppShortcutActions {
    toggleRulers?: (() => void) | null
    /** Shows or hides the guides; null or absent while no Typst page is shown. */
    toggleGuides?: (() => void) | null
+   /** A Typst page is shown: Ctrl+D is its Duplicate, taken on the page, and never reaches the webview. */
+   takesDuplicateKey?: boolean
 }
 
 function isEditable(element: Element | null): boolean {
@@ -54,6 +57,11 @@ function isEditable(element: Element | null): boolean {
 /** Ctrl+R: the R the layout types, or the key in R's place on a layout without Latin letters. */
 function isRulersKey(event: KeyboardEvent, key: string): boolean {
    return key === 'r' || (!/^[a-z]$/.test(key) && event.code === 'KeyR')
+}
+
+/** Ctrl+D: the D the layout types, or the key in D's place on a layout without Latin letters. */
+function isDuplicateKey(event: KeyboardEvent, key: string): boolean {
+   return key === 'd' || (!/^[a-z]$/.test(key) && event.code === 'KeyD')
 }
 
 /** Ctrl+;: the semicolon the layout types, with Shift where it is shifted (German, Spanish), or the key in its US
@@ -101,6 +109,11 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       if (isGuidesKey(event, key)) {
          event.preventDefault()
          actions.toggleGuides?.()
+         return
+      }
+
+      if (!event.shiftKey && actions.takesDuplicateKey === true && isDuplicateKey(event, key)) {
+         event.preventDefault()
          return
       }
 

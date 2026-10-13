@@ -223,7 +223,7 @@ describe('the Block panel menu', () => {
       const fromMore = menuLines()
       expect(fromMore[0]).toBe('title Paragraph')
       expect(fromMore.slice(-3)).toEqual(['---', 'Collapse all sections', 'Expand all sections'])
-      expect(fromMore).toContain('Duplicate')
+      expect(fromMore).toContain('DuplicateCtrl+D')
       expect(fromMore).toContain('DeleteDelete')
       key('Escape')
       expect(menuLevel()).toBeNull()
@@ -406,5 +406,46 @@ describe('the commands', () => {
       render(guide())
       act(() => commands().openEditor('sticker', new DOMRect()))
       expect(editing().editor?.nodeId).toBe('stickerText')
+   })
+})
+
+// ############
+// # KEYBOARD #
+// ############
+
+describe('the Block panel menu from the keyboard', () => {
+   function keyDown(target: Element, init: KeyboardEventInit): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      act(() => { target.dispatchEvent(event) })
+      return event
+   }
+
+   it('opens More\'s menu with Shift+F10 anywhere in the panel, first row focused, and takes the webview\'s own event', () => {
+      render(guide())
+      select('para')
+      const section = within('[data-block]').querySelector('button:not([aria-label])') ?? within('[data-block] [data-panel-header]')
+      expect(keyDown(section, { key: 'F10', code: 'F10', shiftKey: true }).defaultPrevented).toBe(true)
+      expect(menuLines()[0]).toBe('title Paragraph')
+      expect(menuLines().slice(-2)).toEqual(['Collapse all sections', 'Expand all sections'])
+      expect(document.body.querySelector('[data-context-menu] [data-focused]')?.getAttribute('data-menu-row-id')).toBe('edit')
+      const more = buttonLabelled('More actions', within('[data-block] [data-panel-header]'))
+      expect(more.getAttribute('aria-expanded')).toBe('true')
+      // The webview's own event, at the focused element: taken, so the header's right-click opens no second menu.
+      const raised = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })
+      act(() => { within('[data-block] [data-panel-header]').dispatchEvent(raised) })
+      expect(raised.defaultPrevented).toBe(true)
+      expect(document.body.querySelectorAll('[data-context-menu][data-menu-level="0"]')).toHaveLength(1)
+      expect(more.getAttribute('aria-expanded')).toBe('true')
+      key('Escape')
+      expect(menuLevel()).toBeNull()
+   })
+
+   it('leaves the menu key to a text field in the panel', () => {
+      render(guide())
+      select('para')
+      const field = within('[data-block]').querySelector('[contenteditable="true"], input, textarea')
+      if (field === null) throw new Error('no text field in the panel')
+      expect(keyDown(field, { key: 'ContextMenu', code: 'ContextMenu' }).defaultPrevented).toBe(false)
+      expect(menuLevel()).toBeNull()
    })
 })

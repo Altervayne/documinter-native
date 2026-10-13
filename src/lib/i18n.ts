@@ -775,6 +775,10 @@ export const translations = {
       shortcutRulers:            'Ctrl+R',
       shortcutGuides:            'Ctrl+;',
       shortcutDeleteKey:         'Delete',
+      shortcutEditInWindow:      'Enter',
+      shortcutDuplicate:         'Ctrl+D',
+      shortcutMoveUp:            'Alt+\u2191',
+      shortcutMoveDown:          'Alt+\u2193',
       // Typst canvas editor
       typstCanvasDrag:            'Drag to reorder',
       typstCanvasMoveUp:          'Move up',
@@ -3111,6 +3115,10 @@ export const translations = {
       shortcutRulers:            'Ctrl+R',
       shortcutGuides:            'Ctrl+;',
       shortcutDeleteKey:         'Suppr',
+      shortcutEditInWindow:      'Entrée',
+      shortcutDuplicate:         'Ctrl+D',
+      shortcutMoveUp:            'Alt+\u2191',
+      shortcutMoveDown:          'Alt+\u2193',
       // Typst canvas editor
       typstCanvasDrag:            'Glisser pour réordonner',
       typstCanvasMoveUp:          'Monter',

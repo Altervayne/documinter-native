@@ -43,6 +43,8 @@ interface NavigationOptions {
    /** Marks every level of this menu (`data-context-menu`), so a press or a scroll inside any of them is inside. */
    treeId:  string
    onClose: () => void
+   /** The menu opens with its first row focused, in the keyboard's look (a menu opened from the keys). */
+   focusFirst?: boolean
 }
 
 export interface ContextMenuNavigation {
@@ -87,8 +89,15 @@ function samePath(first: readonly string[], second: readonly string[]): boolean 
 // # HOOK #
 // ########
 
-export function useContextMenuNavigation({ entries, treeId, onClose }: NavigationOptions): ContextMenuNavigation {
-   const [state, setState] = useState<NavigationState>({ path: [], focus: null, keyboard: false })
+/** The state a menu opens in: nothing focused, or its first focusable row in the keyboard's look. */
+function openingState(entries: readonly ContextMenuEntry[], focusFirst: boolean): NavigationState {
+   const first = focusFirst ? stepFocus(entries, -1, 1) : null
+   if (first === null) return { path: [], focus: null, keyboard: focusFirst }
+   return { path: [], focus: { level: 0, key: rowKeyOf(entries[first], first) }, keyboard: true }
+}
+
+export function useContextMenuNavigation({ entries, treeId, onClose, focusFirst = false }: NavigationOptions): ContextMenuNavigation {
+   const [state, setState] = useState<NavigationState>(() => openingState(entries, focusFirst))
    const hoverTimer = useRef<number | null>(null)
 
    const { levels, path } = openMenuLevels(entries, state.path)

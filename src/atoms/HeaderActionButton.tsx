@@ -1,5 +1,5 @@
 // -- React Imports --
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent, ReactNode, Ref } from 'react'
 
 // -- Library Imports --
 import { clsx } from '../lib/clsx'
@@ -22,6 +22,7 @@ interface HeaderActionButtonProps {
    disabled?: boolean
    /** The tooltip, when it says more than the label (a shortcut). */
    title?:   string
+   ref?:     Ref<HTMLButtonElement>
 }
 
 // #############
@@ -30,9 +31,10 @@ interface HeaderActionButtonProps {
 
 /** An icon action in a panel, pane or window header. It stops the press so the header's own drag never starts
  *  from it. */
-export function HeaderActionButton({ label, icon, onClick, tone = 'normal', open = false, disabled = false, title }: HeaderActionButtonProps) {
+export function HeaderActionButton({ label, icon, onClick, tone = 'normal', open = false, disabled = false, title, ref }: HeaderActionButtonProps) {
    return (
       <button
+         ref={ref}
          type="button"
          aria-label={label}
          title={title ?? label}

@@ -616,3 +616,39 @@ describe('the canvas sub-targets: a table row and cell, a printed field', () => 
       expect(lines(canvas('items-table', cellAt(1, 0), press, french).entries)[0]).toBe('title Tableau, ligne 2')
    })
 })
+
+// #############
+// # SHORTCUTS #
+// #############
+
+describe('the shortcuts shown on the rows', () => {
+   function shortcuts(entries: readonly ContextMenuEntry[]): Record<string, string | undefined> {
+      return Object.fromEntries(entries.flatMap(entry => (!('type' in entry) && entry.id !== undefined ? [[entry.id, entry.shortcut]] : [])))
+   }
+
+   it('shows the canvas keys beside Edit in window, Duplicate, Move up, Move down and Delete', () => {
+      const keys = shortcuts(menu('para').entries)
+      expect(keys.edit).toBe('Enter')
+      expect(keys.duplicate).toBe('Ctrl+D')
+      expect(keys.moveUp).toBe(`Alt+${String.fromCodePoint(0x2191)}`)
+      expect(keys.moveDown).toBe(`Alt+${String.fromCodePoint(0x2193)}`)
+      expect(keys.delete).toBe('Delete')
+      // A disabled Move keeps its key in sight, as the toolbar's would.
+      expect(item(menu('head').entries, 'Move up').shortcut).toBe(keys.moveUp)
+   })
+
+   it('shows Enter on Edit source too', () => {
+      expect(item(menu('raw').entries, 'Edit source').shortcut).toBe('Enter')
+   })
+
+   it('shows them on the Block panel\'s More menu as well', () => {
+      expect(shortcuts(menu('para', { panel: true }).entries).duplicate).toBe('Ctrl+D')
+   })
+
+   it('names the keys in French', () => {
+      const keys = shortcuts(menu('para', { lang: french }).entries)
+      expect(keys.edit).toBe('Entrée')
+      expect(keys.duplicate).toBe('Ctrl+D')
+      expect(keys.delete).toBe('Suppr')
+   })
+})

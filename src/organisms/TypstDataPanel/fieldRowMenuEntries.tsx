@@ -14,10 +14,6 @@ import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 import type { DataPath, TypstDocument } from '../../lib/typst/model/types'
 import type { DataFieldRow } from '../../lib/typst/press/dataPanelRows'
 
-// The keys shown beside Move up and Move down: Alt with the up and down arrows.
-const MOVE_UP_KEYS = `Alt+${String.fromCodePoint(0x2191)}`
-const MOVE_DOWN_KEYS = `Alt+${String.fromCodePoint(0x2193)}`
-
 interface FieldRowMenuOptions {
    document: TypstDocument
    row:      DataFieldRow
@@ -34,8 +30,8 @@ export function fieldRowMenuEntries({ document, row, t, onNudge, onMoveTo, onDel
    const fields = pressOf(document).fields
    const siblingCount = siblingsAt(fields, row.parentPath)?.length ?? 0
    const entries: ContextMenuEntry[] = [
-      { label: t.typstDataMoveUp, icon: <ArrowUp size={13} />, shortcut: MOVE_UP_KEYS, disabled: row.index === 0, onSelect: () => onNudge(-1) },
-      { label: t.typstDataMoveDown, icon: <ArrowDown size={13} />, shortcut: MOVE_DOWN_KEYS, disabled: row.index >= siblingCount - 1, onSelect: () => onNudge(1) },
+      { label: t.typstDataMoveUp, icon: <ArrowUp size={13} />, shortcut: t.shortcutMoveUp, disabled: row.index === 0, onSelect: () => onNudge(-1) },
+      { label: t.typstDataMoveDown, icon: <ArrowDown size={13} />, shortcut: t.shortcutMoveDown, disabled: row.index >= siblingCount - 1, onSelect: () => onNudge(1) },
       { type: 'separator' },
       { type: 'header', label: t.typstDataMoveTo },
    ]

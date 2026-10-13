@@ -38,6 +38,8 @@ export interface PageMenuRequest {
    /** Where the menu opens and Insert here lands, in viewport coordinates. */
    point: { x: number; y: number }
    drops: ReadonlyMap<CatalogBlockKind, CatalogDropTarget | null>
+   /** Opened from the keys (Shift+F10, the Menu key): the first row takes the focus. */
+   keyboard?: boolean
 }
 
 interface TypstPageMenuProps {
@@ -90,5 +92,5 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
          leaveTemplate: editing.leaveTemplate,
       },
    })
-   return <ContextMenu position={request.point} entries={entries} onClose={onClose} />
+   return <ContextMenu position={request.point} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }

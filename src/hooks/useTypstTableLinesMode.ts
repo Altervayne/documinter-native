@@ -194,6 +194,8 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
       function handleKey(event: KeyboardEvent): void {
          if (event.key !== 'Escape' || event.defaultPrevented) return
          if (editing.editor !== null || window.document.querySelector('[aria-modal="true"]') !== null) return
+         // An open context menu takes its own Escape (its apply menu included, which closes through its onClose).
+         if (window.document.querySelector('[data-context-menu]') !== null) return
          event.preventDefault()
          if (hasMenu) {
             setApplyMenu(null)

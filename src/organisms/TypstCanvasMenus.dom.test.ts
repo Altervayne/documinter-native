@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, createElement, createRef, useEffect, useState, type RefObject } from 'react'
+import { act, createElement, createRef, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { FieldChipProvider } from '../contexts/FieldChipContext'
@@ -10,10 +10,13 @@ import { ToastProvider } from '../contexts/ToastContext'
 import { TypstEditingProvider, useTypstEditing, type TypstEditing } from '../contexts/TypstEditingContext'
 import { TypstShellProvider } from '../contexts/TypstShellContext'
 import { RuleBuilderContext, type RuleBuilder } from '../contexts/ruleBuilder'
+import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
+import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
+import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { guideMillimetres, guidesOf } from '../lib/typst/model/guideOperations'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
@@ -47,7 +50,8 @@ import type { BlockNode, FlowNode, OperationResult, PageMaster, PlacedNode, Typs
 // it; the guide, the rulers and the Custom lines keep their own menus; empty page space opens the page's menu, whose
 // Insert here and Add a guide here are one undo step each. Inside the node, the table row and cell and the printed
 // field under the pointer come from the last good compile's boxes, offered only while that compile drew the node as
-// it is now.
+// it is now. The keys are wired as the editor wires them: Shift+F10 and the Menu key, Enter, Ctrl+D, Alt+Up / Alt+Down,
+// Delete, and the template mode's Escape.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -176,6 +180,16 @@ function Canvas() {
    })
    useEffect(() => { stage.editing = editing })
    const master = editing.document.masters[0]
+   useTypstTemplateCanvas({ canvasRef: scrollRef, drawnDocument: editing.document, pages: [PAGE], regions: REGIONS, pageMasters: [master] })
+   const canvasKeys = useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy: isLinesMode })
+   const handleDeleteKey = useTypstDeleteKey(editing.select)
+   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+      if (isLinesMode) {
+         canvasKeys(event)
+         return
+      }
+      if (!canvasKeys(event)) handleDeleteKey(event)
+   }
    const layer = pageGuideLayer({ master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
    const regions = editing.templateMode === null ? REGIONS : []
    const page = createElement(TypstCanvasPage, {
@@ -224,7 +238,7 @@ function Canvas() {
          createElement(TypstMenuTargetMarks, { key: 'targets', marks: canvasMenu.subTargetMarksOn(0), scale }),
       ],
    })
-   const column = createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onContextMenu: canvasMenu.handleContextMenu }, page)
+   const column = createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onContextMenu: canvasMenu.handleContextMenu, onKeyDown: handleKeyDown }, page)
    return createElement('div', null,
       createElement(TypstRuledArea, {
          areaRef,
@@ -656,5 +670,249 @@ describe('what the pointer is on inside the node', () => {
       expect(stage.current).not.toBe(stage.drawn)
       rightClick(table(), PAGE_LEFT + 250, 200)
       expect(menuLines()[0]).toBe('title Table, row 2')
+   })
+})
+
+// ############
+// # KEYBOARD #
+// ############
+
+const SHIFT_F10: KeyboardEventInit = { key: 'F10', code: 'F10', shiftKey: true }
+const MENU_KEY: KeyboardEventInit = { key: 'ContextMenu', code: 'ContextMenu' }
+
+function canvas(): HTMLElement {
+   return find('[data-typst-canvas]')
+}
+
+function keyDown(target: Element, init: KeyboardEventInit): KeyboardEvent {
+   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+   act(() => { target.dispatchEvent(event) })
+   return event
+}
+
+function keyUp(target: Element, init: KeyboardEventInit): void {
+   act(() => { target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...init })) })
+}
+
+/** The contextmenu event the webview raises for the menu keys: at the focused element, at its corner. */
+function webviewMenuEvent(target: Element): MouseEvent {
+   const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })
+   act(() => { target.dispatchEvent(event) })
+   return event
+}
+
+function focusedRowId(): string | null {
+   return document.body.querySelector('[data-context-menu] [data-focused]')?.getAttribute('data-menu-row-id') ?? null
+}
+
+function openMenuCount(): number {
+   return document.body.querySelectorAll('[data-context-menu][data-menu-level="0"]').length
+}
+
+/** Selects a node as a click on its region does: the canvas takes the focus. */
+function clickRegion(nodeId: string): void {
+   act(() => find(`[data-region-id="${nodeId}"]`).click())
+}
+
+describe('the menu from the keyboard', () => {
+   it('opens the selection\'s menu under its first box with Shift+F10, first row focused, and takes the webview\'s own event', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      const press = keyDown(canvas(), SHIFT_F10)
+      expect(press.defaultPrevented).toBe(true)
+      expect(menuLines()[0]).toBe('title Paragraph')
+      expect(focusedRowId()).toBe('edit')
+      // The menu opens 6 px under the region's left corner.
+      const box = find('[data-region-id="bill-to"]').getBoundingClientRect()
+      expect(menuLevel()!.style.left).toBe(`${box.left}px`)
+      expect(menuLevel()!.style.top).toBe(`${box.bottom + 6}px`)
+      const raised = webviewMenuEvent(canvas())
+      expect(raised.defaultPrevented).toBe(true)
+      expect(openMenuCount()).toBe(1)
+      expect(menuLines()[0]).toBe('title Paragraph')
+      expect(menuLevel()!.style.top).toBe(`${box.bottom + 6}px`)
+      expect(editing().selectedId).toBe('bill-to')
+      expect(stage.commits).toEqual([])
+   })
+
+   it('brings a selection scrolled out of view back first, and opens its menu once that scroll has landed', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      // The region sits far below the column's view, until the column scrolls it to the middle.
+      const region = find('[data-region-id="bill-to"]')
+      let regionBox = rect(156, 3096, 488, 28)
+      Object.defineProperty(region, 'getBoundingClientRect', { value: () => regionBox, configurable: true })
+      const column = canvas()
+      let scrolled = 0
+      column.scrollTo = (() => {
+         scrolled += 1
+         regionBox = rect(156, 300, 488, 28)
+         Object.defineProperty(column, 'scrollTop', { value: 2110, configurable: true })
+      }) as typeof column.scrollTo
+      keyDown(column, SHIFT_F10)
+      expect(scrolled).toBe(1)
+      // The menu waits for the scroll, which would otherwise close it as it lands.
+      expect(menuLevel()).toBeNull()
+      act(() => { column.dispatchEvent(new Event('scroll')) })
+      expect(menuLines()[0]).toBe('title Paragraph')
+      expect(menuLevel()!.style.top).toBe('334px')
+      expect(menuLevel()!.style.left).toBe('156px')
+   })
+
+   it('takes the Menu key\'s event that comes with its release, once: the next right-click is a right-click', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      keyDown(canvas(), MENU_KEY)
+      expect(menuLines()[0]).toBe('title Paragraph')
+      keyUp(canvas(), MENU_KEY)
+      expect(webviewMenuEvent(canvas()).defaultPrevented).toBe(true)
+      expect(openMenuCount()).toBe(1)
+      expect(menuLines()[0]).toBe('title Paragraph')
+      rightClick(find('[data-page-index="0"]'), 300, 700)
+      expect(menuLines()[0]).toBe('title Page 1')
+   })
+
+   it('opens the menu of the page in view with nothing selected, and the guide\'s with a guide selected', () => {
+      render(invoice())
+      keyDown(canvas(), SHIFT_F10)
+      expect(menuLines().slice(0, 2)).toEqual(['title Page 1', 'Insert here'])
+      expect(focusedRowId()).toBe('insertHere')
+      keyDown(canvas(), { key: 'Escape' })
+      expect(menuLevel()).toBeNull()
+      act(() => editing().selectGuide({ masterId: 'master', guideId: 'g1' }))
+      keyDown(canvas(), SHIFT_F10)
+      expect(menuLines()[0]).toMatch(/^title Vertical guide/)
+      expect(document.body.querySelector('[data-context-menu] [data-focused]')).not.toBeNull()
+   })
+
+   it('walks into a submenu with the arrows, and Esc closes the menu, the selection kept and the keys back on the page', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      keyDown(canvas(), SHIFT_F10)
+      for (let step = 0; step < 6 && focusedRowId() !== 'insertBelow'; step++) keyDown(canvas(), { key: 'ArrowDown' })
+      expect(focusedRowId()).toBe('insertBelow')
+      keyDown(canvas(), { key: 'ArrowRight' })
+      expect(menuLevel(1)).not.toBeNull()
+      expect(focusedRowId()).toBe('insert:paragraph')
+      keyDown(canvas(), { key: 'Escape' })
+      expect(menuLevel(1)).toBeNull()
+      expect(menuLevel()).not.toBeNull()
+      keyDown(canvas(), { key: 'Escape' })
+      expect(menuLevel()).toBeNull()
+      expect(editing().selectedId).toBe('bill-to')
+      expect(stage.commits).toEqual([])
+      keyDown(canvas(), { key: 'Delete' })
+      expect(stage.commits).toHaveLength(1)
+      expect(findNode(stage.current, 'bill-to')).toBeNull()
+   })
+
+   it('leaves the page template open when Escape closes a menu over it; the next Escape leaves it', () => {
+      render(invoice())
+      act(() => editing().enterTemplate('master'))
+      keyDown(canvas(), SHIFT_F10)
+      expect(menuLines()[0]).toBe('title Page template: Main')
+      keyDown(canvas(), { key: 'Escape' })
+      expect(menuLevel()).toBeNull()
+      expect(editing().templateMode).toBe('master')
+      keyDown(canvas(), { key: 'Escape' })
+      expect(editing().templateMode).toBeNull()
+   })
+
+   it('opens nothing in the lines mode, still taking the webview\'s event; Escape on a menu there keeps the mode', () => {
+      render(invoice())
+      act(() => {
+         editing().select('items-table')
+         editing().enterLines('items-table')
+      })
+      expect(keyDown(canvas(), SHIFT_F10).defaultPrevented).toBe(true)
+      expect(menuLevel()).toBeNull()
+      expect(webviewMenuEvent(canvas()).defaultPrevented).toBe(true)
+      expect(menuLevel()).toBeNull()
+      rightClick(find('[data-page-index="0"]'), 300, 700)
+      expect(menuLines()[0]).toBe('title Page 1')
+      keyDown(canvas(), { key: 'Escape' })
+      expect(menuLevel()).toBeNull()
+      expect(editing().linesMode).toBe('items-table')
+   })
+})
+
+describe('the shortcuts on the page', () => {
+   it('opens the selection\'s window with Enter, no undo step', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      expect(keyDown(canvas(), { key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true)
+      expect(editing().editor?.nodeId).toBe('bill-to')
+      expect(stage.commits).toEqual([])
+   })
+
+   it('duplicates with Ctrl+D in one step, selecting the copy, the webview never seeing the key', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      const press = keyDown(canvas(), { key: 'd', code: 'KeyD', ctrlKey: true })
+      expect(press.defaultPrevented).toBe(true)
+      expect(stage.commits).toHaveLength(1)
+      const copyId = editing().selectedId ?? ''
+      expect(copyId).not.toBe('bill-to')
+      expect(findNode(stage.current, copyId)?.index).toBe((findNode(stage.current, 'bill-to')?.index ?? 0) + 1)
+   })
+
+   it('moves with Alt+Down and Alt+Up in one step each, the selection kept', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      const before = findNode(stage.current, 'bill-to')?.index ?? -1
+      keyDown(canvas(), { key: 'ArrowDown', code: 'ArrowDown', altKey: true })
+      expect(stage.commits).toHaveLength(1)
+      expect(findNode(stage.current, 'bill-to')?.index).toBe(before + 1)
+      keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', altKey: true })
+      expect(stage.commits).toHaveLength(2)
+      expect(findNode(stage.current, 'bill-to')?.index).toBe(before)
+      expect(editing().selectedId).toBe('bill-to')
+   })
+
+   it('does nothing with Alt+Up on the first block', () => {
+      render(invoice())
+      clickRegion('title')
+      expect(keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', altKey: true }).defaultPrevented).toBe(false)
+      expect(stage.commits).toEqual([])
+   })
+
+   it('does nothing with nothing selected', () => {
+      render(invoice())
+      keyDown(canvas(), { key: 'Enter' })
+      keyDown(canvas(), { key: 'd', code: 'KeyD', ctrlKey: true })
+      keyDown(canvas(), { key: 'ArrowDown', altKey: true })
+      expect(stage.commits).toEqual([])
+      expect(editing().editor).toBeNull()
+   })
+
+   it('does nothing from a text field on the page, nor while a menu is open over it', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      const field = document.createElement('input')
+      canvas().appendChild(field)
+      keyDown(field, { key: 'd', code: 'KeyD', ctrlKey: true })
+      keyDown(field, { key: 'Enter' })
+      keyDown(field, { key: 'ArrowDown', altKey: true })
+      expect(keyDown(field, SHIFT_F10).defaultPrevented).toBe(false)
+      field.remove()
+      expect(stage.commits).toEqual([])
+      expect(editing().editor).toBeNull()
+      expect(menuLevel()).toBeNull()
+      rightClick(find('[data-region-id="bill-to"]'), 200, 110)
+      keyDown(canvas(), { key: 'ArrowDown', altKey: true })
+      keyDown(canvas(), { key: 'd', code: 'KeyD', ctrlKey: true })
+      // Enter belongs to the menu, which has no row focused after a right-click.
+      keyDown(canvas(), { key: 'Enter' })
+      expect(stage.commits).toEqual([])
+      expect(editing().editor).toBeNull()
+   })
+
+   it('runs nothing the menu refuses: filled page template content keeps Duplicate and its window off', () => {
+      render(invoice())
+      act(() => editing().select('footer-text'))
+      keyDown(canvas(), { key: 'd', code: 'KeyD', ctrlKey: true })
+      keyDown(canvas(), { key: 'Enter' })
+      expect(stage.commits).toEqual([])
+      expect(editing().editor).toBeNull()
    })
 })

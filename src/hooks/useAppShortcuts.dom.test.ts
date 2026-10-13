@@ -214,6 +214,22 @@ describe('the rulers of a Typst page', () => {
    })
 })
 
+describe('Ctrl+D on a Typst page', () => {
+   it('never reaches the webview while a Typst page is shown, on QWERTY, AZERTY and a layout without Latin letters', () => {
+      mount(actions({ kind: 'typst', takesDuplicateKey: true }))
+      expect(press('d', { code: 'KeyD' }).defaultPrevented).toBe(true)
+      expect(press('\u0432', { code: 'KeyD' }).defaultPrevented).toBe(true)
+   })
+
+   it('is left alone with no Typst page shown, and Ctrl+Shift+D keeps toggling the pane', () => {
+      const value = mount(actions({ kind: 'typst', takesDuplicateKey: false }))
+      expect(press('d', { code: 'KeyD' }).defaultPrevented).toBe(false)
+      act(() => root.render(createElement(Harness, { value: { ...value, takesDuplicateKey: true } })))
+      press('D', { code: 'KeyD', shiftKey: true })
+      expect(value.togglePane).toHaveBeenCalledWith('wysiwyg')
+   })
+})
+
 describe('the guides of a Typst page', () => {
    it('toggle on Ctrl+; and leave the rulers alone', () => {
       const toggleGuides = vi.fn()
