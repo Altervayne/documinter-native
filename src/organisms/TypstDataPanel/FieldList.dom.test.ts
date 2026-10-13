@@ -234,7 +234,7 @@ describe('the row menu', () => {
       mount(document => createElement(Panel, { document }))
       act(() => { row('total').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 })) })
       const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.fixed button'))
-      const labels = items.map(item => [item.textContent, item.disabled])
+      const labels = items.map(item => [item.textContent, item.getAttribute('aria-disabled') === 'true'])
       const up = String.fromCodePoint(0x2191)
       const down = String.fromCodePoint(0x2193)
       expect(labels).toEqual([

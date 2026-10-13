@@ -110,7 +110,7 @@ describe('a guide menu', () => {
       expect(commits).toEqual(['typst-master:letterhead:guidesLocked'])
       expect(latestDocument.masters[0].guidesLocked).toBe(true)
       render(latestDocument)
-      expect(item('Delete guide')?.disabled).toBe(true)
+      expect(item('Delete guide')?.getAttribute('aria-disabled')).toBe('true')
       act(() => { item('Lock guides')?.click() })
       expect(latestDocument.masters[0].guidesLocked).toBeUndefined()
    })

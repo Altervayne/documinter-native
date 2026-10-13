@@ -74,7 +74,7 @@ function openMenuRows(): string[] {
       if (row.hasAttribute('data-menu-title')) return `title:${row.textContent}`
       if (row.tagName !== 'BUTTON') return row.textContent === '' ? '---' : `header:${row.textContent}`
       const button = row as HTMLButtonElement
-      return `${button.textContent}${button.disabled ? ' (off)' : ''}${button.getAttribute('aria-pressed') === 'true' ? ' (on)' : ''}`
+      return `${button.textContent}${button.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}${button.getAttribute('aria-checked') === 'true' ? ' (on)' : ''}`
    })
 }
 

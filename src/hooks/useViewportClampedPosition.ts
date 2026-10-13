@@ -30,6 +30,12 @@ export const DEFAULT_MARGIN = 12
 // # INTERNAL #
 // ############
 
+// A submenu keeps this far from every window edge, closer than a menu at the pointer since it hangs off a row.
+export const SUBMENU_MARGIN = 8
+
+// A submenu overlaps its parent menu's edge by this much, so the pointer never crosses a gap between the two.
+const SUBMENU_OVERLAP = 4
+
 // Two-sided clamp. The near-edge floor (Math.max) matters because a Math.min-only clamp lets
 // `viewport - size - margin` go negative and push the popover off-screen. Exported so the
 // draggable-window primitive reuses the exact same rule.
@@ -63,6 +69,24 @@ function computePosition(
    return {
       left: clampAxis(desiredLeft, size.width,  viewport.width,  margin),
       top:  clampAxis(desiredTop,  size.height, viewport.height, margin),
+   }
+}
+
+/**
+ * Where a submenu opens beside the row that opens it: to the right, its top on the row's, flipped to the row's
+ * left when it would pass the window's right edge, and shifted up when it would pass the bottom.
+ */
+export function submenuPosition(
+   rowRect:  { top: number; left: number; right: number },
+   size:     { width: number; height: number },
+   viewport: { width: number; height: number },
+   margin:   number = SUBMENU_MARGIN,
+): { top: number; left: number } {
+   const fitsRight = rowRect.right - SUBMENU_OVERLAP + size.width <= viewport.width - margin
+   const desiredLeft = fitsRight ? rowRect.right - SUBMENU_OVERLAP : rowRect.left - size.width + SUBMENU_OVERLAP
+   return {
+      left: clampAxis(desiredLeft, size.width,  viewport.width,  margin),
+      top:  clampAxis(rowRect.top, size.height, viewport.height, margin),
    }
 }
 

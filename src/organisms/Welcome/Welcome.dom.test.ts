@@ -262,12 +262,12 @@ describe('the row menu', () => {
 
    it('keeps a missing Binder from opening or deleting, and the open one from leaving the list', async () => {
       const menu = await openMenu(makeBinder({ known: SIX.slice(0, 2), missingPaths: ['D:\\Thesis'] }))
-      expect(button('Open Binder', menu).disabled).toBe(true)
-      expect(button('Delete Binder...', menu).disabled).toBe(true)
+      expect(button('Open Binder', menu).getAttribute('aria-disabled')).toBe('true')
+      expect(button('Delete Binder...', menu).getAttribute('aria-disabled')).toBe('true')
       act(() => root.unmount())
       root = createRoot(container)
       const active = await openMenu(makeBinder({ known: SIX.slice(0, 2), activePath: 'D:\\Thesis' }))
-      expect(button('Remove from list', active).disabled).toBe(true)
+      expect(button('Remove from list', active).getAttribute('aria-disabled')).toBe('true')
       expect(button('Remove from list', active).title).toBe('This Binder is open. Switch to another one first.')
    })
 })

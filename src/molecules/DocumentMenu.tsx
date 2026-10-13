@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { AccentSwatchGrid } from './AccentSwatchGrid'
-import { MenuSegmentedRow, type ContextMenuItem } from './ContextMenu'
+import { MenuEntryRow, MenuSegmentedRow, type ContextMenuItem } from './ContextMenu'
 import { buildDocumentMenuEntries } from '../lib/documentMenuEntries'
 import type { Mode } from '../types'
 import type { T } from '../lib/i18n'
@@ -136,7 +136,7 @@ export function DocumentMenu({
          />
 
          {open && !disabled && (
-            <div className={`absolute top-full mt-1.5 w-64 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
+            <div role="menu" className={`absolute top-full mt-1.5 w-64 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>
                {entries.map((entry, entryIndex) => {
                   if ('type' in entry) {
                      if (entry.type === 'separator') {
@@ -157,24 +157,7 @@ export function DocumentMenu({
                         </div>
                      )
                   }
-                  return (
-                     <button
-                        key={`item-${entryIndex}`}
-                        disabled={entry.disabled}
-                        onClick={() => handleItemSelect(entry)}
-                        className={[
-                           'w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors cursor-pointer',
-                           entry.disabled
-                              ? 'opacity-40 cursor-not-allowed'
-                              : entry.danger
-                                 ? 'text-red/80 hover:text-red hover:bg-red/10'
-                                 : 'text-text hover:bg-border/50',
-                        ].join(' ')}
-                     >
-                        {entry.icon && <span className="shrink-0 text-muted">{entry.icon}</span>}
-                        <span className="flex-1">{entry.label}</span>
-                     </button>
-                  )
+                  return <MenuEntryRow key={`item-${entryIndex}`} entry={entry} size="dropdown" onPress={() => handleItemSelect(entry)} />
                })}
             </div>
          )}
