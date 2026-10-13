@@ -34,7 +34,7 @@ function usageLine(test: string, rule: Visibility | StyleRule, subject: RuleSubj
    const inline = target === 'chip' || target === 'range'
    if ('mode' in rule) {
       if (target === 'node') return `#if ${shownTest(test, rule.mode)} [ ... ]`
-      if (target === 'rows') return repeated ? `rows(...).filter(item => ${shownTest(test, rule.mode)})` : `..if ${shownTest(test, rule.mode)} {( ... )},`
+      if (target === 'rows' || target === 'items') return repeated ? `rows(...).filter(item => ${shownTest(test, rule.mode)})` : `..if ${shownTest(test, rule.mode)} {( ... )},`
       return `${hideOpening(test, rule.mode)} ... ]`
    }
    const lines: string[] = []

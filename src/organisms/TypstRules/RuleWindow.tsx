@@ -77,6 +77,7 @@ function targetIcon(document: TypstDocument, target: RuleTarget | null): ReactNo
       case 'cell':  return <Grid2x2 size={13} />
       case 'chip':  return <Database size={13} />
       case 'range': return <TextSelect size={13} />
+      case 'items': return <TypstBlockIcon kind="repeat" size={13} />
       case 'node': {
          const node = findNode(document, target.nodeId)?.node
          return node === undefined ? null : <TypstBlockIcon kind={kindOfNode(node)} size={13} />

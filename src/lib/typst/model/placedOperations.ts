@@ -14,7 +14,9 @@ import { lengthToPt, PT_PER_MM } from '../pageContentArea'
 import { placedFractions } from '../placedGeometry'
 import { BODY_TEXT_SIZE_PT } from '../documintStyle'
 import { findMaster, findNode, masterRegionParent, walkDocument } from './nodeIndex'
+import { withPruned } from './operations'
 import { unchanged } from './pressLayer'
+import { innermostArray, pruneNodesForScope, repeatSourcesAround } from './pressScope'
 import { canAnchor } from './placedAnchors'
 import { placedTakesLayer } from './placedLayer'
 import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
@@ -265,13 +267,16 @@ export function repositionPlaced(document: TypstDocument, id: NodeId, target: Pl
    return placeInto(document, withoutNode, anchor.parent, anchor.index, moved)
 }
 
-/** Inserts the moved item at `index` of `parent` (the end when null) in the document it has left. */
+/** Inserts the moved item at `index` of `parent` (the end when null) in the document it has left, pruned of the
+ *  item chips it cannot read there (out of a repeat's template), counted. */
 function placeInto(document: TypstDocument, withoutNode: TypstDocument, parent: ParentRef, index: number | null, moved: PlacedNode): OperationResult {
    const context = resolveParent(withoutNode, parent)
-   if (context === null || !nodesFitParent(withoutNode, [moved], context)) return unchanged(document)
+   if (context === null) return unchanged(document)
+   const landed = pruneNodesForScope([moved], innermostArray(repeatSourcesAround(withoutNode, context.ancestors)))
+   if (!nodesFitParent(withoutNode, landed.nodes, context)) return unchanged(document)
    const at = index ?? context.list.length
-   const next = updateParentList(withoutNode, parent, list => [...list.slice(0, at), moved, ...list.slice(at)])
-   return { document: next, touched: [moved.id] }
+   const next = updateParentList(withoutNode, parent, list => [...list.slice(0, at), ...landed.nodes, ...list.slice(at)])
+   return withPruned({ document: next, touched: [moved.id] }, landed.pruned)
 }
 
 /** A new page item holding `body`, dropped on a template: last on the named list of the master (every page when

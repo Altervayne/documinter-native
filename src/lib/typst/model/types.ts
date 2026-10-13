@@ -500,4 +500,7 @@ export type RegionKind = 'flow' | MasterRegion
 export interface OperationResult {
    document: TypstDocument
    touched:  NodeId[]
+   /** The item chips removed in the same step because they cannot be read where their node now sits (a node moved
+    *  out of a template, a repeat stopped or switched to another array), for the caller's toast. Absent when none. */
+   pruned?:  number
 }

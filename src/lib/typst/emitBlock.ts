@@ -25,8 +25,8 @@ import type { LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
-import type { CellRules, Condition, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
-import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
+import type { CellRules, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
+import type { FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 import type { BandFit } from './bandFit'
@@ -44,9 +44,8 @@ import { blankHeightIn, figureSizingIn, svgAspect } from './bandFit'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { typstRgb, typstTrackList } from './documintStyle'
-import { rowNumberArray } from './model/dataPath'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
-import { conditionComparisons } from './model/ruleChecks'
+import { rangeNumbersItems } from './model/itemNumbering'
 import { isEmptyLeaf } from './emptyNodes'
 import { repeatScope, testScope } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
@@ -477,42 +476,6 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 // ##########
 // # TABLES #
 // ##########
-
-function readsRowNumber(condition: Condition, array: DataPath): boolean {
-   return conditionComparisons(condition).some(comparison => rowNumberArray(comparison.path) === array
-      || (comparison.operand !== undefined && 'field' in comparison.operand && rowNumberArray(comparison.operand.field) === array))
-}
-
-/** Whether a row range reads the row number of the array it repeats over, in a chip or in a rule on or inside
- *  it, so the repeat numbers its items. */
-function rangeNumbersItems(rows: readonly InlineContent[][], binding: TableRowBinding, array: DataPath, bindings: LeafBindings): boolean {
-   const end = binding.row + (binding.rowCount ?? 1)
-   const conditions: Condition[] = (binding.rules?.styles ?? []).map(rule => rule.condition)
-   const rangeIds = new Set<string>()
-   for (const entry of bindings.cellRules ?? []) {
-      if (entry.row < binding.row || entry.row >= end) continue
-      if (entry.rules.visibility !== undefined) conditions.push(entry.rules.visibility.condition)
-      conditions.push(...(entry.rules.styles ?? []).map(rule => rule.condition))
-   }
-   for (const row of rows.slice(binding.row, end)) {
-      for (const cell of row) {
-         for (const run of cell) {
-            if (run.field !== undefined && rowNumberArray(run.field) === array) return true
-            if (run.range !== undefined) rangeIds.add(run.range)
-            if (run.field !== undefined && run.rules !== undefined) {
-               if (run.rules.visibility !== undefined) conditions.push(run.rules.visibility.condition)
-               conditions.push(...(run.rules.styles ?? []).map(rule => rule.condition))
-            }
-         }
-      }
-   }
-   for (const range of bindings.ranges ?? []) {
-      if (!rangeIds.has(range.id)) continue
-      if (range.rules.visibility !== undefined) conditions.push(range.rules.visibility.condition)
-      conditions.push(...(range.rules.styles ?? []).map(rule => rule.condition))
-   }
-   return conditions.some(condition => readsRowNumber(condition, array))
-}
 
 /** The test picking the items of a repeat that print, as the argument of `filter`: a condition's own name when
  *  it is shown by it, else a function of the item. */

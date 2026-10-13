@@ -73,14 +73,19 @@ export function fieldRepeatSource(node: FlowNode, field: TextFieldRef): RepeatSo
    return rowRepeatSource(node, field.row)
 }
 
-/** The repeats whose templates hold a node, outermost first. A Repeat's or a grid's own repeat is not around it. */
-export function enclosingRepeatSources(document: TypstDocument, nodeId: NodeId): RepeatSource[] {
-   const location = findNode(document, nodeId)
-   if (location === null) return []
-   return location.ancestors.flatMap(id => {
+/** The repeats whose templates enclose a list, `ancestors` being the ids around it, outermost first (a node
+ *  location's or a parent context's). */
+export function repeatSourcesAround(document: TypstDocument, ancestors: readonly NodeId[]): RepeatSource[] {
+   return ancestors.flatMap(id => {
       const ancestor = findNode(document, id)?.node
       return ancestor === undefined ? [] : ownRepeatSource(ancestor) ?? []
    })
+}
+
+/** The repeats whose templates hold a node, outermost first. A Repeat's or a grid's own repeat is not around it. */
+export function enclosingRepeatSources(document: TypstDocument, nodeId: NodeId): RepeatSource[] {
+   const location = findNode(document, nodeId)
+   return location === null ? [] : repeatSourcesAround(document, location.ancestors)
 }
 
 /** The repeats a node (or one text field of it) reads the items of, outermost first: the templates holding it,
@@ -190,6 +195,13 @@ export function outOfScopeChipCountIn(node: FlowNode, enclosing: DataPath | null
       return content
    })
    return count
+}
+
+/** Nodes landing in a list where `enclosing` is in scope, each pruned of the chips it cannot read there, and how
+ *  many chips went. The very nodes come back when none goes. */
+export function pruneNodesForScope(nodes: readonly FlowNode[], enclosing: DataPath | null): { nodes: FlowNode[]; pruned: number } {
+   const pruned = nodes.reduce((total, node) => total + outOfScopeChipCountIn(node, enclosing), 0)
+   return { nodes: pruned === 0 ? [...nodes] : nodes.map(node => pruneOutOfScopeChips(node, enclosing)), pruned }
 }
 
 /** How many chips pruning would remove from a table under `bindings`, for a warning before the change. */

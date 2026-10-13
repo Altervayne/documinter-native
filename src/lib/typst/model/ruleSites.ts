@@ -1,11 +1,11 @@
 /*
- * Every place in the tree that carries rules, with the scope its conditions are tested in. The five targets are
- * a node, a table row range, a table body cell, a chip and a range of text. A repeated row range tests its own
- * visibility on each item before the items are numbered (it decides which items print, and so their numbers),
- * so the row number is out of its reach; its looks, and every cell, chip and range inside it, see the numbered
- * items. A range of text reads the items of the repeat its text sits in, when all of its text sits in one. Every
- * target of a node inside the template of a Repeat or a repeated grid row reads that repeat's numbered items, unless
- * a row range of its own repeats.
+ * Every place in the tree that carries rules, with the scope its conditions are tested in. The six targets are
+ * a node, a table row range, a table body cell, a chip, a range of text and the items of a Repeat or a repeated
+ * grid row. A repeated row range and a repeat's items test their visibility on each item before the items are
+ * numbered (it decides which items print, and so their numbers), so the row number is out of its reach; their
+ * looks, and every cell, chip and range inside, see the numbered items. A range of text reads the items of the
+ * repeat its text sits in, when all of its text sits in one. Every target of a node inside the template of a Repeat
+ * or a repeated grid row reads that repeat's numbered items, unless a row range of its own repeats.
  */
 
 // -- Utils Imports --
@@ -18,7 +18,7 @@ import type { InlineContent, InlineRun } from '../../../types'
 import type { RuleScope } from './ruleChecks'
 import type { TargetRules, TextRangeId } from './ruleTypes'
 import type { TextFieldRef } from './textEdits'
-import type { DataPath, FlowNode, NodeId, TypstDocument } from './types'
+import type { DataPath, FlowNode, ItemRepeat, NodeId, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -31,6 +31,8 @@ export type RuleTarget =
    | { kind: 'cell';  nodeId: NodeId; row: number; column: number }
    | { kind: 'chip';  nodeId: NodeId; field: TextFieldRef; offset: number }
    | { kind: 'range'; nodeId: NodeId; range: TextRangeId }
+   /** The per-item rules of a Repeat or of a grid repeating its row: which items print, and their looks. */
+   | { kind: 'items'; nodeId: NodeId }
 
 export interface RuleSite {
    target:          RuleTarget
@@ -91,12 +93,20 @@ export function referencedRanges(node: FlowNode): TextRangeId[] {
    return ids
 }
 
+/** The array and item rules of a node that repeats its template: a Repeat (whose array may not be chosen yet) or
+ *  a grid repeating its row. Null for any other node. */
+export function itemRepeatOf(node: FlowNode): Partial<ItemRepeat> | null {
+   if (node.kind === 'repeat') return node
+   if (node.kind === 'grid' && node.repeat !== undefined) return node.repeat
+   return null
+}
+
 // #########
 // # SITES #
 // #########
 
-/** The rule sites of one node (not of the nodes inside it), in order: the node, its row ranges, its cells, then
- *  its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
+/** The rule sites of one node (not of the nodes inside it), in order: the node, its items, its row ranges, its
+ *  cells, then its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
  *  (null outside every template, pressScope.ts enclosingArray). */
 export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null): RuleSite[] {
    if (node.kind === 'break' || node.kind === 'pageNumber') return []
@@ -105,6 +115,11 @@ export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null)
       sites.push({ target, rules, scope, visibilityScope })
    }
    if (node.rules !== undefined) add({ kind: 'node', nodeId: node.id }, node.rules, scopeAt(enclosing))
+   const items = itemRepeatOf(node)
+   if (items?.itemRules !== undefined) {
+      const array = items.array ?? enclosing
+      add({ kind: 'items', nodeId: node.id }, items.itemRules, scopeAt(array), scopeAt(array, items.array === undefined))
+   }
    if (node.kind === 'block') {
       for (const binding of node.rowBindings ?? []) {
          if (binding.rules === undefined) continue

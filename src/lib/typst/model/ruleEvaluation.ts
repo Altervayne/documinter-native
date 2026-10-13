@@ -16,7 +16,7 @@ import { isJsonObject, readJsonText } from './jsonText'
 import { findNode } from './nodeIndex'
 import { isPresentValue } from './pressData'
 import { plainItemType, valueTypeAt } from './pressFields'
-import { repeatSourcesOfNode, rowRepeatSource } from './pressScope'
+import { ownRepeatSource, repeatSourcesOfNode, rowRepeatSource } from './pressScope'
 import { comparisonProblem, isConditionWellFormed, isRuleComplete } from './ruleChecks'
 import { negatedOperator } from './ruleOperators'
 import { documentRuleSites } from './ruleSites'
@@ -40,6 +40,11 @@ export interface EvaluationContext {
    array?:      DataPath
    item?:       JsonValue
    itemNumber?: number
+   /** Inside a repeat: the item's index in each array of the chain, outermost first, counted in the data before any
+    *  filter (the copy label's trail). One entry while repeats do not nest. */
+   trail?:      readonly number[]
+   /** Inside a repeat: how many repeats enclose the one this item belongs to (0 for an outermost repeat). */
+   depth?:      number
 }
 
 /** How often a rule holds: `matches` of `of` instances (1 outside a repeat, one per item inside one), and
@@ -220,31 +225,44 @@ function itemsAt(root: JsonValue, array: DataPath): JsonValue[] {
    return Array.isArray(value) ? value : []
 }
 
-/** The items of a repeat that print, numbered from 1: filtered by its item visibility. */
-function printedRepeatItems(fields: readonly DataField[], repeat: ItemRepeat, root: JsonValue): EvaluationContext[] {
-   const { array } = repeat
+/** Every item of an outermost repeat's array, unfiltered and unnumbered, each with its trail: the contexts its
+ *  item filter is tested in. */
+function everyItem(root: JsonValue, array: DataPath): EvaluationContext[] {
+   return itemsAt(root, array).map((item, index) => ({ root, array, item, trail: [index], depth: 0 }))
+}
+
+/** The repeat a row range stands for, or null for a static range. */
+function bindingRepeat(binding: TableRowBinding): ItemRepeat | null {
+   if (binding.repeat === undefined) return null
+   return { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
+}
+
+/** The items of a repeat that print, numbered from 1, filtered by its item visibility: a Repeat, a repeated grid
+ *  row, or a table's repeated row range (its own visibility filters). Each keeps its trail, its index in the data
+ *  taken before the filter, so a copy is named the same whatever prints around it, and its depth. A static range
+ *  prints no item. */
+export function printedItems(fields: readonly DataField[], source: ItemRepeat | TableRowBinding, root: JsonValue): EvaluationContext[] {
+   const repeat = 'array' in source ? source : bindingRepeat(source)
+   if (repeat === null) return []
    const visibility = repeat.itemRules?.visibility
    const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
-   return itemsAt(root, array)
-      .filter(item => !filtering || isShown(fields, visibility, { root, array, item }))
-      .map((item, index) => ({ root, array, item, itemNumber: index + 1 }))
+   return everyItem(root, repeat.array)
+      .filter(context => !filtering || isShown(fields, visibility, context))
+      .map((context, index) => ({ ...context, itemNumber: index + 1 }))
 }
 
-/** The items of a repeated row range that print, numbered from 1: filtered by the range's own visibility. */
-export function printedItems(fields: readonly DataField[], binding: TableRowBinding, root: JsonValue): EvaluationContext[] {
-   if (binding.repeat === undefined) return []
-   return printedRepeatItems(fields, { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }, root)
-}
-
-/** The repeat a site's numbered scope reads: the innermost source over the scope's array among those around the
- *  target's node, a table cell's (or row's) own row range first. */
+/** The repeat a site's numbered scope reads: the target's own (a repeat's items, a table cell's or row's row
+ *  range) first, else the innermost source over the scope's array among those around the target's node. */
 function sourceOfSite(document: TypstDocument, site: RuleSite, array: DataPath): RepeatSource | null {
    const target = site.target
    const node = findNode(document, target.nodeId)?.node
    const row = target.kind === 'rows' || target.kind === 'cell' ? target.row
       : target.kind === 'chip' && target.field.kind === 'tableCell' ? target.field.row
       : null
-   const own = node === undefined || row === null ? null : rowRepeatSource({ id: target.nodeId, rowBindings: node.kind === 'block' ? node.rowBindings : undefined }, row)
+   const own = node === undefined ? null
+      : target.kind === 'items' ? ownRepeatSource(node)
+      : row === null ? null
+      : rowRepeatSource({ id: target.nodeId, rowBindings: node.kind === 'block' ? node.rowBindings : undefined }, row)
    if (own !== null) return own.array === array ? own : null
    const sources = repeatSourcesOfNode(document, target.nodeId)
    for (let index = sources.length - 1; index >= 0; index -= 1) if (sources[index].array === array) return sources[index]
@@ -254,9 +272,9 @@ function sourceOfSite(document: TypstDocument, site: RuleSite, array: DataPath):
 /** The contexts a site's rules are tested in: the root, or each printed item of the repeat in scope. */
 export function siteInstances(document: TypstDocument, fields: readonly DataField[], site: RuleSite, scope: RuleScope, root: JsonValue): EvaluationContext[] {
    if (scope.array === null) return [{ root }]
-   if (!scope.numbered) return itemsAt(root, scope.array).map(item => ({ root, array: scope.array ?? undefined, item }))
+   if (!scope.numbered) return everyItem(root, scope.array)
    const source = sourceOfSite(document, site, scope.array)
-   return source === null ? [] : printedRepeatItems(fields, source, root)
+   return source === null ? [] : printedItems(fields, source, root)
 }
 
 /** How often a rule holds over the given instances, where `scope` is in force. */

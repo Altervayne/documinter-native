@@ -65,9 +65,9 @@ export function nodeRuleEntries(document: TypstDocument, node: FlowNode): RuleEn
    return nodeRuleSitesIn(document, node).flatMap(siteEntries)
 }
 
-/** Whether a target is inside its node (a row, a cell, a chip, a range) rather than the node itself. */
+/** Whether a target is inside its node (a row, a cell, a chip, a range) rather than the node itself or its items. */
 export function isInnerTarget(target: RuleTarget): boolean {
-   return target.kind !== 'node'
+   return target.kind !== 'node' && target.kind !== 'items'
 }
 
 /** Two targets are the same place. */
@@ -175,6 +175,8 @@ export function targetLabel(document: TypstDocument, target: RuleTarget, t: T): 
       }
       case 'range':
          return `${t.typstRuleTargetText} "${clipped(rangeText(node, target))}"`
+      case 'items':
+         return t.typstItemsLabel
    }
 }
 

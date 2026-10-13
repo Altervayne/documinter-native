@@ -40,5 +40,5 @@ export function moveNodeInto(document: TypstDocument, id: NodeId, parent: Parent
    const removal = replacing ? removeNodes(document, [replaces]) : { document, touched: [] }
    const moved = moveNode(removal.document, id, parent, replacing ? 0 : index)
    if (moved.touched.length === 0) return { document, touched: [] }
-   return { document: moved.document, touched: [...moved.touched, ...removal.touched] }
+   return { ...moved, touched: [...moved.touched, ...removal.touched] }
 }

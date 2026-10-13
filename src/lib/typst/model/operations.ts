@@ -8,12 +8,17 @@
  * A flow node's anchored placed items (placedAnchors.ts) travel with it: moving, duplicating or removing the
  * node does the same to them in the one result, and a node moved among others lands before their anchored
  * items, so every item keeps its anchor.
+ *
+ * Nodes that land under another repeat's template than the one they came from (moved out of a Repeat, into one,
+ * between two over different arrays, or inserted from elsewhere) lose the item chips they cannot read there in the
+ * same result, which counts them (`pruned`). Their rules are kept and flagged incomplete on read.
  */
 
 // -- Utils Imports --
 import { cloneNodeWithFreshIds } from './clone'
 import { collectSubtreeIds, findNode } from './nodeIndex'
 import { anchorIndexIn, anchoredIndicesIn } from './placedAnchors'
+import { innermostArray, pruneNodesForScope, repeatSourcesAround } from './pressScope'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { flowOpensWithBreak, idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
@@ -43,6 +48,11 @@ export interface RemovalResult extends OperationResult {
 
 function unchanged(document: TypstDocument): OperationResult {
    return { document, touched: [] }
+}
+
+/** A result counting the item chips pruned on the way, the count left out when none went. */
+export function withPruned(result: OperationResult, pruned: number): OperationResult {
+   return pruned === 0 ? result : { ...result, pruned }
 }
 
 function changesAnything(target: object, patch: object): boolean {
@@ -135,15 +145,19 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
    }
    const withoutGroup = updateParentList(document, location.parent, list => list.filter(node => !groupIds.has(node.id)))
    const target = resolveParent(withoutGroup, parent)
-   if (target === null || !nodesFitParent(withoutGroup, group, target)) return unchanged(document)
+   if (target === null) return unchanged(document)
+   const scope = innermostArray(repeatSourcesAround(withoutGroup, target.ancestors))
+   const stays = scope === innermostArray(repeatSourcesAround(document, location.ancestors))
+   const landed = stays ? { nodes: group, pruned: 0 } : pruneNodesForScope(group, scope)
+   if (!nodesFitParent(withoutGroup, landed.nodes, target)) return unchanged(document)
    const index = landingIndex(target.list, landing, location.node.kind === 'placed')
-   const next = insertAt(withoutGroup, parent, index, group)
+   const next = insertAt(withoutGroup, parent, index, landed.nodes)
    if (sameParent(location.parent, parent)) {
       const moved = resolveParent(next, parent)
       if (moved !== null && sameOrder(moved.list, source.list)) return unchanged(document)
    }
    if (flowOpensWithBreak(next)) return unchanged(document)
-   return { document: next, touched: [id, ...group.filter(node => node.id !== id).map(node => node.id)] }
+   return withPruned({ document: next, touched: [id, ...group.filter(node => node.id !== id).map(node => node.id)] }, landed.pruned)
 }
 
 // ##############
@@ -188,15 +202,17 @@ export function updateNode<Kind extends FlowNodeKind>(
    return { document: updateNodeById(document, id, () => next), touched: [id] }
 }
 
-/** Inserts nodes into a list at `index` (0 to the list length). */
+/** Inserts nodes into a list at `index` (0 to the list length), each pruned of the item chips it cannot read
+ *  there. */
 export function insertNodes(document: TypstDocument, parent: ParentRef, index: number, nodes: readonly FlowNode[]): OperationResult {
    if (nodes.length === 0) return unchanged(document)
    const context = resolveParent(document, parent)
    if (context === null || !isValidIndex(index, context.list.length)) return unchanged(document)
-   if (!idsAreFresh(document, nodes) || !nodesFitParent(document, nodes, context)) return unchanged(document)
-   const next = insertAt(document, parent, index, nodes)
+   const landed = pruneNodesForScope(nodes, innermostArray(repeatSourcesAround(document, context.ancestors)))
+   if (!idsAreFresh(document, landed.nodes) || !nodesFitParent(document, landed.nodes, context)) return unchanged(document)
+   const next = insertAt(document, parent, index, landed.nodes)
    if (flowOpensWithBreak(next)) return unchanged(document)
-   return { document: next, touched: nodes.map(node => node.id) }
+   return withPruned({ document: next, touched: nodes.map(node => node.id) }, landed.pruned)
 }
 
 /** Removes every listed node that exists, with its subtree and its anchored items. Unknown ids are ignored, as

@@ -4,7 +4,7 @@
  * condition whose every path is a declared field in scope at the target, with an operator of the field's type
  * and an operand of that type, and for a style rule at least one valid effect. A half-built rule is the
  * builder's draft, never the model's. A target left with no rule loses its rules: a cell its entry, a row range
- * with no repeat its binding, a text range its entry and the references of its runs.
+ * with no repeat its binding, a text range its entry and the references of its runs, a repeat its item rules.
  *
  * Undo: a visibility edit and a style rule update coalesce per target (typstRuleUndoKind); inserting, removing
  * and moving style rules, and marking or clearing a text range, are structural.
@@ -16,7 +16,7 @@ import { findNode } from './nodeIndex'
 import { pressOf, unchanged } from './pressLayer'
 import { enclosingArray, fieldRepeatSource, rowBindingAt } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
-import { chipAt, contentAt, rangeScopeArray, sameTextField } from './ruleSites'
+import { chipAt, contentAt, itemRepeatOf, rangeScopeArray, sameTextField } from './ruleSites'
 import { contentWithRange, isRangedNode, textRangesOf, withoutTextRange, withTextRanges } from './textRanges'
 import { updateNodeById } from './treeUpdate'
 
@@ -94,6 +94,17 @@ function withRangeRules(node: FlowNode, range: TextRangeId, rules: TargetRules |
    return withTextRanges(node, textRangesOf(node).map(entry => (entry.id === range ? { ...entry, rules } : entry)))
 }
 
+/** A Repeat or a repeating grid with its item rules replaced (none: the key removed). */
+function withItemRules(node: FlowNode, rules: TargetRules | undefined): FlowNode {
+   if (node.kind === 'repeat') {
+      const { itemRules: _previous, ...rest } = node
+      return rules === undefined ? rest : { ...rest, itemRules: rules }
+   }
+   if (node.kind !== 'grid' || node.repeat === undefined) return node
+   const { itemRules: _previous, ...repeat } = node.repeat
+   return { ...node, repeat: rules === undefined ? repeat : { ...repeat, itemRules: rules } }
+}
+
 function isTableBodyCell(table: BlockNode, row: number, column: number): boolean {
    const columnTotal = Math.max(table.richHeaders?.length ?? 0, ...(table.richRows ?? []).map(cells => cells.length))
    return Number.isInteger(row) && Number.isInteger(column) && row >= 0 && column >= 0 && row < (table.richRows?.length ?? 0) && column < columnTotal
@@ -106,6 +117,12 @@ function resolveTarget(document: TypstDocument, target: RuleTarget): ResolvedTar
    switch (target.kind) {
       case 'node':
          return { node, rules: node.rules, scope: scopeAt(enclosing), visibilityScope: scopeAt(enclosing), write: rules => withNodeRules(node, rules) }
+      case 'items': {
+         const items = itemRepeatOf(node)
+         if (items === null) return null
+         const array = items.array ?? enclosing
+         return { node, rules: items.itemRules, scope: scopeAt(array), visibilityScope: scopeAt(array, items.array === undefined), write: rules => withItemRules(node, rules) }
+      }
       case 'rows': {
          if (node.kind !== 'block' || node.type !== 'table') return null
          const binding = node.rowBindings?.find(candidate => candidate.row === target.row)

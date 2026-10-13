@@ -11,7 +11,7 @@ import { findNode } from '../model/nodeIndex'
 import { unchanged } from '../model/pressLayer'
 import { enclosingArray, fieldRepeatSource, rowBindingAt } from '../model/pressScope'
 import { insertStyleRule, markTextRange, removeStyleRule, setVisibility, updateStyleRule } from '../model/ruleOperations'
-import { chipAt, contentAt, rangeScopeArray } from '../model/ruleSites'
+import { chipAt, contentAt, itemRepeatOf, rangeScopeArray } from '../model/ruleSites'
 import { setRowBinding, tableAt } from '../model/bindingOperations'
 import { textRangesOf } from '../model/textRanges'
 import { TYPST_STRUCTURE_UNDO_KIND, typstRuleUndoKind } from '../model/undoKinds'
@@ -91,6 +91,12 @@ export function subjectSite(document: TypstDocument, subject: RuleSubject): Rule
    switch (target.kind) {
       case 'node':
          return site(target, node.rules, scopeAt(enclosing))
+      case 'items': {
+         const items = itemRepeatOf(node)
+         if (items === null) return null
+         const array = items.array ?? enclosing
+         return site(target, items.itemRules, scopeAt(array), scopeAt(array, items.array === undefined))
+      }
       case 'rows': {
          if (node.kind !== 'block' || node.type !== 'table' || target.row >= (node.richRows?.length ?? 0)) return null
          const binding = node.rowBindings?.find(candidate => candidate.row === target.row)
