@@ -2,7 +2,8 @@
  * Chrome over a page for the values that come from the data: a dotted data-hue underline under each printed
  * piece of a bound value (stronger while its block is selected), a tooltip naming the field on hover, and, for a
  * selected table whose row repeats, a bracket along the rows it generated on this page tagged with the array and
- * its item count. Never printed. A click on a value selects its block, like a click on the page.
+ * its item count. Never printed. A click on a value selects its block, like a click on the page, and a right-click
+ * opens the block's menu.
  */
 
 // -- React Imports --
@@ -46,6 +47,7 @@ export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, s
             return (
                <div
                   key={index}
+                  data-mark-node-id={mark.nodeId}
                   onMouseEnter={() => setHovered(index)}
                   onMouseLeave={() => setHovered(current => current === index ? null : current)}
                   onClick={event => { event.stopPropagation(); onSelect(mark.nodeId) }}

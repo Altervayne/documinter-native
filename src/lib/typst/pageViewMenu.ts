@@ -15,7 +15,8 @@ import { zoomFitItems, zoomStepItems } from './zoomMenu'
 // # TYPES #
 // #########
 
-interface PageViewInput {
+/** What Page view shows and runs: the View menu's group and the Typst page's own menus read one object. */
+export interface PageViewInput {
    zoom:           CanvasZoom
    /** Runs a zoom; null while the page is not shown. */
    onZoomCommand:  ((command: ZoomCommand) => void) | null

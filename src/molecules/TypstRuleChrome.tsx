@@ -132,6 +132,7 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
             return (
                <div
                   key={marker.nodeId}
+                  data-hidden-node-id={marker.nodeId}
                   className="hidden-marker"
                   title={t.typstRuleHiddenMarker.replace('{sample}', () => sample?.name ?? '').replace('{text}', () => text)}
                   style={{ left: marker.x * scale, top: marker.y * scale, width: marker.width * scale }}

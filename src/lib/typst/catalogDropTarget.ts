@@ -10,6 +10,7 @@
 
 // -- Type Imports --
 import type { CatalogBlockKind } from './blockKinds'
+import type { InsertionPlace } from './catalogInsertion'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from './insertionGap'
 import type { FlowNode, GridCell, GridNode, Length, NodeId, ParentRef } from './model/types'
 import type { PageRect } from './pageContentArea'
@@ -18,6 +19,7 @@ import type { TemplateBand } from './templateDropTarget'
 // -- Utils Imports --
 import { isEmptyNode } from './emptyNodes'
 import { insertionGaps, nearestInsertionGap } from './insertionGap'
+import { masterRegionParent } from './model/nodeIndex'
 import { lengthToPt } from './pageContentArea'
 import { trackWidths } from './regionGeometry'
 
@@ -271,4 +273,27 @@ export function resolveCatalogDrop(kind: CatalogBlockKind, pointerX: number, poi
    const body = cardEntersBodies(kind) ? bodyAtPointer(bodies, pointerX, pointerY) : null
    if (body !== null) return bodyDropTarget(body, pointerY)
    return flowGap === null ? null : { kind: 'flow', gap: flowGap }
+}
+
+/** Where a resolved drop puts the new block. A page item gets its id here, so each call makes a new one. */
+export function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
+   switch (target.kind) {
+      case 'flow':     return { kind: 'flowIndex', index: target.gap.index }
+      case 'placed':   return { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
+      case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.replaces }
+      case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
+      case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
+   }
+}
+
+/** The list and the index a drop inserts at, for a dry run of the insert; null for a placed item or a page item,
+ *  which join no list at a chosen index. */
+export function dropListPlace(target: CatalogDropTarget): { parent: ParentRef; index: number } | null {
+   switch (target.kind) {
+      case 'flow':     return { parent: { kind: 'flow' }, index: target.gap.index }
+      case 'body':     return { parent: target.body.parent, index: target.index }
+      case 'band':     return { parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index }
+      case 'placed':
+      case 'pageItem': return null
+   }
 }

@@ -1834,6 +1834,10 @@ export const translations = {
       typstMenuInsideRepeat:     'Inside a Repeat',
       typstMenuInTemplate:       'In the page template',
       typstMenuTopLevelOnly:     'Between top-level blocks only',
+      typstMenuInsertHere:       'Insert here',
+      typstMenuTitlePage:        'Page {page}',
+      typstMenuAddGuideVertical: 'Add a vertical guide here',
+      typstMenuAddGuideHorizontal: 'Add a horizontal guide here',
       // Repeat
       typstRepeatRowTitle:       'Repeat this row for each item of an array',
       typstRepeatForEach:        'Repeat for each item of',
@@ -4156,6 +4160,10 @@ export const translations = {
       typstMenuInsideRepeat:     'Dans une Répétition',
       typstMenuInTemplate:       'Dans le modèle de page',
       typstMenuTopLevelOnly:     'Seulement entre blocs de premier niveau',
+      typstMenuInsertHere:       'Insérer ici',
+      typstMenuTitlePage:        'Page {page}',
+      typstMenuAddGuideVertical: 'Ajouter un repère vertical ici',
+      typstMenuAddGuideHorizontal: 'Ajouter un repère horizontal ici',
       // Repeat
       typstRepeatRowTitle:       'Répéter cette ligne pour chaque élément d\'un champ Tableau',
       typstRepeatForEach:        'Répéter pour chaque élément de',

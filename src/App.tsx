@@ -74,6 +74,7 @@ import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
 import { TypstShellProvider } from './contexts/TypstShellContext'
+import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
 import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
@@ -1932,6 +1933,28 @@ export default function App() {
       dock.revealPanel('block')
    }
 
+   // The Typst menus the header and the Typst page background both show, built once so the two cannot drift.
+   const typstMenus: TypstShellMenus | null = kind !== 'typst' ? null : {
+      documentMenu: {
+         onOpenFormat:             handleEditPageTemplate,
+         onEditPageTemplate:       handleEditPageTemplate,
+         onOpenExport:             handleOpenExport,
+         onManualSave:             handleManualSave,
+         onSaveAs:                 handleSaveAs,
+         documentLanguage:         activeDocument?.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null,
+         onDocumentLanguageChange: setActiveDocumentLanguage,
+      },
+      pageView: !hasDocument ? null : {
+         zoom:           canvasZoom.zoom,
+         onZoomCommand:  canZoom ? runZoomCommand : null,
+         showRulers,
+         onToggleRulers: toggleRulers,
+         showGuides,
+         onToggleGuides: toggleGuides,
+      },
+      highlightDataFields: { isOn: highlightDataFields, onToggle: toggleHighlightDataFields },
+   }
+
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
    // wires each body's data + handlers here; the dock hosts only the chrome. With no document open every panel
    // says so (the Typst panels read an editing seam that only a Typst tab provides), and says nothing until the
@@ -2107,20 +2130,9 @@ export default function App() {
             onOpenPresentation={handleOpenPresentation}
             onOpenNav={handleOpenNav}
             onOpenFormat={handleOpenFormat}
-            onOpenTypstPageSetup={handleEditPageTemplate}
-            onEditPageTemplate={handleEditPageTemplate}
             onGoToTypstError={handleGoToTypstError}
             typstOverflowSlots={typstEditingState.canvasFacts?.warnOverflowCount ?? 0}
-            documentLanguage={activeDocument?.kind === 'typst' ? documentLanguageOf(activeDocument.typst) : null}
-            onDocumentLanguageChange={setActiveDocumentLanguage}
-            highlightDataFields={highlightDataFields}
-            onToggleHighlightDataFields={toggleHighlightDataFields}
-            canvasZoom={kind === 'typst' && hasDocument ? canvasZoom.zoom : null}
-            onZoomCommand={canZoom ? runZoomCommand : null}
-            showRulers={showRulers}
-            onToggleRulers={toggleRulers}
-            showGuides={showGuides}
-            onToggleGuides={toggleGuides}
+            typstMenus={typstMenus}
          />
          </HeaderBoundary>
 
@@ -2198,7 +2210,7 @@ export default function App() {
                moveSecDown:       sectionMutations.moveSecDown,
                toggleSec:         sectionMutations.toggleSec,
             }}>
-               <TypstShellProvider revealPanel={dock.revealPanel}>
+               <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
                <TypstWorkspace editing={typstEditing}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
                   {!hasDocument ? (

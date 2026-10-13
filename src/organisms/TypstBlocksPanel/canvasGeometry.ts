@@ -259,6 +259,21 @@ export function holdOfDrop(canvas: Element, target: CatalogDropTarget): Insertio
    return { page: body.page, shape: { kind: 'line', line: toPageLine(frame, line) } }
 }
 
+/** The line an insert above or below a node holds on the page until the page shows the new block: along the top
+ *  edge of the node's first box, or the bottom edge of its last. Null when the node draws nothing on screen. */
+export function besideHold(canvas: Element, nodeId: NodeId, side: 'above' | 'below'): InsertionHold | null {
+   const id = CSS.escape(nodeId)
+   const elements = canvas.querySelectorAll(`[data-region-id="${id}"], [data-break-marker-id="${id}"]`)
+   const element = side === 'above' ? elements[0] : elements[elements.length - 1]
+   if (element === undefined) return null
+   const page = pageIndexOf(element)
+   const frame = pageFrameOf(canvas, page)
+   if (frame === null) return { page, shape: null }
+   const box = element.hasAttribute('data-region-id') ? unpaddedBoxOf(element) : element.getBoundingClientRect()
+   const line = toPageLine(frame, { left: box.left, right: box.right, y: side === 'above' ? box.top : box.bottom })
+   return { page, shape: { kind: 'line', line } }
+}
+
 /** The screen rect a drop's editor window opens beside when the page never shows the new block. */
 export function anchorRectOfDrop(target: CatalogDropTarget): DOMRect {
    if (target.kind === 'flow' || target.kind === 'band') {

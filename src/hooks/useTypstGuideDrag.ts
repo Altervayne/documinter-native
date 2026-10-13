@@ -5,7 +5,8 @@
  * the guide's resize cursor whatever it crosses, and the release commits once. A new guide keeps the current selection and flashes where it lands; a moved guide is selected. Over a
  * ruler or off the paper a moved guide is removed on release and a new one is dropped. A guide of a template whose
  * guides are locked does not move: the drag shows the refusal instead. Escape puts everything back, and an undo that
- * takes the moved guide away ends the drag. A press that never travels selects the guide pressed.
+ * takes the moved guide away ends the drag. A press that never travels selects the guide pressed. Add a guide here,
+ * in the page's menu, lands a new guide at a point as a ruler drag released there would.
  */
 
 // -- React Imports --
@@ -20,7 +21,8 @@ import { useLengthFormat } from './useLengthFormat'
 import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 import type { ClickRegion } from '../lib/typst/compilePreview'
 import type { PageMaster, TypstDocument } from '../lib/typst/model/types'
-import type { GuideAxis, GuidePageBox, GuidePlace } from '../lib/typst/guideGesture'
+import type { GuideAxis, GuideDrop, GuidePageBox, GuidePlace } from '../lib/typst/guideGesture'
+import type { LengthUnit } from '../lib/lengthUnits'
 import type { GuideDragPreview } from '../lib/typst/guideView'
 
 // -- Utils Imports --
@@ -80,6 +82,15 @@ export interface TypstGuideDrag {
    beginFromGuide: (guide: TypstGuideRef, axis: GuideAxis, event: ReactPointerEvent<Element>) => void
    /** True once for the click that ends a drag, which must not select what is under the pointer. */
    takeClick:      () => boolean
+   /** A new guide of `axis` at a point of a page, snapped and on the ticks as a ruler drag lands. */
+   addAt:          (axis: GuideAxis, clientX: number, clientY: number) => void
+}
+
+/** What a guide's landing reads besides the pointer: the regions it snaps to, the Snap toggle, the unit. */
+interface LandingSettings {
+   regions:  readonly ClickRegion[]
+   snapping: boolean
+   unit:     LengthUnit
 }
 
 // ###########
@@ -107,6 +118,21 @@ function pageBoxesOf(scroller: Element): GuidePageBox[] {
          heightPt,
       }
    }).filter(page => page.widthPt > 0 && page.width > 0)
+}
+
+/** Where a guide of `axis` lands at `rawPt` of a page: on a line within reach, else on the ruler's tick. */
+function landingOf(axis: GuideAxis, place: { page: GuidePageBox; rawPt: number }, master: PageMaster, exceptId: string | null, settings: LandingSettings, free: boolean): GuideDrop {
+   const { page } = place
+   const size = { widthPt: page.widthPt, heightPt: page.heightPt }
+   const lines = guideSnapLines({
+      axis,
+      page:        size,
+      contentArea: contentAreaOfPage(master, page.index, size),
+      regions:     settings.regions.filter(region => region.page === page.index),
+      guides:      guidesOf(master),
+      exceptId,
+   })
+   return guideDropAt({ axis, rawPt: place.rawPt, page: size, lines, pxPerPt: page.width / page.widthPt, unit: settings.unit, free, snapping: settings.snapping })
 }
 
 function setTextSelectable(isSelectable: boolean): void {
@@ -225,26 +251,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             templateName: master?.name ?? '',
          }
          if (place.kind === 'page' && master !== undefined) {
-            const { page } = place
-            const size = { widthPt: page.widthPt, heightPt: page.heightPt }
-            const lines = guideSnapLines({
-               axis:        source.axis,
-               page:        size,
-               contentArea: contentAreaOfPage(master, page.index, size),
-               regions:     snapshot.regions.filter(region => region.page === page.index),
-               guides:      guidesOf(master),
-               exceptId:    next.guideId,
-            })
-            const drop = guideDropAt({
-               axis:     source.axis,
-               rawPt:    place.rawPt,
-               page:     size,
-               lines,
-               pxPerPt:  page.width / page.widthPt,
-               unit:     snapshot.unit,
-               free:     moveEvent.altKey,
-               snapping: snapshot.snapping,
-            })
+            const drop = landingOf(source.axis, place, master, next.guideId, snapshot, moveEvent.altKey)
             next.mm = drop.mm
             next.snapped = drop.snapped
          }
@@ -306,6 +313,24 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       flashGuide({ masterId, guideId })
    }
 
+   function addAt(axis: GuideAxis, clientX: number, clientY: number): void {
+      const scroller = scrollRef.current
+      if (scroller === null) return
+      const place = guidePlaceAt(axis, pageBoxesOf(scroller), clientX, clientY, false, null)
+      const master = place.kind === 'page' ? masterById(documentRef.current, place.page.masterId) : undefined
+      if (place.kind !== 'page' || master === undefined) return
+      if (master.guidesLocked === true) {
+         const near = pagePointNear(scroller, clientX, clientY)
+         if (near !== null) onRefused(near.page, near.point)
+         return
+      }
+      const drop = landingOf(axis, place, master, null, { regions, snapping, unit: format.unit }, false)
+      if (!editing.showGuides) editing.setShowGuides(true)
+      release({ kind: 'create', axis }, {
+         kind: 'create', masterId: master.id, guideId: null, axis, mm: drop.mm, snapped: drop.snapped, removing: false, clientX, clientY, templateName: master.name,
+      })
+   }
+
    function beginFromRuler(side: 'top' | 'left', event: ReactPointerEvent<Element>): void {
       const mark = event.target instanceof Element ? event.target.closest<HTMLElement | SVGElement>('[data-guide-mark]') : null
       const masterId = mark?.dataset.guideMaster
@@ -325,5 +350,5 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       return wasTaken
    }
 
-   return { drag, flash, beginFromRuler, beginFromGuide, takeClick }
+   return { drag, flash, beginFromRuler, beginFromGuide, takeClick, addAt }
 }

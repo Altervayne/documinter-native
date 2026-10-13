@@ -15,7 +15,7 @@ import type { T } from '../../lib/i18n'
 import {
    CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isTemplateOnlyKind, normalizedCatalogQuery,
 } from '../../lib/typst/blockKinds'
-import { masterRegionParent } from '../../lib/typst/model/nodeIndex'
+import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstShell } from '../../contexts/typstShell'
@@ -50,17 +50,6 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
 // #############
 // # COMPONENT #
 // #############
-
-/** Where a resolved drop puts the new block. */
-function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
-   switch (target.kind) {
-      case 'flow':     return { kind: 'flowIndex', index: target.gap.index }
-      case 'placed':   return { kind: 'anchored', anchorId: target.drop.anchorId, dx: target.drop.dx, dy: target.drop.dy }
-      case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.replaces }
-      case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
-      case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
-   }
-}
 
 /** The Blocks dock panel of a Typst document: the block catalog. A search, category chips and a card per block
  *  type; a click (or Enter on a focused card) inserts after the selected block, or with nothing selected after the

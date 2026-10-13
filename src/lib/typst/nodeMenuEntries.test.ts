@@ -299,7 +299,7 @@ describe('the Insert submenus', () => {
    it('insert in the node\'s own list, above its anchored items or right after it', () => {
       const above = menu('anchor')
       item(submenu(above.entries, 'insertAbove'), 'Table').onSelect()
-      expect(above.calls).toEqual([{ name: 'insert', args: ['table', { kind: 'body', parent: { kind: 'flow' }, index: 6, replaces: null }, ANCHOR] }])
+      expect(above.calls).toEqual([{ name: 'insert', args: ['table', { kind: 'body', parent: { kind: 'flow' }, index: 6, replaces: null }, ANCHOR, { nodeId: 'anchor', side: 'above' }] }])
 
       const below = menu('footerText', { mode: 'template' })
       item(submenu(below.entries, 'insertBelow'), 'Paragraph').onSelect()

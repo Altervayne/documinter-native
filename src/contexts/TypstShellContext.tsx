@@ -10,14 +10,21 @@ import type { ReactNode } from 'react'
 import { TypstShellContext } from './typstShell'
 
 // -- Type Imports --
-import type { TypstShell } from './typstShell'
+import type { TypstShell, TypstShellMenus } from './typstShell'
 import type { PanelId } from '../lib/dockLayout'
 
 // ############
 // # PROVIDER #
 // ############
 
-export function TypstShellProvider({ revealPanel, children }: { revealPanel: (panelId: PanelId) => void; children: ReactNode }) {
+interface TypstShellProviderProps {
+   revealPanel: (panelId: PanelId) => void
+   /** The header's Document menu, Page view and Highlight data fields, the same objects the header reads. */
+   menus?:      TypstShellMenus | null
+   children:    ReactNode
+}
+
+export function TypstShellProvider({ revealPanel, menus = null, children }: TypstShellProviderProps) {
    const [catalogSearchRequested, setCatalogSearchRequested] = useState(false)
    const shell: TypstShell = {
       revealPanel,
@@ -27,6 +34,7 @@ export function TypstShellProvider({ revealPanel, children }: { revealPanel: (pa
       },
       catalogSearchRequested,
       takeCatalogSearch: () => setCatalogSearchRequested(false),
+      menus,
    }
    return <TypstShellContext.Provider value={shell}>{children}</TypstShellContext.Provider>
 }

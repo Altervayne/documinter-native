@@ -34,7 +34,7 @@ import { refusalMessage } from '../lib/refusalMessage'
 import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
 import { importMarkdownFile } from '../lib/markdown'
 import { pageViewGroup } from '../lib/typst/pageViewMenu'
-import type { CanvasZoom, ZoomCommand } from '../lib/typst/canvasZoom'
+import type { TypstShellMenus } from '../contexts/typstShell'
 import { openTextFile } from '../lib/platform/fileTransfer'
 import { fileExtensionOf, fillShown, reportError } from '../lib/errors'
 
@@ -144,30 +144,13 @@ interface HeaderMenuBarProps {
    onOpenNav?:          () => void
    /** Opens the document-level Page setup window (the Document menu's "Page setup..." entry). */
    onOpenFormat?: () => void
-   /** A Typst document's page template settings (the Document menu's "Page setup...") and the page template
-    *  opened in template mode ("Edit page template"). */
-   onOpenTypstPageSetup?: () => void
-   onEditPageTemplate?:   () => void
    /** Closes the Export dialog and shows a Typst document's failing block. */
    onGoToTypstError?: (nodeId: string) => void
    /** How many slots set to Warn print past their boxes, for the Export dialog's line. */
    typstOverflowSlots?: number
-   /** A Typst document's language, and its setter (the Document menu's language row). */
-   documentLanguage?:         string | null
-   onDocumentLanguageChange?: (language: string) => void
-   /** View > Highlight data fields, on a Typst document. */
-   highlightDataFields?:         boolean
-   onToggleHighlightDataFields?: () => void
-   /** A Typst document's page zoom, for View > Page view; null on a Documint document. */
-   canvasZoom?:    CanvasZoom | null
-   /** Runs a zoom from the View menu; null while the page is not shown, which disables the items. */
-   onZoomCommand?: ((command: ZoomCommand) => void) | null
-   /** View > Page view > Rulers, and its toggle; null while the page is not shown. */
-   showRulers?:     boolean
-   onToggleRulers?: (() => void) | null
-   /** View > Page view > Guides, and its toggle; null while the page is not shown. */
-   showGuides?:     boolean
-   onToggleGuides?: (() => void) | null
+   /** A Typst document's Document menu, View > Page view and View > Highlight data fields: the objects the Typst
+    *  page background's menu reads too (TypstShellContext). Null on a Documint document. */
+   typstMenus?: TypstShellMenus | null
 }
 
 // ####################
@@ -241,8 +224,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat, onOpenTypstPageSetup, onEditPageTemplate, onGoToTypstError, typstOverflowSlots, documentLanguage, onDocumentLanguageChange, highlightDataFields, onToggleHighlightDataFields,
-   canvasZoom = null, onZoomCommand = null, showRulers = true, onToggleRulers = null, showGuides = true, onToggleGuides = null,
+   onOpenFormat, onGoToTypstError, typstOverflowSlots, typstMenus = null,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -381,14 +363,14 @@ export function HeaderMenuBar({
                   onTogglePanel={onTogglePanel}
                   panesDisabled={!hasDocument}
                   dockPanels={dockPanels}
-                  viewOptions={isTypst && onToggleHighlightDataFields !== undefined ? [{
+                  viewOptions={isTypst && typstMenus !== null ? [{
                      id:       'highlight-data-fields',
                      label:    t.viewHighlightDataFields,
                      icon:     <Database size={14} />,
-                     visible:  highlightDataFields ?? true,
-                     onToggle: onToggleHighlightDataFields,
+                     visible:  typstMenus.highlightDataFields.isOn,
+                     onToggle: typstMenus.highlightDataFields.onToggle,
                   }] : []}
-                  pageView={canvasZoom === null ? null : pageViewGroup({ zoom: canvasZoom, onZoomCommand, showRulers, onToggleRulers, showGuides, onToggleGuides }, t)}
+                  pageView={typstMenus?.pageView == null ? null : pageViewGroup(typstMenus.pageView, t)}
                   t={t}
                />
             )}
@@ -412,21 +394,21 @@ export function HeaderMenuBar({
                   docAccent={docAccent}
                   previewMode={previewMode}
                   readOnly={previewMode === 'preview'}
-                  onAddSection={isTypst ? undefined : onAddSection}
-                  onDocThemeChange={isTypst ? undefined : onDocThemeChange}
-                  onDocAccentChange={isTypst ? undefined : onDocAccentChange}
-                  onOpenPresentation={isTypst ? undefined : onOpenPresentation}
-                  onOpenNavigation={isTypst ? undefined : onOpenNav}
-                  onOpenFormat={isTypst ? onOpenTypstPageSetup : onOpenFormat}
-                  onEditPageTemplate={isTypst ? onEditPageTemplate : undefined}
-                  onOpenExport={onOpenExport}
-                  onManualSave={onManualSave}
-                  onSaveAs={onSaveAs}
                   onPromoteToTypst={onPromoteToTypst}
                   canPromoteToTypst={canPromoteToTypst}
-                  onTogglePreview={isTypst ? undefined : () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')}
-                  documentLanguage={documentLanguage}
-                  onDocumentLanguageChange={isTypst ? onDocumentLanguageChange : undefined}
+                  // A Typst document's entries are the very object its page background's menu reads.
+                  {...(isTypst ? typstMenus?.documentMenu : {
+                     onAddSection,
+                     onDocThemeChange,
+                     onDocAccentChange,
+                     onOpenPresentation,
+                     onOpenNavigation: onOpenNav,
+                     onOpenFormat,
+                     onOpenExport,
+                     onManualSave,
+                     onSaveAs,
+                     onTogglePreview: () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview'),
+                  })}
                />
             )}
             <AboutMenu theme={theme} t={t} />

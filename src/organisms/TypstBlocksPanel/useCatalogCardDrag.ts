@@ -62,8 +62,8 @@ function isOverCanvas(pointerX: number, pointerY: number): boolean {
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
  *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down. While a page
- *  template is open (`templateMasterId`) every card goes into it. */
-function targetUnderPointer(
+ *  template is open (`templateMasterId`) every card goes into it. Insert here in the page's menu lands there too. */
+export function catalogDropAt(
    typstDocument:    TypstDocument,
    templateMasterId: NodeId | null,
    kind:             CatalogBlockKind,
@@ -117,7 +117,7 @@ export function useCatalogCardDrag(
             window.document.body.style.userSelect = 'none'
          }
          const isOver = isOverCanvas(clientX, clientY)
-         const target = targetUnderPointer(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey)
+         const target = catalogDropAt(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey)
          setDrag({
             kind,
             pointerX:     clientX,
@@ -138,7 +138,7 @@ export function useCatalogCardDrag(
          // A release over the card fires its click right after this; that click belongs to the drag.
          isDragClick.current = true
          window.setTimeout(() => { isDragClick.current = false }, 0)
-         const target = targetUnderPointer(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
+         const target = catalogDropAt(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
          setDrag(null)
          if (target !== null) onDrop(kind, target)
          else if (isRefusedCardDrop(typstDocument, kind, templateMasterId, isOverCanvas(upEvent.clientX, upEvent.clientY))) onRefused(kind)

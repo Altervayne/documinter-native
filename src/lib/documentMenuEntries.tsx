@@ -74,6 +74,14 @@ export interface DocumentMenuOptions {
    onDocumentLanguageChange?: (language: string) => void
 }
 
+/** A Typst document's Document menu: its language, the page template (Page setup... opens it too), and the file
+ *  actions; no section, theme, accent, presentation, navigation or preview. App builds it once, for the header's
+ *  Document menu and the Typst page background's menu alike. */
+export type TypstDocumentMenuOptions = Pick<
+   DocumentMenuOptions,
+   'onOpenFormat' | 'onEditPageTemplate' | 'onOpenExport' | 'onManualSave' | 'onSaveAs' | 'documentLanguage' | 'onDocumentLanguageChange'
+>
+
 // ##########################################################
 // # SHARED DOCUMENT-MENU ENTRY BUILDER (SINGLE SOURCE OF TRUTH) #
 // ##########################################################

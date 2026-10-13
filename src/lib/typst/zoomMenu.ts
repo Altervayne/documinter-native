@@ -7,6 +7,7 @@
 // -- Type Imports --
 import type { T } from '../i18n'
 import type { CanvasZoom, ZoomCommand } from './canvasZoom'
+import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 
 // -- Utils Imports --
 import { FIT_WIDTH, percentZoom, ZOOM_PRESETS, zoomPercentText } from './canvasZoom'
@@ -58,6 +59,33 @@ export function zoomPresetItems(zoom: CanvasZoom, t: T): ZoomMenuItem[] {
       checked: isPercentAt(zoom, percent),
       command: { kind: 'set', zoom: percentZoom(percent) },
    }))
+}
+
+/** The whole zoom menu as menu entries: zoom in and out, the three named zooms, then the levels. Every item is
+ *  disabled while `onCommand` is null (the page is not shown). */
+export function zoomMenuEntries(zoom: CanvasZoom, t: T, onCommand: ((command: ZoomCommand) => void) | null): ContextMenuEntry[] {
+   const entryOf = (item: ZoomMenuItem): ContextMenuEntry => ({
+      id:       item.id,
+      label:    item.label,
+      shortcut: item.shortcut,
+      checked:  item.checked,
+      disabled: onCommand === null,
+      onSelect: () => onCommand?.(item.command),
+   })
+   return [
+      ...zoomStepItems(t).map(entryOf),
+      { type: 'separator' },
+      ...zoomFitItems(zoom, t).map(entryOf),
+      { type: 'separator' },
+      ...zoomPresetItems(zoom, t).map(entryOf),
+   ]
+}
+
+/** The zoom as its level reads: Fit width by name, any other zoom as the percent the page is shown at; empty
+ *  before the page has measured itself. */
+export function zoomLevelText(zoom: CanvasZoom, shownPercent: number | null, t: T): string {
+   if (zoom.kind === 'fitWidth') return t.typstZoomFitWidth
+   return shownPercent === null ? '' : zoomPercentText(shownPercent, t.typstZoomPercent)
 }
 
 // ###########

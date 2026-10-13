@@ -1,7 +1,9 @@
 /*
- * What a Typst document's surfaces ask of the app around them: bring a dock panel forward, and have the Blocks
- * panel take the focus in its search (All blocks... in an Insert menu). App provides it beside the dock
- * (TypstShellContext.tsx); a surface rendered without it (a test, a panel alone) reads null and skips the request.
+ * What a Typst document's surfaces ask of the app around them: bring a dock panel forward, have the Blocks panel take
+ * the focus in its search (All blocks... in an Insert menu), and the header's menus the page's own menus repeat (the
+ * Document menu, Page view, Highlight data fields), built once by App so the two cannot drift. App provides it
+ * beside the dock (TypstShellContext.tsx); a surface rendered without it (a test, a panel alone) reads null and
+ * skips the request.
  */
 
 // -- React Imports --
@@ -9,6 +11,22 @@ import { createContext, useContext } from 'react'
 
 // -- Type Imports --
 import type { PanelId } from '../lib/dockLayout'
+import type { TypstDocumentMenuOptions } from '../lib/documentMenuEntries'
+import type { PageViewInput } from '../lib/typst/pageViewMenu'
+
+/** View > Highlight data fields: whether the underlines show, and its toggle. */
+export interface HighlightDataFieldsToggle {
+   isOn:     boolean
+   onToggle: () => void
+}
+
+/** The header menus the page background repeats, as App hands them to the header. Null on a Documint document. */
+export interface TypstShellMenus {
+   documentMenu:        TypstDocumentMenuOptions
+   /** Null with no document open. */
+   pageView:            PageViewInput | null
+   highlightDataFields: HighlightDataFieldsToggle
+}
 
 export interface TypstShell {
    /** Shows a dock panel, docking it if it is hidden. */
@@ -18,6 +36,7 @@ export interface TypstShell {
    /** A search focus the Blocks panel has not taken yet: it may mount only once revealed. */
    catalogSearchRequested: boolean
    takeCatalogSearch:      () => void
+   menus:                  TypstShellMenus | null
 }
 
 export const TypstShellContext = createContext<TypstShell | null>(null)

@@ -15,6 +15,7 @@ import { useTypstInsertion } from './useTypstInsertion'
 import { nodeOperationsOf } from './useTypstNodeOperations'
 
 // -- Utils Imports --
+import { besideHold, findCanvas } from '../organisms/TypstBlocksPanel/canvasGeometry'
 import { newSlotSetting, windowTargetOf } from '../lib/typst/blockPanelSections'
 import { canDelete } from '../lib/typst/editPermissions'
 import { setColumnAlign } from '../lib/typst/model/bindingOperations'
@@ -92,7 +93,10 @@ export function useTypstNodeCommands(): NodeMenuCommands {
          select(next)
          return 'removed'
       },
-      insert: (kind, place, anchorRect) => insertBlock(kind, place, anchorRect, null),
+      insert: (kind, place, anchorRect, beside) => {
+         const canvas = findCanvas()
+         insertBlock(kind, place, anchorRect, beside === undefined || canvas === null ? null : besideHold(canvas, beside.nodeId, beside.side))
+      },
       revealCatalog: () => shell?.requestCatalogSearch(),
       showInStructure: nodeId => {
          if (editing.selectedId !== nodeId) editing.select(nodeId)

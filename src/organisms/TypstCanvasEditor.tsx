@@ -69,6 +69,7 @@ import { guidesOf } from '../lib/typst/model/guideOperations'
 import { guideSnapBoxes, pageGuideLayer, splitLitGuides } from '../lib/typst/guideView'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
+import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -95,7 +96,7 @@ import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
 import { TypstZoomControl } from '../molecules/TypstZoomControl'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { TypstGuideDragLabels } from '../molecules/TypstGuideDragLabels'
-import { TypstGuideMenu, type GuideMenuRequest } from './TypstGuideMenu'
+import { TypstCanvasMenus } from './TypstCanvasMenus'
 
 // #############
 // # CONSTANTS #
@@ -201,16 +202,14 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const showRefusedGuides = (page: number, point: { x: number; y: number }): void => template.refusal.show({ kind: 'guides' }, page, point)
    const guideDrag = useTypstGuideDrag({ scrollRef, regions: lastGoodResult?.clickMap ?? [], snapping, onRefused: showRefusedGuides })
    const guideKeys = useTypstGuideKeys({ scrollRef, onRefused: showRefusedGuides })
-   const [guideMenu, setGuideMenu] = useState<GuideMenuRequest | null>(null)
 
    // The canvas column holds focus while a node is selected on the page, so Delete reaches its key handler: a
    // click on a region button does not focus it on every platform, and the button goes away with its node. A
    // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
+   // A right-click selects the same way, without the gestures' clicks to give back.
    function selectOnPage(nodeId: NodeId, page?: number): void {
       if (placed.takeClick() || columns.takeClick()) return
-      scrollRef.current?.focus({ preventScroll: true })
-      const target = template.clickTarget(nodeId)
-      if (target !== null) editing.select(target, page)
+      canvasMenu.selectFromPage(nodeId, page)
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -312,6 +311,22 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       onPreview:     setColumnPreview,
    })
 
+   const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
+
+   // What a click on empty canvas does: clears the selection, or in the lines mode only its range.
+   function clickEmpty(): void {
+      if (isLinesMode) lines.clearRange()
+      else editing.select(null)
+   }
+
+   // The right-click: the menu of what a click there selects, of the page, or of the canvas around the pages.
+   const canvasMenu = useTypstCanvasMenu({
+      scrollRef,
+      isEnabled:    !isDesktopOnly,
+      isBusy:       placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null,
+      onEmptyClick: clickEmpty,
+   })
+
    // A node missing from the last good render (added since) has no region, so its window opens at the
    // canvas corner instead of beside it. Page template content read-only here opens in template mode.
    function handleGoToError(nodeId: NodeId): void {
@@ -344,7 +359,6 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       ? t.typstTableLinesCompiling.replace('{page}', String(tablePage + 1))
       : null
 
-   const isDesktopOnly = result !== null && result.errors.length === 1 && result.errors[0] === NOT_TAURI_SENTINEL
    const errorStrip   = result !== null && !isDesktopOnly ? errorStripOf(result, t) : null
    const warningLines = result !== null && !isDesktopOnly && result.warnings.length > 0 ? diagnosticLines(result, 'warning') : null
    // Frames follow the compile the pages come from, so each one sits over the stand-in it was compiled with.
@@ -540,9 +554,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   className="min-h-0 flex-1 overflow-auto bg-canvas px-6 py-8 outline-none"
                   // In the lines mode a click off the table clears the range; only Done, Escape or another selection leave.
                   onClick={() => {
-                     if (isLinesMode) lines.clearRange()
-                     else if (!placed.takeClick() && !columns.takeClick() && !guideDrag.takeClick()) editing.select(null)
+                     if (isLinesMode || (!placed.takeClick() && !columns.takeClick() && !guideDrag.takeClick())) clickEmpty()
                   }}
+                  onContextMenu={canvasMenu.handleContextMenu}
                   // In the lines mode the keys are the mode's: Delete never removes the table under it.
                   onKeyDown={event => { if (!isLinesMode) handleKeyDown(event) }}
                >
@@ -586,13 +600,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        editing.selectGuide({ masterId: guideLayer.masterId, guideId: line.id })
                                        editing.focusGuideField(line.id)
                                     },
-                                    onContextMenu: (line, event) => {
-                                       event.preventDefault()
-                                       event.stopPropagation()
-                                       const guide = { masterId: guideLayer.masterId, guideId: line.id }
-                                       editing.selectGuide(guide)
-                                       setGuideMenu({ guide, x: event.clientX, y: event.clientY })
-                                    },
+                                    onContextMenu: (line, event) => canvasMenu.openGuideMenu({ masterId: guideLayer.masterId, guideId: line.id }, event),
                                  }}
                                  breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                                  selectedId={selectedId}
@@ -735,7 +743,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
          </div>
 
          {guideDrag.drag !== null && <TypstGuideDragLabels drag={guideDrag.drag} />}
-         {guideMenu !== null && <TypstGuideMenu request={guideMenu} onClose={() => setGuideMenu(null)} />}
+         <TypstCanvasMenus canvasMenu={canvasMenu} zoomPercent={shownZoomPercent} onAddGuide={guideDrag.addAt} />
          {/* Where the block held by its grip lands: a line in the flow, a cell outlined around its line, or a filled body. */}
          {blockMove.drop !== null && <TypstPageMark look={dropMarkLook(blockMove.drop)} position="fixed" />}
          {blockMove.lift !== null && liftedNode !== undefined && (

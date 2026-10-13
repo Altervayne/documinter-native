@@ -79,7 +79,9 @@ export interface NodeMenuCommands {
    /** Removes the node and selects the one that took its place. Refused (and noted for the panel) where the mode
     *  does not allow it. */
    remove:          (nodeId: NodeId, select?: (nodeId: NodeId | null) => void) => 'removed' | 'refused' | 'none'
-   insert:          (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect) => void
+   /** Inserts a catalog block; `beside` names the node it goes above or below, whose edge holds the insertion line
+    *  on the page until the page shows the block. */
+   insert:          (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect, beside?: { nodeId: NodeId; side: 'above' | 'below' }) => void
    /** Shows the Blocks panel with its search focused. */
    revealCatalog:   () => void
    showInStructure: (nodeId: NodeId) => void
@@ -140,9 +142,10 @@ interface MenuTarget {
 
 const ICON = 13
 
-/** The kinds Insert offers in the main flow and its containers, then in page template content, at most. */
-const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'placed', 'page-break']
-const TEMPLATE_INSERT_KINDS: readonly CatalogBlockKind[] = ['page-number', 'paragraph', 'image', 'placed']
+/** The kinds Insert offers in the main flow and its containers, then in page template content, at most (Insert
+ *  here on the page's menu offers the same). */
+export const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'placed', 'page-break']
+export const TEMPLATE_INSERT_KINDS: readonly CatalogBlockKind[] = ['page-number', 'paragraph', 'image', 'placed']
 
 // A name in a Select row or a title stays this short.
 const NAME_LENGTH = 40
@@ -151,12 +154,13 @@ const NAME_LENGTH = 40
 // # HELPERS #
 // ###########
 
-function group(header: string, items: readonly ContextMenuEntry[]): ContextMenuEntry[] {
+/** A group of a menu under its header, after a separator; nothing when it holds nothing. */
+export function menuGroup(header: string, items: readonly ContextMenuEntry[]): ContextMenuEntry[] {
    return items.length === 0 ? [] : [{ type: 'separator' }, { type: 'header', label: header }, ...items]
 }
 
 /** Drops a separator right under the title (which draws its own rule) and a separator after another. */
-function tidy(entries: readonly ContextMenuEntry[]): ContextMenuEntry[] {
+export function tidyMenu(entries: readonly ContextMenuEntry[]): ContextMenuEntry[] {
    return entries.filter((entry, index) => {
       if (!('type' in entry) || entry.type !== 'separator') return true
       const previous = entries[index - 1]
@@ -204,7 +208,7 @@ function insertEntries(target: MenuTarget, side: 'above' | 'below'): ContextMenu
          disabled: reason !== undefined,
          hint:     reason,
          title:    reason,
-         onSelect: () => commands.insert(kind, place, anchorRect),
+         onSelect: () => commands.insert(kind, place, anchorRect, { nodeId: input.nodeId, side }),
       })
    }
    items.push({ type: 'separator' }, { id: 'insert:all', label: t.typstMenuAllBlocks, icon: <Blocks size={ICON} />, onSelect: commands.revealCatalog })
@@ -269,7 +273,7 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
 function tableGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
    const { t, document, nodeId, mode, commands } = input
    if (node.kind !== 'block' || node.type !== 'table' || isFilled || !canEditContent(document, nodeId, mode)) return []
-   return group(t.typstMenuRowsColumns, [
+   return menuGroup(t.typstMenuRowsColumns, [
       { id: 'editLines', label: t.typstTableLinesEdit, icon: <PencilRuler size={ICON} />, onSelect: () => commands.enterLines(nodeId) },
    ])
 }
@@ -280,7 +284,7 @@ function gridCellGroup({ input, isFilled }: MenuTarget): ContextMenuEntry[] {
    const home = isFilled ? null : cellOfNode(document, nodeId)
    if (home === null) return []
    const cellId = home.cell.id
-   return group(t.typstBlockLivesOnCell, [{
+   return menuGroup(t.typstBlockLivesOnCell, [{
       type:     'segmented',
       label:    t.typstCanvasImageAlign,
       value:    cellAlignOf(home.cell, home.grid).horizontal,
@@ -341,7 +345,7 @@ function layoutGroup({ input, location, node, isFilled, isPageItem }: MenuTarget
    if (canPlaceItemAt(document, node)) {
       items.push({ id: 'placeItem', label: t.typstPlaceItemHere, icon: <TypstBlockIcon kind="placed" size={ICON} />, onSelect: () => commands.placeItemHere(nodeId, anchorRect) })
    }
-   return group(t.typstSectionLayout, items)
+   return menuGroup(t.typstSectionLayout, items)
 }
 
 /** Fill-in slot on a text block, refused inside a repeat's template. */
@@ -350,7 +354,7 @@ function templateGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[
    if (!isSlotEligible(node) || isFilled) return []
    const isOn = isSlot(node)
    const refused = !isOn && !canBeSlot(document, nodeId)
-   return group(t.typstMenuTemplateGroup, [{
+   return menuGroup(t.typstMenuTemplateGroup, [{
       id:       'slot',
       label:    t.typstSlotSection,
       icon:     <TextCursorInput size={ICON} />,
@@ -372,7 +376,7 @@ function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: Men
       const lockItem = (lock: LockChoice, label: string, icon: ReactElement): ContextMenuItem => ({
          id: `lock:${lock}`, label, icon, checked: current === lock, keepsOpen: true, onSelect: () => commands.setLock(nodeId, lock),
       })
-      entries.push(...group(t.typstTemplateLock, [
+      entries.push(...menuGroup(t.typstTemplateLock, [
          lockItem('free', t.typstTemplateLockFree, <LockOpen size={ICON} />),
          lockItem('position', t.typstTemplateLockPosition, <TextCursorInput size={ICON} />),
          lockItem('locked', t.typstTemplateLockLocked, <Lock size={ICON} />),
@@ -380,7 +384,7 @@ function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: Men
    }
    const masterId = masterOfNode(document, nodeId)
    if (masterId === null) return entries
-   entries.push(...group(t.typstModeTemplate, [isFilled
+   entries.push(...menuGroup(t.typstModeTemplate, [isFilled
       ? { id: 'editTemplate', label: t.typstEditPageTemplate, icon: <LayoutTemplate size={ICON} />, onSelect: () => commands.enterTemplate(masterId, nodeId) }
       : { id: 'templateDone', label: t.typstTemplateDone, icon: <Check size={ICON} />, shortcut: t.typstTemplateBannerKey, onSelect: commands.leaveTemplate },
    ]))
@@ -391,7 +395,7 @@ function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: Men
 function dataGroup({ input, node, isFilled }: MenuTarget): ContextMenuEntry[] {
    const { t, nodeId, hasFields, anchorRect, rules } = input
    if (isFilled || node.kind === 'repeat' || !showsDataSection(node, hasFields)) return []
-   return group(t.typstSectionData, ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules))
+   return menuGroup(t.typstSectionData, ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules))
 }
 
 /** How Select names a node holding the target: a Repeat by its array, a placed item by its name. */
@@ -463,7 +467,7 @@ export function nodeMenuEntries(input: NodeMenuInput): ContextMenuEntry[] {
       isFilled:   location.region !== 'flow' && input.mode === 'content',
       isPageItem: location.node.kind === 'placed' && location.parent.kind === 'masterRegion',
    }
-   return tidy([
+   return tidyMenu([
       titleEntry(target),
       ...verbEntries(target),
       ...tableGroup(target),

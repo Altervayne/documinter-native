@@ -12,15 +12,13 @@ import { ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
 
 // -- Type Imports --
 import type { CanvasZoom, ZoomCommand } from '../lib/typst/canvasZoom'
-import type { ContextMenuEntry } from './ContextMenu'
-import type { ZoomMenuItem } from '../lib/typst/zoomMenu'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 
 // -- Utils Imports --
 import { zoomPercentText } from '../lib/typst/canvasZoom'
-import { zoomFitItems, zoomPresetItems, zoomStepItems } from '../lib/typst/zoomMenu'
+import { zoomLevelText, zoomMenuEntries } from '../lib/typst/zoomMenu'
 
 // -- Component Imports --
 import { ContextMenu } from './ContextMenu'
@@ -57,7 +55,7 @@ export function TypstZoomControl({ zoom, shownPercent, onCommand }: TypstZoomCon
    const closedByPress = useRef(false)
 
    const levelText = shownPercent === null ? '' : zoomPercentText(shownPercent, t.typstZoomPercent)
-   const levelTitle = t.typstZoomTitle.replace('{level}', () => (zoom.kind === 'fitWidth' ? t.typstZoomFitWidth : levelText))
+   const levelTitle = t.typstZoomTitle.replace('{level}', () => zoomLevelText(zoom, shownPercent, t))
 
    function toggleMenu(): void {
       if (closedByPress.current) {
@@ -70,19 +68,7 @@ export function TypstZoomControl({ zoom, shownPercent, onCommand }: TypstZoomCon
       setMenuAt({ x: box.right - MENU_WIDTH_PX, y: box.bottom + MENU_GAP_PX })
    }
 
-   const entryOf = (item: ZoomMenuItem): ContextMenuEntry => ({
-      label:    item.label,
-      shortcut: item.shortcut,
-      checked:  item.checked,
-      onSelect: () => onCommand(item.command),
-   })
-   const entries: ContextMenuEntry[] = [
-      ...zoomStepItems(t).map(entryOf),
-      { type: 'separator' },
-      ...zoomFitItems(zoom, t).map(entryOf),
-      { type: 'separator' },
-      ...zoomPresetItems(zoom, t).map(entryOf),
-   ]
+   const entries = zoomMenuEntries(zoom, t, onCommand)
 
    const stepClasses = 'flex h-[22px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-muted transition-colors hover:bg-hover hover:text-text'
 

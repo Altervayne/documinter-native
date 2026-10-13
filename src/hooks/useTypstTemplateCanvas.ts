@@ -22,7 +22,7 @@ import { useTypstPositionSwitch } from './useTypstPositionSwitch'
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
 import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
-import { canvasModeOf, clickSelection, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
+import { canvasModeOf, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -45,8 +45,6 @@ export interface TypstTemplateCanvas {
    /** The regions of one page that take the pointer in this mode, in stacking order. */
    regionsOf:        (regions: readonly ClickRegion[]) => ClickRegion[]
    toneOf:           (regionId: NodeId) => RegionTone
-   /** What a click on a node of the page selects, or null for nothing. */
-   clickTarget:      (nodeId: NodeId) => NodeId | null
    /** Runs a double-click on a node of the page; false when it is the node's editor window to open instead. */
    takeDoubleClick:  (nodeId: NodeId, page: number) => boolean
    refusal:          TypstLockRefusal
@@ -110,7 +108,6 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
          if (entry === null || entry.nodeId !== regionId) return 'flow'
          return location.node.kind === 'placed' ? 'builtItem' : 'built'
       },
-      clickTarget:     nodeId => clickSelection(document, nodeId, mode, selectedId),
       takeDoubleClick: (nodeId, page) => {
          const action = doubleClickAction(document, nodeId, mode)
          if (action.kind === 'edit') return false
