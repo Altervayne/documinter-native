@@ -37,6 +37,12 @@
 .typst-guide-strip[data-axis="horizontal"] { cursor: row-resize; }
 .typst-guide-strip[data-locked] { cursor: default; }
 
+/* A dragged guide keeps its resize cursor over the regions, the rulers and the panels it crosses. */
+body.guide-moving-rows,
+body.guide-moving-rows * { cursor: row-resize !important; }
+body.guide-moving-columns,
+body.guide-moving-columns * { cursor: col-resize !important; }
+
 @media (prefers-reduced-motion: reduce) {
    .typst-guide-line[data-flashing] { animation: none; opacity: 1; }
 }

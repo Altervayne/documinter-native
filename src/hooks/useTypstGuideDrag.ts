@@ -1,8 +1,8 @@
 /*
  * Dragging ruler guides on the Typst page: a press on the top ruler drags out a horizontal guide and one on the left
  * ruler a vertical guide; a press on a guide's ruler mark or on the guide on the page moves it. Past a few pixels the
- * guide follows the pointer on every page of its template (see guideGesture for where it lands) and the release
- * commits once. A new guide keeps the current selection and flashes where it lands; a moved guide is selected. Over a
+ * guide follows the pointer on every page of its template (see guideGesture for where it lands), the pointer keeps
+ * the guide's resize cursor whatever it crosses, and the release commits once. A new guide keeps the current selection and flashes where it lands; a moved guide is selected. Over a
  * ruler or off the paper a moved guide is removed on release and a new one is dropped. A guide of a template whose
  * guides are locked does not move: the drag shows the refusal instead. Escape puts everything back, and an undo that
  * takes the moved guide away ends the drag. A press that never travels selects the guide pressed.
@@ -36,6 +36,13 @@ import { GUIDE_ACTIVATION_PX, guideDropAt, guidePlaceAt, guideSnapLines } from '
 
 // How long a new guide stays highlighted where it landed.
 const FLASH_MS = 900
+
+// The body class that holds a guide's resize cursor over everything the pointer crosses while it is dragged
+// (typstPageGuides.css).
+const DRAG_CURSOR_CLASS: Record<GuideAxis, string> = {
+   horizontal: 'guide-moving-rows',
+   vertical:   'guide-moving-columns',
+}
 
 // #########
 // # TYPES #
@@ -106,6 +113,11 @@ function setTextSelectable(isSelectable: boolean): void {
    window.document.body.style.userSelect = isSelectable ? '' : 'none'
 }
 
+function setDragCursor(axis: GuideAxis | null): void {
+   window.document.body.classList.remove(DRAG_CURSOR_CLASS.horizontal, DRAG_CURSOR_CLASS.vertical)
+   if (axis !== null) window.document.body.classList.add(DRAG_CURSOR_CLASS[axis])
+}
+
 // ########
 // # HOOK #
 // ########
@@ -152,6 +164,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
          window.removeEventListener('pointercancel', cancel)
          window.removeEventListener('keydown', handleEscape, true)
          setTextSelectable(true)
+         setDragCursor(null)
          // The click the release fires lands on whatever is under the pointer then; it belongs to the drag.
          window.setTimeout(() => { clickTaken.current = false }, 0)
       }
@@ -188,6 +201,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             }
             clickTaken.current = true
             setTextSelectable(false)
+            setDragCursor(source.axis)
             // Dragging a guide out while guides are hidden shows them again.
             if (source.kind === 'create' && !snapshot.wasShown) editing.setShowGuides(true)
          }

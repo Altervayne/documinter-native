@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, createElement, useState } from 'react'
+import { act, createElement, Fragment, useState } from 'react'
+import type { RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
@@ -10,13 +11,15 @@ import { TypstEditingProvider, type TypstEditing, type TypstGuideRef } from '../
 import { flowDocument, testMaster } from '../lib/typst/emitTestDocuments'
 import { TypstTemplateSettings } from './TypstTemplateSettings'
 import { useBlockPanelFolds } from '../hooks/useBlockPanelFolds'
+import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import type { Lang } from '../lib/i18n'
 import type { LengthUnit } from '../lib/lengthUnits'
 import type { NodeId, OperationResult, PageGuide, PageMaster, TypstDocument } from '../lib/typst/model/types'
 
 // A page template's settings: Paper as the compact trigger over the paper cards, Custom's sides under it, the
 // Orientation toggle turning the page, and the warning when kept margins leave little room for text on the new
-// paper, with its one-step fix, and the Guides section. Over a stand-in editing seam that applies each commit.
+// paper, with its one-step fix, and the Guides section. Over a stand-in editing seam that applies each commit; a
+// stand-in page runs the guide keys where the canvas does.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -26,7 +29,12 @@ let container: HTMLDivElement
 let root: Root
 let commits: string[]
 let structural: boolean[]
-const scene: { document: TypstDocument; guidesOnly: boolean; selectedGuide: TypstGuideRef | null } = { document: flowDocument([]), guidesOnly: false, selectedGuide: null }
+const scene: { document: TypstDocument; guidesOnly: boolean; selectedGuide: TypstGuideRef | null; withPage: boolean } = {
+   document:      flowDocument([]),
+   guidesOnly:    false,
+   selectedGuide: null,
+   withPage:      false,
+}
 
 /** Runs a commit on the latest document and records it when it changes anything, as the app's edit choke point
  *  does. */
@@ -68,7 +76,17 @@ function Harness() {
       focusGuideField,
    } as unknown as TypstEditing
    const folds = useBlockPanelFolds()
-   return createElement(TypstEditingProvider, { value: editing, children: createElement(TypstTemplateSettings, { masterId: 'letter', folds, guidesOnly: scene.guidesOnly }) })
+   const settings = createElement(TypstTemplateSettings, { masterId: 'letter', folds, guidesOnly: scene.guidesOnly })
+   const children = scene.withPage ? createElement(Fragment, null, settings, createElement(Page)) : settings
+   return createElement(TypstEditingProvider, { value: editing, children })
+}
+
+const pageRef: RefObject<HTMLDivElement | null> = { current: null }
+
+/** The scroll area of the Typst page as far as keys go: focusable, its key handler running the guide keys first. */
+function Page() {
+   const keys = useTypstGuideKeys({ scrollRef: pageRef, onRefused: () => {} })
+   return createElement('div', { 'ref': pageRef, 'data-typst-canvas': '', 'tabIndex': -1, 'onKeyDown': keys.handleKey })
 }
 
 function render(lang: Lang = 'en', unit: LengthUnit = 'mm'): void {
@@ -106,6 +124,7 @@ beforeEach(() => {
    structural = []
    scene.guidesOnly = false
    scene.selectedGuide = null
+   scene.withPage = false
    localStorage.clear()
    scene.document = flowDocument([], { masters: [testMaster({ id: 'letter', name: 'Letter', margins: { top: 25, right: 20, bottom: 25, left: 20 } })] })
 })
@@ -335,6 +354,29 @@ describe('TypstTemplateSettings guides', () => {
       render()
       expect(guidesSection().hasAttribute('data-collapsed')).toBe(false)
       expect(guidesSection().querySelector('[data-guide-row="totals"] [data-selected]')).not.toBeNull()
+   })
+
+   it('hands the keys to the page on a row click, so Delete removes the guide, and leaves them to a clicked field', () => {
+      withGuides([VERTICAL, HORIZONTAL])
+      scene.withPage = true
+      render()
+      const page = container.querySelector<HTMLElement>('[data-typst-canvas]')
+      // A click in a field: the caret stays there, and Delete edits the text, never the guide.
+      act(() => guideField('totals').focus())
+      act(() => guideField('totals').click())
+      expect(scene.selectedGuide).toEqual({ masterId: 'letter', guideId: 'totals' })
+      expect(document.activeElement).toBe(guideField('totals'))
+      act(() => { guideField('totals').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })) })
+      expect(rows()).toEqual(['totals', 'terms'])
+      // A click on the row beside its field: the press takes the focus from the field, as a mousedown does, and the
+      // page takes the keys.
+      act(() => guideField('totals').blur())
+      act(() => (guidesSection().querySelector('[data-guide-row="terms"] > div') as HTMLElement).click())
+      expect(scene.selectedGuide).toEqual({ masterId: 'letter', guideId: 'terms' })
+      expect(document.activeElement).toBe(page)
+      act(() => { page?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })) })
+      expect(rows()).toEqual(['totals'])
+      expect(commits).toEqual(['typst-master:letter:guides'])
    })
 
    it('shows the Guides section alone for a guide selected outside template mode, the name not renamed', () => {

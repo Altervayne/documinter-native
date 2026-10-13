@@ -308,6 +308,17 @@ describe('the page template guides on the page', () => {
       expect(line('column')?.dataset.strong).toBe('')
    })
 
+   it('keeps a locked guide lighter when hovered on a page, and at full strength in template mode or selected', () => {
+      const locked = { ...LAYER, isLocked: true }
+      renderPage('shown', { guides: guideProps({ layer: locked }) })
+      const line = (id: string) => container.querySelector<HTMLElement>(`[data-guide-line="${id}"]`)
+      act(() => { container.querySelector('[data-guide-strip="column"]')?.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
+      expect(line('column')?.dataset.strong).toBeUndefined()
+      expect(line('terms')?.dataset.strong).toBe('')
+      renderPage('shown', { guides: guideProps({ layer: locked, isFull: true }) })
+      expect(line('column')?.dataset.strong).toBe('')
+   })
+
    it('draws no strip for a ghost or a new guide', () => {
       renderPage('shown', {
          guides: guideProps({

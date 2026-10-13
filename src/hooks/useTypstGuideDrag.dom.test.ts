@@ -225,6 +225,34 @@ describe('dragging a guide out of a ruler', () => {
       expect(guideDrag().takeClick()).toBe(true)
    })
 
+   it('holds the resize cursor of its direction for the whole drag, over the paper and over a ruler', () => {
+      mount()
+      const body = document.body.classList
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, 52)
+      expect(body.contains('guide-moving-rows')).toBe(false)
+      windowPointer('pointermove', 300, yOf(120))
+      expect(body.contains('guide-moving-rows')).toBe(true)
+      windowPointer('pointermove', 10, yOf(120))
+      expect(body.contains('guide-moving-rows')).toBe(true)
+      windowPointer('pointerup', 10, yOf(120))
+      expect(body.contains('guide-moving-rows')).toBe(false)
+      act(() => guideDrag().beginFromGuide({ masterId: 'letterhead', guideId: 'totals' }, 'vertical', press(xOf(115), 300)))
+      windowPointer('pointermove', xOf(100), 300)
+      expect(body.contains('guide-moving-columns')).toBe(true)
+      expect(body.contains('guide-moving-rows')).toBe(false)
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+      expect(body.contains('guide-moving-columns')).toBe(false)
+   })
+
+   it('keeps the page cursor when the drag is refused on locked guides', () => {
+      mount(letterhead({ guidesLocked: true }))
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(100))
+      expect(document.body.classList.contains('guide-moving-rows')).toBe(false)
+      windowPointer('pointerup', 300, yOf(100))
+   })
+
    it('drags a vertical guide out of the left ruler', () => {
       mount()
       act(() => guideDrag().beginFromRuler('left', press(10, 300)))

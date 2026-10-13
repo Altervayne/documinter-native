@@ -3,7 +3,8 @@
  * position) with its position in a length field and a delete button, + Vertical and + Horizontal (a guide at the
  * page center, selected, its field focused), Lock guides and Clear guides. Each change is one undo step. While the
  * guides are locked the rows and buttons are disabled and only the checkbox stays live. The selected guide's row is
- * highlighted, and the section opens on it.
+ * highlighted, and the section opens on it. A click on a row hands the keys to the page, so Delete and the arrows
+ * act on its guide, unless the click put the caret in the row's field.
  */
 
 // -- React Imports --
@@ -20,6 +21,7 @@ import type { OperationResult, PageGuide, PageMaster, TypstDocument } from '../l
 // -- Lib / Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { handGuideKeysToPage } from '../hooks/useTypstGuideKeys'
 import { clsx } from '../lib/clsx'
 import { enteredMillimetres } from '../lib/lengthUnits'
 import {
@@ -130,7 +132,10 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
          <div key={guide.id} data-guide-row={guide.id} className="flex flex-col">
             <div
                data-selected={selectedId === guide.id ? '' : undefined}
-               onClick={() => { if (selectedId !== guide.id) editing.selectGuide({ masterId, guideId: guide.id }) }}
+               onClick={() => {
+                  if (selectedId !== guide.id) editing.selectGuide({ masterId, guideId: guide.id })
+                  handGuideKeysToPage()
+               }}
                className={clsx(
                   '-mx-1.5 flex min-h-[38px] cursor-pointer items-center gap-2 rounded-md py-0.5 pr-0.5 pl-1.5',
                   selectedId === guide.id ? 'bg-accent-fill/14' : 'hover:bg-hover',

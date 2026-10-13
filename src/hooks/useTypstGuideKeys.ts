@@ -45,6 +45,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
    return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null
 }
 
+/** Gives the focus to the Typst page, whose key handler runs the guide keys, unless the caret sits in a field: a
+ *  guide picked from its row in the Guides section then takes Delete and the arrows as one pressed on the page. */
+export function handGuideKeysToPage(): void {
+   if (isTypingTarget(window.document.activeElement)) return
+   window.document.querySelector<HTMLElement>('[data-typst-canvas]')?.focus({ preventScroll: true })
+}
+
 /** The first drawn page laid out with the template, where the guide's ruler ticks are read. */
 function pageOfMaster(scroller: Element, masterId: string): Element | null {
    return Array.from(scroller.querySelectorAll('[data-page-master]')).find(element => element.getAttribute('data-page-master') === masterId) ?? null

@@ -24,7 +24,7 @@ const POINTER_GAP_PX = 14
 // The labels stack under the pointer, 4 px apart, and move together to stay in the window.
 const STACK_CLASS = 'pointer-events-none fixed z-[50] flex flex-col items-start gap-1 whitespace-nowrap'
 const PILL_CLASS = 'rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg'
-const LABEL_CLASS = 'flex items-center gap-1.5 rounded border border-border bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 shadow-lg'
+const LABEL_CLASS = 'flex items-center gap-1.5 rounded bg-raised px-1.5 py-0.5 text-[11px] font-medium leading-4 shadow-lg'
 
 // #############
 // # COMPONENT #
@@ -45,14 +45,14 @@ export function TypstGuideDragLabels({ drag }: { drag: GuideDragView }) {
       >
          {drag.removing ? (
             <span data-guide-label="remove" className={`${LABEL_CLASS} text-text`}>
-               <Trash2 size={12} className="text-red" />
+               <Trash2 size={12} className="text-muted" />
                {t.typstGuideRelease}
             </span>
          ) : (
             <>
                <span data-guide-label="readout" className={PILL_CLASS}>{readout}</span>
                {drag.kind === 'create' && (
-                  <span data-guide-label="template" className={`${LABEL_CLASS} text-muted`}>
+                  <span data-guide-label="template" className={`${LABEL_CLASS} border border-border text-muted`}>
                      <LayoutTemplate size={12} />
                      {t.typstGuideOnEveryPage.replace('{template}', () => drag.templateName)}
                   </span>

@@ -2,7 +2,7 @@
  * The page templates' guides on one Typst page, in two layers the page stacks apart: the hit strips, under the
  * regions and over the template veil, so a click on text always picks the text and a guide is picked where nothing
  * is drawn over it; and the lines, over the regions, which never take the pointer. Lines are drawn lighter on a page
- * and at full strength in template mode, when hovered, selected or dragged.
+ * and at full strength in template mode, when hovered (unless locked), selected or dragged.
  */
 
 // -- React Imports --
@@ -101,7 +101,7 @@ export function TypstGuideLines({ layer, isFull, scale, pageWidthPt, pageHeightP
                   aria-hidden="true"
                   data-guide-line={line.id}
                   data-axis={line.axis}
-                  data-strong={isFull || hoveredId === line.id || line.isSelected || line.isDragged ? '' : undefined}
+                  data-strong={isFull || (hoveredId === line.id && !layer.isLocked) || line.isSelected || line.isDragged ? '' : undefined}
                   data-selected={line.isSelected ? '' : undefined}
                   data-lit={line.isLit ? '' : undefined}
                   data-flashing={line.isFlashing ? '' : undefined}
