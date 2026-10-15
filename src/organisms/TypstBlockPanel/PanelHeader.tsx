@@ -1,9 +1,10 @@
 /*
  * The Block panel's header: the node's kind, then its name, renamed in place for a placed item and a slot (one name
  * for a placed item and the slot it holds alone), its rule chip on a document filled from data, and for a table or
- * a grid its size under the name. Quick actions: Edit in window, Show in Structure, and More, whose menu (also on a
- * right-click, and on Shift+F10 or the Menu key anywhere in the panel but a text field) is the node's own menu with
- * the panel's Collapse all and Expand all after it.
+ * a grid its size under the name. A Repeat or a repeated grid row is named by its array ("For each: exhibitors"),
+ * with how many copies print in the sample under it. Quick actions: Edit in window, Show in Structure, and More,
+ * whose menu (also on a right-click, and on Shift+F10 or the Menu key anywhere in the panel but a text field) is the
+ * node's own menu with the panel's Collapse all and Expand all after it.
  */
 
 // -- React Imports --
@@ -14,7 +15,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ListTree, MoreHorizontal, SquarePen } from 'lucide-react'
 
 // -- Type Imports --
-import type { FlowNode, NodeId } from '../../lib/typst/model/types'
+import type { FlowNode, NodeId, TypstDocument } from '../../lib/typst/model/types'
 import type { T } from '../../lib/i18n'
 import type { NodeMenuRequest } from '../TypstNodeMenu'
 
@@ -29,7 +30,9 @@ import { kindOfNode, nodeDisplayName, nodeKindLabel } from '../../lib/typst/bloc
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { loneTextBlockOf, nameTargetOf, renameNameTarget } from '../../lib/typst/model/placedName'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
-import { tableSizeLabel, tableSizeOf } from '../../lib/typst/press/dataLabels'
+import { ownRepeatSource } from '../../lib/typst/model/pressScope'
+import { itemCountLabel, tableSizeLabel, tableSizeOf } from '../../lib/typst/press/dataLabels'
+import { repeatCountsOf } from '../../lib/typst/press/repeatChrome'
 import { nodeRuleEntries } from '../../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
@@ -49,11 +52,32 @@ const NAME_LENGTH = 60
 // # HELPERS #
 // ###########
 
-/** The size under the name: a table's columns and rows, a grid's cells. */
-function summaryOf(node: FlowNode, t: T): string | null {
-   if (node.kind === 'grid') return node.cells.length === 1 ? t.typstGridCellCountOne : t.typstGridCellCount.replace('{count}', String(node.cells.length))
+/** The line under the name: a table's columns and rows, a grid's cells (and its items when its row repeats), how
+ *  many copies of a Repeat print and how they sit. */
+function summaryOf(document: TypstDocument, node: FlowNode, t: T): string | null {
+   const counts = repeatCountsOf(document, node.id)
+   if (node.kind === 'grid') {
+      const cells = node.cells.length === 1 ? t.typstGridCellCountOne : t.typstGridCellCount.replace('{count}', String(node.cells.length))
+      return node.repeat === undefined || counts === null ? cells : `${cells}, ${itemCountLabel(counts.total, t)}`
+   }
    if (node.kind === 'block' && node.type === 'table') return tableSizeLabel(tableSizeOf(node), t)
-   return null
+   if (node.kind !== 'repeat') return null
+   if (counts === null || counts.printed === 0) return t.typstCopiesSummaryNone
+   const perLine = node.columns ?? 1
+   const summary = perLine === 1 ? t.typstCopiesSummaryStack : t.typstCopiesSummary.replace('{perLine}', String(perLine))
+   return summary.replace('{count}', String(counts.printed))
+}
+
+/** "For each: " and the array's chip, the name of a repeat that has its array. */
+function RepeatName({ array, t }: { array: string; t: T }) {
+   const [before, after = ''] = t.typstRepeatBracket.split('{array}')
+   return (
+      <span data-panel-name="" className="flex min-w-0 items-center gap-1 text-sm leading-6 font-semibold text-text">
+         <span className="shrink-0">{before.trim()}</span>
+         <span className="min-w-0 truncate rounded bg-data/14 px-1.5 font-mono text-[11.5px] leading-5 font-medium text-data">{array}</span>
+         {after.trim() !== '' && <span className="shrink-0">{after.trim()}</span>}
+      </span>
+   )
 }
 
 // #############
@@ -83,7 +107,8 @@ export function PanelHeader({ node, isFilled, hasRules, windowTarget, onCollapse
    const nameTarget = nameTargetOf(node)
    const derivedName = nodeDisplayName(loneTextBlockOf(node) ?? node, t, NAME_LENGTH)
    const name = nameTarget !== null && nameTarget.label.trim() !== '' ? nameTarget.label.slice(0, NAME_LENGTH) : derivedName
-   const summary = summaryOf(node, t)
+   const summary = summaryOf(editing.document, node, t)
+   const repeatArray = ownRepeatSource(node)?.array
 
    const rename = (next: string): void => {
       if (nameTarget === null) return
@@ -137,7 +162,8 @@ export function PanelHeader({ node, isFilled, hasRules, windowTarget, onCollapse
                   <span data-panel-kind="" className="truncate">{kindLabel}</span>
                </div>
                <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                  {nameTarget === null || isFilled
+                  {repeatArray !== undefined ? <RepeatName array={repeatArray} t={t} />
+                     : nameTarget === null || isFilled
                      ? <span data-panel-name="" className="min-w-0 truncate text-sm leading-6 font-semibold text-text">{name}</span>
                      : (
                         <TypstEditableName

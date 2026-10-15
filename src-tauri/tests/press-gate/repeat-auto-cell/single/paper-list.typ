@@ -123,7 +123,8 @@
   let printed-rows = rows("papers")
   if printed-rows.len() > 0 [#grid(
   columns: (auto, auto, 1fr, auto),
-  column-gutter: 4mm,
+  column-gutter: 0pt,
+  inset: (x: 4mm / 2),
   row-gutter: 2mm,
   ..for (row-number, row) in printed-rows.enumerate(start: 1) {
     (

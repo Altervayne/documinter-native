@@ -2,8 +2,8 @@
  * The Structure panel's tree of a Typst document: the page templates with their items, then the main flow in
  * reading order. A template's items sit in three sections, the pages its lists print on (every page, the first
  * page, the following pages), each node once. A row is one node, stepped in under the grid, columns or placed node
- * that holds it (a grid cell is not a row of its own: its content sits right under its grid). Pure, so the panel
- * only renders.
+ * that holds it (a grid cell is not a row of its own: its content sits right under its grid). A Repeat or a grid
+ * repeating its row carries its array, which names it. Pure, so the panel only renders.
  */
 
 // -- Utils Imports --
@@ -12,11 +12,12 @@ import { findCell, MASTER_SCOPES, walkMaster, walkNodes } from './model/nodeInde
 import { isEmptyNode } from './emptyNodes'
 import { loneSlotOf, placedOwnName } from './model/placedName'
 import { isSlot, slotOf } from './model/slotSetting'
+import { ownRepeatSource } from './model/pressScope'
 import { tableSizeOf } from './press/dataLabels'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
-import type { NodeId, PaperSize, TypstDocument } from './model/types'
+import type { DataPath, NodeId, PaperSize, TypstDocument } from './model/types'
 import type { TableSize } from './press/dataLabels'
 import type { ShowsOn } from './templateMode'
 
@@ -24,8 +25,9 @@ import type { ShowsOn } from './templateMode'
 // # TYPES #
 // #########
 
-/** The small tag a row carries for a node that is not plain flow content. */
-export type StructureTag = 'placed' | 'slot' | 'grid' | 'repeats'
+/** The small tag a row carries for a node that is not plain flow content: `noArray` for a Repeat whose array is not
+ *  chosen yet. */
+export type StructureTag = 'placed' | 'slot' | 'grid' | 'repeats' | 'noArray'
 
 export interface StructureRow {
    nodeId:  NodeId
@@ -44,6 +46,8 @@ export interface StructureRow {
    hasEditorWindow: boolean
    /** A table's size, which names it when it shows no text; null for any other node. */
    tableSize: TableSize | null
+   /** The array a Repeat or a repeated grid row prints an item of; null for any other node and a Repeat with none. */
+   repeatArray: DataPath | null
 }
 
 /** The rows of one page template that print on the same pages, in the order its lists hold them: header,
@@ -78,6 +82,8 @@ const PREVIEW_LENGTH = 60
 // ###########
 
 function tagOf(kind: TypstBlockKind, node: NodeLocation['node']): StructureTag | null {
+   if (node.kind === 'repeat') return node.array === undefined ? 'noArray' : 'repeats'
+   if (node.kind === 'grid' && node.repeat !== undefined) return 'repeats'
    if (node.kind === 'block' && node.rowBindings?.some(binding => binding.repeat !== undefined)) return 'repeats'
    if (isSlot(node) || loneSlotOf(node) !== null) return 'slot'
    if (kind === 'placed') return 'placed'
@@ -99,6 +105,7 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       tag:     tagOf(kind, location.node),
       hasEditorWindow: location.node.kind === 'block' || location.node.kind === 'raw',
       tableSize: location.node.kind === 'block' && location.node.type === 'table' ? tableSizeOf(location.node) : null,
+      repeatArray: ownRepeatSource(location.node)?.array ?? null,
    }
 }
 

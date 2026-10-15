@@ -2,7 +2,8 @@
  * Making a table body row repeat for each item of an array, and stopping it, on whichever table the caller names
  * (the row gutter's menu and an array dropped on a row both come here). Stopping, or switching to another array,
  * removes the item chips the rows can no longer read in the same undo step (the operation's `pruned`), and a toast
- * says how many went. A table repeats one row range: asking for a second says so instead.
+ * says how many went. A table repeats one row range: asking for a second says so instead. New Array field... makes
+ * the array and repeats the row over it in one step.
  */
 
 // -- Context Imports --
@@ -11,7 +12,9 @@ import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
+import { todayIso } from '../lib/today'
 import { clearRowBinding, setRowBinding, tableAt } from '../lib/typst/model/bindingOperations'
+import { withChosenArray } from '../lib/typst/model/pressFieldSeeding'
 import { rowBindingAt } from '../lib/typst/model/pressScope'
 import { repeatedRangeOf } from '../lib/typst/model/tableLines'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
@@ -21,8 +24,9 @@ import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import type { DataPath, NodeId, OperationResult, TableRowBinding, TypstDocument } from '../lib/typst/model/types'
 
 export interface TableRepeat {
-   /** Repeats the range holding `row` (the row alone when no range holds it) over `array`, one undo step. */
-   repeatRow:     (tableId: NodeId, row: number, array: DataPath) => void
+   /** Repeats the range holding `row` (the row alone when no range holds it) over `array`, one undo step; null makes
+    *  a new Array field for it in that step. */
+   repeatRow:     (tableId: NodeId, row: number, array: DataPath | null) => void
    /** Stops the table's repeating range, one undo step. */
    stopRepeating: (tableId: NodeId) => void
 }
@@ -33,7 +37,7 @@ export function useTableRepeat(): TableRepeat {
    const editing = useTypstEditing()
    const toast = useToast()
 
-   function repeatRow(tableId: NodeId, row: number, array: DataPath): void {
+   function repeatRow(tableId: NodeId, row: number, array: DataPath | null): void {
       const table = tableAt(editing.document, tableId)
       if (table === null) return
       const repeating = repeatedRangeOf(table)
@@ -42,12 +46,14 @@ export function useTableRepeat(): TableRepeat {
          toast.showToast(lang.t.typstRepeatOnlyOne, { type: 'warning' })
          return
       }
-      const binding: TableRowBinding = current === null ? { row, repeat: array } : { ...current, repeat: array }
-      const pruned = setRowBinding(editing.document, tableId, binding).pruned ?? 0
-      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => setRowBinding(document, tableId, binding), { coalesce: false })
-      if (pruned > 0) {
+      const bindingOver = (chosen: DataPath): TableRowBinding => (current === null ? { row, repeat: chosen } : { ...current, repeat: chosen })
+      const options = { today: todayIso(), firstSample: { id: crypto.randomUUID(), name: lang.t.typstDataDefaultSample }, language: lang.lang }
+      const repeat = (document: TypstDocument): OperationResult => withChosenArray(document, array, options, (next, chosen) => setRowBinding(next, tableId, bindingOver(chosen)))
+      const pruned = repeat(editing.document).pruned ?? 0
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, repeat, { coalesce: false })
+      if (pruned > 0 && array !== null) {
          toast.showToast(lang.t.typstRepeatSwitched
-            .replace('{row}', String(displayedRowNumber(binding.row)))
+            .replace('{row}', String(displayedRowNumber(row)))
             .replace('{array}', () => array)
             .replace('{count}', String(pruned)), { type: 'success' })
       }

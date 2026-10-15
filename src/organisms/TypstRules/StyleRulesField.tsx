@@ -1,7 +1,7 @@
 /*
  * The Block panel's Style rules field: the target's style rules in the order they apply (the last matching one
  * wins a look), and "+ Rule", which opens the Rule window on a new rule with its field picker open. Empty, it is
- * only its label and the button.
+ * only its label and the button. On a repeat's items it reads Item style rules: each rule tested on each item.
  */
 
 // -- Icon Imports --
@@ -32,7 +32,7 @@ export function StyleRulesField({ target }: { target: RuleTarget }) {
    const entries: RuleEntry[] = (site.rules.styles ?? []).map((rule, index) => ({ site, part: { kind: 'style', index }, rule }))
    return (
       <TypstInspectorField
-         label={t.typstStyleRules}
+         label={target.kind === 'items' ? t.typstItemStyles : t.typstStyleRules}
          trailing={
             <button
                type="button"

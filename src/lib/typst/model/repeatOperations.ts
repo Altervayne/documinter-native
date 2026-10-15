@@ -5,7 +5,8 @@
  * repeatPlacement.ts). A change that leaves item chips with nothing to read removes them in the same result and
  * counts them (`pruned`), for the caller's toast; item rules are kept and flagged incomplete on read, as on a table
  * row. The per-item rules themselves are written through the rule operations on the `items` target
- * (ruleOperations.ts), complete in the item scope.
+ * (ruleOperations.ts), complete in the item scope. The refusals say why a node cannot start repeating where it
+ * stands, so a menu can show the entry disabled with its reason.
  *
  * Undo: insert, wrap, stop repeating, the array and repeating a grid row are structural
  * (TYPST_STRUCTURE_UNDO_KIND, never coalesced); copies per line, the gap and the spaces above and below are
@@ -18,12 +19,20 @@ import { findNode, isIdInUse } from './nodeIndex'
 import { withPruned } from './operations'
 import { pressOf, unchanged } from './pressLayer'
 import { innermostArray, outOfScopeChipCountIn, pruneNodesForScope, pruneOutOfScopeChips, repeatSourcesAround } from './pressScope'
-import { canGridRepeat, templateMayHold } from './repeatPlacement'
+import { canGridRepeat, isInTemplate, templateMayHold } from './repeatPlacement'
 import { flowOpensWithBreak, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
 import type { NodeLocation } from './nodeIndex'
 import type { DataPath, FlowNode, GridNode, Length, NodeId, OperationResult, RepeatNode, TypstDocument } from './types'
+
+// #########
+// # TYPES #
+// #########
+
+/** Why a node cannot start repeating where it is: it sits in a template already, in page template content, it
+ *  holds something that repeats (repeats do not nest), or it is a grid of more than one row or with merged cells. */
+export type RepeatRefusal = 'insideRepeat' | 'pageTemplate' | 'holdsRepeat' | 'shape'
 
 // #############
 // # CONSTANTS #
@@ -70,6 +79,51 @@ function isNonNegative(value: number): boolean {
    return Number.isFinite(value) && value >= 0
 }
 
+/** Whether `next` (a Repeat around the node, or the grid repeating its row) fits where the node stands. */
+function fitsWhereItStands(document: TypstDocument, location: NodeLocation, next: FlowNode): boolean {
+   const context = resolveParent(document, location.parent)
+   return context !== null && nodesFitParent(document, [next], context)
+}
+
+/** The refusal shared by a wrap and a repeated row: the place a repeat may not start at. */
+function placeRefusal(document: TypstDocument, location: NodeLocation): RepeatRefusal | null {
+   if (location.region !== 'flow') return 'pageTemplate'
+   return isInTemplate(document, location.ancestors) ? 'insideRepeat' : null
+}
+
+// ############
+// # REFUSALS #
+// ############
+
+/** Why a node cannot be wrapped in a Repeat where it stands, null when it can. Null too for what a template never
+ *  holds and a placed item (`canEverWrap` says which), whose menus leave the wrap out. */
+export function wrapRefusal(document: TypstDocument, nodeId: NodeId): RepeatRefusal | null {
+   const location = findNode(document, nodeId)
+   if (location === null || !canEverWrap(location.node)) return null
+   const place = placeRefusal(document, location)
+   if (place !== null) return place
+   const probe: RepeatNode = { kind: 'repeat', id: nodeId, body: [location.node] }
+   return templateMayHold(location.node) && fitsWhereItStands(document, location, probe) ? null : 'holdsRepeat'
+}
+
+/** Whether a node is of a kind a Repeat can ever hold: not a placed item (it moves with its anchor, which a wrap
+ *  carries), a title, a page number or a page break. */
+export function canEverWrap(node: FlowNode): boolean {
+   return node.kind !== 'placed' && node.kind !== 'title' && node.kind !== 'pageNumber' && node.kind !== 'break'
+}
+
+/** Why a grid cannot repeat its row where it stands, null when it can (or already does). */
+export function gridRepeatRefusal(document: TypstDocument, gridId: NodeId): RepeatRefusal | null {
+   const location = findNode(document, gridId)
+   if (location === null || location.node.kind !== 'grid') return null
+   const grid = location.node
+   if (grid.repeat !== undefined) return null
+   const place = placeRefusal(document, location)
+   if (place !== null) return place
+   if (!canGridRepeat(grid)) return 'shape'
+   return fitsWhereItStands(document, location, { ...grid, repeat: { array: '' } }) ? null : 'holdsRepeat'
+}
+
 // ##########
 // # CREATE #
 // ##########
@@ -89,9 +143,8 @@ export function wrapInRepeat(document: TypstDocument, nodeId: NodeId, repeatId: 
    if (location === null || location.node.kind === 'placed' || !templateMayHold(location.node)) return unchanged(document)
    if (array !== undefined && !isRepeatableArray(document, array)) return unchanged(document)
    if (isIdInUse(document, repeatId)) return unchanged(document)
-   const context = resolveParent(document, location.parent)
    const repeat: RepeatNode = { kind: 'repeat', id: repeatId, ...(array === undefined ? {} : { array }), body: [location.node] }
-   if (context === null || !nodesFitParent(document, [repeat], context)) return unchanged(document)
+   if (!fitsWhereItStands(document, location, repeat)) return unchanged(document)
    const next = updateParentList(document, location.parent, list => list.map(node => (node.id === nodeId ? repeat : node)))
    return { document: next, touched: [repeatId, nodeId] }
 }
@@ -105,8 +158,7 @@ export function repeatGridRow(document: TypstDocument, gridId: NodeId, array: Da
    if (grid.repeat !== undefined) return setRepeatArray(document, gridId, array)
    if (!isRepeatableArray(document, array) || !canGridRepeat(grid)) return unchanged(document)
    const next: GridNode = { ...grid, repeat: { array } }
-   const context = resolveParent(document, location.parent)
-   if (context === null || !nodesFitParent(document, [next], context)) return unchanged(document)
+   if (!fitsWhereItStands(document, location, next)) return unchanged(document)
    return { document: updateNodeById(document, gridId, () => next), touched: [gridId] }
 }
 

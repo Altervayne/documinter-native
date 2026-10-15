@@ -22,7 +22,8 @@
   let printed-rows = rows("papers").enumerate()
   if printed-rows.len() > 0 [#grid(
   columns: (auto, auto, 1fr, auto),
-  column-gutter: 4mm,
+  column-gutter: 0pt,
+  inset: (x: 4mm / 2),
   row-gutter: 2mm,
   stroke: rgb(0, 0, 0, 0),
   ..for (row-number, (row-index, row)) in printed-rows.enumerate(start: 1) {

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { blockPanelSections, BLOCK_PANEL_SECTIONS, filledContentOf, panelLeafOf, showsDataSection, windowTargetOf } from './blockPanelSections'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { findNode } from './model/nodeIndex'
+import { compare, visibility } from './model/fixtures'
 import { nameTargetOf, renameNameTarget } from './model/placedName'
 import type { BlockPanelSectionId } from './blockPanelSections'
-import type { BlockNode, FlowNode, GridNode, PlacedNode, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, GridNode, PlacedNode, RepeatNode, TypstDocument } from './model/types'
 
 // The Block panel's sections: one fixed order, the sections each node kind shows, the optional ones in use, the
 // changed marks read off the model, Data's rule (never on a page break or a page number, always with a repeat or
@@ -220,5 +221,26 @@ describe('the Slot section inside a Repeat', () => {
       expect(ids(document, 'text')).not.toContain('slot')
       expect(ids(document, 'kept')).toContain('slot')
       expect(ids(flowDocument([paragraph()]), 'text')).toContain('slot')
+   })
+})
+
+describe('a Repeat and a repeated grid row', () => {
+   const cards: RepeatNode = { kind: 'repeat', id: 'cards', array: 'exhibitors', body: [paragraph()] }
+   const papers: GridNode = { kind: 'grid', id: 'papers', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [] }], repeat: { array: 'papers' } }
+
+   it('give a Repeat Columns (its copies per line), Layout (its spaces) and Data, marked changed off their defaults', () => {
+      expect(ids(flowDocument([cards]), 'cards')).toEqual(['columns', 'layout', 'data', 'placedItems'])
+      expect(section(flowDocument([cards]), 'cards', 'columns').changed).toBe(false)
+      expect(section(flowDocument([cards]), 'cards', 'data').changed).toBe(false)
+      const spaced = flowDocument([{ ...cards, columns: 2, spaceAbove: 1 }])
+      expect(section(spaced, 'cards', 'columns').changed).toBe(true)
+      expect(section(spaced, 'cards', 'layout').changed).toBe(true)
+      const filtered = flowDocument([{ ...cards, itemRules: visibility('showWhen', compare('exhibitors[].hall', 'present')) }])
+      expect(section(filtered, 'cards', 'data').changed).toBe(true)
+   })
+
+   it('show Data on a repeated grid row even outside a data document', () => {
+      expect(showsDataSection(papers, false)).toBe(true)
+      expect(ids(flowDocument([papers]), 'papers')).toContain('data')
    })
 })

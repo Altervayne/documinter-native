@@ -8,7 +8,8 @@
  * text, slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table,
  * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section. Data never shows for a
  * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
- * document. Outside template mode, page template content shows only what filling it allows.
+ * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
+ * above and below the group. Outside template mode, page template content shows only what filling it allows.
  */
 
 // -- Lib Imports --
@@ -20,6 +21,7 @@ import { anchoredRunOf } from './model/placedAnchors'
 import { loneTextBlockOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
 import { nodeRuleSites } from './model/ruleSites'
+import { holdsTemplate } from './model/repeatPlacement'
 import { canBeSlot, isSlotEligible, slotFrameOf } from './model/slotSetting'
 import { templateEntryOf } from './templateMode'
 
@@ -92,7 +94,9 @@ function placedItemOf(document: TypstDocument, node: FlowNode): PlacedNode | nul
    return location.region === 'flow' || location.parent.kind === 'masterRegion' ? node : null
 }
 
-function hasRepeat(leaf: BlockNode | null): boolean {
+/** A Repeat, a grid repeating its row, or a table whose row range repeats. */
+function hasRepeat(node: FlowNode, leaf: BlockNode | null): boolean {
+   if (holdsTemplate(node)) return true
    return leaf !== null && leaf.type === 'table' && (leaf.rowBindings ?? []).some(binding => binding.repeat !== undefined)
 }
 
@@ -134,7 +138,7 @@ export function filledContentOf(document: TypstDocument, nodeId: NodeId): Filled
  *  chosen there. */
 export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
    if (node.kind === 'break' || node.kind === 'pageNumber') return false
-   return node.kind === 'repeat' || hasFields || hasRepeat(panelLeafOf(node)) || holdsRules(node)
+   return hasFields || hasRepeat(node, panelLeafOf(node)) || holdsRules(node)
 }
 
 /** Whether the Content section has something for the node: a text block's text, a title, an image's picture, a
@@ -148,6 +152,7 @@ function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | n
 
 function columnsChanged(node: FlowNode, leaf: BlockNode | null): boolean {
    if (node.kind === 'grid') return node.columnGap !== undefined || node.verticalAlign !== undefined
+   if (node.kind === 'repeat') return node.columns !== undefined || node.gap !== undefined
    if (leaf === null) return false
    return (leaf.columnAlign ?? []).some(align => align !== 'left') || leaf.columnWidths !== undefined
 }
@@ -215,9 +220,10 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (leaf !== null && isSlotEligible(leaf) && (leaf.slot !== undefined || canBeSlot(document, leaf.id))) {
       add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)
    }
-   if (isTable || node.kind === 'grid') add('columns', columnsChanged(node, leaf))
+   if (isTable || node.kind === 'grid' || node.kind === 'repeat') add('columns', columnsChanged(node, leaf))
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
+   if (node.kind === 'repeat') add('layout', node.spaceAbove !== undefined || node.spaceBelow !== undefined)
    if (item !== null) add('placement', item.layer !== undefined)
    if (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null) add('frame', frameChanged(document, node, item, leaf))
    if (item !== null) add('frameStyle', item.frame !== undefined, item.frame !== undefined)
@@ -225,7 +231,8 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
       const entry = templateEntryOf(document, nodeId)
       add('template', template.lockOf?.lock !== undefined || (template.showsOn && entry?.showsOn !== 'every'))
    }
-   if (showsDataSection(node, context.hasFields)) add('data', holdsRules(node) || hasRepeat(leaf))
+   // A repeat is what a Repeat is: only its rules mark its Data as changed.
+   if (showsDataSection(node, context.hasFields)) add('data', holdsRules(node) || (!holdsTemplate(node) && hasRepeat(node, leaf)))
    if (anchored > 0 || canPlaceItemAt(document, node)) add('placedItems', false, anchored > 0)
    if (leaf !== null) add('link', leaf.handle !== undefined, leaf.handle !== undefined)
    return sections

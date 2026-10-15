@@ -56,6 +56,8 @@ import { PanelHeader } from './PanelHeader'
 import { CopyStatusLine, PanelNotes } from './PanelNotes'
 import { PlacedItemsFields } from './PlacedItemsFields'
 import { PlacementFields } from './PlacementFields'
+import { RepeatColumnsFields } from './RepeatColumnsFields'
+import { RepeatLayoutFields } from './RepeatLayoutFields'
 
 // ###########
 // # HELPERS #
@@ -185,10 +187,12 @@ export function TypstBlockPanel() {
             return leaf === null ? null : <TypstSlotFields leaf={leaf} />
          case 'columns':
             if (node.kind === 'grid') return <TypstGridInspector grid={node} operations={operations} />
+            if (node.kind === 'repeat') return <RepeatColumnsFields repeat={node} />
             return leaf === null ? null : <TableColumnsFields table={leaf} />
          case 'rowsLines':
             return leaf === null ? null : <><TypstTableHeaderField table={leaf} /><TypstTableLinesField table={leaf} /></>
          case 'layout':
+            if (node.kind === 'repeat') return <RepeatLayoutFields repeat={node} />
             return leaf === null ? null : <LayoutFields leaf={leaf} />
          case 'placement':
             return item === null ? null : <PlacementFields node={item} />

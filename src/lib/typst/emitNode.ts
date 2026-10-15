@@ -344,11 +344,14 @@ function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode
 }
 
 /** A grid's own arguments: its tracks, gaps and alignment. In the preview a grid with an `auto` column strokes its
- *  cells with lines nothing sees, so the page reports where that column was laid out. */
-function gridSettings(grid: GridNode, context: FlowEmitContext): string[] {
+ *  cells with lines nothing sees, so the page reports where that column was laid out. A `band` grid (a repeated row
+ *  whose items can take a background) moves its column gap into the cells, half on each side, so a tinted row prints
+ *  as one band: text keeps the gap between columns, the outer edges move in by half of it. */
+function gridSettings(grid: GridNode, context: FlowEmitContext, band = false): string[] {
    const settings = [`columns: ${typstTrackList(grid.columns)}`]
    if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
-   if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
+   if (grid.columnGap !== undefined && band && grid.columnGap.value > 0) settings.push('column-gutter: 0pt', `inset: (x: ${typstLength(grid.columnGap)} / 2)`)
+   else if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
    if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
    if (context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')) settings.push(`stroke: ${PROBE_STROKE}`)
@@ -451,7 +454,8 @@ function writeRepeat(writer: SourceWriter, repeat: RepeatNode, source: RepeatSou
 }
 
 /** A grid whose one row prints once per printed item, its columns shared by every item. In the preview the copy
- *  label is bound once per item and set on every cell; each cell takes the item's background as its fill. */
+ *  label is bound once per item and set on every cell; each cell takes the item's background as its fill, the
+ *  cells of a row meeting as one band. */
 function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatSource, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
    const loop = grid.cells.length === 0 ? null : itemLoop(grid, source, context)
    if (loop === null) {
@@ -461,7 +465,7 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
    const labeled = context.copyLabels === true
    const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null }
    writeGuarded(writer, loop, () => framed(writer, fills, () => {
-      writer.syntax(`#grid(\n  ${gridSettings(grid, context).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
+      writer.syntax(`#grid(\n  ${gridSettings(grid, context, loop.fills.length > 0).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
       if (labeled) writer.syntax(`    let ${loop.scope.copy} = ${copyLabel(grid.id, loop.scope.depth)}\n`)
       writer.syntax('    (')
       const autoColumns = autoColumnCells(grid)

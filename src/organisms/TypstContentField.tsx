@@ -22,6 +22,8 @@ import { useRuleActions } from '../hooks/useRuleActions'
 
 // -- Lib Imports --
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { enclosingArray } from '../lib/typst/model/pressScope'
+import { fieldScopeKindAt } from '../lib/typst/press/fieldPicker'
 import { textRangesOf } from '../lib/typst/model/textRanges'
 import { activeOutcome } from '../lib/typst/rules/ruleStatus'
 import { subjectSite } from '../lib/typst/rules/ruleSubject'
@@ -148,6 +150,9 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
       setMenu({ x: event.clientX, y: event.clientY, selection: selected })
    }
 
+   // A text of a repeat's template reads the items of its array: its chips and its picker take that scope.
+   const fieldScope = enclosingArray(editing.document, nodeId) ?? undefined
+
    function handleClick(event: MouseEvent<HTMLDivElement>): void {
       const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-field]')
       if (chip !== null && hostRef.current?.contains(chip) === true) selectChipElement(chip)
@@ -185,7 +190,14 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
                </span>
             </div>
          )}
-         <div ref={hostRef} className="typst-content-field" onContextMenu={handleContextMenu} onClick={handleClick}>
+         <div
+            ref={hostRef}
+            className="typst-content-field"
+            data-field-scope={fieldScope}
+            data-field-scope-kind={fieldScope === undefined ? undefined : fieldScopeKindAt(editing.document, nodeId) ?? undefined}
+            onContextMenu={handleContextMenu}
+            onClick={handleClick}
+         >
             <RichEditable
                content={content}
                onCommit={onCommit}

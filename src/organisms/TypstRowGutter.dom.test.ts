@@ -192,7 +192,7 @@ describe('the row gutter', () => {
          '# Row 2', t.insertRowAbove, t.insertRowBelow, t.deleteTableRow, '---', t.typstRepeatForEach, t.typstShowWhenMenu, t.typstHideWhenMenu, t.typstStyleRuleMenu,
       ])
       act(() => row('repeat').click())
-      expect(menuLines(1)).toEqual(['items2 items'])
+      expect(menuLines(1)).toEqual(['items2 items', '---', 'New Array field...'])
    })
 
    it('inserts a row above and below and deletes this row, each one undo step landing where it says', () => {

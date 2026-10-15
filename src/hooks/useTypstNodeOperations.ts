@@ -49,7 +49,7 @@ export function useTypstNodeOperations(nodeId: NodeId | null): NodeOperations | 
 
 /** The operations of the node `nodeId` over an editing seam, for a caller that picks the node per call (a menu
  *  acting on the node it was opened for). The language and the toasts are read only when a delete carries
- *  anchored items: a surface may run without them. */
+ *  anchored items or a move removes item chips: a surface may run without them. */
 export function nodeOperationsOf(
    editing: TypstEditing, lang: ReturnType<typeof useLang>, toast: ReturnType<typeof useToast>, nodeId: NodeId | null,
 ): NodeOperations | null {
@@ -60,13 +60,21 @@ export function nodeOperationsOf(
    const structural = { coalesce: false }
    const commitStructure = (operation: Parameters<typeof editing.commit>[1]): readonly NodeId[] =>
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, structural)
+   // A move out of a repeat's template (or into another array's) drops the item chips it can no longer read, in the
+   // same step; the toast says how many.
+   const commitMove = (operation: Parameters<typeof editing.commit>[1]): readonly NodeId[] => {
+      const pruned = operation(editing.document).pruned ?? 0
+      const touched = commitStructure(operation)
+      if (touched.length > 0 && pruned > 0) toast.showToast(lang.t.typstMovePruned.replace('{count}', String(pruned)), { type: 'success' })
+      return touched
+   }
 
    return {
       location,
       siblings,
-      moveUp:    () => commitStructure(document => moveNodeStep(document, nodeId, 'up')),
-      moveDown:  () => commitStructure(document => moveNodeStep(document, nodeId, 'down')),
-      moveInto:  (parent, index, replaces) => commitStructure(document => moveNodeInto(document, nodeId, parent, index, replaces)),
+      moveUp:    () => commitMove(document => moveNodeStep(document, nodeId, 'up')),
+      moveDown:  () => commitMove(document => moveNodeStep(document, nodeId, 'down')),
+      moveInto:  (parent, index, replaces) => commitMove(document => moveNodeInto(document, nodeId, parent, index, replaces)),
       duplicate: () => {
          // One id generator per commit: the operation runs again against the freshest state, and both runs
          // must mint the same copy ids.

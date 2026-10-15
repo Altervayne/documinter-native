@@ -18,6 +18,7 @@ import { collectLinkableTables, collectTableSources } from '../lib/graphTableDat
 import { focusBlockSourceLine } from '../lib/treeNavigation'
 import { findNode, walkDocument } from '../lib/typst/model/nodeIndex'
 import { enclosingArray } from '../lib/typst/model/pressScope'
+import { fieldScopeKindAt } from '../lib/typst/press/fieldPicker'
 import { addAsset, insertNodes, updateLeaf, updateNode, type LeafPatch } from '../lib/typst/model/operations'
 import { assetRecordFor, computeAssetKey } from '../lib/typst/model/assetKeys'
 import { reportError } from '../lib/errors'
@@ -133,9 +134,10 @@ function LeafWindow({ request }: LeafWindowProps) {
 
    // A leaf inside a Repeat's template reads the items of its array: its chips take that scope.
    const fieldScope = enclosingArray(editing.document, nodeId) ?? undefined
+   const fieldScopeKind = fieldScope === undefined ? undefined : fieldScopeKindAt(editing.document, nodeId) ?? undefined
    const frame = (content: ReactNode): ReactNode => (
       <div style={{ '--doc-accent': TYPST_DOCUMENT_LOOK.docAccent, background: 'var(--doc-canvas-bg)', borderRadius: 6 } as CSSProperties}>
-         <div className="doc-render" data-block-id={nodeId} data-field-scope={fieldScope} style={{ padding: '0.75rem 1rem' }}>{content}</div>
+         <div className="doc-render" data-block-id={nodeId} data-field-scope={fieldScope} data-field-scope-kind={fieldScopeKind} style={{ padding: '0.75rem 1rem' }}>{content}</div>
       </div>
    )
 

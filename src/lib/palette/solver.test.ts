@@ -4,11 +4,13 @@ import { contrast, hexToOklch, luminance } from './color'
 import { DEFAULT_INPUTS, type ContrastStep, type PaletteInputs } from './inputs'
 import { PRESETS } from './presets'
 import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, type PaletteTheme } from './roles'
-import { STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
+import { STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette, type SolvedPalette } from './solver'
 
 // The stress set: a blue, a yellow and a near-black accent, at no tint and full tint, each contrast step, in
 // Color and Mono, light and dark; then every preset the same way. Every case must pass every minimum, and what
 // the solver reports must be what the checks find.
+// Solving is the whole cost of these sweeps, so each case is solved once per run and shared, and each sweep runs
+// one accent (or the presets) per test, which keeps every test short on a loaded run.
 
 const THEMES: readonly PaletteTheme[] = ['dark', 'light']
 const CONTRASTS: readonly ContrastStep[] = [-1, 0, 1]
@@ -18,16 +20,14 @@ function describeCase(inputs: PaletteInputs, theme: PaletteTheme): string {
    return `${theme} ${JSON.stringify(inputs)}`
 }
 
-function stressCases(): PaletteInputs[] {
+function accentCases(accent: string): PaletteInputs[] {
    const cases: PaletteInputs[] = []
-   for (const accent of STRESS_ACCENTS) {
-      for (const darkAccent of [null, accent]) {
-         for (const tintHue of [Math.round(hexToOklch(accent).h), 30, 250]) {
-            for (const tintStrength of [0, 100]) {
-               for (const contrastStep of CONTRASTS) {
-                  for (const mono of [false, true]) {
-                     cases.push({ accent, darkAccent, tintHue, tintStrength, contrast: contrastStep, mono })
-                  }
+   for (const darkAccent of [null, accent]) {
+      for (const tintHue of [Math.round(hexToOklch(accent).h), 30, 250]) {
+         for (const tintStrength of [0, 100]) {
+            for (const contrastStep of CONTRASTS) {
+               for (const mono of [false, true]) {
+                  cases.push({ accent, darkAccent, tintHue, tintStrength, contrast: contrastStep, mono })
                }
             }
          }
@@ -36,10 +36,31 @@ function stressCases(): PaletteInputs[] {
    return cases
 }
 
+function stressCases(): PaletteInputs[] {
+   return STRESS_ACCENTS.flatMap(accentCases)
+}
+
 function presetCases(): PaletteInputs[] {
    return PRESETS.flatMap(preset => CONTRASTS.flatMap(contrastStep => [false, true].map(mono => ({
       ...preset.inputs, contrast: contrastStep, mono,
    }))))
+}
+
+const CASE_GROUPS: readonly { name: string; cases: PaletteInputs[] }[] = [
+   ...STRESS_ACCENTS.map(accent => ({ name: `accent ${accent}`, cases: accentCases(accent) })),
+   { name: 'the presets', cases: presetCases() },
+]
+
+const solvedCases = new Map<string, SolvedPalette>()
+
+function solveOnce(inputs: PaletteInputs, theme: PaletteTheme): SolvedPalette {
+   const key = describeCase(inputs, theme)
+   let solved = solvedCases.get(key)
+   if (solved === undefined) {
+      solved = solvePalette(inputs, theme)
+      solvedCases.set(key, solved)
+   }
+   return solved
 }
 
 describe('the default palette', () => {
@@ -62,21 +83,23 @@ describe('the default palette', () => {
 })
 
 describe('the stress set', () => {
-   it('passes every minimum in every case', () => {
-      const failures: string[] = []
-      for (const inputs of [...stressCases(), ...presetCases()]) {
-         for (const theme of THEMES) {
-            const solved = solvePalette(inputs, theme)
-            for (const check of solved.unmet) failures.push(`${describeCase(inputs, theme)}: ${check.id} ${check.ratio.toFixed(2)} on ${check.lowestOn}`)
+   for (const group of CASE_GROUPS) {
+      it(`passes every minimum in every case, ${group.name}`, () => {
+         const failures: string[] = []
+         for (const inputs of group.cases) {
+            for (const theme of THEMES) {
+               const solved = solveOnce(inputs, theme)
+               for (const check of solved.unmet) failures.push(`${describeCase(inputs, theme)}: ${check.id} ${check.ratio.toFixed(2)} on ${check.lowestOn}`)
+            }
          }
-      }
-      expect(failures).toEqual([])
-   })
+         expect(failures).toEqual([])
+      })
+   }
 
    it('reports exactly what the checks find, never a pass it did not reach', () => {
       for (const inputs of [...stressCases().slice(0, 40), ...presetCases()]) {
          for (const theme of THEMES) {
-            const solved = solvePalette(inputs, theme)
+            const solved = solveOnce(inputs, theme)
             expect(solved.checks).toEqual(checkPalette(solved.table, theme))
             expect(solved.unmet).toEqual(solved.checks.filter(check => !check.pass))
          }
@@ -86,7 +109,7 @@ describe('the stress set', () => {
    it('gives a full table of hex colors', () => {
       for (const inputs of presetCases()) {
          for (const theme of THEMES) {
-            const table = solvePalette(inputs, theme).table
+            const table = solveOnce(inputs, theme).table
             expect(Object.keys(table).sort()).toEqual([...ROLES].sort())
             for (const role of ROLES) expect(table[role], role).toMatch(/^#[0-9a-f]{6}$/)
          }
@@ -154,8 +177,6 @@ describe('the solver', () => {
 })
 
 describe('the surface steps', () => {
-   const allCases = (): PaletteInputs[] => [...stressCases(), ...presetCases()]
-
    it('give every role of a group one value in each default table', () => {
       for (const theme of THEMES) {
          for (const roles of Object.values(STEP_GROUPS[theme])) {
@@ -188,32 +209,34 @@ describe('the surface steps', () => {
       }
    })
 
-   it('keep every group one value after any solve', () => {
-      for (const inputs of allCases()) {
-         for (const theme of THEMES) {
-            const table = solvePalette(inputs, theme).table
-            for (const roles of Object.values(STEP_GROUPS[theme])) {
-               expect(new Set(roles.map(role => table[role])).size, `${describeCase(inputs, theme)} ${roles[0]}`).toBe(1)
+   for (const group of CASE_GROUPS) {
+      it(`keep every group one value after any solve, ${group.name}`, () => {
+         for (const inputs of group.cases) {
+            for (const theme of THEMES) {
+               const table = solveOnce(inputs, theme).table
+               for (const roles of Object.values(STEP_GROUPS[theme])) {
+                  expect(new Set(roles.map(role => table[role])).size, `${describeCase(inputs, theme)} ${roles[0]}`).toBe(1)
+               }
             }
          }
-      }
-   })
+      })
 
-   it('keep the inactive tab chip darker than the active tab', () => {
-      for (const inputs of allCases()) {
-         for (const theme of THEMES) {
-            const table = solvePalette(inputs, theme).table
-            expect(luminance(table.tabIdle), describeCase(inputs, theme)).toBeLessThan(luminance(table.tabActive))
+      it(`keep the inactive tab chip darker than the active tab, ${group.name}`, () => {
+         for (const inputs of group.cases) {
+            for (const theme of THEMES) {
+               const table = solveOnce(inputs, theme).table
+               expect(luminance(table.tabIdle), describeCase(inputs, theme)).toBeLessThan(luminance(table.tabActive))
+            }
          }
-      }
-   })
+      })
 
-   it('list each role at most once among the adjustments', () => {
-      for (const inputs of allCases()) {
-         for (const theme of THEMES) {
-            const roles = solvePalette(inputs, theme).adjustments.map(adjustment => adjustment.role)
-            expect(new Set(roles).size, describeCase(inputs, theme)).toBe(roles.length)
+      it(`list each role at most once among the adjustments, ${group.name}`, () => {
+         for (const inputs of group.cases) {
+            for (const theme of THEMES) {
+               const roles = solveOnce(inputs, theme).adjustments.map(adjustment => adjustment.role)
+               expect(new Set(roles).size, describeCase(inputs, theme)).toBe(roles.length)
+            }
          }
-      }
-   })
+      })
+   }
 })

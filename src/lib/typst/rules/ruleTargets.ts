@@ -7,7 +7,7 @@
 
 // -- Utils Imports --
 import { blockKindLabel, kindOfNode } from '../blockKinds'
-import { findNode } from '../model/nodeIndex'
+import { childLists, findNode } from '../model/nodeIndex'
 import { valueTypeAt } from '../model/pressFields'
 import { conditionComparisons } from '../model/ruleChecks'
 import { contentAt, documentRuleSites, nodeRuleSitesIn } from '../model/ruleSites'
@@ -79,6 +79,21 @@ export function sameTarget(first: RuleTarget, second: RuleTarget): boolean {
  *  ranges. */
 export function innerTargetGroups(document: TypstDocument, node: FlowNode): { site: RuleSite; entries: RuleEntry[] }[] {
    return nodeRuleSitesIn(document, node).filter(site => isInnerTarget(site.target)).map(site => ({ site, entries: siteEntries(site) }))
+}
+
+/** The nodes of a repeat's template that carry rules, on them or inside them, in reading order, each with its
+ *  rules: a Repeat's "Inside this block" lists them. */
+export function templateRuleNodes(document: TypstDocument, holder: FlowNode): { node: FlowNode; entries: RuleEntry[] }[] {
+   const found: { node: FlowNode; entries: RuleEntry[] }[] = []
+   const visit = (list: readonly FlowNode[]): void => {
+      for (const node of list) {
+         const entries = nodeRuleEntries(document, node)
+         if (entries.length > 0) found.push({ node, entries })
+         for (const child of childLists(node)) visit(child)
+      }
+   }
+   for (const list of childLists(holder)) visit(list)
+   return found
 }
 
 /** The fields a rule reads, left and right, first one first. */

@@ -3,8 +3,10 @@
  * split for display, relative inside a repeated row, and its tooltip with the active sample's value), which
  * paths can be a chip where the text sits, the values the field picker shows, and creating a field from the
  * picker. A text with no provider above it (a Documint document) keeps its plain behavior, and "{" types a
- * brace. Where a text sits is read from the DOM: a table row repeating over an array, and the editor of a leaf in
- * a Repeat's template, carry it as `data-field-scope`.
+ * brace. Where a text sits is read from the DOM: a table row repeating over an array, and a text of a node of a
+ * repeat's template (its editor window, the Block panel's Content field), carry it as `data-field-scope`, with
+ * `data-field-scope-kind` saying what repeats there. The item number of an array only a Repeat or a grid row reads
+ * is "Item number"; a table's, "Row number".
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
@@ -17,7 +19,7 @@ import type { ReactNode } from 'react'
 import { arrayAncestors, fieldAt, itemValueArray, lastKey, rowNumberArray } from '../lib/typst/model/dataPath'
 import { addSeededField, newFieldPath } from '../lib/typst/model/pressFieldSeeding'
 import { holdsFields } from '../lib/typst/model/pressFields'
-import { isChipPath, isPathInScope } from '../lib/typst/model/pressScope'
+import { isChipPath, isPathInScope, itemNumberedArrays } from '../lib/typst/model/pressScope'
 import { pressLocaleOf } from '../lib/typst/model/pressFormat'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { displayValueAt, itemCountAt, activeSampleOf } from '../lib/typst/press/sampleValues'
@@ -32,6 +34,7 @@ import { useTypstEditing } from './TypstEditingContext'
 import type { ChipView } from '../lib/inline'
 import type { TargetRules } from '../lib/typst/model/ruleTypes'
 import type { DataField, DataPath } from '../lib/typst/model/types'
+import type { FieldScopeKind } from '../lib/typst/press/fieldPicker'
 
 // #########
 // # TYPES #
@@ -89,6 +92,12 @@ export function fieldScopeOf(element: Element | null): DataPath | null {
    return element?.closest('[data-field-scope]')?.getAttribute('data-field-scope') ?? null
 }
 
+/** What repeats over the array a text element reads (fieldScopeOf): a table row unless the element says otherwise. */
+export function fieldScopeKindOf(element: Element | null): FieldScopeKind {
+   const kind = element?.closest('[data-field-scope]')?.getAttribute('data-field-scope-kind')
+   return kind === 'item' || kind === 'grid' ? kind : 'table'
+}
+
 // ############
 // # PROVIDER #
 // ############
@@ -101,6 +110,7 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
    const press = document.press
    const fields = press?.fields ?? []
    const locale = pressLocaleOf(document.styles)
+   const itemNumbered = itemNumberedArrays(document)
 
    function valueOf(path: DataPath): string {
       return press === undefined ? '' : displayValueAt(press, locale, path)
@@ -112,7 +122,7 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       let prefix = ''
       let name = path
       if (counted !== null) {
-         name = t.typstFieldRowNumber
+         name = itemNumbered.has(counted) ? t.typstItemNumber : t.typstFieldRowNumber
       } else if (itself !== null) {
          name = lastKey(itself)
       } else {

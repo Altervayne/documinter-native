@@ -3,7 +3,8 @@
  * node, under one header per target named in the typographer's words with its indicator chip. A header of a
  * row or a cell opens the table window; one of a chip or a range opens its first rule. A placed item holding one
  * text block lists that block first, as a target of its own: its header shows its visibility, and opens its
- * Visibility and Style rules under it, so the item and its text speak in one section.
+ * Visibility and Style rules under it, so the item and its text speak in one section. A Repeat or a repeated grid
+ * row lists the blocks of its template that carry rules, each selecting its block in the template.
  */
 
 // -- React Imports --
@@ -21,7 +22,8 @@ import { useRuleActions } from '../../hooks/useRuleActions'
 // -- Lib Imports --
 import { kindOfNode } from '../../lib/typst/blockKinds'
 import { loneTextBlockOf } from '../../lib/typst/model/placedName'
-import { innerTargetGroups, nodeLabel, nodeRuleEntries, targetLabel } from '../../lib/typst/rules/ruleTargets'
+import { holdsTemplate } from '../../lib/typst/model/repeatPlacement'
+import { innerTargetGroups, nodeLabel, nodeRuleEntries, targetLabel, templateRuleNodes } from '../../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
@@ -59,7 +61,8 @@ export function InsideBlockField({ node }: { node: FlowNode }) {
    const actions = useRuleActions()
    const lone = loneTextBlockOf(node)
    const groups = [...innerTargetGroups(editing.document, node), ...(lone === null ? [] : innerTargetGroups(editing.document, lone))]
-   if (groups.length === 0 && lone === null) return null
+   const templateNodes = holdsTemplate(node) ? templateRuleNodes(editing.document, node) : []
+   if (groups.length === 0 && lone === null && templateNodes.length === 0) return null
 
    function reveal(target: RuleTarget, anchorRect: DOMRect): void {
       if (target.kind === 'rows' || target.kind === 'cell') {
@@ -73,6 +76,15 @@ export function InsideBlockField({ node }: { node: FlowNode }) {
    return (
       <TypstInspectorField label={t.typstRulesInside}>
          {lone !== null && <LoneBlockTarget key={lone.id} block={lone} />}
+         {templateNodes.map(({ node: inner, entries }) => (
+            <div key={inner.id} className="inside-group" data-inside-template={inner.id}>
+               <button type="button" className="inside-target" onClick={() => editing.select(inner.id)}>
+                  <span className="shrink-0 text-muted"><TypstBlockIcon kind={kindOfNode(inner)} size={12} /></span>
+                  <span className="inside-target-label">{nodeLabel(inner, t)}</span>
+                  <RuleIndicator entries={entries} />
+               </button>
+            </div>
+         ))}
          {groups.map(group => (
             <div key={JSON.stringify(group.site.target)} className="inside-group">
                <button type="button" className="inside-target" onClick={event => reveal(group.site.target, event.currentTarget.getBoundingClientRect())}>

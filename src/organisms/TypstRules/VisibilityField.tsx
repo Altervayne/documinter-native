@@ -3,7 +3,7 @@
  * when or Hide when on a target with no condition opens the field picker under the toggle, and picking a field
  * sets "has a value": two clicks, no window. Escape on the picker leaves it at Always. Always (or the field's reset)
  * removes the condition, and choosing Show when or Hide when again puts it back while the selection stays on this
- * node.
+ * node. On a repeat's items it reads Items: All items or Only items where, the filter tested on each item.
  */
 
 // -- React Imports --
@@ -32,7 +32,13 @@ import type { Visibility, VisibilityMode } from '../../lib/typst/model/ruleTypes
 
 type VisibilityChoice = 'always' | VisibilityMode
 
-export function VisibilityField({ target }: { target: RuleTarget }) {
+interface VisibilityFieldProps {
+   target: RuleTarget
+   /** The line under the toggle. */
+   help?:  string
+}
+
+export function VisibilityField({ target, help }: VisibilityFieldProps) {
    const { t } = useLang()
    const { document } = useTypstEditing()
    const builder = useRuleBuilder()
@@ -62,18 +68,24 @@ export function VisibilityField({ target }: { target: RuleTarget }) {
       actions.startVisibility(subject, choice, rect)
    }
 
+   const forItems = target.kind === 'items'
+   const label = forItems ? t.typstItemsLabel : t.typstVisibility
+   const always = forItems ? t.typstItemsAll : t.typstShowAlways
+   const options = forItems
+      ? [{ value: 'always' as const, label: t.typstItemsAll }, { value: 'showWhen' as const, label: t.typstItemsOnly }]
+      : [
+         { value: 'always' as const, label: t.typstShowAlways },
+         { value: 'showWhen' as const, label: t.typstShowWhen, icon: <Eye size={13} /> },
+         { value: 'hideWhen' as const, label: t.typstHideWhen, icon: <EyeOff size={13} /> },
+      ]
    return (
-      <TypstInspectorField label={t.typstVisibility} reset={visibility === null ? null : { to: t.typstShowAlways, onReset: () => choose('always') }}>
+      <TypstInspectorField label={label} help={help} reset={visibility === null ? null : { to: always, onReset: () => choose('always') }}>
          <div ref={toggleRef}>
             <SegmentedIconToggle<VisibilityChoice>
-               options={[
-                  { value: 'always', label: t.typstShowAlways },
-                  { value: 'showWhen', label: t.typstShowWhen, icon: <Eye size={13} /> },
-                  { value: 'hideWhen', label: t.typstHideWhen, icon: <EyeOff size={13} /> },
-               ]}
+               options={options}
                value={value}
                onChange={choose}
-               ariaLabel={t.typstVisibility}
+               ariaLabel={label}
             />
          </div>
          {visibility !== null && (

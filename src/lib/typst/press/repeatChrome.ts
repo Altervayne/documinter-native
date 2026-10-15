@@ -120,6 +120,15 @@ function activeHolderOf(document: TypstDocument, selectedId: NodeId | null): Nod
    return templateHolderOf(document, selectedId)?.id ?? null
 }
 
+/** How many items of a repeat print in the active sample, after its item filter, and how many its array holds; null
+ *  for a repeat with no array or without a sample to read. */
+export function repeatCountsOf(document: TypstDocument, holderId: NodeId): { printed: number; total: number } | null {
+   const node = findNode(document, holderId)?.node
+   const source = node === undefined ? null : ownRepeatSource(node)
+   const items = source === null ? null : itemsOf(document, source)
+   return items === null ? null : { printed: items.printed.length, total: items.total }
+}
+
 /** The tag of a repeat's bracket: "For each: exhibitors (6)", or "(3/6)" when its filter leaves some items out. */
 export function groupTagText(document: TypstDocument, holderId: NodeId, t: T): string {
    const node = findNode(document, holderId)?.node

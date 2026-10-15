@@ -7,7 +7,9 @@
  * columns, and comes first in Data, inline; what holds it (the row, the cell, the node) follows as one submenu each.
  * What never applies to the node is left out; what applies but not here or not now stays, disabled, its reason as
  * the row's hint and its tooltip. The rules behind every entry are the model's own (editPermissions.ts,
- * repeatPlacement.ts, blockPanelSections.ts, a dry run of the operation itself), never restated here.
+ * repeatPlacement.ts, blockPanelSections.ts, a dry run of the operation itself), never restated here. The repeating
+ * group's entries (Repeat for each item of, a Repeat's own Data, For each, Copies per line, the copy note under the
+ * title) come from repeatMenuEntries.tsx.
  *
  * Pure: no hooks and no reads of the selection. Every entry acts through `commands` on the ids captured in the
  * input, so a menu acts on the node it was opened for whatever is selected by the time it is chosen. The list is
@@ -20,7 +22,7 @@ import type { ReactElement, ReactNode } from 'react'
 // -- Icon Imports --
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
-   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, Brackets, BringToFront, Check, ChevronsDownUp,
+   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Check, ChevronsDownUp,
    ChevronsUpDown, Columns3, Copy, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
    Ratio, Repeat, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
@@ -43,7 +45,9 @@ import { chipAt, contentAt } from './model/ruleSites'
 import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
 import { hasTableHeader, repeatedRangeOf } from './model/tableLines'
 import { removeTableColumn, removeTableRow, tableShapeKey } from './model/tableShape'
-import { displayedRowNumber, itemCountLabel } from './press/dataLabels'
+import { displayedRowNumber } from './press/dataLabels'
+import { templateHolderOf } from './press/repeatChrome'
+import { arrayChoiceEntries, copiesPerLineEntry, copyNoteEntries, forEachEntry, repeatDataEntries, repeatHolderOf, startRepeatEntries } from './repeatMenuEntries'
 import { ruleMenuEntries } from './rules/ruleMenuEntries'
 import { rowTarget } from './rules/ruleSubject'
 import { masterOfNode } from './templateMode'
@@ -53,11 +57,13 @@ import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
 
 // -- Type Imports --
 import type { InsertionPlace } from './catalogInsertion'
+import type { CopyTrail } from './copyRegions'
 import type { CellAlignChange, CellHorizontal } from './model/cellAlign'
 import type { NodeLocation } from './model/nodeIndex'
 import type { PlacedLayer } from './model/placedLayer'
 import type { RuleTarget } from './model/ruleSites'
 import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
+import type { RepeatMenuCommands } from './repeatMenuEntries'
 import type { LockChoice } from './templateWords'
 import type { RuleActions } from '../../hooks/useRuleActions'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
@@ -79,7 +85,7 @@ export interface NodeMenuSubTargets {
 }
 
 /** The edits the menu runs, each on the ids it is given, each the existing edit with its existing undo step. */
-export interface NodeMenuCommands {
+export interface NodeMenuCommands extends RepeatMenuCommands {
    /** Opens the node's editor window (windowTargetOf: a placed item holding one block opens that block's). */
    openEditor:      (nodeId: NodeId, anchorRect: DOMRect) => void
    replaceImage:    (imageId: NodeId, anchorRect: DOMRect) => void
@@ -118,8 +124,9 @@ export interface NodeMenuCommands {
    /** Inserts a column at `at` (the column count appends). */
    insertColumn:    (tableId: NodeId, at: number) => void
    removeColumn:    (tableId: NodeId, column: number) => void
-   /** Repeats the row range holding the body row over an array (a table repeats one range). */
-   repeatTableRow:  (tableId: NodeId, row: number, array: DataPath) => void
+   /** Repeats the row range holding the body row over an array (a table repeats one range); null makes a new Array
+    *  field for it in the same step. */
+   repeatTableRow:  (tableId: NodeId, row: number, array: DataPath | null) => void
    stopTableRepeat: (tableId: NodeId) => void
 }
 
@@ -144,6 +151,8 @@ export interface NodeMenuInput {
    commands:   NodeMenuCommands
    rules:      RuleActions
    panel?:     NodeMenuPanelTail
+   /** The copy of a repeat the node was picked in, named by the note under the title. */
+   copy?:      CopyTrail | null
 }
 
 /** A table body row's gutter in the table window: the row's slice of the table's menu. */
@@ -429,7 +438,7 @@ function alignOptions(t: T): { value: string; label: string; icon: ReactNode }[]
 function layoutGroup({ input, location, node, isFilled, isPageItem }: MenuTarget): ContextMenuEntry[] {
    const { t, document, nodeId, mode, commands, anchorRect } = input
    if (isFilled) return []
-   const items: ContextMenuEntry[] = []
+   const items: ContextMenuEntry[] = node.kind === 'repeat' ? [copiesPerLineEntry(input, node)] : []
    if (node.kind === 'block' && node.type === 'image' && movableTargetOf(document, nodeId) === null) {
       items.push({
          type:     'segmented',
@@ -523,11 +532,11 @@ function headerRefused(entries: readonly ContextMenuEntry[], t: T): ContextMenuE
 function rowDataEntries(cell: NonNullable<NodeMenuSubTargets['cell']>, input: NodeMenuInput): ContextMenuEntry[] {
    const { t, document, nodeId, itemCount, anchorRect, commands, rules } = input
    if (cell.row === 'header') {
-      const repeat: ContextMenuEntry[] = repeatableArrays(document).length === 0 ? [] : [{
+      const repeat: ContextMenuEntry = {
          type: 'submenu', id: 'repeat', label: t.typstRepeatForEach, icon: <Repeat size={ICON} />, entries: [],
          disabled: true, hint: t.typstMenuNotHeaderRow, title: t.typstMenuNotHeaderRow,
-      }]
-      return [...repeat, ...headerRefused(ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), t)]
+      }
+      return [repeat, ...headerRefused(ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), t)]
    }
    const row = cell.row
    return [
@@ -545,26 +554,31 @@ function cellDataEntry(cell: NonNullable<NodeMenuSubTargets['cell']>, input: Nod
 }
 
 /**
- * Data, where the Block panel shows its Data section. With nothing under the pointer: the node's three rules. On a
- * printed field: "This field: {path}" and its rules inline, then the row and the cell holding it (in a table) and
- * the node, one submenu each. On a table row: "Row n" (or "Header row") inline, then This cell and the table. A
- * Repeat's own Data is its own.
+ * Data, where the Block panel shows its Data section. With nothing under the pointer: the node's three rules and
+ * Repeat for each item of. On a printed field: "This field: {path}" and its rules inline, then the row and the cell
+ * holding it (in a table) and the node, one submenu each. On a table row: "Row n" (or "Header row") inline, then This
+ * cell and the table. A node of a repeat's template ends with "For each: {array}", the repeat's own Data; a Repeat
+ * or a repeated row shows that Data as its own.
  */
 function dataGroup({ input, node, isFilled, isPageItem, sub }: MenuTarget): ContextMenuEntry[] {
-   const { t, nodeId, hasFields, anchorRect, rules } = input
-   if (isFilled || node.kind === 'repeat' || !showsDataSection(node, hasFields)) return []
-   const ownRules = ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules)
+   const { t, document, nodeId, hasFields, anchorRect, rules } = input
+   if (isFilled || !showsDataSection(node, hasFields)) return []
+   const ownHolder = repeatHolderOf(node)
+   if (ownHolder !== null) return menuGroup(t.typstSectionData, repeatDataEntries(input, ownHolder))
+   const ownEntries = [...ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), ...startRepeatEntries(input, node)]
+   const holder = repeatHolderOf(templateHolderOf(document, nodeId))
+   const forEach = holder === null ? [] : [forEachEntry(input, holder)]
    const { cell, field } = sub
-   if (cell === undefined && field === undefined) return menuGroup(t.typstSectionData, ownRules)
+   if (cell === undefined && field === undefined) return menuGroup(t.typstSectionData, [...ownEntries, ...forEach])
    const ownEntry: ContextMenuEntry = {
       type:    'submenu',
       id:      'nodeData',
       label:   nodeKindLabel(node, isPageItem, t),
       icon:    <TypstBlockIcon kind={kindOfNode(node)} size={ICON} />,
-      entries: ownRules,
+      entries: ownEntries,
    }
    if (field === undefined) {
-      return cell === undefined ? [] : menuGroup(rowName(cell.row, t), [...rowDataEntries(cell, input), cellDataEntry(cell, input), ownEntry])
+      return cell === undefined ? [] : menuGroup(rowName(cell.row, t), [...rowDataEntries(cell, input), cellDataEntry(cell, input), ownEntry, ...forEach])
    }
    const holders: ContextMenuEntry[] = []
    if (cell !== undefined) {
@@ -584,6 +598,7 @@ function dataGroup({ input, node, isFilled, isPageItem, sub }: MenuTarget): Cont
       ...ruleMenuEntries(t, { kind: 'target', target: field.target }, anchorRect, rules),
       ...holders,
       ownEntry,
+      ...forEach,
    ])
 }
 
@@ -645,16 +660,11 @@ function panelTail({ input }: MenuTarget): ContextMenuEntry[] {
 // # TABLE ROWS #
 // ##############
 
-/** The arrays a table row can repeat over: the root arrays of the document's fields (repeats do not nest). */
-function repeatableArrays(document: TypstDocument): DataPath[] {
-   return (document.press?.fields ?? []).filter(field => field.type === 'array').map(field => field.key)
-}
-
 /** A body row's Repeat for each item of: the arrays with their item counts, the one the row's range repeats over
- *  checked (another changes it), then Stop repeating. Refused inside a Repeat's template and while another range of
- *  the table repeats; left out with no array to repeat over. */
+ *  checked (another changes it), New Array field..., then Stop repeating. Refused inside a Repeat's template and
+ *  while another range of the table repeats. */
 export function rowRepeatEntry(input: GutterMenuInput): ContextMenuEntry[] {
-   const { t, document, tableId, row, itemCount, commands } = input
+   const { t, document, tableId, row, commands } = input
    const table = tableAt(document, tableId)
    if (table === null) return []
    const base = { type: 'submenu', id: 'repeat', label: t.typstRepeatForEach, icon: <Repeat size={ICON} /> } as const
@@ -662,18 +672,8 @@ export function rowRepeatEntry(input: GutterMenuInput): ContextMenuEntry[] {
    const range = rowBindingAt(table.rowBindings, row)
    const repeating = repeatedRangeOf(table)
    if (repeating !== null && repeating !== range) return [{ ...base, entries: [], disabled: true, title: t.typstRepeatOnlyOne }]
-   const arrays = repeatableArrays(document)
    const current = range?.repeat
-   if (arrays.length === 0 && current === undefined) return []
-   const entries: ContextMenuEntry[] = arrays.map(array => ({
-      id:           `repeat:${array}`,
-      label:        array,
-      labelContent: <code className="font-mono text-[11.5px]">{array}</code>,
-      icon:         <Brackets size={ICON} />,
-      hint:         itemCountLabel(itemCount(array), t),
-      checked:      current === array,
-      onSelect:     () => commands.repeatTableRow(tableId, row, array),
-   }))
+   const entries = arrayChoiceEntries(input, current ?? null, array => commands.repeatTableRow(tableId, row, array))
    if (current !== undefined) {
       entries.push({ type: 'separator' }, { id: 'stopRepeat', label: t.typstRepeatStop, icon: <X size={ICON} />, onSelect: () => commands.stopTableRepeat(tableId) })
    }
@@ -715,6 +715,7 @@ export function nodeMenuEntries(input: NodeMenuInput): ContextMenuEntry[] {
    }
    return tidyMenu([
       titleEntry(target),
+      ...copyNoteEntries(input, input.nodeId),
       ...verbEntries(target),
       ...tableGroup(target),
       ...gridCellGroup(target),

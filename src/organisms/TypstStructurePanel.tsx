@@ -8,7 +8,8 @@ import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus 
 // -- Type Imports --
 import type { StructureRow, StructureTag, StructureTemplate, StructureTemplateSection } from '../lib/typst/structureTree'
 import type { RuleEntry } from '../lib/typst/rules/ruleTargets'
-import type { NodeId } from '../lib/typst/model/types'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { ItemsHidden } from '../lib/typst/press/hiddenNodes'
 import type { T } from '../lib/i18n'
 import type { NodeMenuRequest } from './TypstNodeMenu'
 
@@ -16,7 +17,8 @@ import type { NodeMenuRequest } from './TypstNodeMenu'
 import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
 import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
-import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
+import { nodesHiddenInActiveSample, nodesHiddenInSomeItems } from '../lib/typst/press/hiddenNodes'
+import { repeatCountsOf } from '../lib/typst/press/repeatChrome'
 import { tableSizeLabel } from '../lib/typst/press/dataLabels'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
@@ -58,7 +60,20 @@ function tagLabel(tag: StructureTag, t: T): string {
       case 'slot':   return t.typstStructureTagSlot
       case 'grid':   return t.typstStructureTagGrid
       case 'repeats': return t.typstStructureTagRepeat
+      case 'noArray': return t.typstRepeatNoArray
    }
+}
+
+/** A row's tag: in how many items a node of a template is hidden, how many copies of a Repeat print ("6", or "3/6"
+ *  with a filter), how many rows a repeated grid row prints, else the tag of its kind. A data tag reads in violet. */
+function rowTagOf(row: StructureRow, hiddenSome: ItemsHidden | undefined, document: TypstDocument, t: T): { text: string; isData: boolean } | null {
+   if (hiddenSome !== undefined) return { text: t.typstHiddenInSome.replace('{hidden}', String(hiddenSome.hidden)).replace('{count}', String(hiddenSome.of)), isData: true }
+   if (row.tag === null) return null
+   const label = tagLabel(row.tag, t)
+   const counts = row.repeatArray === null ? null : repeatCountsOf(document, row.nodeId)
+   if (counts === null) return { text: label, isData: row.tag === 'repeats' }
+   if (row.kind === 'repeat') return { text: counts.printed === counts.total ? String(counts.total) : `${counts.printed}/${counts.total}`, isData: true }
+   return { text: `${label} ${counts.printed}`, isData: true }
 }
 
 // #############
@@ -78,6 +93,8 @@ export function TypstStructurePanel() {
    const editing = useTypstEditing()
    const tree = buildStructureTree(editing.document)
    const hidden = nodesHiddenInActiveSample(editing.document)
+   const hiddenSome = nodesHiddenInSomeItems(editing.document)
+   const tagOfRow = (row: StructureRow) => rowTagOf(row, hiddenSome.get(row.nodeId), editing.document, t)
    const chips = useFieldChips()
    // Every node carrying a rule, on it or inside it, shows the indicator chip after its label.
    const rulesOf = (nodeId: NodeId): readonly RuleEntry[] => {
@@ -143,6 +160,7 @@ export function TypstStructurePanel() {
             key={row.nodeId}
             row={row}
             isHidden={hidden.has(row.nodeId)}
+            tag={tagOfRow(row)}
             rules={rulesOf(row.nodeId)}
             isSelected={editing.selectedId === row.nodeId}
             onSelect={() => selectTemplateRow(template.masterId, row.nodeId)}
@@ -218,6 +236,7 @@ export function TypstStructurePanel() {
                key={row.nodeId}
                row={row}
                isHidden={hidden.has(row.nodeId)}
+               tag={tagOfRow(row)}
                rules={rulesOf(row.nodeId)}
                isSelected={editing.selectedId === row.nodeId}
                onSelect={() => selectRow(row.nodeId)}
@@ -242,6 +261,8 @@ interface StructureRowButtonProps {
    row:            StructureRow
    /** The active sample does not print it: dimmed and tagged. */
    isHidden:       boolean
+   /** The tag after its label, null for none; a data tag reads in violet. */
+   tag:            { text: string; isData: boolean } | null
    /** The rules on the node and inside it, shown as its indicator chip. */
    rules:          readonly RuleEntry[]
    isSelected:     boolean
@@ -250,10 +271,11 @@ interface StructureRowButtonProps {
    onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void
 }
 
-function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen, onContextMenu }: StructureRowButtonProps) {
+function StructureRowButton({ row, isHidden, tag, rules, isSelected, onSelect, onOpen, onContextMenu }: StructureRowButtonProps) {
    const { t } = useLang()
    const unnamed = row.tableSize === null ? blockKindLabel(row.kind, t) : tableSizeLabel(row.tableSize, t)
-   const label = row.preview !== '' ? row.preview : row.name !== '' ? row.name : unnamed
+   const repeatName = row.kind === 'repeat' && row.repeatArray !== null ? t.typstRepeatBracket.replace('{array}', () => row.repeatArray ?? '') : null
+   const label = repeatName ?? (row.preview !== '' ? row.preview : row.name !== '' ? row.name : unnamed)
    return (
       <button
          type="button"
@@ -272,9 +294,9 @@ function StructureRowButton({ row, isHidden, rules, isSelected, onSelect, onOpen
          <RuleIndicator entries={rules} />
          {isHidden ? (
             <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
-         ) : row.tag !== null && (
-            <span className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${row.tag === 'repeats' ? 'bg-data/14 text-data' : 'bg-control text-muted'}`}>
-               {tagLabel(row.tag, t)}
+         ) : tag !== null && (
+            <span data-structure-tag="" className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${tag.isData ? 'bg-data/14 text-data' : 'bg-control text-muted'}`}>
+               {tag.text}
             </span>
          )}
       </button>

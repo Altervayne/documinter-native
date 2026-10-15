@@ -13,6 +13,7 @@ import { useTypstShell } from '../contexts/typstShell'
 // -- Hook Imports --
 import { useTableRepeat } from './useTableRepeat'
 import { useTypstInsertion } from './useTypstInsertion'
+import { useTypstRepeatCommands } from './useTypstRepeatCommands'
 import { nodeOperationsOf } from './useTypstNodeOperations'
 
 // -- Utils Imports --
@@ -69,6 +70,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
    const toast = useToast()
    const insertBlock = useTypstInsertion()
    const tableRepeat = useTableRepeat()
+   const repeatCommands = useTypstRepeatCommands()
    const shell = useTypstShell()
    const mode = canvasModeOf(editing.templateMode)
 
@@ -86,6 +88,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
    }
 
    return {
+      ...repeatCommands,
       openEditor: (nodeId, anchorRect) => {
          const node = findNode(editing.document, nodeId)?.node
          const target = node === undefined ? null : windowTargetOf(node)

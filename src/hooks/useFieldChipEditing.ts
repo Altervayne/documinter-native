@@ -16,12 +16,12 @@ import type { ClipboardEvent, KeyboardEvent, RefObject } from 'react'
 import { domToInlineContent, fieldChipRun, renderInlineContent } from '../lib/inline'
 import { choosableEntries, fieldPickerModel, findExactEntry, matchRank } from '../lib/typst/press/fieldPicker'
 import { clipboardTextOf, contentFromPastedText } from '../lib/typst/press/chipText'
-import { fieldScopeOf } from '../contexts/FieldChipContext'
+import { fieldScopeKindOf, fieldScopeOf } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 
 // -- Type Imports --
 import type { FieldChipSupport, FieldDropDetail } from '../contexts/FieldChipContext'
-import type { FieldPickerEntry, FieldPickerModel } from '../lib/typst/press/fieldPicker'
+import type { FieldPickerEntry, FieldPickerModel, FieldScopeKind } from '../lib/typst/press/fieldPicker'
 import type { InlineContent } from '../types'
 
 // #########
@@ -34,8 +34,9 @@ interface PickerState {
    /** 'typed': a real "{" starts the query in the text; 'button': the query starts at the caret. */
    mode:   'typed' | 'button'
    anchor: DOMRect
-   /** The array the text repeats over, read when the picker opened. */
+   /** The array the text repeats over, read when the picker opened, and what repeats over it there. */
    scope:  string | null
+   scopeKind: FieldScopeKind
 }
 
 export interface FieldPickerView {
@@ -110,8 +111,9 @@ export function useFieldChipEditing(elementRef: RefObject<HTMLElement | null>, s
    const queryStart = useRef<Range | null>(null)
    const replaced = useRef<Range | null>(null)
 
-   const rowNumberMatches = (query: string): boolean => matchRank(t.typstFieldRowNumber, query) > 0
-   const model = picker === null || support === null ? null : fieldPickerModel(support.fields, picker.query, picker.scope, rowNumberMatches(picker.query))
+   const numberMatches = (query: string, kind: FieldScopeKind): boolean => matchRank(kind === 'table' ? t.typstFieldRowNumber : t.typstItemNumber, query) > 0
+   const model = picker === null || support === null ? null
+      : fieldPickerModel(support.fields, picker.query, picker.scope, numberMatches(picker.query, picker.scopeKind), picker.scopeKind)
 
    // Leaving a picker never leaves its highlight behind.
    useEffect(() => () => highlight(null), [])
@@ -190,7 +192,7 @@ export function useFieldChipEditing(elementRef: RefObject<HTMLElement | null>, s
       const braceRange = document.createRange()
       braceRange.setStart(start.startContainer, start.startOffset)
       braceRange.setEnd(after.startContainer, after.startOffset)
-      setPicker({ query: '', active: 0, mode, anchor: rectOf(braceRange, host), scope: fieldScopeOf(host) })
+      setPicker({ query: '', active: 0, mode, anchor: rectOf(braceRange, host), scope: fieldScopeOf(host), scopeKind: fieldScopeKindOf(host) })
    }
 
    /** Replaces the brace, the typed filter and the selection it was typed over with a chip. */

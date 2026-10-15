@@ -11,7 +11,7 @@
 import { mergeRuns } from '../../inline'
 import { arrayAncestors, fieldAt, isDataPath, itemValueArray, rowNumberArray } from './dataPath'
 import { mapInlineContents } from './inlineFields'
-import { findNode, hasBody } from './nodeIndex'
+import { findNode, hasBody, walkDocument } from './nodeIndex'
 import { isContainerType, plainItemType } from './pressFields'
 
 // -- Type Imports --
@@ -65,6 +65,19 @@ export function ownRepeatSource(node: FlowNode): RepeatSource | null {
    }
    if (node.kind === 'grid' && node.repeat !== undefined) return { nodeId: node.id, ...node.repeat }
    return null
+}
+
+/** The arrays only a Repeat or a grid's repeated row reads (no table row range does): their chips number items,
+ *  not rows. */
+export function itemNumberedArrays(document: TypstDocument): ReadonlySet<DataPath> {
+   const items = new Set<DataPath>()
+   const rows = new Set<DataPath>()
+   walkDocument(document, ({ node }) => {
+      const own = ownRepeatSource(node)
+      if (own !== null) items.add(own.array)
+      for (const source of tableRepeatSources(node)) rows.add(source.array)
+   })
+   return new Set([...items].filter(array => !rows.has(array)))
 }
 
 /** The repeat a text field of a node reads on top of the ones around the node: a table cell's row range. */

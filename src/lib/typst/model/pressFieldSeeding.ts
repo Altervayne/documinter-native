@@ -29,6 +29,10 @@ import type { DataField, DataPath, DataSample, OperationResult, SampleId, TypstD
 const SEED_NUMBER = 1234.5
 const SEED_ITEM_COUNT = 3
 
+// The key a new Array field of items starts from, and the String field each of its items gets.
+const NEW_ITEMS_KEY = 'items'
+const NEW_ITEM_FIELD: DataField = { key: 'name', type: 'string' }
+
 // #########
 // # TYPES #
 // #########
@@ -207,6 +211,33 @@ export function addSeededField(document: TypstDocument, parentPath: DataPath | n
    })
    next = withPress(next, { ...press, samples })
    return { document: withDocumentLanguage(next, options.language), touched: [] }
+}
+
+/** Declares a new root Array field of items, each with a String field `name`, seeded in every sample, then runs
+ *  `then` on it, all in one step: New Array field... wherever an array is chosen. Nothing changes when either part
+ *  is refused. Undo: structural. */
+export function withNewItemsArray(
+   document: TypstDocument,
+   options:  FieldSeedOptions,
+   then:     (next: TypstDocument, array: DataPath) => OperationResult,
+): OperationResult {
+   const fields = pressOf(document).fields
+   const key = uniqueFieldKey(fields, NEW_ITEMS_KEY)
+   const array = addSeededField(document, null, fields.length, { key, type: 'array', itemType: 'object', fields: [] }, options)
+   if (array.document === document) return array
+   const named = addSeededField(array.document, key, 0, NEW_ITEM_FIELD, options)
+   const done = then(named.document, key)
+   return done.document === named.document ? { document, touched: [] } : done
+}
+
+/** Runs `then` on `array`, or on a new Array field of items made for it in the same step when `array` is null. */
+export function withChosenArray(
+   document: TypstDocument,
+   array:    DataPath | null,
+   options:  FieldSeedOptions,
+   then:     (next: TypstDocument, chosen: DataPath) => OperationResult,
+): OperationResult {
+   return array === null ? withNewItemsArray(document, options, then) : then(document, array)
 }
 
 /** The path a field gets under `parentPath` (null for the root). */

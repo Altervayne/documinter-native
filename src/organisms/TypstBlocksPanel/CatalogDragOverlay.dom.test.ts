@@ -42,25 +42,38 @@ function ghost(): HTMLElement {
    return element
 }
 
+function puck(): HTMLElement {
+   const element = document.body.querySelector<HTMLElement>('[data-drag-puck]')
+   if (element === null) throw new Error('no puck on the page')
+   return element
+}
+
+/** Lets the frames the puck waits for before it springs in go by. Polls rather than waiting a fixed time, so a
+ *  loaded test run that delays jsdom's frames does not fail it. */
+async function frames(): Promise<void> {
+   for (let attempt = 0; attempt < 50 && puck().dataset.shown !== 'true'; attempt++) {
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 20)) })
+   }
+}
+
 describe('a catalog card dragged toward the page', () => {
    it('hangs as the card over the panel, the puck faded out', () => {
       renderDrag(false)
       expect(ghost().style.opacity).toBe('0.86')
       expect(ghost().style.transform).toBe('rotate(-2deg) scale(1.02)')
-      expect(document.body.querySelector<HTMLElement>('[data-drag-puck]')?.dataset.shown).toBe('false')
+      expect(puck().dataset.shown).toBe('false')
    })
 
    it('collapses into the puck toward the pointer over the canvas, its pill the kind alone', async () => {
       renderDrag(false)
       renderDrag(true)
-      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 60)) })
+      await frames()
       expect(ghost().style.opacity).toBe('0')
       expect(ghost().style.transform).toBe('rotate(-2deg) scale(0.04)')
       expect(ghost().style.transformOrigin).toBe('24px -12px')
-      const puck = document.body.querySelector<HTMLElement>('[data-drag-puck]')
-      expect(puck?.dataset.shown).toBe('true')
-      expect(puck?.dataset.place).toBe('beside')
-      expect(puck?.textContent).toBe('Paragraphe')
+      expect(puck().dataset.shown).toBe('true')
+      expect(puck().dataset.place).toBe('beside')
+      expect(puck().textContent).toBe('Paragraphe')
    })
 })
 
@@ -80,9 +93,9 @@ describe('a Placed item card over a document with no block to anchor to', () => 
       const editing = { document: blankTypstDocument({ masterName: 'Page', newId: sequentialIds('n') }) } as unknown as TypstEditing
       const overlay = createElement(TypstEditingProvider, { value: editing, children: createElement(CatalogDragOverlay, { drag }) })
       act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: overlay })))
-      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 60)) })
-      const puck = document.body.querySelector<HTMLElement>('[data-drag-puck]')
-      expect(puck?.dataset.tone).toBe('refused')
-      expect(puck?.textContent).toContain('Add a block first')
+      await frames()
+      expect(puck().dataset.shown).toBe('true')
+      expect(puck().dataset.tone).toBe('refused')
+      expect(puck().textContent).toContain('Add a block first')
    })
 })

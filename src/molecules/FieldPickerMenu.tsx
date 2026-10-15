@@ -1,5 +1,6 @@
 /*
- * The field picker a chip is chosen from, opened at the caret: "This row" first inside a repeated row, then
+ * The field picker a chip is chosen from, opened at the caret: "This item" first in a Repeat's template ("This row"
+ * in a repeated row), then
  * the fields by path with the active sample's value muted on the right, an array listed with its item count but
  * not choosable, and "New field" last while the typed text names no field. The context menu look, portaled
  * and kept on screen. A press on a row never takes the focus from the text being edited.
@@ -62,6 +63,7 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
    const { t } = useLang()
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
    const choosable = choosableEntries(model)
+   const numberLabel = model.scopeKind === 'table' ? t.typstFieldRowNumber : t.typstItemNumber
    let lastSection: string | null = null
 
    const rows: ReactNode[] = []
@@ -70,7 +72,7 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
          lastSection = entry.section
          rows.push(
             <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">
-               {entry.section === 'row' ? t.typstFieldPickerThisRow : t.typstFieldPickerFields}
+               {entry.section === 'fields' ? t.typstFieldPickerFields : model.scopeKind === 'item' ? t.typstPickerThisItem : t.typstFieldPickerThisRow}
             </div>,
          )
       }
@@ -94,7 +96,7 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
                ? <Hash size={13} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />
                : <DataTypeIcon type={entry.type} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />}
             <span className="shrink-0 font-mono text-[11.5px]">
-               {entry.kind === 'rowNumber' ? t.typstFieldRowNumber : <PathLabel label={entry.label} query={query} />}
+               {entry.kind === 'rowNumber' ? numberLabel : <PathLabel label={entry.label} query={query} />}
             </span>
             <span className="min-w-0 flex-1 truncate text-right text-muted">{value}</span>
          </button>,

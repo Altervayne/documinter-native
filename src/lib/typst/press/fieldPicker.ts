@@ -1,23 +1,28 @@
 /*
  * The rows of the field picker a chip is chosen from, for what was typed after "{" and where the text sits.
- * Inside a row that repeats over an array, "This row" comes first: the item's fields by their own key, the item
- * itself for an array of plain values, and the row number. Then every field that prints a value, by its full
- * path; an array is listed but cannot be chosen (it repeats in a table row, it never prints as one chip). A
- * typed text that names no field exactly also offers to create a field of that name.
+ * Inside a repeat, the item comes first: "This item" in a Repeat's template, "This row" in a repeated table or grid
+ * row, with the item's fields by their own key, the item itself for an array of plain values, and its number (the
+ * row number of a table, the item number elsewhere). Then every field that prints a value, by its full path; an
+ * array is listed but cannot be chosen (it repeats, it never prints as one chip). A typed text that names no field
+ * exactly also offers to create a field of that name.
  */
 
 // -- Utils Imports --
 import { ROW_NUMBER_KEY, childPath, fieldAt, lastKey, walkFields } from '../model/dataPath'
 import { holdsFields, plainItemType } from '../model/pressFields'
+import { templateHolderOf } from './repeatChrome'
 
 // -- Type Imports --
-import type { DataField, DataFieldType, DataPath } from '../model/types'
+import type { DataField, DataFieldType, DataPath, NodeId, TypstDocument } from '../model/types'
 
 // #########
 // # TYPES #
 // #########
 
 export type FieldPickerSection = 'row' | 'fields'
+
+/** What repeats where the text sits: a table's row range, a grid's repeated row, or a Repeat's template (an item). */
+export type FieldScopeKind = 'table' | 'grid' | 'item'
 
 export interface FieldPickerEntry {
    kind:     'field' | 'rowNumber' | 'itemValue' | 'array'
@@ -34,6 +39,8 @@ export interface FieldPickerModel {
    entries:  FieldPickerEntry[]
    /** The key a "New field" row would create, or null when none is offered. */
    newKey:   string | null
+   /** What the item's section and its number are called. */
+   scopeKind: FieldScopeKind
 }
 
 // ###########
@@ -83,9 +90,22 @@ function rowEntries(fields: readonly DataField[], array: DataPath, query: string
 // # PUBLIC API #
 // ##############
 
-/** The picker's rows for `query`, where the text repeats over `repeated` (null outside every repeat).
- *  `rowNumberMatches` tells whether the localized "Row number" label matches the typed text. */
-export function fieldPickerModel(fields: readonly DataField[], query: string, repeated: DataPath | null, rowNumberMatches: boolean): FieldPickerModel {
+/** What repeats around a node of a repeat's template: its Repeat (an item) or its grid row; null outside one. */
+export function fieldScopeKindAt(document: TypstDocument, nodeId: NodeId): FieldScopeKind | null {
+   const holder = templateHolderOf(document, nodeId)
+   if (holder === null) return null
+   return holder.kind === 'grid' ? 'grid' : 'item'
+}
+
+/** The picker's rows for `query`, where the text repeats over `repeated` (null outside every repeat) as `scopeKind`
+ *  says. `rowNumberMatches` tells whether the localized label of the item's number matches the typed text. */
+export function fieldPickerModel(
+   fields:           readonly DataField[],
+   query:            string,
+   repeated:         DataPath | null,
+   rowNumberMatches: boolean,
+   scopeKind:        FieldScopeKind = 'table',
+): FieldPickerModel {
    const rows = repeated === null ? [] : rowEntries(fields, repeated, query).filter(entry => entry.kind !== 'rowNumber' || rowNumberMatches)
    const ranked: { entry: FieldPickerEntry; rank: number }[] = []
    walkFields(fields, (field, path) => {
@@ -102,7 +122,7 @@ export function fieldPickerModel(fields: readonly DataField[], query: string, re
    const entries = [...rows, ...listed]
    const typedKey = keyFromTypedName(query)
    const exact = findExactEntry(entries, query) !== null
-   return { entries, newKey: query.trim() !== '' && typedKey !== '' && !exact ? typedKey : null }
+   return { entries, newKey: query.trim() !== '' && typedKey !== '' && !exact ? typedKey : null, scopeKind }
 }
 
 /** The choosable entry the typed text names exactly (its full path or its last key), or null. */

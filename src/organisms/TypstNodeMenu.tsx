@@ -81,6 +81,7 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
       commands,
       rules,
       panel,
+      copy:       editing.selectedId === request.nodeId ? editing.selectedCopy : null,
    })
    return <ContextMenu position={request.point} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }

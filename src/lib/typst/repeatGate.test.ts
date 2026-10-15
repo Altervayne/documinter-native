@@ -114,6 +114,18 @@ describe('the repeat golden folders', () => {
       expect(previewBundle(CASES[2]).main).toContain('let printed-rows = rows("exhibitors").enumerate().filter(((_, item)) => hall-a(item))\n')
    })
 
+   it('print a repeated grid row whose items take a background as one band: the gap moved into the cells', () => {
+      const papers = previewBundle(CASES[5]).main
+      expect(papers).toContain('  column-gutter: 0pt,\n  inset: (x: 4mm / 2),\n  row-gutter: 2mm,')
+      expect(papers).not.toContain('column-gutter: 4mm')
+      const plain = buildPapersDocument()
+      const grid = plain.flow[1]
+      const untinted: TypstDocument = { ...plain, flow: [plain.flow[0], grid.kind === 'grid' && grid.repeat !== undefined ? { ...grid, repeat: { array: grid.repeat.array } } : grid] }
+      const source = emitTypstDocument(untinted, CASES[5].envelope, previewEmitOptions(() => null)).main
+      expect(source).toContain('column-gutter: 4mm')
+      expect(source).not.toContain('inset: (x:')
+   })
+
    it('mark the Repeat and the repeated grid in the node table, and no other row', () => {
       const rows = nodeTable(previewBundle(CASES[0]).sourceMap).filter(row => row.repeat === true).map(row => row.id)
       expect(rows).toEqual([CARDS_ID, PAPERS_ID])

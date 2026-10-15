@@ -14,7 +14,7 @@ import { useTypstShell } from '../contexts/typstShell'
 // -- Lib Imports --
 import { todayIso } from '../lib/today'
 import { findNode } from '../lib/typst/model/nodeIndex'
-import { addSeededField, uniqueFieldKey } from '../lib/typst/model/pressFieldSeeding'
+import { withNewItemsArray } from '../lib/typst/model/pressFieldSeeding'
 import { pressOf } from '../lib/typst/model/pressLayer'
 import { printedItems } from '../lib/typst/model/ruleEvaluation'
 import { setRepeatArray } from '../lib/typst/model/repeatOperations'
@@ -23,7 +23,7 @@ import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { activeSampleOf, sampleRoot } from '../lib/typst/press/sampleValues'
 
 // -- Type Imports --
-import type { DataField, DataPath, NodeId, OperationResult, TypstDocument } from '../lib/typst/model/types'
+import type { DataPath, NodeId, OperationResult, TypstDocument } from '../lib/typst/model/types'
 
 export interface TypstRepeatArray {
    /** Sets a Repeat's array, one undo step. */
@@ -31,10 +31,6 @@ export interface TypstRepeatArray {
    /** Adds a new Array field and sets the Repeat's array to it, one undo step. */
    chooseNew: (repeatId: NodeId) => void
 }
-
-// The key a new Array field starts from, and the String field each of its items gets.
-const NEW_ARRAY_KEY = 'items'
-const NEW_ITEM_FIELD: DataField = { key: 'name', type: 'string' }
 
 export function useTypstRepeatArray(): TypstRepeatArray {
    // Read when an array is chosen, not before: a surface may run the commands without them.
@@ -69,16 +65,8 @@ export function useTypstRepeatArray(): TypstRepeatArray {
    }
 
    function chooseNew(repeatId: NodeId): void {
-      const key = uniqueFieldKey(pressOf(editing.document).fields, NEW_ARRAY_KEY)
       const options = { today: todayIso(), firstSample: { id: crypto.randomUUID(), name: lang.t.typstDataDefaultSample }, language: lang.lang }
-      commitChoice(repeatId, document => {
-         const fields = pressOf(document).fields
-         const array = addSeededField(document, null, fields.length, { key, type: 'array', itemType: 'object', fields: [] }, options)
-         if (array.document === document) return array
-         const named = addSeededField(array.document, key, 0, NEW_ITEM_FIELD, options)
-         const chosen = setRepeatArray(named.document, repeatId, key)
-         return chosen.document === named.document ? { document, touched: [] } : { document: chosen.document, touched: [repeatId] }
-      })
+      commitChoice(repeatId, document => withNewItemsArray(document, options, (next, array) => setRepeatArray(next, repeatId, array)))
    }
 
    return { choose, chooseNew }

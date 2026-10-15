@@ -123,6 +123,7 @@ function item(entries: readonly ContextMenuEntry[], label: string): ContextMenuI
 
 const VERBS = ['Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert below >']
 const RULES = ['---', '# Data', 'Show when...', 'Hide when...', 'Style rule...']
+const RULES_REPEAT = [...RULES, 'Repeat for each item of >']
 const TAIL = ['---', 'Show in Structure', '---', 'Delete']
 
 describe('a node menu per target', () => {
@@ -137,7 +138,7 @@ describe('a node menu per target', () => {
          'title Paragraph', 'Edit in window', ...VERBS,
          '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot',
-         ...RULES,
+         ...RULES_REPEAT,
          ...TAIL,
       ])
    })
@@ -153,7 +154,7 @@ describe('a node menu per target', () => {
 
    it('gives a grid row no window and no slot', () => {
       expect(lines(menu('grid', { hasFields: true }).entries)).toEqual([
-         'title Grid row', ...VERBS, '---', '# Layout', 'Place an item here', ...RULES, ...TAIL,
+         'title Grid row', ...VERBS, '---', '# Layout', 'Place an item here', ...RULES_REPEAT, ...TAIL,
       ])
    })
 
@@ -163,7 +164,7 @@ describe('a node menu per target', () => {
          'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Grid cell', '[Alignment: left]',
          '---', '# Template', 'Fill-in slot',
-         ...RULES,
+         ...RULES_REPEAT,
          '---', 'Select >', 'Show in Structure', '---', 'Delete',
       ])
       expect(lines(submenu(entries, 'select'))).toEqual(['Grid row'])
@@ -234,10 +235,12 @@ describe('a node menu per target', () => {
       expect(lines(menu('brk', { hasFields: true }).entries)).toEqual(['title Page break', ...VERBS, ...TAIL])
    })
 
-   it('gives a Repeat its verbs, its own Data waiting for its entries', () => {
+   it('gives a Repeat its verbs, Copies per line, and its own Data', () => {
       expect(lines(menu('cards', { hasFields: true }).entries)).toEqual([
          'title Repeat', 'Duplicate', 'Move up', 'Move down (d)', 'Insert above >', 'Insert below >',
-         '---', '# Layout', 'Place an item here', ...TAIL,
+         '---', '# Layout', '[Copies per line: 1]', 'Place an item here',
+         '---', '# Data', 'Repeat for each item of >', 'Only items where...', 'Item style rule...', 'Show when...', 'Hide when...', '---', 'Stop repeating',
+         ...TAIL,
       ])
    })
 
@@ -258,7 +261,7 @@ describe('a node menu per target', () => {
       expect(lines(entries)).toEqual([
          'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Template', 'Fill-in slot (d) Inside a Repeat',
-         ...RULES,
+         ...RULES, 'Repeat for each item of > (d)', 'For each: exhibitors >',
          '---', 'Select >', 'Show in Structure', '---', 'Delete',
       ])
       expect(item(entries, 'Fill-in slot').title).toBe('Inside a Repeat')
@@ -399,12 +402,12 @@ describe('the row gutter\'s slice', () => {
 
    it('lists the arrays in the Repeat submenu, with their item counts, none checked on a row that does not repeat', () => {
       const arrays = submenu(gutter(1, unbound()).entries, 'repeat')
-      expect(lines(arrays)).toEqual(['items'])
+      expect(lines(arrays)).toEqual(['items', '---', 'New Array field...'])
       expect(item(arrays, 'items')).toMatchObject({ hint: '2 items', checked: false })
    })
 
    it('checks the array a repeating row repeats over and ends with Stop repeating', () => {
-      expect(lines(submenu(gutter(0).entries, 'repeat'))).toEqual(['items [x]', '---', 'Stop repeating'])
+      expect(lines(submenu(gutter(0).entries, 'repeat'))).toEqual(['items [x]', '---', 'New Array field...', '---', 'Stop repeating'])
    })
 
    it('refuses Repeat on a row while another row of the table repeats, the reason as its tooltip', () => {
@@ -420,9 +423,13 @@ describe('the row gutter\'s slice', () => {
       expect(repeatOf(entries)).toMatchObject({ disabled: true, hint: 'Inside a Repeat', title: 'Inside a Repeat' })
    })
 
-   it('leaves Repeat out with no array to repeat over, and disables Delete on a table\'s last row', () => {
+   it('offers New Array field... alone with no array to repeat over, and disables Delete on a table\'s last row', () => {
       const document = flowDocument([leaf('items-table', 'table', { richHeaders: [[{ text: 'A' }]], richRows: [[[{ text: 'a' }]]] })])
-      expect(lines(gutter(0, document).entries)).toEqual(['# Row 1', 'Insert row above', 'Insert row below', 'Delete this row (d)', '---', ...ROW_RULES])
+      const { entries, calls } = gutter(0, document)
+      expect(lines(entries)).toEqual(['# Row 1', 'Insert row above', 'Insert row below', 'Delete this row (d)', '---', 'Repeat for each item of >', ...ROW_RULES])
+      expect(lines(submenu(entries, 'repeat'))).toEqual(['New Array field...'])
+      item(submenu(entries, 'repeat'), 'New Array field...').onSelect()
+      expect(calls).toEqual([{ name: 'repeatTableRow', args: ['items-table', 0, null] }])
    })
 
    it('runs every entry on the table and the row it was opened for', () => {
@@ -497,9 +504,11 @@ describe('the canvas sub-targets: a table row and cell, a printed field', () => 
    it('offers the repeating row its arrays, the current one checked, and This cell and Table their rules', () => {
       const { entries } = canvas('items-table', cellAt(0, 1))
       expect(lines(entries)[0]).toBe('title Table, row 1')
-      expect(lines(submenu(entries, 'repeat'))).toEqual(['items [x]', '---', 'Stop repeating'])
+      expect(lines(submenu(entries, 'repeat'))).toEqual(['items [x]', '---', 'New Array field...', '---', 'Stop repeating'])
       expect(lines(submenu(entries, 'thisCell'))).toEqual(ROW_RULES)
-      expect(lines(submenu(entries, 'nodeData'))).toEqual(ROW_RULES)
+      expect(lines(submenu(entries, 'nodeData'))).toEqual([...ROW_RULES, 'Repeat for each item of > (d)'])
+      expect(item(submenu(entries, 'nodeData'), 'Show when...')).toBeDefined()
+      expect(submenu(entries, 'nodeData').find(entry => 'type' in entry && entry.type === 'submenu')).toMatchObject({ hint: 'Holds a repeat' })
    })
 
    it('names the header row, refusing what only a body row takes', () => {
