@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { planPlacedDrop, planPlacedMove, planPlacedResize, placedDropFrame } from './placedCommit'
+import { keepsItsAnchor, planPlacedDrop, planPlacedMove, planPlacedResize, placedDropFrame } from './placedCommit'
 import { PT_PER_MM, ptToMm } from './pageContentArea'
 import type { ClickRegion } from './compilePreview'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
@@ -115,6 +115,23 @@ describe('planPlacedMove', () => {
       expect(planPlacedMove(invoice(), 'totals', {
          droppedRect: { x: 0, y: 0, width: 1, height: 1 }, dropPage: 0, currentPage: 0, currentReference: SEAL_REFERENCE, regions: REGIONS,
       })).toEqual({ kind: 'refused' })
+   })
+
+   it('keeps an item of a repeat\'s template with its anchor wherever it lands on its page, and refuses another page', () => {
+      const document = invoice()
+      const seal = document.flow[1]
+      const cards: TypstDocument = { ...document, flow: [document.flow[0], { kind: 'repeat', id: 'cards', array: 'items', body: [seal, document.flow[2]] }, ...document.flow.slice(3)] }
+      const moveInCards = (droppedRect: { x: number; y: number }, dropPage: number) => planPlacedMove(cards, 'seal', {
+         droppedRect: { ...droppedRect, width: 80, height: 30 }, dropPage, currentPage: 0, currentReference: SEAL_REFERENCE, regions: REGIONS,
+      })
+      expect(keepsItsAnchor(cards, 'seal')).toBe(true)
+      expect(keepsItsAnchor(document, 'seal')).toBe(false)
+      // Over the body, which would take a flow item: the template's item keeps the totals and writes its offsets.
+      expect(moveInCards({ x: 100, y: 240 }, 0)).toEqual({
+         kind:     'geometry',
+         geometry: { dx: { unit: 'mm', value: ptToMm(180 - SEAL_REFERENCE.x) }, dy: { unit: 'mm', value: ptToMm(240 - SEAL_REFERENCE.y) } },
+      })
+      expect(moveInCards({ x: 100, y: 100 }, 1)).toEqual({ kind: 'refused' })
    })
 })
 

@@ -4,7 +4,9 @@
  * the exact ones the page was drawn from. A Move with text item dropped over another block takes that block as its
  * anchor: the block under its top edge, which must start on the drop page (a flow item is written before its
  * anchor, so an anchor that started on an earlier page would carry it there). A page no block starts on takes no
- * item, unless the item is already anchored on that page.
+ * item, unless the item is already anchored on that page. An item of a repeat's template is one item drawn in every
+ * copy: a move keeps its anchor and writes its offsets, the same in every copy, and never re-anchors it to a block
+ * of the page (another copy's, or one outside the repeat).
  */
 
 // -- Type Imports --
@@ -18,6 +20,7 @@ import type { FrameHandle } from './placedTransform'
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
+import { isInTemplate } from './model/repeatPlacement'
 import { anchorReference, offsetsForRect, reanchorTarget, unrotatedRect } from './placedGeometry'
 import { regionOf } from './copyRegions'
 import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
@@ -75,6 +78,12 @@ function referenceOn(document: TypstDocument, anchorId: NodeId, page: number, re
 // # PUBLIC API #
 // ##############
 
+/** Whether a move keeps a placed item with its anchor whatever it is dropped over: an item of a repeat's template. */
+export function keepsItsAnchor(document: TypstDocument, placedId: NodeId): boolean {
+   const location = findNode(document, placedId)
+   return location !== null && isInTemplate(document, location.ancestors)
+}
+
 /** What a move released at `droppedRect` writes for the placed item `placedId`. */
 export function planPlacedMove(document: TypstDocument, placedId: NodeId, input: PlacedMoveInput): PlacedMovePlan {
    const location = findNode(document, placedId)
@@ -85,6 +94,7 @@ export function planPlacedMove(document: TypstDocument, placedId: NodeId, input:
    }
    const isPageItem = location.parent.kind === 'masterRegion' && location.parent.region === 'items'
    if (isPageItem) return keepReference()
+   if (keepsItsAnchor(document, placedId)) return input.dropPage === input.currentPage ? keepReference() : { kind: 'refused' }
 
    const current = anchorOf(document, placedId)
    const next = reanchorTarget(document, input.dropPage, input.droppedRect.y, input.regions)

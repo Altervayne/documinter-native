@@ -19,7 +19,7 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 import { tableShapeKey } from '../lib/typst/model/tableShape'
 import { stopRepeating } from '../lib/typst/model/repeatOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
-import { buildEmptyCellDocument, buildExhibitorDocument, CARDS_ID, PAPERS_ID } from '../lib/typst/pressGate/exhibitorDocument'
+import { BADGE_ID, buildEmptyCellDocument, buildExhibitorDocument, CARDS_ID, PAPERS_ID } from '../lib/typst/pressGate/exhibitorDocument'
 import { fieldPickerModel } from '../lib/typst/press/fieldPicker'
 import { FieldPickerMenu } from '../molecules/FieldPickerMenu'
 import { TypstBlockPanel } from './TypstBlockPanel'
@@ -388,5 +388,26 @@ describe('the field picker in a template', () => {
       expect(listbox.textContent?.startsWith(`${t.typstPickerThisItem}name`)).toBe(true)
       expect(listbox.textContent).toContain(t.typstItemNumber)
       expect(listbox.textContent).not.toContain(t.typstFieldRowNumber)
+   })
+})
+
+describe('a placed item in a template', () => {
+   it('is placed from a block of the template, joining it', () => {
+      render(buildExhibitorDocument())
+      openMenu('card-stand')
+      choose(0, 'placeItem')
+      expect(stage.commits).toEqual([TYPST_STRUCTURE_UNDO_KIND])
+      const repeat = findNode(stage.current, CARDS_ID)?.node
+      const placed = repeat?.kind === 'repeat' ? repeat.body.find(node => node.kind === 'placed') : undefined
+      expect(placed).toBeDefined()
+      expect(repeat?.kind === 'repeat' ? repeat.body.map(node => node.kind) : []).toEqual(['block', 'placed', 'block', 'block', 'block'])
+   })
+
+   it('says in its panel that it moves in every copy', () => {
+      render(buildExhibitorDocument({ badge: true }))
+      select(BADGE_ID)
+      expect(text('[data-template-item-note]')).toBe('Inside the template of exhibitors: it moves in every copy.')
+      select('card-stand')
+      expect(document.querySelector('[data-template-item-note]')).toBeNull()
    })
 })

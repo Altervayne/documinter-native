@@ -101,6 +101,9 @@ export interface FlowEmitContext extends BlockEmitContext {
    flowItemMarkers?: boolean
    /** Every page rule draws the flow items of its page: the document holds one that leaves a marker. */
    pageFlowItems?:  boolean
+   /** The label of the copy being written, as an expression, while a repeat's template is written for the preview.
+    *  A flow item's body is drawn by its page's layer, outside the copy, so its body carries the label too. */
+   copyLabel?:      string
 }
 
 // ###########
@@ -444,12 +447,13 @@ function writeRepeat(writer: SourceWriter, repeat: RepeatNode, source: RepeatSou
    }
    const columns = repeat.columns ?? 1
    const settings = ['breakable: false', 'width: 100%', ...(loop.fills.length > 0 ? [`inset: ${COPY_INSET}`, `radius: ${COPY_RADIUS}`] : []), ...loop.fills]
-   const label = context.copyLabels === true ? `#${copyLabel(repeat.id, loop.scope.depth)}` : ''
+   const copy = context.copyLabels === true ? copyLabel(repeat.id, loop.scope.depth) : null
+   const template: FlowEmitContext = copy === null ? loop.template : { ...loop.template, copyLabel: copy }
    writeGuarded(writer, loop, () => spaced(writer, repeat, () => framed(writer, fills, () => {
       writer.syntax(`#grid(\n  columns: ${columns === 1 ? '(1fr,)' : `(1fr,) * ${columns}`},\n  gutter: ${repeat.gap === undefined ? FLOW_BLOCK_SPACING : typstLength(repeat.gap)},\n`)
       writer.syntax(`  ${loopOpening(loop)}(\n    [#block(${settings.join(', ')})[`)
-      writeFlowSequence(writer, repeat.body, loop.template)
-      writer.syntax(`]${label}],\n  )},\n)`)
+      writeFlowSequence(writer, repeat.body, template)
+      writer.syntax(`]${copy === null ? '' : `#${copy}`}],\n  )},\n)`)
    })))
 }
 
@@ -464,6 +468,7 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
    }
    const labeled = context.copyLabels === true
    const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null }
+   const template: FlowEmitContext = labeled ? { ...loop.template, copyLabel: loop.scope.copy } : loop.template
    writeGuarded(writer, loop, () => framed(writer, fills, () => {
       writer.syntax(`#grid(\n  ${gridSettings(grid, context, loop.fills.length > 0).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
       if (labeled) writer.syntax(`    let ${loop.scope.copy} = ${copyLabel(grid.id, loop.scope.depth)}\n`)
@@ -471,7 +476,7 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
       const autoColumns = autoColumnCells(grid)
       grid.cells.forEach((cell, index) => {
          writer.syntax('\n      ')
-         writeCell(writer, cell, grid.verticalAlign, cellContext(loop.template, autoColumns[index]), copy)
+         writeCell(writer, cell, grid.verticalAlign, cellContext(template, autoColumns[index]), copy)
          writer.syntax(',')
       })
       writer.syntax('\n    )\n  },\n)')
@@ -493,10 +498,14 @@ function placedOpening(placed: PlacedNode, context: FlowEmitContext, side: Horiz
 
 /** A placed item, its outer box carrying its label. Rotation turns the frame about its center and leaves its
  *  layout box where `dx` and `dy` put it. Its content sits at its alignment inside the frame, its background
- *  around the content with it. A flow item inside it is placed in the flow of its body. */
+ *  around the content with it. A flow item inside it is placed in the flow of its body. A flow item of a repeat's
+ *  template leaving a marker is drawn by its page's layer, outside its copy: in the preview a box carrying the copy
+ *  label wraps it, so its boxes are its copy's. */
 function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
    const inFlowBlock = placed.align === undefined && context.flowItemMarkers !== true
+   const copy = placed.align === undefined && context.flowItemMarkers === true ? context.copyLabel ?? null : null
    writer.syntax(placedOpening(placed, context, side))
+   if (copy !== null) writer.syntax('#box[')
    writer.syntax('#box[')
    const rotated = placed.rotation !== undefined && placed.rotation !== 0
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
@@ -512,7 +521,9 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    if (alignment !== null) writer.syntax(']')
    if (frame !== null) writer.syntax(']')
    if (rotated) writer.syntax(']')
-   writer.syntax(label === null ? ']]' : `] <${label}>]`)
+   writer.syntax(label === null ? ']' : `] <${label}>`)
+   if (copy !== null) writer.syntax(`]#${copy}`)
+   writer.syntax(']')
    if (inFlowBlock) writer.syntax(']')
 }
 

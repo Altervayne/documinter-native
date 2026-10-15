@@ -47,7 +47,7 @@ import { pageAtY, pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
 import { lengthToPt, ptToMm } from '../lib/typst/pageContentArea'
 import { liftPixelsPerPt, pagePixelsPerPt } from '../lib/typst/pageImage'
 import { liftPlacedItem } from '../lib/typst/pageLift'
-import { planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
+import { keepsItsAnchor, planPlacedMove, planPlacedResize } from '../lib/typst/placedCommit'
 import { placedCanvasTarget } from '../lib/typst/placedCanvasTarget'
 import { placedChromeViews, resizedLayer } from '../lib/typst/placedChromeView'
 import {
@@ -330,7 +330,7 @@ export function useTypstPlacedGesture({
             clickTaken.current = true
             // The click that would focus the canvas is taken by the move, so arrow keys reach it from here.
             canvas?.focus({ preventScroll: true })
-            editing.select(itemId, page)
+            editing.select(itemId, page, copy)
          }
          const sourceFrame = canvas === null ? null : pageFrameOf(canvas, item.page)
          if (sourceFrame === null || canvas === null) return
@@ -350,7 +350,8 @@ export function useTypstPlacedGesture({
          const snapped = dropSize === undefined ? caught : keptOnPaper(caught, item.box.rotation, dropSize)
          const backOnSource = rectOnPage(snapped.rect, dropFrame, sourceFrame)
          const shift = { x: backOnSource.x - start.x, y: backOnSource.y - start.y }
-         const isFlowItem = findNode(snapshot.drawnDocument, item.id)?.region === 'flow'
+         // An item of a repeat's template moves in every copy and keeps its anchor.
+         const isFlowItem = findNode(snapshot.drawnDocument, item.id)?.region === 'flow' && !keepsItsAnchor(snapshot.drawnDocument, item.id)
          const underTop = isFlowItem ? reanchorTarget(snapshot.drawnDocument, dropPage, snapped.rect.y, snapshot.regions) : null
          const wouldAnchor = underTop ?? (dropPage === item.page ? item.anchorId : null)
          last = { dropPage, rect: snapped.rect, shift }

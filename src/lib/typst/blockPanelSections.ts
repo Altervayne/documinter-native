@@ -188,11 +188,14 @@ export function templateFieldsOf(document: TypstDocument, nodeId: NodeId): { loc
    }
 }
 
-/** Whether "Place an item here" can anchor a new placed item to the node: a node of the main flow's top level. */
+/** Whether "Place an item here" can anchor a new placed item to the node: a node of the main flow's top level, or of
+ *  a Repeat's template, where the item joins the template and is drawn in every copy. */
 export function canPlaceItemAt(document: TypstDocument, node: FlowNode): boolean {
    if (node.kind === 'placed' || node.kind === 'pageNumber' || node.kind === 'break') return false
    const location = findNode(document, node.id)
-   return location !== null && location.parent.kind === 'flow'
+   if (location === null) return false
+   if (location.parent.kind === 'flow') return true
+   return location.parent.kind === 'body' && findNode(document, location.parent.nodeId)?.node.kind === 'repeat'
 }
 
 /** The sections the panel shows for `nodeId`, in the panel's order, each with its use and its changed mark. */

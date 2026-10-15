@@ -256,10 +256,11 @@ describe('a node menu per target', () => {
       ])
    })
 
-   it('refuses a slot and a page break inside a Repeat, and selects the Repeat by its array', () => {
+   it('refuses a slot and a page break inside a Repeat, places an item in its template, and selects the Repeat by its array', () => {
       const { entries } = menu('cardText', { hasFields: true })
       expect(lines(entries)).toEqual([
          'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot (d) Inside a Repeat',
          ...RULES, 'Repeat for each item of > (d)', 'For each: exhibitors >',
          '---', 'Select >', 'Show in Structure', '---', 'Delete',

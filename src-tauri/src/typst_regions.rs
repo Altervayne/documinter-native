@@ -794,13 +794,15 @@ impl Walk<'_> {
 
   /// Gives a repeat its box of one copy, the bounds of a group of that copy, and the copy's overflow when its ink
   /// runs past the group (a copy that never breaks, taller than its page, is cut at the page's body). The ink is
-  /// measured only when a line's descender reaches past the group, which no copy that fits does.
+  /// measured only when a line's descender reaches past the group, which no copy that fits does. A flow item of the
+  /// template is drawn by its page's layer in a box carrying the copy's label: that box is the item's alone, so the
+  /// item's text running past its own frame is the item's overflow (measured on the item), never the copy's.
   fn grow_copy(&mut self, boxes: &mut HashMap<Key, Bounds>, copy: OpenCopy, group: &GroupItem, bounds: Bounds) {
     let key = (copy.repeat, Some(copy.trail));
     if let Some(shown) = self.shown(bounds) {
       boxes.entry(key).and_modify(|existing| *existing = existing.union(shown)).or_insert(shown);
     }
-    if copy.lowest_text <= bounds.max_y + VISIBLE_OVERFLOW_PT {
+    if copy.lowest_text <= bounds.max_y + VISIBLE_OVERFLOW_PT || self.is_placed_item_box(group) {
       return;
     }
     if let Some(overflow) = FrameOverflow::of_group(group) {
@@ -813,6 +815,17 @@ impl Walk<'_> {
           }
         })
         .or_insert(overflow);
+    }
+  }
+
+  /// Whether a group draws nothing but one anchored group: the box carrying a copy label around a flow item of a
+  /// repeat's template. A copy's own block always draws more than that once it holds enough to run past a page (an
+  /// anchored empty node alone is one blank line).
+  fn is_placed_item_box(&self, group: &GroupItem) -> bool {
+    let mut drawn = group.frame.items().filter(|(_, item)| !matches!(item, FrameItem::Tag(_) | FrameItem::Link(..)));
+    match (drawn.next(), drawn.next()) {
+      (Some((_, FrameItem::Group(child))), None) => child.label.is_some_and(|label| self.table.anchors.contains_key(&label)),
+      _ => false,
     }
   }
 

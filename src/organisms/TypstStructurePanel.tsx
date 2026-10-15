@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 
 // -- Icon Imports --
-import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus, TriangleAlert } from 'lucide-react'
 
 // -- Type Imports --
 import type { StructureRow, StructureTag, StructureTemplate, StructureTemplateSection } from '../lib/typst/structureTree'
@@ -64,10 +64,19 @@ function tagLabel(tag: StructureTag, t: T): string {
    }
 }
 
-/** A row's tag: in how many items a node of a template is hidden, how many copies of a Repeat print ("6", or "3/6"
- *  with a filter), how many rows a repeated grid row prints, else the tag of its kind. A data tag reads in violet. */
-function rowTagOf(row: StructureRow, hiddenSome: ItemsHidden | undefined, document: TypstDocument, t: T): { text: string; isData: boolean } | null {
+/** The tag after a row's label: a data tag reads in violet, a warning in yellow behind its sign. */
+interface RowTag {
+   text:       string
+   isData:     boolean
+   isWarning?: boolean
+}
+
+/** A row's tag: in how many items a node of a template is hidden, a Repeat with a copy taller than a page in the
+ *  page's last compile ("Too tall in this sample"), how many copies of a Repeat print ("6", or "3/6" with a filter),
+ *  how many rows a repeated grid row prints, else the tag of its kind. */
+function rowTagOf(row: StructureRow, hiddenSome: ItemsHidden | undefined, isTooTall: boolean, document: TypstDocument, t: T): RowTag | null {
    if (hiddenSome !== undefined) return { text: t.typstHiddenInSome.replace('{hidden}', String(hiddenSome.hidden)).replace('{count}', String(hiddenSome.of)), isData: true }
+   if (isTooTall) return { text: t.typstTooTallTag, isData: false, isWarning: true }
    if (row.tag === null) return null
    const label = tagLabel(row.tag, t)
    const counts = row.repeatArray === null ? null : repeatCountsOf(document, row.nodeId)
@@ -94,7 +103,8 @@ export function TypstStructurePanel() {
    const tree = buildStructureTree(editing.document)
    const hidden = nodesHiddenInActiveSample(editing.document)
    const hiddenSome = nodesHiddenInSomeItems(editing.document)
-   const tagOfRow = (row: StructureRow) => rowTagOf(row, hiddenSome.get(row.nodeId), editing.document, t)
+   const tooTall = new Set((editing.canvasFacts?.tooTallCopies ?? []).map(fact => fact.holderId))
+   const tagOfRow = (row: StructureRow) => rowTagOf(row, hiddenSome.get(row.nodeId), tooTall.has(row.nodeId), editing.document, t)
    const chips = useFieldChips()
    // Every node carrying a rule, on it or inside it, shows the indicator chip after its label.
    const rulesOf = (nodeId: NodeId): readonly RuleEntry[] => {
@@ -261,8 +271,8 @@ interface StructureRowButtonProps {
    row:            StructureRow
    /** The active sample does not print it: dimmed and tagged. */
    isHidden:       boolean
-   /** The tag after its label, null for none; a data tag reads in violet. */
-   tag:            { text: string; isData: boolean } | null
+   /** The tag after its label, null for none. */
+   tag:            RowTag | null
    /** The rules on the node and inside it, shown as its indicator chip. */
    rules:          readonly RuleEntry[]
    isSelected:     boolean
@@ -295,7 +305,11 @@ function StructureRowButton({ row, isHidden, tag, rules, isSelected, onSelect, o
          {isHidden ? (
             <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
          ) : tag !== null && (
-            <span data-structure-tag="" className={`mr-1 shrink-0 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${tag.isData ? 'bg-data/14 text-data' : 'bg-control text-muted'}`}>
+            <span
+               data-structure-tag={tag.isWarning === true ? 'warning' : ''}
+               className={`mr-1 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${tag.isData ? 'bg-data/14 text-data' : tag.isWarning === true ? 'bg-control text-yellow' : 'bg-control text-muted'}`}
+            >
+               {tag.isWarning === true && <TriangleAlert size={11} className="shrink-0" />}
                {tag.text}
             </span>
          )}

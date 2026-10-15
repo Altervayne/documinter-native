@@ -4,7 +4,8 @@
    The bracket, tag, copy outlines and hairline of a repeat
    (TypstRepeatChrome.tsx). The page is paper in both app themes,
    so they take the violet that reads on white (--paper-data);
-   the linked ring is the selection's, in the accent.          */
+   the linked ring is the selection's, in the accent; the cut of
+   a copy taller than a page takes an amber that reads on white. */
 
 /* ==== The selection in the other copies ==== */
 .repeat-linked-ring { position: absolute; z-index: 4; pointer-events: none; border-radius: 2px; outline: 1.5px dashed color-mix(in srgb, var(--color-accent-fill) 65%, transparent); outline-offset: -1.5px; }
@@ -28,3 +29,9 @@
 .repeat-hairline-tag { position: absolute; left: 0; top: -9px; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border: 1px solid var(--paper-data); border-radius: 9px; background: #ffffff; color: #5b21b6; font: 600 10.5px/16px var(--font-sans); white-space: nowrap; cursor: pointer; }
 .repeat-hairline-tag > svg { color: var(--paper-data); }
 .repeat-hairline-tag.is-button { border-style: dashed; }
+
+/* ==== A copy taller than a page: ringed down to the paper's edge, the cut hatched there ==== */
+.repeat-cut-ring { position: absolute; z-index: 5; pointer-events: none; border-radius: 2px; outline: 1.5px dashed #d97706; outline-offset: -1.5px; }
+.repeat-cut-band { position: absolute; z-index: 5; pointer-events: none; box-sizing: border-box; border-top: 1.5px solid #d97706; background: repeating-linear-gradient(-45deg, rgba(217, 119, 6, .4) 0 5px, rgba(217, 119, 6, .08) 5px 10px); }
+.repeat-cut-tag { position: absolute; z-index: 8; pointer-events: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 4px; background: #fde68a; color: #78350f; font: 600 11px/20px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transform: translateY(-100%); }
+.repeat-cut-tag > svg { color: #b45309; }

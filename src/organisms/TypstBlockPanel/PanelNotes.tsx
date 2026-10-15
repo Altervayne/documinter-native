@@ -1,6 +1,7 @@
 /*
  * The notes closing the Block panel, under its sections: what a node is tied to and where it lives. A placed item
- * moving with the text names the block it moves with; a grid and a page number say how they behave; filled page
+ * moving with the text names the block it moves with, and one of a repeat's template says it moves in every copy; a
+ * grid and a page number say how they behave; filled page
  * template content says what its lock holds, that a band is read-only there, and after a refused Delete where
  * template content is edited; then Lives on, and for template content that a change applies to every page using it.
  * A node of a repeat's template gets its line under the panel's header instead (CopyStatusLine): an edit applies to
@@ -18,8 +19,9 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { effectiveLock, isBandContent } from '../../lib/typst/editPermissions'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { nodeHome } from '../../lib/typst/nodeHome'
+import { ownRepeatSource } from '../../lib/typst/model/pressScope'
 import { anchorInfo } from '../../lib/typst/placedFrameWords'
-import { copyStatusOf, copyStatusText } from '../../lib/typst/press/repeatChrome'
+import { copyStatusOf, copyStatusText, templateHolderOf } from '../../lib/typst/press/repeatChrome'
 
 // -- Component Imports --
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
@@ -42,6 +44,8 @@ export function PanelNotes({ node, isFilled }: { node: FlowNode; isFilled: boole
    const isTemplateContent = location !== null && location.region !== 'flow'
    // A placed item that moves with the text says where it lives through its anchor.
    const anchor = isFlowItem ? anchorInfo(document, node.id, t) : null
+   const holder = isFlowItem ? templateHolderOf(document, node.id) : null
+   const templateArray = holder === null ? null : ownRepeatSource(holder)?.array ?? null
    const home = isFlowItem ? null : nodeHome(document, node.id)
    const lock = isFilled ? effectiveLock(document, node.id) : null
 
@@ -49,6 +53,11 @@ export function PanelNotes({ node, isFilled }: { node: FlowNode; isFilled: boole
       <div className="flex flex-col gap-3 px-3 py-3">
          {anchor !== null && (
             <TypstPanelNote icon={<Anchor size={13} />}>{t.typstPlacedMovesWith.replace('{name}', () => anchor.name)}</TypstPanelNote>
+         )}
+         {templateArray !== null && (
+            <TypstPanelNote icon={<Repeat size={13} />}>
+               <span data-template-item-note="">{t.typstInsideTemplateNote.replace('{array}', () => templateArray)}</span>
+            </TypstPanelNote>
          )}
          {!isFilled && node.kind === 'grid' && <TypstPanelNote icon={<Columns2 size={13} />}>{t.typstGridNote}</TypstPanelNote>}
          {!isFilled && node.kind === 'pageNumber' && <TypstPanelNote icon={<FileDigit size={13} />}>{t.typstPageNumberNote}</TypstPanelNote>}

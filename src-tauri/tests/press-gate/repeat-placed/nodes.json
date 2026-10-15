@@ -1,0 +1,114 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 414,
+    "end": 484
+  },
+  {
+    "id": "intro",
+    "file": "/main.typ",
+    "start": 486,
+    "end": 550
+  },
+  {
+    "id": "exhibitors-heading",
+    "file": "/main.typ",
+    "start": 552,
+    "end": 564
+  },
+  {
+    "id": "exhibitor-cards",
+    "file": "/main.typ",
+    "start": 566,
+    "end": 1586,
+    "repeat": true
+  },
+  {
+    "id": "card-badge",
+    "file": "/main.typ",
+    "start": 922,
+    "end": 1194,
+    "anchor": "place-card-badge",
+    "measuresOverflow": true
+  },
+  {
+    "id": "card-badge-text",
+    "file": "/main.typ",
+    "start": 1093,
+    "end": 1123
+  },
+  {
+    "id": "card-name",
+    "file": "/main.typ",
+    "start": 1196,
+    "end": 1244
+  },
+  {
+    "id": "card-stand",
+    "file": "/main.typ",
+    "start": 1246,
+    "end": 1310
+  },
+  {
+    "id": "card-description",
+    "file": "/main.typ",
+    "start": 1312,
+    "end": 1344
+  },
+  {
+    "id": "card-offer",
+    "file": "/main.typ",
+    "start": 1346,
+    "end": 1524
+  },
+  {
+    "id": "papers-break",
+    "file": "/main.typ",
+    "start": 1588,
+    "end": 1600
+  },
+  {
+    "id": "papers-heading",
+    "file": "/main.typ",
+    "start": 1602,
+    "end": 1619
+  },
+  {
+    "id": "papers-row",
+    "file": "/main.typ",
+    "start": 1621,
+    "end": 2493,
+    "repeat": true
+  },
+  {
+    "id": "paper-number-text",
+    "file": "/main.typ",
+    "start": 2048,
+    "end": 2064
+  },
+  {
+    "id": "paper-name-text",
+    "file": "/main.typ",
+    "start": 2146,
+    "end": 2171
+  },
+  {
+    "id": "paper-maker-text",
+    "file": "/main.typ",
+    "start": 2173,
+    "end": 2199
+  },
+  {
+    "id": "paper-weights-text",
+    "file": "/main.typ",
+    "start": 2281,
+    "end": 2309
+  },
+  {
+    "id": "paper-price-text",
+    "file": "/main.typ",
+    "start": 2405,
+    "end": 2465
+  }
+]

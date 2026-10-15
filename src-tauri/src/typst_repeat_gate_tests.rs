@@ -30,7 +30,8 @@ const PAPER_COUNT: u32 = 8;
 const PAPER_CELLS: usize = 4;
 
 /// The golden folders holding a Folder export, with the name of their source.
-const FOLDERS: [(&str, &str); 3] = [("repeat-cards", GUIDE), ("repeat-grid-row", PAPER_LIST), ("repeat-french", "guide-des-exposants.typ")];
+const FOLDERS: [(&str, &str); 4] =
+  [("repeat-cards", GUIDE), ("repeat-grid-row", PAPER_LIST), ("repeat-french", "guide-des-exposants.typ"), ("repeat-placed", GUIDE)];
 
 // ####################
 // # HELPERS
@@ -152,7 +153,7 @@ fn compiles_each_folder_from_its_default_data_and_from_each_sample_with_no_warni
 
 #[test]
 fn compiles_each_single_typ_alone_and_the_one_without_its_sample_only_from_an_input() {
-  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french"] {
+  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french", "repeat-placed"] {
     let root = part(case, "single");
     let source = std::fs::read_dir(&root).expect("the folder is readable").next().expect("one source").expect("an entry").file_name();
     compiled(&root, &source.to_string_lossy(), &[]);
@@ -180,6 +181,8 @@ fn labels_each_printed_item_once_in_the_preview_by_its_index_in_the_array() {
     ("repeat-filter", once_each([0, 2, 4], 1)),
     ("repeat-empty", BTreeMap::new()),
     ("repeat-no-array", BTreeMap::new()),
+    // A badge placed in the template is drawn by the page's foreground, in a box carrying its card's label.
+    ("repeat-placed", once_each(0..6, 2)),
   ] {
     for document in [app_preview(case, None), stock_preview(case, if case == "repeat-empty" { "no-exhibitors.json" } else { "spring-fair.json" }, "labels")] {
       assert_eq!(copy_groups(&document, CARDS), cards, "{case}: one labeled group per printed card");

@@ -27,10 +27,11 @@ export interface TypstEditorRequest {
 }
 
 /** A request to scroll a node into view on the page, told apart from an earlier one for the same node by
- *  `serial`. */
+ *  `serial`; in one of its copies when `copy` is given (a Repeat's copy taller than a page). */
 export interface TypstRevealRequest {
    nodeId: NodeId
    serial: number
+   copy?:  CopyTrail
 }
 
 /** A block just inserted from the catalog, waiting for the page that shows it: the mark held on its page until
@@ -55,13 +56,21 @@ export interface TypstColumnFacts {
    previewTracks: readonly TrackSize[] | null
 }
 
+/** A copy of a Repeat the page found taller than a page: the Repeat, the copy and the page it prints on. */
+export interface TypstTooTallFact {
+   holderId: NodeId
+   copy:     CopyTrail
+   page:     number
+}
+
 /** What the page found in its last good compile, for the panels beside it: the template each page is laid out
- *  with, by page index, how many slots set to Warn print past their boxes, and the selected grid's or table's
- *  columns; and the percent its zoom shows the page at (a fit mode included), which the View menu and the zoom
- *  shortcuts step from. */
+ *  with, by page index, how many slots set to Warn print past their boxes, the copies of Repeats taller than a page
+ *  (absent: none), and the selected grid's or table's columns; and the percent its zoom shows the page at (a fit
+ *  mode included), which the View menu and the zoom shortcuts step from. */
 export interface TypstCanvasFacts {
    pageMasterIds:     readonly NodeId[]
    warnOverflowCount: number
+   tooTallCopies?:    readonly TypstTooTallFact[]
    columns:           TypstColumnFacts | null
    zoomPercent:       number | null
 }
@@ -117,8 +126,9 @@ export interface TypstEditing {
    /** Selects a node, on `page` and in `copy` when picked on the page. A copy left out is kept while the same node
     *  stays selected and cleared with another. A Repeat is selected as a whole, never in one of its copies. */
    select:        (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
-   /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
-   reveal:        (nodeId: NodeId) => void
+   /** Selects a node and asks the page to bring it into view, from a panel beside the page; one of its copies when
+    *  `copy` is given. */
+   reveal:        (nodeId: NodeId, copy?: CopyTrail) => void
    revealRequest: TypstRevealRequest | null
    /** A Go to error asked from outside the page (the export question), which the page runs once. */
    goToErrorRequest: TypstRevealRequest | null

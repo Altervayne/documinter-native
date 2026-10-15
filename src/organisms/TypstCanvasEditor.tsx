@@ -77,7 +77,7 @@ import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
 import { repeatsPrintingNoCopy } from '../lib/typst/press/hiddenNodes'
-import { groupTagText, repeatChromeByPage, repeatChromeOn } from '../lib/typst/press/repeatChrome'
+import { groupTagText, repeatChromeByPage, repeatChromeOn, tooTallCopies } from '../lib/typst/press/repeatChrome'
 import { useCopySelectionFollow, useLinkedRingPulse } from '../hooks/useTypstCopySelection'
 import { useTypstArrayMenu } from '../hooks/useTypstArrayMenu'
 
@@ -247,8 +247,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       return () => pageLoads.detach()
    }, [pageLoads])
 
-   // Bring a node revealed from a panel into view. A node inserted a moment ago has no region until its compile
-   // lands, so the request stays pending until then, and lapses once another node is selected.
+   // Bring a node revealed from a panel into view, in the copy asked for (a Repeat's copy taller than a page). A node
+   // inserted a moment ago has no region until its compile lands, so the request stays pending until then, and lapses
+   // once another node is selected.
    const { revealRequest } = editing
    const handledRevealSerial = useRef(0)
    useEffect(() => {
@@ -257,7 +258,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const scroller = scrollRef.current
       const region = scroller === null
          ? null
-         : regionElementOf(scroller, revealRequest.nodeId, selectedCopy) ?? scroller.querySelector(`[data-break-marker-id="${CSS.escape(revealRequest.nodeId)}"]`)
+         : regionElementOf(scroller, revealRequest.nodeId, revealRequest.copy ?? selectedCopy) ?? scroller.querySelector(`[data-break-marker-id="${CSS.escape(revealRequest.nodeId)}"]`)
       if (scroller === null || region === null) return
       handledRevealSerial.current = revealRequest.serial
       scrollToCenterWithin(scroller, region, { horizontal: true })
@@ -502,6 +503,10 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const repeatChrome: ReadonlyMap<number, PageRepeatChrome> = lastGoodResult === null || mode !== 'content'
       ? new Map()
       : repeatChromeByPage(typst, lastGoodResult.clickMap, selectionChrome === 'shown' ? selectedId : null, selectedCopy)
+   const tooTall = lastGoodResult === null || mode !== 'content' ? [] : tooTallCopies(typst, lastGoodResult.clickMap)
+   // A placed item of a template carried by a gesture, or held until its page lands, moves in every copy: its echoes
+   // stand for the other copies, so their linked rings step aside.
+   const carriesPlaced = placed.target !== null && (placed.isActive || held.holds(`placed:${placed.target.id}`))
 
    // Each page's guides, lit where a placed item snaps to them (those snap lines are not drawn dashed then).
    const pageGuides = shownPages.map((page, pageIndex) => {
@@ -767,6 +772,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                                 noCopy={noCopy}
                                                 tagOf={holderId => groupTagText(typst, holderId, t)}
                                                 pulse={ringPulse}
+                                                showsLinked={!carriesPlaced}
+                                                tooTall={tooTall}
                                                 onSelect={holderId => selectOnPage(holderId, pageIndex, null)}
                                                 onChooseArray={arrayMenu.open}
                                              />

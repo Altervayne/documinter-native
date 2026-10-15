@@ -7,8 +7,10 @@
  * A move or a turn always draws the frame's ring where the item goes: the lifted base hides the page's own ring
  * and marks, and an item with little or no ink of its own (an empty one) would show nothing else. A resize that
  * changes an image frame's shape draws the picture itself in the new frame by its fit, over the page without the
- * item, since the lifted pixels only scale. Pure: the view follows from the gesture's state and the last compile's
- * boxes.
+ * item, since the lifted pixels only scale. An item of a repeat's template is one item drawn in every copy: the lift
+ * carries every copy on its page, and a move echoes on each other copy there, its frame where it goes and the
+ * offsets every copy takes, lighter than the grabbed copy's readout (copies on other pages follow with the compile).
+ * Pure: the view follows from the gesture's state and the last compile's boxes.
  */
 
 // -- Type Imports --
@@ -26,13 +28,13 @@ import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
-import { regionOf } from './copyRegions'
+import { regionOf, sameCopy } from './copyRegions'
 import { sideOfNode } from './model/placedAnchors'
 import { formatLengthPt } from '../lengthUnits'
 import { placedPaintLayer } from './model/placedLayer'
 import { lengthToPt } from './pageContentArea'
 import {
-   anchorReference, orientedFrameOf, overlappedTextRegions, placedRingFrame, rotatedBounds, snapTargets, unrotatedRect,
+   anchorReference, orientedFrameOf, overlappedTextRegions, placedLayoutBox, placedRingFrame, rotatedBounds, snapTargets, unrotatedRect,
 } from './placedGeometry'
 import { FRAME_HANDLES, moveMeasure, offsetsReadout, sizeReadout } from './placedTransform'
 
@@ -99,6 +101,13 @@ export interface OverlapView {
    radiusPt: number
 }
 
+/** Another copy of an item of a repeat's template while a move carries the grabbed one: its frame where it goes,
+ *  and the readout of the offsets every copy takes. */
+export interface EchoView {
+   ring:    OrientedFrame
+   readout: ReadoutView
+}
+
 /** Everything drawn for the placed item on one page, in page points. */
 export interface PlacedChromeView {
    lifted:   LiftedView | null
@@ -114,6 +123,8 @@ export interface PlacedChromeView {
    readout:  ReadoutView | null
    pin:      PinView | null
    overlaps: readonly OverlapView[]
+   /** The item's other copies on its page while a move carries one; absent for none. */
+   echoes?:  readonly EchoView[]
 }
 
 /** A gesture on the selected item, as far as it has gone: a move (its shift on the item's own page, and its
@@ -268,6 +279,26 @@ function moveReadouts(input: PlacedChromeInput, page: number, rect: PageRect, re
    return { measure: null, readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above', across: rect.height } }
 }
 
+/** The other copies on the item's page of an item of a repeat's template, moved by `shift` as the grabbed one is, each
+ *  with the offsets the move gives the item: the same in every copy. */
+function echoesOf(input: PlacedChromeInput, shift: { x: number; y: number }): EchoView[] {
+   const { target, words } = input
+   const moved = translatedRect(unrotatedRect(target.box), shift)
+   const dxPt = moved.x + target.reference.fractionX * moved.width - target.reference.x
+   const dyPt = moved.y + target.reference.fractionY * moved.height - target.reference.y
+   const text = offsetsReadout(words.offsetsReadout, dxPt, dyPt, words.lengthFormat)
+   return input.regions
+      .filter(region => region.id === target.id && region.page === target.page && region.copy !== undefined && !sameCopy(region.copy, target.region.copy))
+      .map(region => {
+         const box = placedLayoutBox(target.drawn, region)
+         const rect = translatedRect(unrotatedRect(box), shift)
+         return {
+            ring:    placedRingFrame(target.drawn, orientedFrameOf(rect, box.rotation)),
+            readout: { text, at: { x: rect.x + rect.width / 2, y: rect.y }, placement: 'above', across: rect.height },
+         }
+      })
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -343,6 +374,7 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
    }
 
    if (pixels !== null) source.lifted = liftedAt(pixels, translatedRect(pixels.layer, gesture.shift), 0, center)
+   if (copy !== null) source.echoes = echoesOf(input, gesture.shift)
    const drop = viewOn(gesture.dropPage)
    const dropFrame = orientedFrameOf(gesture.dropRect, box.rotation)
    drop.ring = placedRingFrame(target.drawn, dropFrame)

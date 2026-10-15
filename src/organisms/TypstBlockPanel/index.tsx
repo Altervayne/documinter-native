@@ -212,6 +212,8 @@ export function TypstBlockPanel() {
    }
 
    const anchoredCount = anchoredRunOf(editing.document, node.id).length
+   // A Repeat with a copy taller than a page warns in its Data section, marked on the header while it is collapsed.
+   const isTooTall = node.kind === 'repeat' && (editing.canvasFacts?.tooTallCopies ?? []).some(fact => fact.holderId === node.id)
    return (
       <div className="flex min-h-0 flex-1 flex-col">
          <PanelHeader
@@ -233,7 +235,7 @@ export function TypstBlockPanel() {
                   collapsed={folds.isCollapsed(section.id)}
                   onToggle={() => folds.toggle(section.id)}
                   changed={section.changed}
-                  warning={section.id === 'placement' && editing.overlappingItem === node.id}
+                  warning={(section.id === 'placement' && editing.overlappingItem === node.id) || (section.id === 'data' && isTooTall)}
                   count={section.id === 'placedItems' && anchoredCount > 0 ? anchoredCount : undefined}
                   optional={optionalOf(section)}
                >

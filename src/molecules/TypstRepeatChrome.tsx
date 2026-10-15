@@ -6,7 +6,9 @@
  * node in every copy but the picked one, flashing once when an edit lands. A repeat printing no copy keeps a
  * hairline where it would print, like a hidden block's: "Repeat: choose the array" as a button opening the array
  * menu, or "exhibitors: 0 items" (at the top of the first page for a Repeat alone in the main flow). A click on the
- * hairline selects the repeat; a right-click opens its menu.
+ * hairline selects the repeat; a right-click opens its menu. A copy taller than a page, selected or not, is ringed in
+ * amber down to the paper's bottom edge, where a hatched band marks the cut with "Taller than a page: cut off when
+ * printed".
  */
 
 // -- React Imports --
@@ -14,14 +16,14 @@ import { useState } from 'react'
 import type { MouseEvent } from 'react'
 
 // -- Icon Imports --
-import { Repeat } from 'lucide-react'
+import { Repeat, TriangleAlert } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
-import { regionKey } from '../lib/typst/copyRegions'
+import { copyAttribute, regionKey } from '../lib/typst/copyRegions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { hiddenMarkersOnPage } from '../lib/typst/press/pageRuleMarks'
 import { paddedRegionBox } from '../lib/typst/svgMetrics'
@@ -30,7 +32,7 @@ import { paddedRegionBox } from '../lib/typst/svgMetrics'
 import type { ClickRegion } from '../lib/typst/compilePreview'
 import type { NodeId } from '../lib/typst/model/types'
 import type { NoCopyReason } from '../lib/typst/press/hiddenNodes'
-import type { GroupBracket, PageRepeatChrome } from '../lib/typst/press/repeatChrome'
+import type { GroupBracket, PageRepeatChrome, TooTallCopy } from '../lib/typst/press/repeatChrome'
 import type { PageRect } from '../lib/typst/pageContentArea'
 
 import './typstRepeatChrome.css'
@@ -49,6 +51,11 @@ interface TypstRepeatChromeProps {
    tagOf:         (holderId: NodeId) => string
    /** The linked rings' flash: a new serial plays it once, null keeps them still. */
    pulse:         number | null
+   /** False while the selected placed item of a template is carried by a gesture: its echoes stand for its other
+    *  copies until the page lands. */
+   showsLinked?:  boolean
+   /** The copies of Repeats taller than a page, on every page; this page draws its own. */
+   tooTall?:      readonly TooTallCopy[]
    onSelect:      (holderId: NodeId) => void
    /** The hairline's "Repeat: choose the array" was pressed, at its button's screen box. */
    onChooseArray: (repeatId: NodeId, anchor: DOMRect) => void
@@ -59,8 +66,14 @@ const BRACKET_OFFSET_PX = 9
 const TAG_OFFSET_PX = 31
 // The tag is never cut shorter than this, however short its bracket.
 const TAG_MIN_LENGTH_PX = 48
+// The hatched band at the paper's bottom edge over a copy taller than a page, in points (7 mm), and the cue's tag
+// inset from the copy's left edge, in screen pixels.
+const CUT_BAND_PT = 7 * 72 / 25.4
+const CUT_TAG_INSET_PX = 6
 
-export function TypstRepeatChrome({ page, scale, pageHeightPt, contentArea, clickMap, chrome, noCopy, tagOf, pulse, onSelect, onChooseArray }: TypstRepeatChromeProps) {
+export function TypstRepeatChrome({
+   page, scale, pageHeightPt, contentArea, clickMap, chrome, noCopy, tagOf, pulse, showsLinked = true, tooTall = [], onSelect, onChooseArray,
+}: TypstRepeatChromeProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const { document } = editing
@@ -102,7 +115,7 @@ export function TypstRepeatChrome({ page, scale, pageHeightPt, contentArea, clic
                style={{ left: region.x * scale, top: region.y * scale, width: region.width * scale, height: region.height * scale }}
             />
          ))}
-         {chrome.linkedRings.map(region => (
+         {showsLinked && chrome.linkedRings.map(region => (
             <div
                key={`linked-${regionKey(region)}-${pulse ?? 0}`}
                data-linked-ring={region.copy?.join('.')}
@@ -133,6 +146,22 @@ export function TypstRepeatChrome({ page, scale, pageHeightPt, contentArea, clic
                      onClick={event => { event.stopPropagation(); onSelect(bracket.holderId) }}
                   />
                   {hoveredId === bracket.holderId && bracketTag(bracket, height)}
+               </span>
+            )
+         })}
+         {tooTall.filter(entry => entry.page === page).map(({ region }) => {
+            const left = region.x * scale
+            const width = region.width * scale
+            const top = region.y * scale
+            const paperBottom = pageHeightPt * scale
+            const band = CUT_BAND_PT * scale
+            return (
+               <span key={`cut-${regionKey(region)}`}>
+                  <div data-too-tall={copyAttribute(region.copy)} className="repeat-cut-ring" style={{ left, top, width, height: Math.max(0, paperBottom - top) }} />
+                  <div className="repeat-cut-band" style={{ left, top: paperBottom - band, width, height: band }} />
+                  <div className="repeat-cut-tag" style={{ left: left + CUT_TAG_INSET_PX, top: paperBottom - band - CUT_TAG_INSET_PX }}>
+                     <TriangleAlert size={12} className="shrink-0" />{t.typstTooTallCue}
+                  </div>
                </span>
             )
          })}

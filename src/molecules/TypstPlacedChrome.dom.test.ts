@@ -137,6 +137,17 @@ describe('the chrome of a placed item', () => {
       expect([outline.style.left, outline.style.top, outline.style.width, outline.style.height])
          .toEqual([ring.left, ring.top, ring.width, ring.height].map(value => `${value}px`))
    })
+
+   it('echoes a move of a template\'s item on its other copies: a dashed ring and a lighter readout on each', () => {
+      const echo = (centerX: number) => ({
+         ring:    { centerX, centerY: 125, width: 80, height: 30, rotation: 0 },
+         readout: { text: 'X 4.0  Y 0.5 mm', at: { x: centerX, y: 110 }, placement: 'above' as const, across: 30 },
+      })
+      render(view({ readout: { text: 'X 4.0  Y 0.5 mm', at: { x: 480, y: 110 }, placement: 'above', across: 30 }, echoes: [echo(200), echo(340)] }))
+      const rings = Array.from(container.querySelectorAll<HTMLElement>('[data-placed-echo]'))
+      expect(rings.map(ring => ring.style.left)).toEqual([`${160 - REGION_PADDING_PX}px`, `${300 - REGION_PADDING_PX}px`])
+      expect(Array.from(container.querySelectorAll('.placed-echo-readout')).map(readout => readout.textContent)).toEqual(['X 4.0  Y 0.5 mm', 'X 4.0  Y 0.5 mm'])
+   })
 })
 
 /** The z-index a Tailwind arbitrary class gives an element. */

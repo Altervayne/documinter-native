@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { buildExhibitorDocument, CARDS_ID, EXHIBITOR_SAMPLES, PAPERS_ID } from '../pressGate/exhibitorDocument'
 import { translations, type T } from '../../i18n'
 import { hiddenMarkersOnPage } from './pageRuleMarks'
-import { copyStatusOf, copyStatusText, groupTagText, repeatChromeByPage, repeatChromeOn, selectionLeavingCopy, templateHolderOf } from './repeatChrome'
+import {
+   copyItemName, copyStatusOf, copyStatusText, groupTagText, repeatChromeByPage, repeatChromeOn, selectionLeavingCopy, templateHolderOf, tooTallCopies,
+} from './repeatChrome'
 import type { ClickRegion } from '../compilePreview'
 
 // The exhibitor guide's chrome over a stand-in click map: six cards two per line, copies 0 to 3 on page 0 and 4 and 5
@@ -142,5 +144,26 @@ describe('the hairline of a node hidden in every copy', () => {
       expect(markers.map(marker => [marker.copy, marker.x, marker.y])).toEqual([
          [[0], 60, 119], [[1], 310, 119], [[2], 60, 239], [[3], 310, 239],
       ])
+   })
+})
+
+describe('a copy taller than a page', () => {
+   const overflow = { overflowPt: 400, hiddenLines: 0 }
+
+   it('is a copy of a Repeat whose box reports an overflow, once, never a repeated grid row or a box of no copy', () => {
+      const document = buildExhibitorDocument({ activeSample: EXHIBITOR_SAMPLES.long })
+      const map: ClickRegion[] = CLICK_MAP.map(region => {
+         if (region.id === CARDS_ID && region.copy?.[0] === 2) return { ...region, overflow }
+         if (region.id === PAPERS_ID || (region.id === CARDS_ID && region.copy === undefined)) return { ...region, overflow }
+         return region
+      })
+      expect(tooTallCopies(document, [...map, { ...card(2)[0], overflow }]).map(entry => [entry.holderId, entry.copy, entry.page])).toEqual([[CARDS_ID, [2], 0]])
+      expect(tooTallCopies(document, CLICK_MAP)).toEqual([])
+   })
+
+   it('names the item its copy prints in the sample shown', () => {
+      expect(copyItemName(buildExhibitorDocument({ activeSample: EXHIBITOR_SAMPLES.long }), CARDS_ID, [2])).toBe('Reliure Ferrand')
+      expect(copyItemName(buildExhibitorDocument({ filtered: true }), CARDS_ID, [1])).toBeNull()
+      expect(copyItemName(buildExhibitorDocument(), PAPERS_ID, [7])).toBe('Keaykolour')
    })
 })

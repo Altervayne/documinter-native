@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blockPanelSections, BLOCK_PANEL_SECTIONS, filledContentOf, panelLeafOf, showsDataSection, windowTargetOf } from './blockPanelSections'
+import { blockPanelSections, BLOCK_PANEL_SECTIONS, canPlaceItemAt, filledContentOf, panelLeafOf, showsDataSection, windowTargetOf } from './blockPanelSections'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { findNode } from './model/nodeIndex'
 import { compare, visibility } from './model/fixtures'
@@ -242,5 +242,25 @@ describe('a Repeat and a repeated grid row', () => {
    it('show Data on a repeated grid row even outside a data document', () => {
       expect(showsDataSection(papers, false)).toBe(true)
       expect(ids(flowDocument([papers]), 'papers')).toContain('data')
+   })
+})
+
+describe('Place an item here', () => {
+   it('anchors to a node of the main flow or of a Repeat\'s template, never one in a grid cell or a container', () => {
+      const inRepeat = paragraph({ id: 'in-repeat' })
+      const inCell = paragraph({ id: 'in-cell' })
+      const inColumns = paragraph({ id: 'in-columns' })
+      const document = flowDocument([
+         paragraph({ id: 'top' }),
+         { kind: 'repeat', id: 'cards', array: 'items', body: [inRepeat] },
+         { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [inCell] }] },
+         { kind: 'columns', id: 'columns', count: 2, body: [inColumns] },
+      ])
+      const can = (id: string): boolean => {
+         const node = findNode(document, id)?.node
+         return node !== undefined && canPlaceItemAt(document, node)
+      }
+      expect(['top', 'in-repeat', 'in-cell', 'in-columns'].map(can)).toEqual([true, true, false, false])
+      expect(ids(document, 'in-repeat')).toContain('placedItems')
    })
 })

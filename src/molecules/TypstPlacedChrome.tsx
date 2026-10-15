@@ -3,7 +3,8 @@
  * (turned with it, so a turned stamp is grabbed where it is drawn), the pin to its anchor, the hatch over the text
  * it covers, and while a gesture runs, the lifted pixels, the frame's ring where the item goes (or a resize's
  * dashed frame, padded like the ring so it sits where the ring lands on release), the snapping guides, the gap
- * measure and the readout. Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the
+ * measure and the readout; for an item of a repeat's template, an echo on each other copy of the page (its ring
+ * dashed, its readout lighter). Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the
  * page's scale. Only the handles take the pointer.
  */
 
@@ -22,6 +23,9 @@ import type { FrameHandle } from '../lib/typst/placedTransform'
 // -- Lib Imports --
 import { handleCursor } from '../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+
+// -- Style Imports --
+import './typstPlacedChrome.css'
 
 // -- Component Imports --
 import { TypstAnchorPin } from './TypstAnchorPin'
@@ -99,7 +103,7 @@ function readoutTransform(placement: ReadoutView['placement']): string {
 // #############
 
 export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rotateTitle, onResizeStart, onRotateStart, onHandleReset }: TypstPlacedChromeProps) {
-   const { lifted, handles, ring, outline, guides, measure, readout, pin, overlaps } = view
+   const { lifted, handles, ring, outline, guides, measure, readout, pin, overlaps, echoes = [] } = view
    return (
       <>
          {lifted !== null && (
@@ -162,6 +166,19 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
             />
          )}
          {ring !== null && <div aria-hidden="true" data-placed-ring="" className={RING_CLASS} style={frameStyle(ring, scale, REGION_PADDING_PX)} />}
+         {echoes.map((echo, index) => (
+            <span key={`echo-${index}`}>
+               <div aria-hidden="true" data-placed-echo="" className="placed-echo-ring" style={frameStyle(echo.ring, scale, REGION_PADDING_PX)} />
+               <TypstCanvasLabel
+                  aria-hidden="true"
+                  className="placed-echo-readout"
+                  style={{ left: echo.readout.at.x * scale, top: echo.readout.at.y * scale, transform: readoutTransform(echo.readout.placement) }}
+                  flip={readoutFlip(echo.readout, scale)}
+               >
+                  {echo.readout.text}
+               </TypstCanvasLabel>
+            </span>
+         ))}
          {handles !== null && (
             <div
                className={`pointer-events-none absolute z-30 rounded-[2px] ${handles.dashed ? 'border border-dashed border-accent-fill/60' : ''}`}

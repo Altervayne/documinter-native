@@ -15,6 +15,7 @@ use typst_layout::PagedDocument;
 use crate::typst_compile::{compile_bundle_with_sources_for_tests, SourceFile};
 use crate::typst_gate_support::{gate_folder, source_files};
 use crate::typst_pages::visual_hash;
+use crate::typst_lift::{lifted_page, LiftPart};
 use crate::typst_regions::{label_signature, node_regions, ClickRegion, NodeEntry, NodeTable, RegionCache};
 
 // ####################
@@ -443,6 +444,7 @@ fn golden_preview(case: &str, sample: Option<&str>) -> (PagedDocument, HashMap<F
   compiled(&files)
 }
 
+const CARDS_ID: &str = "exhibitor-cards";
 const CARD_NODES: [&str; 4] = ["card-name", "card-stand", "card-description", "card-offer"];
 const PAPER_NODES: [&str; 5] = ["paper-number-text", "paper-name-text", "paper-maker-text", "paper-weights-text", "paper-price-text"];
 
@@ -509,6 +511,149 @@ fn reads_a_copy_label_only_for_a_repeat_of_the_table() {
   assert_eq!(copy_of(PRICE), Some(vec![0]), "a copy of the repeat");
   assert_eq!(copy_of(NOTE), None, "a trail that is not a number names no copy");
   assert_eq!(copy_of(HEADING), None, "a node that is not a repeat names no copy");
+}
+
+// ####################
+// # A PLACED ITEM IN THE TEMPLATE
+// ####################
+
+const BADGE: &str = "card-badge";
+
+/// The page groups labeled `name`, each with the trail of the innermost copy label around it (none outside every
+/// copy) and its rect on the page.
+fn groups_in_copies(document: &PagedDocument, repeat: &str, name: &str) -> Vec<Vec<(Option<Vec<u32>>, Rect)>> {
+  fn walk(frame: &Frame, ts: Transform, prefix: &str, name: &str, copy: Option<Vec<u32>>, found: &mut Vec<(Option<Vec<u32>>, Rect)>) {
+    for (position, item) in frame.items() {
+      if let FrameItem::Group(group) = item {
+        let group_ts = ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(group.transform);
+        let label = group.label.map(|label| label.resolve().as_str().to_string());
+        let inner = label.as_deref().and_then(|label| label.strip_prefix(prefix)).map(|trail| trail.split('.').map(|index| index.parse().expect("a trail index")).collect()).or_else(|| copy.clone());
+        if label.as_deref() == Some(name) {
+          let size = group.frame.size();
+          let corners = [Point::zero(), Point::new(size.x, size.y)].map(|corner| corner.transform(group_ts));
+          found.push((copy.clone(), Rect { x0: corners[0].x.to_pt(), y0: corners[0].y.to_pt(), x1: corners[1].x.to_pt(), y1: corners[1].y.to_pt() }));
+        }
+        walk(&group.frame, group_ts, prefix, name, inner, found);
+      }
+    }
+  }
+  let prefix = format!("rep-{repeat}-");
+  document
+    .pages()
+    .iter()
+    .map(|page| {
+      let mut found = Vec::new();
+      walk(&page.frame, Transform::identity(), &prefix, name, None, &mut found);
+      found
+    })
+    .collect()
+}
+
+// The badge is drawn by the page's foreground, outside the card's block: the box carrying the card's copy label
+// around it is what keys it to its card.
+#[test]
+fn each_copy_of_a_placed_item_reaches_the_page_under_its_own_copy_label() {
+  let (document, _) = golden_preview("repeat-placed", None);
+  let badges = groups_in_copies(&document, CARDS_ID, &format!("place-{BADGE}"));
+  let copies = copy_groups(&document, CARDS_ID);
+  let mut seen = BTreeSet::new();
+  for (page, found) in badges.iter().enumerate() {
+    for (copy, rect) in found {
+      let trail = copy.clone().expect("every badge is drawn under a copy label");
+      assert!(seen.insert(trail.clone()), "badge of copy {trail:?} drawn once");
+      // The copy's own block: the widest group of the copy, the badge's box being the other.
+      let card = copies[page].iter().filter(|(other, _)| *other == trail).map(|(_, rect)| *rect).max_by(|first, second| (first.x1 - first.x0).total_cmp(&(second.x1 - second.x0))).expect("the card is on the badge's page");
+      let (center_x, center_y) = ((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0);
+      assert!(card.contains(center_x, center_y), "badge of copy {trail:?} sits in its own card on page {page}: {rect:?} {card:?}");
+      let in_other = copies[page].iter().any(|(other, other_rect)| *other != trail && other_rect.contains(center_x, center_y));
+      assert!(!in_other, "badge of copy {trail:?} sits in no other card");
+    }
+  }
+  assert_eq!(seen, trails(0..6), "one badge per card");
+}
+
+#[test]
+fn boxes_a_placed_item_of_the_template_once_per_copy_and_never_unkeyed() {
+  let (document, sources) = golden_preview("repeat-placed", None);
+  let regions = regions_of(&document, &sources, golden_nodes("repeat-placed"));
+  let cards = assert_boxed_per_copy(&document, &regions, &[BADGE, "card-badge-text", CARD_NODES[0], CARD_NODES[1], CARD_NODES[2]], CARDS_ID, &["title", "intro"], "badge");
+  assert_eq!(cards, trails(0..6));
+  let badges: Vec<&ClickRegion> = regions.iter().filter(|region| region.id == BADGE).collect();
+  assert_eq!(badges.iter().filter(|region| region.copy.is_none()).count(), 0, "no badge box without its copy");
+  assert_eq!(badges.iter().filter_map(|region| region.copy.clone()).collect::<BTreeSet<_>>(), trails(0..6), "one badge box per card");
+  // The frame keeps its fixed size in every copy, its border's outer half included.
+  let (width, height) = (20.0 * PT_PER_MM + 0.75, 7.0 * PT_PER_MM + 0.75);
+  for badge in badges {
+    assert!((badge.width - width).abs() < 0.5 && (badge.height - height).abs() < 0.5, "the badge's frame: {badge:?}");
+  }
+}
+
+const PT_PER_MM: f64 = 72.0 / 25.4;
+
+// A drag lifts the item off its page: every copy drawn on that page comes off together and the base keeps none.
+#[test]
+fn lifts_every_copy_of_a_placed_item_on_its_page_together() {
+  let (document, _) = golden_preview("repeat-placed", None);
+  let label = typst::foundations::Label::construct(format!("place-{BADGE}").into()).expect("a label");
+  let badges = groups_in_copies(&document, CARDS_ID, &format!("place-{BADGE}"));
+  for (page, found) in badges.iter().enumerate().filter(|(_, found)| !found.is_empty()) {
+    let layer = lifted_page(&document.pages()[page], label, LiftPart::Layer, 2.0).expect("the page carries the badge");
+    assert_eq!(layer.frame.items().count(), found.len(), "page {page}: the layer holds every badge of the page");
+    let base = lifted_page(&document.pages()[page], label, LiftPart::Base, 2.0).expect("the page carries the badge");
+    assert!(!draws_badge(&base.frame), "page {page}: the base keeps no badge");
+  }
+}
+
+/// The repeat-placed preview with its badge printing the exhibitor's description instead of the hall, written in as
+/// many bytes so the node table's ranges still hold: the badge's text runs past its own frame in every copy, and every
+/// card still fits its page.
+fn overflowing_badge_preview() -> (PagedDocument, HashMap<FileId, Source>) {
+  let mut files = source_files(&gate_folder("repeat-placed").join("preview"));
+  let main = files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source");
+  let (hall, description) = ("[Hall #field(\"hall\", from: row)]", "[#field(\"description\",from:row)]");
+  assert_eq!((main.text.matches(hall).count(), hall.len()), (1, description.len()), "the badge's text is written once, as long");
+  main.text = main.text.replace(hall, description);
+  compiled(&files)
+}
+
+/// The Repeat's copies flagged as running past their page, and the copies of the badge reporting its own overflow.
+fn overflows_of(regions: &[ClickRegion]) -> (Vec<Vec<u32>>, Vec<Vec<u32>>) {
+  let of = |id: &str| regions.iter().filter(|region| region.id == id && region.overflow.is_some()).filter_map(|region| region.copy.clone()).collect();
+  (of(CARDS_ID), of(BADGE))
+}
+
+// The box carrying a copy label around a template's item is the item's alone: its text running past its own frame is
+// the item's overflow, reported on the item in each copy, and flags no copy as taller than a page.
+#[test]
+fn an_item_overflowing_its_own_frame_flags_no_copy_as_too_tall() {
+  let (document, sources) = overflowing_badge_preview();
+  let regions = regions_of(&document, &sources, golden_nodes("repeat-placed"));
+  let (copies, badges) = overflows_of(&regions);
+  assert_eq!(copies, Vec::<Vec<u32>>::new(), "no card runs past its page");
+  assert_eq!(badges.into_iter().collect::<BTreeSet<_>>(), trails(0..6), "the badge runs past its frame in every card");
+
+  let (fitting, fitting_sources) = golden_preview("repeat-placed", None);
+  let (copies, badges) = overflows_of(&regions_of(&fitting, &fitting_sources, golden_nodes("repeat-placed")));
+  assert!(copies.is_empty() && badges.is_empty(), "the golden badge fits its frame and every card its page");
+}
+
+// A card genuinely taller than a page that holds the badge is still flagged, alone: the item's box is left out, the
+// card's own block is measured as before.
+#[test]
+fn a_copy_taller_than_its_page_holding_an_item_is_still_flagged_alone() {
+  let (document, sources) = golden_preview("repeat-placed", Some("long-texts.json"));
+  let regions = regions_of(&document, &sources, golden_nodes("repeat-placed"));
+  let (copies, badges) = overflows_of(&regions);
+  assert_eq!(copies, vec![vec![2]], "Reliure Ferrand's card alone runs past its page");
+  assert!(badges.is_empty(), "the badge fits its frame");
+}
+
+/// Whether a frame draws the badge anywhere in it.
+fn draws_badge(frame: &Frame) -> bool {
+  frame.items().any(|(_, item)| match item {
+    FrameItem::Group(group) => group.label.is_some_and(|label| label.resolve().as_str() == format!("place-{BADGE}")) || draws_badge(&group.frame),
+    _ => false,
+  })
 }
 
 // ####################

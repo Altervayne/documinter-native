@@ -4,7 +4,8 @@
  * exhibitor makes one, a featured exhibitor's card on a tinted background. After a page break its papers print as
  * one grid row repeated over `papers`, its columns shared by every paper, an Auto column among them. Three samples:
  * Spring fair, Long texts (one description far longer than a page) and No exhibitors (an empty array). The same
- * template in English and in French. Non-ASCII labels are written as escapes.
+ * template in English and in French. A variant places a badge in the card's template, a placed item drawn in every
+ * copy. Non-ASCII labels are written as escapes.
  */
 
 // -- Utils Imports --
@@ -16,7 +17,7 @@ import { typstPageWords } from '../pageWords'
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
 import type { TargetRules } from '../model/ruleTypes'
-import type { BlockNode, DataField, DataSample, FlowNode, GridNode, RepeatNode, SampleId, TypstDocument } from '../model/types'
+import type { BlockNode, DataField, DataSample, FlowNode, GridNode, PlacedNode, RepeatNode, SampleId, TypstDocument } from '../model/types'
 
 // #############
 // # CONSTANTS #
@@ -31,6 +32,10 @@ export const EXHIBITOR_SAMPLES = { spring: 'spring-fair', long: 'long-texts', em
 export const CARDS_ID = 'exhibitor-cards'
 export const PAPERS_ID = 'papers-row'
 
+/** The badge placed in the card's template, and the block it moves with. */
+export const BADGE_ID = 'card-badge'
+export const BADGE_ANCHOR_ID = 'card-stand'
+
 /** The background of a featured exhibitor's card and of a paper above five euros. */
 export const FEATURED_BACKGROUND = '#f6f1e4'
 export const PREMIUM_BACKGROUND = '#eef1f0'
@@ -39,11 +44,11 @@ export const PREMIUM_BACKGROUND = '#eef1f0'
 const LABELS: Record<ExhibitorLanguage, Record<string, string>> = {
    en: {
       title: 'Exhibitor guide', exhibitors: 'Exhibitors', stand: 'Stand ', hall: ', Hall ', offer: 'Fair offer: ',
-      papers: 'Featured papers', paperList: 'Paper list',
+      papers: 'Featured papers', paperList: 'Paper list', badge: 'Hall ',
    },
    fr: {
       title: 'Guide des exposants', exhibitors: 'Exposants', stand: 'Stand ', hall: ', hall ', offer: 'Offre du salon : ',
-      papers: 'Papiers à l’honneur', paperList: 'Liste des papiers',
+      papers: 'Papiers à l’honneur', paperList: 'Liste des papiers', badge: 'Hall ',
    },
 }
 
@@ -132,6 +137,8 @@ export interface ExhibitorOptions {
    /** The Repeat's array is not chosen yet. */
    noArray?:      boolean
    activeSample?: SampleId
+   /** A badge naming the exhibitor's hall is placed in the card's template, at the top right of every card. */
+   badge?:        boolean
 }
 
 // ###########
@@ -158,6 +165,19 @@ function cardTemplate(label: Record<string, string>): FlowNode[] {
          rules: shownWhenPresent('exhibitors[].offer'),
       },
    ]
+}
+
+/** The badge of a card: a framed hall name in the card's top right corner, moving with the stand line (the heading
+ *  before it is kept with it). One item of the template, drawn in every copy. */
+function cardBadge(label: Record<string, string>): PlacedNode {
+   return {
+      kind: 'placed', id: BADGE_ID, label: 'Badge',
+      dx: { unit: 'mm', value: 56 }, dy: { unit: 'mm', value: 0.5 },
+      width: { unit: 'mm', value: 20 }, height: { unit: 'mm', value: 7 },
+      frame: { stroke: { widthPt: 0.75, color: '#2f6b4f' }, radius: { unit: 'mm', value: 1.5 }, inset: { unit: 'mm', value: 1 } },
+      contentAlign: { horizontal: 'center', vertical: 'horizon' },
+      body: [paragraph('card-badge-text', [{ text: label.badge }, chip('exhibitors[].hall')])],
+   }
 }
 
 /** The papers as one grid row repeated over `papers`: the number and the name size their columns, the weights take
@@ -215,7 +235,7 @@ export function buildExhibitorDocument(options: ExhibitorOptions = {}): TypstDoc
       ...(columns === 1 ? {} : { columns }),
       gap: { unit: 'mm', value: 4 },
       spaceAbove: 1,
-      body: cardTemplate(label),
+      body: options.badge === true ? [cardBadge(label), ...cardTemplate(label)] : cardTemplate(label),
    }
    return exhibitorDocumentOf(language, [
       { kind: 'title', id: 'title', richText: [{ text: label.title }] },

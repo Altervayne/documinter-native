@@ -342,3 +342,66 @@ describe('turning, resizing and nudging', () => {
       expect(commits.map(commit => commit.coalesce)).toEqual([undefined, undefined])
    })
 })
+
+// A badge placed in a Repeat's template, drawn in each of three cards side by side on the page: one item, its offsets
+// shared by every copy.
+const CARD_LEFTS = [57, 227, 397]
+const CARD_REGIONS: ClickRegion[] = [
+   { id: 'intro', page: 0, x: 57, y: 57, width: 481, height: 40 },
+   { id: 'cards', page: 0, x: 57, y: 200, width: 500, height: 60 },
+   ...CARD_LEFTS.flatMap((x, copy): ClickRegion[] => [
+      { id: 'cards', page: 0, x, y: 200, width: 160, height: 60, copy: [copy] },
+      { id: 'badge', page: 0, x: x + 100, y: 200, width: 50, height: 20, copy: [copy] },
+      { id: 'badge-text', page: 0, x: x + 100, y: 200, width: 50, height: 14, copy: [copy] },
+      { id: 'stand', page: 0, x, y: 200, width: 160, height: 14, copy: [copy] },
+   ]),
+]
+
+function cards(): TypstDocument {
+   const badge: PlacedNode = { kind: 'placed', id: 'badge', dx: { unit: 'mm', value: 35.3 }, dy: { unit: 'mm', value: 0 }, body: [paragraph('badge-text')] }
+   return { ...invoice(), flow: [paragraph('intro'), { kind: 'repeat', id: 'cards', array: 'items', body: [badge, paragraph('stand')] }] }
+}
+
+function badge(): PlacedNode {
+   const node = findNode(scene.document, 'badge')?.node
+   if (node === undefined || node.kind !== 'placed') throw new Error('the badge is gone')
+   return node
+}
+
+describe('moving a placed item of a repeat\'s template', () => {
+   beforeEach(() => {
+      act(() => root.unmount())
+      setup.regions = CARD_REGIONS
+      setup.selectedId = 'badge'
+      mountProbe(cards())
+   })
+
+   it('carries the grabbed copy and echoes on the other copies of its page, then commits one offset change', () => {
+      act(() => gesture().beginPress('badge-text', 0, reactPointer(500, 205), [2]))
+      windowPointer('pointermove', 510, 210, true)
+      windowPointer('pointermove', 520, 215, true)
+      const view = gesture().viewOn(0)
+      expect(view?.ring).toMatchObject({ centerX: 497 + 25 + 20, centerY: 210 + 10 })
+      const echoes = view?.echoes ?? []
+      expect(echoes.map(echo => [echo.ring.centerX, echo.ring.centerY])).toEqual([[157 + 25 + 20, 220], [327 + 25 + 20, 220]])
+      expect(new Set(echoes.map(echo => echo.readout.text)).size).toBe(1)
+      expect(echoes[0].readout.text).toContain('X')
+
+      windowPointer('pointerup', 520, 215, true)
+      expect(commits).toEqual([{ undoKind: 'typst-prop:badge:frame', coalesce: false }])
+      expect(badge().dx).toEqual({ unit: 'mm', value: 42.4 })
+      expect(badge().dy).toEqual({ unit: 'mm', value: 3.5 })
+      const repeat = scene.document.flow[1]
+      expect(repeat.kind === 'repeat' ? repeat.body.map(node => node.id) : []).toEqual(['badge', 'stand'])
+      expect(gesture().viewOn(0)?.echoes ?? []).toEqual([])
+   })
+
+   it('keeps its anchor dropped over a block outside the Repeat: the move writes its offsets only', () => {
+      act(() => gesture().beginPress('badge', 0, reactPointer(330, 205), [1]))
+      windowPointer('pointermove', 330, 120, true)
+      windowPointer('pointerup', 330, 70, true)
+      expect(commits).toEqual([{ undoKind: 'typst-prop:badge:frame', coalesce: false }])
+      expect(scene.document.flow.map(node => node.id)).toEqual(['intro', 'cards'])
+      expect(badge().dy.value).toBeLessThan(0)
+   })
+})

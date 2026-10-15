@@ -2,7 +2,8 @@
  * The Sample data window: one sample, edited as a form field by field or as its JSON text, validated against
  * the fields. Every problem is a line linking to its input; keys no field declares can become fields in one
  * step. Text that is not valid JSON never reaches the page: the JSON view applies on blur only what reads as a
- * JSON object. Import reads a file into a new sample, Export writes this one.
+ * JSON object. Import reads a file into a new sample, Export writes this one. Opened at a value (an item of an
+ * array), its first input takes the focus.
  */
 
 // -- React Imports --
@@ -86,6 +87,20 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const sample = press?.samples.find(candidate => candidate.id === request.sampleId)
    const isGone = press === undefined || sample === undefined
    useEffect(() => { if (isGone) onClose() }, [isGone, onClose])
+   const focus = request.focus
+   useEffect(() => {
+      if (focus === undefined) return
+      const prefix = sampleInputId(request.sampleId, focus)
+      // The form mounts with the window, so its inputs exist a frame later.
+      const frame = requestAnimationFrame(() => {
+         const input = Array.from(document.querySelectorAll<HTMLElement>('input, textarea'))
+            .find(element => element.id === prefix || element.id.startsWith(`${prefix}.`) || element.id.startsWith(`${prefix}[`))
+         if (input === undefined) return
+         input.scrollIntoView({ block: 'center' })
+         input.focus()
+      })
+      return () => cancelAnimationFrame(frame)
+   }, [focus, request.sampleId])
    if (press === undefined || sample === undefined) return null
 
    const locale = pressLocaleOf(editing.document.styles)

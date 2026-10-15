@@ -20,7 +20,7 @@ export interface TypstEditingState {
    /** The copy of a repeat the selection was clicked in; null outside a repeat or when made off the page. */
    selectedCopy:     CopyTrail | null
    select:           (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
-   reveal:           (nodeId: NodeId) => void
+   reveal:           (nodeId: NodeId, copy?: CopyTrail) => void
    revealRequest:    TypstRevealRequest | null
    goToError:        (nodeId: NodeId) => void
    goToErrorRequest: TypstRevealRequest | null
@@ -60,10 +60,11 @@ export interface TypstEditingState {
    focusGuideField:  (guideId: string | null) => void
 }
 
-const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, columns: null, zoomPercent: null }
+const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
 
 function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): boolean {
    return first !== null && first.warnOverflowCount === second.warnOverflowCount
+      && JSON.stringify(first.tooTallCopies ?? []) === JSON.stringify(second.tooTallCopies ?? [])
       && first.zoomPercent === second.zoomPercent
       && first.pageMasterIds.length === second.pageMasterIds.length
       && first.pageMasterIds.every((id, index) => id === second.pageMasterIds[index])
@@ -165,9 +166,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       selectedPage:  isOwner ? selectedPage : null,
       selectedCopy:  isOwner ? selectedCopy : null,
       select:        (nodeId, page, copy) => selectOn(nodeId, page ?? null, copy),
-      reveal:        nodeId => {
+      reveal:        (nodeId, copy) => {
          selectOn(nodeId, null)
-         setRevealRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1 }))
+         setRevealRequest(current => ({ nodeId, serial: (current?.serial ?? 0) + 1, ...(copy === undefined ? {} : { copy }) }))
       },
       revealRequest: isOwner ? revealRequest : null,
       goToError:     nodeId => {

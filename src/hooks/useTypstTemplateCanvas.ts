@@ -5,7 +5,8 @@
  * take the pointer; Escape, the banner's Done or a double-click on the veil leave. This hook holds what the page
  * needs for that, besides the chrome itself: which regions take the pointer and how they look, what a click and a
  * double-click do, the refused drag, the first-page start being dragged, the Position switch, and what the page
- * tells the panels (the template of each page, the slots printing past their boxes).
+ * tells the panels (the template of each page, the slots printing past their boxes, the copies of a Repeat taller than
+ * a page).
  */
 
 // -- React Imports --
@@ -21,11 +22,13 @@ import { useTypstPositionSwitch } from './useTypstPositionSwitch'
 // -- Utils Imports --
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
+import { tooTallCopies } from '../lib/typst/press/repeatChrome'
 import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
 import { canvasModeOf, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
+import type { TypstTooTallFact } from '../contexts/TypstEditingContext'
 import type { CanvasMode } from '../lib/typst/editPermissions'
 import type { NodeId, PageMaster, TypstDocument } from '../lib/typst/model/types'
 import type { RegionTone } from '../molecules/TypstCanvasPage'
@@ -84,13 +87,15 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
       return () => window.removeEventListener('keydown', handleKey)
    }, [isOpen, editor, leaveTemplate])
 
-   // What the panels read off the page: each page's template, and the slots set to Warn printing past their boxes.
+   // What the panels read off the page: each page's template, the slots set to Warn printing past their boxes, and the
+   // copies of Repeats taller than a page.
    const { noteCanvasFacts } = editing
    const pageMasterKey = pageMasterIds.join(' ')
    const warnOverflowCount = drawnDocument === null ? 0 : warnOverflowFrames(drawnDocument, regions).length
+   const tooTallKey = JSON.stringify(drawnDocument === null ? [] : tooTallCopies(drawnDocument, regions).map(({ holderId, copy, page }) => ({ holderId, copy, page })))
    useEffect(() => {
-      noteCanvasFacts({ pageMasterIds: pageMasterKey === '' ? [] : pageMasterKey.split(' '), warnOverflowCount })
-   }, [pageMasterKey, warnOverflowCount, noteCanvasFacts])
+      noteCanvasFacts({ pageMasterIds: pageMasterKey === '' ? [] : pageMasterKey.split(' '), warnOverflowCount, tooTallCopies: JSON.parse(tooTallKey) as TypstTooTallFact[] })
+   }, [pageMasterKey, warnOverflowCount, tooTallKey, noteCanvasFacts])
 
    // An empty grid cell's region stands for its grid.
    const regionOf = (regionId: NodeId) => findNode(document, regionNodeId(document, regionId))

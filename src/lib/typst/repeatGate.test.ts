@@ -5,7 +5,7 @@ import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exp
 import { typstExportSlug } from './exportHeader'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
-   buildEmptyCellDocument, buildExhibitorDocument, buildPapersDocument, CARDS_ID, EMPTY_SAMPLE_JSON, EXHIBITOR_SAMPLES, exhibitorEnvelope, LONG_SAMPLE_JSON,
+   BADGE_ID, buildEmptyCellDocument, buildExhibitorDocument, buildPapersDocument, CARDS_ID, EMPTY_SAMPLE_JSON, EXHIBITOR_SAMPLES, exhibitorEnvelope, LONG_SAMPLE_JSON,
    PAPERS_ID, papersTitle, SPRING_SAMPLE_JSON,
 } from './pressGate/exhibitorDocument'
 import { nodeTable } from './sourceMap'
@@ -16,8 +16,8 @@ import type { TypstDocument } from './model/types'
 // over the papers) and its variants, each written to a checked-in folder that the native suite
 // (typst_repeat_gate_tests.rs) compiles the way stock Typst does and with the app's own compile. Each folder holds
 // the preview bundle (copy labels and line probes on, the active sample as data.json) and the Single .typ with its
-// sample; the cards, the papers and the French guide add their Folder export, the first two the Single .typ without
-// its sample and the preview's node table. Run with UPDATE_PRESS_GATE=1 to write the folders again after a
+// sample; the cards, the papers, the French guide and the cards with a badge placed in their template add their Folder
+// export, the first two the Single .typ without its sample, and those two and the badge the preview's node table. Run with UPDATE_PRESS_GATE=1 to write the folders again after a
 // deliberate change.
 
 const encoder = new TextEncoder()
@@ -38,6 +38,8 @@ interface RepeatCase {
    envelope:    TypstEnvelope
    folderForm?: boolean
    inputForm?:  boolean
+   /** The preview's node table, which the native suite reads the click map with. */
+   nodes?:      boolean
 }
 
 const CASES: RepeatCase[] = [
@@ -49,6 +51,7 @@ const CASES: RepeatCase[] = [
    { folder: 'repeat-grid-row', document: buildPapersDocument(), envelope: exhibitorEnvelope('en', papersTitle()), folderForm: true, inputForm: true },
    { folder: 'repeat-french', document: buildExhibitorDocument({ language: 'fr' }), envelope: exhibitorEnvelope('fr'), folderForm: true },
    { folder: 'repeat-auto-cell', document: buildEmptyCellDocument(), envelope: exhibitorEnvelope('en', papersTitle()) },
+   { folder: 'repeat-placed', document: buildExhibitorDocument({ badge: true }), envelope: exhibitorEnvelope(), folderForm: true, nodes: true },
 ]
 
 // ###########
@@ -71,6 +74,8 @@ async function caseFiles(repeatCase: RepeatCase): Promise<Map<string, Uint8Array
    files.set(`single/${slug}.typ`, encoder.encode(typstDocumentSource(repeatCase.document, repeatCase.envelope)))
    if (repeatCase.inputForm === true) {
       files.set(`single-input/${slug}.typ`, encoder.encode(typstDocumentSource(repeatCase.document, repeatCase.envelope, undefined, false)))
+   }
+   if (repeatCase.inputForm === true || repeatCase.nodes === true) {
       files.set('nodes.json', encoder.encode(`${JSON.stringify(nodeTable(bundle.sourceMap), null, 2)}\n`))
    }
    if (repeatCase.folderForm === true) {
@@ -124,6 +129,18 @@ describe('the repeat golden folders', () => {
       const source = emitTypstDocument(untinted, CASES[5].envelope, previewEmitOptions(() => null)).main
       expect(source).toContain('column-gutter: 4mm')
       expect(source).not.toContain('inset: (x:')
+   })
+
+   it('wrap a flow item of the template in a box carrying its copy label in the preview, and write it bare in an export', async () => {
+      const badgeCase = CASES[8]
+      const marker = '#flow-item-marker(left, dx: 56mm, dy: 0.5mm)['
+      const preview = previewBundle(badgeCase).main
+      expect(preview).toContain(`${marker}#box[#box[#box(width: 20mm`)
+      expect(preview).toContain(`] <place-${BADGE_ID}>]#label("rep-${CARDS_ID}-" + str(row-index))]`)
+      for (const source of await exportedSources(badgeCase)) {
+         expect(source).toContain(`${marker}#box[#box(width: 20mm`)
+         expect(source).not.toContain(`${marker}#box[#box[`)
+      }
    })
 
    it('mark the Repeat and the repeated grid in the node table, and no other row', () => {

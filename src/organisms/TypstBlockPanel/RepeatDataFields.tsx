@@ -3,17 +3,20 @@
  * an array.... With one: the array's chip with Change..., how many items the sample holds (and how many print once
  * the Items filter leaves some out), the hint for what comes next, the Items filter, the Item style rules, the
  * group's visibility, the rules inside its template, and Stop repeating. A Repeat whose array holds no item in the
- * sample shown says why no copy prints, with a sample to preview.
+ * sample shown says why no copy prints, with a sample to preview; one with a copy taller than a page in the page's
+ * last compile opens with the warning, Show it (the page scrolls to the copy) and Edit the sample (the Sample data
+ * window opens at the item).
  */
 
 // -- React Imports --
 import { useState } from 'react'
 
 // -- Icon Imports --
-import { Brackets, Info, X } from 'lucide-react'
+import { Brackets, Info, TriangleAlert, X } from 'lucide-react'
 
 // -- Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useSampleWindow } from '../../contexts/SampleWindowContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { usePressActions } from '../../hooks/usePressActions'
 import { useTypstRepeatCommands } from '../../hooks/useTypstRepeatCommands'
@@ -21,8 +24,8 @@ import { useTypstRepeatCommands } from '../../hooks/useTypstRepeatCommands'
 // -- Lib Imports --
 import { ownRepeatSource } from '../../lib/typst/model/pressScope'
 import { repeatsPrintingNoCopy } from '../../lib/typst/press/hiddenNodes'
-import { repeatCountsOf } from '../../lib/typst/press/repeatChrome'
-import { itemCountAt } from '../../lib/typst/press/sampleValues'
+import { copyItemName, repeatCountsOf } from '../../lib/typst/press/repeatChrome'
+import { activeSampleOf, itemCountAt } from '../../lib/typst/press/sampleValues'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
@@ -34,7 +37,8 @@ import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
 
 // -- Type Imports --
-import type { DataPath } from '../../lib/typst/model/types'
+import type { CopyTrail } from '../../lib/typst/copyRegions'
+import type { DataPath, NodeId } from '../../lib/typst/model/types'
 import type { T } from '../../lib/i18n'
 import type { RepeatHolder } from '../../lib/typst/repeatMenuEntries'
 
@@ -52,6 +56,7 @@ export function RepeatDataFields({ holder }: { holder: RepeatHolder }) {
    const ownStyles = holder.kind === 'grid' || (holder.rules?.styles ?? []).length > 0
    return (
       <>
+         {holder.kind === 'repeat' && <TooTallNote holderId={holder.id} array={array} />}
          <RepeatArrayField holder={holder} array={array} />
          {/* Keyed by target: a condition removed with All items or Always is kept to put back only here. */}
          <VisibilityField key={`items:${holder.id}`} target={itemsTarget} help={t.typstItemsHint} />
@@ -129,6 +134,35 @@ function RepeatArrayField({ holder, array }: { holder: RepeatHolder; array: Data
             {arrayMenu}
          </TypstInspectorField>
       </>
+   )
+}
+
+/** The warning for the first copy of a Repeat the page found taller than a page: it never splits, so its end is cut
+ *  off. Show it scrolls the page to the copy; Edit the sample opens the active sample at the item. */
+function TooTallNote({ holderId, array }: { holderId: NodeId; array: DataPath }) {
+   const editing = useTypstEditing()
+   const fact = editing.canvasFacts?.tooTallCopies?.find(entry => entry.holderId === holderId)
+   return fact === undefined ? null : <TooTallWarning holderId={holderId} array={array} copy={fact.copy} />
+}
+
+function TooTallWarning({ holderId, array, copy }: { holderId: NodeId; array: DataPath; copy: CopyTrail }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const sampleWindow = useSampleWindow()
+   const sample = activeSampleOf(editing.document.press)
+   const name = copyItemName(editing.document, holderId, copy) ?? array
+   return (
+      <TypstPanelNote icon={<TriangleAlert size={13} />} tone="warning">
+         <span data-too-tall-note="">{t.typstTooTallNote.replace('{name}', () => name)}</span>
+         <span className="mt-1.5 flex gap-1.5">
+            <Button size="sm" onClick={() => editing.reveal(holderId, copy)}>{t.typstShowIt}</Button>
+            {sample !== null && (
+               <Button variant="ghost" size="sm" onClick={() => sampleWindow.open(sample.id, { focus: [...array.split('.'), copy[0]] })}>
+                  {t.typstEditTheSample}
+               </Button>
+            )}
+         </span>
+      </TypstPanelNote>
    )
 }
 

@@ -6,7 +6,9 @@
  * page, each copy has a faint outline, and the selected node of the template carries the selection ring in the copy
  * it was picked in and a linked ring in every other copy drawn. A repeated grid row selected is its own template: its
  * rows take the rings, not the outlines. The Block panel's line names the picked copy, and the selection leaves a
- * copy that no longer prints for the repeat itself. Read from the compile's boxes, matched to the document as it is.
+ * copy that no longer prints for the repeat itself. A copy of a Repeat never splits, so one taller than a page runs
+ * past the paper's bottom edge, which Typst does silently: the click map reports its overflow, and the page, the
+ * Structure panel and the Block panel say so. Read from the compile's boxes, matched to the document as it is.
  */
 
 // -- Utils Imports --
@@ -50,6 +52,15 @@ export interface PageRepeatChrome {
    copyOutlines: ClickRegion[]
    /** The selected node of a template in every copy but the picked one. */
    linkedRings:  ClickRegion[]
+}
+
+/** A copy of a Repeat taller than a page in the compile shown: its box on the page it prints on, cut at the page's
+ *  body while its ink runs on past the paper's bottom edge. */
+export interface TooTallCopy {
+   holderId: NodeId
+   copy:     CopyTrail
+   page:     number
+   region:   ClickRegion
 }
 
 /** The line under the Block panel's header for a node of a template: how many copies print, which one was picked,
@@ -210,6 +221,33 @@ export function repeatChromeByPage(
 /** One page's chrome out of repeatChromeByPage, nothing when the page has none. */
 export function repeatChromeOn(chrome: ReadonlyMap<number, PageRepeatChrome>, page: number): PageRepeatChrome {
    return chrome.get(page) ?? NO_CHROME
+}
+
+// ############
+// # TOO TALL #
+// ############
+
+/** The copies of the Repeats taller than a page in a compile's click map, in the map's order, each once (a copy never
+ *  splits, so it prints on one page). A repeated grid row's copies are rows, which break across pages: never here. */
+export function tooTallCopies(document: TypstDocument, clickMap: readonly ClickRegion[]): TooTallCopy[] {
+   const found: TooTallCopy[] = []
+   for (const region of clickMap) {
+      if (region.copy === undefined || region.overflow === undefined) continue
+      if (findNode(document, region.id)?.node.kind !== 'repeat') continue
+      if (found.some(entry => entry.holderId === region.id && sameCopy(entry.copy, region.copy))) continue
+      found.push({ holderId: region.id, copy: region.copy, page: region.page, region })
+   }
+   return found
+}
+
+/** The name of the item a copy of a repeat prints in the active sample (its first String field, see `itemName`),
+ *  or null when the sample holds no such item. */
+export function copyItemName(document: TypstDocument, holderId: NodeId, copy: CopyTrail): string | null {
+   const node = findNode(document, holderId)?.node
+   const source = node === undefined ? null : ownRepeatSource(node)
+   const items = source === null ? null : itemsOf(document, source)
+   const printed = items?.printed.find(context => context.trail?.[0] === copy[0])
+   return source === null || printed === undefined ? null : itemName(document, source.array, printed.item)
 }
 
 // ##########

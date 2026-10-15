@@ -198,3 +198,31 @@ describe('a repeated grid row', () => {
       expect(preview(withRepeat(filled))).toContain('grid.cell(fill: rgb("#ffffff"), ..if large(row) { (fill: rgb("#eef1f0")) }, align: right)[#block[')
    })
 })
+
+describe('a flow item of a template', () => {
+   const badge: FlowNode = { kind: 'placed', id: 'badge', dx: { unit: 'mm', value: 4 }, dy: { unit: 'mm', value: -2 }, body: [paragraph('badge-text')] }
+
+   it('leaves its marker in each copy, its body boxed under the copy label in the preview', () => {
+      const document = withRepeat(repeatOf([badge, paragraph('card-name', 'items[].description')]))
+      const source = preview(document)
+      expect(source).toContain('#flow-item-marker(left, dx: 4mm, dy: -2mm)[#box[#box[Text] <place-badge>]#label("rep-cards-" + str(row-index))]')
+      expect(exported(document)).toContain('#flow-item-marker(left, dx: 4mm, dy: -2mm)[#box[Text]]')
+      expect(exported(document)).not.toContain('label(')
+   })
+
+   it('carries the row label bound for the item in a cell of a repeated grid row', () => {
+      const fixture = buildRepeatFixture()
+      const grid = fixture.flow.find(node => node.kind === 'grid' && node.id === 'papers')
+      if (grid?.kind !== 'grid') throw new Error('the fixture holds the papers grid')
+      const withBadge = { ...grid, cells: grid.cells.map((cell, index) => (index === 1 ? { ...cell, body: [badge, ...cell.body] } : cell)) }
+      const source = preview(withRepeat(withBadge))
+      expect(source).toContain('] <place-badge>]#row-copy]')
+   })
+
+   it('keeps the plain form inside a placed item of the template', () => {
+      const frame: FlowNode = { kind: 'placed', id: 'frame', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [badge, paragraph('frame-text')] }
+      const source = preview(withRepeat(repeatOf([frame, paragraph('card-name')])))
+      expect(source).toContain('#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 4mm, dy: -2mm)[#box[Text] <place-badge>]]')
+      expect(source.match(/#label\("rep-cards-"/g)?.length).toBe(2)
+   })
+})
