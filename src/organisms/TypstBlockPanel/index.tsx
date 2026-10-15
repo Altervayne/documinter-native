@@ -9,7 +9,7 @@
  */
 
 // -- React Imports --
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
@@ -53,7 +53,7 @@ import { LayoutFields } from './LayoutFields'
 import { LinkField } from './LinkField'
 import { PageTemplateFields } from './PageTemplateFields'
 import { PanelHeader } from './PanelHeader'
-import { PanelNotes } from './PanelNotes'
+import { CopyStatusLine, PanelNotes } from './PanelNotes'
 import { PlacedItemsFields } from './PlacedItemsFields'
 import { PlacementFields } from './PlacementFields'
 
@@ -96,6 +96,14 @@ export function TypstBlockPanel() {
    const folds = useBlockPanelFolds()
    // Optional sections opened with their plus while they hold nothing yet, per node, for the session.
    const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set())
+
+   // A Content field asked to take the focus opens its section first.
+   const focusedLeafId = operations === null ? null : panelLeafOf(operations.location.node)?.id ?? null
+   const { contentFocus } = editing
+   const openContent = useEffectEvent(() => { if (folds.isCollapsed('content')) folds.expand('content') })
+   useEffect(() => {
+      if (contentFocus !== null && contentFocus === focusedLeafId) openContent()
+   }, [contentFocus, focusedLeafId])
 
    const guide = editing.selectedGuide
    if (operations === null && guide !== null && guide.masterId !== editing.templateMode) {
@@ -210,6 +218,7 @@ export function TypstBlockPanel() {
             onCollapseAll={() => folds.setAll(BLOCK_PANEL_SECTIONS, true)}
             onExpandAll={() => folds.setAll(BLOCK_PANEL_SECTIONS, false)}
          />
+         {hasFields && <CopyStatusLine nodeId={node.id} />}
          {hasFields && <HiddenInSampleLine nodeId={node.id} />}
          <div className="min-h-0 flex-1 overflow-y-auto">
             {sections.map(section => (

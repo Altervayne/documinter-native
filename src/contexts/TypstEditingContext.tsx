@@ -115,7 +115,7 @@ export interface TypstEditing {
     *  repeat or when the selection was made off the page. View state: never part of an edit or an undo step. */
    selectedCopy:  CopyTrail | null
    /** Selects a node, on `page` and in `copy` when picked on the page. A copy left out is kept while the same node
-    *  stays selected and cleared with another. */
+    *  stays selected and cleared with another. A Repeat is selected as a whole, never in one of its copies. */
    select:        (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
    /** Selects a node and asks the page to bring it into view, from a panel beside the page. */
    reveal:        (nodeId: NodeId) => void
@@ -158,6 +158,13 @@ export interface TypstEditing {
     *  (placedName.ts nameTargetOf). */
    nameFocus:        NodeId | null
    focusName:        (nodeId: NodeId | null) => void
+   /** The text block whose Content field in the Block panel takes the focus the next time the panel shows it: the
+    *  first copy's paragraph of a Repeat whose array was just chosen (typing on the page waits for Phase 5). */
+   contentFocus:     NodeId | null
+   focusContent:     (nodeId: NodeId | null) => void
+   /** The Repeat whose array menu the page opens once its hairline shows: a Repeat just inserted, with no array. */
+   arrayMenuFor:     NodeId | null
+   requestArrayMenu: (repeatId: NodeId | null) => void
    /** The node a menu's Select entry previews: the page rings it, dashed, beside the selection. Never an undo step. */
    previewRingId:    NodeId | null
    previewRing:      (nodeId: NodeId | null) => void

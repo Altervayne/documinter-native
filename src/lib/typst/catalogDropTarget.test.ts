@@ -149,3 +149,54 @@ describe('where a card dropped on the page lands', () => {
       expect(resolveCatalogDrop('placed', 200, 150, FLOW_GAP, [body({})])).toEqual({ kind: 'flow', gap: FLOW_GAP })
    })
 })
+
+describe('a card dropped on the copies of a Repeat', () => {
+   // Three copies side by side, each holding a heading and a paragraph of the template, and the Repeat's room around
+   // them on the page.
+   const copyLefts = [100, 260, 420]
+   const copies = copyLefts.map(left => body({
+      parent:     { kind: 'body', nodeId: 'cards' },
+      box:        { left, top: 100, right: left + 140, bottom: 200 },
+      children:   [{ index: 0, boxes: [box(105, 125, left, left + 140)] }, { index: 1, boxes: [box(135, 190, left, left + 140)] }],
+      insideOnly: true,
+      inTemplate: true,
+   }))
+   const room = body({
+      parent:     { kind: 'body', nodeId: 'cards' },
+      box:        { left: 100, top: 100, right: 560, bottom: 200 },
+      children:   [],
+      inTemplate: true,
+      insideOnly: true,
+      copies:     copies.map(copy => copy.box),
+   })
+   const bodies = [room, ...copies]
+
+   it('lands inside a copy in the template, at the gap nearest the pointer in that copy', () => {
+      const target = resolveCatalogDrop('paragraph', 480, 130, FLOW_GAP, bodies)
+      expect(target?.kind === 'body' && { index: target.index, left: target.line?.left, y: target.line?.y }).toEqual({ index: 1, left: 420, y: 130 })
+   })
+
+   it('lands between copies at the end of the template, the line under the nearest copy', () => {
+      const target = resolveCatalogDrop('paragraph', 255, 150, FLOW_GAP, bodies)
+      expect(target?.kind === 'body' && { index: target.index, left: target.line?.left, y: target.line?.y }).toEqual({ index: 2, left: 260, y: 200 })
+   })
+
+   it('leaves a pointer just outside the copies to the flow, above the first and below the last', () => {
+      expect(resolveCatalogDrop('paragraph', 300, 205, FLOW_GAP, bodies)?.kind).toBe('flow')
+      expect(resolveCatalogDrop('paragraph', 300, 96, FLOW_GAP, bodies)?.kind).toBe('flow')
+   })
+
+   it('fills a fresh template, a lone empty paragraph, from a copy or from the room around them', () => {
+      const fresh = [room, ...copies].map(candidate => ({ ...candidate, replaces: 'blank', listLength: 1 }))
+      for (const [x, y] of [[480, 130], [250, 150]]) {
+         const target = resolveCatalogDrop('heading', x, y, FLOW_GAP, fresh)
+         expect(target?.kind === 'body' && [target.index, target.line, target.replaces]).toEqual([0, null, 'blank'])
+      }
+   })
+
+   it('keeps a Repeat card out of a template: it lands in the flow', () => {
+      expect(cardEntersBodies('repeat')).toBe(true)
+      expect(resolveCatalogDrop('repeat', 480, 130, FLOW_GAP, bodies)?.kind).toBe('flow')
+      expect(resolveCatalogDrop('repeat', 150, 150, FLOW_GAP, [body({})])?.kind).toBe('body')
+   })
+})

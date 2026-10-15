@@ -20,12 +20,12 @@ import type { T } from '../i18n'
 /** A kind the catalog can insert. */
 export type CatalogBlockKind =
    | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist' | 'slot'
-   | 'grid-row' | 'columns' | 'placed' | 'page-break' | 'divider' | 'page-number'
+   | 'grid-row' | 'columns' | 'repeat' | 'placed' | 'page-break' | 'divider' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
 
-/** Every kind a node can read as: the catalog kinds, plus the nodes a document carries but never inserts. */
-export type TypstBlockKind = CatalogBlockKind | 'title' | 'repeat'
+/** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts. */
+export type TypstBlockKind = CatalogBlockKind | 'title'
 
 export type CatalogCategory = 'text' | 'layout' | 'media' | 'advanced'
 
@@ -59,6 +59,8 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'slot',       category: 'text',     density: 'standard' },
    { kind: 'grid-row',   category: 'layout',   density: 'standard' },
    { kind: 'columns',    category: 'layout',   density: 'standard' },
+   // Focused density (Phase 5) offers it once the document has an Array field; the density levels are not built yet.
+   { kind: 'repeat',     category: 'layout',   density: 'standard' },
    { kind: 'placed',     category: 'layout',   density: 'standard' },
    { kind: 'page-break', category: 'layout',   density: 'standard' },
    { kind: 'divider',    category: 'layout',   density: 'standard' },
@@ -206,6 +208,7 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
       case 'code':       return t.typstCatalogCodeInfo
       case 'raw':        return t.typstCatalogRawInfo
       case 'page-number': return t.typstCatalogPageNumberInfo
+      case 'repeat':     return t.typstCatalogRepeatInfo
    }
 }
 

@@ -29,7 +29,7 @@ describe('the block catalog', () => {
 
    it('keeps one category, in catalog order', () => {
       expect(kinds(filterCatalog({ density: 'standard', category: 'layout', query: '' }, en)))
-         .toEqual(['grid-row', 'columns', 'placed', 'page-break', 'divider', 'page-number'])
+         .toEqual(['grid-row', 'columns', 'repeat', 'placed', 'page-break', 'divider', 'page-number'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'text', query: '' }, en)))
          .toEqual(['paragraph', 'heading', 'callout', 'list', 'checklist', 'slot'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'advanced', query: '' }, en))).toEqual(['math', 'code'])

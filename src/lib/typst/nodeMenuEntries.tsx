@@ -180,7 +180,7 @@ const ICON = 13
 
 /** The kinds Insert offers in the main flow and its containers, then in page template content, at most (Insert
  *  here on the page's menu offers the same). */
-export const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'placed', 'page-break']
+export const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'repeat', 'placed', 'page-break']
 export const TEMPLATE_INSERT_KINDS: readonly CatalogBlockKind[] = ['page-number', 'paragraph', 'image', 'placed']
 
 // A name in a Select row or a title stays this short.

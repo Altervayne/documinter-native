@@ -130,10 +130,11 @@ export function filledContentOf(document: TypstDocument, nodeId: NodeId): Filled
 // ############
 
 /** Whether the node holds a value the Data section shows: never on a page break or a page number; on any other
- *  node of a data document, or holding a repeat or rules, stale ones included. */
+ *  node of a data document, or holding a repeat or rules, stale ones included; always on a Repeat, whose array is
+ *  chosen there. */
 export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
    if (node.kind === 'break' || node.kind === 'pageNumber') return false
-   return hasFields || hasRepeat(panelLeafOf(node)) || holdsRules(node)
+   return node.kind === 'repeat' || hasFields || hasRepeat(panelLeafOf(node)) || holdsRules(node)
 }
 
 /** Whether the Content section has something for the node: a text block's text, a title, an image's picture, a

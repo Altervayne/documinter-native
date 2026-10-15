@@ -566,3 +566,71 @@ fn times_the_walk_of_three_hundred_copies() {
     );
   }
 }
+
+/// The exhibitor guide's preview bundle with `count` exhibitors, the sample's six cycled with their names numbered,
+/// and `edited`'s description changed (a data edit).
+fn exhibitor_files(count: usize, edited: Option<usize>) -> Vec<SourceFile> {
+  let mut files = source_files(&gate_folder("repeat-cards").join("preview"));
+  let data = files.iter_mut().find(|file| file.path == "/data.json").expect("the bundle holds its data");
+  let mut root: serde_json::Value = serde_json::from_str(&data.text).expect("the sample parses");
+  let sample = root["exhibitors"].as_array().expect("the sample lists exhibitors").clone();
+  let exhibitors: Vec<serde_json::Value> = (0..count)
+    .map(|index| {
+      let mut item = sample[index % sample.len()].clone();
+      item["name"] = serde_json::Value::String(format!("{} {}", item["name"].as_str().unwrap_or("Exhibitor"), index + 1));
+      if Some(index) == edited {
+        item["description"] = serde_json::Value::String("Edited once, to time a warm compile.".to_string());
+      }
+      item
+    })
+    .collect();
+  root["exhibitors"] = serde_json::Value::Array(exhibitors);
+  data.text = root.to_string();
+  files
+}
+
+// Prints the RG5 perf trace on the exhibitor guide at 300 and 500 cards: the first compile, a warm compile after one
+// card's data changed, the region walk, and the region buttons per page (every region is one button over the page):
+// `cargo test --release --lib -- --ignored --nocapture traces_the_exhibitor_guide_at_three_and_five_hundred_cards`.
+#[test]
+#[ignore]
+fn traces_the_exhibitor_guide_at_three_and_five_hundred_cards() {
+  const RUNS: usize = 7;
+  for count in [300, 500] {
+    let started = Instant::now();
+    let (document, sources) = compiled(&exhibitor_files(count, None));
+    let first = elapsed_ms(started);
+    let mut warm = Vec::new();
+    for run in 0..RUNS {
+      let started = Instant::now();
+      std::hint::black_box(compiled(&exhibitor_files(count, Some(run))));
+      warm.push(elapsed_ms(started));
+    }
+    let nodes = golden_nodes("repeat-cards");
+    let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+    let table = NodeTable::new(nodes);
+    let mut walks = Vec::new();
+    let mut regions = Vec::new();
+    for _ in 0..RUNS {
+      let started = Instant::now();
+      regions = node_regions(&document, &sources, &table, &hashes, &mut RegionCache::default()).0;
+      walks.push(elapsed_ms(started));
+    }
+    let pages = document.pages().len();
+    let per_page: Vec<usize> = (0..pages).map(|page| regions.iter().filter(|region| region.page == page).count()).collect();
+    let copies_per_page: Vec<usize> = (0..pages)
+      .map(|page| regions.iter().filter(|region| region.page == page && region.id == "exhibitor-cards" && region.copy.is_some()).count())
+      .collect();
+    let cards: BTreeSet<Vec<u32>> = regions.iter().filter(|region| region.id == "exhibitor-cards").filter_map(|region| region.copy.clone()).collect();
+    assert_eq!(cards.len(), count, "every card boxed as a copy");
+    println!(
+      "{count} cards: {pages} pages; first compile {first:.0} ms, warm compile after a data edit {:.0} ms; walk {:.2} ms ({} boxes); buttons per page median {} max {}; cards per page max {}",
+      median(warm),
+      median(walks),
+      regions.len(),
+      median(per_page.iter().map(|count| *count as f64).collect()),
+      per_page.iter().max().copied().unwrap_or(0),
+      copies_per_page.iter().max().copied().unwrap_or(0),
+    );
+  }
+}

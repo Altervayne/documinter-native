@@ -22,7 +22,7 @@ import { nodesHiddenInActiveSample } from '../lib/typst/press/hiddenNodes'
 import { hiddenMarkersOnPage, ruledPiecesOnPage, ruledRowsOnPage } from '../lib/typst/press/pageRuleMarks'
 import { activeSampleOf } from '../lib/typst/press/sampleValues'
 import { paddedRegionBox } from '../lib/typst/svgMetrics'
-import { regionOf } from '../lib/typst/copyRegions'
+import { copyAttribute, regionOf } from '../lib/typst/copyRegions'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
@@ -45,6 +45,8 @@ interface TypstRuleChromeProps {
    rangeBoxes: readonly RangeBox[]
    selectedId: NodeId | null
    hoveredId:  NodeId | null
+   /** The repeats that print no copy: their own hairline says why (TypstRepeatChrome), so they get none here. */
+   noCopyIds?: ReadonlySet<NodeId>
 }
 
 const HIDDEN_TEXT_LENGTH = 40
@@ -56,7 +58,7 @@ function siteEntries(site: RuleSite): RuleEntry[] {
    ]
 }
 
-export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, selectedId, hoveredId }: TypstRuleChromeProps) {
+export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, selectedId, hoveredId, noCopyIds }: TypstRuleChromeProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const actions = useRuleActions()
@@ -90,7 +92,8 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
    const pieces = selectedId === null ? [] : ruledPiecesOnPage(document, selectedId, atomBoxes, rangeBoxes, page)
    const rows = selectedId === null ? [] : ruledRowsOnPage(document, selectedId, atomBoxes, page)
    const sample = activeSampleOf(document.press)
-   const markers = hiddenMarkersOnPage(document, nodesHiddenInActiveSample(document), clickMap, page)
+   const hidden = new Set([...nodesHiddenInActiveSample(document)].filter(nodeId => noCopyIds?.has(nodeId) !== true))
+   const markers = hiddenMarkersOnPage(document, hidden, clickMap, page)
 
    return (
       <>
@@ -133,12 +136,17 @@ export function TypstRuleChrome({ page, scale, clickMap, atomBoxes, rangeBoxes, 
             const text = node === undefined ? '' : nodeTextPreview(node, HIDDEN_TEXT_LENGTH)
             return (
                <div
-                  key={marker.nodeId}
+                  key={`${marker.nodeId}#${copyAttribute(marker.copy) ?? ''}`}
                   data-hidden-node-id={marker.nodeId}
                   className="hidden-marker"
                   title={t.typstRuleHiddenMarker.replace('{sample}', () => sample?.name ?? '').replace('{text}', () => text)}
                   style={{ left: marker.x * scale, top: marker.y * scale, width: marker.width * scale }}
-                  onClick={event => { event.stopPropagation(); editing.select(marker.nodeId) }}
+                  onClick={event => {
+                     event.stopPropagation()
+                     // In a repeat's template the hairline picks its copy, as a click on the copy does.
+                     if (marker.copy === undefined) editing.select(marker.nodeId)
+                     else editing.select(marker.nodeId, page, marker.copy)
+                  }}
                >
                   <span className="hidden-marker-tab"><EyeOff size={10} /></span>
                </div>

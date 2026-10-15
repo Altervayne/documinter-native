@@ -1,5 +1,6 @@
 /*
- * The Content section: what the node says. A text block's text (a slot's placeholder shows while it is empty), the
+ * The Content section: what the node says. A text block's text (a slot's placeholder shows while it is empty, in a
+ * repeat's template a hint at the item's fields; it takes the focus when a Repeat's array was just chosen), the
  * title's single line, an image's picture with Replace and its caption, an image frame's picture, a page number's
  * style. A title has a look of its own and a document without data stores it as a plain string, so a mark typed
  * with a shortcut is dropped from it before it is stored.
@@ -13,10 +14,12 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
 import { mergeRuns } from '../../lib/inline'
 import { isImageFrame } from '../../lib/typst/model/placedOperations'
 import { isSlotEligible } from '../../lib/typst/model/slotSetting'
+import { templateHolderOf } from '../../lib/typst/press/repeatChrome'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
@@ -74,6 +77,7 @@ interface ContentFieldsProps {
 
 export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) {
    const { t } = useLang()
+   const editing = useTypstEditing()
    const operations = useTypstNodeOperations(node.id)
    const leafOperations = useTypstNodeOperations(leaf?.id ?? null)
    if (operations === null) return null
@@ -117,6 +121,8 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
       )
    }
    if (!isSlotEligible(leaf)) return null
+   // In a repeat's template the field says that "{" reaches the item's own fields.
+   const placeholder = slotPlaceholderOf(leaf) ?? (templateHolderOf(editing.document, leaf.id) === null ? t.typstCanvasContentPlaceholder : t.typstTemplatePlaceholder)
    return (
       <TypstContentField
          key={leaf.id}
@@ -124,8 +130,10 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
          field={{ kind: 'richText' }}
          content={leaf.richText ?? []}
          onCommit={richText => leafOperations.patchText({ richText })}
-         placeholder={slotPlaceholderOf(leaf) ?? t.typstCanvasContentPlaceholder}
+         placeholder={placeholder}
          className={PANEL_TEXT_CLASS}
+         focusRequest={editing.contentFocus === leaf.id}
+         onFocusTaken={() => editing.focusContent(null)}
       />
    )
 }

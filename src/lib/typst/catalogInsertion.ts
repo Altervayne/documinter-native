@@ -13,6 +13,7 @@ import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
 import { anchoredIndicesIn } from './model/placedAnchors'
 import { insertMasterItem } from './model/placedOperations'
+import { newRepeatNode } from './model/repeatOperations'
 import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
 
@@ -112,6 +113,8 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
       case 'slot':       return { ...emptyTextLeaf('p', t, newId), slot: { label: t.typstNodeSlot, placeholder: '' } }
       case 'raw':        return { kind: 'raw', id: newId(), source: '' }
       case 'page-number': return { kind: 'pageNumber', id: newId(), style: NEW_PAGE_NUMBER_STYLE }
+      // No array yet: it prints nothing until one is chosen, its template one empty paragraph.
+      case 'repeat':     return newRepeatNode(newId)
    }
 }
 

@@ -60,6 +60,12 @@
 .preview-split > .preview-lines { flex: 1; }
 .preview-cell { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-self: stretch; padding: 3px; border: 1px dashed #c9ced4; border-radius: 3px; }
 .preview-cell .preview-landscape { border-radius: 2px; }
+
+/* ==== Repeat: copies of one template, the violet bracket of the page down their left ==== */
+.preview-repeat { display: flex; flex: 1; min-height: 0; gap: 5px; align-items: stretch; }
+.preview-repeat-bracket { flex: none; width: 4px; border: 1.5px solid var(--paper-data); border-right: 0; border-radius: 2px 0 0 2px; }
+.preview-repeat-copies { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.preview-repeat-copy { display: flex; padding: 3px 5px; border: 1px dashed color-mix(in srgb, var(--paper-data) 45%, transparent); border-radius: 2px; }
 .preview-placed { position: relative; }
 .preview-stamp { position: absolute; top: -3px; right: 2px; padding: 1px 5px; border: 1.5px solid var(--paper-accent); border-radius: 3px; background: rgba(246, 247, 249, .8); color: var(--paper-accent); font: 700 8px/11px var(--font-sans); letter-spacing: .08em; transform: rotate(-9deg); }
 .preview-anchor-tick { position: absolute; top: 10px; right: 16px; height: 19px; border-left: 1px dashed var(--paper-accent); }

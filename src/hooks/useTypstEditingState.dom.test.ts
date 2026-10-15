@@ -211,6 +211,25 @@ describe('the copy of a repeat the selection was picked in', () => {
       expect(state.selectedCopy).toBeNull()
    })
 
+   it('is never kept for a Repeat itself, selected whole; a repeated grid row keeps its row', () => {
+      const typst = buildRepeatFixture()
+      render('tab', typst)
+      act(() => state.select('cards', 0, [1]))
+      expect([state.selectedId, state.selectedCopy]).toEqual(['cards', null])
+      act(() => state.select('papers', 0, [1]))
+      expect([state.selectedId, state.selectedCopy]).toEqual(['papers', [1]])
+   })
+
+   it('asks a Block panel text field for the focus and an array menu for a Repeat, both cleared with another tab', () => {
+      const typst = buildRepeatFixture()
+      render('tab', typst)
+      act(() => state.focusContent('card-name'))
+      act(() => state.requestArrayMenu('cards'))
+      expect([state.contentFocus, state.arrayMenuFor]).toEqual(['card-name', 'cards'])
+      render('other', typst)
+      expect([state.contentFocus, state.arrayMenuFor]).toEqual([null, null])
+   })
+
    it('is view state alone: picking a copy leaves the document as it was', () => {
       const typst = buildRepeatFixture()
       const before = JSON.stringify(typst)

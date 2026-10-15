@@ -2,8 +2,8 @@
  * Chrome over a page for the values that come from the data: a dotted data-hue underline under each printed
  * piece of a bound value (stronger while its block is selected), a tooltip naming the field on hover, and, for a
  * selected table whose row repeats, a bracket along the rows it generated on this page tagged with the array and
- * its item count. Never printed. A click on a value selects its block, like a click on the page, and a right-click
- * opens the block's menu.
+ * its item count. Never printed. A click on a value selects its block, like a click on the page (in the copy of a
+ * repeat it printed in), and a right-click opens the block's menu.
  */
 
 // -- React Imports --
@@ -15,6 +15,10 @@ import { Repeat } from 'lucide-react'
 // -- Type Imports --
 import type { NodeId } from '../lib/typst/model/types'
 import type { DataMark, RepeatBracket } from '../lib/typst/press/pageDataMarks'
+import type { CopyTrail } from '../lib/typst/copyRegions'
+
+// -- Lib Imports --
+import { copyAttribute } from '../lib/typst/copyRegions'
 
 // -- Component Imports --
 import { TypstCanvasLabel } from './TypstCanvasLabel'
@@ -28,7 +32,7 @@ interface TypstDataMarksProps {
    bracketLabel: string
    scale:      number
    selectedId: NodeId | null
-   onSelect:   (nodeId: NodeId) => void
+   onSelect:   (nodeId: NodeId, copy: CopyTrail | null) => void
 }
 
 // The page is paper in both app themes, so page chrome uses the violet that reads on it (index.css).
@@ -48,9 +52,10 @@ export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, s
                <div
                   key={index}
                   data-mark-node-id={mark.nodeId}
+                  data-region-copy={copyAttribute(mark.copy)}
                   onMouseEnter={() => setHovered(index)}
                   onMouseLeave={() => setHovered(current => current === index ? null : current)}
-                  onClick={event => { event.stopPropagation(); onSelect(mark.nodeId) }}
+                  onClick={event => { event.stopPropagation(); onSelect(mark.nodeId, mark.copy ?? null) }}
                   className="absolute z-[5] cursor-default"
                   style={{
                      left:         mark.x * scale,

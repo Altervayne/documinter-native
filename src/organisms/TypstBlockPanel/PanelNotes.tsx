@@ -3,10 +3,12 @@
  * moving with the text names the block it moves with; a grid and a page number say how they behave; filled page
  * template content says what its lock holds, that a band is read-only there, and after a refused Delete where
  * template content is edited; then Lives on, and for template content that a change applies to every page using it.
+ * A node of a repeat's template gets its line under the panel's header instead (CopyStatusLine): an edit applies to
+ * every copy, and which copy was picked.
  */
 
 // -- Icon Imports --
-import { Anchor, Columns2, FileDigit, Grid2x2, LayoutTemplate, Lock, Rows3, TriangleAlert } from 'lucide-react'
+import { Anchor, Columns2, FileDigit, Grid2x2, LayoutTemplate, Lock, Repeat, Rows3, TriangleAlert } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -17,6 +19,7 @@ import { effectiveLock, isBandContent } from '../../lib/typst/editPermissions'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { nodeHome } from '../../lib/typst/nodeHome'
 import { anchorInfo } from '../../lib/typst/placedFrameWords'
+import { copyStatusOf, copyStatusText } from '../../lib/typst/press/repeatChrome'
 
 // -- Component Imports --
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
@@ -24,7 +27,7 @@ import { TypstPanelNote } from '../../molecules/TypstPanelNote'
 
 // -- Type Imports --
 import type { NodeHome } from '../../lib/typst/nodeHome'
-import type { FlowNode } from '../../lib/typst/model/types'
+import type { FlowNode, NodeId } from '../../lib/typst/model/types'
 
 // #############
 // # COMPONENT #
@@ -58,6 +61,22 @@ export function PanelNotes({ node, isFilled }: { node: FlowNode; isFilled: boole
          )}
          {home !== null && <LivesOnField home={home} />}
          {!isFilled && isTemplateContent && <TypstPanelNote icon={<LayoutTemplate size={13} />}>{t.typstTemplateAppliesNote}</TypstPanelNote>}
+      </div>
+   )
+}
+
+/** The line under the header for a node of a repeat's template: "Edits apply to all 6 copies. This copy: Reliure
+ *  Ferrand, item 3 of 6." The copy is the one picked on the page, else the first that prints. Nothing while no copy
+ *  prints. */
+export function CopyStatusLine({ nodeId }: { nodeId: NodeId }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const status = copyStatusOf(editing.document, nodeId, editing.selectedCopy ?? null)
+   if (status === null) return null
+   return (
+      <div data-copy-status="" className="flex shrink-0 items-center gap-1.5 border-b border-border bg-control px-3 py-1.5 text-[11.5px] leading-4 text-muted">
+         <Repeat size={13} className="shrink-0 text-data" />
+         <span>{copyStatusText(status, t)}</span>
       </div>
    )
 }

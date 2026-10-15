@@ -107,6 +107,17 @@ function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
                <Lines widths={[100, 88, 95, 80, 56]} />
             </span>
          )
+      case 'repeat':
+         return (
+            <span className="preview-repeat">
+               <span className="preview-repeat-bracket" />
+               <span className="preview-repeat-copies">
+                  {[86, 64, 76].map((width, index) => (
+                     <span key={index} className="preview-repeat-copy"><span className="preview-line" style={{ width: `${width}%` }} /></span>
+                  ))}
+               </span>
+            </span>
+         )
       case 'placed':
          return (
             <span className="preview-placed">

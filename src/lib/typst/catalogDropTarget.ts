@@ -1,11 +1,13 @@
 /*
  * Where a catalog card dropped on the page lands: in the main flow between two top-level nodes, or inside a grid
- * cell or a placed item's body when the pointer is over one or near it. The innermost body under the pointer wins,
- * so a cell inside a placed item takes the drop, and a cell holding nothing takes it as its content. In a cell the
- * line spans the cell only, inside the cell's outline; a placed item's body that holds nothing but one empty
- * paragraph is filled by the drop instead. Either way the new block replaces a lone empty paragraph. A page break
- * never enters a body, and a placed item card keeps to the flow. Boxes are screen rects read from the regions
- * drawn over the pages.
+ * cell, a placed item's body or a Repeat's template when the pointer is over one or near it. The innermost body
+ * under the pointer wins, so a cell inside a placed item takes the drop, and a cell holding nothing takes it as its
+ * content. In a cell the line spans the cell only, inside the cell's outline; a placed item's body that holds
+ * nothing but one empty paragraph is filled by the drop instead. Either way the new block replaces a lone empty
+ * paragraph. A Repeat's template is drawn once per copy: a drop inside a copy lands in the template where it falls
+ * in that copy, a drop in the room between copies at the template's end, and above the first copy or below the last
+ * one in the Repeat's own list. A page break never enters a body, a placed item card keeps to the flow, and a Repeat
+ * card never enters a template. Boxes are screen rects read from the regions drawn over the pages.
  */
 
 // -- Type Imports --
@@ -47,6 +49,14 @@ export interface DropBody {
    listLength: number
    /** The lone empty paragraph a drop replaces, null when the body holds anything else. */
    replaces:   NodeId | null
+   /** A body of a repeat's template (a Repeat's copy, a cell of a repeated row, anything inside them). */
+   inTemplate?: boolean
+   /** A Repeat's copy or its room: it takes the pointer only inside its box, so the room between copies is the
+    *  Repeat's own and a pointer above or below the copies is the flow's. */
+   insideOnly?: boolean
+   /** The room of a Repeat on a page around its copies there (`box` its whole extent): a drop lands at the end of
+    *  the template, its line under the copy nearest the pointer. */
+   copies?:    readonly ScreenBox[]
 }
 
 /** A Placed item card held over a page: the frame it lands as, on screen and in page points, the block it anchors
@@ -160,6 +170,23 @@ export function cardEntersBodies(kind: CatalogBlockKind): boolean {
    return kind !== 'page-break' && kind !== 'placed'
 }
 
+/** Whether a card's block may land in this body: a Repeat never joins a template (repeats do not nest). */
+function cardEntersBody(kind: CatalogBlockKind, body: DropBody): boolean {
+   return kind !== 'repeat' || body.inTemplate !== true
+}
+
+/** The box among `boxes` nearest a point, by the distance from the point to each box. */
+function nearestBox(boxes: readonly ScreenBox[], x: number, y: number): ScreenBox | null {
+   let found: { box: ScreenBox; distance: number } | null = null
+   for (const box of boxes) {
+      const dx = Math.max(box.left - x, 0, x - box.right)
+      const dy = Math.max(box.top - y, 0, y - box.bottom)
+      const distance = dx * dx + dy * dy
+      if (found === null || distance < found.distance) found = { box, distance }
+   }
+   return found?.box ?? null
+}
+
 /** Whether a card's block may join a header or footer band of a page template; a Placed item card makes a page
  *  item wherever it is held, and a page break has no place in a template. */
 export function cardEntersBands(kind: CatalogBlockKind): boolean {
@@ -238,7 +265,7 @@ export function gridCellBoxes(
 export function bodyAtPointer(bodies: readonly DropBody[], pointerX: number, pointerY: number): DropBody | null {
    let found: { body: DropBody; isInside: boolean } | null = null
    for (const body of bodies) {
-      if (!withinReach(body.box, pointerX, pointerY)) continue
+      if (body.insideOnly === true ? !contains(body.box, pointerX, pointerY) : !withinReach(body.box, pointerX, pointerY)) continue
       const isInside = contains(body.box, pointerX, pointerY)
       const isBetter = found === null
          || (isInside && !found.isInside)
@@ -248,14 +275,19 @@ export function bodyAtPointer(bodies: readonly DropBody[], pointerX: number, poi
    return found?.body ?? null
 }
 
-/** Where a drop into `body` at `pointerY` lands. In a cell, the nearest gap between its nodes, the line spanning
+/** Where a drop into `body` at the pointer lands. In a cell, the nearest gap between its nodes, the line spanning
  *  the cell; over a lone empty paragraph, the gap after it, the dropped block taking its place; in a cell holding
- *  nothing, its one place, the line across the middle of the cell. A placed item's body holding nothing or a lone
- *  empty paragraph is filled; else its nearest gap, as in a cell. */
-export function bodyDropTarget(body: DropBody, pointerY: number): BodyDropTarget {
+ *  nothing, its one place, the line across the middle of the cell. A placed item's body or a Repeat's template
+ *  holding nothing or a lone empty paragraph is filled; else its nearest gap, as in a cell. Between a Repeat's
+ *  copies, the template's end, the line under the nearest copy. */
+export function bodyDropTarget(body: DropBody, pointerY: number, pointerX = body.box.left): BodyDropTarget {
    const { replaces, box } = body
    const fills = body.parent.kind === 'body' && (replaces !== null || body.listLength === 0)
    if (fills) return { kind: 'body', body, index: 0, line: null, replaces }
+   if (body.copies !== undefined) {
+      const copy = nearestBox(body.copies, pointerX, pointerY) ?? box
+      return { kind: 'body', body, index: body.listLength, line: { index: body.listLength, page: body.page, y: copy.bottom, left: copy.left, right: copy.right }, replaces: null }
+   }
    if (body.listLength === 0) {
       const line = { index: 0, page: body.page, y: (box.top + box.bottom) / 2, left: box.left, right: box.right }
       return { kind: 'body', body, index: 0, line, replaces: null }
@@ -270,8 +302,8 @@ export function bodyDropTarget(body: DropBody, pointerY: number): BodyDropTarget
 /** The drop a card released at the pointer makes: into the innermost body under it when the card may enter one,
  *  else into `flowGap`, the nearest gap of the main flow (null off the page). */
 export function resolveCatalogDrop(kind: CatalogBlockKind, pointerX: number, pointerY: number, flowGap: InsertionGap | null, bodies: readonly DropBody[]): CatalogDropTarget | null {
-   const body = cardEntersBodies(kind) ? bodyAtPointer(bodies, pointerX, pointerY) : null
-   if (body !== null) return bodyDropTarget(body, pointerY)
+   const body = cardEntersBodies(kind) ? bodyAtPointer(bodies.filter(candidate => cardEntersBody(kind, candidate)), pointerX, pointerY) : null
+   if (body !== null) return bodyDropTarget(body, pointerY, pointerX)
    return flowGap === null ? null : { kind: 'flow', gap: flowGap }
 }
 

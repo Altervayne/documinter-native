@@ -30,8 +30,9 @@ const encoder = new TextEncoder()
 // One line of text with an ascender and a descender, the height any one-line leaf takes.
 const ONE_LINE = 'Hg'
 
-// A page break draws nothing by design: the canvas marks it at the page end instead of boxing it.
-const INSERTED_KINDS = CATALOG_ENTRIES.map(entry => entry.kind).filter(kind => kind !== 'page-break' && !isTemplateOnlyKind(kind))
+// A page break draws nothing by design: the canvas marks it at the page end instead of boxing it. A Repeat as the
+// card inserts it has no array yet and prints nothing either: the canvas gives it the hidden block's hairline.
+const INSERTED_KINDS = CATALOG_ENTRIES.map(entry => entry.kind).filter(kind => kind !== 'page-break' && kind !== 'repeat' && !isTemplateOnlyKind(kind))
 
 // ###########
 // # HELPERS #

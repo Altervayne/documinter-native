@@ -1,0 +1,62 @@
+/*
+ * The selection in a repeat's copies, over the compiles the page shows. The linked rings flash once when the page
+ * lands an edit of the selected node of a template, so the writer sees what else changed. And when a compile of the
+ * document as it is now no longer prints the copy the selection was picked in (a sample switched, an array emptied,
+ * a filter set), the selection moves to the repeat itself, never to another copy. A stale or failed compile keeps the
+ * last good page and the selection together, so it never moves the selection.
+ */
+
+// -- React Imports --
+import { useEffect, useEffectEvent, useState } from 'react'
+
+// -- Context Imports --
+import { useTypstEditing } from '../contexts/TypstEditingContext'
+
+// -- Lib Imports --
+import { findNode } from '../lib/typst/model/nodeIndex'
+import { selectionLeavingCopy, templateHolderOf } from '../lib/typst/press/repeatChrome'
+
+// -- Type Imports --
+import type { ClickRegion } from '../lib/typst/compilePreview'
+import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+
+/** A compile the page was served: the document it compiled, whether it succeeded, and its click map. */
+export interface ServedClickMap {
+   document: TypstDocument
+   ok:       boolean
+   clickMap: readonly ClickRegion[]
+}
+
+interface PulseState {
+   drawn:      TypstDocument | null
+   selectedId: NodeId | null
+   serial:     number
+   isOn:       boolean
+}
+
+/** The linked rings' flash: a serial that changes each time the page shows an edit of the selected node of a
+ *  template, null while there is none to play (another selection since, or a page showing no such edit). */
+export function useLinkedRingPulse(drawn: TypstDocument | null, selectedId: NodeId | null): number | null {
+   const [state, setState] = useState<PulseState>({ drawn, selectedId, serial: 0, isOn: false })
+   if (state.drawn !== drawn || state.selectedId !== selectedId) {
+      const edited = state.selectedId === selectedId && selectedId !== null && state.drawn !== null && drawn !== null
+         && findNode(state.drawn, selectedId)?.node !== findNode(drawn, selectedId)?.node
+         && templateHolderOf(drawn, selectedId) !== null
+      setState({ drawn, selectedId, serial: edited ? state.serial + 1 : state.serial, isOn: edited })
+   }
+   return state.isOn ? state.serial : null
+}
+
+/** Moves the selection to the repeat once a served compile of `current` no longer prints its copy. */
+export function useCopySelectionFollow(served: ServedClickMap | null, current: TypstDocument): void {
+   const editing = useTypstEditing()
+   const follow = useEffectEvent((clickMap: readonly ClickRegion[]) => {
+      const holderId = selectionLeavingCopy(editing.document, clickMap, editing.selectedId, editing.selectedCopy)
+      if (holderId !== null) editing.select(holderId, undefined, null)
+   })
+   const isCurrent = served !== null && served.ok && served.document === current
+   const clickMap = isCurrent ? served.clickMap : null
+   useEffect(() => {
+      if (clickMap !== null) follow(clickMap)
+   }, [clickMap, editing.selectedId, editing.selectedCopy])
+}

@@ -14,6 +14,8 @@ import type { SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPag
 import type { TableLineStyle } from '../lib/typst/model/types'
 import type { OrientedFrame } from '../lib/typst/compilePreview'
 import type { CopyTrail } from '../lib/typst/copyRegions'
+import type { NoCopyReason } from '../lib/typst/press/hiddenNodes'
+import type { PageRepeatChrome } from '../lib/typst/press/repeatChrome'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -62,6 +64,7 @@ import { imageFrameHolding } from '../lib/typst/model/placedOperations'
 import { frameFitRefusalText } from '../lib/typst/imageFrameWords'
 import { windowTargetOf } from '../lib/typst/blockPanelSections'
 import { veilRect } from '../lib/typst/templateVeil'
+import { contentAreaOfPage } from '../lib/typst/pageContentArea'
 import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
 import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
@@ -73,6 +76,10 @@ import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
+import { repeatsPrintingNoCopy } from '../lib/typst/press/hiddenNodes'
+import { groupTagText, repeatChromeByPage, repeatChromeOn } from '../lib/typst/press/repeatChrome'
+import { useCopySelectionFollow, useLinkedRingPulse } from '../hooks/useTypstCopySelection'
+import { useTypstArrayMenu } from '../hooks/useTypstArrayMenu'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -101,6 +108,8 @@ import { TypstZoomControl } from '../molecules/TypstZoomControl'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { TypstGuideDragLabels } from '../molecules/TypstGuideDragLabels'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
+import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
+import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 
 // #############
 // # CONSTANTS #
@@ -272,6 +281,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       ? { document: resultDocument, ok: result.ok, pageHashes: result.pages.map(page => page.hash) }
       : null
    const held = useTypstHeldMarks(documentKey, typst, served, editing, regionRect)
+   // A copy that no longer prints gives the selection back to its repeat; an edit landing flashes the linked rings.
+   useCopySelectionFollow(result !== null && resultDocument !== null ? { document: resultDocument, ok: result.ok, clickMap: result.clickMap } : null, typst)
+   const ringPulse = useLinkedRingPulse(lastGoodDocument, selectedId)
    const blockMove = useTypstBlockMove({ operations, canvasRef: scrollRef, mode, held })
    const placed = useTypstPlacedGesture({
       document:       typst,
@@ -335,6 +347,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // The right-click and Shift+F10: the menu of what a click there selects (of the selection, from the keys), of the
    // page, or of the canvas around the pages.
    const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null
+
+   // The array menu of a Repeat with no array: from its hairline's button, or by itself for a Repeat just inserted.
+   const arrayMenu = useTypstArrayMenu(scrollRef, lastGoodResult)
    const canvasMenu = useTypstCanvasMenu({
       scrollRef,
       isEnabled:    !isDesktopOnly,
@@ -479,6 +494,14 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       movingFrames,
    })
    const rulerBodies = rulerBodiesOf(shownPages, pageMasters, mode === 'template' ? template.firstTop.draggedMm : null)
+
+   // The repeats' brackets, copy outlines and linked rings, and the hairline of each repeat printing no copy. The flow
+   // is veiled while a page template is open: its repeats show nothing then.
+   const noCopy: ReadonlyMap<NodeId, NoCopyReason> = mode === 'content' ? repeatsPrintingNoCopy(typst) : new Map()
+   const noCopyIds: ReadonlySet<NodeId> = new Set(noCopy.keys())
+   const repeatChrome: ReadonlyMap<number, PageRepeatChrome> = lastGoodResult === null || mode !== 'content'
+      ? new Map()
+      : repeatChromeByPage(typst, lastGoodResult.clickMap, selectionChrome === 'shown' ? selectedId : null, selectedCopy)
 
    // Each page's guides, lit where a placed item snaps to them (those snap lines are not drawn dashed then).
    const pageGuides = shownPages.map((page, pageIndex) => {
@@ -731,7 +754,23 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                              rangeBoxes={lastGoodResult.rangeBoxes ?? []}
                                              selectedId={selectedId}
                                              hoveredId={hoveredId}
+                                             noCopyIds={noCopyIds}
                                           />
+                                          {mode === 'content' && (
+                                             <TypstRepeatChrome
+                                                page={pageIndex}
+                                                scale={scale}
+                                                pageHeightPt={page.heightPt}
+                                                contentArea={contentAreaOfPage(pageMaster, pageIndex, page)}
+                                                clickMap={lastGoodResult.clickMap}
+                                                chrome={repeatChromeOn(repeatChrome, pageIndex)}
+                                                noCopy={noCopy}
+                                                tagOf={holderId => groupTagText(typst, holderId, t)}
+                                                pulse={ringPulse}
+                                                onSelect={holderId => selectOnPage(holderId, pageIndex, null)}
+                                                onChooseArray={arrayMenu.open}
+                                             />
+                                          )}
                                           <TypstDataMarks
                                              // View > Highlight data fields hides the underline for a clean proof; the repeat bracket
                                              // is selection chrome and stays.
@@ -741,7 +780,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                              bracketLabel={bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`}
                                              scale={scale}
                                              selectedId={selectedId}
-                                             onSelect={selectOnPage}
+                                             onSelect={(nodeId, copy) => selectOnPage(nodeId, pageIndex, copy)}
                                           />
                                           <TypstMenuTargetMarks marks={canvasMenu.subTargetMarksOn(pageIndex)} scale={scale} />
                                        </>
@@ -764,6 +803,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
          {guideDrag.drag !== null && <TypstGuideDragLabels drag={guideDrag.drag} />}
          <TypstCanvasMenus canvasMenu={canvasMenu} zoomPercent={shownZoomPercent} onAddGuide={guideDrag.addAt} />
+         {arrayMenu.menu !== null && (
+            <TypstRepeatArrayMenu repeatId={arrayMenu.menu.repeatId} position={{ x: arrayMenu.menu.x, y: arrayMenu.menu.y }} onClose={arrayMenu.close} />
+         )}
          {/* Where the block held by its grip lands: a line in the flow, a cell outlined around its line, or a filled body. */}
          {blockMove.drop !== null && <TypstPageMark look={dropMarkLook(blockMove.drop)} position="fixed" />}
          {blockMove.lift !== null && liftedNode !== undefined && (

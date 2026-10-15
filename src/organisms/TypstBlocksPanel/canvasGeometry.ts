@@ -14,7 +14,7 @@ import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
 import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
-import type { FlowNode, GridNode, Length, NodeId, ParentRef, TypstDocument } from '../../lib/typst/model/types'
+import type { FlowNode, GridNode, Length, NodeId, ParentRef, RepeatNode, TypstDocument } from '../../lib/typst/model/types'
 import type { PageLine } from '../../lib/typst/heldMarks'
 import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
@@ -22,6 +22,7 @@ import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
+import { isInTemplate } from '../../lib/typst/model/repeatPlacement'
 import { resolveParent } from '../../lib/typst/model/treeUpdate'
 import { pageItemAtViewCenter, pageItemDrop, templateBandRects, templateZoneAt } from '../../lib/typst/templateDropTarget'
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
@@ -176,14 +177,38 @@ export function readPageAreas(typstDocument: TypstDocument, canvas: Element): Pa
    return areas
 }
 
+/** A Repeat's room on each page around its copies there: a drop in it lands at the end of the template. */
+function repeatRoomsOf(repeat: RepeatNode, elements: readonly Element[]): DropBody[] {
+   return elements.filter(element => !element.hasAttribute('data-region-copy')).flatMap(element => {
+      const pageElement = element.closest('[data-page-index]')
+      const copies = pageElement === null ? [] : elements.filter(copy => copy.hasAttribute('data-region-copy') && pageElement.contains(copy)).map(unpaddedBoxOf)
+      if (copies.length === 0) return []
+      const room: DropBody = {
+         parent:     { kind: 'body', nodeId: repeat.id },
+         page:       pageIndexOf(element),
+         box:        unpaddedBoxOf(element),
+         children:   [],
+         listLength: repeat.body.length,
+         replaces:   loneEmptyParagraph(repeat.body),
+         inTemplate: true,
+         insideOnly: true,
+         copies,
+      }
+      return [room]
+   })
+}
+
 /** The lists of one container node a drop can enter, on each page it is drawn on (in each copy for a node of a
- *  repeat's template): a grid's cells, a placed item's, a columns node's or a Repeat's body, a Repeat's in each of
- *  its copies. Nothing for any other node. */
-export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
+ *  repeat's template, which `inTemplate` says it sits in): a grid's cells, a placed item's, a columns node's or a
+ *  Repeat's body, a Repeat's in each of its copies and in the room around them. Nothing for any other node. */
+export function readBodiesOf(canvas: Element, node: FlowNode, inTemplate = false): DropBody[] {
    if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns' && node.kind !== 'repeat') return []
    const bodies: DropBody[] = []
    const elements = Array.from(canvas.querySelectorAll(regionSelector(node.id)))
    const bodyElements = node.kind === 'repeat' ? elements.filter(element => element.hasAttribute('data-region-copy')) : elements
+   // What a repeat holds is its template, and what sits in a template stays in one.
+   const holdsTemplate = inTemplate || node.kind === 'repeat' || (node.kind === 'grid' && node.repeat !== undefined)
+   if (node.kind === 'repeat') bodies.push(...repeatRoomsOf(node, elements))
    bodyElements.forEach(element => {
       const page = pageIndexOf(element)
       const pageElement = element.closest('[data-page-index]')
@@ -204,6 +229,8 @@ export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
             children:   node.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
             listLength: node.body.length,
             replaces:   loneEmptyParagraph(node.body),
+            ...(holdsTemplate ? { inTemplate: true } : {}),
+            ...(node.kind === 'repeat' ? { insideOnly: true } : {}),
          })
          return
       }
@@ -217,20 +244,21 @@ export function readBodiesOf(canvas: Element, node: FlowNode): DropBody[] {
             children:   cell.body.map((child, index) => ({ index, boxes: boxesOn(child.id) })),
             listLength: cell.body.length,
             replaces:   loneEmptyParagraph(cell.body),
+            ...(holdsTemplate ? { inTemplate: true } : {}),
          })
       }
    })
    return bodies
 }
 
-/** Every grid cell and placed item's body of the main flow (or, `of` 'template', of the page templates), at any
- *  depth, on each page it is drawn on. */
+/** Every grid cell, placed item's body and Repeat's template of the main flow (or, `of` 'template', of the page
+ *  templates), at any depth, on each page it is drawn on. */
 export function readDropBodies(typstDocument: TypstDocument, canvas: Element, of: 'flow' | 'template' = 'flow'): DropBody[] {
    const bodies: DropBody[] = []
    walkDocument(typstDocument, location => {
       const { node } = location
-      if ((location.region === 'flow') !== (of === 'flow') || (node.kind !== 'grid' && node.kind !== 'placed')) return
-      bodies.push(...readBodiesOf(canvas, node))
+      if ((location.region === 'flow') !== (of === 'flow') || (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'repeat')) return
+      bodies.push(...readBodiesOf(canvas, node, isInTemplate(typstDocument, location.ancestors)))
    })
    return bodies
 }

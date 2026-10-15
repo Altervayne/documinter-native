@@ -463,6 +463,17 @@ html[data-theme="light"] {
 }
 html[data-theme="light"] .typst-empty-placeholder { color: var(--color-accent-text); }
 
+/* A Typst Block panel text field's placeholder, shown while it holds nothing; focused, the caret blinks at its start. */
+.typst-content-field [data-placeholder][contenteditable] { position: relative; }
+.typst-content-field [data-placeholder][contenteditable]:empty::before,
+.typst-content-field [data-placeholder][contenteditable]:has(> br:only-child)::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--color-faint);
+  font-style: italic;
+  pointer-events: none;
+}
+
 /* The veil over the flow of a Typst page while its page template is open, tinted with the template hue. Chrome,
    never printed. The base is the theme's canvas (dark) or muted gray (light). */
 :root { --template-veil: color-mix(in srgb, var(--color-template) 14%, color-mix(in srgb, var(--color-canvas) 56%, transparent)); }

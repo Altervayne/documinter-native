@@ -1,0 +1,30 @@
+/* ############################################################
+   Repeat chrome over the page
+   ############################################################
+   The bracket, tag, copy outlines and hairline of a repeat
+   (TypstRepeatChrome.tsx). The page is paper in both app themes,
+   so they take the violet that reads on white (--paper-data);
+   the linked ring is the selection's, in the accent.          */
+
+/* ==== The selection in the other copies ==== */
+.repeat-linked-ring { position: absolute; z-index: 4; pointer-events: none; border-radius: 2px; outline: 1.5px dashed color-mix(in srgb, var(--color-accent-fill) 65%, transparent); outline-offset: -1.5px; }
+.repeat-linked-ring.is-pulse { animation: repeat-linked-pulse 900ms ease-out 1; }
+@keyframes repeat-linked-pulse {
+   from { background: color-mix(in srgb, var(--color-accent-fill) 26%, transparent); }
+   to   { background: transparent; }
+}
+.repeat-copy-outline { position: absolute; z-index: 3; pointer-events: none; border-radius: 2px; outline: 1px dashed color-mix(in srgb, var(--paper-data) 50%, transparent); outline-offset: 1px; }
+
+/* ==== The bracket and its tag ==== */
+.repeat-bracket { position: absolute; z-index: 6; box-sizing: border-box; width: 7px; border: 2px solid var(--paper-data); border-right: 0; border-radius: 3px 0 0 3px; pointer-events: none; }
+.repeat-bracket.is-rest { border-color: color-mix(in srgb, var(--paper-data) 45%, transparent); pointer-events: auto; cursor: pointer; }
+.repeat-bracket.is-rest:hover { border-color: var(--paper-data); }
+.repeat-tag { position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 4px; width: 17px; padding: 7px 0; overflow: hidden; border-radius: 4px; background: var(--paper-data); color: #ffffff; font: 600 10.5px/17px var(--font-mono); white-space: nowrap; writing-mode: vertical-rl; transform: rotate(180deg); }
+.repeat-tag-text { min-height: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ==== A repeat printing no copy: the hidden block's hairline ==== */
+.repeat-hairline { position: absolute; z-index: 7; height: 0; border-top: 1px dashed var(--paper-data); cursor: pointer; }
+.repeat-hairline.is-selected { border-top: 2px solid var(--color-accent-fill); }
+.repeat-hairline-tag { position: absolute; left: 0; top: -9px; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border: 1px solid var(--paper-data); border-radius: 9px; background: #ffffff; color: #5b21b6; font: 600 10.5px/16px var(--font-sans); white-space: nowrap; cursor: pointer; }
+.repeat-hairline-tag > svg { color: var(--paper-data); }
+.repeat-hairline-tag.is-button { border-style: dashed; }

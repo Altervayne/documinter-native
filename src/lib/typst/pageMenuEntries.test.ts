@@ -133,7 +133,7 @@ describe('the page background menu', () => {
       const { entries } = menu()
       expect(lines(entries)).toEqual(['title Page 2', 'Insert here >', ...PAGE_VIEW, ...DOCUMENT_MENU])
       expect(lines(submenu(entries, 'insertHere'))).toEqual([
-         'Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Placed item', 'Page break', '---', 'All blocks...',
+         'Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Repeat', 'Placed item', 'Page break', '---', 'All blocks...',
       ])
    })
 
@@ -197,7 +197,7 @@ describe('the page background menu', () => {
       const { entries } = menu({ document: empty, place: { kind: 'page', page: 0, masterId: 'master' }, drops: kind => (kind === 'placed' ? null : flowDrop(0)) })
       expect(lines(entries).slice(0, 2)).toEqual(['title Page 1', 'Insert here >'])
       const insert = submenu(entries, 'insertHere')
-      expect(lines(insert)).toEqual(['Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Placed item (d)', '---', 'All blocks...'])
+      expect(lines(insert)).toEqual(['Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Repeat', 'Placed item (d)', '---', 'All blocks...'])
       expect(item(insert, 'Placed item').title).toBe(t.typstPlacedDropNoAnchorWhy)
    })
 

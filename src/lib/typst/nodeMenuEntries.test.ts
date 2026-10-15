@@ -286,7 +286,7 @@ describe('a node menu per target', () => {
 describe('the Insert submenus', () => {
    it('offer the frequent kinds, then All blocks..., in the flow', () => {
       expect(lines(submenu(menu('para').entries, 'insertBelow'))).toEqual([
-         'Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Placed item', 'Page break', '---', 'All blocks...',
+         'Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Repeat', 'Placed item', 'Page break', '---', 'All blocks...',
       ])
    })
 

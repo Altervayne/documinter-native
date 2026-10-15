@@ -191,10 +191,17 @@ describe('the page read back with copies on it', () => {
       renderPage()
       const repeat = findNode(repeatDocument(), 'cards')?.node
       if (repeat === undefined) throw new Error('the fixture holds the Repeat')
-      const bodies = readBodiesOf(container, repeat)
+      const read = readBodiesOf(container, repeat)
+      // The room around the copies, where a drop lands at the template's end, beside the copies themselves.
+      const rooms = read.filter(body => body.copies !== undefined)
+      expect(rooms.map(room => room.copies?.map(copy => copy.left))).toEqual([COPY_LEFTS])
+      expect(rooms[0].box.left).toBe(60)
+      const bodies = read.filter(body => body.copies === undefined)
       expect(bodies.map(body => body.box.left)).toEqual(COPY_LEFTS)
       for (const [index, body] of bodies.entries()) {
          expect(body.parent).toEqual({ kind: 'body', nodeId: 'cards' })
+         expect(body.insideOnly).toBe(true)
+         expect(body.inTemplate).toBe(true)
          expect(body.children.map(child => child.boxes.map(box => box.left))).toEqual([[COPY_LEFTS[index] + 10 - PADDING], [COPY_LEFTS[index] + 10 - PADDING]])
       }
       const columns = findNode(repeatDocument(), 'card-columns')?.node

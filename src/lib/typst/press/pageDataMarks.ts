@@ -21,6 +21,8 @@ export interface DataMark {
    y:      number
    width:  number
    height: number
+   /** The copy of a repeat the value printed in. */
+   copy?:  number[]
 }
 
 export interface RepeatBracket {
@@ -39,7 +41,7 @@ export function pageDataMarks(document: TypstDocument, atomBoxes: readonly AtomB
    for (const box of atomBoxes) {
       if (box.page !== page || box.width <= 0) continue
       const path = chipPathOfBox(document, box)
-      if (path !== null) marks.push({ nodeId: box.nodeId, path, x: box.x, y: box.y, width: box.width, height: box.height })
+      if (path !== null) marks.push({ nodeId: box.nodeId, path, x: box.x, y: box.y, width: box.width, height: box.height, ...(box.copy === undefined ? {} : { copy: box.copy }) })
    }
    return marks
 }

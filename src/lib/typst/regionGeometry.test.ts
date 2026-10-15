@@ -161,6 +161,16 @@ describe('regionsInContainers', () => {
       expect(regions([frame], [item, text('after')])).toEqual([frame])
    })
 
+   it('leaves each copy of a Repeat and the nodes of its template as measured, and spans the Repeat as a whole', () => {
+      const cards: FlowNode = { kind: 'repeat', id: 'cards', array: 'items', columns: 2, body: [text('card-name')] }
+      const whole = measured('cards', MARGIN, 200)
+      const copies = [{ ...measured('cards', MARGIN, 230), copy: [0] }, { ...measured('cards', MARGIN + 250, 230), copy: [1] }]
+      const name = { ...measured('card-name', MARGIN + 250, 60), copy: [1] }
+      const laid = regions([whole, ...copies, name], [cards])
+      expect(spanOf(laid[0])).toEqual([round(MARGIN), round(CONTENT), round(CONTENT)])
+      expect(laid.slice(1)).toEqual([...copies, name])
+   })
+
    it('leaves a region it cannot place as it is', () => {
       const unknown = measured('gone')
       expect(regions([unknown], [])).toEqual([unknown])

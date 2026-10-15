@@ -1,7 +1,8 @@
 /*
  * Where a block moved by its grip lands on the page: inside the innermost grid cell or body under the pointer that
- * it may enter, else in the nearest gap of a list: the main flow in content mode, the header or footer band the
- * block sits in in template mode. The same cells, bodies and lines a catalog card drop shows, so a block landing in
+ * it may enter (a Repeat's copy lands in its template, the room between copies at the template's end), else in the
+ * nearest gap of a list: the main flow in content mode, the header or footer band the block sits in in template
+ * mode. The same cells, bodies and lines a catalog card drop shows, so a block landing in
  * a cell takes the place of the cell's lone empty paragraph as a card does. A block never enters itself or a body
  * inside it, a page break never enters a body, and the edit permissions of the mode decide every list it reaches.
  */
@@ -12,11 +13,12 @@ import { canMoveInto, type CanvasMode } from './editPermissions'
 import { findNode } from './model/nodeIndex'
 import { sameParent } from './model/operations'
 import { moveIndexOf } from './nodeMoves'
+import { nodesFitParent, resolveParent } from './model/treeUpdate'
 
 // -- Type Imports --
 import type { BodyDropTarget, BodyParent, DropBody } from './catalogDropTarget'
 import type { InsertionGap } from './insertionGap'
-import type { NodeId, ParentRef, TypstDocument } from './model/types'
+import type { FlowNode, NodeId, ParentRef, TypstDocument } from './model/types'
 
 // #########
 // # TYPES #
@@ -58,11 +60,19 @@ function isInsideNode(document: TypstDocument, parent: BodyParent, nodeId: NodeI
 // # PUBLIC API #
 // ##############
 
+/** Whether the model lets the node sit in a body's list: a template holds no page break, title, page number or
+ *  repeat. */
+function fitsBody(document: TypstDocument, node: FlowNode, body: DropBody): boolean {
+   if (body.inTemplate !== true) return true
+   const context = resolveParent(document, body.parent)
+   return context !== null && nodesFitParent(document, [node], context)
+}
+
 /** The bodies a node may be moved into in `mode`, of those drawn on the page. */
 export function bodiesNodeEnters(document: TypstDocument, nodeId: NodeId, mode: CanvasMode, bodies: readonly DropBody[]): DropBody[] {
    const node = findNode(document, nodeId)?.node
    if (node === undefined || node.kind === 'break' || node.kind === 'placed') return []
-   return bodies.filter(body => !isInsideNode(document, body.parent, nodeId) && canMoveInto(document, nodeId, body.parent, mode))
+   return bodies.filter(body => !isInsideNode(document, body.parent, nodeId) && canMoveInto(document, nodeId, body.parent, mode) && fitsBody(document, node, body))
 }
 
 /** The move a block released at the pointer makes: into the innermost body under it that it may enter, else into
@@ -77,7 +87,7 @@ export function resolveMoveDrop(
    listGap:  ListGap | null,
 ): MoveDropTarget | null {
    const body = bodyAtPointer(bodiesNodeEnters(document, nodeId, mode, bodies), pointerX, pointerY)
-   if (body !== null) return bodyDropTarget(body, pointerY)
+   if (body !== null) return bodyDropTarget(body, pointerY, pointerX)
    if (listGap === null || !canMoveInto(document, nodeId, listGap.parent, mode)) return null
    return { kind: 'list', parent: listGap.parent, gap: listGap.gap }
 }

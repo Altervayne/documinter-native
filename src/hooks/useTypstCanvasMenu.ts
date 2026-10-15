@@ -109,12 +109,13 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
       return new Map(kinds.filter(kind => isOfferedAt(kind, CATALOG_DENSITY)).map(kind => [kind, catalogDropAt(editing.document, editing.templateMode, kind, x, y, false)]))
    }
 
-   /** What the pointer is on inside the selected node, at a screen point over its page. */
-   function subTargetsOf(nodeId: NodeId, at: MenuPage, point: { x: number; y: number }): SubTargetHit {
+   /** What the pointer is on inside the selected node, at a screen point over its page, in the copy of a repeat the
+    *  right-click landed in. */
+   function subTargetsOf(nodeId: NodeId, at: MenuPage, point: { x: number; y: number }, copy: CopyTrail | null): SubTargetHit {
       const canvas = scrollRef.current
       const frame = canvas === null ? null : pageFrameOf(canvas, at.page)
       if (frame === null) return { sub: {}, marks: [] }
-      return subTargetsAt(editing.document, drawn, nodeId, at.page, pagePointOf(frame, point.x, point.y), itemCount)
+      return subTargetsAt(editing.document, drawn, nodeId, at.page, pagePointOf(frame, point.x, point.y), itemCount, copy)
    }
 
    function openPageMenu(at: MenuPage | null, point: { x: number; y: number }, keyboard = false): void {
@@ -144,12 +145,13 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
             return
          case 'node': {
             let selected: NodeId | null
+            const copy = copyOfAttribute(target.element.getAttribute('data-region-copy'))
             if (target.direct) {
                scrollRef.current?.focus({ preventScroll: true })
                editing.select(target.id, target.at.page)
                selected = target.id
             } else {
-               selected = selectFromPage(regionNodeId(editing.document, target.id), target.at.page, copyOfAttribute(target.element.getAttribute('data-region-copy')))
+               selected = selectFromPage(regionNodeId(editing.document, target.id), target.at.page, copy)
             }
             // A node a click there does not select (the flow under the veil of an open page template) is page space.
             if (selected === null) {
@@ -157,7 +159,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
                return
             }
             // A hidden node prints nothing, so its hairline has nothing inside it to point at.
-            const hit: SubTargetHit = target.direct ? { sub: {}, marks: [] } : subTargetsOf(selected, target.at, point)
+            const hit: SubTargetHit = target.direct ? { sub: {}, marks: [] } : subTargetsOf(selected, target.at, point, selected === target.id ? copy : null)
             open({
                kind:    'node',
                request: { nodeId: selected, surface: 'canvas', sub: hit.sub, point, anchorRect: target.element.getBoundingClientRect() },

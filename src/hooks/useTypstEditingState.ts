@@ -4,6 +4,7 @@ import { useState } from 'react'
 // -- Utils Imports --
 import { activeTemplate, canvasModeOf, leavesTemplateMode, showsEditorWindow } from '../lib/typst/templateMode'
 import { tableAt } from '../lib/typst/model/bindingOperations'
+import { findNode } from '../lib/typst/model/nodeIndex'
 
 // -- Type Imports --
 import type {
@@ -47,6 +48,10 @@ export interface TypstEditingState {
    notePosition:     (note: TypstPositionNote | null) => void
    nameFocus:        NodeId | null
    focusName:        (nodeId: NodeId | null) => void
+   contentFocus:     NodeId | null
+   focusContent:     (nodeId: NodeId | null) => void
+   arrayMenuFor:     NodeId | null
+   requestArrayMenu: (repeatId: NodeId | null) => void
    previewRingId:    NodeId | null
    previewRing:      (nodeId: NodeId | null) => void
    selectedGuide:    TypstGuideRef | null
@@ -95,6 +100,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [positionRequest, setPositionRequest]   = useState<TypstPositionRequest | null>(null)
    const [positionNote, setPositionNote]         = useState<TypstPositionNote | null>(null)
    const [nameFocus, setNameFocus]               = useState<NodeId | null>(null)
+   const [contentFocus, setContentFocus]         = useState<NodeId | null>(null)
+   const [arrayMenuFor, setArrayMenuFor]         = useState<NodeId | null>(null)
    const [previewRingId, setPreviewRingId]       = useState<NodeId | null>(null)
    const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
    const [guideFieldFocus, setGuideFieldFocus]   = useState<string | null>(null)
@@ -117,6 +124,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setPositionRequest(null)
       setPositionNote(null)
       setNameFocus(null)
+      setContentFocus(null)
+      setArrayMenuFor(null)
       setPreviewRingId(null)
       setSelectedGuide(null)
       setGuideFieldFocus(null)
@@ -138,12 +147,15 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       ? editor
       : null
    // A copy picked on the page stays while its node stays selected from elsewhere (a panel row): only another node
-   // or a pick in another copy changes it.
+   // or a pick in another copy changes it. A Repeat is not part of its own template, so it is selected whole (the
+   // group ringed), even from a click inside one of its copies.
    const selectOn = (nodeId: NodeId | null, page: number | null, copy?: CopyTrail | null): void => {
+      const isRepeat = nodeId !== null && document !== null && findNode(document, nodeId)?.node.kind === 'repeat'
       setSelectedGuide(null)
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
-      if (copy !== undefined || nodeId !== selectedId) setSelectedCopy(nodeId === null ? null : copy ?? null)
+      if (isRepeat) setSelectedCopy(null)
+      else if (copy !== undefined || nodeId !== selectedId) setSelectedCopy(nodeId === null ? null : copy ?? null)
       setDeleteRefused(null)
       setPositionNote(current => (current !== null && current.itemId === nodeId ? current : null))
       if (document !== null && leavesTemplateMode(document, nodeId)) setTemplateMasterId(null)
@@ -216,6 +228,10 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       notePosition:      setPositionNote,
       nameFocus:         isOwner ? nameFocus : null,
       focusName:         setNameFocus,
+      contentFocus:      isOwner ? contentFocus : null,
+      focusContent:      setContentFocus,
+      arrayMenuFor:      isOwner ? arrayMenuFor : null,
+      requestArrayMenu:  setArrayMenuFor,
       previewRingId:     isOwner ? previewRingId : null,
       previewRing:       setPreviewRingId,
       selectedGuide:     shownGuide,

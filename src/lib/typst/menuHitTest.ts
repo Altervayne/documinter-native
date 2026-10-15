@@ -13,7 +13,7 @@
 
 // -- Utils Imports --
 import { chipPathOfBox, textFieldOf } from './atomBoxes'
-import { regionsOfCopy } from './copyRegions'
+import { regionsOfCopy, sameCopy } from './copyRegions'
 import { tableAt } from './model/bindingOperations'
 import { findNode } from './model/nodeIndex'
 import { repeatedRangeOf } from './model/tableLines'
@@ -23,6 +23,7 @@ import { cellAt, cellTextsOf, tableLinesParts, tableLinesShapeOf } from './table
 // -- Type Imports --
 import type { AtomBox } from './atomBoxes'
 import type { ClickRegion } from './compilePreview'
+import type { CopyTrail } from './copyRegions'
 import type { DataPath, NodeId, TypstDocument } from './model/types'
 import type { NodeMenuSubTargets } from './nodeMenuEntries'
 import type { PageRect } from './pageContentArea'
@@ -179,7 +180,8 @@ export function fieldUnder(
 }
 
 /** What the pointer is on inside the node a right-click selected, read from the last good compile's boxes; nothing
- *  while that compile trails an edit of the node. */
+ *  while that compile trails an edit of the node. A node of a repeat's template is read in the copy the right-click
+ *  landed in (`copy`): the boxes of the other copies are left out. */
 export function subTargetsAt(
    current:   TypstDocument,
    drawn:     DrawnBoxes,
@@ -187,10 +189,16 @@ export function subTargetsAt(
    page:      number,
    point:     { x: number; y: number },
    itemCount: (array: DataPath) => number,
+   copy:      CopyTrail | null = null,
 ): SubTargetHit {
    if (!isDrawnFresh(current, drawn.document, nodeId)) return { sub: {}, marks: [] }
-   const cell = tableCellUnder(drawn, nodeId, page, point, itemCount)
-   const field = fieldUnder(drawn, nodeId, page, point)
+   const inCopy: DrawnBoxes = copy === null ? drawn : {
+      document:  drawn.document,
+      clickMap:  drawn.clickMap.filter(region => region.id !== nodeId || sameCopy(region.copy, copy)),
+      atomBoxes: drawn.atomBoxes.filter(box => box.nodeId !== nodeId || sameCopy(box.copy, copy)),
+   }
+   const cell = tableCellUnder(inCopy, nodeId, page, point, itemCount)
+   const field = fieldUnder(inCopy, nodeId, page, point)
    return {
       sub:   { ...(cell === null ? {} : { cell: cell.cell }), ...(field === null ? {} : { field: field.field }) },
       marks: [...cell?.marks ?? [], ...field?.marks ?? []],

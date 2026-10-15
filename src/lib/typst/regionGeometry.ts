@@ -6,8 +6,9 @@
  * way Typst resolves them: a node spans its container, a narrower leaf its share of it at its alignment (its grid
  * cell's when it has none of its own), and a figure keeps the size it was measured at. An `auto` grid column is as
  * wide as its content, so its cells take the extent the page drew them at, from the lines the preview strokes such a
- * grid with. The vertical extent stays the compiler's. A placed item, and a node inside a columns or placed body,
- * whose column the compiler alone knows, keep their measured extent.
+ * grid with. The vertical extent stays the compiler's. A placed item, a node inside a columns, placed or Repeat body,
+ * and each copy of a Repeat (copies side by side share its width in columns the compiler lays out), whose column
+ * the compiler alone knows, keep their measured extent; a Repeat's box as a whole spans its container.
  */
 
 // -- Type Imports --
@@ -96,7 +97,7 @@ function cellSpan(node: GridNode, cellId: NodeId, grid: Span, drawn: readonly Sp
 type DrawnGrids = ReadonlyMap<NodeId, readonly Span[]>
 
 /** The extent a node is laid out in: the page's content area at the top of the flow and in a master's header
- *  and footer, a grid cell's extent inside a grid, or null inside a columns or placed body. */
+ *  and footer, a grid cell's extent inside a grid, or null inside a columns, placed or Repeat body. */
 function containerSpan(document: TypstDocument, node: FlowNode, page: Span, drawnGrids: DrawnGrids): Span | null {
    const location = findNode(document, node.id)
    if (location === null) return null
@@ -161,8 +162,9 @@ export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDes
          const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width }, pageGrids)
          return cell === null ? region : { ...region, x: cell.x, width: cell.width, containerWidth: cell.width }
       }
-      // A placed item sits where it was put, as wide as its own frame.
+      // A placed item sits where it was put, as wide as its own frame; a Repeat's copy is as wide as its column.
       if (location === null || area === undefined || location.node.kind === 'placed') return region
+      if (location.node.kind === 'repeat' && region.copy !== undefined) return region
       const container = containerSpan(document, location.node, { x: area.x, width: area.width }, pageGrids)
       if (container === null) return region
       // A leaf with no alignment of its own sits at its grid cell's.

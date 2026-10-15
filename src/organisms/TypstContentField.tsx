@@ -8,7 +8,7 @@
  */
 
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 
 // -- Icon Imports --
@@ -52,6 +52,9 @@ interface TypstContentFieldProps {
    placeholder: string
    className:   string
    singleLine?: boolean
+   /** The field takes the focus once, its caret at the end (a Repeat's first copy, its array just chosen). */
+   focusRequest?: boolean
+   onFocusTaken?: () => void
 }
 
 // #############
@@ -66,7 +69,7 @@ const FIELD_BUTTON_CLASS = 'inline-flex cursor-pointer items-center gap-1 rounde
 // # COMPONENT #
 // #############
 
-export function TypstContentField({ nodeId, field, content, onCommit, placeholder, className, singleLine }: TypstContentFieldProps) {
+export function TypstContentField({ nodeId, field, content, onCommit, placeholder, className, singleLine, focusRequest = false, onFocusTaken }: TypstContentFieldProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const chips = useFieldChips()
@@ -76,6 +79,19 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
    const [selection, setSelection] = useState<RichSelection | null>(null)
    const [menu, setMenu] = useState<{ x: number; y: number; selection: RichSelection } | null>(null)
    const hasFields = chips?.hasFields === true
+
+   const takeFocus = useEffectEvent(() => {
+      const editable = hostRef.current?.querySelector<HTMLElement>('[data-rich="true"]')
+      if (editable === null || editable === undefined) return
+      editable.focus()
+      const selection = window.getSelection()
+      selection?.selectAllChildren(editable)
+      selection?.collapseToEnd()
+      onFocusTaken?.()
+   })
+   useEffect(() => {
+      if (focusRequest) takeFocus()
+   }, [focusRequest])
 
    // Rules follows what is selected in this field.
    useEffect(() => {
@@ -169,7 +185,7 @@ export function TypstContentField({ nodeId, field, content, onCommit, placeholde
                </span>
             </div>
          )}
-         <div ref={hostRef} onContextMenu={handleContextMenu} onClick={handleClick}>
+         <div ref={hostRef} className="typst-content-field" onContextMenu={handleContextMenu} onClick={handleClick}>
             <RichEditable
                content={content}
                onCommit={onCommit}
