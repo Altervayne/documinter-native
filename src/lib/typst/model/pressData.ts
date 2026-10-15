@@ -11,6 +11,7 @@ import { childPath, parseDataPath } from './dataPath'
 import { isJsonObject, readJsonObject, readJsonText, setOwn } from './jsonText'
 import { COLOR_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, isHexColor, safeImagePath } from './dataValues'
 import { effectiveFormat, holdsFields, plainItemType } from './pressFields'
+import { heldImagePaths } from './sampleImages'
 
 // -- Type Imports --
 import type { JsonObject, JsonValue } from './jsonText'
@@ -38,6 +39,9 @@ export type SampleProblem =
    /** `path` names the value with item indices ('items[3].qty'); `fieldPath` names the field. */
    | { kind: 'missing'; path: string; fieldPath: DataPath }
    | { kind: 'type'; path: string; fieldPath: DataPath; expected: DataFieldType | ArrayItemType; found: JsonKind; value?: string | number | boolean | null }
+   /** An Image value naming a well-formed path no sample image holds (`file`): the page prints the fallback, a
+    *  compile of the exported folder with this sample stops. */
+   | { kind: 'unknownImage'; path: string; fieldPath: DataPath; file: string }
 
 // #############
 // # CONSTANTS #
@@ -222,7 +226,13 @@ function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boo
    }
 }
 
-function checkObject(fields: readonly ResolvedField[], object: JsonObject, valuePath: string | null, problems: SampleProblem[]): void {
+/** An unknown image problem for an Image value of the right form naming no image in `held`, else nothing. */
+function checkImage(value: JsonValue, path: string, fieldPath: DataPath, held: ReadonlySet<string>, problems: SampleProblem[]): void {
+   const file = safeImagePath(value)
+   if (file !== null && !held.has(file)) problems.push({ kind: 'unknownImage', path, fieldPath, file })
+}
+
+function checkObject(fields: readonly ResolvedField[], object: JsonObject, valuePath: string | null, held: ReadonlySet<string>, problems: SampleProblem[]): void {
    for (const resolved of fields) {
       const { field } = resolved
       const path = valuePath === null ? field.key : `${valuePath}.${field.key}`
@@ -238,31 +248,35 @@ function checkObject(fields: readonly ResolvedField[], object: JsonObject, value
          problems.push(problem)
          continue
       }
-      if (field.type === 'object') checkObject(resolved.fields ?? [], value as JsonObject, path, problems)
+      if (field.type === 'image') checkImage(value, path, resolved.path, held, problems)
+      if (field.type === 'object') checkObject(resolved.fields ?? [], value as JsonObject, path, held, problems)
       if (field.type === 'array') {
          const itemType = field.itemType ?? 'object'
          const items = value as JsonValue[]
          items.forEach((item, index) => {
             const itemPath = `${path}[${index}]`
             if (itemType === 'object' && isJsonObject(item)) {
-               checkObject(resolved.fields ?? [], item, itemPath, problems)
+               checkObject(resolved.fields ?? [], item, itemPath, held, problems)
             } else if (!matchesType(item, itemType)) {
                const problem: Extract<SampleProblem, { kind: 'type' }> = { kind: 'type', path: itemPath, fieldPath: resolved.path, expected: itemType, found: kindOf(item) }
                if (item === null || typeof item !== 'object') problem.value = item
                problems.push(problem)
+            } else if (itemType === 'image') {
+               checkImage(item, itemPath, resolved.path, held, problems)
             }
          })
       }
    }
 }
 
-/** The problems of a sample's JSON text against the fields, in field order. Empty = it matches. */
+/** The problems of a sample's JSON text against the fields, in field order, an Image value naming no sample image
+ *  among them. Empty = it matches. */
 export function validateSample(press: PressLayer, json: string): SampleProblem[] {
    const read = readJsonText(json)
    if (!read.ok) return [read.reason === 'tooDeep' ? { kind: 'tooDeep' } : { kind: 'invalidJson', line: read.line, column: read.column }]
    if (!isJsonObject(read.value)) return [{ kind: 'notAnObject' }]
    const problems: SampleProblem[] = []
-   checkObject(resolveFields(press), read.value, null, problems)
+   checkObject(resolveFields(press), read.value, null, heldImagePaths(press), problems)
    return problems
 }
 

@@ -2,7 +2,9 @@
  * Pick-to-base64 downscaler for presentation images (watermark, logo). Unlike compressImage it caps
  * the LONGEST edge (a wide banner keeps its short axis) and preserves transparency, re-encoding to
  * PNG or WebP and keeping the smaller; it never blocks a large image, just downscales. SVGs and
- * animated rasters embed raw (canvas would rasterize vector art and flatten animation).
+ * animated rasters embed raw (canvas would rasterize vector art and flatten animation). The sample images of a
+ * Typst document keep their own bytes unless they are an opaque photo past 2480 px on the long side
+ * (downscaleSampleImage).
  */
 
 import { isSvgFile, isAnimatedImageBytes, readFileAsDataUrl } from './imageFormat'
@@ -110,4 +112,72 @@ export async function downscalePickedImage(file: File, shown: string, maxEdge = 
       reportError('image.pick', error, { fileExtension: fileExtensionOf(file.name) }, { shown })
       return null
    }
+}
+
+// #################
+// # SAMPLE IMAGES #
+// #################
+
+/** The longest edge a sample image of a Typst document keeps: an A4 page's width at 300 dpi. */
+export const SAMPLE_IMAGE_MAX_EDGE = 2480
+
+// Quality of the re-encoded candidates of a scaled-down photo: high, since the image prints.
+const SAMPLE_IMAGE_QUALITY = 0.9
+
+/** What a sample image is, as its import sees it. */
+export interface SampleImageTraits {
+   isSvg:           boolean
+   isAnimated:      boolean
+   hasTransparency: boolean
+   width:           number
+   height:          number
+}
+
+/** Whether import keeps a sample image as it is ('keep': an SVG, an animated raster, a raster with transparency,
+ *  or one within the cap on its long side) or scales it down to the cap ('downscale': an opaque photo past it). */
+export function sampleImageTreatment(image: SampleImageTraits, maxEdge = SAMPLE_IMAGE_MAX_EDGE): 'keep' | 'downscale' {
+   if (image.isSvg || image.isAnimated || image.hasTransparency) return 'keep'
+   return Math.max(image.width, image.height) > maxEdge ? 'downscale' : 'keep'
+}
+
+/** A sample image as stored, and the size it had before it was scaled down (absent when it was kept as it is). */
+export interface ImportedSampleImage extends DownscaledImage {
+   originalWidth?:  number
+   originalHeight?: number
+}
+
+function loadImageFile(file: File): Promise<HTMLImageElement> {
+   return new Promise((resolve, reject) => {
+      const image = new Image()
+      const url = URL.createObjectURL(file)
+      image.onload = () => { URL.revokeObjectURL(url); resolve(image) }
+      image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')) }
+      image.src = url
+   })
+}
+
+/** A sample image file as it is stored (sampleImageTreatment): its own bytes when kept, else its long side scaled
+ *  to `maxEdge` and re-encoded as JPEG or WebP, whichever is smaller. Transparency is read from the scaled pixels,
+ *  so a large transparent image is never decoded at full size twice. */
+export async function downscaleSampleImage(file: File, maxEdge = SAMPLE_IMAGE_MAX_EDGE): Promise<ImportedSampleImage> {
+   const isSvg = isSvgFile(file)
+   const isAnimated = !isSvg && isAnimatedImageBytes(new Uint8Array(await file.arrayBuffer()), file.type)
+   const kept = async (): Promise<ImportedSampleImage> => {
+      const src = await readFileAsDataUrl(file)
+      const { width, height } = await decodeImageSize(src)
+      return { src, width: width > 0 ? width : maxEdge, height: height > 0 ? height : maxEdge }
+   }
+   if (isSvg || isAnimated) return kept()
+   const image = await loadImageFile(file)
+   const traits = { isSvg, isAnimated, hasTransparency: false, width: image.naturalWidth, height: image.naturalHeight }
+   if (sampleImageTreatment(traits, maxEdge) === 'keep') return kept()
+   const { width, height } = fitWithinLongestEdge(image.naturalWidth, image.naturalHeight, maxEdge)
+   const canvas = document.createElement('canvas')
+   canvas.width  = width
+   canvas.height = height
+   const context = canvas.getContext('2d')!
+   context.drawImage(image, 0, 0, width, height)
+   if (sampleImageTreatment({ ...traits, hasTransparency: hasTransparency(context, width, height) }, maxEdge) === 'keep') return kept()
+   const src = pickSmallest([canvas.toDataURL('image/jpeg', SAMPLE_IMAGE_QUALITY), canvas.toDataURL('image/webp', SAMPLE_IMAGE_QUALITY)])
+   return { src, width, height, originalWidth: image.naturalWidth, originalHeight: image.naturalHeight }
 }

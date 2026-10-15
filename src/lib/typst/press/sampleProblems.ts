@@ -7,10 +7,10 @@
 import type { T } from '../../i18n'
 import type { SampleProblem } from '../model/pressData'
 
-type ValueProblem = Extract<SampleProblem, { kind: 'missing' | 'type' }>
+type ValueProblem = Extract<SampleProblem, { kind: 'missing' | 'type' | 'unknownImage' }>
 
 export function isValueProblem(problem: SampleProblem): problem is ValueProblem {
-   return problem.kind === 'missing' || problem.kind === 'type'
+   return problem.kind === 'missing' || problem.kind === 'type' || problem.kind === 'unknownImage'
 }
 
 function foundText(problem: Extract<SampleProblem, { kind: 'type' }>, t: T): string {
@@ -22,6 +22,7 @@ function foundText(problem: Extract<SampleProblem, { kind: 'type' }>, t: T): str
 
 export function problemMessage(problem: ValueProblem, t: T): string {
    if (problem.kind === 'missing') return t.typstDataProblemMissing.replace('{path}', () => problem.path)
+   if (problem.kind === 'unknownImage') return t.typstUnknownImage.replace('{path}', () => problem.path).replace('{file}', () => problem.file)
    const template = {
       string:  t.typstDataProblemString,
       number:  t.typstDataProblemNumber,

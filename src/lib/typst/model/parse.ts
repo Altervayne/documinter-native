@@ -12,7 +12,8 @@
  * Version 2 adds the Press (data fields and samples), chips in rich text, a title stored as rich text, rules
  * on nodes, row ranges, cells, chips and text ranges, a table's row bindings and column alignment, and the array
  * and item rules of a Repeat or a repeated grid row; a version 1 payload carrying any of them is malformed, and a
- * version 2 payload without a Press is too. A sample's JSON nested deeper than the compiler reads is malformed. Version
+ * version 2 payload without a Press is too. A sample's JSON nested deeper than the compiler reads is malformed, and so is
+ * a sample image list that is empty, names a path outside `samples/` or names one path twice. Version
  * 2 also checks every run key, which version 1 never did. A rule is checked for its shape only (a join, terms,
  * operators with the operand they take, valid effects); whether it fits the fields is flagged on read, never
  * refused, so a file whose field was deleted still opens. A title is read into its in-memory rich text whichever
@@ -28,6 +29,7 @@ import { DATA_LEAF_KEYS } from './leafBlock'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
+import { isSampleImagePath } from './sampleImages'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
 import { mapEveryNode } from './treeUpdate'
@@ -817,9 +819,30 @@ function checkFields(value: unknown, path: string): void {
    })
 }
 
+/** The sample images: never an empty list, each path one under `samples/` every system reads and taken once (case
+ *  ignored, as on a disk that ignores it), each asset named by its key, an original size given whole or not at all. */
+function checkSampleImages(value: unknown, path: string): void {
+   const images = expectArray(value, path)
+   if (images.length === 0) fail(path, 'expected at least one image')
+   const taken = new Set<string>()
+   images.forEach((entry, index) => {
+      const imagePath = `${path}[${index}]`
+      const image = expectObject(entry, imagePath)
+      expectKeys(image, imagePath, ['path', 'asset', 'originalWidthPx', 'originalHeightPx'])
+      const filePath = expectString(image.path, `${imagePath}.path`)
+      if (!isSampleImagePath(filePath)) fail(`${imagePath}.path`, 'expected a path under samples/')
+      if (taken.has(filePath.toLowerCase())) fail(`${imagePath}.path`, 'a path taken by another image')
+      taken.add(filePath.toLowerCase())
+      if (typeof image.asset !== 'string' || !ASSET_KEY_PATTERN.test(image.asset)) fail(`${imagePath}.asset`, 'expected an asset key')
+      if (('originalWidthPx' in image) !== ('originalHeightPx' in image)) fail(imagePath, 'expected both sides of the original size')
+      optional(image, 'originalWidthPx', imagePath, expectPositiveNumber)
+      optional(image, 'originalHeightPx', imagePath, expectPositiveNumber)
+   })
+}
+
 function checkPress(value: unknown, path: string): void {
    const press = expectObject(value, path)
-   expectKeys(press, path, ['fields', 'samples', 'activeSample'])
+   expectKeys(press, path, ['fields', 'samples', 'activeSample', 'images'])
    checkFields(press.fields, `${path}.fields`)
    expectArray(press.samples, `${path}.samples`).forEach((entry, index) => {
       const samplePath = `${path}.samples[${index}]`
@@ -832,6 +855,7 @@ function checkPress(value: unknown, path: string): void {
       if (!read.ok || !isJsonObject(read.value)) fail(`${samplePath}.json`, 'expected the text of a JSON object')
    })
    optional(press, 'activeSample', path, expectId)
+   optional(press, 'images', path, checkSampleImages)
 }
 
 // ############

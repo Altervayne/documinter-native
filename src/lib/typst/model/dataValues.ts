@@ -30,7 +30,7 @@ const RESERVED_CHARACTER = /[\u007F<>:"|?*\\]/
 const FIRST_PRINTABLE = 0x20
 
 // The `s` flag lets `.` take every character, as Typst's does but for a line feed, which never gets this far.
-const DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?$/is
+const DEVICE_NAME = /^(con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3])([.].*)?$/is
 
 /** The file extensions a proposed Image field's values end in. Typst reads the bytes whatever the name says. */
 export const IMAGE_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']
@@ -47,6 +47,8 @@ export const COLOR_SCHEMA_PATTERN = `^#?(${ANY_HEX}{3}|${ANY_HEX}{4}|${ANY_HEX}{
 
 const CASELESS = (word: string): string => [...word].map(letter => /[a-z]/.test(letter) ? `[${letter.toUpperCase()}${letter}]` : letter).join('')
 const STEP_END = '(?:/|$)'
+// The digits a COM or LPT device name takes: 0 to 9 and the superscript 1, 2 and 3 (U+00B9, U+00B2, U+00B3).
+const DEVICE_DIGITS = '[0-9\\u00B9\\u00B2\\u00B3]'
 const ANY_PREFIX = '(?:[\\s\\S]*/)?'
 
 /** The JSON Schema pattern of an Image value, in plain ECMA-262 with no flags: everything the page refuses is
@@ -56,7 +58,7 @@ export const IMAGE_SCHEMA_PATTERN = [
    '(?!/)',
    `(?!${ANY_PREFIX}\\.{0,2}${STEP_END})`,
    `(?![\\s\\S]*[. ]${STEP_END})`,
-   `(?!${ANY_PREFIX}(?:${['con', 'prn', 'aux', 'nul'].map(CASELESS).join('|')}|${CASELESS('com')}[0-9]|${CASELESS('lpt')}[0-9])(?:\\.[^/]*)?${STEP_END})`,
+   `(?!${ANY_PREFIX}(?:${['con', 'prn', 'aux', 'nul'].map(CASELESS).join('|')}|${CASELESS('com')}${DEVICE_DIGITS}|${CASELESS('lpt')}${DEVICE_DIGITS})(?:\\.[^/]*)?${STEP_END})`,
    '[^\\u0000-\\u001F\\u007F<>:"|?*\\\\]+',
    `\\.(?:${IMAGE_EXTENSIONS.map(CASELESS).join('|')})$`,
 ].join('')

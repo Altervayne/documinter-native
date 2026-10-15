@@ -28,3 +28,7 @@ The data is described in data.schema.json (JSON Schema); samples/ holds example 
 | `papers[].name` | string | text | yes |  |
 | `papers[].color` | color |  | no |  |
 | `tiles` | array of color |  | yes |  |
+
+## Colors
+
+Color fields (sheet.accent, brands[].brand, brands[].tint, papers[].color, tiles[]) hold a hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f1f. Anything else prints the template's own color.

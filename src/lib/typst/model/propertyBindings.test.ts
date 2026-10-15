@@ -65,6 +65,9 @@ describe('the Color and Image field types', () => {
       expect(hexColorOf('2F6B4FFF')).toBe('#2f6b4f')
       expect(safeImagePath('samples/acme.png')).toBe('samples/acme.png')
       for (const value of ['../x.png', '/x.png', 'samples\\x.png', 'C:/x.png', 'con.png', 'samples/x.png ', 'x/.', '']) expect(safeImagePath(value), value).toBeNull()
+      // COM and LPT followed by a superscript 1, 2 or 3 are reserved device names on Windows 10+; a superscript 4 is not.
+      for (const value of ['com\u00B9.png', 'LPT\u00B2', 'samples/Com\u00B3.txt', 'lpt\u00B9.tar.gz']) expect(safeImagePath(value), value).toBeNull()
+      for (const value of ['com\u2074.png', 'samples/com\u00B9x.png']) expect(safeImagePath(value), value).toBe(value)
       expect(safeImagePath('\u00e9'.repeat(512))).not.toBeNull()
       expect(safeImagePath('\u00e9'.repeat(513))).toBeNull()
    })
@@ -109,7 +112,11 @@ describe('the Color and Image field types', () => {
          'brand: expected a hex color (#2f6b4f, #abc, or with opacity #2f6b4f80), found "red".',
          'logo: expected the path of an image inside the folder (samples/logo.png), found "../logo.png".',
       ])
-      expect(validateSample(press, '{"brand": " #abc ", "logo": "samples/logo.png"}')).toEqual([])
+      const held = { ...press, images: [{ path: 'samples/logo.png', asset: 'a1abfd410973b0111c215baa879b9edc' }] }
+      expect(validateSample(held, '{"brand": " #abc ", "logo": "samples/logo.png"}')).toEqual([])
+      expect(validateSample(press, '{"brand": " #abc ", "logo": "samples/logo.png"}')).toEqual([
+         { kind: 'unknownImage', path: 'logo', fieldPath: 'logo', file: 'samples/logo.png' },
+      ])
    })
 })
 

@@ -55,6 +55,18 @@ export interface PressLayer {
    samples:       DataSample[]
    /** The sample the page, the PDF and the default data use. Absent = none: every field prints nothing. */
    activeSample?: SampleId
+   /** The images the samples name, shared by every sample, in the list's order (sampleImages.ts). Never stored empty. */
+   images?:       SampleImage[]
+}
+
+/** One sample image: a document asset exported at `path`, the path an Image value names to print it. */
+export interface SampleImage {
+   /** Unique, under `samples/`, a path every system reads (dataValues.ts safeImagePath). */
+   path:              string
+   asset:             AssetHash
+   /** The size the image had before it was scaled down on import. Absent = stored as it was imported. */
+   originalWidthPx?:  number
+   originalHeightPx?: number
 }
 
 /** What the data holds at a key, named in JSON's words for the developer who writes the data. A date is a

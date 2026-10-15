@@ -118,13 +118,24 @@ export async function hashedAssetPath(payload: RasterPayload): Promise<string> {
 
 /** Every distinct data URL a plain image leaf of the document names, in document order, masters and grid
  *  cells included. A marked-up image is left out: it embeds its own SVG, pixels and all. */
-export function collectImageDataUrls(document: TypstDocument): string[] {
+export function collectLeafImageDataUrls(document: TypstDocument): string[] {
    const dataUrls = new Set<string>()
    walkDocument(document, ({ node }) => {
       if (node.kind !== 'block' || node.type !== 'image' || node.imageMarkup || node.asset === undefined) return
       const source = document.assets[node.asset]?.src
       if (source?.startsWith('data:')) dataUrls.add(source)
    })
+   return [...dataUrls]
+}
+
+/** Every distinct data URL the compiler is sent: the image leaves' (collectLeafImageDataUrls), then the sample
+ *  images', which the preview's `image-files` names by their files. */
+export function collectImageDataUrls(document: TypstDocument): string[] {
+   const dataUrls = new Set(collectLeafImageDataUrls(document))
+   for (const image of document.press?.images ?? []) {
+      const source = document.assets[image.asset]?.src
+      if (source?.startsWith('data:')) dataUrls.add(source)
+   }
    return [...dataUrls]
 }
 

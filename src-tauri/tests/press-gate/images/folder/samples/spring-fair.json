@@ -1,0 +1,61 @@
+{
+  "fair": {
+    "name": "Spring fair",
+    "poster": "samples/poster.png"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli",
+      "logo": "samples/atelier-pli.png"
+    },
+    {
+      "name": "Encres Delorme",
+      "logo": "samples/encres-delorme.svg"
+    },
+    {
+      "name": "Reliure Ferrand",
+      "logo": null
+    },
+    {
+      "name": "Studio Grain",
+      "logo": ""
+    },
+    {
+      "name": "Papeterie du Rhone",
+      "logo": "../samples/atelier-pli.png"
+    },
+    {
+      "name": "Les Cahiers Bleus",
+      "logo": "con.png"
+    },
+    {
+      "name": "Moulin Vallis",
+      "logo": "C:/logo.png"
+    },
+    {
+      "name": "Encre et Plume",
+      "logo": "https://example.com/logo.png"
+    },
+    {
+      "name": "Papiers Anciens",
+      "logo": "samples\\atelier-pli.png"
+    },
+    {
+      "name": "Atelier Sans Logo"
+    },
+    {
+      "name": "Imprimerie 42",
+      "logo": 42
+    },
+    {
+      "name": "Le Relieur",
+      "logo": "samples/atelier-pli.png "
+    }
+  ],
+  "photos": [
+    "samples/poster.png",
+    7,
+    "samples/atelier-pli.png",
+    "samples/nul"
+  ]
+}

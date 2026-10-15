@@ -61,7 +61,12 @@ V59 none no
 V60 none no
 V61 none yes
 V62 none yes
-V63 none yes
+V63 none no
 V64 none no
-V65 none yes
-V66 none no
+V65 none no
+V66 none yes
+V67 none yes
+V68 none yes
+V69 none no
+V70 none yes
+V71 none no

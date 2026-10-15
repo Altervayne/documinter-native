@@ -6,7 +6,8 @@
  * test, so bad data never stops a compile; only data that is not JSON at all does. A bound value is a call
  * returning text, never content, so its glyphs carry the span of the call and resolve to the chip. A property bound
  * to the data (a frame's fill) reads its color through `color-at`, which gives the template's own color for any value
- * that is not a hex color (dataValues.ts holds the same rule). Only the helpers the document uses are written.
+ * that is not a hex color (dataValues.ts holds the same rule), and an image its file through `data-image`, which
+ * gives the template's own image for any value that names no file. Only the helpers the document uses are written.
  */
 
 // -- Utils Imports --
@@ -265,12 +266,12 @@ const COLOR_AT = String.raw`// The forms of a hex color, bound once: 3, 4, 6 or 
   rgb(if hex.starts-with("#") { hex } else { "#" + hex })
 }`
 
-/** The image path helper: the parity probe holds it to dataValues.ts safeImagePath (the image emission writes it
- *  with the images, Image from data). */
+/** The image path helper, written with `data-image` when a property reads an image; the parity probe holds it to
+ *  dataValues.ts safeImagePath. */
 export const IMAGE_PATH_AT = String.raw`// Characters no portable file name holds, and the device names Windows reserves. Bound once: a regex built inside
 // a function is built again on every call.
 #let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
-#let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?$")
+#let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9\u{b9}\u{b2}\u{b3}]|lpt[0-9\u{b9}\u{b2}\u{b3}])([.].*)?$")
 
 // The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
 // else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or
@@ -285,6 +286,48 @@ export const IMAGE_PATH_AT = String.raw`// Characters no portable file name hold
 
 /** The helpers a probe of the value rules calls: the lookup, the color and the image path. */
 export const VALUE_HELPERS: readonly string[] = [VALUE_AT_ITSELF, COLOR_AT, IMAGE_PATH_AT]
+
+// The image a property bound to an Image field prints. The `image()` call sits here, in the file at the root of the
+// source, so a path resolves against that folder wherever the node calling it is written (a master's side file
+// included); an error still lands on the calling node. The exported form reads a path it does not hold from the
+// folder; the preview's prints the fallback for it, so one item's unknown path never hides every copy.
+const DATA_IMAGE_EXPORT = String.raw`// An image read from the file the data names, sized like any image, or the fallback (none prints nothing) for an
+// empty or unusable path. A path to a file that is missing stops the compile: Typst cannot test whether a file
+// exists. Paths are relative to the folder this file sits in, never to the data file.
+#let data-image(path, fallback: none, from: data, ..settings) = {
+  let file = image-path-at(path, from: from)
+  if file == none { return fallback }
+  let held = image-files.at(file, default: none)
+  if held == none { image(file, ..settings) }
+  else if type(held) == bytes { image(held, format: "svg", ..settings) }
+  else { image(held, ..settings) }
+}`
+
+// The Single .typ carrying its sample: the images that sample names are held, and while no data is given a path the
+// table does not hold prints the fallback, as the preview does. With `--input data=` the table is empty and every path
+// is read from the folder.
+const DATA_IMAGE_EMBEDDED = String.raw`// An image read from the sample written in this file or, with --input data=, from the file the data names, sized
+// like any image, or the fallback (none prints nothing) for an empty or unusable path. With the written sample a path
+// naming no image it holds prints the fallback. With --input data= a path to a file that is missing stops the compile.
+// Paths are relative to the folder this file sits in, never to the data file.
+#let data-image(path, fallback: none, from: data, ..settings) = {
+  let file = image-path-at(path, from: from)
+  if file == none { return fallback }
+  let held = image-files.at(file, default: none)
+  if held == none { if "data" in sys.inputs { image(file, ..settings) } else { fallback } }
+  else if type(held) == bytes { image(held, format: "svg", ..settings) }
+  else { image(held, ..settings) }
+}`
+
+const DATA_IMAGE_PREVIEW = String.raw`// An image the data names, sized like any image, or the fallback (none prints nothing) for an empty or unusable
+// path and for a path naming no sample image of this document.
+#let data-image(path, fallback: none, from: data, ..settings) = {
+  let file = image-path-at(path, from: from)
+  if file == none { return fallback }
+  let held = image-files.at(file, default: none)
+  if held == none { return fallback }
+  if type(held) == bytes { image(held, format: "svg", ..settings) } else { image(held, ..settings) }
+}`
 
 // #########
 // # TYPES #
@@ -336,6 +379,8 @@ export interface PressUses {
    itemItself:  boolean
    /** Whether a property reads its color from the data. */
    colors:      boolean
+   /** Whether an image reads its file from the data. */
+   images:      boolean
    helpers:     ReadonlySet<RuleHelper>
    conditions:  readonly ConditionDefinition[]
 }
@@ -343,11 +388,14 @@ export interface PressUses {
 /** How the writer turns the Press into expressions: a chip into the call printing it (null when it prints
  *  nothing where it sits), a rule into its test (null for a style rule that is incomplete where it sits), a color
  *  property bound to `path` into the color it prints, `fallback` (a Typst color, or null for none) when the data
- *  gives no hex color (null when the binding cannot read where it sits: the property prints its own value). */
+ *  gives no hex color, and an image bound to `path` into the image it prints, sized by `settings`, `fallback` (a
+ *  Typst expression, `none` for nothing) when the data names no file (each null when the binding cannot read where
+ *  it sits: the property prints its own value). */
 export interface PressEmitter {
    chip:  (path: DataPath, scope: RepeatScope | null) => string | null
    test:  (rule: Visibility | StyleRule, scope: TestScope) => string | null
    color: (path: DataPath, scope: RepeatScope | null, fallback: string | null, property: BoundProperty) => string | null
+   image: (path: DataPath, scope: RepeatScope | null, fallback: string, settings: readonly string[]) => string | null
 }
 
 // ###########
@@ -457,6 +505,15 @@ export function colorExpression(press: PressLayer, path: DataPath, scope: Repeat
    return `color-at(${settings.join(', ')})`
 }
 
+/** The image an image leaf bound to `path` prints where `scope` is the repeat in force: a `data-image` call with
+ *  `fallback` (a Typst expression) for a value naming no file, sized by `settings` like the stored image. Null when
+ *  the binding cannot read there (no Image field at the path, or an item of an array not in scope): the leaf then
+ *  prints its own image. */
+export function imageExpression(press: PressLayer, path: DataPath, scope: RepeatScope | null, fallback: string, settings: readonly string[]): string | null {
+   if (bindingPathProblem(press.fields, path, 'image', [scope?.array ?? null]) !== null) return null
+   return `data-image(${[...lookupArguments(path, scope), `fallback: ${fallback}`, ...settings].join(', ')})`
+}
+
 /** The emitter of a document's Press and what it needs from the helpers, for the rules at `sites` (the
  *  document's, and those of any stand-in written in place of a node). */
 export function pressEmission(document: TypstDocument, press: PressLayer, sites: readonly RuleSite[]): { emitter: PressEmitter; uses: PressUses } {
@@ -465,10 +522,15 @@ export function pressEmission(document: TypstDocument, press: PressLayer, sites:
    let repeats = false
    let itemItself = false
    let colors = false
+   let images = false
    for (const usage of pathUsages(document, () => true)) {
       if (usage.kind === 'repeat') repeats = true
       if (usage.kind === 'property' && valueTypeAt(press.fields, usage.path) === 'color' && usage.property !== 'image') {
          colors = true
+         if (itemValueArray(usage.path) !== null) itemItself = true
+      }
+      if (usage.kind === 'property' && valueTypeAt(press.fields, usage.path) === 'image' && usage.property === 'image') {
+         images = true
          if (itemValueArray(usage.path) !== null) itemItself = true
       }
       if (usage.kind !== 'chip') continue
@@ -482,14 +544,21 @@ export function pressEmission(document: TypstDocument, press: PressLayer, sites:
          chip:  (path, scope) => chipExpression(press, path, scope),
          test:  rules.test,
          color: (path, scope, fallback, property) => colorExpression(press, path, scope, fallback, property),
+         image: (path, scope, fallback, settings) => imageExpression(press, path, scope, fallback, settings),
       },
-      uses: { formats, repeats, itemItself, colors, helpers: rules.helpers, conditions: rules.definitions },
+      uses: { formats, repeats, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
    }
 }
 
 // ############
 // # PREAMBLE #
 // ############
+
+/** Where `data-image` reads a path its table does not hold: 'preview' prints the fallback, 'folder' reads the file,
+ *  'embedded' prints the fallback while the written sample is the data and reads the file with `--input data=`. */
+export type ImageReading = 'preview' | 'folder' | 'embedded'
+
+const DATA_IMAGE_HELPERS: Readonly<Record<ImageReading, string>> = { preview: DATA_IMAGE_PREVIEW, folder: DATA_IMAGE_EXPORT, embedded: DATA_IMAGE_EMBEDDED }
 
 export interface PressPreambleOptions {
    locale:     string
@@ -498,6 +567,10 @@ export interface PressPreambleOptions {
    /** The active sample's JSON text. */
    sampleJson: string
    uses:       PressUses
+   /** Written when an image reads the data: the comment and binding of `image-files` (sampleImageEmit.ts), and
+    *  whether `data-image` prints the fallback for a path it does not hold (the preview) or reads it from the
+    *  folder (an export). */
+   images?:    { files: string; reading: ImageReading }
 }
 
 /** The rule helpers the document calls, in the order they are written. */
@@ -532,7 +605,7 @@ function dataBinding(data: PressDataForm, sampleJson: string): string {
 
 /** The data binding, the locale, the helpers the document uses and its named conditions, each line ending with
  *  a newline. */
-export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleOptions): string {
+export function pressPreamble({ locale, data, sampleJson, uses, images }: PressPreambleOptions): string {
    const writesLongDates = uses.formats.has('date')
    const writesShortDates = uses.formats.has('shortDate')
    const writesIsoDates = uses.formats.has('isoDate')
@@ -561,6 +634,7 @@ export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleO
          FIELD_CLOSE,
       ].join('\n'),
       ...(uses.colors ? [COLOR_AT] : []),
+      ...(uses.images && images !== undefined ? [IMAGE_PATH_AT, images.files, DATA_IMAGE_HELPERS[images.reading]] : []),
       ...ruleHelperParts(uses.helpers, writesDates),
       ...(conditions === '' ? [] : [conditions]),
    ]

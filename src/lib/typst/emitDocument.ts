@@ -28,6 +28,7 @@ import { walkDocument, walkNodes } from './model/nodeIndex'
 import { activeSampleJson } from './model/pressData'
 import { documentRuleSites, nodeRuleSites } from './model/ruleSites'
 import { DATA_FILE, PRESS_FILE, PRESS_IMPORT, pressEmission, pressLocale, pressPreamble } from './pressEmit'
+import { imageFilesBinding } from './sampleImageEmit'
 import { TEMPLATE_FILE, TEMPLATE_IMPORT, templateModuleLines, type TemplateUses } from './templateModule'
 
 export type { QuarantinedNode, QuarantineErrorPanel, TypstAssetMode, TypstSourceLayout } from './emitBlock'
@@ -57,7 +58,8 @@ export interface TypstEmitOptions {
    /** How a plain raster carries its bytes: 'inline' (the default) embeds them; 'table' names the path
     *  `assetPathFor` gives it, for a compiler that holds the bytes. */
    assetMode?:    TypstAssetMode
-   /** Read in 'table' mode: the path the compiler holds an image data URL under, or null to embed it inline. */
+   /** Read in 'table' mode: the path the compiler holds an image data URL under, or null to embed it inline. The
+    *  project layout also reads it for the sample images its `image-files` holds (sampleImageEmit.ts). */
    assetPathFor?: (dataUrl: string) => string | null
    /** The file a rendered figure's SVG is written to, or null to embed it. Absent embeds every figure. */
    figurePathFor?: (svg: string) => string | null
@@ -152,13 +154,23 @@ function firstContentStart(master: PageMaster): string | null {
 /** The data layer of the preamble, for a document with a Press, written before the page setup since a header or
  *  a footer may hold chips and rules. The project layout puts the binding, the helpers and the named conditions
  *  in /press.typ, imported here, and the active sample in /data.json; the standalone layout writes them inline. */
-function writePressPreamble(writer: SourceWriter, document: TypstDocument, press: PressLayer, uses: PressUses, layout: TypstSourceLayout, data: PressDataForm): void {
+function writePressPreamble(
+   writer:        SourceWriter,
+   document:      TypstDocument,
+   press:         PressLayer,
+   uses:          PressUses,
+   layout:        TypstSourceLayout,
+   data:          PressDataForm,
+   assetPathFor?: (dataUrl: string) => string | null,
+): void {
    const sampleJson = activeSampleJson(press)
+   const imageForm = layout === 'project' ? 'preview' : data === 'embedded' ? 'embedded' : 'folder'
    const helpers = pressPreamble({
       locale: pressLocale(document.styles),
       data:   layout === 'project' ? 'file' : data,
       sampleJson,
       uses,
+      images: uses.images ? { files: imageFilesBinding(press, document.assets, imageForm, assetPathFor), reading: imageForm === 'preview' ? 'preview' : data === 'embedded' ? 'embedded' : 'folder' } : undefined,
    })
    if (layout === 'standalone') {
       writer.syntax(helpers)
@@ -214,7 +226,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
       writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_DOC_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
       preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
       preamble.syntax('\n')
-      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded')
+      if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', options.assetPathFor)
       if (document.preamble !== undefined && document.preamble.trim() !== '') {
          preamble.syntax(document.preamble)
          preamble.syntax('\n')

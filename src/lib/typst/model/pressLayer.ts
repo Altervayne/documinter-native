@@ -1,5 +1,5 @@
 /*
- * Setting the Press on a document. A layer with no field and no sample is dropped rather than kept empty,
+ * Setting the Press on a document. A layer with no field, no sample and no image is dropped rather than kept empty,
  * so a document whose last field and last sample are deleted writes as payload version 1 again.
  */
 
@@ -14,7 +14,7 @@ export function pressOf(document: TypstDocument): PressLayer {
 
 /** The document carrying `press`, or none when it is empty. */
 export function withPress(document: TypstDocument, press: PressLayer): TypstDocument {
-   if (press.fields.length === 0 && press.samples.length === 0) {
+   if (press.fields.length === 0 && press.samples.length === 0 && (press.images ?? []).length === 0) {
       if (document.press === undefined) return document
       const { press: _dropped, ...rest } = document
       return rest

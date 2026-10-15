@@ -5,7 +5,9 @@
 // compile. In the preview every printed item reaches the page as groups labeled `rep-<id>-<index>`, the index
 // being the item's place in its array; no label reaches an exported page, and the labels move no glyph. Then the
 // brand sheet (colorsGate.test.ts), whose frames, cells, callouts and table lines take their colors from the data or
-// keep their own, and the value probe, whose page the TypeScript value rules answered first.
+// keep their own, and the value probe, whose page the TypeScript value rules answered first. Last the logo sheet
+// (imagesGate.test.ts), whose images read their files from the data: each form prints the file the data names or
+// its fallback, and a path to a missing file stops the Folder's compile.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -479,4 +481,105 @@ fn reads_every_hostile_value_as_the_typescript_rules_do() {
   for (line, answer) in printed.iter().zip(&expected) {
     assert_eq!(line, answer, "the page and dataValues.ts agree");
   }
+}
+
+// ####################
+// # IMAGES FROM DATA
+// ####################
+
+const LOGO_SHEET: &str = "logo-sheet.typ";
+
+/// The pixel sizes of the logo sheet's images, each telling which file printed: the PNG logo, the SVG logo, the
+/// poster, and the gray image every bound image falls back to.
+const LOGO_PNG: (i64, i64) = (4, 2);
+const LOGO_SVG: (i64, i64) = (10, 5);
+const POSTER: (i64, i64) = (2, 4);
+const FALLBACK: (i64, i64) = (3, 3);
+
+/// What Spring fair prints: the poster; the two held logos, then the fallback for each of the ten values that name
+/// no file (null, empty, a step out, a device name, a drive, a URL, a backslash, absent, a number, a trailing
+/// space); the photos' poster and PNG logo, the fallback for a number and a device name.
+fn spring_images() -> BTreeMap<(i64, i64), usize> {
+  BTreeMap::from([(LOGO_PNG, 2), (LOGO_SVG, 1), (POSTER, 2), (FALLBACK, 12)])
+}
+
+/// How many times each image size is drawn, on every page.
+fn image_sizes(document: &PagedDocument) -> BTreeMap<(i64, i64), usize> {
+  fn walk(frame: &Frame, found: &mut BTreeMap<(i64, i64), usize>) {
+    for (_, item) in frame.items() {
+      match item {
+        FrameItem::Group(group) => walk(&group.frame, found),
+        FrameItem::Image(image, _, _) => *found.entry((image.width().round() as i64, image.height().round() as i64)).or_default() += 1,
+        _ => {}
+      }
+    }
+  }
+  let mut found = BTreeMap::new();
+  for page in document.pages() {
+    walk(&page.frame, &mut found);
+  }
+  found
+}
+
+/// The logo sheet's preview compiled by the app, its data replaced by a sample of the Folder when given: the
+/// rasters it names are registered first from the Folder's files (assets.json), as the asset table sends them.
+fn logo_sheet_preview(sample_name: Option<&str>) -> PagedDocument {
+  let root = gate_folder("images");
+  let assets: BTreeMap<String, String> = serde_json::from_str(&std::fs::read_to_string(root.join("assets.json")).expect("the asset list is readable")).expect("the asset list reads");
+  for (path, file) in &assets {
+    crate::typst_compile::register_asset(path, std::fs::read(root.join(file)).expect("an asset file is readable")).expect("the asset registers");
+  }
+  let mut files = source_files(&part("images", "preview"));
+  if let Some(name) = sample_name {
+    let file = files.iter_mut().find(|file| file.path == "/data.json").expect("the bundle holds its data");
+    file.text = std::fs::read_to_string(part("images", "folder").join("samples").join(name)).expect("the sample is readable");
+  }
+  compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the app compiles the logo sheet's preview: {errors:?}"))
+}
+
+fn logo_folder(sample_name: &str) -> PagedDocument {
+  compiled(&part("images", "folder"), LOGO_SHEET, &[("data", &format!("samples/{sample_name}"))])
+}
+
+// The Folder compiles from its default data and from each sample whose paths name files it holds. A well-formed path
+// to a file it does not hold stops the compile with "file not found" (the documented limit: Typst cannot test
+// whether a file exists), the error landing on the call of the node reading it.
+#[test]
+fn compiles_the_logo_sheet_from_each_sample_and_stops_on_a_missing_file() {
+  let root = part("images", "folder");
+  assert_eq!(page_lines(&compiled(&root, LOGO_SHEET, &[])), page_lines(&logo_folder("spring-fair.json")), "the default data is Spring fair");
+  logo_folder("no-images.json");
+  let (output, _) = stock_compile(&root, LOGO_SHEET, &[("data", "samples/missing-logo.json")]);
+  let errors = output.expect_err("a path to a missing file stops the compile");
+  assert!(errors.iter().any(|error| error.contains("file not found")), "the compile names the missing file: {errors:?}");
+}
+
+// Every form prints the same images from Spring fair: the Folder reading the files beside it, the Single .typ alone
+// from the images it embeds, the Single .typ without its sample from the folder's files, and the preview from the
+// compiler's store. Each value that names no file prints the gray fallback; the poster, with none of its own, prints
+// nothing where the data names none.
+#[test]
+fn prints_each_image_the_data_names_and_the_fallback_for_every_other_value() {
+  assert_eq!(image_sizes(&logo_folder("spring-fair.json")), spring_images(), "the Folder");
+  assert_eq!(image_sizes(&compiled(&part("images", "single"), LOGO_SHEET, &[])), spring_images(), "the Single .typ alone");
+  let root = folder_copy("images/folder", "single-input");
+  std::fs::copy(part("images", "single-input").join(LOGO_SHEET), root.join("input.typ")).expect("the source is copied");
+  assert_eq!(image_sizes(&compiled(&root, "input.typ", &[("data", "samples/spring-fair.json")])), spring_images(), "the Single .typ without its sample");
+  std::fs::copy(part("images", "single").join(LOGO_SHEET), root.join("embedded.typ")).expect("the source is copied");
+  assert_eq!(image_sizes(&compiled(&root, "embedded.typ", &[("data", "samples/spring-fair.json")])), spring_images(), "the Single .typ given data reads the folder");
+  assert_eq!(image_sizes(&logo_sheet_preview(None)), spring_images(), "the preview");
+  assert_eq!(image_sizes(&logo_folder("no-images.json")), BTreeMap::from([(FALLBACK, 2)]), "No images: each logo frame its fallback, the poster nothing");
+}
+
+// The preview is lenient: a path no sample image holds prints the fallback for that copy alone, and every other
+// copy prints its own.
+#[test]
+fn the_preview_prints_the_fallback_for_a_path_no_sample_image_holds() {
+  assert_eq!(image_sizes(&logo_sheet_preview(Some("missing-logo.json"))), BTreeMap::from([(LOGO_PNG, 1), (FALLBACK, 1)]));
+  assert_eq!(image_sizes(&logo_sheet_preview(Some("no-images.json"))), BTreeMap::from([(FALLBACK, 2)]));
+}
+
+#[test]
+fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
+  assert_eq!(glyph_places(&logo_sheet_preview(None)), glyph_places(&logo_folder("spring-fair.json")));
 }

@@ -285,7 +285,7 @@ const VALUE_CASES: readonly (string | null)[] = [
    '"https://x.com/a.png"', '"data:image/png;base64,AAAA"', '"samples/a\\u0001.png"', '"con.png"', '"samples/nul"', '"a|b.png"',
    '"samples/x.png "', '"./x.png"', '"samples//x.png"', '"samples/x."', '"x/."', '"COM1.txt"', '"Lpt9"', '"samples/aux.tar.gz"', '"comx.png"',
    '"logos/acme"', '"a?b.png"', '"a*b.png"', '"a<b.png"', '"a>b.png"', '"a\\"b.png"', '"a\\u007fb.png"', '"con.\\u2028x"', '"samples/ x.png"',
-   '"samples/LOGO.SVG"', longPath('a', 1024), longPath('a', 1025), longPath('\u00e9', 512), longPath('\u00e9', 513),
+   '"samples/LOGO.SVG"', '"COM\\u00b9.png"', '"samples/lpt\\u00b2"', '"a/Com\\u00b3.txt"', '"com\\u2074.png"', '"samples/com\\u00b9x.png"', longPath('a', 1024), longPath('a', 1025), longPath('\u00e9', 512), longPath('\u00e9', 513),
 ]
 
 /** The value probe's data: one case per hostile value, under `value` (none for the missing one). */

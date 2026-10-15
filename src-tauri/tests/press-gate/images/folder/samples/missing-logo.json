@@ -1,0 +1,16 @@
+{
+  "fair": {
+    "name": "Spring fair"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli",
+      "logo": "samples/atelier-pli.png"
+    },
+    {
+      "name": "Encres Delorme",
+      "logo": "samples/unknown-logo.png"
+    }
+  ],
+  "photos": []
+}

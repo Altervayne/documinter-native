@@ -1,0 +1,14 @@
+{
+  "fair": {
+    "name": "Autumn fair"
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli"
+    },
+    {
+      "name": "Encres Delorme"
+    }
+  ],
+  "photos": []
+}

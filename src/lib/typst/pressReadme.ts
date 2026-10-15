@@ -1,8 +1,9 @@
 /*
  * The README.md of the Folder export of a document filled from data: what a developer who only receives the
  * folder needs to run it. The document title, the two compile commands (with the sample data, with their own),
- * the data conventions, then a table of the fields. Plain Markdown in English, the developer's language of
- * code, and it names nothing but the document and Typst.
+ * the data conventions, a table of the fields, then for a document with Image fields how their paths are read
+ * (and that a path naming no readable image stops the compile), and for one with Color fields the forms a color takes. Plain
+ * Markdown in English, the developer's language of code, and it names nothing but the document and Typst.
  */
 
 // -- Utils Imports --
@@ -38,10 +39,55 @@ function fieldRows(fields: readonly ResolvedField[]): string[] {
    })
 }
 
+/** The paths of the fields holding values of `type` (an array of them named with `[]`), in field order. */
+function pathsOfType(fields: readonly ResolvedField[], type: 'color' | 'image'): string[] {
+   return fields.flatMap(resolved => {
+      const own = resolved.field.type === type ? [resolved.path] : plainItemType(resolved.field) === type ? [`${resolved.path}[]`] : []
+      return [...own, ...pathsOfType(resolved.fields ?? [], type)]
+   })
+}
+
+/** The last key of a field path, for an example line ("exhibitors[].logo" gives "logo"). */
+function lastKey(path: string): string {
+   return path.split(/[.[\]]/).filter(Boolean).pop() ?? path
+}
+
+function imagesSection(press: PressLayer, paths: readonly string[], sourceName: string): string[] {
+   const key = lastKey(paths[0])
+   const example = press.images?.[0]?.path ?? `samples/${key}.png`
+   return [
+      '## Images',
+      '',
+      `Image fields (${paths.join(', ')}) hold the path of an image file, relative to this folder (the folder of ${sourceName}), never to the JSON file you pass:`,
+      '',
+      `    ${JSON.stringify(key)}: ${JSON.stringify(example)}`,
+      '',
+      'PNG, JPEG, GIF, WebP and SVG. An empty value, null, or a path that leaves this folder prints the template\'s fallback image (or nothing).',
+      ...((press.images ?? []).length > 0 ? ['', 'samples/ holds the images the samples name.'] : []),
+      '',
+      'A path that does not name a readable image stops the compile: a file that does not exist ("file not found"), a directory, a file that is not an image, or an empty or corrupt image. Typst cannot test whether a file exists, so before compiling, check that every path in your data names a readable image in this folder.',
+      '',
+      'Names are case-sensitive: samples/Poster.png compiles on Windows and fails on a case-sensitive file system such as Linux.',
+      '',
+      `Keep the assets/ folder next to ${sourceName}: the fallback images in it are read on every compile, even when every row has an image of its own.`,
+   ]
+}
+
+function colorsSection(paths: readonly string[]): string[] {
+   return [
+      '## Colors',
+      '',
+      `Color fields (${paths.join(', ')}) hold a hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f1f. Anything else prints the template's own color.`,
+   ]
+}
+
 /** The README of the folder: `sourceName` is the .typ's file name, `fontFolder` the folder of shipped fonts or
  *  null when none travel, `schemaName` the schema's file name. */
 export function pressReadme(press: PressLayer, title: string, sourceName: string, fontFolder: string | null, schemaName: string): string {
    const fonts = fontFolder === null ? '' : ` --font-path ${fontFolder}`
+   const resolved = resolveFields(press)
+   const imagePaths = pathsOfType(resolved, 'image')
+   const colorPaths = pathsOfType(resolved, 'color')
    const lines = [
       `# ${cell(title) || sourceName}`,
       '',
@@ -61,7 +107,9 @@ export function pressReadme(press: PressLayer, title: string, sourceName: string
       '',
       '| Path | Type | Format | Required | Note |',
       '|---|---|---|---|---|',
-      ...fieldRows(resolveFields(press)),
+      ...fieldRows(resolved),
+      ...(imagePaths.length === 0 ? [] : ['', ...imagesSection(press, imagePaths, sourceName)]),
+      ...(colorPaths.length === 0 ? [] : ['', ...colorsSection(colorPaths)]),
    ]
    return `${lines.join('\n')}\n`
 }

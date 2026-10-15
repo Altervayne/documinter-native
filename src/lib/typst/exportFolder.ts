@@ -4,7 +4,8 @@
  * .svg, each named by the hash of its bytes and linked from the source by a relative path, and a `fonts` folder
  * holding the bundled fonts with their licence texts, which the .typ's opening comment tells the compiler about.
  * A document filled from data also carries data.json (the active sample, which the .typ reads by default),
- * data.schema.json (the data contract), every sample under `samples`, and a README for the developer.
+ * data.schema.json (the data contract), every sample and every sample image under `samples`, and a README for the
+ * developer.
  * Equations and raw sources stay inline, as in the single-file form, so unzipping and compiling the .typ is all
  * it takes. Hashing is the only asynchronous step; the archive is built whole in memory before anything is
  * written.
@@ -13,13 +14,14 @@
 // -- Utils Imports --
 import { slugify } from '../text'
 import { zipStore } from '../zipStore'
-import { collectImageDataUrls, decodeRasterDataUrl } from './assetTable'
+import { collectLeafImageDataUrls, decodeRasterDataUrl } from './assetTable'
 import { emitTypstDocument, type QuarantinedNode, type TypstEnvelope } from './emitDocument'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { contentHash } from './model/assetKeys'
 import { walkDocument } from './model/nodeIndex'
 import { activeSampleJson, jsonSchema } from './model/pressData'
 import { pressReadme, README_FILE_NAME } from './pressReadme'
+import { sampleImageBytes } from './sampleImageFiles'
 
 // -- Type Imports --
 import type { NodeId, PressLayer, TypstDocument } from './model/types'
@@ -89,7 +91,7 @@ async function assetPathOfBytes(bytes: Uint8Array<ArrayBuffer>, extension: strin
  *  left out, so the emitter embeds it. */
 async function rasterFiles(document: TypstDocument): Promise<Map<string, TypstFolderAsset>> {
    const files = new Map<string, TypstFolderAsset>()
-   for (const dataUrl of collectImageDataUrls(document)) {
+   for (const dataUrl of collectLeafImageDataUrls(document)) {
       const payload = decodeRasterDataUrl(dataUrl)
       if (payload === null) continue
       files.set(dataUrl, { path: await assetPathOfBytes(payload.bytes, payload.extension), bytes: payload.bytes })
@@ -102,9 +104,9 @@ async function rasterFiles(document: TypstDocument): Promise<Map<string, TypstFo
 // ##############
 
 /** The data files of a document with a Press: the active sample as data.json (its bytes as the author has them),
- *  the schema, every sample under samples/ (named from its name, a clash taking a numbered suffix), and the
- *  README. */
-function pressDataFiles(press: PressLayer, title: string, slug: string, fontFolder: string | null): TypstFolderAsset[] {
+ *  the schema, every sample under samples/ (named from its name, a clash taking a numbered suffix), every sample
+ *  image at its own path beside them, and the README. */
+function pressDataFiles(press: PressLayer, assets: TypstDocument['assets'], title: string, slug: string, fontFolder: string | null): TypstFolderAsset[] {
    const encoder = new TextEncoder()
    const files: TypstFolderAsset[] = [
       { path: DATA_FILE_NAME, bytes: encoder.encode(activeSampleJson(press)) },
@@ -117,6 +119,11 @@ function pressDataFiles(press: PressLayer, title: string, slug: string, fontFold
       for (let suffix = 2; taken.has(name); suffix += 1) name = `${stem}-${suffix}`
       taken.add(name)
       files.push({ path: `${SAMPLE_FOLDER}/${name}.json`, bytes: encoder.encode(sample.json) })
+   }
+   for (const image of press.images ?? []) {
+      const source = assets[image.asset]?.src
+      const bytes = source === undefined ? null : sampleImageBytes(source)
+      if (bytes !== null) files.push({ path: image.path, bytes })
    }
    files.push({ path: README_FILE_NAME, bytes: encoder.encode(pressReadme(press, title, `${slug}.typ`, fontFolder, SCHEMA_FILE_NAME)) })
    return files
@@ -180,7 +187,7 @@ export async function buildTypstFolder(
    const assets = [...linked.values()]
    return {
       source,
-      dataFiles: document.press === undefined ? [] : pressDataFiles(document.press, envelope.title, slug, fontFolder),
+      dataFiles: document.press === undefined ? [] : pressDataFiles(document.press, document.assets, envelope.title, slug, fontFolder),
       assets:    [...assets.filter(isRaster), ...assets.filter(file => !isRaster(file))],
       fonts:     [...fonts],
    }

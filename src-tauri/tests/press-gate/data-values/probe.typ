@@ -25,7 +25,7 @@
 // Characters no portable file name holds, and the device names Windows reserves. Bound once: a regex built inside
 // a function is built again on every call.
 #let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
-#let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?$")
+#let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9\u{b9}\u{b2}\u{b3}]|lpt[0-9\u{b9}\u{b2}\u{b3}])([.].*)?$")
 
 // The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
 // else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or

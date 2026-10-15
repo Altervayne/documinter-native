@@ -43,6 +43,8 @@ export type ValidationNotice =
    | { kind: 'duplicateIdReplaced'; id: NodeId; replacement: NodeId }
    | { kind: 'breakMasterCleared'; nodeId: NodeId; master: NodeId }
    | { kind: 'missingAsset'; nodeId: NodeId; asset: AssetHash }
+   /** A sample image whose bytes the document does not hold: it is kept, and exports and prints nothing. */
+   | { kind: 'missingSampleImage'; path: string; asset: AssetHash }
    | { kind: 'rowBindingDropped'; nodeId: NodeId; row: number }
    | { kind: 'cellRulesDropped'; nodeId: NodeId; row: number; column: number }
    | { kind: 'textRangeDropped'; nodeId: NodeId; range: TextRangeId }
@@ -448,6 +450,9 @@ export function validateTypstDocument(document: TypstDocument, newId: () => Node
          notices.push({ kind: 'missingAsset', nodeId: node.id, asset: node.asset })
       }
    })
+   for (const image of next.press?.images ?? []) {
+      if (!Object.hasOwn(next.assets, image.asset)) notices.push({ kind: 'missingSampleImage', path: image.path, asset: image.asset })
+   }
 
    return { document: repairPress(next, newId, notices), notices }
 }

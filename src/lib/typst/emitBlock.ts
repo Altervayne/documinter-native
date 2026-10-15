@@ -346,36 +346,46 @@ function handleLabel(block: Block): string {
    return block.handle !== undefined && LABEL_LITERAL.test(block.handle) ? ` <${block.handle}>` : ''
 }
 
-function imageSizeArgument(options?: TypstImageOptions): string {
+/** The sizing arguments of an image call, each written as `name: value`. */
+function imageSettings(options?: TypstImageOptions): string[] {
    const settings: string[] = []
    if (options?.widthPercent !== undefined)  settings.push(`width: ${options.widthPercent}%`)
    if (options?.heightPercent !== undefined) settings.push(`height: ${options.heightPercent}%`)
    if (options?.heightPt !== undefined)      settings.push(`height: ${options.heightPt}pt`)
    if (options?.fit !== undefined)           settings.push(`fit: "${options.fit}"`)
-   return settings.map(setting => `, ${setting}`).join('')
+   return settings
+}
+
+function imageSizeArgument(options?: TypstImageOptions): string {
+   return imageSettings(options).map(setting => `, ${setting}`).join('')
 }
 
 function alignedImage(image: string, options?: TypstImageOptions): string {
    return options?.align ? `#align(${options.align})[${image}]` : image
 }
 
-/** An SVG string as a Typst `#image(bytes(...), format: "svg")`, sized and optionally aligned. The SVG rides a
- *  Typst string literal, so its own quotes survive intact. */
-function typstImageFromSvg(svg: string, options?: TypstImageOptions): string {
-   const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
-   return alignedImage(`#image(bytes(${typstStringLiteral(retargeted)}), format: "svg"${imageSizeArgument(options)})`, options)
+/** The `image(bytes(...), format: "svg")` call of an SVG string, sized. The SVG rides a Typst string literal, so its
+ *  own quotes survive intact. */
+function svgImageCall(svg: string, options?: TypstImageOptions): string {
+   return `image(bytes(${typstStringLiteral(svg)}), format: "svg"${imageSizeArgument(options)})`
 }
 
-/** An image read from a file under `path`; its format comes from the path's extension. */
-function typstImageFromPath(path: string, options?: TypstImageOptions): string {
-   return alignedImage(`#image(${typstStringLiteral(path)}${imageSizeArgument(options)})`, options)
+/** The `image(...)` call of a file under `path`, sized; its format comes from the path's extension. */
+function pathImageCall(path: string, options?: TypstImageOptions): string {
+   return `image(${typstStringLiteral(path)}${imageSizeArgument(options)})`
 }
 
-/** A rendered figure: a file of its own when the context names one for its SVG, else embedded in the source. */
-function typstFigure(svg: string, context: BlockEmitContext, options?: TypstImageOptions): string {
+/** The image call of a rendered figure: a file of its own when the context names one for its SVG, else embedded in
+ *  the source. */
+function figureCall(svg: string, context: BlockEmitContext, options?: TypstImageOptions): string {
    const retargeted = svg.split(SVG_SYSTEM_FONT_STACK).join(SVG_EMBED_FONT_STACK)
    const path = context.figurePathFor?.(retargeted) ?? null
-   return path === null ? typstImageFromSvg(retargeted, options) : typstImageFromPath(path, options)
+   return path === null ? svgImageCall(retargeted, options) : pathImageCall(path, options)
+}
+
+/** A rendered figure, sized and optionally aligned (figureCall). */
+function typstFigure(svg: string, context: BlockEmitContext, options?: TypstImageOptions): string {
+   return alignedImage(`#${figureCall(svg, context, options)}`, options)
 }
 
 /** A rendered figure sized to `sizing`, held to the room of the band it is written into. */
@@ -385,7 +395,7 @@ function bandFigure(svg: string, context: BlockEmitContext, sizing: TypstImageOp
 
 /** A base64 raster in a minimal SVG whose `<image>` fills the viewBox, so a plain image embeds through the same
  *  path as the SVG-native blocks (Typst has no base64 decoder). */
-function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: number } | null): string {
+export function plainImageToSvg(dataUrl: string, dimensions: { width: number; height: number } | null): string {
    // A plain raster with no readable header takes the fallback shape at its requested size.
    const width  = dimensions?.width  ?? FALLBACK_IMAGE_SIZE.width
    const height = dimensions?.height ?? FALLBACK_IMAGE_SIZE.height
@@ -752,7 +762,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
       }
 
       case 'image':
-         writeImage(writer, block, context, bindings.fit)
+         writeImage(writer, block, context, bindings)
          return
    }
 }
@@ -790,17 +800,18 @@ function frameFillSizing(frame: ImageFrameContext | undefined, fit: ImageFit | u
    }
 }
 
-function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext, fit: ImageFit | undefined): void {
+/** The image an image leaf stores, as a call (no `#`, no alignment) with its sizing: a marked-up image's SVG, or its
+ *  raster by the compiler's file or embedded; null for a leaf with no file. The sizing is the frame's when the
+ *  image fills one, else its own, held to the room of a band. */
+function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | undefined): { call: string | null; sizing: TypstImageOptions } {
    const align = block.align ?? 'center'
    const filling = frameFillSizing(context.imageFrame, fit)
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-      writer.syntax(filling === null ? bandFigure(svg, context, { align, widthPercent: block.blockWidth ?? 100 }) : typstFigure(svg, context, filling))
-      return
+      const sizing = filling ?? figureSizingIn(context.band, { align, widthPercent: block.blockWidth ?? 100 }, svgAspect(svg))
+      return { call: figureCall(svg, context, sizing), sizing }
    }
-   // A .mint reopen drops the base64 pixels; there is nothing to embed.
-   if (!block.src) return
    // Filling a frame; else an explicit width wins, then a display height maps to a Typst image height, else the
    // image fills the width.
    let sizing: TypstImageOptions
@@ -813,15 +824,35 @@ function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContex
    } else {
       sizing = { align, widthPercent: 100 }
    }
-   const dimensions = imageDataUrlDimensions(block.src)
+   // A .mint reopen drops the base64 pixels; there is nothing to embed.
+   const dimensions = block.src ? imageDataUrlDimensions(block.src) : null
    if (filling === null) {
       const shape = dimensions ?? FALLBACK_IMAGE_SIZE
       sizing = figureSizingIn(context.band, sizing, shape.height / shape.width)
    }
+   if (!block.src) return { call: null, sizing }
    const assetPath = context.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
-   writer.syntax(assetPath !== null
-      ? typstImageFromPath(assetPath, sizing)
-      : typstImageFromSvg(plainImageToSvg(block.src, dimensions), sizing))
+   return { call: assetPath !== null ? pathImageCall(assetPath, sizing) : svgImageCall(plainImageToSvg(block.src, dimensions), sizing), sizing }
+}
+
+/** The `data-image` call of an image leaf reading its file from the data where it is written, `fallback` printing
+ *  for a value naming none; null when it reads nothing there. */
+function dataImageCall(context: BlockEmitContext, bindings: LeafBindings, fallback: string, sizing: TypstImageOptions): string | null {
+   const path = bindings.from?.image
+   return path === undefined || context.press === undefined ? null : context.press.image(path, templateScope(context), fallback, imageSettings(sizing))
+}
+
+/** Whether an image leaf reads its file from the data where it is written: it then prints whatever its own file. */
+function readsImageFromData(block: Block, context: BlockEmitContext, bindings: LeafBindings): boolean {
+   return block.type === 'image' && dataImageCall(context, bindings, 'none', {}) !== null
+}
+
+/** An image leaf: the file the data names, its own image the fallback (none prints nothing), sized and placed like
+ *  its own image (a frame's fit stays the frame's); or its own image when it reads nothing from the data. */
+function writeImage(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
+   const { call, sizing } = storedImage(block, context, bindings.fit)
+   const printed = dataImageCall(context, bindings, call ?? 'none', sizing) ?? call
+   if (printed !== null) writer.syntax(alignedImage(`#${printed}`, sizing))
 }
 
 // #########
@@ -958,7 +989,7 @@ export function writeBlockNode(
    const where = testScope(templateScope(context))
    const { open, close } = layoutWrapper(spaced, fillSpreads(context.press, rules?.styles, where))
    const inner = nodeContext(context, rules, emitted.bindings.ranges)
-   const isEmpty = isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
+   const isEmpty = !readsImageFromData(emitted.block, context, emitted.bindings) && isEmptyLeaf(emitted.block, Boolean(emitted.block.src))
    const anchor = isEmpty ? blankAnchor(context, block.id) : null
    return writer.node(block.id, emitted.block.type, node => {
       writeConditioned(node, visibilityTest(context.press, rules, where), conditioned => {

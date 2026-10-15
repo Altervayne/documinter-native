@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fitWithinLongestEdge, DEFAULT_MAX_EDGE } from './imageDownscale'
+import { fitWithinLongestEdge, DEFAULT_MAX_EDGE, SAMPLE_IMAGE_MAX_EDGE, sampleImageTreatment } from './imageDownscale'
 
 // The canvas encode is browser-only (jsdom has no real 2D context), so only the pure size math is
 // unit-tested here, that is the whole reason it is factored out of downscaleImageToDataUrl.
@@ -40,5 +40,24 @@ describe('fitWithinLongestEdge', () => {
 
    it('handles a square image', () => {
       expect(fitWithinLongestEdge(5000, 5000, 2048)).toEqual({ width: 2048, height: 2048 })
+   })
+})
+
+describe('sampleImageTreatment', () => {
+   const photo = { isSvg: false, isAnimated: false, hasTransparency: false, width: 6000, height: 4000 }
+
+   it('scales an opaque photo past 2480 px on its long side down to 2480 px, its aspect kept', () => {
+      expect(SAMPLE_IMAGE_MAX_EDGE).toBe(2480)
+      expect(sampleImageTreatment(photo)).toBe('downscale')
+      expect(fitWithinLongestEdge(6000, 4000, SAMPLE_IMAGE_MAX_EDGE)).toEqual({ width: 2480, height: 1653 })
+      expect(sampleImageTreatment({ ...photo, width: 1000, height: 3508 })).toBe('downscale')
+      expect(fitWithinLongestEdge(1000, 3508, SAMPLE_IMAGE_MAX_EDGE)).toEqual({ width: 707, height: 2480 })
+   })
+
+   it('keeps a photo within the cap, a transparent image, an SVG and an animation as they are', () => {
+      expect(sampleImageTreatment({ ...photo, width: 2480, height: 1200 })).toBe('keep')
+      expect(sampleImageTreatment({ ...photo, hasTransparency: true })).toBe('keep')
+      expect(sampleImageTreatment({ ...photo, isSvg: true })).toBe('keep')
+      expect(sampleImageTreatment({ ...photo, isAnimated: true })).toBe('keep')
    })
 })

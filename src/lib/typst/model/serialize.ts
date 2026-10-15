@@ -8,7 +8,7 @@
  * `sections` and kind 'typst' is a pre-release Typst shape, refused like a file with both keys: nothing
  * Typst shipped in that shape, so there is nothing to carry forward.
  *
- * Only assets some node references are written, sorted by key, so one document always saves to the same
+ * Only assets some node or sample image references are written, sorted by key, so one document always saves to the same
  * bytes and a deleted image's bytes leave the file on the next save. Rules are written in their canonical key
  * order, and so are the properties a node reads from the data; a text range no run names any more is left out.
  */
@@ -26,7 +26,7 @@ import { mapEveryNode } from './treeUpdate'
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { TypstParseOptions, TypstParseResult } from './parse'
-import type { AssetHash, DataField, DataSample, FlowNode, PressLayer, TableRowBinding, TypstAsset, TypstDocument } from './types'
+import type { AssetHash, DataField, DataSample, FlowNode, PressLayer, SampleImage, TableRowBinding, TypstAsset, TypstDocument } from './types'
 
 /** How the content of a stored file with kind 'typst' reads. */
 export type StoredTypstContent =
@@ -35,12 +35,22 @@ export type StoredTypstContent =
    | { form: 'legacy'; sections: unknown[] }
    | { form: 'invalid'; reason: string }
 
+/** The assets the document shows: its image leaves' and its sample images', which the samples name whether or not a
+ *  node reads them. */
 export function referencedAssetKeys(document: TypstDocument): Set<AssetHash> {
    const keys = new Set<AssetHash>()
    walkDocument(document, location => {
       if (location.node.kind === 'block' && location.node.asset !== undefined) keys.add(location.node.asset)
    })
+   for (const image of document.press?.images ?? []) keys.add(image.asset)
    return keys
+}
+
+function serializeSampleImage(image: SampleImage): SampleImage {
+   const written: SampleImage = { path: image.path, asset: image.asset }
+   if (image.originalWidthPx !== undefined)  written.originalWidthPx = image.originalWidthPx
+   if (image.originalHeightPx !== undefined) written.originalHeightPx = image.originalHeightPx
+   return written
 }
 
 function serializeField(field: DataField): DataField {
@@ -63,6 +73,7 @@ function serializePress(press: PressLayer): PressLayer {
       samples: press.samples.map((sample): DataSample => ({ id: sample.id, name: sample.name, json: sample.json })),
    }
    if (press.activeSample !== undefined) written.activeSample = press.activeSample
+   if (press.images !== undefined && press.images.length > 0) written.images = press.images.map(serializeSampleImage)
    return written
 }
 
