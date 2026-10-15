@@ -196,6 +196,6 @@ export function applyRetype(document: TypstDocument, path: DataPath, next: DataF
       const json = reshapeSampleValues(sample.json, segments, lastKey(path), reshape)
       return json === sample.json ? sample : { ...sample, json }
    })
-   const mapped = mapDocumentPaths(document, plan.mapPath)
+   const mapped = mapDocumentPaths(document, plan.mapPath, { keepBindings: true })
    return { document: withPress(mapped.document, { ...press, fields: plan.fields, samples }), touched: mapped.touched }
 }

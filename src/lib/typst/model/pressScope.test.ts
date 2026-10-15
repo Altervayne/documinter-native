@@ -4,7 +4,7 @@ import { setRowBinding } from './bindingOperations'
 import { buildRepeatFixture, compare, shownWhenPresent, visibility } from './fixtures'
 import { findNode } from './nodeIndex'
 import {
-   enclosingArray, isPathInScope, outOfScopeChipCountIn, pruneOutOfScopeChips, repeatSourcesAt,
+   enclosingArray, isPathInScope, outOfScopeChipCountIn, pruneOutOfScope, repeatSourcesAt,
 } from './pressScope'
 import { setVisibility } from './ruleOperations'
 import { documentRuleSites } from './ruleSites'
@@ -89,10 +89,10 @@ describe('chips in a template', () => {
       const document = buildRepeatFixture()
       const cards = node<RepeatNode>(document, 'cards')
       const columns = node<ColumnsNode>(document, 'card-columns')
-      expect(pruneOutOfScopeChips(cards, null)).toBe(cards)
+      expect(pruneOutOfScope(cards, null)).toBe(cards)
       expect(outOfScopeChipCountIn(columns, 'items')).toBe(0)
       expect(outOfScopeChipCountIn(columns, null)).toBe(1)
-      const pruned = pruneOutOfScopeChips(columns, null).body[0] as BlockNode
+      const pruned = pruneOutOfScope(columns, null).body[0] as BlockNode
       expect(pruned.richText?.map(run => run.field ?? run.text)).toEqual([' ', 'client.name'])
    })
 

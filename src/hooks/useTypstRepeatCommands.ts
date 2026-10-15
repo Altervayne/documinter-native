@@ -20,6 +20,7 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 import { withChosenArray, type FieldSeedOptions } from '../lib/typst/model/pressFieldSeeding'
 import { repeatGridRow, setCopiesPerLine, setRepeatArray, stopRepeating, wrapInRepeat } from '../lib/typst/model/repeatOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
+import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
 
 // -- Type Imports --
 import type { RepeatMenuCommands } from '../lib/typst/repeatMenuEntries'
@@ -83,7 +84,8 @@ export function useTypstRepeatCommands(): RepeatMenuCommands {
             const after = findNode(planned.document, nodeId)?.node
             const chosen = after?.kind === 'repeat' ? after.array : after?.kind === 'grid' ? after.repeat?.array : undefined
             const pruned = planned.pruned ?? 0
-            return pruned === 0 || chosen === undefined ? null : lang.t.typstRepeatArraySwitched.replace('{array}', () => chosen).replace('{count}', String(pruned))
+            if (chosen === undefined) return null
+            return withPrunedBindings(pruned === 0 ? null : lang.t.typstRepeatArraySwitched.replace('{array}', () => chosen).replace('{count}', String(pruned)), planned.prunedBindings, lang.t)
          },
       )
    }
@@ -93,8 +95,10 @@ export function useTypstRepeatCommands(): RepeatMenuCommands {
       const { t } = lang
       const touched = commitCounted(document => stopRepeating(document, nodeId), planned => {
          const pruned = planned.pruned ?? 0
-         if (isRow) return pruned === 0 ? t.typstRowStoppedClean : t.typstRowStopped.replace('{count}', String(pruned))
-         return pruned === 0 ? t.typstRepeatStoppedBlocksClean : t.typstRepeatStoppedBlocks.replace('{count}', String(pruned))
+         const stopped = isRow
+            ? (pruned === 0 ? t.typstRowStoppedClean : t.typstRowStopped.replace('{count}', String(pruned)))
+            : (pruned === 0 ? t.typstRepeatStoppedBlocksClean : t.typstRepeatStoppedBlocks.replace('{count}', String(pruned)))
+         return withPrunedBindings(stopped, planned.prunedBindings, t)
       })
       if (!isRow && touched.length > 0) editing.select(touched[1] ?? null)
    }

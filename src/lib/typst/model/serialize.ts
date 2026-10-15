@@ -10,7 +10,7 @@
  *
  * Only assets some node references are written, sorted by key, so one document always saves to the same
  * bytes and a deleted image's bytes leave the file on the next save. Rules are written in their canonical key
- * order, and a text range no run names any more is left out.
+ * order, and so are the properties a node reads from the data; a text range no run names any more is left out.
  */
 
 // -- Utils Imports --
@@ -18,6 +18,7 @@ import { mapInlineContents } from './inlineFields'
 import { walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
 import { EMPTY_PRESS } from './pressLayer'
+import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES } from './propertyFrom'
 import { canonicalCellRules, canonicalTargetRules, canonicalTextRange } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
 import { mapEveryNode } from './treeUpdate'
@@ -98,6 +99,7 @@ function storedRules(node: FlowNode): FlowNode {
       if (next.cellRules !== undefined) next = { ...next, cellRules: next.cellRules.map(canonicalCellRules) }
    }
    if (next.kind === 'repeat' && next.itemRules !== undefined) next = { ...next, itemRules: canonicalTargetRules(next.itemRules) }
+   next = storedFrom(next)
    if (next.kind === 'grid' && next.repeat?.itemRules !== undefined) {
       next = { ...next, repeat: { ...next.repeat, itemRules: canonicalTargetRules(next.repeat.itemRules) } }
    }
@@ -110,12 +112,22 @@ function storedRules(node: FlowNode): FlowNode {
    return next
 }
 
-/** Whether any node carries rules, text ranges or a repeat over an array. */
+/** A node whose `from` maps (a grid's cells' included) list their properties in their fixed order. */
+function storedFrom(node: FlowNode): FlowNode {
+   if (node.kind === 'block' && node.from !== undefined) return { ...node, from: orderedFrom(node.from, LEAF_PROPERTIES) }
+   if (node.kind === 'placed' && node.from !== undefined) return { ...node, from: orderedFrom(node.from, PLACED_PROPERTIES) }
+   if (node.kind === 'grid' && node.cells.some(cell => cell.from !== undefined)) {
+      return { ...node, cells: node.cells.map(cell => (cell.from === undefined ? cell : { ...cell, from: orderedFrom(cell.from, CELL_PROPERTIES) })) }
+   }
+   return node
+}
+
+/** Whether any node carries rules, text ranges, a repeat over an array or a property read from the data. */
 function usesData(document: TypstDocument): boolean {
    let found = false
    walkDocument(document, ({ node }) => {
       if (found || node.kind === 'break' || node.kind === 'pageNumber') return
-      if (node.rules !== undefined) found = true
+      if (node.rules !== undefined || nodeBindings(node).length > 0) found = true
       else if (node.kind === 'repeat' && (node.array !== undefined || node.itemRules !== undefined)) found = true
       else if (node.kind === 'grid' && node.repeat !== undefined) found = true
       else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
@@ -132,7 +144,8 @@ function usesData(document: TypstDocument): boolean {
 export type StoredTypstPayload = TypstDocument & { version: 1 | 2 }
 
 /** The payload as it is written: fixed top-level key order, referenced assets only, sorted by key. The
- *  version is 2 when the document has a Press, rules or a repeat over an array, and 1 otherwise, so a document
+ *  version is 2 when the document has a Press, rules, a repeat over an array or a property bound to the data, and 1
+ *  otherwise, so a document
  *  without any of them writes exactly what a version 1 build wrote. Rules left after their last field was deleted keep the file on version
  *  2 with an empty Press, so they are never lost on save. The result is plain data, ready for JSON.stringify. */
 export function serializeTypstDocument(document: TypstDocument): StoredTypstPayload {

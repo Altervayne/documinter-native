@@ -11,7 +11,7 @@
 // -- Utils Imports --
 import { fieldAt, isRowNumberPath } from './dataPath'
 import { isIsoDate } from './pressData'
-import { plainItemType, valueTypeAt } from './pressFields'
+import { holdsComparableItems, plainItemType, valueTypeAt } from './pressFields'
 import { isPathInScope } from './pressScope'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind, operatorsFor } from './ruleOperators'
 
@@ -160,7 +160,7 @@ export function comparisonProblem(fields: readonly DataField[], comparison: Comp
    if (pathIssue !== null) return pathIssue
    const leftType = valueTypeAt(fields, comparison.path) as DataFieldType
    const array = leftType === 'array' ? fieldAt(fields, comparison.path) : null
-   const operators = operatorsFor(leftType, { plainItems: array !== null && plainItemType(array) !== null, rowNumber: isRowNumberPath(comparison.path) })
+   const operators = operatorsFor(leftType, { plainItems: array !== null && holdsComparableItems(array), rowNumber: isRowNumberPath(comparison.path) })
    if (!operators.includes(comparison.operator)) return 'operator'
    if (comparison.operand === undefined) return null
    const type = operandType(fields, comparison, leftType)

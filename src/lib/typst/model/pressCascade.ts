@@ -1,21 +1,26 @@
 /*
  * The places a data path is written in the tree: chips in rich text, the array of every repeat (a table row
- * binding, a Repeat, a repeated grid row), and the conditions of every rule (on nodes, row ranges, cells, chips,
- * text ranges and a repeat's items). One mapper rewrites them all, so renaming a field reaches every copy of its
- * path in one step, masters included. Deleting removes chips and repeats only: a chip removed from its text lets
- * the runs around it merge again, a row binding left with neither a repeat nor rules is dropped, a Repeat keeps
- * its template with no array, and a grid stops repeating. A condition is rewritten by a rename and never by a delete: a comparison
- * on a deleted field stays, flagged incomplete on read, since dropping it would silently widen or narrow its rule.
+ * binding, a Repeat, a repeated grid row), the conditions of every rule (on nodes, row ranges, cells, chips,
+ * text ranges and a repeat's items), and the property bindings (a frame's fill read from the data, propertyFrom.ts).
+ * One mapper rewrites them all, so renaming a field reaches every copy of its path in one step, masters included.
+ * Deleting removes chips, repeats and bindings: a chip removed from its text lets the runs around it merge again, a
+ * row binding left with neither a repeat nor rules is dropped, a Repeat keeps its template with no array, a grid
+ * stops repeating, and a property loses its binding and prints its own value again. A condition is rewritten by a
+ * rename and never by a delete: a comparison on a deleted field stays, flagged incomplete on read, since dropping it
+ * would silently widen or narrow its rule. A change of a field's type keeps its bindings the same way (`keepBindings`):
+ * a binding reading a field that is no longer of its type stays, flagged on read, and prints the fallback.
  */
 
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { walkDocument } from './nodeIndex'
+import { mapNodeBindings, nodeBindings } from './propertyFrom'
 import { nodeRuleSites } from './ruleSites'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
+import type { BoundProperty } from './propertyFrom'
 import type { RuleTarget } from './ruleSites'
 import type {
    CellRules, Comparison, ComparisonGroup, Condition, ConditionTerm, StyleRule, TargetRules, TextRange, Visibility,
@@ -25,14 +30,24 @@ import type { BlockNode, DataPath, FlowNode, GridNode, NodeId, RepeatNode, Table
 /** The new path, the same path to keep it, or null to remove what holds it. */
 export type PathMap = (path: DataPath) => DataPath | null
 
-export type FieldUsageKind = 'chip' | 'repeat' | 'visibility' | 'style'
+export type FieldUsageKind = 'chip' | 'repeat' | 'visibility' | 'style' | 'property'
 
 export interface FieldUsage {
-   nodeId:  NodeId
-   kind:    FieldUsageKind
-   path:    DataPath
+   /** The node writing the path; for a grid cell's binding, the grid. */
+   nodeId:    NodeId
+   kind:      FieldUsageKind
+   path:      DataPath
    /** The rule's target, for a visibility or a style usage. */
-   target?: RuleTarget
+   target?:   RuleTarget
+   /** The property read, for a property usage. */
+   property?: BoundProperty
+   /** The grid cell holding the binding, for a cell's fill. */
+   cellId?:   NodeId
+}
+
+export interface PathMapOptions {
+   /** Bindings are renamed like conditions and never removed: a change of type keeps them, flagged on read. */
+   keepBindings?: boolean
 }
 
 // ##############
@@ -185,18 +200,19 @@ function mapNodeRules(node: FlowNode, mapPath: PathMap): FlowNode {
 
 /** One node with every path it holds itself mapped (not its children's). The node itself when none
  *  changes. */
-export function mapNodePaths(node: FlowNode, mapPath: PathMap): FlowNode {
+export function mapNodePaths(node: FlowNode, mapPath: PathMap, options: PathMapOptions = {}): FlowNode {
    let next = mapInlineContents(node, content => mapRuns(content, mapPath))
    next = mapNodeRules(next, mapPath)
    if (next.kind === 'block') next = mapCellRules(mapBindings(next, mapPath), mapPath)
    if (next.kind === 'repeat') next = mapRepeatNode(next, mapPath)
    if (next.kind === 'grid') next = mapGridRepeat(next, mapPath)
+   next = mapNodeBindings(next, binding => (options.keepBindings === true ? renamedPath(binding.path, mapPath) : mapPath(binding.path)))
    return mapRanges(next, mapPath)
 }
 
 /** Every path in the document mapped. `touched` lists the nodes that changed. */
-export function mapDocumentPaths(document: TypstDocument, mapPath: PathMap): { document: TypstDocument; touched: NodeId[] } {
-   return rewriteNodes(document, node => mapNodePaths(node, mapPath))
+export function mapDocumentPaths(document: TypstDocument, mapPath: PathMap, options: PathMapOptions = {}): { document: TypstDocument; touched: NodeId[] } {
+   return rewriteNodes(document, node => mapNodePaths(node, mapPath, options))
 }
 
 // ##########
@@ -230,6 +246,10 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
       }
       if (node.kind === 'repeat' && node.array !== undefined) record('repeat', node.array)
       if (node.kind === 'grid' && node.repeat !== undefined) record('repeat', node.repeat.array)
+      for (const binding of nodeBindings(node)) {
+         if (!matches(binding.path)) continue
+         usages.push({ nodeId: node.id, kind: 'property', path: binding.path, property: binding.property, ...(binding.cellId === undefined ? {} : { cellId: binding.cellId }) })
+      }
       for (const site of nodeRuleSites(node)) {
          if (site.rules.visibility !== undefined) {
             for (const path of conditionPaths(site.rules.visibility.condition)) record('visibility', path, site.target)

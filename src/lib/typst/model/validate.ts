@@ -16,7 +16,7 @@
  * table's body are dropped, and so are custom line edges off its cell grid (the rest put in canonical order); a run naming a text range the node does not hold loses the reference, and a range
  * no run names is dropped; a duplicate sample id is replaced and an active sample naming no sample is cleared.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
- * comparison reading it is flagged incomplete and reads as missing data. A rule is never rewritten here:
+ * comparison reading it is flagged incomplete and reads as missing data; a property bound to it prints its own value. A rule is never rewritten here:
  * dropping one comparison would silently widen or narrow it.
  */
 
@@ -400,6 +400,7 @@ function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageKind, pa
          return press !== undefined && !isRowNumberPath(path) && fieldAt(press.fields, path)?.type === 'array'
       case 'visibility':
       case 'style':
+      case 'property':
          return press !== undefined && valueTypeAt(press.fields, path) !== null
    }
 }

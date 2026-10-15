@@ -5,7 +5,7 @@
  * one grid row repeated over `papers`, its columns shared by every paper, an Auto column among them. Three samples:
  * Spring fair, Long texts (one description far longer than a page) and No exhibitors (an empty array). The same
  * template in English and in French. A variant places a badge in the card's template, a placed item drawn in every
- * copy. Non-ASCII labels are written as escapes.
+ * copy, in front of the text or behind it; another a mark behind the text in the papers' `auto` number cell. Non-ASCII labels are written as escapes.
  */
 
 // -- Utils Imports --
@@ -35,6 +35,9 @@ export const PAPERS_ID = 'papers-row'
 /** The badge placed in the card's template, and the block it moves with. */
 export const BADGE_ID = 'card-badge'
 export const BADGE_ANCHOR_ID = 'card-stand'
+
+/** The mark set behind the text in the papers' number cell. */
+export const ROW_MARK_ID = 'paper-mark'
 
 /** The background of a featured exhibitor's card and of a paper above five euros. */
 export const FEATURED_BACKGROUND = '#f6f1e4'
@@ -139,6 +142,8 @@ export interface ExhibitorOptions {
    activeSample?: SampleId
    /** A badge naming the exhibitor's hall is placed in the card's template, at the top right of every card. */
    badge?:        boolean
+   /** The badge's layer: behind the text, where a featured card's background must not hide it. */
+   badgeLayer?:   'background'
 }
 
 // ###########
@@ -169,9 +174,10 @@ function cardTemplate(label: Record<string, string>): FlowNode[] {
 
 /** The badge of a card: a framed hall name in the card's top right corner, moving with the stand line (the heading
  *  before it is kept with it). One item of the template, drawn in every copy. */
-function cardBadge(label: Record<string, string>): PlacedNode {
+function cardBadge(label: Record<string, string>, layer: 'background' | undefined): PlacedNode {
    return {
       kind: 'placed', id: BADGE_ID, label: 'Badge',
+      ...(layer === undefined ? {} : { layer }),
       dx: { unit: 'mm', value: 56 }, dy: { unit: 'mm', value: 0.5 },
       width: { unit: 'mm', value: 20 }, height: { unit: 'mm', value: 7 },
       frame: { stroke: { widthPt: 0.75, color: '#2f6b4f' }, radius: { unit: 'mm', value: 1.5 }, inset: { unit: 'mm', value: 1 } },
@@ -180,16 +186,28 @@ function cardBadge(label: Record<string, string>): PlacedNode {
    }
 }
 
+/** A small framed mark set behind the text in the papers' number cell, an `auto` column: held by its row's cell, it
+ *  must leave the column its width. */
+function rowMark(): PlacedNode {
+   return {
+      kind: 'placed', id: ROW_MARK_ID, label: 'Mark', layer: 'background',
+      dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 },
+      width: { unit: 'mm', value: 9 }, height: { unit: 'mm', value: 5 },
+      frame: { stroke: { widthPt: 0.75, color: '#2f6b4f' }, fill: '#eef1f0' },
+      body: [],
+   }
+}
+
 /** The papers as one grid row repeated over `papers`: the number and the name size their columns, the weights take
- *  the rest of the line and the price sits right. */
-function papersRow(): GridNode {
+ *  the rest of the line and the price sits right. `mark` sets a mark behind the text in the number cell. */
+function papersRow(mark = false): GridNode {
    return {
       kind: 'grid', id: PAPERS_ID,
       columns: [{ kind: 'auto' }, { kind: 'auto' }, { kind: 'fr', value: 1 }, { kind: 'auto' }],
       columnGap: { unit: 'mm', value: 4 },
       rowGap: { unit: 'mm', value: 2 },
       cells: [
-         { id: 'paper-number', body: [paragraph('paper-number-text', [chip('papers[].#')])] },
+         { id: 'paper-number', body: [...(mark ? [rowMark()] : []), paragraph('paper-number-text', [chip('papers[].#')])] },
          { id: 'paper-name', body: [paragraph('paper-name-text', [chip('papers[].name')]), paragraph('paper-maker-text', [chip('papers[].maker')])] },
          { id: 'paper-weights', body: [paragraph('paper-weights-text', [chip('papers[].weights')])] },
          { id: 'paper-price', align: 'right', body: [paragraph('paper-price-text', [chip('papers[].price')])] },
@@ -235,7 +253,7 @@ export function buildExhibitorDocument(options: ExhibitorOptions = {}): TypstDoc
       ...(columns === 1 ? {} : { columns }),
       gap: { unit: 'mm', value: 4 },
       spaceAbove: 1,
-      body: options.badge === true ? [cardBadge(label), ...cardTemplate(label)] : cardTemplate(label),
+      body: options.badge === true ? [cardBadge(label, options.badgeLayer), ...cardTemplate(label)] : cardTemplate(label),
    }
    return exhibitorDocumentOf(language, [
       { kind: 'title', id: 'title', richText: [{ text: label.title }] },
@@ -248,12 +266,12 @@ export function buildExhibitorDocument(options: ExhibitorOptions = {}): TypstDoc
    ], options.activeSample)
 }
 
-/** A document holding only the papers' repeated row. */
-export function buildPapersDocument(language: ExhibitorLanguage = 'en'): TypstDocument {
+/** A document holding only the papers' repeated row; `mark` sets a mark behind the text in its number cell. */
+export function buildPapersDocument(language: ExhibitorLanguage = 'en', mark = false): TypstDocument {
    const label = LABELS[language]
    return exhibitorDocumentOf(language, [
       { kind: 'title', id: 'title', richText: [{ text: label.paperList }] },
-      papersRow(),
+      papersRow(mark),
    ], undefined)
 }
 

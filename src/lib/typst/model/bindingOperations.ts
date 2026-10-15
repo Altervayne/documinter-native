@@ -12,7 +12,7 @@ import { findNode } from './nodeIndex'
 import { withPruned } from './operations'
 import { pressOf, unchanged } from './pressLayer'
 import { isInTemplate } from './repeatPlacement'
-import { enclosingArray, outOfScopeChipCount, pruneOutOfScopeChips } from './pressScope'
+import { enclosingArray, outOfScopeCounts, pruneOutOfScope } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
 import { updateNodeById } from './treeUpdate'
 
@@ -49,12 +49,12 @@ function overlaps(first: TableRowBinding, second: TableRowBinding): boolean {
    return first.row < rangeEnd(second) && second.row < rangeEnd(first)
 }
 
-/** The table with its bindings replaced (none: the key removed) and out-of-scope chips pruned, `enclosing` being
- *  the array in scope around the table. */
+/** The table with its bindings replaced (none: the key removed) and out-of-scope chips and line color pruned,
+ *  `enclosing` being the array in scope around the table. */
 export function withRowBindings(table: BlockNode, bindings: readonly TableRowBinding[], enclosing: DataPath | null): BlockNode {
    const { rowBindings: _previous, ...rest } = table
    const next: BlockNode = bindings.length === 0 ? rest : { ...rest, rowBindings: [...bindings].sort((first, second) => first.row - second.row) }
-   return pruneOutOfScopeChips(next, enclosing)
+   return pruneOutOfScope(next, enclosing)
 }
 
 
@@ -70,10 +70,11 @@ function areRowRulesComplete(document: TypstDocument, rules: TargetRules, array:
    return (rules.styles ?? []).every(rule => isRuleComplete(fields, rule, { array, numbered: true }))
 }
 
-/** The table under new bindings, with the item chips its rows can no longer read removed and counted. */
+/** The table under new bindings, with the item chips (and an item line color) its rows can no longer read removed
+ *  and counted. */
 function rebound(document: TypstDocument, table: BlockNode, bindings: readonly TableRowBinding[]): OperationResult {
    const enclosing = enclosingArray(document, table.id)
-   return withPruned(replaceNode(document, table, withRowBindings(table, bindings, enclosing)), outOfScopeChipCount(table, [...bindings], enclosing))
+   return withPruned(replaceNode(document, table, withRowBindings(table, bindings, enclosing)), outOfScopeCounts(table, [...bindings], enclosing))
 }
 
 /** Whether a table's rows may repeat where it sits: not inside the template of a Repeat or a repeated grid row,

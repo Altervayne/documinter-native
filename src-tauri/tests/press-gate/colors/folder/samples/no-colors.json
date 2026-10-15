@@ -1,0 +1,53 @@
+{
+  "sheet": {
+    "title": "Brand sheet",
+    "accent": "accent"
+  },
+  "brands": [
+    {
+      "name": "Moulin Vallis"
+    },
+    {
+      "name": "Encres Delorme",
+      "brand": null,
+      "tint": "none"
+    },
+    {
+      "name": "Reliure Ferrand",
+      "brand": 42,
+      "tint": "none"
+    },
+    {
+      "name": "Studio Pli",
+      "brand": "#12345",
+      "tint": "none"
+    },
+    {
+      "name": "Atelier Grain",
+      "brand": "#12345",
+      "tint": "none"
+    }
+  ],
+  "papers": [
+    {
+      "name": "Rives BFK",
+      "color": ""
+    },
+    {
+      "name": "Munken Pure",
+      "color": ""
+    },
+    {
+      "name": "Washi Kozo",
+      "color": ""
+    },
+    {
+      "name": "Somerset Velvet",
+      "color": ""
+    }
+  ],
+  "tiles": [
+    "#1234567",
+    "white"
+  ]
+}

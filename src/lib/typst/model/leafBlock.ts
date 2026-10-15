@@ -3,7 +3,7 @@
  * leaf patch. An image leaf names its bytes by asset key while the editors show and upload a data URL, so
  * the bytes are looked up on the way in, and an uploaded data URL comes back out for the caller to key
  * (hashing is asynchronous, so it cannot happen here). The data keys of a leaf (its rules, row bindings, cell
- * rules and text ranges) are listed once here, with the table's column alignment, column widths, header repeat, header
+ * rules, text ranges and the properties it reads from the data) are listed once here, with the table's column alignment, column widths, header repeat, header
  * row and lines and an image's fit beside them in the model keys: all of them stay behind on the way in, a patch never carries
  * them back, and the writer and the parser read the same lists. The table's and the image's are layout, not data, so
  * a payload without a Press may carry them.
@@ -15,7 +15,7 @@ import type { LeafPatch } from './operations'
 import type { AssetHash, BlockNode, LeafBlock, TypstAsset } from './types'
 
 /** The keys of a leaf that bind it to the data. No block editor knows them; each has operations of its own. */
-export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges'] as const satisfies readonly (keyof LeafBlock)[]
+export const DATA_LEAF_KEYS = ['rules', 'rowBindings', 'cellRules', 'ranges', 'from'] as const satisfies readonly (keyof LeafBlock)[]
 
 /** The keys of a leaf no block editor knows: its data keys, the table's column alignment and widths, its header
  *  repeat, its header row and its lines, an image's fit, and a text leaf's slot setting. */

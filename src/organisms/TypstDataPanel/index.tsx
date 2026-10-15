@@ -130,7 +130,7 @@ export function TypstDataPanel() {
 
    function requestDelete(path: DataPath): void {
       const uses = fieldUses(document, path)
-      if (uses.places.length === 0 && uses.rules.length === 0) {
+      if (uses.places.length === 0 && uses.rules.length === 0 && uses.bindings.length === 0) {
          actions.deleteField(path)
          setExpanded(null)
       } else {
@@ -268,10 +268,13 @@ function DeleteFieldDialog({ path, onConfirm, onCancel }: { path: DataPath; onCo
    }
    const places = uses.places.map(nameOf).join(', ')
    const rules = uses.rules.map(target => nameOf(target.nodeId)).join(', ')
+   const bound = [...new Set(uses.bindings)].map(nameOf).join(', ')
    const lines: string[] = []
    if (uses.places.length > 0) lines.push(t.typstDataDeleteBody.replace('{count}', String(uses.places.length)).replace('{places}', () => places))
    if (uses.rules.length === 1) lines.push(t.typstDataDeleteRuleLine.replace('{places}', () => rules))
    if (uses.rules.length > 1) lines.push(t.typstDataDeleteRulesLine.replace('{count}', String(uses.rules.length)).replace('{places}', () => rules))
+   if (uses.bindings.length === 1) lines.push(t.typstDataDeleteBindingLine.replace('{places}', () => bound))
+   if (uses.bindings.length > 1) lines.push(t.typstDataDeleteBindingsLine.replace('{count}', String(uses.bindings.length)).replace('{places}', () => bound))
    return (
       <ConfirmDialog
          title={t.typstDataDeleteTitle.replace('{name}', () => path)}

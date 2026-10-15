@@ -28,10 +28,12 @@ export interface FieldMessage {
 }
 
 export interface UsageCounts {
-   chips:   number
-   rules:   number
-   repeats: number
-   total:   number
+   chips:    number
+   rules:    number
+   repeats:  number
+   /** Properties read from the data. */
+   bindings: number
+   total:    number
 }
 
 /** A Move to destination: the root (null) or an object or array of objects, in tree order. */
@@ -72,21 +74,31 @@ function keyOf(path: DataPath): string {
 // # USES #
 // ########
 
-/** Chips and repeats counted one by one, rules once per target. */
+/** Chips, repeats and bound properties counted one by one, rules once per target. */
 export function usageCounts(usages: readonly FieldUsage[]): UsageCounts {
    const rules = new Set(usages.filter(usage => usage.kind === 'visibility' || usage.kind === 'style').map(usage => JSON.stringify(usage.target)))
    const chips = usages.filter(usage => usage.kind === 'chip').length
    const repeats = usages.filter(usage => usage.kind === 'repeat').length
-   return { chips, rules: rules.size, repeats, total: chips + rules.size + repeats }
+   const bindings = usages.filter(usage => usage.kind === 'property').length
+   return { chips, rules: rules.size, repeats, bindings, total: chips + rules.size + repeats + bindings }
 }
 
-/** "2 chips and 1 rule". */
+/** "2 chips, 1 rule and 1 property". */
 export function usesText(counts: UsageCounts, t: T): string {
    const parts: string[] = []
    if (counts.chips > 0) parts.push(counted(counts.chips, t.typstDataUsesChipOne, t.typstDataUsesChipMany))
    if (counts.rules > 0) parts.push(counted(counts.rules, t.typstDataUsesRuleOne, t.typstDataUsesRuleMany))
    if (counts.repeats > 0) parts.push(counted(counts.repeats, t.typstDataUsesRepeatOne, t.typstDataUsesRepeatMany))
+   if (counts.bindings > 0) parts.push(counted(counts.bindings, t.typstDataUsesBindingOne, t.typstDataUsesBindingMany))
    return joinList(parts, t)
+}
+
+/** A toast's message with the sentence saying how many properties the step stopped reading from the data (their
+ *  stored values print again) after it, or alone; null when there is neither. */
+export function withPrunedBindings(message: string | null, prunedBindings: number | undefined, t: T): string | null {
+   const bindings = prunedBindings === undefined || prunedBindings === 0 ? null : counted(prunedBindings, t.typstBindingsPrunedOne, t.typstBindingsPrunedMany)
+   if (bindings === null) return message
+   return message === null ? bindings : `${message} ${bindings}`
 }
 
 // #########

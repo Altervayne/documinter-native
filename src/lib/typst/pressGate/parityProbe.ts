@@ -9,15 +9,22 @@
  * Tables repeat over hostile items and over arrays of plain values, their items picked before they are numbered.
  * The TypeScript evaluator answers the same questions; the native suite compiles the probe and holds the page
  * to those answers.
+ *
+ * The value probe does the same for what a Color and an Image field's value must be: one line per hostile value,
+ * the color `color-at` reads from it (as `to-hex()` writes it) and whether `image-path-at` takes it as a path, held to
+ * dataValues.ts hexColorOf and safeImagePath (every hex form, every white space, Sable's 19 path cases and more).
  */
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
+import { hexColorOf, safeImagePath } from '../model/dataValues'
+import { VALUE_HELPERS } from '../pressEmit'
 import { allOf, anyOf, compare, styleRule, visibility } from '../model/fixtures'
 import { typstPageWords } from '../pageWords'
 
 // -- Type Imports --
 import type { InlineRun } from '../../../types'
+import type { JsonValue } from '../model/jsonText'
 import type { TypstEnvelope } from '../emitDocument'
 import type { Condition, TextRange, VisibilityMode } from '../model/ruleTypes'
 import type { ArrayItemType, DataField, FlowNode, TrackSize, TypstDocument } from '../model/types'
@@ -256,4 +263,59 @@ export function buildParityProbe(): TypstDocument {
 
 export function parityEnvelope(): TypstEnvelope {
    return { title: 'Parity', docTheme: 'light', docAccent: '#2dcea8', pageWords: typstPageWords('en', 'en') }
+}
+
+// ###############
+// # VALUE PROBE #
+// ###############
+
+/** A long path in bytes: ASCII letters, or a two-byte letter repeated (`é`), under a folder. */
+function longPath(unit: string, count: number): string {
+   return JSON.stringify(unit.repeat(count))
+}
+
+/** The hostile values of the value probe, as JSON text; null stands for a key the case does not hold. */
+const VALUE_CASES: readonly (string | null)[] = [
+   // Colors: every form Typst reads, with and without `#`, any case, white space around, and what it refuses.
+   '"#1a7f5a"', '"1a7f5a"', '"#ABC"', '"abc"', '"#abcd"', '"#1a7f5a80"', '"1A7F5AFF"', '"#1a7f5a00"', '" #1a7f5a "',
+   '"\\t#abc\\n"', '"\\u00a0#abc"', '"\\u2003abc\\u3000"', '"\\ufeff#abc"', '"#zzzzzz"', '"red"', '"#12345"', '"#1234567"', '"#"', '""',
+   '"# abc"', '"##abc"', '"#\\uff11\\uff12\\uff13"', '123', '0', 'null', 'true', '[]', '{}', '["#abc"]', null,
+   // Image paths: Sable's 19 cases, then every other rule of the helper.
+   '"samples/acme.png"', '"samples/caf\\u00e9.png"', '5', '"../x.png"', '"a/../a.png"', '"/x.png"', '"samples\\\\x.png"', '"C:/x.png"',
+   '"https://x.com/a.png"', '"data:image/png;base64,AAAA"', '"samples/a\\u0001.png"', '"con.png"', '"samples/nul"', '"a|b.png"',
+   '"samples/x.png "', '"./x.png"', '"samples//x.png"', '"samples/x."', '"x/."', '"COM1.txt"', '"Lpt9"', '"samples/aux.tar.gz"', '"comx.png"',
+   '"logos/acme"', '"a?b.png"', '"a*b.png"', '"a<b.png"', '"a>b.png"', '"a\\"b.png"', '"a\\u007fb.png"', '"con.\\u2028x"', '"samples/ x.png"',
+   '"samples/LOGO.SVG"', longPath('a', 1024), longPath('a', 1025), longPath('\u00e9', 512), longPath('\u00e9', 513),
+]
+
+/** The value probe's data: one case per hostile value, under `value` (none for the missing one). */
+export function valueProbeData(): string {
+   const cases = VALUE_CASES.map(value => (value === null ? '    {}' : `    {"value": ${value}}`))
+   return `{\n  "cases": [\n${cases.join(',\n')}\n  ]\n}\n`
+}
+
+/** What the probe prints for each case, by the TypeScript rules: the color as Typst writes it back (or none), and
+ *  whether the value is a safe image path. */
+export function valueProbeAnswers(): string[] {
+   const data = JSON.parse(valueProbeData()) as { cases: { value?: JsonValue }[] }
+   return data.cases.map((entry, index) => `V${index} ${hexColorOf(entry.value) ?? 'none'} ${safeImagePath(entry.value) === null ? 'no' : 'yes'}`)
+}
+
+/** The value probe's source, reading data.json beside it: the helpers exactly as a document writes them, then one
+ *  line per case. */
+export function valueProbeSource(): string {
+   return [
+      '// The value probe: what color-at and image-path-at read from each hostile value (parityProbe.ts).',
+      '#let data = json("data.json")',
+      ...VALUE_HELPERS,
+      '#set page(width: 210mm, height: auto, margin: 10mm)',
+      '#set text(size: 8pt)',
+      '#for (index, case) in data.cases.enumerate() {',
+      '  let color = color-at("value", from: case)',
+      '  let path = image-path-at("value", from: case)',
+      '  [#("V" + str(index)) #(if color == none { "none" } else { color.to-hex() }) #(if path == none { "no" } else { "yes" })]',
+      '  parbreak()',
+      '}',
+      '',
+   ].join('\n')
 }

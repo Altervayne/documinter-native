@@ -28,6 +28,7 @@ import type { DataField, DataPath, DataSample, OperationResult, SampleId, TypstD
 
 const SEED_NUMBER = 1234.5
 const SEED_ITEM_COUNT = 3
+const SEED_COLOR = '#2f6b4f'
 
 // The key a new Array field of items starts from, and the String field each of its items gets.
 const NEW_ITEMS_KEY = 'items'
@@ -66,6 +67,8 @@ function plainSeed(type: DataField['type'], key: string, today: string, index: n
       case 'object':  return {}
       case 'array':   return []
       case 'string':  return index === null ? readableKey(key) : `${readableKey(key)} ${index + 1}`
+      case 'color':   return SEED_COLOR
+      case 'image':   return index === null ? `samples/${key}.png` : `samples/${key}-${index + 1}.png`
    }
 }
 

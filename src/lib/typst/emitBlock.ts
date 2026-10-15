@@ -26,10 +26,11 @@ import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import type { CellRules, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
-import type { FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
+import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 import type { BandFit } from './bandFit'
+import type { LinePaint } from './tableLinesEmit'
 
 // -- Utils Imports --
 import { isOrderedMarker, markerOrDefault } from '../listMarkers'
@@ -544,9 +545,29 @@ function writeBodyCell(
    writer.syntax(']')
 }
 
+/** The line color a table reads from the data, as the recoloring of its lines printed once for the table (read
+ *  where the table sits) and of those printed with each item of its repeated rows (read there too); none without a
+ *  binding that reads. */
+function linePaint(bindings: LeafBindings, tableId: string, context: BlockEmitContext): LinePaint {
+   const path = bindings.from?.lineColor
+   const press = context.press
+   if (path === undefined || press === undefined) return { table: null, item: null }
+   const source = rowRepeatSource({ id: tableId, rowBindings: bindings.rowBindings }, (bindings.rowBindings ?? []).find(binding => binding.repeat !== undefined)?.row ?? -1)
+   const recolor = (scope: RepeatScope | null): ((paint: string) => string) | null => {
+      if (press.color(path, scope, null, 'lineColor') === null) return null
+      return paint => press.color(path, scope, paint, 'lineColor') ?? paint
+   }
+   const tableScope = templateScope(context)
+   return {
+      table: recolor(tableScope),
+      item:  source === null ? recolor(tableScope) : recolor(repeatScope(source.array, (context.repeat?.depth ?? -1) + 1)),
+   }
+}
+
 /** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
- *  it), its column alignment, its lines (tableLinesEmit.ts), its header (repeated on every page unless it is set
- *  to the first; none while it is turned off, its cells still giving the column count), then its body rows. A row
+ *  it), its column alignment, its lines (tableLinesEmit.ts, their color read from the data when bound), its header
+ *  (repeated on every page unless it is set to the first; none while it is turned off, its cells still giving the
+ *  column count), then its body rows. A row
  *  range bound to the data is spread into the cells, once per printed item of its array and / or only when its
  *  visibility shows it; its cells are written once, as the template every printed item comes from. A range's inner
  *  lines are written with its cells, so they print for every item; its top and bottom lines around it, so they
@@ -561,7 +582,7 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
    })
    const hasHeader = headers.length > 0 && bindings.headerRow !== false
-   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true)
+   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true, linePaint(bindings, block.id, context))
    const writeLines = (written: readonly string[], separator: string, after = ''): void => {
       for (const line of written) writer.syntax(`${separator}${line}${after}`)
    }
@@ -614,10 +635,11 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       for (; rowIndex < end; rowIndex += 1) {
          for (let column = 0; column < columnCount; column += 1) {
             writer.syntax('\n    ')
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column), lines.cellStroke(rowIndex, column))
+            const stroke = scope === null ? lines.cellStroke(rowIndex, column) : lines.cellStroke(rowIndex, column, true) ?? lines.itemCellStroke
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column), stroke)
             writer.syntax(',')
          }
-         if (rowIndex < end - 1) writeLines(lines.linesUnder(rowIndex), '\n    ', ',')
+         if (rowIndex < end - 1) writeLines(lines.linesUnder(rowIndex, scope !== null), '\n    ', ',')
       }
       writer.syntax(opening.close)
       writeLines(lines.linesUnder(end - 1), ',\n  ')
@@ -629,18 +651,29 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
 // # CORE #
 // ########
 
-/** A callout's tinted frame, up to its body. */
-function calloutOpening(block: Block, context: BlockEmitContext): string {
+/** A color tinted at 12% over the page surface, as the HTML export tints a custom-colored callout; mirrored in sRGB. */
+function calloutTint(color: string, context: BlockEmitContext): string {
+   return `color.mix((${color}, 12%), (${typstRgb(context.colors.pageFill)}, 88%), space: rgb)`
+}
+
+/** A callout's tinted frame, up to its body. Its color read from the data (`colorPath`) gives the border and the 12%
+ *  tint, as a custom color does; its style or custom color is the fallback, border and fill alike. */
+function calloutOpening(block: Block, context: BlockEmitContext, colorPath: DataPath | undefined): string {
    let fill:        string
    let borderColor: string
    if (block.calloutColor) {
       borderColor = typstRgb(block.calloutColor)
-      // The HTML export tints a custom-colored callout at 12% over the page surface; mirrored in sRGB.
-      fill = `color.mix((${typstRgb(block.calloutColor)}, 12%), (${typstRgb(context.colors.pageFill)}, 88%), space: rgb)`
+      fill = calloutTint(borderColor, context)
    } else {
       const style = block.style ?? 'info'
       fill        = typstRgb(context.colors.callout[style].bg)
       borderColor = typstRgb(context.colors.callout[style].border)
+   }
+   const scope = templateScope(context)
+   const bound = colorPath === undefined ? null : context.press?.color(colorPath, scope, null, 'calloutColor') ?? null
+   if (colorPath !== undefined && bound !== null) {
+      fill = `{ let paint = ${bound}; if paint == none { ${fill} } else { ${calloutTint('paint', context)} } }`
+      borderColor = context.press?.color(colorPath, scope, borderColor, 'calloutColor') ?? borderColor
    }
    return `#block(fill: ${fill}, stroke: (left: 3pt + ${borderColor}), inset: (x: 1em, y: 0.75em), radius: 6pt, width: 100%)[`
 }
@@ -668,7 +701,7 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          return
 
       case 'callout':
-         writer.syntax(calloutOpening(block, context))
+         writer.syntax(calloutOpening(block, context, bindings.from?.calloutColor))
          body()
          writer.syntax(']')
          return
@@ -831,7 +864,7 @@ function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitCo
          writer.syntax(`#hide[#heading(level: ${HEADING_LEVELS[block.type]}, outlined: false, bookmarked: false, numbering: none)[${line}]${handleLabel(block)}]`)
          return
       case 'callout':
-         writer.syntax(`#hide[${calloutOpening(block, context)}${line}]]`)
+         writer.syntax(`#hide[${calloutOpening(block, context, undefined)}${line}]]`)
          return
       case 'list':
          writer.syntax(`#hide[${listOpening(markerOrDefault(block.listMarker))}[${line}])]`)

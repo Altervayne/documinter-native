@@ -7,7 +7,7 @@
 
 // -- Utils Imports --
 import { fieldAt, isRowNumberPath } from '../model/dataPath'
-import { plainItemType, valueTypeAt } from '../model/pressFields'
+import { holdsComparableItems, plainItemType, valueTypeAt } from '../model/pressFields'
 import { operatorsFor } from '../model/ruleOperators'
 
 // -- Type Imports --
@@ -22,7 +22,7 @@ import type { T } from '../../i18n'
 export type OperatorMenuEntry = { kind: 'operator'; operator: ComparisonOperator } | { kind: 'separator' }
 
 /** What the operators of a field compare: its own type, the items of an array of plain values, or only
- *  presence (an object, an array of objects, a path no field declares). */
+ *  presence (an object, a color, an image, an array of them, a path no field declares). */
 export type OperatorFamily = 'string' | 'number' | 'date' | 'boolean' | 'plainArray' | 'presence'
 
 // #############
@@ -52,10 +52,10 @@ const NUMBER_SYMBOLS: Partial<Record<ComparisonOperator, string>> = {
 export function operatorFamily(fields: readonly DataField[], path: DataPath): OperatorFamily {
    if (isRowNumberPath(path)) return valueTypeAt(fields, path) === null ? 'presence' : 'number'
    const type = valueTypeAt(fields, path)
-   if (type === null || type === 'object') return 'presence'
+   if (type === null || type === 'object' || type === 'color' || type === 'image') return 'presence'
    if (type === 'array') {
       const array = fieldAt(fields, path)
-      return array !== null && plainItemType(array) !== null ? 'plainArray' : 'presence'
+      return array !== null && holdsComparableItems(array) ? 'plainArray' : 'presence'
    }
    return type
 }

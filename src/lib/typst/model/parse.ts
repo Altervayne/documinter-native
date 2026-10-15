@@ -25,6 +25,7 @@ import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
+import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES } from './propertyFrom'
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
@@ -257,6 +258,16 @@ function checkRepeatPath(value: unknown, path: string): void {
    if (!isRootRepeatPath(expectDataPath(value, path))) fail(path, 'a repeat reads an array from the root of the data')
 }
 
+/** A `from` map: at least one of `keys`, each a data path. Whether the path names a field of the right type is read,
+ *  not refused (propertyBindings.ts): a retyped field leaves its bindings flagged. */
+function checkFrom(value: unknown, path: string, keys: readonly string[]): JsonObject {
+   const from = expectObject(value, path)
+   expectKeys(from, path, keys)
+   if (Object.keys(from).length === 0) fail(path, 'expected at least one property read from the data')
+   for (const key of Object.keys(from)) expectDataPath(from[key], `${path}.${key}`)
+   return from
+}
+
 // #########
 // # RULES #
 // #########
@@ -485,6 +496,12 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    optional(node, 'fit', path, (value, valuePath) => expectOneOf(value, valuePath, IMAGE_FITS))
    if ('slot' in node && !SLOT_LEAF_TYPES.has(type as LeafType)) fail(`${path}.slot`, 'a text leaf only')
    optional(node, 'slot', path, checkSlot)
+   optional(node, 'from', path, (value, fromPath) => {
+      const from = checkFrom(value, fromPath, LEAF_PROPERTIES)
+      for (const property of LEAF_PROPERTIES) {
+         if (property in from && !leafTakesProperty(type as LeafType, property)) fail(`${fromPath}.${property}`, 'not a property of this block')
+      }
+   })
 }
 
 function checkSlot(value: unknown, path: string): void {
@@ -573,7 +590,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          expectArray(node.cells, `${path}.cells`).forEach((entry, index) => {
             const cellPath = `${path}.cells[${index}]`
             const cell = expectObject(entry, cellPath)
-            expectKeys(cell, cellPath, ['id', 'body', 'colSpan', 'rowSpan', 'fill', 'align', 'verticalAlign'])
+            expectKeys(cell, cellPath, version === 1 ? ['id', 'body', 'colSpan', 'rowSpan', 'fill', 'align', 'verticalAlign'] : ['id', 'body', 'colSpan', 'rowSpan', 'fill', 'align', 'verticalAlign', 'from'])
             expectId(cell.id, `${cellPath}.id`)
             checkNodeList(cell.body, `${cellPath}.body`, nested)
             optional(cell, 'colSpan', cellPath, expectPositiveInteger)
@@ -581,6 +598,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
             optional(cell, 'fill', cellPath, expectString)
             optional(cell, 'align', cellPath, (align, alignPath) => expectOneOf(align, alignPath, ALIGNS))
             optional(cell, 'verticalAlign', cellPath, (align, alignPath) => expectOneOf(align, alignPath, CONTENT_VERTICALS))
+            optional(cell, 'from', cellPath, (from, fromPath) => checkFrom(from, fromPath, CELL_PROPERTIES))
          })
          optional(node, 'repeat', path, checkItemRepeat)
          return
@@ -601,7 +619,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version, false, ['from']))
          optional(node, 'label', path, expectTrimmedName)
          optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
@@ -614,6 +632,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          optional(node, 'lock', path, (lock, lockPath) => expectOneOf(lock, lockPath, LOCKS))
          optional(node, 'frame', path, checkPlacedFrame)
          optional(node, 'contentAlign', path, checkContentAlign)
+         optional(node, 'from', path, (from, fromPath) => checkFrom(from, fromPath, PLACED_PROPERTIES))
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'break':

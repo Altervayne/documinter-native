@@ -1,0 +1,102 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 410,
+    "end": 486
+  },
+  {
+    "id": "brand-cards",
+    "file": "/main.typ",
+    "start": 488,
+    "end": 1693,
+    "repeat": true
+  },
+  {
+    "id": "card-swatch",
+    "file": "/main.typ",
+    "start": 700,
+    "end": 1011,
+    "anchor": "place-card-swatch",
+    "measuresOverflow": true
+  },
+  {
+    "id": "card-outline",
+    "file": "/main.typ",
+    "start": 1013,
+    "end": 1295,
+    "anchor": "place-card-outline",
+    "measuresOverflow": true
+  },
+  {
+    "id": "card-name",
+    "file": "/main.typ",
+    "start": 1297,
+    "end": 1326
+  },
+  {
+    "id": "card-callout",
+    "file": "/main.typ",
+    "start": 1328,
+    "end": 1636
+  },
+  {
+    "id": "paper-row",
+    "file": "/main.typ",
+    "start": 1695,
+    "end": 2333,
+    "repeat": true
+  },
+  {
+    "id": "paper-swatch",
+    "file": "/main.typ",
+    "start": 2002,
+    "end": 2065,
+    "anchor": "blk-paper-swatch"
+  },
+  {
+    "id": "paper-name-text",
+    "file": "/main.typ",
+    "start": 2123,
+    "end": 2148
+  },
+  {
+    "id": "paper-accent",
+    "file": "/main.typ",
+    "start": 2242,
+    "end": 2305,
+    "anchor": "blk-paper-accent"
+  },
+  {
+    "id": "tiles-row",
+    "file": "/main.typ",
+    "start": 2335,
+    "end": 2750,
+    "repeat": true
+  },
+  {
+    "id": "tile-swatch",
+    "file": "/main.typ",
+    "start": 2610,
+    "end": 2672,
+    "anchor": "blk-tile-swatch"
+  },
+  {
+    "id": "tile-name-text",
+    "file": "/main.typ",
+    "start": 2699,
+    "end": 2722
+  },
+  {
+    "id": "paper-table",
+    "file": "/main.typ",
+    "start": 2752,
+    "end": 3273
+  },
+  {
+    "id": "accent-table",
+    "file": "/main.typ",
+    "start": 3275,
+    "end": 3535
+  }
+]

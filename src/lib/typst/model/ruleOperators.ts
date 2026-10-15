@@ -29,6 +29,8 @@ const OPERATORS_BY_TYPE: Record<DataFieldType, readonly ComparisonOperator[]> = 
    number:  [...PRESENCE, ...NUMBER_OPERATORS],
    date:    [...PRESENCE, 'on', 'notOn', 'before', 'after', 'onOrBefore', 'onOrAfter'],
    boolean: [...PRESENCE, 'isTrue', 'isFalse'],
+   color:   PRESENCE,
+   image:   PRESENCE,
    object:  PRESENCE,
    array:   [...PRESENCE, 'contains', 'notContains'],
 }
@@ -54,8 +56,9 @@ const DATE_OPERATORS: ReadonlySet<ComparisonOperator> = new Set(['on', 'notOn', 
 
 const ORDER_OPERATORS: ReadonlySet<ComparisonOperator> = new Set(['greater', 'greaterOrEqual', 'less', 'lessOrEqual'])
 
-/** The operators a value of `type` takes. `plainItems` says whether an array holds plain values; the row
- *  number of an item takes the number operators only (it is always there). */
+/** The operators a value of `type` takes. `plainItems` says whether an array holds plain values a rule can look
+ *  for (pressFields.ts holdsComparableItems); the row number of an item takes the number operators only (it is
+ *  always there). A color or an image is tested for presence only. */
 export function operatorsFor(type: DataFieldType, options: { plainItems?: boolean; rowNumber?: boolean } = {}): readonly ComparisonOperator[] {
    if (options.rowNumber) return NUMBER_OPERATORS
    if (type === 'array' && !options.plainItems) return PRESENCE

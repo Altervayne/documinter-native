@@ -1,5 +1,5 @@
 // -- Icon Imports --
-import { Braces, Brackets, Calendar, Hash, ToggleLeft, Type } from 'lucide-react'
+import { Braces, Brackets, Calendar, Hash, Image, Palette, ToggleLeft, Type } from 'lucide-react'
 
 // -- Type Imports --
 import type { DataFieldType } from '../lib/typst/model/types'
@@ -17,6 +17,8 @@ export function DataTypeIcon({ type, size = 13, className }: DataTypeIconProps) 
       case 'number':  return <Hash size={size} className={className} />
       case 'boolean': return <ToggleLeft size={size} className={className} />
       case 'date':    return <Calendar size={size} className={className} />
+      case 'color':   return <Palette size={size} className={className} />
+      case 'image':   return <Image size={size} className={className} />
       case 'array':   return <Brackets size={size} className={className} />
       case 'object':  return <Braces size={size} className={className} />
    }

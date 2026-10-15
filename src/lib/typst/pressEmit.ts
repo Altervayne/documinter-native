@@ -4,19 +4,22 @@
  * library only, so a stock compiler runs the exported source with the developer's data. Every helper is total:
  * a missing key, a wrong type or a value that does not read gives none, which prints nothing and matches no
  * test, so bad data never stops a compile; only data that is not JSON at all does. A bound value is a call
- * returning text, never content, so its glyphs carry the span of the call and resolve to the chip. Only the
- * helpers the document uses are written.
+ * returning text, never content, so its glyphs carry the span of the call and resolve to the chip. A property bound
+ * to the data (a frame's fill) reads its color through `color-at`, which gives the template's own color for any value
+ * that is not a hex color (dataValues.ts holds the same rule). Only the helpers the document uses are written.
  */
 
 // -- Utils Imports --
 import { itemPathOf, itemValueArray, rowNumberArray } from './model/dataPath'
 import { pathUsages } from './model/pressCascade'
-import { effectiveFormat, printingFieldAt } from './model/pressFields'
+import { effectiveFormat, printingFieldAt, valueTypeAt } from './model/pressFields'
 import { isPathInScope } from './model/pressScope'
+import { bindingPathProblem } from './model/propertyBindings'
 import { typstStringLiteral } from './inlineTypst'
 import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
 
 // -- Type Imports --
+import type { BoundProperty } from './model/propertyFrom'
 import type { RuleSite } from './model/ruleSites'
 import type { StyleRule, Visibility } from './model/ruleTypes'
 import type { DataFieldFormat, DataPath, NodeId, PressLayer, TypstDocument, TypstStyles } from './model/types'
@@ -247,6 +250,42 @@ const FIELD_CLOSE = String.raw`  else if type(value) == str { value }
   else { none }
 }`
 
+// ==== Property helpers ====
+
+const COLOR_AT = String.raw`// The forms of a hex color, bound once: 3, 4, 6 or 8 digits, "#" optional.
+#let hex-color = regex("^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+
+// The color at a path when it is a hex color ("#1a7f5a", "1a7f5a", "#abc", with opacity "#1a7f5a80", spaces around
+// it ignored), else the fallback: the template's own color, or none where it has none.
+#let color-at(path, from: data, fallback: none) = {
+  let value = value-at(path, from: from)
+  if type(value) != str { return fallback }
+  let hex = value.trim()
+  if hex.match(hex-color) == none { return fallback }
+  rgb(if hex.starts-with("#") { hex } else { "#" + hex })
+}`
+
+/** The image path helper: the parity probe holds it to dataValues.ts safeImagePath (the image emission writes it
+ *  with the images, Image from data). */
+export const IMAGE_PATH_AT = String.raw`// Characters no portable file name holds, and the device names Windows reserves. Bound once: a regex built inside
+// a function is built again on every call.
+#let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
+#let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?$")
+
+// The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
+// else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or
+// ".." step, a step ending in a dot or a space, or a device name.
+#let image-path-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) != str or value == "" or value.len() > 1024 { return none }
+  if value.starts-with("/") or value.match(unsafe-character) != none { return none }
+  if value.split("/").any(step => step in ("", ".", "..") or step.ends-with(".") or step.ends-with(" ") or step.match(device-name) != none) { return none }
+  value
+}`
+
+/** The helpers a probe of the value rules calls: the lookup, the color and the image path. */
+export const VALUE_HELPERS: readonly string[] = [VALUE_AT_ITSELF, COLOR_AT, IMAGE_PATH_AT]
+
 // #########
 // # TYPES #
 // #########
@@ -293,17 +332,22 @@ export interface RepeatLoopHead {
 export interface PressUses {
    formats:     ReadonlySet<DataFieldFormat>
    repeats:     boolean
-   /** Whether a chip reads the item itself of an array of plain values. */
+   /** Whether a chip or a property reads the item itself of an array of plain values. */
    itemItself:  boolean
+   /** Whether a property reads its color from the data. */
+   colors:      boolean
    helpers:     ReadonlySet<RuleHelper>
    conditions:  readonly ConditionDefinition[]
 }
 
 /** How the writer turns the Press into expressions: a chip into the call printing it (null when it prints
- *  nothing where it sits), a rule into its test (null for a style rule that is incomplete where it sits). */
+ *  nothing where it sits), a rule into its test (null for a style rule that is incomplete where it sits), a color
+ *  property bound to `path` into the color it prints, `fallback` (a Typst color, or null for none) when the data
+ *  gives no hex color (null when the binding cannot read where it sits: the property prints its own value). */
 export interface PressEmitter {
-   chip: (path: DataPath, scope: RepeatScope | null) => string | null
-   test: (rule: Visibility | StyleRule, scope: TestScope) => string | null
+   chip:  (path: DataPath, scope: RepeatScope | null) => string | null
+   test:  (rule: Visibility | StyleRule, scope: TestScope) => string | null
+   color: (path: DataPath, scope: RepeatScope | null, fallback: string | null, property: BoundProperty) => string | null
 }
 
 // ###########
@@ -403,6 +447,16 @@ export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatS
    return `field(${settings.join(', ')})`
 }
 
+/** The color a property bound to `path` prints where `scope` is the repeat in force, `fallback` (a Typst color, or
+ *  null for none) when the data gives none: a `color-at` call. Null when the binding cannot read there (no Color
+ *  field at the path, or an item of an array not in scope): the property then prints its own value. */
+export function colorExpression(press: PressLayer, path: DataPath, scope: RepeatScope | null, fallback: string | null, property: BoundProperty): string | null {
+   if (bindingPathProblem(press.fields, path, property, [scope?.array ?? null]) !== null) return null
+   const settings = lookupArguments(path, scope)
+   if (fallback !== null) settings.push(`fallback: ${fallback}`)
+   return `color-at(${settings.join(', ')})`
+}
+
 /** The emitter of a document's Press and what it needs from the helpers, for the rules at `sites` (the
  *  document's, and those of any stand-in written in place of a node). */
 export function pressEmission(document: TypstDocument, press: PressLayer, sites: readonly RuleSite[]): { emitter: PressEmitter; uses: PressUses } {
@@ -410,8 +464,13 @@ export function pressEmission(document: TypstDocument, press: PressLayer, sites:
    const formats = new Set<DataFieldFormat>()
    let repeats = false
    let itemItself = false
+   let colors = false
    for (const usage of pathUsages(document, () => true)) {
       if (usage.kind === 'repeat') repeats = true
+      if (usage.kind === 'property' && valueTypeAt(press.fields, usage.path) === 'color' && usage.property !== 'image') {
+         colors = true
+         if (itemValueArray(usage.path) !== null) itemItself = true
+      }
       if (usage.kind !== 'chip') continue
       if (itemValueArray(usage.path) !== null) itemItself = true
       const field = printingFieldAt(press.fields, usage.path)
@@ -420,10 +479,11 @@ export function pressEmission(document: TypstDocument, press: PressLayer, sites:
    }
    return {
       emitter: {
-         chip: (path, scope) => chipExpression(press, path, scope),
-         test: rules.test,
+         chip:  (path, scope) => chipExpression(press, path, scope),
+         test:  rules.test,
+         color: (path, scope, fallback, property) => colorExpression(press, path, scope, fallback, property),
       },
-      uses: { formats, repeats, itemItself, helpers: rules.helpers, conditions: rules.definitions },
+      uses: { formats, repeats, itemItself, colors, helpers: rules.helpers, conditions: rules.definitions },
    }
 }
 
@@ -500,6 +560,7 @@ export function pressPreamble({ locale, data, sampleJson, uses }: PressPreambleO
          ...(writesIsoDates ? [FIELD_ISO_DATE] : []),
          FIELD_CLOSE,
       ].join('\n'),
+      ...(uses.colors ? [COLOR_AT] : []),
       ...ruleHelperParts(uses.helpers, writesDates),
       ...(conditions === '' ? [] : [conditions]),
    ]

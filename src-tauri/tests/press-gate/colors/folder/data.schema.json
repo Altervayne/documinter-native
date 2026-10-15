@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Brand sheet",
+  "type": "object",
+  "properties": {
+    "sheet": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "accent": {
+          "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+          "type": "string",
+          "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+        }
+      },
+      "required": [
+        "title",
+        "accent"
+      ]
+    },
+    "brands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "brand": {
+            "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+          },
+          "tint": {
+            "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "papers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "tiles": {
+      "description": "A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template's color.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+      }
+    }
+  },
+  "required": [
+    "sheet",
+    "brands",
+    "papers",
+    "tiles"
+  ]
+}

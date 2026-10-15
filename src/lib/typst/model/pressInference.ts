@@ -1,6 +1,8 @@
 /*
  * The field list read from sample data, and its merge into the fields the typographer already owns. A
- * string is a string, or a date when every value of the key is an ISO calendar date; a number is a number;
+ * string is a string, or a date when every value of the key is an ISO calendar date, a color when every value is
+ * `#` and 3, 4, 6 or 8 hex digits (never bare digits, which read as text), an image when every value is a safe
+ * path ending in an image extension (dataValues.ts); a number is a number;
  * an object is an object; an array's items share one type, read the same way, and an array of objects has item
  * fields read across every item of every sample. Formats are left to each type's own: money and percentages
  * look like any number in the data. The merge only appends: an existing field keeps its type, label, format,
@@ -10,6 +12,7 @@
 // -- Utils Imports --
 import { childPath, isDataKey } from './dataPath'
 import { isJsonObject } from './jsonText'
+import { looksLikeColor, looksLikeImagePath } from './dataValues'
 import { isIsoDate } from './pressData'
 import { holdsFields } from './pressFields'
 
@@ -41,24 +44,41 @@ export interface FieldMerge {
  *  its items; 'mixedArray' mixes item types). */
 type ValueShape = Exclude<DataFieldType, 'array'> | `array:${ArrayItemType}` | 'emptyArray' | 'mixedArray'
 
+/** The shapes of a string: any mix of them is a string. */
+const TEXT_SHAPES: ReadonlySet<string> = new Set(['string', 'date', 'color', 'image'])
+const TEXT_ITEM_SHAPES: ReadonlySet<string> = new Set([...TEXT_SHAPES].map(shape => `array:${shape}`))
+
 // #############
 // # INFERENCE #
 // #############
 
 function plainShape(value: JsonValue): Exclude<ArrayItemType, 'object'> | 'object' | null {
    if (value === null) return null
-   if (typeof value === 'string') return isIsoDate(value) ? 'date' : 'string'
+   if (typeof value === 'string') return stringShape(value)
    if (typeof value === 'number') return 'number'
    if (typeof value === 'boolean') return 'boolean'
    if (Array.isArray(value)) return null
    return 'object'
 }
 
-/** The one type the items of an array share: dates among strings make strings; nulls say nothing. */
+/** What a string holds: a date, a color, an image path, or text. */
+function stringShape(value: string): 'date' | 'color' | 'image' | 'string' {
+   if (isIsoDate(value)) return 'date'
+   if (looksLikeColor(value)) return 'color'
+   return looksLikeImagePath(value) ? 'image' : 'string'
+}
+
+/** Whether every shape is one of `text` and they are not all one: a mix of the kinds of string, which is a string. */
+function mixesText(shapes: ReadonlySet<string>, text: ReadonlySet<string>): boolean {
+   return shapes.size > 1 && [...shapes].every(shape => text.has(shape))
+}
+
+/** The one type the items of an array share: dates, colors or image paths among other strings make strings;
+ *  nulls say nothing. */
 function itemShape(items: readonly JsonValue[]): ValueShape {
    if (items.some(Array.isArray)) return 'mixedArray'
    const shapes = new Set(items.map(plainShape).filter(shape => shape !== null))
-   if (shapes.size === 2 && shapes.has('date') && shapes.has('string')) return 'array:string'
+   if (mixesText(shapes, TEXT_SHAPES)) return 'array:string'
    if (shapes.size > 1) return 'mixedArray'
    const [shape] = shapes
    return shape === undefined ? 'emptyArray' : `array:${shape}`
@@ -69,16 +89,16 @@ function shapeOf(value: JsonValue): ValueShape | null {
    return plainShape(value)
 }
 
-/** The shape all values of one key agree on. A key holding both dates and other strings is a string, and so is
- *  an array holding dates in one sample and other strings in another. */
+/** The shape all values of one key agree on. A key holding both dates (or colors, or image paths) and other
+ *  strings is a string, and so is an array holding dates in one sample and other strings in another. */
 function commonShape(values: readonly JsonValue[]): { shape: ValueShape; conflict: boolean } {
    let shapes = values.map(shapeOf).filter((shape): shape is ValueShape => shape !== null)
    if (shapes.some(shape => shape.startsWith('array:') || shape === 'mixedArray')) shapes = shapes.filter(shape => shape !== 'emptyArray')
    if (shapes.length === 0) return { shape: 'string', conflict: false }
    if (shapes.every(shape => shape === 'emptyArray')) return { shape: 'array:object', conflict: false }
    const distinct = new Set(shapes)
-   if (distinct.size === 2 && distinct.has('date') && distinct.has('string')) return { shape: 'string', conflict: false }
-   if (distinct.size === 2 && distinct.has('array:date') && distinct.has('array:string')) return { shape: 'array:string', conflict: false }
+   if (mixesText(distinct, TEXT_SHAPES)) return { shape: 'string', conflict: false }
+   if (mixesText(distinct, TEXT_ITEM_SHAPES)) return { shape: 'array:string', conflict: false }
    return { shape: shapes[0], conflict: distinct.size > 1 }
 }
 

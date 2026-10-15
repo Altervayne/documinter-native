@@ -10,6 +10,7 @@ import { anchoredRunOf, siblingList } from '../lib/typst/model/placedAnchors'
 import { placedOwnName } from '../lib/typst/model/placedName'
 import { moveNodeInto } from '../lib/typst/nodeMoves'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind, typstTextUndoKind } from '../lib/typst/model/undoKinds'
+import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
 
 // -- Type Imports --
 import type { TypstEditing } from '../contexts/TypstEditingContext'
@@ -60,12 +61,14 @@ export function nodeOperationsOf(
    const structural = { coalesce: false }
    const commitStructure = (operation: Parameters<typeof editing.commit>[1]): readonly NodeId[] =>
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, structural)
-   // A move out of a repeat's template (or into another array's) drops the item chips it can no longer read, in the
-   // same step; the toast says how many.
+   // A move out of a repeat's template (or into another array's) drops the item chips and the property bindings it
+   // can no longer read, in the same step; the toast says how many.
    const commitMove = (operation: Parameters<typeof editing.commit>[1]): readonly NodeId[] => {
-      const pruned = operation(editing.document).pruned ?? 0
+      const planned = operation(editing.document)
+      const pruned = planned.pruned ?? 0
       const touched = commitStructure(operation)
-      if (touched.length > 0 && pruned > 0) toast.showToast(lang.t.typstMovePruned.replace('{count}', String(pruned)), { type: 'success' })
+      const message = withPrunedBindings(pruned > 0 ? lang.t.typstMovePruned.replace('{count}', String(pruned)) : null, planned.prunedBindings, lang.t)
+      if (touched.length > 0 && message !== null) toast.showToast(message, { type: 'success' })
       return touched
    }
 

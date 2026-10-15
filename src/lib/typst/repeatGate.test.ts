@@ -52,6 +52,8 @@ const CASES: RepeatCase[] = [
    { folder: 'repeat-french', document: buildExhibitorDocument({ language: 'fr' }), envelope: exhibitorEnvelope('fr'), folderForm: true },
    { folder: 'repeat-auto-cell', document: buildEmptyCellDocument(), envelope: exhibitorEnvelope('en', papersTitle()) },
    { folder: 'repeat-placed', document: buildExhibitorDocument({ badge: true }), envelope: exhibitorEnvelope(), folderForm: true, nodes: true },
+   { folder: 'repeat-placed-behind', document: buildExhibitorDocument({ badge: true, badgeLayer: 'background' }), envelope: exhibitorEnvelope(), folderForm: true, nodes: true },
+   { folder: 'repeat-grid-behind', document: buildPapersDocument('en', true), envelope: exhibitorEnvelope('en', papersTitle()), folderForm: true, nodes: true },
 ]
 
 // ###########
@@ -141,6 +143,27 @@ describe('the repeat golden folders', () => {
          expect(source).toContain(`${marker}#box[#box(width: 20mm`)
          expect(source).not.toContain(`${marker}#box[#box[`)
       }
+   })
+
+   it('hold a flow item behind the text in its copy, above the background of the copy, in the preview and every export alike', async () => {
+      const behindCase = CASES[9]
+      const held = '#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 56mm, dy: 0.5mm)[#box[#box(width: 20mm'
+      const preview = previewBundle(behindCase).main
+      expect(preview).toContain(held)
+      expect(preview).toContain(`] <place-${BADGE_ID}>]]`)
+      for (const source of [preview, ...await exportedSources(behindCase)]) {
+         expect(source).toContain(held)
+         // No marker is left, so no page draws flow items and the helpers are not written.
+         expect(source).not.toContain('flow-item-marker')
+         expect(source).not.toContain('flow-items(')
+      }
+   })
+
+   it('hold a flow item behind the text in an `auto` cell of a repeated row at the width of its content, and in a copy at the full width', () => {
+      const cell = previewBundle(CASES[10]).main
+      expect(cell).toContain('#block(sticky: true, below: 0pt)[#place(left, dx: 0mm, dy: 0mm)[#box[#box(width: 9mm')
+      expect(cell).not.toContain('#block(sticky: true, below: 0pt, width: 100%)')
+      expect(previewBundle(CASES[9]).main).toContain('#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 56mm')
    })
 
    it('mark the Repeat and the repeated grid in the node table, and no other row', () => {

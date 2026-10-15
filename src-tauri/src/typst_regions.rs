@@ -314,6 +314,9 @@ const SAME_TEXT_LINE_PT: f64 = 0.5;
 /// stroke under a fraction of a pixel at any zoom the page is read at.
 const VISIBLE_OVERFLOW_PT: f64 = 0.5;
 
+/// The prefix of the label on a placed item's outer box (emitNode.ts `placedLabel`).
+const PLACED_LABEL_PREFIX: &str = "place-";
+
 impl OrientedFrame {
   /// The frame of a local rectangle of `size` at the origin under a transform, or `None` when it is upright.
   fn rotated(ts: Transform, size: Size) -> Option<Self> {
@@ -849,7 +852,17 @@ impl Walk<'_> {
             let own = Bounds::of(group_ts, rect.min, rect.max);
             self.clip = Some(outer_clip.map_or(own, |outer| outer.intersection(own)));
           }
+          // A placed item's lines lie wherever it was placed, not where its copy ends: an item hanging below its copy
+          // (behind the text, held in the copy's block) never makes the copy taller than its page. Its own overflow is
+          // still measured on the item.
+          let is_placed_item = group.label.is_some_and(|label| label.resolve().as_str().starts_with(PLACED_LABEL_PREFIX) && self.table.anchors.contains_key(&label));
+          let lowest_before: Vec<f64> = if is_placed_item { self.copies.iter().map(|open| open.lowest_text).collect() } else { Vec::new() };
           let inner = self.frame(&group.frame, group_ts, boxes);
+          if is_placed_item {
+            for (open, lowest) in self.copies.iter_mut().zip(lowest_before) {
+              open.lowest_text = lowest;
+            }
+          }
           self.clip = outer_clip;
           let size = group.frame.size();
           let bounds = Bounds::of(group_ts, Point::zero(), Point::new(size.x, size.y));

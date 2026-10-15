@@ -27,6 +27,8 @@ export function problemMessage(problem: ValueProblem, t: T): string {
       number:  t.typstDataProblemNumber,
       date:    t.typstDataProblemDate,
       boolean: t.typstDataProblemBoolean,
+      color:   t.typstDataProblemColor,
+      image:   t.typstDataProblemImage,
       object:  t.typstDataProblemObject,
       array:   t.typstDataProblemArray,
    }[problem.expected]

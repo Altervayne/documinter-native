@@ -22,6 +22,8 @@ export function dataTypeLabel(type: DataFieldType, t: T): string {
       case 'number':  return t.typstDataTypeNumber
       case 'boolean': return t.typstDataTypeBoolean
       case 'date':    return t.typstDataTypeDate
+      case 'color':   return t.typstTypeColor
+      case 'image':   return t.typstTypeImage
       case 'array':   return t.typstDataTypeArray
       case 'object':  return t.typstDataTypeObject
    }

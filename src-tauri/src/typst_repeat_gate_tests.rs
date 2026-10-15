@@ -3,12 +3,15 @@
 // Folder export compiles on a stand-in for the stock `typst` command from its default data and from each sample,
 // each Single .typ alone or from `--input data=`, and each preview bundle both there and through the app's own
 // compile. In the preview every printed item reaches the page as groups labeled `rep-<id>-<index>`, the index
-// being the item's place in its array; no label reaches an exported page, and the labels move no glyph.
+// being the item's place in its array; no label reaches an exported page, and the labels move no glyph. Then the
+// brand sheet (colorsGate.test.ts), whose frames, cells, callouts and table lines take their colors from the data or
+// keep their own, and the value probe, whose page the TypeScript value rules answered first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use typst::layout::{Frame, FrameItem};
+use typst::visualize::Paint;
 use typst_layout::PagedDocument;
 
 use crate::typst_compile::{compile_bundle_for_tests, SourceFile};
@@ -30,8 +33,13 @@ const PAPER_COUNT: u32 = 8;
 const PAPER_CELLS: usize = 4;
 
 /// The golden folders holding a Folder export, with the name of their source.
-const FOLDERS: [(&str, &str); 4] =
-  [("repeat-cards", GUIDE), ("repeat-grid-row", PAPER_LIST), ("repeat-french", "guide-des-exposants.typ"), ("repeat-placed", GUIDE)];
+const FOLDERS: [(&str, &str); 5] = [
+  ("repeat-cards", GUIDE),
+  ("repeat-grid-row", PAPER_LIST),
+  ("repeat-french", "guide-des-exposants.typ"),
+  ("repeat-placed", GUIDE),
+  ("repeat-placed-behind", GUIDE),
+];
 
 // ####################
 // # HELPERS
@@ -153,7 +161,7 @@ fn compiles_each_folder_from_its_default_data_and_from_each_sample_with_no_warni
 
 #[test]
 fn compiles_each_single_typ_alone_and_the_one_without_its_sample_only_from_an_input() {
-  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french", "repeat-placed"] {
+  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french", "repeat-placed", "repeat-placed-behind"] {
     let root = part(case, "single");
     let source = std::fs::read_dir(&root).expect("the folder is readable").next().expect("one source").expect("an entry").file_name();
     compiled(&root, &source.to_string_lossy(), &[]);
@@ -183,6 +191,8 @@ fn labels_each_printed_item_once_in_the_preview_by_its_index_in_the_array() {
     ("repeat-no-array", BTreeMap::new()),
     // A badge placed in the template is drawn by the page's foreground, in a box carrying its card's label.
     ("repeat-placed", once_each(0..6, 2)),
+    // Behind the text, the badge is held by its card's block: the card's one label covers it.
+    ("repeat-placed-behind", once_each(0..6, 1)),
   ] {
     for document in [app_preview(case, None), stock_preview(case, if case == "repeat-empty" { "no-exhibitors.json" } else { "spring-fair.json" }, "labels")] {
       assert_eq!(copy_groups(&document, CARDS), cards, "{case}: one labeled group per printed card");
@@ -304,4 +314,169 @@ fn the_long_card_prints_whole_on_a_page_of_its_own() {
   let (page, _) = find_line(&pages, |line| line.contains("3. Reliure Ferrand")).expect("the long card prints");
   let (first, _) = find_line(&pages, |line| line.contains("1. Atelier Pli")).expect("the first card prints");
   assert!(page > first, "the long card moves whole to a fresh page:\n{}", page_text(&pages));
+}
+
+// A mark behind the text in the papers' `auto` number cell is held by its row's cell at its content's width: the
+// columns keep their widths and every row its place, glyph for glyph, as without the mark.
+#[test]
+fn a_mark_behind_the_text_in_an_auto_cell_moves_no_row() {
+  for sample_name in SAMPLES {
+    let marked = compiled(&part("repeat-grid-behind", "folder"), PAPER_LIST, &[("data", &format!("samples/{sample_name}"))]);
+    let plain = compiled(&part("repeat-grid-row", "folder"), PAPER_LIST, &[("data", &format!("samples/{sample_name}"))]);
+    assert_eq!(glyph_places(&marked), glyph_places(&plain), "{sample_name}: the mark moves no glyph");
+  }
+  assert_eq!(glyph_places(&app_preview("repeat-grid-behind", None)), glyph_places(&app_preview("repeat-grid-row", None)), "the preview: the mark moves no glyph");
+}
+
+// ####################
+// # COLORS FROM DATA
+// ####################
+
+const BRAND_SHEET: &str = "brand-sheet.typ";
+/// The callout's Warning preset in the plain look: its rule, its background.
+const CALLOUT_PRESET: (&str, &str) = ("#d97706", "#fffbeb");
+const COLOR_SAMPLES: [&str; 2] = ["brands.json", "no-colors.json"];
+
+/// The paints a frame draws, as Typst writes a color's hex: every solid fill, and every solid stroke with its
+/// thickness in hundredths of a point.
+#[derive(Default)]
+struct Paints {
+  fills:   BTreeSet<String>,
+  strokes: BTreeSet<(String, i64)>,
+}
+
+impl Paints {
+  fn add(&mut self, frame: &Frame) {
+    for (_, item) in frame.items() {
+      match item {
+        FrameItem::Group(group) => self.add(&group.frame),
+        FrameItem::Shape(shape, _) => {
+          if let Some(Paint::Solid(color)) = &shape.fill {
+            self.fills.insert(color.to_hex().to_string());
+          }
+          if let Some(stroke) = &shape.stroke {
+            if let Paint::Solid(color) = &stroke.paint {
+              self.stroke_of(color.to_hex().to_string(), stroke.thickness.to_pt());
+            }
+          }
+        }
+        _ => {}
+      }
+    }
+  }
+
+  fn stroke_of(&mut self, hex: String, thickness: f64) {
+    self.strokes.insert((hex, (thickness * 100.0).round() as i64));
+  }
+
+  fn strokes_in(&self, hex: &str) -> Vec<i64> {
+    self.strokes.iter().filter(|(paint, _)| paint == hex).map(|(_, width)| *width).collect()
+  }
+}
+
+/// Every page's paints, together.
+fn document_paints(document: &PagedDocument) -> Paints {
+  let mut paints = Paints::default();
+  for page in document.pages() {
+    paints.add(&page.frame);
+  }
+  paints
+}
+
+/// The paints of each card of the brand sheet's preview, by the item's index.
+fn card_paints(document: &PagedDocument) -> BTreeMap<u32, Paints> {
+  fn walk(frame: &Frame, found: &mut BTreeMap<u32, Paints>) {
+    for (_, item) in frame.items() {
+      if let FrameItem::Group(group) = item {
+        let index = group.label.and_then(|label| label.resolve().as_str().strip_prefix("rep-brand-cards-").and_then(|index| index.parse::<u32>().ok()));
+        match index {
+          Some(index) => found.entry(index).or_default().add(&group.frame),
+          None => walk(&group.frame, found),
+        }
+      }
+    }
+  }
+  let mut found = BTreeMap::new();
+  for page in document.pages() {
+    walk(&page.frame, &mut found);
+  }
+  found
+}
+
+fn color_folder(sample_name: &str) -> PagedDocument {
+  compiled(&part("colors", "folder"), BRAND_SHEET, &[("data", &format!("samples/{sample_name}"))])
+}
+
+#[test]
+fn compiles_the_brand_sheet_from_each_sample_and_alone_with_no_warning() {
+  let root = part("colors", "folder");
+  let default = page_lines(&compiled(&root, BRAND_SHEET, &[]));
+  assert_eq!(default, page_lines(&color_folder("brands.json")), "the default data is the Brands sample");
+  for sample_name in COLOR_SAMPLES {
+    color_folder(sample_name);
+  }
+  assert_eq!(page_lines(&compiled(&part("colors", "single"), BRAND_SHEET, &[])), default, "the Single .typ prints the Brands sample alone");
+  let preview = compile_bundle_for_tests(&source_files(&part("colors", "preview"))).unwrap_or_else(|errors| panic!("the app compiles the preview: {errors:?}"));
+  assert_eq!(glyph_places(&preview), glyph_places(&color_folder("brands.json")), "the preview lays out every glyph where the export does");
+}
+
+// Each card's swatch takes the item's tint and brand in every form Typst reads (8 digits with opacity, 3 digits with
+// no `#`, 4 digits, spaces around, an opaque 8 digits written back as 6), its own fill and border where the item
+// gives none (the word "red", no tint); the outline draws the brand at 1 pt, and nothing for "red"; the callout's
+// rule (drawn filled: its block has rounded corners) takes the brand over a 12% tint of it, its preset for "red".
+#[test]
+fn draws_each_card_in_the_colors_of_its_item_and_its_own_where_the_item_gives_none() {
+  let preview = compile_bundle_for_tests(&source_files(&part("colors", "preview"))).unwrap_or_else(|errors| panic!("the app compiles the preview: {errors:?}"));
+  let cards = card_paints(&preview);
+  assert_eq!(cards.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2, 3, 4], "five cards");
+  let expected: [(&str, &str); 5] = [("#2f6b4f1f", "#2f6b4f"), ("#aabbcc", "#1a5fb4"), ("#eeeeee", ""), ("#ffcc00aa", "#e66100"), ("#ffffff", "#613583")];
+  for (index, (fill, brand)) in expected.iter().enumerate() {
+    let card = &cards[&(index as u32)];
+    assert!(card.fills.contains(*fill), "card {index}: the swatch's fill {fill}: {:?}", card.fills);
+    if brand.is_empty() {
+      assert_eq!(card.strokes, BTreeSet::from([("#000000".to_string(), 200)]), "card {index}: the swatch keeps its own 2 pt black border, the outline draws none");
+      assert!(card.fills.contains(CALLOUT_PRESET.0) && card.fills.contains(CALLOUT_PRESET.1), "card {index}: the callout keeps its preset: {:?}", card.fills);
+    } else {
+      assert_eq!(card.strokes_in(brand), vec![100, 200], "card {index}: the outline at 1 pt, the swatch at its 2 pt, in {brand}");
+      assert!(card.strokes_in("#000000").is_empty(), "card {index}: no fallback border");
+      assert!(card.fills.contains(*brand) && !card.fills.contains(CALLOUT_PRESET.0), "card {index}: the callout's rule in {brand}, not its preset: {:?}", card.fills);
+    }
+  }
+}
+
+// Every color is missing or unreadable in the No colors sample: each property prints its own (the swatch's fill and
+// border, the callout's preset, the cells' fills, each line its own color) and none of the Brands colors shows.
+#[test]
+fn prints_every_property_in_its_own_color_when_the_data_gives_none() {
+  let brands = document_paints(&color_folder("brands.json"));
+  let none = document_paints(&color_folder("no-colors.json"));
+  for fill in ["#ffd8a8", "#a0c4ff", "#1c71d8", "#c01c28", "#26a269", "#2f6b4f1f", "#aabbcc"] {
+    assert!(brands.fills.contains(fill), "Brands fills with {fill}: {:?}", brands.fills);
+    assert!(!none.fills.contains(fill), "No colors never fills with {fill}");
+  }
+  for fill in ["#eeeeee", "#f4f4f4", "#fafafa"] {
+    assert!(none.fills.contains(fill), "No colors keeps the fill {fill} of its own: {:?}", none.fills);
+  }
+  // The paper table's lines per paper, in its color, and the accent table's every line in the sheet's accent.
+  for (paint, width) in [("#ffd8a8", 50), ("#a0c4ff", 50), ("#1c71d8", 50), ("#1c71d8", 100)] {
+    assert!(brands.strokes.contains(&(paint.to_string(), width)), "Brands draws a line {paint} at {width}: {:?}", brands.strokes);
+  }
+  assert!(none.strokes.iter().all(|(paint, _)| !["#ffd8a8", "#a0c4ff", "#1c71d8", "#2f6b4f", "#1a5fb4"].contains(&paint.as_str())), "No colors draws in no data color: {:?}", none.strokes);
+}
+
+// ####################
+// # THE VALUE PROBE
+// ####################
+
+// The probe prints, for each hostile value, the color `color-at` reads (as `to-hex()` writes it) and whether
+// `image-path-at` takes it as a path; dataValues.ts gave the same answers, written as expected.txt.
+#[test]
+fn reads_every_hostile_value_as_the_typescript_rules_do() {
+  let expected = std::fs::read_to_string(gate_folder("data-values").join("expected.txt")).expect("the answers are readable");
+  let expected: Vec<&str> = expected.lines().collect();
+  let printed: Vec<String> = page_lines(&compiled(&gate_folder("data-values"), "probe.typ", &[])).into_iter().flatten().collect();
+  assert_eq!(printed.len(), expected.len(), "one line per value: {printed:?}");
+  for (line, answer) in printed.iter().zip(&expected) {
+    assert_eq!(line, answer, "the page and dataValues.ts agree");
+  }
 }

@@ -19,6 +19,7 @@ import { rowBindingAt } from '../lib/typst/model/pressScope'
 import { repeatedRangeOf } from '../lib/typst/model/tableLines'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
+import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
 
 // -- Type Imports --
 import type { DataPath, NodeId, OperationResult, TableRowBinding, TypstDocument } from '../lib/typst/model/types'
@@ -49,14 +50,14 @@ export function useTableRepeat(): TableRepeat {
       const bindingOver = (chosen: DataPath): TableRowBinding => (current === null ? { row, repeat: chosen } : { ...current, repeat: chosen })
       const options = { today: todayIso(), firstSample: { id: crypto.randomUUID(), name: lang.t.typstDataDefaultSample }, language: lang.lang }
       const repeat = (document: TypstDocument): OperationResult => withChosenArray(document, array, options, (next, chosen) => setRowBinding(next, tableId, bindingOver(chosen)))
-      const pruned = repeat(editing.document).pruned ?? 0
+      const planned = repeat(editing.document)
+      const pruned = planned.pruned ?? 0
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, repeat, { coalesce: false })
-      if (pruned > 0 && array !== null) {
-         toast.showToast(lang.t.typstRepeatSwitched
-            .replace('{row}', String(displayedRowNumber(row)))
-            .replace('{array}', () => array)
-            .replace('{count}', String(pruned)), { type: 'success' })
-      }
+      const switched = pruned > 0 && array !== null
+         ? lang.t.typstRepeatSwitched.replace('{row}', String(displayedRowNumber(row))).replace('{array}', () => array).replace('{count}', String(pruned))
+         : null
+      const message = withPrunedBindings(switched, planned.prunedBindings, lang.t)
+      if (message !== null && array !== null) toast.showToast(message, { type: 'success' })
    }
 
    function stopRepeating(tableId: NodeId): void {
@@ -70,11 +71,13 @@ export function useTableRepeat(): TableRepeat {
          const { repeat: _stopped, ...kept } = repeating
          return setRowBinding(document, tableId, kept)
       }
-      const removed = stop(editing.document).pruned ?? 0
+      const planned = stop(editing.document)
+      const removed = planned.pruned ?? 0
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, stop, { coalesce: false })
-      toast.showToast(removed === 0
+      const stopped = removed === 0
          ? lang.t.typstRepeatStoppedClean.replace('{row}', rowNumber)
-         : lang.t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed)), { type: 'success' })
+         : lang.t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed))
+      toast.showToast(withPrunedBindings(stopped, planned.prunedBindings, lang.t) ?? stopped, { type: 'success' })
    }
 
    return { repeatRow, stopRepeating }

@@ -23,6 +23,7 @@ import { SLOT_LEAF_TYPES } from './slotSetting'
 import { flowOpensWithBreak, idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
 // -- Type Imports --
+import type { PrunedCounts } from './pressScope'
 import type {
    AssetHash, BlockNode, FlowNode, FlowNodeKind, LeafBlock, NodeId, OperationResult, ParentRef, TypstAsset,
    TypstDocument,
@@ -50,9 +51,14 @@ function unchanged(document: TypstDocument): OperationResult {
    return { document, touched: [] }
 }
 
-/** A result counting the item chips pruned on the way, the count left out when none went. */
-export function withPruned(result: OperationResult, pruned: number): OperationResult {
-   return pruned === 0 ? result : { ...result, pruned }
+/** A result counting the item chips and the property bindings pruned on the way, each count left out when none
+ *  went. */
+export function withPruned(result: OperationResult, pruned: PrunedCounts): OperationResult {
+   return {
+      ...result,
+      ...(pruned.chips === 0 ? {} : { pruned: pruned.chips }),
+      ...(pruned.bindings === 0 ? {} : { prunedBindings: pruned.bindings }),
+   }
 }
 
 function changesAnything(target: object, patch: object): boolean {
@@ -148,7 +154,7 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
    if (target === null) return unchanged(document)
    const scope = innermostArray(repeatSourcesAround(withoutGroup, target.ancestors))
    const stays = scope === innermostArray(repeatSourcesAround(document, location.ancestors))
-   const landed = stays ? { nodes: group, pruned: 0 } : pruneNodesForScope(group, scope)
+   const landed = stays ? { nodes: group, pruned: { chips: 0, bindings: 0 } } : pruneNodesForScope(group, scope)
    if (!nodesFitParent(withoutGroup, landed.nodes, target)) return unchanged(document)
    const index = landingIndex(target.list, landing, location.node.kind === 'placed')
    const next = insertAt(withoutGroup, parent, index, landed.nodes)

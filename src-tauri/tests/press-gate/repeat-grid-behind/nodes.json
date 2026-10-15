@@ -1,0 +1,53 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 342,
+    "end": 407
+  },
+  {
+    "id": "papers-row",
+    "file": "/main.typ",
+    "start": 409,
+    "end": 1476,
+    "repeat": true
+  },
+  {
+    "id": "paper-mark",
+    "file": "/main.typ",
+    "start": 836,
+    "end": 1029,
+    "anchor": "place-paper-mark",
+    "measuresOverflow": true
+  },
+  {
+    "id": "paper-number-text",
+    "file": "/main.typ",
+    "start": 1031,
+    "end": 1047
+  },
+  {
+    "id": "paper-name-text",
+    "file": "/main.typ",
+    "start": 1129,
+    "end": 1154
+  },
+  {
+    "id": "paper-maker-text",
+    "file": "/main.typ",
+    "start": 1156,
+    "end": 1182
+  },
+  {
+    "id": "paper-weights-text",
+    "file": "/main.typ",
+    "start": 1264,
+    "end": 1292
+  },
+  {
+    "id": "paper-price-text",
+    "file": "/main.typ",
+    "start": 1388,
+    "end": 1448
+  }
+]

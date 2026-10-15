@@ -123,7 +123,7 @@ function templateUses(document: TypstDocument, leaves: readonly BlockNode[], col
 /** Whether the main flow holds a flow item that leaves a marker, in the document or in a last good version
  *  written in place of a quarantined node. */
 function drawsFlowItems(document: TypstDocument, quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefined): boolean {
-   if (holdsFlowItem(document.flow)) return true
+   if (holdsFlowItem(document.flow, document.press !== undefined)) return true
    return [...quarantine?.values() ?? []].some(quarantined => quarantined.kind === 'lastGood' && holdsFlowItem([quarantined.node]))
 }
 

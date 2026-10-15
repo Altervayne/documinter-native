@@ -9,7 +9,9 @@
  * draws it on its layer, behind the text or in front of it; anywhere else it is placed in the flow at its anchor.
  * A Repeat and a repeated grid row write their template once, inside a loop over the items of their array that
  * print, bound once and tested so an empty array prints nothing and takes no room; each copy is kept whole on its
- * page and, in the preview only, labeled by its item's index in the array.
+ * page and, in the preview only, labeled by its item's index in the array. A frame's fill and border and a cell's fill
+ * read from the data print the template's own as their fallback (a border with none stored prints at 1 pt from the
+ * data, or not at all: never `+ none`, which Typst draws as a black line).
  */
 
 // -- Type Imports --
@@ -17,9 +19,10 @@ import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
-   AssetHash, BlockNode, BreakNode, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
+   AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
    PlacedNode, RepeatNode, SlotOverflow, TypstAsset, TypstStyles,
 } from './model/types'
+import type { BoundProperty } from './model/propertyFrom'
 import type { RepeatSource } from './model/pressScope'
 import type { RepeatLoopHead, RepeatScope } from './pressEmit'
 import type { PageNumberStyle } from '../format'
@@ -55,6 +58,9 @@ const PATH_SAFE_ID = /^[A-Za-z0-9-]+$/
 // Typst's default space between two blocks, which no document setting changes: the space between the copies of a
 // Repeat with no gap of its own, as between the blocks of the flow.
 const FLOW_BLOCK_SPACING = '1.2em'
+
+// The width of a border read from the data on a frame that stores none: the Frame style section's default.
+const BOUND_BORDER_WIDTH = '1pt'
 
 // The padding of every copy of a Repeat whose item style rules set a background, so a tinted copy's text lines up
 // with the others', and the rounding of its corners, a node background's.
@@ -165,27 +171,45 @@ export function usesShrinkFit(nodes: readonly FlowNode[]): boolean {
 }
 
 /** Whether a flow item sits among the nodes of the main flow, in a grid cell, columns or a Repeat at any depth,
- *  outside any placed item: one that leaves a marker. */
-export function holdsFlowItem(nodes: readonly FlowNode[]): boolean {
+ *  outside any placed item: one that leaves a marker. With `copies` (a document with data), an item behind the text in
+ *  a repeat's template is held by its copy and leaves none. */
+export function holdsFlowItem(nodes: readonly FlowNode[], copies = false, inTemplate = false): boolean {
    return nodes.some(node => {
       switch (node.kind) {
-         case 'placed':  return true
-         case 'columns':
-         case 'repeat':  return holdsFlowItem(node.body)
-         case 'grid':    return node.cells.some(cell => holdsFlowItem(cell.body))
+         case 'placed':  return !(copies && inTemplate && node.layer === 'background')
+         case 'columns': return holdsFlowItem(node.body, copies, inTemplate)
+         case 'repeat':  return holdsFlowItem(node.body, copies, true)
+         case 'grid':    return node.cells.some(cell => holdsFlowItem(cell.body, copies, inTemplate || node.repeat !== undefined))
          default:        return false
       }
    })
 }
 
-/** The look of a placed item's frame as box arguments. */
-function frameStyleArguments(frame: PlacedFrame | undefined): string[] {
-   if (frame === undefined) return []
+/** The color a binding of a property prints where `context` writes it, its stored color (`stored`, or none) the
+ *  fallback; null without a binding that reads there. */
+function boundColor(path: DataPath | undefined, stored: string | undefined, context: FlowEmitContext, property: BoundProperty): string | null {
+   if (path === undefined) return null
+   return context.press?.color(path, templateScope(context), stored === undefined ? null : typstRgb(stored), property) ?? null
+}
+
+/** A frame's border: the stored one, its color read from the data when bound. A bound border with none stored prints
+ *  at 1 pt in the data's color, or not at all when the data gives none. */
+function frameStroke(stroke: PlacedFrame['stroke'], bound: string | null): string | null {
+   if (bound !== null && stroke !== undefined) return `${stroke.widthPt}pt + ${bound}`
+   if (bound !== null) return `{ let paint = ${bound}; if paint == none { none } else { ${BOUND_BORDER_WIDTH} + paint } }`
+   return stroke === undefined ? null : `${stroke.widthPt}pt + ${typstRgb(stroke.color)}`
+}
+
+/** The look of a placed item's frame as box arguments, its fill and border color read from the data when bound. */
+function frameStyleArguments(placed: PlacedNode, context: FlowEmitContext): string[] {
+   const frame = placed.frame
+   const stroke = frameStroke(frame?.stroke, boundColor(placed.from?.strokeColor, frame?.stroke?.color, context, 'strokeColor'))
+   const fill = boundColor(placed.from?.fill, frame?.fill, context, 'fill') ?? (frame?.fill === undefined ? null : typstRgb(frame.fill))
    const settings: string[] = []
-   if (frame.stroke !== undefined) settings.push(`stroke: ${frame.stroke.widthPt}pt + ${typstRgb(frame.stroke.color)}`)
-   if (frame.radius !== undefined) settings.push(`radius: ${typstLength(frame.radius)}`)
-   if (frame.fill !== undefined) settings.push(`fill: ${typstRgb(frame.fill)}`)
-   if (frame.inset !== undefined) settings.push(`inset: ${typstLength(frame.inset)}`)
+   if (stroke !== null) settings.push(`stroke: ${stroke}`)
+   if (frame?.radius !== undefined) settings.push(`radius: ${typstLength(frame.radius)}`)
+   if (fill !== null) settings.push(`fill: ${fill}`)
+   if (frame?.inset !== undefined) settings.push(`inset: ${typstLength(frame.inset)}`)
    return settings
 }
 
@@ -222,8 +246,8 @@ export function imageFrameOf(placed: PlacedNode): ImageFrameContext | undefined 
 /** The opening of a placed item's sized frame, or null for an item with no size, clip or look: a box, or the
  *  shrink helper taking the size first. A frame an image fills on both sides clips it, so a cropped picture and
  *  the item's box end at the frame. */
-function frameOpeningOf(placed: PlacedNode, fit: FrameFit): string | null {
-   const style = frameStyleArguments(placed.frame)
+function frameOpeningOf(placed: PlacedNode, fit: FrameFit, context: FlowEmitContext): string | null {
+   const style = frameStyleArguments(placed, context)
    if (fit === 'shrink' && placed.width !== undefined && placed.height !== undefined) {
       return `#${SHRINK_FIT}(${[typstLength(placed.width), typstLength(placed.height), ...style].join(', ')})[`
    }
@@ -321,16 +345,18 @@ function cellContext(context: FlowEmitContext, autoColumn: boolean): FlowEmitCon
    return autoColumn ? { ...context, autoColumn: true } : context
 }
 
-/** One grid cell, at its own alignment. A cell holding nothing is an empty node of its own: it keeps one hidden
- *  line under its own anchor, recorded under the cell's id, so the page boxes the cell, draws its placeholder and
- *  takes a drop into it; nothing prints. A cell of a repeated row holds its content in a plain block, the box its
+/** One grid cell, at its own alignment, its fill read from the data when bound (the stored fill, or none, the
+ *  fallback; the item's background still wins). A cell holding nothing is an empty node of its own: it keeps one
+ *  hidden line under its own anchor, recorded under the cell's id, so the page boxes the cell, draws its placeholder
+ *  and takes a drop into it; nothing prints. A cell of a repeated row holds its content in a plain block, the box its
  *  copy label goes on (a label on a grid cell never reaches the page; a full-width block would widen an `auto`
  *  column). */
 function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext, copy?: CellCopy): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
    if (cell.rowSpan !== undefined && cell.rowSpan > 1) settings.push(`rowspan: ${cell.rowSpan}`)
-   if (cell.fill !== undefined) settings.push(`fill: ${typstRgb(cell.fill)}`)
+   const fill = boundColor(cell.from?.fill, cell.fill, context, 'fill') ?? (cell.fill === undefined ? null : typstRgb(cell.fill))
+   if (fill !== null) settings.push(`fill: ${fill}`)
    if (copy !== undefined) settings.push(...copy.fills)
    const alignment = cellAlignment(cell, verticalAlign)
    if (alignment !== null) settings.push(`align: ${alignment}`)
@@ -483,15 +509,29 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
    }))
 }
 
+/** How a placed item is written: at its alignment on the page, in the flow at its anchor, held in the flow by its
+ *  copy, or as the marker its page's layer draws it from (a flow item of the main flow). An item behind the text in a
+ *  repeat's template is held by its copy's block, so it paints above the copy's background and under the copy's text
+ *  after its anchor, where the page's layer would paint it under the background too. */
+type PlacedForm = 'page' | 'flow' | 'held' | 'marker'
+
+function placedForm(placed: PlacedNode, context: FlowEmitContext): PlacedForm {
+   if (placed.align !== undefined) return 'page'
+   if (context.flowItemMarkers !== true) return 'flow'
+   return context.repeat !== undefined && placed.layer === 'background' ? 'held' : 'marker'
+}
+
 /** The opening of a placed item, up to its outer box. A page item sits at its alignment on the page. A flow item
  *  sits right before its anchor in a sticky block of no height, which keeps it on its anchor's page and moves
- *  nothing, at the flow position on its anchor's side. In the main flow that block is the marker its page's layer
- *  draws it from; elsewhere it is as wide as its container, so a right or centered side counts from the
- *  container's edge or center. */
-function placedOpening(placed: PlacedNode, context: FlowEmitContext, side: HorizontalSide): string {
+ *  nothing, at the flow position on its anchor's side. As a marker that block is what its page's layer draws it
+ *  from; in the flow it is as wide as its container, so a right or centered side counts from the container's edge
+ *  or center. Held by a copy in a grid cell of an `auto` column it takes its content's width instead: a full-width
+ *  block there would widen the column and rewrap every row. */
+function placedOpening(placed: PlacedNode, form: PlacedForm, side: HorizontalSide, context: FlowEmitContext): string {
    const offsets = `dx: ${typstLength(placed.dx)}, dy: ${typstLength(placed.dy)}`
    if (placed.align !== undefined) return `#place(${PLACE_ALIGNMENTS[placed.align]}, ${offsets})[`
-   if (context.flowItemMarkers !== true) return `#block(sticky: true, below: 0pt, width: 100%)[#place(${side}, ${offsets})[`
+   if (form === 'held' && context.autoColumn === true) return `#block(sticky: true, below: 0pt)[#place(${side}, ${offsets})[`
+   if (form !== 'marker') return `#block(sticky: true, below: 0pt, width: 100%)[#place(${side}, ${offsets})[`
    const layer = placed.layer === 'background' ? ', layer: "behind"' : ''
    return `#${FLOW_ITEM_MARKER}(${side}, ${offsets}${layer})[`
 }
@@ -500,16 +540,16 @@ function placedOpening(placed: PlacedNode, context: FlowEmitContext, side: Horiz
  *  layout box where `dx` and `dy` put it. Its content sits at its alignment inside the frame, its background
  *  around the content with it. A flow item inside it is placed in the flow of its body. A flow item of a repeat's
  *  template leaving a marker is drawn by its page's layer, outside its copy: in the preview a box carrying the copy
- *  label wraps it, so its boxes are its copy's. */
+ *  label wraps it, so its boxes are its copy's. One held in the flow is inside its copy already. */
 function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
-   const inFlowBlock = placed.align === undefined && context.flowItemMarkers !== true
-   const copy = placed.align === undefined && context.flowItemMarkers === true ? context.copyLabel ?? null : null
-   writer.syntax(placedOpening(placed, context, side))
+   const form = placedForm(placed, context)
+   const copy = form === 'marker' ? context.copyLabel ?? null : null
+   writer.syntax(placedOpening(placed, form, side, context))
    if (copy !== null) writer.syntax('#box[')
    writer.syntax('#box[')
    const rotated = placed.rotation !== undefined && placed.rotation !== 0
    if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
-   const frame = frameOpeningOf(placed, frameFitOf(placed))
+   const frame = frameOpeningOf(placed, frameFitOf(placed), context)
    if (frame !== null) writer.syntax(frame)
    const alignment = contentAlignment(placed)
    if (alignment !== null) writer.syntax(`#align(${alignment})[`)
@@ -524,7 +564,7 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    writer.syntax(label === null ? ']' : `] <${label}>`)
    if (copy !== null) writer.syntax(`]#${copy}`)
    writer.syntax(']')
-   if (inFlowBlock) writer.syntax(']')
+   if (form === 'flow' || form === 'held') writer.syntax(']')
 }
 
 /** A page break, or a switch to another master from the next page on: a page setup rule starts a new page

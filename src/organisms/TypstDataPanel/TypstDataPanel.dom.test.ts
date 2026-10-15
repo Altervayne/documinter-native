@@ -12,6 +12,7 @@ import { blankTypstDocument } from '../../lib/typst/model/blank'
 import { sequentialIds } from '../../lib/typst/model/fixtures'
 import { removeField } from '../../lib/typst/model/pressFieldOperations'
 import { addSeededField } from '../../lib/typst/model/pressFieldSeeding'
+import { buildColorsDocument } from '../../lib/typst/pressGate/colorsDocument'
 import { TypstDataPanel } from './index'
 import type { TypstDocument } from '../../lib/typst/model/types'
 
@@ -50,5 +51,30 @@ describe('TypstDataPanel', () => {
       mount(removeField(withField, 'field').document)
       expect(container.textContent).toContain('No data fields yet.')
       expect(container.textContent).toContain('Kept sample')
+   })
+
+   it('shows a Color field with its swatch and hex, an Image field by its file name, and offers both types', () => {
+      const sheet = buildColorsDocument()
+      const press = sheet.press!
+      mount({
+         ...sheet,
+         press: {
+            ...press,
+            fields: [...press.fields, { key: 'logo', type: 'image' }],
+            samples: press.samples.map((sample, index) => (index === 0 ? { ...sample, json: sample.json.replace('{', '{"logo": "samples/acme-logo.png", ') } : sample)),
+         },
+      })
+      const row = (path: string): HTMLElement => container.querySelector(`[data-field-row="${path}"]`) as HTMLElement
+      expect(row('sheet.accent').title).toBe('Color')
+      expect(row('sheet.accent').querySelector('[data-swatch]')?.getAttribute('data-swatch')).toBe('#1c71d8')
+      expect(row('sheet.accent').textContent).toContain('#1c71d8')
+      expect(row('brands[].tint').querySelector('[data-swatch]')?.getAttribute('data-swatch')).toBe('#2f6b4f1f')
+      expect(row('logo').title).toBe('Image')
+      expect(row('logo').textContent).toContain('acme-logo.png')
+      expect(row('logo').textContent).not.toContain('samples/')
+      expect(row('logo').querySelector('[data-swatch]')).toBeNull()
+      act(() => row('logo').click())
+      const types = [...container.querySelectorAll('[role="radiogroup"][aria-label="Type"] [role="radio"]')].map(option => option.textContent)
+      expect(types).toEqual(['String', 'Number', 'Date', 'Boolean', 'Color', 'Image', 'Object', 'Array'])
    })
 })

@@ -17,9 +17,9 @@ import type { ArrayItemType, DataField, DataFieldFormat, DataFieldType, DataPath
 // # CONSTANTS #
 // #############
 
-export const DATA_FIELD_TYPES: readonly DataFieldType[] = ['string', 'number', 'date', 'boolean', 'object', 'array']
+export const DATA_FIELD_TYPES: readonly DataFieldType[] = ['string', 'number', 'date', 'boolean', 'color', 'image', 'object', 'array']
 
-export const ARRAY_ITEM_TYPES: readonly ArrayItemType[] = ['string', 'number', 'date', 'boolean', 'object']
+export const ARRAY_ITEM_TYPES: readonly ArrayItemType[] = ['string', 'number', 'date', 'boolean', 'color', 'image', 'object']
 
 export const DATA_FIELD_FORMATS: readonly DataFieldFormat[] = ['text', 'number', 'amount', 'money', 'percent', 'date', 'shortDate', 'isoDate']
 
@@ -29,6 +29,8 @@ const FORMATS_BY_TYPE: Record<DataFieldType, readonly DataFieldFormat[]> = {
    number:  ['number', 'amount', 'money', 'percent'],
    date:    ['date', 'shortDate', 'isoDate'],
    boolean: [],
+   color:   [],
+   image:   [],
    object:  [],
    array:   [],
 }
@@ -58,6 +60,13 @@ export function holdsFields(field: Pick<DataField, 'type' | 'itemType'>): boolea
 /** The item type of an array of plain values, or null for any other field. */
 export function plainItemType(field: Pick<DataField, 'type' | 'itemType'>): Exclude<ArrayItemType, 'object'> | null {
    return field.type === 'array' && field.itemType !== undefined && field.itemType !== 'object' ? field.itemType : null
+}
+
+/** Whether an array's items are plain values a rule can look for in it: not objects, colors or images, which a
+ *  rule only tests for presence. */
+export function holdsComparableItems(field: Pick<DataField, 'type' | 'itemType'>): boolean {
+   const itemType = plainItemType(field)
+   return itemType !== null && itemType !== 'color' && itemType !== 'image'
 }
 
 /** The type of what a field prints: its own, or its items' for an array of plain values. */

@@ -58,8 +58,9 @@ export interface PressLayer {
 }
 
 /** What the data holds at a key, named in JSON's words for the developer who writes the data. A date is a
- *  string holding an ISO date. */
-export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'object' | 'array'
+ *  string holding an ISO date; a color a string holding a hex color (3, 4, 6 or 8 digits, `#` optional); an image a
+ *  string holding a file path relative to the exported folder (dataValues.ts). */
+export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'color' | 'image' | 'object' | 'array'
 
 /** What every item of an array is: one plain type, or an object with item fields. */
 export type ArrayItemType = Exclude<DataFieldType, 'array'>
@@ -100,6 +101,27 @@ export interface DataSample {
 }
 
 // ==== Bindings ====
+
+/** The properties of a leaf a value from the data can set, each by the path it reads: an image leaf's image, a
+ *  callout's color, a table's line color. The stored value beside it (the asset, `calloutColor`, each line's own
+ *  color) prints when the data gives nothing usable, and comes back as it was when the binding is cleared. Never
+ *  stored empty. */
+export interface LeafFrom {
+   image?:        DataPath
+   calloutColor?: DataPath
+   lineColor?:    DataPath
+}
+
+/** The properties of a placed item's frame a value from the data can set: its fill and its border's color. */
+export interface PlacedFrom {
+   fill?:        DataPath
+   strokeColor?: DataPath
+}
+
+/** The property of a grid cell a value from the data can set: its fill. */
+export interface CellFrom {
+   fill?: DataPath
+}
 
 /** A contiguous range of table body rows bound to the data. */
 export interface TableRowBinding {
@@ -299,6 +321,8 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    fit?:          ImageFit
    /** Text leaves only (a paragraph, a heading, a callout): the leaf is a fill-in slot. */
    slot?:         SlotSetting
+   /** Properties read from the data: `image` on an image, `calloutColor` on a callout, `lineColor` on a table. */
+   from?:         LeafFrom
 }
 
 /** How a slot treats text taller than the fixed-size placed frame around it: shrunk to fit, clipped, or printed
@@ -345,6 +369,8 @@ export interface GridCell {
    align?:   'left' | 'center' | 'right'
    /** Where what the cell holds sits down it. Absent = the grid's `verticalAlign`. */
    verticalAlign?: 'top' | 'horizon' | 'bottom'
+   /** Its fill read from the data, `fill` the fallback. */
+   from?:    CellFrom
 }
 
 /** What a Repeat and a repeated grid row share: the array whose items they print, read from the root of the data,
@@ -440,6 +466,8 @@ export interface PlacedNode extends Ruled {
    frame?:    PlacedFrame
    /** Absent = the top left. An image frame has none: its fit places its picture (placedContentAlign.ts). */
    contentAlign?: PlacedContentAlign
+   /** The frame's fill and border color read from the data, the frame's own the fallback. */
+   from?:     PlacedFrom
    body:      FlowNode[]
 }
 
@@ -503,4 +531,7 @@ export interface OperationResult {
    /** The item chips removed in the same step because they cannot be read where their node now sits (a node moved
     *  out of a template, a repeat stopped or switched to another array), for the caller's toast. Absent when none. */
    pruned?:  number
+   /** The property bindings removed in the same step for the same reason (their stored values print again), for the
+    *  same toast. Absent when none. */
+   prunedBindings?: number
 }

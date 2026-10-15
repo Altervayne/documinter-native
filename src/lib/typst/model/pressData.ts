@@ -9,6 +9,7 @@
 // -- Utils Imports --
 import { childPath, parseDataPath } from './dataPath'
 import { isJsonObject, readJsonObject, readJsonText, setOwn } from './jsonText'
+import { COLOR_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, isHexColor, safeImagePath } from './dataValues'
 import { effectiveFormat, holdsFields, plainItemType } from './pressFields'
 
 // -- Type Imports --
@@ -137,7 +138,16 @@ function formatDescription(field: DataField): string | null {
       case 'shortDate':
       case 'isoDate': return 'A calendar date, YYYY-MM-DD.'
       case 'number':  return decimals === null ? null : `A number, printed with ${decimals}.`
-      default:        return null
+      default:        return typeDescription(field)
+   }
+}
+
+/** What a Color or an Image value holds, for the developer. */
+function typeDescription(field: DataField): string | null {
+   switch (plainItemType(field) ?? field.type) {
+      case 'color': return 'A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template\'s color.'
+      case 'image': return 'A path to an image file, relative to the .typ file (samples/logo.png). An empty or unusable path prints the template\'s image; a path to a file that is missing stops the compile.'
+      default:      return null
    }
 }
 
@@ -156,6 +166,8 @@ function plainSchema(type: Exclude<DataFieldType, 'object' | 'array'>): JsonObje
       case 'number':  return { type: 'number' }
       case 'date':    return { type: 'string', format: 'date' }
       case 'boolean': return { type: 'boolean' }
+      case 'color':   return { type: 'string', pattern: COLOR_SCHEMA_PATTERN }
+      case 'image':   return { type: 'string', pattern: IMAGE_SCHEMA_PATTERN }
    }
 }
 
@@ -203,6 +215,8 @@ function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boo
       case 'number':  return typeof value === 'number'
       case 'date':    return typeof value === 'string' && isIsoDate(value)
       case 'boolean': return typeof value === 'boolean'
+      case 'color':   return isHexColor(value)
+      case 'image':   return safeImagePath(value) !== null
       case 'object':  return isJsonObject(value)
       case 'array':   return Array.isArray(value)
    }

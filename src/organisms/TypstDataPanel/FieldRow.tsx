@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight, CornerDownRight, GripVertical } from 'lucide
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
+import { hexColorOf } from '../../lib/typst/model/dataValues'
 import { holdsFields } from '../../lib/typst/model/pressFields'
 import { dataTypeLabel } from '../../lib/typst/press/dataLabels'
 import { FIELD_ROW_GUTTER_PX, FIELD_ROW_INDENT_PX } from '../../lib/typst/press/fieldDropTarget'
@@ -44,15 +45,20 @@ interface FieldRowProps {
    onContextMenu:    (event: MouseEvent<HTMLDivElement>) => void
 }
 
-/** One field of the Data panel: its grip, type glyph, key in mono, the active sample's value. A container folds
- *  from its chevron; a click on the row opens the field's settings under it; the whole row drags. The data
- *  attributes are the tree position the drag reads. */
+// A swatch's checkerboard, under a color with opacity.
+const CHECKER = 'repeating-conic-gradient(#d4d7dd 0 25%, #ffffff 0 50%) 0 0 / 6px 6px'
+
+/** One field of the Data panel: its grip, type glyph, key in mono, the active sample's value (a Color field's with
+ *  its swatch, an Image field's by its file name). A container folds from its chevron; a click on the row opens the
+ *  field's settings under it; the whole row drags. The data attributes are the tree position the drag reads. */
 export function FieldRow({
    row, value, isOptional, isExpanded, isCollapsed, isDragging, isSearching, landedStamp, dropInto,
    onToggleCollapse, onToggleExpand, onPointerDown, onContextMenu,
 }: FieldRowProps) {
    const { t } = useLang()
    const holds = holdsFields(row.field)
+   const swatch = row.field.type === 'color' ? hexColorOf(value) : null
+   const shown = row.field.type === 'image' ? value.slice(value.lastIndexOf('/') + 1) : value
    let look = isExpanded ? 'rounded-t-md bg-data/12 text-text' : 'rounded-md text-muted hover:bg-hover hover:text-text'
    if (dropInto !== null) {
       look = dropInto.isRefused
@@ -108,7 +114,16 @@ export function FieldRow({
                <code className="truncate font-mono text-[11px] text-data">{dropInto.newPath}</code>
             </span>
          ) : (
-            <span className="min-w-0 flex-1 truncate text-right text-muted">{value}</span>
+            <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-muted" title={shown === value ? undefined : value}>
+               {swatch !== null && (
+                  <span
+                     data-swatch={swatch}
+                     className="size-3 shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]"
+                     style={{ background: `linear-gradient(${swatch}, ${swatch}), ${CHECKER}` }}
+                  />
+               )}
+               <span className="truncate">{shown}</span>
+            </span>
          )}
          {isOptional && dropInto === null && (
             <span className="shrink-0 rounded bg-muted/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-muted">

@@ -6,6 +6,11 @@
  * boundary with `y` left automatic (so a line written inside a repeated range prints for every item), and each
  * vertical edge a stroke on the cells of its row. Where two lines meet on one boundary the one written later wins.
  *
+ * A line color read from the data (`LinePaint`) recolors every printed line where it can be read, each line's own
+ * color its fallback: the lines printed once for the table read where the table sits, the lines printed with each
+ * item of its repeated rows read that item too. Where only the item can give it, the rows' preset lines move onto the
+ * item's cells (`itemCellStroke`), the one place they print per item.
+ *
  * The preview adds transparent probe strokes where the lines print none, so every column and row edge of every
  * table still shows in the click map; they never reach an export. A probe never goes on a row's top under Rows
  * (the lower cell's top stroke would win over the visible rule above it) and never as an explicit line (an
@@ -32,12 +37,23 @@ export interface TableLinesForm {
    topLines:     string[]
    /** Lines closing the header's children: its rule or its bottom edge. Empty without a header. */
    headerLines:  string[]
-   /** Lines under body row `row`, written after its cells. */
-   linesUnder:   (row: number) => string[]
+   /** Lines under body row `row`, written after its cells; `inItem` when they print with each item. */
+   linesUnder:   (row: number, inItem?: boolean) => string[]
    /** Lines between two printed items of the repeated range. */
    betweenLines: string[]
-   /** A cell's own stroke, `(left: ...)` and / or `(right: ...)`, for a custom vertical edge; null for none. */
-   cellStroke:   (row: TableEdgeRow, column: number) => string | null
+   /** A cell's own stroke, `(left: ...)` and / or `(right: ...)`, for a custom vertical edge; null for none. `inItem`
+    *  for a cell printed with each item. */
+   cellStroke:   (row: TableEdgeRow, column: number, inItem?: boolean) => string | null
+   /** The stroke of each cell printed with an item, carrying the preset's lines in the item's color when only the
+    *  item gives the line color; null otherwise. */
+   itemCellStroke: string | null
+}
+
+/** A line color read from the data: each paint expression (a line's own color) turned into the color printed,
+ *  for the lines printed once for the table and for those printed with each item. Null where it cannot be read. */
+export interface LinePaint {
+   table: ((paint: string) => string) | null
+   item:  ((paint: string) => string) | null
 }
 
 // #############
@@ -64,26 +80,38 @@ function paintOf(style: TableLineStyle): string {
    }
 }
 
-/** A line style as a Typst stroke: its thickness plus its paint. */
-export function lineStroke(style: TableLineStyle): string {
-   return `${WEIGHTS[style.weight]} + ${paintOf(style)}`
+/** A paint as it prints: through the line color read from the data, or as it is. */
+type Recolor = ((paint: string) => string) | null
+
+/** A line style as a Typst stroke: its thickness plus its paint, recolored when the line color is read from the
+ *  data. */
+export function lineStroke(style: TableLineStyle, recolor: Recolor = null): string {
+   const paint = paintOf(style)
+   return `${WEIGHTS[style.weight]} + ${recolor === null ? paint : recolor(paint)}`
 }
 
-function presetStroke(lines: TableLines | undefined, probes: boolean): string {
+function presetStroke(lines: TableLines | undefined, probes: boolean, recolor: Recolor): string {
    switch (lines) {
       case 'all':
-         return lineStroke(RULE_STYLE)
+         return lineStroke(RULE_STYLE, recolor)
       case undefined:
          return probes
-            ? `(rest: none, left: ${PROBE_STROKE}, right: ${PROBE_STROKE}, bottom: ${lineStroke(RULE_STYLE)})`
-            : `(rest: none, bottom: ${lineStroke(RULE_STYLE)})`
+            ? `(rest: none, left: ${PROBE_STROKE}, right: ${PROBE_STROKE}, bottom: ${lineStroke(RULE_STYLE, recolor)})`
+            : `(rest: none, bottom: ${lineStroke(RULE_STYLE, recolor)})`
       default:
          return probes ? PROBE_STROKE : 'none'
    }
 }
 
+/** The stroke a cell printed with an item takes for the preset's lines in the item's color: every side under All,
+ *  the bottom under Rows, none for the presets that draw no line in a body row. */
+function presetItemStroke(lines: TableLines | undefined, recolor: (paint: string) => string): string | null {
+   if (lines === 'all') return lineStroke(RULE_STYLE, recolor)
+   return lines === undefined ? `(bottom: ${lineStroke(RULE_STYLE, recolor)})` : null
+}
+
 /** The `table.hline` calls drawing a boundary's edges, one per run of neighbouring columns sharing a style. */
-function hlines(edges: readonly TableLineEdge[], columnCount: number): string[] {
+function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: Recolor): string[] {
    const byColumn = new Map<number, TableLineStyle>()
    for (const edge of edges) if (edge.axis === 'horizontal' && edge.column < columnCount) byColumn.set(edge.column, edge)
    const written: string[] = []
@@ -94,9 +122,9 @@ function hlines(edges: readonly TableLineEdge[], columnCount: number): string[] 
          column += 1
          continue
       }
-      const stroke = lineStroke(style)
+      const stroke = lineStroke(style, recolor)
       let end = column + 1
-      while (end < columnCount && byColumn.get(end) !== undefined && lineStroke(byColumn.get(end) as TableLineStyle) === stroke) end += 1
+      while (end < columnCount && byColumn.get(end) !== undefined && lineStroke(byColumn.get(end) as TableLineStyle, recolor) === stroke) end += 1
       const settings = [
          ...(column === 0 ? [] : [`start: ${column}`]),
          ...(end === columnCount ? [] : [`end: ${end}`]),
@@ -112,36 +140,42 @@ function hlines(edges: readonly TableLineEdge[], columnCount: number): string[] 
 // # PUBLIC API #
 // ##############
 
-/** How a table with `columnCount` columns writes its lines. `probes` adds the preview's transparent strokes. */
+/** How a table with `columnCount` columns writes its lines. `probes` adds the preview's transparent strokes;
+ *  `paint` recolors the lines from the data where it can be read. */
 export function tableLinesForm(
    lines:       TableLines | undefined,
    edges:       readonly TableLineEdge[] | undefined,
    columnCount: number,
    hasHeader:   boolean,
    probes:      boolean,
+   paint:       LinePaint = { table: null, item: null },
 ): TableLinesForm {
-   const stroke = presetStroke(lines, probes)
+   const stroke = presetStroke(lines, probes, paint.table)
+   const atItem = (inItem: boolean | undefined): Recolor => (inItem === true ? paint.item : paint.table)
    if (lines !== 'custom') {
-      const headerRule = hasHeader && lines !== 'none' ? [`table.hline(stroke: ${lineStroke(HEADER_RULE_STYLE)})`] : []
-      return { stroke, topLines: [], headerLines: headerRule, linesUnder: () => [...NO_LINES], betweenLines: [], cellStroke: () => null }
+      const headerRule = hasHeader && lines !== 'none' ? [`table.hline(stroke: ${lineStroke(HEADER_RULE_STYLE, paint.table)})`] : []
+      const itemCellStroke = paint.table === null && paint.item !== null ? presetItemStroke(lines, paint.item) : null
+      return { stroke, topLines: [], headerLines: headerRule, linesUnder: () => [...NO_LINES], betweenLines: [], cellStroke: () => null, itemCellStroke }
    }
-   const onLine = (line: TableRowBoundary): string[] => hlines((edges ?? []).filter(edge => edge.axis === 'horizontal' && edge.line === line), columnCount)
+   const onLine = (line: TableRowBoundary, recolor: Recolor): string[] => hlines((edges ?? []).filter(edge => edge.axis === 'horizontal' && edge.line === line), columnCount, recolor)
    const verticals = new Map<string, TableLineStyle>()
    for (const edge of edges ?? []) if (edge.axis === 'vertical') verticals.set(`${edge.row}:${edge.boundary}`, edge)
    return {
       stroke,
-      topLines:     onLine('top'),
-      headerLines:  hasHeader ? onLine('head') : [],
-      linesUnder:   row => onLine(row + 1),
-      betweenLines: onLine('between'),
-      cellStroke:   (row, column) => {
+      topLines:     onLine('top', paint.table),
+      headerLines:  hasHeader ? onLine('head', paint.table) : [],
+      linesUnder:   (row, inItem) => onLine(row + 1, atItem(inItem)),
+      betweenLines: onLine('between', paint.item),
+      cellStroke:   (row, column, inItem) => {
+         const recolor = atItem(inItem)
          const left = verticals.get(`${row}:${column}`)
          const right = column === columnCount - 1 ? verticals.get(`${row}:${columnCount}`) : undefined
          const sides = [
-            ...(left === undefined ? [] : [`left: ${lineStroke(left)}`]),
-            ...(right === undefined ? [] : [`right: ${lineStroke(right)}`]),
+            ...(left === undefined ? [] : [`left: ${lineStroke(left, recolor)}`]),
+            ...(right === undefined ? [] : [`right: ${lineStroke(right, recolor)}`]),
          ]
          return sides.length === 0 ? null : `(${sides.join(', ')})`
       },
+      itemCellStroke: null,
    }
 }

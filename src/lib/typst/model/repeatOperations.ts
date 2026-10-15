@@ -18,7 +18,7 @@ import { fieldAt, isRootRepeatPath } from './dataPath'
 import { findNode, isIdInUse } from './nodeIndex'
 import { withPruned } from './operations'
 import { pressOf, unchanged } from './pressLayer'
-import { innermostArray, outOfScopeChipCountIn, pruneNodesForScope, pruneOutOfScopeChips, repeatSourcesAround } from './pressScope'
+import { innermostArray, outOfScopeCountsIn, pruneNodesForScope, pruneOutOfScope, repeatSourcesAround } from './pressScope'
 import { canGridRepeat, isInTemplate, templateMayHold } from './repeatPlacement'
 import { flowOpensWithBreak, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
 
@@ -54,11 +54,11 @@ function arrayAround(document: TypstDocument, location: NodeLocation): DataPath 
    return innermostArray(repeatSourcesAround(document, location.ancestors))
 }
 
-/** A node replaced where it sits by its next form, pruned of the chips it can no longer read there. */
+/** A node replaced where it sits by its next form, pruned of the chips and bindings it can no longer read there. */
 function replacePruned(document: TypstDocument, location: NodeLocation, next: FlowNode): OperationResult {
    const enclosing = arrayAround(document, location)
-   const pruned = outOfScopeChipCountIn(next, enclosing)
-   const written = pruned === 0 ? next : pruneOutOfScopeChips(next, enclosing)
+   const pruned = outOfScopeCountsIn(next, enclosing)
+   const written = pruned.chips === 0 && pruned.bindings === 0 ? next : pruneOutOfScope(next, enclosing)
    return withPruned({ document: updateNodeById(document, location.node.id, () => written), touched: [location.node.id] }, pruned)
 }
 

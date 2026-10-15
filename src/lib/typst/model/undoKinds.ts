@@ -32,6 +32,11 @@ export function typstPropertyUndoKind(nodeId: NodeId, property: string): string 
    return `typst-prop:${nodeId}:${property}`
 }
 
+/** Binding a property to the data or clearing its binding: one step each. A grid cell's names its cell. */
+export function typstBindingUndoKind(nodeId: NodeId, property: string, cellId?: NodeId): string {
+   return typstPropertyUndoKind(nodeId, cellId === undefined ? `from:${property}` : `from:${cellId}:${property}`)
+}
+
 /** A placed item's frame moved, resized or rotated. A released drag records without coalescing, so two drags
  *  are two steps; arrow-key nudges coalesce, so a held key is one. */
 export function typstPlacedFrameUndoKind(nodeId: NodeId): string {

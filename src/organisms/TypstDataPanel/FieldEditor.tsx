@@ -326,7 +326,8 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
 // # USES #
 // ########
 
-/** "Used in 2 places: Bill to, Running header", each place a link that selects it on the page. */
+/** "Used in 2 places: Bill to, Running header", each place a link that selects it on the page. A place is a node
+ *  printing the field, repeating over it or reading a property from it. */
 function UsedLine({ path }: { path: DataPath }) {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -335,11 +336,13 @@ function UsedLine({ path }: { path: DataPath }) {
       const node = findNode(editing.document, nodeId)?.node
       return node === undefined ? '' : placeName(node, t)
    }
+   // A node whose property reads the field is one more place it is used in.
+   const places = [...new Set([...uses.places, ...uses.bindings])]
    const links = [
-      ...uses.places.map(nodeId => ({ nodeId, name: nodeName(nodeId) })),
+      ...places.map(nodeId => ({ nodeId, name: nodeName(nodeId) })),
       ...uses.rules.map(target => ({ nodeId: target.nodeId, name: nodeName(target.nodeId) })),
    ]
-   const sentence = usedSentence(uses.places.length, uses.rules.length, t)
+   const sentence = usedSentence(places.length, uses.rules.length, t)
    const [before, after = ''] = sentence.split('{places}')
    return (
       <div className="text-xs leading-[17px] text-muted">
