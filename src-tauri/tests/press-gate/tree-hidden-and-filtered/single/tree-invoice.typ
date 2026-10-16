@@ -33,8 +33,12 @@
 // (the item), depth (0 at the top), path (the item's index in its own array at every level, before the filter),
 // number (its printed number at every level, after the filter) and children (how many of its sub-lines print).
 // shown keeps a line, and its sub-lines with it, before the numbering. Iterative: the depth is limited only by the
-// data.
-#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {
+// data. With open-depth, open tells a line with sub-lines above that depth (an open row, printed again above its
+// sub-lines on the pages they continue on) and close the level of the empty header ending the open rows a line is
+// not under, or none. With keep, chain is how many table rows (height per line) the kept run a line starts spans,
+// 0 inside a run: each next line one level below the one before, never across a header row, at most run-cap lines;
+// keep-last stretches the last run over the row after the tree.
+#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true, open-depth: 0, keep: false, run-cap: 6, height: 1, keep-last: false) = {
   let printed(list, depth) = list.enumerate().filter(pair => shown(pair.at(1), depth)).enumerate(start: 1)
   let result = ()
   let pending = printed(items, 0).rev().map(((number, (index, line))) => (line: line, depth: 0, path: (index,), number: (number,)))
@@ -49,8 +53,41 @@
       pending += children.rev().map(((number, (index, line))) => (line: line, depth: entry.depth + 1, path: entry.path + (index,), number: entry.number + (number,)))
     }
   }
+  if open-depth > 0 {
+    // A header repeats until one of its level or above comes, not until its subtree ends.
+    let levels = ()
+    for index in range(result.len()) {
+      let entry = result.at(index)
+      let level = entry.depth + 2
+      let ended = levels.any(open => open >= level)
+      levels = levels.filter(open => open < level)
+      let open = entry.children > 0 and entry.depth < open-depth
+      if open { levels.push(level) }
+      result.at(index).insert("open", open)
+      result.at(index).insert("close", if ended and not open { level } else { none })
+    }
+  }
+  if keep {
+    let start = none
+    for index in range(result.len()) {
+      let entry = result.at(index)
+      let open = entry.at("open", default: false)
+      if start != none and index - start < run-cap and not open and entry.at("close", default: none) == none and entry.depth == result.at(index - 1).depth + 1 {
+        result.at(start).insert("chain", result.at(start).chain + height)
+        result.at(index).insert("chain", 0)
+      } else {
+        result.at(index).insert("chain", height)
+        start = if open { none } else { index }
+      }
+    }
+    if keep-last and start != none { result.at(start).insert("chain", result.at(start).chain + 1) }
+  }
   result
 }
+
+// The keep column's cell for a line of a tree: an empty cell spanning the kept run the line starts, unbreakable so
+// the run moves to the next page whole, and unstroked so the column of no width draws no line; nothing inside a run.
+#let tree-keep(entry) = if entry.chain == 0 { () } else if entry.chain == 1 { (table.cell(stroke: none)[],) } else { (table.cell(rowspan: entry.chain, breakable: false, stroke: none)[],) }
 
 #let number-marks = (
   en: (decimal: ".", group: ",", minus: "\u{2212}", percent: "%"),
@@ -175,16 +212,17 @@
 Issued #field("invoice.issued", format: "date"), due #field("invoice.due", format: "date")
 
 #table(
-  columns: (auto, 1fr, auto, auto),
-  align: (left, left, right, right),
+  columns: (0pt, auto, 1fr, auto, auto),
+  align: (left, left, left, right, right),
   stroke: (rest: none, bottom: 0.5pt + table-rule),
-  table.header([No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),
-  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not two-levels(item, depth + 1)) {
+  table.header(table.cell(stroke: none)[], [No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),
+  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not two-levels(item, depth + 1), keep: true) {
     let row = entry.line
     let row-number = entry.number.last()
     let row-level = entry.depth + 1
     let row-outline = numbering("1.1.1", ..entry.number)
     (
+    ..tree-keep(entry),
     table.cell(breakable: false)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#row-outline]]],
     table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("label", from: row)]]]],
     table.cell(breakable: false)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("qty", from: row, format: "number")]]],

@@ -110,8 +110,10 @@ function presetItemStroke(lines: TableLines | undefined, recolor: (paint: string
    return lines === undefined ? `(bottom: ${lineStroke(RULE_STYLE, recolor)})` : null
 }
 
-/** The `table.hline` calls drawing a boundary's edges, one per run of neighbouring columns sharing a style. */
-function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: Recolor): string[] {
+/** The `table.hline` calls drawing a boundary's edges, one per run of neighbouring columns sharing a style. `offset`
+ *  columns of the table come before the model's own (a tree's keep column): a partial line's ends move past them, a
+ *  line from the left edge still starts there. */
+function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: Recolor, offset: number): string[] {
    const byColumn = new Map<number, TableLineStyle>()
    for (const edge of edges) if (edge.axis === 'horizontal' && edge.column < columnCount) byColumn.set(edge.column, edge)
    const written: string[] = []
@@ -126,8 +128,8 @@ function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: R
       let end = column + 1
       while (end < columnCount && byColumn.get(end) !== undefined && lineStroke(byColumn.get(end) as TableLineStyle, recolor) === stroke) end += 1
       const settings = [
-         ...(column === 0 ? [] : [`start: ${column}`]),
-         ...(end === columnCount ? [] : [`end: ${end}`]),
+         ...(column === 0 ? [] : [`start: ${column + offset}`]),
+         ...(end === columnCount ? [] : [`end: ${end + offset}`]),
          `stroke: ${stroke}`,
       ]
       written.push(`table.hline(${settings.join(', ')})`)
@@ -141,7 +143,8 @@ function hlines(edges: readonly TableLineEdge[], columnCount: number, recolor: R
 // ##############
 
 /** How a table with `columnCount` columns writes its lines. `probes` adds the preview's transparent strokes;
- *  `paint` recolors the lines from the data where it can be read. */
+ *  `paint` recolors the lines from the data where it can be read; `offset` is how many columns the table writes
+ *  before the model's own. Cell strokes ride on their cells and take no offset. */
 export function tableLinesForm(
    lines:       TableLines | undefined,
    edges:       readonly TableLineEdge[] | undefined,
@@ -149,6 +152,7 @@ export function tableLinesForm(
    hasHeader:   boolean,
    probes:      boolean,
    paint:       LinePaint = { table: null, item: null },
+   offset = 0,
 ): TableLinesForm {
    const stroke = presetStroke(lines, probes, paint.table)
    const atItem = (inItem: boolean | undefined): Recolor => (inItem === true ? paint.item : paint.table)
@@ -157,7 +161,7 @@ export function tableLinesForm(
       const itemCellStroke = paint.table === null && paint.item !== null ? presetItemStroke(lines, paint.item) : null
       return { stroke, topLines: [], headerLines: headerRule, linesUnder: () => [...NO_LINES], betweenLines: [], cellStroke: () => null, itemCellStroke }
    }
-   const onLine = (line: TableRowBoundary, recolor: Recolor): string[] => hlines((edges ?? []).filter(edge => edge.axis === 'horizontal' && edge.line === line), columnCount, recolor)
+   const onLine = (line: TableRowBoundary, recolor: Recolor): string[] => hlines((edges ?? []).filter(edge => edge.axis === 'horizontal' && edge.line === line), columnCount, recolor, offset)
    const verticals = new Map<string, TableLineStyle>()
    for (const edge of edges ?? []) if (edge.axis === 'vertical') verticals.set(`${edge.row}:${edge.boundary}`, edge)
    return {

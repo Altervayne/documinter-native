@@ -43,7 +43,7 @@ import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { repeatNumbersItems } from './model/itemNumbering'
 import { ownRepeatSource } from './model/pressScope'
-import { copyLabel, repeatLoopHead, repeatScope, testScope } from './pressEmit'
+import { copyLabel, holdsOpenTree, repeatLoopHead, repeatScope, testScope } from './pressEmit'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
@@ -418,7 +418,8 @@ interface ItemLoop {
 
 /** The loop of a node repeating over `source`: the item filter picks the printed items before they are numbered,
  *  the number is bound only when something reads it, and the index (before the filter) only when the copies are
- *  labeled. Null without a data layer, where the template is written once, as a table's row range is. */
+ *  labeled or a tree printing open rows inside reads it in its markers' keys. Null without a data layer, where the
+ *  template is written once, as a table's row range is. */
 function itemLoop(node: RepeatNode | GridNode, source: RepeatSource, context: FlowEmitContext): ItemLoop | null {
    const press = context.press
    if (press === undefined) return null
@@ -426,7 +427,7 @@ function itemLoop(node: RepeatNode | GridNode, source: RepeatSource, context: Fl
    const visibility = source.itemRules?.visibility
    const test = visibility === undefined ? null : press.test(visibility, testScope(scope, true))
    const filter = test === null || visibility === undefined ? null : { test, mode: visibility.mode }
-   const head = repeatLoopHead(scope, filter, { numbered: repeatNumbersItems(node, source), indexed: context.copyLabels === true })
+   const head = repeatLoopHead(scope, filter, { numbered: repeatNumbersItems(node, source), indexed: context.copyLabels === true || holdsOpenTree(node) })
    const where = testScope(scope)
    const looks = styleLookOpenings(press, source.itemRules?.styles, where, false)
    return {

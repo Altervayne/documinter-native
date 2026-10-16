@@ -29,7 +29,7 @@ import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
 import type { CellRules, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
 import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
-import type { PressEmitter, RepeatScope } from './pressEmit'
+import type { PressEmitter, RepeatScope, TreeLoop } from './pressEmit'
 import type { TestScope } from './ruleEmit'
 import type { BandFit } from './bandFit'
 import type { LinePaint } from './tableLinesEmit'
@@ -49,9 +49,9 @@ import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
 import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
-import { DEFAULT_TREE_INDENT, TREE_INDENT_DEPTH_CAP, treeIndentColumn } from './model/treeBinding'
+import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeIndentColumn, treeKeepsOf } from './model/treeBinding'
 import { isEmptyLeaf } from './emptyNodes'
-import { repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf } from './pressEmit'
+import { repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 import { tableLinesForm } from './tableLinesEmit'
 
@@ -68,6 +68,11 @@ const EMPTY_TABLE_CATALOG: GraphTableCatalog = new Map()
 // content.
 const EQUAL_SHARE: TrackSize = { kind: 'fr', value: 1 }
 const FIT_CONTENT: TrackSize = { kind: 'auto' }
+
+// A tree keeping its runs adds a column of no width before the model's own (its column indexes do not move): each
+// of its cells spans a kept run, or one row. Never stroked, or a table drawing every line draws its left edge twice.
+const KEEP_TRACK: TrackSize = { kind: 'length', length: { unit: 'pt', value: 0 } }
+const KEEP_CELL = 'table.cell(stroke: none)[]'
 
 // The graph / diagram / image-markup renderers bake a system font stack into their SVG text. Typst rasterizes an
 // embedded SVG through resvg against the bundled fonts only, so the stack is retargeted to Inter.
@@ -507,15 +512,17 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 /** The opening of a bound row range, spread into the table's cells: a loop over the array's printed items, or
  *  an `if` around a static range, tested in the template around the table (`enclosing`). The cells follow as one
  *  array, which the loop joins across items. Null when the range is written as plain rows (static, with no
- *  visibility that applies). */
+ *  visibility that applies). A tree's loop binds `prelude` after its own lines; with `cells` it binds the line's
+ *  cells under that name instead of opening the array (its close is the table writer's), and `anyPrinted` tells
+ *  whether the tree prints any line. */
 function boundRangeOpening(
    binding:   TableRowBinding,
    scope:     RepeatScope | null,
    enclosing: RepeatScope | null,
    numbered:  boolean,
    press:     PressEmitter,
-   copy:      string | null,
-): { open: string; close: string } | null {
+   extra:     { prelude: readonly string[]; cells: string | null },
+): { open: string; close: string; anyPrinted?: string } | null {
    const visibility = binding.rules?.visibility
    if (scope === null) {
       const test = visibility === undefined ? null : press.test(visibility, testScope(enclosing))
@@ -525,15 +532,22 @@ function boundRangeOpening(
    const test = visibility === undefined ? null : press.test(visibility, testScope(scope, true))
    const head = repeatLoopHead(scope, test === null || visibility === undefined ? null : { test, mode: visibility.mode }, { numbered, indexed: false })
    if (head.prelude === undefined) return { open: `..for ${head.binding} in ${head.printed}${head.numbering} {(`, close: '\n  )}' }
-   const prelude = [...head.prelude, ...(copy === null ? [] : [`let ${scope.copy} = ${copy}`])]
-   return { open: `..for ${head.binding} in ${head.printed}${head.numbering} {\n${prelude.map(line => `    ${line}\n`).join('')}    (`, close: '\n  )}' }
+   const prelude = [...head.prelude, ...extra.prelude]
+   const array = extra.cells === null ? '(' : `let ${extra.cells} = (`
+   return {
+      open:  `..for ${head.binding} in ${head.printed}${head.numbering} {\n${prelude.map(line => `    ${line}\n`).join('')}    ${array}`,
+      close: '\n  )}',
+      ...(head.anyPrinted === undefined ? {} : { anyPrinted: head.anyPrinted }),
+   }
 }
 
 /** How a tree range wraps each body cell: the `pad` opening indenting the line by its depth (the indented column
- *  only), and the copy label set on a plain block around the content (the preview only), never a full-width one. */
+ *  only), the copy label set on a plain block around the content (the preview only), never a full-width one, and the
+ *  `open-cell` opening printing an open row's cell in full or as a repeat (with open rows only). */
 interface TreeCellWrap {
    indent: string | null
    copy:   string | null
+   open?:  string | null
 }
 
 /** One body cell: its leaf inside `[...]`, or a `table.cell` carrying its custom vertical lines and the fills of its
@@ -567,10 +581,13 @@ function writeBodyCell(
    writer.syntax(settings.length > 0 ? `table.cell(${settings.join(', ')})[` : '[')
    const indent = wrap?.indent ?? null
    const copy = wrap?.copy ?? null
+   const open = wrap?.open ?? null
    if (copy !== null) writer.syntax('#block[')
+   if (open !== null) writer.syntax(open)
    if (indent !== null) writer.syntax(indent)
    writeLeafText(writer, context, blockId, { kind: 'cell', row: position.row, column: position.column, header: false }, leafRunsAt(context, reads, cell), outer, inner)
    if (indent !== null) writer.syntax(']')
+   if (open !== null) writer.syntax(']')
    if (copy !== null) writer.syntax(`]#${copy}`)
    writer.syntax(']')
 }
@@ -594,6 +611,34 @@ function linePaint(bindings: LeafBindings, tableId: string, context: BlockEmitCo
    }
 }
 
+/** Whether a binding is a tree range that keeps its runs, which gives its table the keep column. */
+function keepsTreeRuns(binding: TableRowBinding): boolean {
+   return binding.repeat !== undefined && treeLoopOf(binding.repeat, binding.nested, binding.numbering) !== undefined && treeKeepsOf(binding).withFirstChild
+}
+
+/** The empty header of no height ending every open row at `level` and below, across `columns` columns. */
+function closingHeader(level: number, columns: number): string {
+   return `table.header(level: ${level}, table.cell(colspan: ${columns}, inset: 0pt, stroke: none)[])`
+}
+
+/** A cell's stroke dropping its top, for the row after a closing header (its line and the one above would draw
+ *  twice): `top` is `top: none` or the spread of a stroke binding, `alone` what the cell takes with no stroke of its
+ *  own. */
+function withoutTop(stroke: string | null, top: string, alone: string): string {
+   if (stroke === null) return alone
+   return stroke.startsWith('(') ? `(${top}, ${stroke.slice(1)}` : `(${top}, rest: ${stroke})`
+}
+
+/** One range of a table's rows as the table writer writes it: its binding, the repeat it walks (null for a static
+ *  range or a plain row), where it ends, its copy label, and its loop opening (null for rows written plain). */
+interface TableRange {
+   binding:  TableRowBinding | null
+   scope:    RepeatScope | null
+   end:      number
+   copy:     string | null
+   opening:  { open: string; close: string; anyPrinted?: string } | null
+}
+
 /** A table: its column widths (equal shares by default, so it fills the width the block width wrapper gives
  *  it), its column alignment, its lines (tableLinesEmit.ts, their color read from the data when bound), its header
  *  (repeated on every page unless it is set to the first; none while it is turned off, its cells still giving the
@@ -601,31 +646,41 @@ function linePaint(bindings: LeafBindings, tableId: string, context: BlockEmitCo
  *  range bound to the data is spread into the cells, once per printed item of its array and / or only when its
  *  visibility shows it; its cells are written once, as the template every printed item comes from. A range's inner
  *  lines are written with its cells, so they print for every item; its top and bottom lines around it, so they
- *  print once. */
+ *  print once.
+ *
+ *  A tree range keeping its runs (`keeps.withFirstChild`) writes the keep column first, a column of no width whose
+ *  cells span each kept run unbroken; a plain row right after the tree is kept with its last line by the same span.
+ *  A tree printing open rows (`keeps.repeatOpen`) binds each line's cells once and writes them as a subheader
+ *  (`table.header(level: depth + 2)`) for an open row, as plain rows otherwise, after the empty closing header ending
+ *  the open rows a line is not under; a span never crosses a header. */
 function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContext, bindings: LeafBindings): void {
    const headers = block.richHeaders ?? []
    const rows    = block.richRows ?? []
    const columnCount = headers.length > 0 ? headers.length : rows.reduce((max, row) => Math.max(max, row.length), 0)
    if (columnCount === 0) return
+   const press = context.press
+   const keepColumn = press !== undefined && (bindings.rowBindings ?? []).some(keepsTreeRuns)
+   const lead = keepColumn ? 1 : 0
    const tracks = Array.from({ length: columnCount }, (_, column): TrackSize => {
       const track = bindings.columnWidths?.[column] ?? EQUAL_SHARE
       return context.fitsContent === true && track.kind === 'fr' ? FIT_CONTENT : track
    })
    const hasHeader = headers.length > 0 && bindings.headerRow !== false
-   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true, linePaint(bindings, block.id, context))
+   const lines = tableLinesForm(bindings.lines, bindings.lineEdges, columnCount, hasHeader, context.lineProbes === true, linePaint(bindings, block.id, context), lead)
    const writeLines = (written: readonly string[], separator: string, after = ''): void => {
       for (const line of written) writer.syntax(`${separator}${line}${after}`)
    }
-   writer.syntax(`#table(\n  columns: ${typstTrackList(tracks)}`)
+   writer.syntax(`#table(\n  columns: ${typstTrackList(keepColumn ? [KEEP_TRACK, ...tracks] : tracks)}`)
    const align = bindings.columnAlign ?? []
    if (align.some(entry => entry !== 'left')) {
-      const tracks = Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')
-      writer.syntax(`,\n  align: (${tracks.join(', ')}${columnCount === 1 ? ',' : ''})`)
+      const tracks = [...(keepColumn ? ['left'] : []), ...Array.from({ length: columnCount }, (_, column) => align[column] ?? 'left')]
+      writer.syntax(`,\n  align: (${tracks.join(', ')}${tracks.length === 1 ? ',' : ''})`)
    }
    writer.syntax(`,\n  stroke: ${lines.stroke}`)
    writeLines(lines.topLines, ',\n  ')
    if (hasHeader) {
       writer.syntax(bindings.headerRepeat === false ? ',\n  table.header(repeat: false, ' : ',\n  table.header(')
+      if (keepColumn) writer.syntax(`${KEEP_CELL}, `)
       headers.forEach((header, column) => {
          const stroke = lines.cellStroke('header', column)
          writer.syntax(`${column === 0 ? '' : ', '}${stroke === null ? '[' : `table.cell(stroke: ${stroke})[`}`)
@@ -635,54 +690,108 @@ function writeTable(writer: SourceWriter, block: Block, context: BlockEmitContex
       writeLines(lines.headerLines, ', ')
       writer.syntax(')')
    }
-   const press = context.press
    const cellRulesAt = (row: number, column: number): CellRules | undefined => press === undefined
       ? undefined
       : bindings.cellRules?.find(entry => entry.row === row && entry.column === column)
-   let rowIndex = 0
-   while (rowIndex < rows.length) {
+   // Each range is worked out once: a tree keeping its runs looks at the row after it, to keep it with its last line.
+   const ranges = new Map<number, TableRange>()
+   const rangeAt = (rowIndex: number): TableRange => {
+      const known = ranges.get(rowIndex)
+      if (known !== undefined) return known
       const binding = press === undefined ? null : rowBindingAt(bindings.rowBindings, rowIndex)
       const source = press === undefined ? null : rowRepeatSource({ id: block.id, rowBindings: bindings.rowBindings }, rowIndex)
-      const tree = source === null ? undefined : treeLoopOf(source.array, source.nested, source.numbering)
+      const end = Math.min(rows.length, (binding?.row ?? rowIndex) + (binding?.rowCount ?? 1))
+      const found = source === null ? undefined : treeLoopOf(source.array, source.nested, source.numbering)
+      const keeps = found === undefined || binding === null ? null : treeKeepsOf(binding)
+      const tree: TreeLoop | undefined = found === undefined || keeps === null ? undefined : {
+         ...found,
+         ...(keeps.repeatOpen ? { open: true } : {}),
+         ...(keeps.withFirstChild ? { keep: true, height: end - rowIndex, keepLast: end < rows.length && rangeAt(end).opening === null } : {}),
+      }
       const scope = source === null ? null : repeatScope(source.array, (context.repeat?.depth ?? -1) + 1, tree)
-      const between = scope === null ? [] : lines.betweenLines
       const copy = scope?.tree !== undefined && context.copyLabels === true ? treeCopyLabel(block.id, scope.depth) : null
-      const numbered = scope !== null && (scope.tree !== undefined || between.length > 0 || (binding !== null && rangeNumbersItems(rows, binding, scope.array, bindings)))
+      const numbered = scope !== null && (scope.tree !== undefined || lines.betweenLines.length > 0 || (binding !== null && rangeNumbersItems(rows, binding, scope.array, bindings)))
+      const opens = scope !== null && tree?.open === true
+      const prelude = scope === null ? [] : [
+         ...(copy === null ? [] : [`let ${scope.copy} = ${copy}`]),
+         ...(opens ? [
+            `let ${scope.openKey} = ${treeOpenKey(block.id, scope.depth)}`,
+            `let ${scope.topStroke} = if ${scope.entry}.close == none { (:) } else { (top: none) }`,
+         ] : []),
+      ]
       const opening = press === undefined || binding === null || binding.row !== rowIndex
          ? null
-         : boundRangeOpening(binding, scope, templateScope(context), numbered, press, copy)
+         : boundRangeOpening(binding, scope, templateScope(context), numbered, press, { prelude, cells: opens ? scope.cells : null })
+      const range: TableRange = { binding, scope, end, copy, opening }
+      ranges.set(rowIndex, range)
+      return range
+   }
+   // The plain row a tree's last run keeps (it writes a keep cell only when the tree prints no line), and the row the
+   // open rows of a tree end before.
+   let keptRow: { row: number; anyPrinted: string } | null = null
+   let closedBefore: number | null = null
+   let rowIndex = 0
+   while (rowIndex < rows.length) {
+      const { binding, scope, end, copy, opening } = rangeAt(rowIndex)
+      const afterClose = closedBefore === rowIndex
+      if (afterClose) writer.syntax(`,\n  ${closingHeader(2, columnCount + lead)}`)
       if (opening === null) {
          writer.syntax(',\n  ')
+         if (keepColumn) writer.syntax(keptRow?.row === rowIndex ? `..if ${keptRow.anyPrinted} {()} else {(${KEEP_CELL},)}, ` : `${KEEP_CELL}, `)
          for (let column = 0; column < columnCount; column += 1) {
             if (column > 0) writer.syntax(', ')
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column), lines.cellStroke(rowIndex, column))
+            const stroke = lines.cellStroke(rowIndex, column)
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], null, binding?.rules, cellRulesAt(rowIndex, column), afterClose ? withoutTop(stroke, 'top: none', '(top: none)') : stroke)
          }
          writeLines(lines.linesUnder(rowIndex), ',\n  ')
          rowIndex += 1
          continue
       }
-      const end = Math.min(rows.length, (binding?.row ?? rowIndex) + (binding?.rowCount ?? 1))
+      const tree = scope?.tree
+      const opens = scope !== null && tree?.open === true
+      const keeps = scope !== null && tree?.keep === true
+      const start = rowIndex
       writer.syntax(`,\n  ${opening.open}`)
       // An item's separator opens its cells, from the second item on, so none prints above the first or under the last.
       // In a tree the first line printed is the top level's first; every other line follows one.
-      const notFirst = scope?.tree === undefined ? `${scope?.number} > 1` : `${scope.entry}.depth > 0 or ${scope.number} > 1`
-      if (scope !== null && between.length > 0) writer.syntax(`\n    ..if ${notFirst} {(${between.join(', ')},)},`)
-      const indentColumn = scope?.tree === undefined || binding === null ? null : treeIndentColumn(binding, rows, columnCount)
+      const notFirst = tree === undefined ? `${scope?.number} > 1` : `${scope?.entry}.depth > 0 or ${scope?.number} > 1`
+      const separator = scope !== null && lines.betweenLines.length > 0 ? `\n    ..if ${notFirst} {(${lines.betweenLines.join(', ')},)},` : ''
+      if (!opens) writer.syntax(separator)
+      if (!opens && keeps) writer.syntax(`\n    ..tree-keep(${scope.entry}),`)
+      const indentColumn = tree === undefined || binding === null ? null : treeIndentColumn(binding, rows, columnCount)
       const indent = scope === null || indentColumn === null
          ? null
          : `#pad(left: calc.min(${scope.entry}.depth, ${TREE_INDENT_DEPTH_CAP}) * ${typstLength(binding?.indent ?? DEFAULT_TREE_INDENT)})[`
+      let cellNumber = 0
       for (; rowIndex < end; rowIndex += 1) {
+         if (keepColumn && !keeps) writer.syntax(`\n    ${KEEP_CELL},`)
          for (let column = 0; column < columnCount; column += 1) {
             writer.syntax('\n    ')
-            const stroke = scope === null ? lines.cellStroke(rowIndex, column) : lines.cellStroke(rowIndex, column, true) ?? lines.itemCellStroke
-            const wrap = scope?.tree === undefined ? null : { indent: column === indentColumn ? indent : null, copy: copy === null ? null : scope.copy }
-            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, rows[rowIndex][column] ?? [], scope, binding?.rules, cellRulesAt(rowIndex, column), stroke, wrap)
+            const cell = rows[rowIndex][column] ?? []
+            const itemStroke = scope === null ? lines.cellStroke(rowIndex, column) : lines.cellStroke(rowIndex, column, true) ?? lines.itemCellStroke
+            const stroke = opens ? withoutTop(itemStroke, `..${scope.topStroke}`, scope.topStroke) : itemStroke
+            // An open row prints again the cells naming its line (the indented one, the numbering), never its values.
+            const repeats = column === indentColumn || (opens && holdsOnlyNumbering(cell, scope.array))
+            const open = opens ? `#open-cell(${scope.entry}, ${scope.openKey} + ${typstStringLiteral(`/${cellNumber}`)}${repeats ? '' : ', repeat: none'})[` : null
+            const wrap = tree === undefined ? null : { indent: column === indentColumn ? indent : null, copy: copy === null ? null : scope?.copy ?? null, open }
+            writeBodyCell(writer, context, block.id, { row: rowIndex, column }, cell, scope, binding?.rules, cellRulesAt(rowIndex, column), stroke, wrap)
             writer.syntax(',')
+            cellNumber += 1
          }
          if (rowIndex < end - 1) writeLines(lines.linesUnder(rowIndex, scope !== null), '\n    ', ',')
       }
+      if (opens) {
+         const height = end - start
+         const keepHeader = height === 1 ? KEEP_CELL : `table.cell(rowspan: ${height}, stroke: none)[]`
+         const header = keeps ? `${keepHeader}, ..${scope.cells}` : `..${scope.cells}`
+         const body = keeps ? `tree-keep(${scope.entry}) + ${scope.cells}` : scope.cells
+         writer.syntax(`\n    )\n    (${separator}\n    ..tree-close(${scope.entry}, ${columnCount + lead}),`)
+         writer.syntax(`\n    ..if ${scope.entry}.open {(table.header(level: ${scope.entry}.depth + 2, ${header}),)} else {${body}},`)
+      }
       writer.syntax(opening.close)
       writeLines(lines.linesUnder(end - 1), ',\n  ')
+      if (keeps && tree?.keepLast === true && opening.anyPrinted !== undefined) keptRow = { row: end, anyPrinted: opening.anyPrinted }
+      if (opens) closedBefore = keeps && tree?.keepLast === true ? end + 1 : end
    }
    writer.syntax(',\n)')
 }

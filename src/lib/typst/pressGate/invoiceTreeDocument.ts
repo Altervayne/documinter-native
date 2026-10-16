@@ -6,7 +6,10 @@
  * nothing, the die engraving filtered out because it is not billed), Full order (34 lines) and Deep scope (8 levels,
  * past the indent's cap). Variants: the rules reading the built-in fields (a filter on the level, looks on the
  * number and the outline, and a flat table of the top-level lines reading them too), data with no lines, null lines
- * and odd sub-lines, and the same invoice in French with its outline in letters (1.a.i).
+ * and odd sub-lines, and the same invoice in French with its outline in letters (1.a.i). The sweep (TR4) is a
+ * narrower page: a generated tree of 64 lines on 6 levels (two chains to the full depth, lines filtered out at every
+ * level, top-level leaves after subtrees) in a three-column table closed by a static total row, the page-break keeps
+ * set per variant.
  */
 
 // -- Utils Imports --
@@ -18,7 +21,7 @@ import { typstPageWords } from '../pageWords'
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
 import type { TargetRules } from '../model/ruleTypes'
-import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableRowBinding, TrackSize, TreeNumbering, TypstDocument } from '../model/types'
+import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument } from '../model/types'
 
 // #############
 // # CONSTANTS #
@@ -29,7 +32,7 @@ export type TreeInvoiceLanguage = 'en' | 'fr'
 /** The ids of the samples, each the name of its file under samples/ in the Folder. */
 export const TREE_SAMPLES = {
    march: 'march-invoice', full: 'full-order', deep: 'deep-scope',
-   noLines: 'no-lines', nullLines: 'null-lines', odd: 'odd-sub-lines',
+   noLines: 'no-lines', nullLines: 'null-lines', odd: 'odd-sub-lines', sweep: 'sweep-tree',
 } as const satisfies Record<string, SampleId>
 
 /** The table printing the tree, whose lines carry the labels `rep-<id>-<path>` in the preview. */
@@ -41,6 +44,10 @@ export const SUMMARY_TABLE_ID = 'invoice-summary'
 /** The colour the rules variant writes the second top-level line's outline in. */
 export const OUTLINE_RED = '#b3261e'
 
+/** The sweep's margins in mm, all round: the native gate reads the page body from them. */
+export const SWEEP_MARGIN_MM = 10
+const SWEEP_MARGINS = { top: SWEEP_MARGIN_MM, right: SWEEP_MARGIN_MM, bottom: SWEEP_MARGIN_MM, left: SWEEP_MARGIN_MM }
+
 const CONTENT: TrackSize = { kind: 'auto' }
 const REST: TrackSize = { kind: 'fr', value: 1 }
 
@@ -48,11 +55,11 @@ const REST: TrackSize = { kind: 'fr', value: 1 }
 const LABELS: Record<TreeInvoiceLanguage, Record<string, string>> = {
    en: {
       title: 'Invoice', issued: 'Issued ', due: ', due ', number: 'No.', description: 'Description', quantity: 'Qty',
-      total: 'Total', level: 'Level', summary: 'Top-level lines',
+      total: 'Total', level: 'Level', summary: 'Top-level lines', totalDue: 'Total due',
    },
    fr: {
       title: 'Facture', issued: 'Émise le ', due: ', à régler le ', number: 'N°', description: 'Désignation',
-      quantity: 'Qté', total: 'Montant', level: 'Niveau', summary: 'Lignes principales',
+      quantity: 'Qté', total: 'Montant', level: 'Niveau', summary: 'Lignes principales', totalDue: 'Total à régler',
    },
 }
 
@@ -155,6 +162,60 @@ const ODD_LINES: unknown[] = [
    { qty: 2, total: 60, sub_lines: [{ label: 'Under a line with no label', qty: 2, total: 60 }] },
 ]
 
+/** A generator of small numbers: the same tree on every run (a linear congruential sequence). */
+function sequence(seed: number): (bound: number) => number {
+   let state = BigInt(seed)
+   return bound => {
+      state = (state * 1103515245n + 12345n) % 2147483648n
+      return Number(state >> 8n) % bound
+   }
+}
+
+/** The sweep's tree: `total` lines on at most `levels` levels, breadth first under each top-level line, with the
+ *  second and the fifth top-level lines heading a chain to the full depth (a line, its sub-line, and so on), two
+ *  top-level leaves after each subtree from the second on, every 17th line not billed and every 19th billing nothing
+ *  (both left out by the scene's rules, with their sub-lines, at every level). */
+function sweepLines(total: number, levels: number): InvoiceLine[] {
+   const next = sequence(7)
+   let count = 0
+   let roots = 0
+   const chains = new Set([1, 4])
+   const make = (): InvoiceLine => {
+      count += 1
+      const billed = count % 17 === 0 ? false : undefined
+      const amount = count % 19 === 0 ? 0 : 12.5 * (1 + (count % 13))
+      return { label: `L${count}`, qty: 1 + (count % 9), total: amount, ...(billed === undefined ? {} : { billed }), sub_lines: [] }
+   }
+   const top: InvoiceLine[] = []
+   while (count < total) {
+      const root = make()
+      top.push(root)
+      roots += 1
+      if (roots > 1) for (let leaf = 0; leaf < 2 && count < total; leaf += 1) top.push(make())
+      if (chains.has(roots - 1)) {
+         let node = root
+         for (let depth = 1; depth < levels && count < total; depth += 1) {
+            const child = make()
+            node.sub_lines.push(child)
+            node = child
+         }
+         continue
+      }
+      const frontier: { node: InvoiceLine; depth: number }[] = [{ node: root, depth: 0 }]
+      while (frontier.length > 0 && count < total) {
+         const { node, depth } = frontier.shift() as { node: InvoiceLine; depth: number }
+         if (depth + 1 >= levels) continue
+         const children = depth < 2 ? next(4) : next(3)
+         for (let child = 0; child < children && count < total; child += 1) {
+            const line = make()
+            node.sub_lines.push(line)
+            frontier.push({ node: line, depth: depth + 1 })
+         }
+      }
+   }
+   return top
+}
+
 function sampleJson(data: object): string {
    return `${JSON.stringify(data, null, 2)}\n`
 }
@@ -162,12 +223,15 @@ function sampleJson(data: object): string {
 export const MARCH_SAMPLE_JSON = sampleJson({ ...HEAD, lines: MARCH_LINES })
 export const FULL_SAMPLE_JSON = sampleJson({ ...HEAD, lines: FULL_LINES })
 export const DEEP_SAMPLE_JSON = sampleJson({ ...HEAD, lines: DEEP_LINES })
+export const SWEEP_SAMPLE_JSON = sampleJson({ ...HEAD, lines: sweepLines(64, 6) })
 
 const INVOICE_SAMPLES: DataSample[] = [
    { id: TREE_SAMPLES.march, name: 'March invoice', json: MARCH_SAMPLE_JSON },
    { id: TREE_SAMPLES.full, name: 'Full order', json: FULL_SAMPLE_JSON },
    { id: TREE_SAMPLES.deep, name: 'Deep scope', json: DEEP_SAMPLE_JSON },
 ]
+
+const SWEEP_SAMPLES: DataSample[] = [{ id: TREE_SAMPLES.sweep, name: 'Sweep', json: SWEEP_SAMPLE_JSON }]
 
 const EMPTY_SAMPLES: DataSample[] = [
    { id: TREE_SAMPLES.odd, name: 'Odd sub-lines', json: sampleJson({ ...HEAD, lines: ODD_LINES }) },
@@ -189,6 +253,11 @@ export interface TreeInvoiceOptions {
    builtInRules?: boolean
    /** The samples with no lines, null lines and odd sub-lines in place of the invoice's. */
    emptySamples?: boolean
+   /** The tree's page-break keeps, as the binding stores them. */
+   keeps?:        TreeKeeps
+   /** The sweep: its generated tree in a three-column table (No., Description, Total) closed by a total row, on a
+    *  page the native gate steps the height of. */
+   sweep?:        boolean
 }
 
 // ###########
@@ -260,25 +329,38 @@ export function buildTreeInvoiceDocument(options: TreeInvoiceOptions = {}): Typs
    const binding: TableRowBinding = {
       row: 0, repeat: 'lines', ...(rules === undefined ? {} : { rules }), nested: 'lines[].sub_lines',
       ...(options.numbering === undefined ? {} : { numbering: options.numbering }),
+      ...(options.keeps === undefined ? {} : { keeps: options.keeps }),
    }
-   const samples = options.emptySamples === true ? EMPTY_SAMPLES : INVOICE_SAMPLES
+   const samples = options.sweep === true ? SWEEP_SAMPLES : options.emptySamples === true ? EMPTY_SAMPLES : INVOICE_SAMPLES
+   const sweep = options.sweep === true
    const flow: FlowNode[] = [
       { kind: 'title', id: 'title', richText: [{ text: `${label.title} ` }, chip('invoice.number')] },
       paragraph('customer', [chip('customer.name'), { text: ', ' }, chip('customer.address')]),
       paragraph('dates', [{ text: label.issued }, chip('invoice.issued'), { text: label.due }, chip('invoice.due')]),
       {
          kind: 'block', id: TREE_TABLE_ID, type: 'table',
-         richHeaders: [plain(label.number), plain(label.description), plain(label.quantity), plain(label.total)],
-         richRows: [[[chip('lines[].#outline')], [chip('lines[].label')], [chip('lines[].qty')], [chip('lines[].total')]]],
+         ...(sweep
+            ? {
+               richHeaders: [plain(label.number), plain(label.description), plain(label.total)],
+               richRows: [[[chip('lines[].#outline')], [chip('lines[].label')], [chip('lines[].total')]], [[], plain(label.totalDue), []]],
+               columnAlign: ['left', 'left', 'right'] as const,
+               columnWidths: [CONTENT, REST, CONTENT],
+            }
+            : {
+               richHeaders: [plain(label.number), plain(label.description), plain(label.quantity), plain(label.total)],
+               richRows: [[[chip('lines[].#outline')], [chip('lines[].label')], [chip('lines[].qty')], [chip('lines[].total')]]],
+               columnAlign: ['left', 'left', 'right', 'right'] as const,
+               columnWidths: [CONTENT, REST, CONTENT, CONTENT],
+            }),
          rowBindings: [binding],
-         columnAlign: ['left', 'left', 'right', 'right'],
-         columnWidths: [CONTENT, REST, CONTENT, CONTENT],
       },
       ...(options.builtInRules === true ? summaryTable(label) : []),
    ]
    return {
       styles:  { base: 'plain', text: { lang: language, sizePt: 10 } },
-      masters: [{ id: 'tree-invoice', name: 'Invoice', paper: 'a4', margins: { top: 20, right: 18, bottom: 22, left: 18 }, items: [] }],
+      masters: [sweep
+         ? { id: 'tree-invoice', name: 'Invoice', paper: 'a5', margins: SWEEP_MARGINS, items: [] }
+         : { id: 'tree-invoice', name: 'Invoice', paper: 'a4', margins: { top: 20, right: 18, bottom: 22, left: 18 }, items: [] }],
       flow,
       assets:  {},
       press: {

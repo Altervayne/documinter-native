@@ -25,6 +25,14 @@ export const DEFAULT_TREE_INDENT: Length = { unit: 'mm', value: 5 }
 /** The deepest a line is indented, counted from the top level (0): level 6 and below print at level 6's indent. */
 export const TREE_INDENT_DEPTH_CAP = 5
 
+/** The most lines a kept run holds (a line, its first sub-line, that one's first sub-line...), so a run never grows
+ *  taller than the page it must fit on whole. */
+export const TREE_RUN_CAP = 6
+
+/** The levels whose open rows print again above their continued sub-lines: the top three (depth 0 to 2), so the
+ *  rows repeated at the top of a page never fill it. */
+export const TREE_OPEN_DEPTH_CAP = 3
+
 /** The keeps a tree applies when its binding does not say. */
 export const DEFAULT_TREE_KEEPS: Required<TreeKeeps> = { withFirstChild: true, repeatOpen: false }
 
@@ -98,6 +106,13 @@ function numberingChips(cell: InlineContent | undefined, array: DataPath): numbe
       }
    }
    return chips
+}
+
+/** Whether a cell of a tree's row template names its line (it holds numbering chips of the items of `array`, at
+ *  least one, and nothing else): an open row prints it again where it repeats, its values not. */
+export function holdsOnlyNumbering(cell: InlineContent | undefined, array: DataPath): boolean {
+   const chips = numberingChips(cell, array)
+   return chips !== null && chips > 0
 }
 
 /** The column a tree indents: the binding's own when it names one inside the table, else the first column of the

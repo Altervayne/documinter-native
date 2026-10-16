@@ -19,7 +19,8 @@ use typst_layout::PagedDocument;
 
 use crate::typst_compile::{compile_bundle_for_tests, SourceFile};
 use crate::typst_gate_support::{
-  assert_prints, compiled, count_lines, find_line, folder_copy, gate_folder, page_lines, page_text, source_files, stock_compile, styled_lines,
+  assert_prints, compiled, count_lines, find_line, folder_copy, gate_folder, line_text, page_lines, page_text, source_files, stock_compile,
+  styled_lines, StyledRun,
 };
 
 // ####################
@@ -591,9 +592,24 @@ fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
 
 // The tree invoice of scene 15 and its variants (treeGate.test.ts): one table range walking a tree of lines. Each
 // folder's twin.json holds what the TypeScript twin (ruleEvaluation.ts) says each sample prints; the pages read back
-// from the stock compile and the app's preview must say the same, line for line, trail for trail.
+// from the stock compile and the app's preview must say the same, line for line, trail for trail. A tree printing
+// open rows prints them again at the top of the pages their sub-lines continue on: those repeats are the same lines
+// again (their outline and label, no value), never new ones.
 
-const TREE_CASES: [&str; 5] = ["tree-invoice", "tree-hidden-and-filtered", "tree-empty-null", "tree-deep", "tree-fr"];
+const TREE_CASES: [&str; 9] = [
+  "tree-invoice",
+  "tree-hidden-and-filtered",
+  "tree-empty-null",
+  "tree-deep",
+  "tree-fr",
+  "tree-sweep-keep",
+  "tree-sweep-plain",
+  "tree-sweep-open",
+  "tree-sweep-open-only",
+];
+
+/// The levels whose open rows repeat: depth 0 to 2 (treeBinding.ts TREE_OPEN_DEPTH_CAP).
+const OPEN_DEPTH_CAP: usize = 3;
 
 /// One printed line as the twin gives it: its copy label's trail, its outline, its label.
 type TwinRow = (String, String, String);
@@ -606,6 +622,9 @@ struct Twin {
   active:   String,
   columns:  usize,
   pattern:  String,
+  /// The page-break keeps: a parent kept with its first sub-line, and the open rows printed again.
+  keep:     bool,
+  open:     bool,
   /// Per sample file: the printed lines, and the labels that never print.
   samples:  Vec<(String, Vec<TwinRow>, Vec<String>)>,
   outlines: Vec<(Vec<u64>, String)>,
@@ -638,6 +657,8 @@ fn twin(case: &str) -> Twin {
     active: text_of(&value["active"]),
     columns: value["columns"].as_u64().expect("the column count") as usize,
     pattern: text_of(&value["pattern"]),
+    keep: value["keeps"]["withFirstChild"].as_bool().unwrap_or(true),
+    open: value["keeps"]["repeatOpen"].as_bool().unwrap_or(false),
     samples,
     outlines,
   }
@@ -659,12 +680,33 @@ fn starts_row(line: &str, outline: &str, label: &str) -> bool {
   line == start || line.starts_with(&format!("{start} | "))
 }
 
+/// The text a line's repeat prints: its outline and its label, without its values.
+fn repeat_text(outline: &str, label: &str) -> String {
+  if label.is_empty() {
+    outline.to_string()
+  } else {
+    format!("{outline} | {label}")
+  }
+}
+
+/// The lines whose open rows print again above `rows[position]` when it opens a page: its ancestors (the lines whose
+/// trail its own starts with) at a depth below the cap, outermost first.
+fn open_ancestors(rows: &[TwinRow], position: usize) -> Vec<usize> {
+  let trail: Vec<&str> = rows[position].0.split('.').collect();
+  (0..position)
+    .filter(|&other| {
+      let outer: Vec<&str> = rows[other].0.split('.').collect();
+      outer.len() < trail.len() && outer.len() <= OPEN_DEPTH_CAP && trail[..outer.len()] == outer[..]
+    })
+    .collect()
+}
+
 /// Holds the tree's lines on the pages to the twin's: the first right after the header, each next one on the line
-/// after it, or right after the header the next page repeats.
+/// after it, or right after the header the next page repeats, below the open rows repeated there.
 fn assert_rows(pages: &[Vec<String>], twin: &Twin, rows: &[TwinRow], context: &str) {
   let header = find_line(pages, |line| line == twin.header).unwrap_or_else(|| panic!("{context}: the header prints:\n{}", page_text(pages)));
   let (mut page, mut index) = header;
-  for (_, outline, label) in rows {
+  for (position, (_, outline, label)) in rows.iter().enumerate() {
     index += 1;
     if index < pages[page].len() && starts_row(&pages[page][index], outline, label) {
       continue;
@@ -672,6 +714,19 @@ fn assert_rows(pages: &[Vec<String>], twin: &Twin, rows: &[TwinRow], context: &s
     page += 1;
     let repeated = pages.get(page).and_then(|lines| lines.iter().position(|line| *line == twin.header));
     index = repeated.unwrap_or_else(|| panic!("{context}: {outline} {label:?} follows the line before it:\n{}", page_text(pages))) + 1;
+    if twin.open {
+      for ancestor in open_ancestors(rows, position) {
+        let (_, outer, outer_label) = &rows[ancestor];
+        assert_eq!(
+          pages[page].get(index),
+          Some(&repeat_text(outer, outer_label)),
+          "{context}: the open row {outer} repeats above {outline} on page {}:\n{}",
+          page + 1,
+          page_text(pages)
+        );
+        index += 1;
+      }
+    }
     assert!(
       pages[page].get(index).is_some_and(|line| starts_row(line, outline, label)),
       "{context}: {outline} {label:?} opens page {}:\n{}",
@@ -731,7 +786,9 @@ fn prints_every_tree_line_the_typescript_twin_prints_in_its_order_with_its_outli
       let (order, counts) = tree_trails(&preview, &twin.table);
       let trails: Vec<String> = rows.iter().map(|(trail, _, _)| trail.clone()).collect();
       assert_eq!(order, trails, "{context}: the preview labels each line by the twin's trail, in order");
-      assert!(counts.values().all(|&groups| groups == twin.columns), "{context}: one labeled block per cell: {counts:?}");
+      // An open row repeated on a later page prints every cell again, labeled by the same trail.
+      let per_cell = |groups: usize| if twin.open { groups > 0 && groups % twin.columns == 0 } else { groups == twin.columns };
+      assert!(counts.values().all(|&groups| per_cell(groups)), "{context}: one labeled block per cell and print: {counts:?}");
     }
   }
 }
@@ -776,9 +833,15 @@ fn walks_a_tree_of_more_lines_than_a_while_loop_turns() {
     .collect();
   let mut files = preview_files("tree-deep", Some(serde_json::json!({ "lines": lines }).to_string()));
   let main = files.iter_mut().find(|file| file.path == "/main.typ").expect("the bundle holds its main source");
-  main.text = "#import \"/press.typ\": *\n#let walked = tree-rows(rows(\"lines\"), key: \"sub_lines\")\n#walked.len() #walked.last().number.map(str).join(\".\")\n".to_string();
+  main.text = [
+    "#import \"/press.typ\": *",
+    "#let walked = tree-rows(rows(\"lines\"), key: \"sub_lines\", open-depth: 3, keep: true, keep-last: true)",
+    "#walked.len() #walked.last().number.map(str).join(\".\") #walked.map(entry => entry.chain).sum() #walked.filter(entry => entry.open).len()",
+  ]
+  .join("\n");
   let document = compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the walk compiles: {errors:?}"));
-  assert_eq!(page_lines(&document).concat(), vec!["12000 3000.2.1".to_string()]);
+  // Every line is a run of its own (each top-level line and its sub-line b are open rows), plus the row after the tree.
+  assert_eq!(page_lines(&document).concat(), vec!["12000 3000.2.1 12001 6000".to_string()]);
 }
 
 #[test]
@@ -811,4 +874,253 @@ fn prints_the_top_level_in_bold_and_a_flat_table_with_its_level_and_outline() {
   }
   let fills: Vec<String> = styled_lines(&document).iter().flatten().flatten().filter(|run| run.text == "2.1").map(|run| run.fill.clone()).collect();
   assert_eq!(fills, vec!["#b3261e".to_string()], "the outline 2.1 prints in red, by a rule on the outline");
+}
+
+// ####################
+// # PAGE-BREAK KEEPS
+// ####################
+
+// TR4: the sweep's tree (64 lines on 6 levels, two chains to the full depth, lines left out at every level, top-level
+// leaves after subtrees, a total row after the tree) compiled with the page height stepped over 40 values, each
+// height its own pages in one compile. Every page is read back: no line lost or printed twice in full, no line with
+// sub-lines ending a page with its first sub-line on the next, the total row never opening a page, nothing below the
+// page body, and the rows repeated at the top of a continued page exactly the open ancestors (depth < 3) of the first
+// line printed there, in lighter ink and without their values.
+
+/// The sweep folders, each with the keeps its twin names.
+const SWEEP_CASES: [&str; 4] = ["tree-sweep-keep", "tree-sweep-plain", "tree-sweep-open", "tree-sweep-open-only"];
+
+/// The page heights stepped over, in points: the smallest still holds the header, three repeated open rows and a
+/// kept run of six lines with the total row.
+const SWEEP_HEIGHTS: std::ops::Range<u32> = 30..70;
+const SWEEP_STEP: u32 = 10;
+
+/// The sweep master's margins, all round (invoiceTreeDocument.ts SWEEP_MARGIN_MM).
+const SWEEP_MARGIN: f64 = 10.0 * 72.0 / 25.4;
+
+const SWEEP_TOTAL: &str = "Total due";
+
+/// One line of a page of the sweep: a tree line printed in full, its repeat (outline and label only), the total row.
+#[derive(Clone, Debug, PartialEq)]
+enum SweepLine {
+  Full(String, String),
+  Repeat(String, String),
+  Total,
+}
+
+/// What a sweep variant did over all its heights.
+#[derive(Debug, Default)]
+struct SweepStats {
+  layouts:         usize,
+  breaks:          usize,
+  lost_or_doubled: usize,
+  orphans:         usize,
+  total_alone:     usize,
+  repeated_rows:   usize,
+  wrong_repeats:   usize,
+  below_body:      usize,
+}
+
+/// The case's Folder source with its page given each height in turn, each height opening its pages with a marker
+/// line; the open-row keys carry the height, so each copy of the table tells its own first prints.
+/// `copy` names the test's own folder copy, so tests running in parallel never write one another's sweep.
+fn sweep_source(case: &str, copy: &str, twin: &Twin, heights: impl Iterator<Item = (f64, f64)>) -> PathBuf {
+  let root = folder_copy(&format!("{case}/folder"), copy);
+  let source = std::fs::read_to_string(root.join(&twin.source)).expect("the source is readable");
+  let (head, rest) = source.split_once("#set page(").expect("the source sets its page");
+  let (page, body) = rest.split_once('\n').expect("the page line ends");
+  let key = format!("\"tree-open-{}-\"", twin.table);
+  let mut sweep = head.to_string();
+  for (width, height) in heights {
+    let sized = page.replace("paper: \"a5\"", &format!("width: {width}pt, height: {height}pt"));
+    let keyed = body.replace(&key, &format!("\"tree-open-{}-h{height}-\"", twin.table));
+    sweep.push_str(&format!("#set page({sized}\n#text(size: 6pt)[SWEEP {height}]\n{keyed}\n"));
+  }
+  std::fs::write(root.join("sweep.typ"), sweep).expect("the sweep is written");
+  root
+}
+
+/// A page's lines of the tree table after its header.
+fn sweep_lines(lines: &[String], twin: &Twin) -> Vec<SweepLine> {
+  let start = lines.iter().position(|line| *line == twin.header).map_or(lines.len(), |index| index + 1);
+  lines[start..]
+    .iter()
+    .filter_map(|line| {
+      if line == SWEEP_TOTAL {
+        return Some(SweepLine::Total);
+      }
+      let fields: Vec<&str> = line.split(" | ").collect();
+      match fields.as_slice() {
+        [outline, label] => Some(SweepLine::Repeat((*outline).to_string(), (*label).to_string())),
+        [outline, label, _] => Some(SweepLine::Full((*outline).to_string(), (*label).to_string())),
+        _ => None,
+      }
+    })
+    .collect()
+}
+
+/// Reads one sweep compile back, page by page and height by height, against the twin's lines.
+fn sweep_stats(document: &PagedDocument, twin: &Twin, rows: &[TwinRow]) -> SweepStats {
+  let order: Vec<(String, String)> = rows.iter().map(|(_, outline, label)| (outline.clone(), label.clone())).collect();
+  let position = |outline: &str, label: &str| order.iter().position(|(other, other_label)| other == outline && other_label == label);
+  let has_children = |at: usize| {
+    let trail = format!("{}.", rows[at].0);
+    rows.iter().any(|(other, _, _)| other.starts_with(&trail))
+  };
+  let pages = page_lines(document);
+  let runs = styled_lines(document);
+  let mut stats = SweepStats::default();
+  let mut instances: Vec<Vec<usize>> = Vec::new();
+  for (index, lines) in pages.iter().enumerate() {
+    if lines.first().is_some_and(|line| line.starts_with("SWEEP ")) {
+      instances.push(Vec::new());
+    }
+    instances.last_mut().expect("the first page opens a height").push(index);
+    let bottom = document.pages()[index].frame.height().to_pt() - SWEEP_MARGIN;
+    stats.below_body += runs[index].iter().flatten().filter(|run| run.y > bottom + 0.01).count();
+  }
+  stats.layouts = instances.len();
+  for instance in &instances {
+    let mut firsts = Vec::new();
+    for (page_index, &page) in instance.iter().enumerate() {
+      let body = sweep_lines(&pages[page], twin);
+      let leading: Vec<(String, String)> = body
+        .iter()
+        .map_while(|line| match line {
+          SweepLine::Repeat(outline, label) => Some((outline.clone(), label.clone())),
+          _ => None,
+        })
+        .collect();
+      let repeats = body.iter().filter(|line| matches!(line, SweepLine::Repeat(..))).count();
+      stats.repeated_rows += repeats;
+      if repeats != leading.len() {
+        stats.wrong_repeats += 1;
+      }
+      let first = body.iter().find(|line| !matches!(line, SweepLine::Repeat(..)));
+      if page_index == 0 {
+        stats.wrong_repeats += usize::from(!leading.is_empty());
+      } else {
+        stats.breaks += 1;
+        let wanted: Vec<(String, String)> = match first {
+          Some(SweepLine::Full(outline, label)) if twin.open => position(outline, label)
+            .map(|at| open_ancestors(rows, at).into_iter().map(|ancestor| order[ancestor].clone()).collect())
+            .unwrap_or_default(),
+          _ => Vec::new(),
+        };
+        stats.wrong_repeats += usize::from(leading != wanted);
+        stats.total_alone += usize::from(first == Some(&SweepLine::Total));
+      }
+      let full: Vec<(String, String)> = body
+        .iter()
+        .filter_map(|line| match line {
+          SweepLine::Full(outline, label) => Some((outline.clone(), label.clone())),
+          _ => None,
+        })
+        .collect();
+      if page_index + 1 < instance.len() {
+        if let Some((outline, label)) = full.last() {
+          stats.orphans += usize::from(position(outline, label).is_some_and(has_children));
+        }
+      }
+      firsts.extend(full);
+    }
+    stats.lost_or_doubled += usize::from(firsts != order);
+  }
+  stats
+}
+
+#[test]
+fn keeps_each_parent_with_its_first_sub_line_and_repeats_the_open_rows_at_every_height() {
+  for case in SWEEP_CASES {
+    let twin = twin(case);
+    let (_, rows, _) = &twin.samples[0];
+    let heights = SWEEP_HEIGHTS.map(|step| (148.0 * 72.0 / 25.4, f64::from(step * SWEEP_STEP)));
+    let root = sweep_source(case, "sweep", &twin, heights);
+    let started = std::time::Instant::now();
+    let document = compiled(&root, "sweep.typ", &[("data", &format!("samples/{}", twin.samples[0].0))]);
+    let elapsed = started.elapsed();
+    let stats = sweep_stats(&document, &twin, rows);
+    println!("{case}: {stats:?}, {} pages in {elapsed:?}", document.pages().len());
+    assert_eq!(stats.layouts, SWEEP_HEIGHTS.len(), "{case}: every height lays out");
+    assert!(stats.breaks >= SWEEP_HEIGHTS.len(), "{case}: every height breaks the table at least once: {stats:?}");
+    assert_eq!(stats.lost_or_doubled, 0, "{case}: every line prints once in full, in order: {stats:?}");
+    assert_eq!(stats.below_body, 0, "{case}: nothing lays out below the page body: {stats:?}");
+    assert_eq!(stats.wrong_repeats, 0, "{case}: the repeated rows are the open ancestors of the line after them: {stats:?}");
+    if twin.keep {
+      assert_eq!(stats.orphans, 0, "{case}: no line with sub-lines ends a page: {stats:?}");
+      assert_eq!(stats.total_alone, 0, "{case}: the total row never opens a page: {stats:?}");
+    }
+    if !twin.keep && !twin.open {
+      // The old breaks: the same tree without the keeps leaves parents at the foot of a page.
+      assert!(stats.orphans > 0, "{case}: without the keeps a parent ends a page: {stats:?}");
+    }
+    assert_eq!(stats.repeated_rows > 0, twin.open, "{case}: open rows repeat only when the tree asks: {stats:?}");
+  }
+}
+
+#[test]
+fn repeats_an_open_row_in_lighter_ink_without_its_values() {
+  let twin = twin("tree-sweep-open");
+  let root = sweep_source("tree-sweep-open", "sweep-ink", &twin, [(148.0 * 72.0 / 25.4, 300.0)].into_iter());
+  let document = compiled(&root, "sweep.typ", &[("data", &format!("samples/{}", twin.samples[0].0))]);
+  let lines: Vec<Vec<Vec<StyledRun>>> = styled_lines(&document);
+  let mut repeats = 0;
+  for (page, page_runs) in lines.iter().enumerate().skip(1) {
+    for line in page_runs {
+      let text = line_text(line);
+      let fields: Vec<&str> = text.split(" | ").collect();
+      if fields.len() != 2 || !fields[1].starts_with('L') {
+        continue;
+      }
+      let label = line.iter().find(|run| run.text == fields[1]).expect("a repeat prints its label");
+      let first = lines[..page].iter().flatten().flatten().find(|run| run.text == label.text).expect("the line printed in full before");
+      assert_ne!(label.fill, first.fill, "page {}: {} repeats in lighter ink", page + 1, label.text);
+      repeats += 1;
+    }
+  }
+  assert!(repeats > 0, "the open rows repeat at 300 pt");
+}
+
+/// Whether a cell is a label of the chain: D and its depth.
+fn is_chain_label(text: &str) -> bool {
+  text.len() > 1 && text.starts_with('D') && text[1..].chars().all(|character| character.is_ascii_digit())
+}
+
+// The deepest tree Typst reads (127 JSON levels hold 62 levels of lines): kept in runs of six, the top three levels
+// repeated, every line prints once in full, in order.
+#[test]
+fn prints_every_line_of_a_62_deep_chain_once_in_order() {
+  let mut chain = serde_json::json!({ "label": "D61", "qty": 1, "total": 12.5, "sub_lines": [] });
+  for depth in (0..61).rev() {
+    chain = serde_json::json!({ "label": format!("D{depth}"), "qty": 1, "total": 12.5, "sub_lines": [chain] });
+  }
+  for case in ["tree-sweep-keep", "tree-sweep-open"] {
+    let twin = twin(case);
+    // A wide page holds the 62-level outline on one line; a short one breaks the chain many times.
+    let root = sweep_source(case, "sweep-chain", &twin, [(1400.0, 300.0)].into_iter());
+    std::fs::write(root.join("chain.json"), serde_json::json!({ "lines": [chain] }).to_string()).expect("the chain is written");
+    let document = compiled(&root, "sweep.typ", &[("data", "chain.json")]);
+    let pages = page_lines(&document);
+    let mut full = Vec::new();
+    let mut repeated = Vec::new();
+    for line in pages.iter().flatten() {
+      let fields: Vec<&str> = line.split(" | ").collect();
+      match fields.as_slice() {
+        [_, label, _] if is_chain_label(label) => full.push((*label).to_string()),
+        [_, label] if is_chain_label(label) => repeated.push((*label).to_string()),
+        _ => {}
+      }
+    }
+    let expected: Vec<String> = (0..62).map(|depth| format!("D{depth}")).collect();
+    assert_eq!(full, expected, "{case}: every line of the chain prints once in full, in order:\n{}", page_text(&pages));
+    assert!(pages.len() > 4, "{case}: the chain runs over many pages");
+    if twin.open {
+      assert!(!repeated.is_empty() && repeated.iter().all(|label| ["D0", "D1", "D2"].contains(&label.as_str())), "{case}: only the top three levels repeat: {repeated:?}");
+    } else {
+      assert!(repeated.is_empty(), "{case}: nothing repeats: {repeated:?}");
+    }
+    let bottom = |index: usize| document.pages()[index].frame.height().to_pt() - SWEEP_MARGIN;
+    let below = styled_lines(&document).iter().enumerate().map(|(index, page)| page.iter().flatten().filter(|run| run.y > bottom(index) + 0.01).count()).sum::<usize>();
+    assert_eq!(below, 0, "{case}: nothing lays out below the page body");
+  }
 }

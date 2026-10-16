@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tree invoice",
+  "type": "object",
+  "properties": {
+    "invoice": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "issued": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        },
+        "due": {
+          "description": "A calendar date, YYYY-MM-DD.",
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "number",
+        "issued",
+        "due"
+      ]
+    },
+    "customer": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "address"
+      ]
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lines_item"
+      }
+    }
+  },
+  "required": [
+    "invoice",
+    "customer",
+    "lines"
+  ],
+  "$defs": {
+    "lines_item": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "qty": {
+          "type": "number"
+        },
+        "total": {
+          "description": "An amount, printed with 2 decimals.",
+          "type": "number"
+        },
+        "billed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sub_lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lines_item"
+          }
+        }
+      },
+      "required": [
+        "label",
+        "qty",
+        "total",
+        "sub_lines"
+      ]
+    }
+  }
+}

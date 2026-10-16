@@ -13,17 +13,18 @@
 Issued #field("invoice.issued", format: "date"), due #field("invoice.due", format: "date")
 
 #table(
-  columns: (auto, 1fr, auto, auto),
-  align: (left, left, right, right),
+  columns: (0pt, auto, 1fr, auto, auto),
+  align: (left, left, left, right, right),
   stroke: (rest: none, left: rgb(0, 0, 0, 0), right: rgb(0, 0, 0, 0), bottom: 0.5pt + table-rule),
-  table.header([No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),
-  ..for entry in tree-rows(rows("lines"), key: "sub_lines") {
+  table.header(table.cell(stroke: none)[], [No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),
+  ..for entry in tree-rows(rows("lines"), key: "sub_lines", keep: true) {
     let row = entry.line
     let row-number = entry.number.last()
     let row-level = entry.depth + 1
     let row-outline = numbering("1.1.1", ..entry.number)
     let row-copy = label("rep-invoice-lines-" + entry.path.map(str).join("."))
     (
+    ..tree-keep(entry),
     table.cell(breakable: false)[#block[#row-outline]#row-copy],
     table.cell(breakable: false)[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#field("label", from: row)]]#row-copy],
     table.cell(breakable: false)[#block[#field("qty", from: row, format: "number")]#row-copy],

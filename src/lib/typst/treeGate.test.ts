@@ -9,7 +9,7 @@ import {
 } from './pressGate/invoiceTreeDocument'
 import { readJsonText } from './model/jsonText'
 import { outlineText, printedItems } from './model/ruleEvaluation'
-import { withoutTree } from './model/treeBinding'
+import { treeKeepsOf, withoutTree } from './model/treeBinding'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
 import type { JsonValue } from './model/jsonText'
@@ -51,6 +51,11 @@ const CASES: TreeCase[] = [
    { folder: 'tree-empty-null', options: { emptySamples: true }, envelope: treeInvoiceEnvelope() },
    { folder: 'tree-deep', options: { activeSample: TREE_SAMPLES.deep }, envelope: treeInvoiceEnvelope() },
    { folder: 'tree-fr', options: { language: 'fr', numbering: 'letters', sceneRules: true }, envelope: treeInvoiceEnvelope('fr') },
+   // TR4: the sweep's tree with each pair of keeps; the native gate steps the page height over them.
+   { folder: 'tree-sweep-keep', options: { sweep: true, sceneRules: true }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-sweep-plain', options: { sweep: true, sceneRules: true, keeps: { withFirstChild: false } }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-sweep-open', options: { sweep: true, sceneRules: true, keeps: { repeatOpen: true } }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-sweep-open-only', options: { sweep: true, sceneRules: true, keeps: { withFirstChild: false, repeatOpen: true } }, envelope: treeInvoiceEnvelope() },
 ]
 
 // ###########
@@ -120,13 +125,16 @@ async function twinFile(treeCase: TreeCase): Promise<string> {
    press.samples.forEach((sample, index) => { samples[files[index]] = twinOfSample(document, sample.json) })
    const numbering: TreeNumbering = treeBinding(document).numbering ?? 'numbers'
    const table = document.flow.find(node => node.id === TREE_TABLE_ID)
-   const header = table?.kind === 'block' ? (table.richHeaders ?? []).map(cell => cell.map(run => run.text).join('')).join(' | ') : ''
+   const headers = table?.kind === 'block' ? table.richHeaders ?? [] : []
+   const header = headers.map(cell => cell.map(run => run.text).join('')).join(' | ')
+   const binding = treeBinding(document)
    const twin = {
       table:     TREE_TABLE_ID,
       header,
       source:    `${typstExportSlug(treeCase.envelope.title)}.typ`,
       active:    files[press.samples.findIndex(sample => sample.id === press.activeSample)],
-      columns:   4,
+      columns:   headers.length,
+      ...(binding.keeps === undefined ? {} : { keeps: treeKeepsOf(binding) }),
       pattern:   numbering === 'letters' ? '1.a.i' : '1.1.1',
       samples,
       outlines:  OUTLINE_PROBES.map(numbers => [numbers, outlineText(numbers, numbering)]),
@@ -168,10 +176,12 @@ describe.each(CASES)('the tree golden folder $folder', treeCase => {
       expectGolden(new URL(`${treeCase.folder}/`, GATE_FOLDER), await caseFiles(treeCase))
    })
 
-   it('writes no copy label into any source that leaves the app', async () => {
+   it('writes no copy label into any source that leaves the app, only the open rows\' markers', async () => {
       for (const source of await exportedSources(treeCase)) {
-         expect(source).not.toContain('label(')
+         // The markers decide what an open row prints, so the export has them too: `label(key)` in `open-cell`.
+         expect(source.replaceAll('label(key)', '')).not.toContain('label(')
          expect(source).not.toContain('rep-')
+         expect(source.includes('#let open-cell(')).toBe(treeCase.options.keeps?.repeatOpen === true)
       }
    })
 })
@@ -180,13 +190,14 @@ describe('the tree golden folders', () => {
    it('walk the tree as one range of the table, its lines labeled by their path in the preview', () => {
       const main = previewBundle(CASES[0]).main
       expect(main).toContain([
-         '  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not not-printed(item)) {',
+         '  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not not-printed(item), keep: true) {',
          '    let row = entry.line',
          '    let row-number = entry.number.last()',
          '    let row-level = entry.depth + 1',
          '    let row-outline = numbering("1.1.1", ..entry.number)',
          `    let row-copy = label("rep-${TREE_TABLE_ID}-" + entry.path.map(str).join("."))`,
          '    (',
+         '    ..tree-keep(entry),',
       ].join('\n'))
       expect(main).toContain('table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#row-outline]]#row-copy]')
       expect(main).toContain('[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]#row-copy]')
@@ -194,7 +205,9 @@ describe('the tree golden folders', () => {
 
    it('write the helper into press.typ, and the outline in letters for a French invoice in 1.a.i', () => {
       const press = bundleFiles(previewBundle(CASES[0])).find(file => file.path === '/press.typ')?.text ?? ''
-      expect(press).toContain('#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {')
+      expect(press).toContain('#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true, open-depth: 0, keep: false, run-cap: 6, height: 1, keep-last: false) = {')
+      expect(press).toContain('#let tree-keep(entry) = ')
+      expect(press).not.toContain('#let open-cell(')
       expect(previewBundle(CASES[4]).main).toContain('let row-outline = numbering("1.a.i", ..entry.number)')
    })
 
@@ -233,8 +246,57 @@ describe('the tree golden folders', () => {
       expect(text).not.toContain('tree-rows')
       expect(text).not.toContain('entry')
       expect(text).not.toContain('rep-')
+      expect(text).not.toContain('tree-keep')
+      expect(text).not.toContain('columns: (0pt')
       expect(bundle.main).toContain('..for (row-number, row) in rows("lines").filter(item => not not-printed(item)).enumerate(start: 1) {(')
       expect(nodeTable(bundle.sourceMap).some(row => row.repeat === true)).toBe(false)
+   })
+
+   it('keep a parent with its first sub-line through the keep column, the model\'s columns behind it', () => {
+      const main = previewBundle(CASES[0]).main
+      expect(main).toContain('  columns: (0pt, auto, 1fr, auto, auto),\n  align: (left, left, left, right, right),')
+      expect(main).toContain('  table.header(table.cell(stroke: none)[], [No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),')
+   })
+
+   it('keep the total row with the last line, and write it its own keep cell when no line prints', () => {
+      const main = previewBundle(CASES[5]).main
+      expect(main).toContain('shown: (item, depth) => not not-printed(item), keep: true, keep-last: true) {')
+      expect(main).toContain('\n  ..if rows("lines").any(item => ((item, depth) => not not-printed(item))(item, 0)) {()} else {(table.cell(stroke: none)[],)}, [], [Total due], [],\n)')
+   })
+
+   it('write the old form when a parent is not kept with its first sub-line', () => {
+      const main = previewBundle(CASES[6]).main
+      expect(main).toContain('  columns: (auto, 1fr, auto),')
+      expect(main).toContain('..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not not-printed(item)) {')
+      expect(main).toContain('\n  [], [Total due], [],\n)')
+      expect(main).not.toContain('tree-keep')
+      expect(bundleFiles(previewBundle(CASES[6])).find(file => file.path === '/press.typ')?.text).not.toContain('#let tree-keep(')
+   })
+
+   it('write an open row as a subheader of its cells, after the header closing the rows it is not under', () => {
+      const main = previewBundle(CASES[7]).main
+      expect(main).toContain([
+         '    let row-open = "tree-open-invoice-lines-" + entry.path.map(str).join(".")',
+         '    let row-top = if entry.close == none { (:) } else { (top: none) }',
+         '    let row-cells = (',
+      ].join('\n'))
+      expect(main).toContain('table.cell(breakable: false, stroke: row-top)[#block[#open-cell(entry, row-open + "/0")[#when(top-level(row, row-level), bold: true)[#row-outline]]]#row-copy]')
+      expect(main).toContain('[#block[#open-cell(entry, row-open + "/2", repeat: none)[#when(')
+      expect(main).toContain([
+         '    (',
+         '    ..tree-close(entry, 4),',
+         '    ..if entry.open {(table.header(level: entry.depth + 2, table.cell(stroke: none)[], ..row-cells),)} else {tree-keep(entry) + row-cells},',
+         '  )},',
+      ].join('\n'))
+   })
+
+   it('close the open rows before the total row when the total row is not kept', () => {
+      const main = previewBundle(CASES[8]).main
+      expect(main).toContain('..if entry.open {(table.header(level: entry.depth + 2, ..row-cells),)} else {row-cells},')
+      expect(main).toContain([
+         '  table.header(level: 2, table.cell(colspan: 3, inset: 0pt, stroke: none)[]),',
+         '  table.cell(stroke: (top: none))[], table.cell(stroke: (top: none))[Total due], table.cell(stroke: (top: none))[],',
+      ].join('\n'))
    })
 
    it('write the README line for the tree', async () => {

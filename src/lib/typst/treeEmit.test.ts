@@ -6,6 +6,7 @@ import { chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, 
 import { conditionIdentifier } from './ruleEmit'
 import { templateNumbersItems } from './model/itemNumbering'
 import { outlineText } from './model/ruleEvaluation'
+import { compare, visibility } from './model/fixtures'
 import { treeIndentColumn } from './model/treeBinding'
 import type { InlineContent } from '../../types'
 import type { BlockNode, FlowNode, TableRowBinding, TypstDocument } from './model/types'
@@ -61,6 +62,7 @@ describe('the loop of a tree range', () => {
             'let row-level = entry.depth + 1',
             'let row-outline = numbering("1.1.1", ..entry.number)',
          ],
+         anyPrinted: 'rows("lines").any(item => ((item, depth) => billed(item))(item, 0))',
       })
       const inner = repeatScope('lines', 1, { child: 'sub_lines', numbering: 'letters' })
       expect(repeatLoopHead(inner, null, { numbered: true, indexed: true })).toMatchObject({
@@ -169,8 +171,68 @@ describe('a tree table', () => {
       const table = treeTable(document)
       const repeat: FlowNode = { kind: 'repeat', id: 'copies', array: 'lines', body: [table] }
       const main = previewMain({ ...document, flow: [repeat] })
-      expect(main).toContain('..for entry-2 in tree-rows(rows("lines"), key: "sub_lines") {')
+      expect(main).toContain('..for entry-2 in tree-rows(rows("lines"), key: "sub_lines", keep: true) {')
       expect(main).toContain(`let row-2-copy = label("rep-${TREE_TABLE_ID}-" + str(row-index) + "." + entry-2.path.map(str).join("."))`)
+   })
+})
+
+describe('the page-break keeps of a tree table', () => {
+   function withKeeps(document: TypstDocument, keeps: TableRowBinding['keeps'], change: (table: BlockNode) => Partial<BlockNode> = () => ({})): TypstDocument {
+      return withTable(document, table => ({ ...table, ...change(table), rowBindings: table.rowBindings?.map(binding => ({ ...binding, keeps })) }))
+   }
+
+   it('moves a partial line past the keep column, and a line from the left edge not at all', () => {
+      const edges: NonNullable<BlockNode['lineEdges']> = [
+         { axis: 'horizontal', line: 'between', column: 1, weight: 'thin', color: 'rule' },
+         { axis: 'horizontal', line: 'between', column: 2, weight: 'thin', color: 'rule' },
+         { axis: 'horizontal', line: 'top', column: 0, weight: 'thick', color: 'text' },
+         { axis: 'horizontal', line: 'top', column: 1, weight: 'thick', color: 'text' },
+         { axis: 'vertical', boundary: 1, row: 0, weight: 'thin', color: 'accent' },
+      ]
+      const lined = (keeps: TableRowBinding['keeps']): string => previewMain(withKeeps(buildTreeInvoiceDocument(), keeps, () => ({ lines: 'custom', lineEdges: edges })))
+      const kept = lined(undefined)
+      expect(kept).toContain('{(table.hline(start: 2, end: 4, stroke: 0.5pt + table-rule),)},')
+      expect(kept).toContain('  table.hline(end: 3, stroke: 2pt + table-ink),')
+      expect(kept).toContain('table.cell(breakable: false, stroke: (left: 0.5pt + accent))[#block[#pad(')
+      const plain = lined({ withFirstChild: false })
+      expect(plain).toContain('{(table.hline(start: 1, end: 3, stroke: 0.5pt + table-rule),)},')
+      expect(plain).toContain('  table.hline(end: 2, stroke: 2pt + table-ink),')
+   })
+
+   it('spans a line of two rows in the keep run, and repeats an open line\'s two rows under one keep cell', () => {
+      const twoRows = (keeps: TableRowBinding['keeps']): string => previewMain(withTable(buildTreeInvoiceDocument(), table => ({
+         ...table,
+         richRows: [...(table.richRows ?? []), [[], chip('lines[].qty'), [], []]],
+         rowBindings: table.rowBindings?.map(binding => ({ ...binding, rowCount: 2, ...(keeps === undefined ? {} : { keeps }) })),
+      })))
+      const kept = twoRows(undefined)
+      expect(kept).toContain('tree-rows(rows("lines"), key: "sub_lines", keep: true, height: 2) {')
+      expect(kept.match(/\.\.tree-keep\(entry\),/g)).toHaveLength(1)
+      const open = twoRows({ repeatOpen: true })
+      expect(open).toContain('{(table.header(level: entry.depth + 2, table.cell(rowspan: 2, stroke: none)[], ..row-cells),)} else {tree-keep(entry) + row-cells},')
+      expect(open).toContain('row-open + "/5")[#pad(')
+      expect(open).toContain('row-open + "/7", repeat: none)')
+   })
+
+   it('binds the indices of a Repeat around a tree with open rows in the export too, for the markers\' keys', () => {
+      const document = withKeeps(buildTreeInvoiceDocument(), { repeatOpen: true })
+      const repeat: FlowNode = { kind: 'repeat', id: 'copies', array: 'lines', body: [treeTable(document)] }
+      const exported = emitTypstDocument({ ...document, flow: [repeat] }, treeInvoiceEnvelope()).main
+      expect(exported).toContain(`let row-2-open = "tree-open-${TREE_TABLE_ID}-" + str(row-index) + "." + entry-2.path.map(str).join(".")`)
+      expect(exported).toContain('let printed-rows = rows("lines").enumerate()')
+      expect(exported).not.toContain('row-2-copy')
+      const closed = emitTypstDocument({ ...document, flow: [{ ...repeat, body: [treeTable(buildTreeInvoiceDocument())] }] }, treeInvoiceEnvelope()).main
+      expect(closed).not.toContain('row-index')
+   })
+
+   it('keeps no row after the tree that is not a plain row', () => {
+      const document = withTable(buildTreeInvoiceDocument({ sweep: true }), table => ({
+         ...table,
+         rowBindings: [...(table.rowBindings ?? []), { row: 1, rules: visibility('hideWhen', compare('invoice.number', 'isFalse')) }],
+      }))
+      const main = previewMain(document)
+      expect(main).not.toContain('keep-last')
+      expect(main).toContain('..if not ')
    })
 })
 

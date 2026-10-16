@@ -18,7 +18,8 @@ import { isPathInScope } from './model/pressScope'
 import { bindingPathProblem } from './model/propertyBindings'
 import { typstStringLiteral } from './inlineTypst'
 import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
-import { nestedChildKey } from './model/treeBinding'
+import { walkDocument, walkNodes } from './model/nodeIndex'
+import { nestedChildKey, TREE_OPEN_DEPTH_CAP, TREE_RUN_CAP, treeKeepsOf } from './model/treeBinding'
 
 // -- Type Imports --
 import type { BoundProperty } from './model/propertyFrom'
@@ -80,8 +81,12 @@ const TREE_ROWS = String.raw`// The lines of a tree in reading order, each line 
 // (the item), depth (0 at the top), path (the item's index in its own array at every level, before the filter),
 // number (its printed number at every level, after the filter) and children (how many of its sub-lines print).
 // shown keeps a line, and its sub-lines with it, before the numbering. Iterative: the depth is limited only by the
-// data.
-#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {
+// data. With open-depth, open tells a line with sub-lines above that depth (an open row, printed again above its
+// sub-lines on the pages they continue on) and close the level of the empty header ending the open rows a line is
+// not under, or none. With keep, chain is how many table rows (height per line) the kept run a line starts spans,
+// 0 inside a run: each next line one level below the one before, never across a header row, at most run-cap lines;
+// keep-last stretches the last run over the row after the tree.
+#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true, open-depth: 0, keep: false, run-cap: ${TREE_RUN_CAP}, height: 1, keep-last: false) = {
   let printed(list, depth) = list.enumerate().filter(pair => shown(pair.at(1), depth)).enumerate(start: 1)
   let result = ()
   let pending = printed(items, 0).rev().map(((number, (index, line))) => (line: line, depth: 0, path: (index,), number: (number,)))
@@ -96,7 +101,53 @@ const TREE_ROWS = String.raw`// The lines of a tree in reading order, each line 
       pending += children.rev().map(((number, (index, line))) => (line: line, depth: entry.depth + 1, path: entry.path + (index,), number: entry.number + (number,)))
     }
   }
+  if open-depth > 0 {
+    // A header repeats until one of its level or above comes, not until its subtree ends.
+    let levels = ()
+    for index in range(result.len()) {
+      let entry = result.at(index)
+      let level = entry.depth + 2
+      let ended = levels.any(open => open >= level)
+      levels = levels.filter(open => open < level)
+      let open = entry.children > 0 and entry.depth < open-depth
+      if open { levels.push(level) }
+      result.at(index).insert("open", open)
+      result.at(index).insert("close", if ended and not open { level } else { none })
+    }
+  }
+  if keep {
+    let start = none
+    for index in range(result.len()) {
+      let entry = result.at(index)
+      let open = entry.at("open", default: false)
+      if start != none and index - start < run-cap and not open and entry.at("close", default: none) == none and entry.depth == result.at(index - 1).depth + 1 {
+        result.at(start).insert("chain", result.at(start).chain + height)
+        result.at(index).insert("chain", 0)
+      } else {
+        result.at(index).insert("chain", height)
+        start = if open { none } else { index }
+      }
+    }
+    if keep-last and start != none { result.at(start).insert("chain", result.at(start).chain + 1) }
+  }
   result
+}`
+
+const TREE_KEEP = String.raw`// The keep column's cell for a line of a tree: an empty cell spanning the kept run the line starts, unbreakable so
+// the run moves to the next page whole, and unstroked so the column of no width draws no line; nothing inside a run.
+#let tree-keep(entry) = if entry.chain == 0 { () } else if entry.chain == 1 { (table.cell(stroke: none)[],) } else { (table.cell(rowspan: entry.chain, breakable: false, stroke: none)[],) }`
+
+const TREE_OPEN = String.raw`// The empty header of no height ending the open rows of a tree that a line is not under, or nothing.
+#let tree-close(entry, columns) = if entry.close == none { () } else { (table.header(level: entry.close, table.cell(colspan: columns, inset: 0pt, stroke: none)[]),) }
+
+// A cell of a line of a tree: as it is, unless the line is an open row; then in full where the row first prints,
+// and in lighter ink (or as repeat) on the pages it is repeated on. The first print is told by order (no marker of
+// its key before it), never by page: a table running into a second column repeats the row on the same page.
+#let open-cell(entry, key, body, repeat: auto) = if not entry.open { body } else {
+  context {
+    let first = query(selector(label(key)).before(here())).len() == 0
+    if first { body } else if repeat == auto { text(fill: text.fill.lighten(55%), body) } else { repeat }
+  } + [#metadata(none)#label(key)]
 }`
 
 const PRESENT = String.raw`// Whether the value at a path is present: not missing, null, false, an empty string, array or object.
@@ -385,6 +436,12 @@ export interface LoopNames {
    outline:    string
    /** In a tree: the depth of the item while the filter tests it (0 at the top). */
    filterDepth: string
+   /** In a tree with open rows: the key of the line's open-row markers, unique to the printed table. */
+   openKey:     string
+   /** In a tree with open rows: the line's cells, bound once and printed as a header or as plain rows. */
+   cells:       string
+   /** In a tree with open rows: the stroke the line's cells fold in, dropping their top after a closing header. */
+   topStroke:   string
 }
 
 /** A repeat that prints a tree: `child` the key its items hold their sub-lines under, `numbering` how the outline
@@ -392,6 +449,14 @@ export interface LoopNames {
 export interface TreeLoop {
    child:     string
    numbering: TreeNumbering
+   /** Kept runs: a line with its first sub-line, down a chain (`chain` on each entry). */
+   keep?:     boolean
+   /** Open rows printed again above the sub-lines they continue on (`open` and `close` on each entry). */
+   open?:     boolean
+   /** The table rows one line prints, when more than one. */
+   height?:   number
+   /** The run of the last line also keeps the row after the tree with it. */
+   keepLast?: boolean
 }
 
 /** The repeat a template, or a table row range, is written in: the array it repeats over, its depth (0 outside
@@ -412,6 +477,8 @@ export interface RepeatLoopHead {
    binding:   string
    numbering: string
    prelude?:  readonly string[]
+   /** For a tree: whether it prints any line (one of its top-level items is shown). */
+   anyPrinted?: string
 }
 
 /** What a document's Press needs from the helpers, and its named conditions. */
@@ -422,6 +489,10 @@ export interface PressUses {
    itemItself:  boolean
    /** Whether a table prints a tree range, which `tree-rows` walks. */
    trees:       boolean
+   /** Whether a tree keeps its runs, through the keep column's `tree-keep`. */
+   treeKeeps:   boolean
+   /** Whether a tree prints open rows again, through `tree-close` and `open-cell`. */
+   openRows:    boolean
    /** Whether a property reads its color from the data. */
    colors:      boolean
    /** Whether an image reads its file from the data. */
@@ -469,6 +540,9 @@ export function loopNames(depth: number): LoopNames {
       level:       `row${suffix}-level`,
       outline:     `row${suffix}-outline`,
       filterDepth: `depth${suffix}`,
+      openKey:     `row${suffix}-open`,
+      cells:       `row${suffix}-cells`,
+      topStroke:   `row${suffix}-top`,
    }
 }
 
@@ -517,20 +591,29 @@ export function repeatLoopHead(
 }
 
 /** The loop of a tree range: the entries `tree-rows` gives, the filter's test written on the item and its depth, and
- *  the prelude binding the item, its number among its printed siblings, its level and its outline. Always numbered. */
+ *  the prelude binding the item, its number among its printed siblings, its level and its outline. Always numbered.
+ *  The keeps the range applies are named in the call (`open-depth`, `keep`, `height`, `keep-last`). */
 function treeLoopHead(scope: RepeatScope, tree: TreeLoop, filter: { test: string; mode: VisibilityMode } | null): RepeatLoopHead {
-   const settings = [`rows(${typstStringLiteral(scope.array)})`, `key: ${typstStringLiteral(tree.child)}`]
-   if (filter !== null) settings.push(`shown: (${scope.filterItem}, ${scope.filterDepth}) => ${shownTest(filter.test, filter.mode)}`)
+   const items = `rows(${typstStringLiteral(scope.array)})`
+   const shown = filter === null ? null : `(${scope.filterItem}, ${scope.filterDepth}) => ${shownTest(filter.test, filter.mode)}`
+   const settings = [items, `key: ${typstStringLiteral(tree.child)}`, ...(shown === null ? [] : [`shown: ${shown}`])]
+   if (tree.open === true) settings.push(`open-depth: ${TREE_OPEN_DEPTH_CAP}`)
+   if (tree.keep === true) {
+      settings.push('keep: true')
+      if (tree.height !== undefined && tree.height > 1) settings.push(`height: ${tree.height}`)
+      if (tree.keepLast === true) settings.push('keep-last: true')
+   }
    return {
-      printed:   `tree-rows(${settings.join(', ')})`,
-      binding:   scope.entry,
-      numbering: '',
-      prelude:   [
+      printed:    `tree-rows(${settings.join(', ')})`,
+      binding:    scope.entry,
+      numbering:  '',
+      prelude:    [
          `let ${scope.item} = ${scope.entry}.line`,
          `let ${scope.number} = ${scope.entry}.number.last()`,
          `let ${scope.level} = ${scope.entry}.depth + 1`,
          `let ${scope.outline} = numbering(${typstStringLiteral(outlinePattern(tree.numbering))}, ..${scope.entry}.number)`,
       ],
+      anyPrinted: shown === null ? `${items}.len() > 0` : `${items}.any(${scope.filterItem} => (${shown})(${scope.filterItem}, 0))`,
    }
 }
 
@@ -549,6 +632,40 @@ export function treeCopyLabel(nodeId: NodeId, depth: number): string {
    const around = Array.from({ length: depth }, (_unused, level) => `str(${loopNames(level).index}) + "."`)
    const trail = [...around, `${loopNames(depth).entry}.path.map(str).join(".")`].join(' + ')
    return `label(${typstStringLiteral(`rep-${nodeId}-`)} + ${trail})`
+}
+
+/** The key of the open-row markers of a tree range's line in the table `nodeId`: `tree-open-<id>-` and the line's
+ *  path, preceded at depth > 0 by the indices of the items around the table, so two prints of one table never share
+ *  a key (the second would take its open rows for repeats). Written in the export too: the markers decide what an
+ *  open row prints. */
+export function treeOpenKey(nodeId: NodeId, depth: number): string {
+   const around = Array.from({ length: depth }, (_unused, level) => `str(${loopNames(level).index}) + "."`)
+   return [typstStringLiteral(`tree-open-${nodeId}-`), ...around, `${loopNames(depth).entry}.path.map(str).join(".")`].join(' + ')
+}
+
+/** Whether a node, or one inside it, is a table whose tree prints open rows: a repeat around it binds its items'
+ *  indices, which the open-row keys read, in the export too. */
+export function holdsOpenTree(node: FlowNode): boolean {
+   let found = false
+   walkNodes([node], { kind: 'flow' }, [], 'flow', ({ node: inner }) => {
+      if (treeKeepUses(inner).opens) found = true
+   })
+   return found
+}
+
+/** The tree keeps a node's table ranges apply: whether any keeps its runs, and whether any prints open rows. */
+function treeKeepUses(node: FlowNode): { keeps: boolean; opens: boolean } {
+   let keeps = false
+   let opens = false
+   if (node.kind === 'block' && node.type === 'table') {
+      for (const binding of node.rowBindings ?? []) {
+         if (nestedChildKey(binding.repeat, binding.nested) === null) continue
+         const settings = treeKeepsOf(binding)
+         if (settings.withFirstChild) keeps = true
+         if (settings.repeatOpen) opens = true
+      }
+   }
+   return { keeps, opens }
 }
 
 /** The path a lookup reads, relative to the item when it reads one (none for the item itself), and the `from:`
@@ -646,6 +763,17 @@ export function pressEmission(
       const format = field === null ? null : effectiveFormat(field)
       if (format !== null) formats.add(format)
    }
+   let treeKeeps = false
+   let openRows = false
+   const collectKeeps = ({ node }: { node: FlowNode }): void => {
+      const uses = treeKeepUses(node)
+      if (uses.keeps) treeKeeps = true
+      if (uses.opens) openRows = true
+   }
+   if (trees) {
+      walkDocument(document, collectKeeps)
+      for (const root of standIns) walkNodes([root], { kind: 'flow' }, [], 'flow', collectKeeps)
+   }
    return {
       emitter: {
          chip:  (path, scope) => chipExpression(press, path, scope),
@@ -653,7 +781,7 @@ export function pressEmission(
          color: (path, scope, fallback, property) => colorExpression(press, path, scope, fallback, property),
          image: (path, scope, fallback, settings) => imageExpression(press, path, scope, fallback, settings),
       },
-      uses: { formats, repeats, trees, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
+      uses: { formats, repeats, trees, treeKeeps, openRows, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
    }
 }
 
@@ -725,6 +853,8 @@ export function pressPreamble({ locale, data, sampleJson, uses, images }: PressP
       uses.itemItself || uses.helpers.has('item-itself') ? VALUE_AT_ITSELF : VALUE_AT,
       ...(uses.repeats ? [ROWS] : []),
       ...(uses.trees ? [TREE_ROWS] : []),
+      ...(uses.treeKeeps ? [TREE_KEEP] : []),
+      ...(uses.openRows ? [TREE_OPEN] : []),
       ...(uses.helpers.has('present') ? [PRESENT] : []),
       NUMBERS,
       ...(uses.formats.has('money') ? [MONEY] : []),
