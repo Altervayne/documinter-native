@@ -9,7 +9,7 @@
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
-import type { NodeId, OperationResult, TrackSize, TypstDocument } from '../lib/typst/model/types'
+import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { CopyTrail } from '../lib/typst/copyRegions'
@@ -177,6 +177,10 @@ export interface TypstEditing {
     *  a menu's Image from data... or Color from data..., which also selects the node. */
    bindRequest:      BindingTarget | null
    requestBind:      (target: BindingTarget | null) => void
+   /** The sample whose Sample data window opens with its problems unfolded: asked from outside the workspace (the
+    *  Export dialog's Show in the sample), spent by the window once it has opened. */
+   sampleRequest:    SampleId | null
+   requestSample:    (sampleId: SampleId | null) => void
    /** The Repeat whose array menu the page opens once its hairline shows: a Repeat just inserted, with no array. */
    arrayMenuFor:     NodeId | null
    requestArrayMenu: (repeatId: NodeId | null) => void

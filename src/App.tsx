@@ -1924,6 +1924,8 @@ export default function App() {
    const handleOpenPresentation = () => { setExportOpen(false); dock.revealPanel('presentation') }
    // The export question's Go to error: the dialogs close and the page runs its own Go to error.
    const handleGoToTypstError = (nodeId: NodeId) => { setExportOpen(false); typstEditingState.goToError(nodeId) }
+   // The export warning about an image a sample names: the dialog closes, the Data panel shows and the sample's window opens on its problems.
+   const handleShowInSample = (sampleId: string) => { setExportOpen(false); dock.revealPanel('data'); typstEditingState.requestSample(sampleId) }
    const handleOpenNav          = () => dock.revealPanel('documentnav')
    const handleOpenFormat       = () => dock.revealPanel('pagesetup')
    // A Typst document's page setup is its page template's settings: template mode with nothing selected, and the
@@ -2132,6 +2134,7 @@ export default function App() {
             onOpenNav={handleOpenNav}
             onOpenFormat={handleOpenFormat}
             onGoToTypstError={handleGoToTypstError}
+            onShowInSample={handleShowInSample}
             typstOverflowSlots={typstEditingState.canvasFacts?.warnOverflowCount ?? 0}
             typstMenus={typstMenus}
          />

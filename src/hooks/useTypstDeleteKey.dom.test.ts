@@ -121,6 +121,8 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       focusGuideField:     () => {},
       bindRequest:         null,
       requestBind:         () => {},
+      sampleRequest:       null,
+      requestSample:       () => {},
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))

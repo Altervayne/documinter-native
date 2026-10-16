@@ -9,7 +9,7 @@
 import { formatByteSize } from '../byteSize'
 import { plainItemType } from './model/pressFields'
 import { unknownImagePaths } from './model/sampleImages'
-import { sampleImageBytes } from './sampleImageFiles'
+import { sampleImageByteLength } from './sampleImageFiles'
 
 // -- Type Imports --
 import type { T } from '../i18n'
@@ -67,10 +67,10 @@ export function imageExportSummary(document: TypstDocument): ImageExportSummary 
    let bytes = 0
    for (const image of press.images ?? []) {
       const source = document.assets[image.asset]?.src
-      const file = source === undefined ? null : sampleImageBytes(source)
-      if (file === null) continue
+      const length = source === undefined ? null : sampleImageByteLength(source)
+      if (length === null) continue
       sampleImages += 1
-      bytes += file.length
+      bytes += length
    }
    const missing = press.samples.flatMap(sample => {
       const files = unknownImagePaths(press, sample.json)

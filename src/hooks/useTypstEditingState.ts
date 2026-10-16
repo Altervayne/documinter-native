@@ -11,7 +11,7 @@ import type {
    TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
 } from '../contexts/TypstEditingContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
-import type { NodeId, TypstDocument } from '../lib/typst/model/types'
+import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 
 export interface TypstEditingState {
@@ -53,6 +53,8 @@ export interface TypstEditingState {
    focusContent:     (nodeId: NodeId | null) => void
    bindRequest:      BindingTarget | null
    requestBind:      (target: BindingTarget | null) => void
+   sampleRequest:    SampleId | null
+   requestSample:    (sampleId: SampleId | null) => void
    arrayMenuFor:     NodeId | null
    requestArrayMenu: (repeatId: NodeId | null) => void
    previewRingId:    NodeId | null
@@ -106,6 +108,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [nameFocus, setNameFocus]               = useState<NodeId | null>(null)
    const [contentFocus, setContentFocus]         = useState<NodeId | null>(null)
    const [bindRequest, setBindRequest]           = useState<BindingTarget | null>(null)
+   const [sampleRequest, setSampleRequest]       = useState<SampleId | null>(null)
    const [arrayMenuFor, setArrayMenuFor]         = useState<NodeId | null>(null)
    const [previewRingId, setPreviewRingId]       = useState<NodeId | null>(null)
    const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
@@ -131,6 +134,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setNameFocus(null)
       setContentFocus(null)
       setBindRequest(null)
+      setSampleRequest(null)
       setArrayMenuFor(null)
       setPreviewRingId(null)
       setSelectedGuide(null)
@@ -238,6 +242,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       focusContent:      setContentFocus,
       bindRequest:       isOwner ? bindRequest : null,
       requestBind:       setBindRequest,
+      sampleRequest:     isOwner ? sampleRequest : null,
+      requestSample:     setSampleRequest,
       arrayMenuFor:      isOwner ? arrayMenuFor : null,
       requestArrayMenu:  setArrayMenuFor,
       previewRingId:     isOwner ? previewRingId : null,

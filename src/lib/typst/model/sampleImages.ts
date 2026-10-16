@@ -10,14 +10,15 @@
 
 // -- Utils Imports --
 import { slugify } from '../../text'
-import { childPath } from './dataPath'
 import { looksLikeImagePath, safeImagePath } from './dataValues'
-import { isJsonObject, readJsonObject, setJsonValue } from './jsonText'
+import { readJsonObject, setJsonValue } from './jsonText'
 import { pressOf, unchanged, withPress } from './pressLayer'
+import { typedValues } from './sampleTypedValues'
 
 // -- Type Imports --
-import type { JsonObject, JsonStep, JsonValue } from './jsonText'
-import type { AssetHash, DataField, DataPath, OperationResult, PressLayer, SampleImage, TypstAsset, TypstDocument } from './types'
+import type { JsonObject } from './jsonText'
+import type { TypedValue } from './sampleTypedValues'
+import type { AssetHash, DataField, OperationResult, PressLayer, SampleImage, TypstAsset, TypstDocument } from './types'
 
 // #############
 // # CONSTANTS #
@@ -35,14 +36,8 @@ const DEFAULT_STEM = 'image'
 // # TYPES #
 // #########
 
-/** One Image value of a sample: its location from the root, its value path with item indices
- *  ('exhibitors[1].logo'), the field it belongs to (an array of images for one of its items) and the value. */
-export interface ImageValue {
-   steps:     JsonStep[]
-   path:      string
-   fieldPath: DataPath
-   value:     JsonValue
-}
+/** One Image value of a sample, located (sampleTypedValues.ts). */
+export type ImageValue = TypedValue
 
 /** An image ready to be added: the name of the file it came from (its stem names the path), its asset key and
  *  record, and the size it had before it was scaled down, when it was. */
@@ -69,25 +64,6 @@ function withImages(press: PressLayer, images: SampleImage[]): PressLayer {
    return images.length === 0 ? rest : { ...rest, images }
 }
 
-function collectImageValues(fields: readonly DataField[], object: JsonObject, steps: JsonStep[], valuePath: string | null, parentPath: DataPath | null, parentIsArray: boolean, found: ImageValue[]): void {
-   for (const field of fields) {
-      if (!Object.hasOwn(object, field.key)) continue
-      const value = object[field.key]
-      const fieldPath = childPath(parentPath, parentIsArray, field.key)
-      const path = valuePath === null ? field.key : `${valuePath}.${field.key}`
-      const here = [...steps, field.key]
-      if (field.type === 'image') found.push({ steps: here, path, fieldPath, value })
-      else if (field.type === 'object' && isJsonObject(value)) collectImageValues(field.fields ?? [], value, here, path, fieldPath, false, found)
-      else if (field.type === 'array' && Array.isArray(value)) {
-         value.forEach((item, index) => {
-            const itemPath = `${path}[${index}]`
-            if (field.itemType === 'image') found.push({ steps: [...here, index], path: itemPath, fieldPath, value: item })
-            else if (field.itemType === 'object' && isJsonObject(item)) collectImageValues(field.fields ?? [], item, [...here, index], itemPath, fieldPath, true, found)
-         })
-      }
-   }
-}
-
 // ##############
 // # PUBLIC API #
 // ##############
@@ -105,9 +81,7 @@ export function heldImagePaths(press: PressLayer | undefined): Set<string> {
 
 /** Every Image value of a sample's data, in field order, items in their order. */
 export function imageValues(fields: readonly DataField[], data: JsonObject): ImageValue[] {
-   const found: ImageValue[] = []
-   collectImageValues(fields, data, [], null, null, false, found)
-   return found
+   return typedValues('image', fields, data)
 }
 
 /** The well-formed image paths a sample's Image values name that no sample image holds, each once, in order. Empty
@@ -171,6 +145,15 @@ export function addSampleImage(document: TypstDocument, image: SampleImageImport
    return { document: next, touched: [], path }
 }
 
+/** Whether the image at `from` can move to `to`: the image is held, the new path is another one under `samples/` that
+ *  every system reads, and no other image takes it (compared without case). */
+export function canRenameSampleImage(press: PressLayer, from: string, to: string): boolean {
+   const images = press.images ?? []
+   const index = images.findIndex(image => image.path === from)
+   if (index === -1 || from === to || !isSampleImagePath(to)) return false
+   return !images.some((image, other) => other !== index && caseless(image.path) === caseless(to))
+}
+
 /** Moves a sample image to `to`, and every Image value of every sample equal to `from` with it, in the same step:
  *  only those values' bytes change. Refused for an image the document does not hold, a path that is not one under
  *  `samples/` every system reads, or one another image takes. Undo: structural. */
@@ -178,8 +161,7 @@ export function renameSampleImage(document: TypstDocument, from: string, to: str
    const press = pressOf(document)
    const images = press.images ?? []
    const index = images.findIndex(image => image.path === from)
-   if (index === -1 || from === to || !isSampleImagePath(to)) return unchanged(document)
-   if (images.some((image, other) => other !== index && caseless(image.path) === caseless(to))) return unchanged(document)
+   if (index === -1 || !canRenameSampleImage(press, from, to)) return unchanged(document)
    const renamed = images.map((image, other) => (other === index ? { ...image, path: to } : image))
    const valueText = JSON.stringify(to)
    const samples = press.samples.map(sample => {

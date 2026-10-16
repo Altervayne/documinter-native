@@ -13,13 +13,15 @@ interface SampleRowProps {
    countText:   string
    isActive:    boolean
    missing:     number
+   /** Values of the wrong form and Image values naming no sample image. */
+   problems:    number
    onShow:      () => void
    onOpen:      () => void
    onContextMenu: (event: MouseEvent<HTMLDivElement>) => void
 }
 
 /** One sample set of the Data panel: a click shows it on the page, a double-click or the pencil opens it. */
-export function SampleRow({ name, countText, isActive, missing, onShow, onOpen, onContextMenu }: SampleRowProps) {
+export function SampleRow({ name, countText, isActive, missing, problems, onShow, onOpen, onContextMenu }: SampleRowProps) {
    const { t } = useLang()
    return (
       <div
@@ -42,6 +44,11 @@ export function SampleRow({ name, countText, isActive, missing, onShow, onOpen, 
          {missing > 0 && (
             <span className="shrink-0 rounded bg-yellow/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-yellow">
                {missing === 1 ? t.typstDataMissingOne : t.typstDataMissingMany.replace('{count}', String(missing))}
+            </span>
+         )}
+         {problems > 0 && (
+            <span data-sample-problems className="shrink-0 rounded bg-red/12 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-red">
+               {problems === 1 ? t.typstDataProblemsOne : t.typstDataProblemsMany.replace('{count}', String(problems))}
             </span>
          )}
          <button

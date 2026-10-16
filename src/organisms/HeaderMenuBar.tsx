@@ -146,6 +146,8 @@ interface HeaderMenuBarProps {
    onOpenFormat?: () => void
    /** Closes the Export dialog and shows a Typst document's failing block. */
    onGoToTypstError?: (nodeId: string) => void
+   /** Closes the Export dialog and shows a sample's problems. */
+   onShowInSample?: (sampleId: string) => void
    /** How many slots set to Warn print past their boxes, for the Export dialog's line. */
    typstOverflowSlots?: number
    /** A Typst document's Document menu, View > Page view and View > Highlight data fields: the objects the Typst
@@ -224,7 +226,7 @@ export function HeaderMenuBar({
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
-   onOpenFormat, onGoToTypstError, typstOverflowSlots, typstMenus = null,
+   onOpenFormat, onGoToTypstError, onShowInSample, typstOverflowSlots, typstMenus = null,
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
@@ -501,6 +503,7 @@ export function HeaderMenuBar({
                   onClose={onCloseExport}
                   onOpenPresentation={onOpenPresentation}
                   onGoToTypstError={onGoToTypstError}
+                  onShowInSample={onShowInSample}
                   typstOverflowSlots={typstOverflowSlots ?? 0}
                />
             </DialogBoundary>

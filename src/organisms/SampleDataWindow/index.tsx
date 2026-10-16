@@ -3,17 +3,19 @@
  * the fields. Every problem is a line linking to its input; keys no field declares can become fields in one
  * step. Text that is not valid JSON never reaches the page: the JSON view applies on blur only what reads as a
  * JSON object. Import reads a file into a new sample, Export writes this one. Opened at a value (an item of an
- * array), its first input takes the focus.
+ * array), its first input takes the focus. A Color value opens the color picker and an Image value the sample
+ * images; an Image value naming no sample image is listed with Import it... and Pick an image. It opens over the
+ * left dock, so the page and the copy being edited stay in view.
  */
 
 // -- React Imports --
 import { useEffect, useState } from 'react'
 
 // -- Library Imports --
-import { PopAWindow, usePopAWindowBounds } from 'react-pop-a-window'
+import { PopAWindow } from 'react-pop-a-window'
 
 // -- Icon Imports --
-import { Braces, CircleCheck, ChevronDown, ChevronUp, Database, Download, Info, LayoutTemplate, Plus, TriangleAlert, Upload } from 'lucide-react'
+import { Braces, CircleCheck, ChevronDown, ChevronUp, Database, Download, ImageOff, Info, LayoutTemplate, Plus, TriangleAlert, Upload } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -26,32 +28,37 @@ import { slugify } from '../../lib/text'
 import { readJsonText } from '../../lib/typst/model/jsonText'
 import { unknownSampleKeys, validateSample } from '../../lib/typst/model/pressData'
 import { pressLocaleOf } from '../../lib/typst/model/pressFormat'
+import { sampleColorsOf } from '../../lib/typst/press/sampleColors'
 import { isValueProblem, problemMessage } from '../../lib/typst/press/sampleProblems'
 import { sampleInputId, stepsKey, stepsOfValuePath } from '../../lib/typst/press/sampleValues'
 
 // -- Hook Imports --
 import { usePressActions } from '../../hooks/usePressActions'
+import { useSampleImageImport } from '../../hooks/useSampleImageImport'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { SampleForm } from './SampleForm'
+import { cellKey } from './cellTools'
 import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
 // -- Type Imports --
 import type { SampleWindowRequest } from '../../contexts/SampleWindowContext'
+import type { SampleProblem } from '../../lib/typst/model/pressData'
+import type { CellTools } from './cellTools'
 import type { WindowSize } from 'react-pop-a-window'
 
 // #############
 // # CONSTANTS #
 // #############
 
-const SIZE: WindowSize = { width: 560, height: 600 }
-const TOP = 92
-// Room kept for the right dock, so the window opens beside the page rather than over the Block panel.
-const RIGHT_DOCK_ROOM = 320
-const MARGIN = 12
+const SIZE: WindowSize = { width: 600, height: 620 }
+const TOP = 84
+// The window floats over the left dock, so the page's right column and the copy being edited stay in view.
+const MARGIN = 8
+const INITIAL_POSITION = { top: TOP, left: MARGIN }
 
 // #############
 // # COMPONENT #
@@ -59,6 +66,15 @@ const MARGIN = 12
 
 export function SampleDataWindow() {
    const control = useSampleWindow()
+   const editing = useTypstEditing()
+   // A request from outside the workspace (the Export dialog's Show in the sample) opens the window on the problems.
+   const { sampleRequest, requestSample } = editing
+   const { open } = control
+   useEffect(() => {
+      if (sampleRequest === null) return
+      open(sampleRequest, { problemsOpen: true })
+      requestSample(null)
+   }, [sampleRequest, requestSample, open])
    if (control.request === null) return null
    return (
       <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={control.close} resetKey={control.request.serial}>
@@ -73,11 +89,8 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const actions = usePressActions()
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
-   const bounds = usePopAWindowBounds()
-   const [initialPosition] = useState(() => ({
-      top:  TOP,
-      left: Math.max(MARGIN, bounds.width - SIZE.width - RIGHT_DOCK_ROOM),
-   }))
+   const imageImport = useSampleImageImport()
+   const [openCell, setOpenCell] = useState<string | null>(null)
    const [mode, setMode] = useState<'form' | 'json'>('form')
    const [problemsOpen, setProblemsOpen] = useState(request.problemsOpen ?? false)
    const [jsonDraft, setJsonDraft] = useState<string | null>(null)
@@ -93,7 +106,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
       const prefix = sampleInputId(request.sampleId, focus)
       // The form mounts with the window, so its inputs exist a frame later.
       const frame = requestAnimationFrame(() => {
-         const input = Array.from(document.querySelectorAll<HTMLElement>('input, textarea'))
+         const input = Array.from(document.querySelectorAll<HTMLElement>('input, textarea, button'))
             .find(element => element.id === prefix || element.id.startsWith(`${prefix}.`) || element.id.startsWith(`${prefix}[`))
          if (input === undefined) return
          input.scrollIntoView({ block: 'center' })
@@ -109,6 +122,17 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const valueProblems = problems.filter(isValueProblem)
    const problemKeys = new Set(valueProblems.map(problem => stepsKey(stepsOfValuePath(problem.path) ?? [])))
    const unknown = unknownSampleKeys(press, sample.json)
+   const tools: CellTools = {
+      sampleId:   sample.id,
+      swatches:   sampleColorsOf(press, sample.json),
+      images:     (press.images ?? []).flatMap(image => {
+         const src = editing.document.assets[image.asset]?.src
+         return src === undefined ? [] : [{ path: image.path, src }]
+      }),
+      openCell,
+      onOpenCell: setOpenCell,
+      onImport:   imageImport.open,
+   }
 
    function focusProblem(path: string): void {
       const steps = stepsOfValuePath(path)
@@ -121,6 +145,25 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
          input.scrollIntoView({ block: 'center' })
          input.focus()
          if (input instanceof HTMLInputElement) input.select()
+      })
+   }
+
+   // Import it...: a file read into the sample images lands at the path the value names, and the value takes it.
+   function importMissing(problem: Extract<SampleProblem, { kind: 'unknownImage' }>): void {
+      const steps = stepsOfValuePath(problem.path)
+      imageImport.open(steps === null ? { as: problem.file } : { as: problem.file, assignTo: { sampleId: request.sampleId, steps } })
+   }
+
+   // Pick an image: the form shows the value's cell with its picker open.
+   function pickForProblem(path: string): void {
+      const steps = stepsOfValuePath(path)
+      if (steps === null) return
+      setMode('form')
+      // The form mounts in this commit when the JSON view was showing, so the cell exists a frame later; scrolled to
+      // before the picker opens, so the picker is placed beside the cell where it ends up.
+      requestAnimationFrame(() => {
+         document.getElementById(sampleInputId(request.sampleId, steps))?.scrollIntoView({ block: 'center' })
+         setOpenCell(cellKey('image', stepsKey(steps)))
       })
    }
 
@@ -139,7 +182,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
       <PopAWindow
          title={t.typstDataSampleWindow.replace('{name}', () => sample.name)}
          icon={<WindowTitleIcon icon={<Database size={15} />} />}
-         initialPosition={initialPosition}
+         initialPosition={INITIAL_POSITION}
          initialSize={SIZE}
          bodyClassName="panel-window-body"
          closeLabel={t.blockWindowClose}
@@ -184,7 +227,8 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                   sample={sample}
                   locale={locale}
                   problemKeys={problemKeys}
-                  onWrite={(steps, valueText) => actions.setSampleValue(sample.id, steps, valueText)}
+                  tools={tools}
+                  onWrite={(steps, valueText, gesture) => actions.setSampleValue(sample.id, steps, valueText, gesture)}
                />
             ) : (
                <textarea
@@ -204,6 +248,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
             )}
          </div>
 
+         <input {...imageImport.inputProps} />
          <div className="flex shrink-0 items-start gap-2 border-t border-border bg-footer px-3.5 py-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-[3px] text-xs leading-4">
                {draftRead !== null && !draftRead.ok ? (
@@ -226,14 +271,22 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                         {problemsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                      </button>
                      {problemsOpen && valueProblems.map(problem => (
-                        <button
-                           key={`${problem.kind}:${problem.path}`}
-                           type="button"
-                           onClick={() => focusProblem(problem.path)}
-                           className="ml-[19px] cursor-pointer self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
-                        >
-                           {problemMessage(problem, t)}
-                        </button>
+                        <div key={`${problem.kind}:${problem.path}`} className="ml-[19px] flex flex-col items-start gap-1">
+                           <button
+                              type="button"
+                              onClick={() => focusProblem(problem.path)}
+                              className="flex cursor-pointer items-start gap-1.5 self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
+                           >
+                              {problem.kind === 'unknownImage' && <ImageOff size={13} className="mt-px shrink-0" />}
+                              {problemMessage(problem, t)}
+                           </button>
+                           {problem.kind === 'unknownImage' && (
+                              <div className="flex gap-1.5">
+                                 <Button variant="default" size="sm" onClick={() => importMissing(problem)}><Upload size={12} />{t.typstImportIt}</Button>
+                                 <Button variant="ghost" size="sm" onClick={() => pickForProblem(problem.path)}>{t.typstPickImage}</Button>
+                              </div>
+                           )}
+                        </div>
                      ))}
                   </>
                )}

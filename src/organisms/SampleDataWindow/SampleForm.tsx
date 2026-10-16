@@ -25,12 +25,15 @@ import { NumberField } from '../../atoms/NumberField'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { DateField } from '../../molecules/DateField'
 import { TokenField } from '../../molecules/TokenField'
+import { ColorCell } from './ColorCell'
+import { ImageCell } from './ImageCell'
 
 // -- Type Imports --
 import type { JsonStep, JsonValue } from '../../lib/typst/model/jsonText'
 import type { PressLocale } from '../../lib/typst/model/pressFormat'
 import type { DataField, DataSample, PressLayer } from '../../lib/typst/model/types'
 import type { SampleFormEntry } from '../../lib/typst/press/sampleValues'
+import type { CellTools } from './cellTools'
 
 // #########
 // # TYPES #
@@ -42,8 +45,13 @@ interface SampleFormProps {
    locale:      PressLocale
    /** The locations (stepsKey) of the values the validation flags. */
    problemKeys: ReadonlySet<string>
-   onWrite:     (steps: readonly JsonStep[], valueText: string) => void
+   /** What the Color and Image cells share (the sample images, the open picker, how an import starts). */
+   tools:       CellTools
+   onWrite:     WriteValue
 }
+
+/** Writes a value; `gesture` groups the writes of one pick into one undo step. */
+type WriteValue = (steps: readonly JsonStep[], valueText: string, gesture?: string) => void
 
 const TEXT_INPUT_CLASS = 'w-full min-w-0 rounded-md border border-border bg-control px-[7px] py-[3px] text-xs text-text outline-none focus:border-accent-fill/60'
 
@@ -57,18 +65,18 @@ const PROBLEM_CLASS = 'border-yellow/75 bg-yellow/8'
 /** The Sample data window's form: the fields in order, an object as a small-caps header over its fields, an
  *  array of objects as a grid (add an item, remove one on hover, drag a row by its number to reorder), every
  *  other value as the app input of its type. Each value commits on blur or Enter. */
-export function SampleForm({ press, sample, locale, problemKeys, onWrite }: SampleFormProps) {
+export function SampleForm({ press, sample, locale, problemKeys, tools, onWrite }: SampleFormProps) {
    const root = sampleRoot(sample.json)
 
-   function write(steps: readonly JsonStep[], valueText: string): void {
+   function write(steps: readonly JsonStep[], valueText: string, gesture?: string): void {
       const location = writableLocation(root, steps, valueText)
-      if (location !== null) onWrite(location.steps, location.valueText)
+      if (location !== null) onWrite(location.steps, location.valueText, gesture)
    }
 
    return (
       <div className="flex flex-col">
          {sampleForm(press, sample.json).map(entry => (
-            <FormEntry key={entry.fieldPath} entry={entry} sample={sample} locale={locale} problemKeys={problemKeys} onWrite={write} />
+            <FormEntry key={entry.fieldPath} entry={entry} sample={sample} locale={locale} problemKeys={problemKeys} tools={tools} onWrite={write} />
          ))}
       </div>
    )
@@ -79,10 +87,11 @@ interface FormEntryProps {
    sample:      DataSample
    locale:      PressLocale
    problemKeys: ReadonlySet<string>
-   onWrite:     (steps: readonly JsonStep[], valueText: string) => void
+   tools:       CellTools
+   onWrite:     WriteValue
 }
 
-function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryProps) {
+function FormEntry({ entry, sample, locale, problemKeys, tools, onWrite }: FormEntryProps) {
    const { t } = useLang()
    if (entry.kind === 'group') {
       return (
@@ -98,7 +107,7 @@ function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryPro
                {entry.field.key}
                <span className="font-mono font-medium normal-case tracking-normal">{itemCountLabel(entry.items.length, t)}</span>
             </div>
-            <SampleGrid entry={entry} sample={sample} locale={locale} problemKeys={problemKeys} onWrite={onWrite} />
+            <SampleGrid entry={entry} sample={sample} locale={locale} problemKeys={problemKeys} tools={tools} onWrite={onWrite} />
          </div>
       )
    }
@@ -116,6 +125,7 @@ function FormEntry({ entry, sample, locale, problemKeys, onWrite }: FormEntryPro
                id={sampleInputId(sample.id, entry.steps)}
                isProblem={problemKeys.has(stepsKey(entry.steps))}
                locale={locale}
+               tools={tools}
                onWrite={onWrite}
             />
          </div>
@@ -134,14 +144,15 @@ interface ValueInputProps {
    id:        string
    isProblem: boolean
    locale:    PressLocale
-   onWrite:   (steps: readonly JsonStep[], valueText: string) => void
+   tools:     CellTools
+   onWrite:   WriteValue
    /** Inside a grid: a borderless input that shows its box on hover and focus. */
    compact?:  boolean
 }
 
 /** One value, by its field's type: text, a number with its formatted value, an ISO date with the date written
- *  out, true or false, or the items of an array of plain values as tokens. */
-function ValueInput({ field, value, steps, id, isProblem, locale, onWrite, compact }: ValueInputProps) {
+ *  out, true or false, a color or an image with its picker, or the items of an array of plain values as tokens. */
+function ValueInput({ field, value, steps, id, isProblem, locale, tools, onWrite, compact }: ValueInputProps) {
    const { t } = useLang()
    const itemType = plainItemType(field)
    if (itemType !== null) {
@@ -198,10 +209,17 @@ function ValueInput({ field, value, steps, id, isProblem, locale, onWrite, compa
                ariaLabel={field.key}
             />
          )
+      case 'color':
+         return <ColorCell id={id} fieldKey={field.key} value={value} steps={steps} isProblem={isProblem} tools={tools} onWrite={onWrite} compact={compact} />
+      case 'image':
+         return <ImageCell id={id} fieldKey={field.key} value={value} steps={steps} isProblem={isProblem} tools={tools} onWrite={onWrite} />
       default:
          return <TextValueInput id={id} value={value} isProblem={isProblem} compact={compact} ariaLabel={field.key} onCommit={text => onWrite(steps, JSON.stringify(text))} />
    }
 }
+
+// A column's minimum width by type: a color holds its swatch and hex, an image its picture and path.
+const COLUMN_MIN_WIDTH: Partial<Record<DataField['type'], string>> = { number: 'min-w-[64px]', color: 'min-w-[130px]', image: 'min-w-[180px]' }
 
 const GRID_INPUT_CLASS = 'w-full rounded border border-transparent bg-transparent px-[5px] py-[2px] text-[11.5px] text-text outline-none hover:border-border focus:border-accent-fill/60 focus:bg-control'
 
@@ -236,10 +254,11 @@ interface SampleGridProps {
    sample:      DataSample
    locale:      PressLocale
    problemKeys: ReadonlySet<string>
-   onWrite:     (steps: readonly JsonStep[], valueText: string) => void
+   tools:       CellTools
+   onWrite:     WriteValue
 }
 
-function SampleGrid({ entry, sample, locale, problemKeys, onWrite }: SampleGridProps) {
+function SampleGrid({ entry, sample, locale, problemKeys, tools, onWrite }: SampleGridProps) {
    const { t } = useLang()
    const [draggedRow, setDraggedRow] = useState<number | null>(null)
    const cell = (content: ReactNode, key: string, className = ''): ReactNode => (
@@ -247,7 +266,7 @@ function SampleGrid({ entry, sample, locale, problemKeys, onWrite }: SampleGridP
    )
    return (
       <>
-         <div className="max-h-[190px] overflow-y-auto rounded-md border border-border">
+         <div className="max-h-[190px] overflow-auto rounded-md border border-border">
             <table className="w-full border-collapse text-[11.5px]">
                <thead>
                   <tr>
@@ -299,11 +318,12 @@ function SampleGrid({ entry, sample, locale, problemKeys, onWrite }: SampleGridP
                                  id={sampleInputId(sample.id, steps)}
                                  isProblem={problemKeys.has(stepsKey(steps))}
                                  locale={locale}
+                                 tools={tools}
                                  onWrite={onWrite}
                                  compact
                               />,
                               column.key,
-                              column.type === 'number' ? 'min-w-[64px]' : 'min-w-[96px]',
+                              COLUMN_MIN_WIDTH[column.type] ?? 'min-w-[96px]',
                            )
                         })}
                         {cell(

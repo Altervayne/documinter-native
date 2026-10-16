@@ -7,7 +7,7 @@ import { ExportQuarantineDialog } from '../molecules/ExportQuarantineDialog'
 import { ModalFrame } from '../molecules/ModalFrame'
 import { ModalHeader } from '../molecules/ModalHeader'
 import type { MintBody } from '../lib/filesystem/mintFile'
-import type { NodeId } from '../lib/typst/model/types'
+import type { NodeId, SampleId } from '../lib/typst/model/types'
 import type { ExportOptions } from '../lib/export'
 import type { Lang } from '../lib/i18n'
 import { useLang } from '../contexts/LangContext'
@@ -15,6 +15,7 @@ import { useToast } from '../contexts/ToastContext'
 import { useTypstExport } from '../hooks/useTypstExport'
 import { useDocumintExport } from '../hooks/useDocumintExport'
 import { ACCENT_PRESETS, accentPresetName } from '../lib/constants'
+import { imageExportNotes, imageExportSummary } from '../lib/typst/imageExportNotes'
 
 // #########
 // # TYPES #
@@ -34,6 +35,8 @@ interface ExportModalProps {
    /** Closes the dialog and shows a Typst document's failing block, from the question an export asks when
     *  blocks do not compile. */
    onGoToTypstError?: (nodeId: NodeId) => void
+   /** Closes the dialog and shows a sample's problems, from a warning about an image the sample names. */
+   onShowInSample?: (sampleId: SampleId) => void
    /** How many slots set to Warn print past their boxes on the page: the formats that print them say so. */
    typstOverflowSlots?: number
 }
@@ -46,7 +49,7 @@ interface ExportModalProps {
  *  and actions show. Each reuses the document's own serializers. HTML and PDF await ensureTemmlReady()
  *  first because Temml renders math to MathML and loads asynchronously; the others need no await. Mint
  *  is the native document file, a full-fidelity copy that reopens here, the counterpart to Open. */
-export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError, typstOverflowSlots = 0 }: ExportModalProps) {
+export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTypstError, onShowInSample, typstOverflowSlots = 0 }: ExportModalProps) {
    const { meta, docTheme: defaultTheme, docAccent: defaultAccent, presentation, format: docFormat } = body
    const isTypst = body.kind === 'typst'
    // Typst has no HTML target, so its dialog opens on the native document file instead of HTML.
@@ -79,6 +82,10 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
    })
 
    const documintExport = useDocumintExport(body, opts, onClose)
+
+   // What the Folder says about images, worked out only while it shows.
+   const imageSummary = body.kind === 'typst' && format === 'typ' && typstExport.files === 'folder' ? imageExportSummary(body.typst) : null
+   const imageNotes = imageSummary === null ? null : imageExportNotes(imageSummary, t)
 
    // =======
    //  Render
@@ -291,6 +298,8 @@ export function ExportModal({ body, lang, onClose, onOpenPresentation, onGoToTyp
                   hasLatex={typstExport.hasLatex}
                   disabled={typstExport.isBusy}
                   dataSampleName={typstExport.dataSampleName}
+                  imageNotes={imageNotes}
+                  onShowInSample={onShowInSample}
                />
             )}
 

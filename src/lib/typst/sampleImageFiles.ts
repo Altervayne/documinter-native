@@ -80,6 +80,16 @@ export function svgTextOf(dataUrl: string): string | null {
    }
 }
 
+/** The size in bytes of a sample image's file, read from the data URL's length (no decoding): exact for a base64
+ *  payload, the text's size for an SVG written as text. Null for anything that is not a data URL. */
+export function sampleImageByteLength(dataUrl: string): number | null {
+   const parts = dataUrlParts(dataUrl)
+   if (parts === null) return null
+   if (!parts.base64) return new TextEncoder().encode(svgTextOf(dataUrl) ?? parts.payload).length
+   const padding = parts.payload.endsWith('==') ? 2 : parts.payload.endsWith('=') ? 1 : 0
+   return Math.floor(parts.payload.length * 3 / 4) - padding
+}
+
 /** The bytes of a sample image's file: a raster's decoded bytes or an SVG's text. Null for a payload that does not
  *  decode as an image Typst reads. */
 export function sampleImageBytes(dataUrl: string): Uint8Array<ArrayBuffer> | null {

@@ -1,5 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 // -- Library Imports --
@@ -93,11 +94,23 @@ interface ColorSwatchPopoverProps {
    onPick:      (hex: string) => void
    onReset?:    () => void
    onClose:     () => void
+   /** The picker's extras, for a field that accepts every hex form: opacity, the colors to pick from and the
+    *  recents (each row hidden when its list is empty), what a committed pick or drag release does, and a line
+    *  under the picker. */
+   picker?: {
+      alpha?:         boolean
+      swatches?:      string[]
+      swatchesLabel?: string
+      recentColors?:  string[]
+      recentLabel?:   string
+      onCommitted?:   (hex: string) => void
+      footer?:        ReactNode
+   }
 }
 
 /** The field's popover alone, for a trigger of another shape (a segmented option): the ColorPicker under a title,
  *  placed below or above its anchor rect, closed by a press outside it or by Escape. */
-export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose }: ColorSwatchPopoverProps) {
+export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPick, onReset, onClose, picker }: ColorSwatchPopoverProps) {
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
 
    // Dismiss on outside pointerdown, ignoring the swatch trigger (its own click toggles the popover;
@@ -126,8 +139,18 @@ export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPic
             <span className="text-[0.7rem] uppercase tracking-wider text-muted font-semibold select-none">{title}</span>
          </div>
          <div className="p-2 border-t border-border">
-            <ColorPicker value={value} onChange={onPick} />
+            <ColorPicker
+               value={value}
+               onChange={onPick}
+               alpha={picker?.alpha}
+               swatches={picker?.swatches}
+               swatchesLabel={picker?.swatchesLabel}
+               recentColors={picker?.recentColors}
+               recentLabel={picker?.recentLabel}
+               onColorCommitted={picker?.onCommitted}
+            />
          </div>
+         {picker?.footer !== undefined && <div className="border-t border-border px-3 py-2 text-[11px] leading-snug text-muted">{picker.footer}</div>}
          {onReset && (
             <div className="border-t border-border px-2 py-1.5">
                <button

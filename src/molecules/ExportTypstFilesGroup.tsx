@@ -1,12 +1,15 @@
 // -- Icon Imports --
-import { Database, FileCode, FolderArchive } from 'lucide-react'
+import { Database, FileCode, FolderArchive, Image, ImageOff, TriangleAlert } from 'lucide-react'
 
 // -- Type Imports --
 import type { ReactNode } from 'react'
 import type { TypstExportFiles } from '../lib/typst/exportFilesChoice'
 import type { TypstFolder } from '../lib/typst/exportFolder'
+import type { ImageExportNotes } from '../lib/typst/imageExportNotes'
+import type { SampleId } from '../lib/typst/model/types'
 
 // -- Component Imports --
+import { Button } from '../atoms/Button'
 import { Checkbox } from '../atoms/Checkbox'
 
 // -- Lib / Context Imports --
@@ -31,6 +34,11 @@ interface ExportTypstFilesGroupProps {
    disabled:      boolean
    /** The sample data.json holds, for a document filled from data; null otherwise. */
    dataSampleName: string | null
+   /** What the Folder says about images (K9): the sample images it carries and the warnings; none of it blocks the
+    *  download. Null for a document not filled from data. */
+   imageNotes?:    ImageExportNotes | null
+   /** Closes the dialog and opens a sample's window on its problems. */
+   onShowInSample?: (sampleId: SampleId) => void
 }
 
 // #############
@@ -39,9 +47,10 @@ interface ExportTypstFilesGroupProps {
 
 /** The .typ export's Files group: Single .typ or Folder (.zip), drawn like the dialog's Theme row, for a Single
  *  .typ of a document filled from data whether it carries the sample, then the chosen form's description, the
- *  Folder contents, the image summary and, for a document with LaTeX math, the placeholder note. */
+ *  Folder contents, the image summary, for a document filled from data the sample images and the file path
+ *  warnings, and, for a document with LaTeX math, the placeholder note. */
 export function ExportTypstFilesGroup({
-   files, onChooseFiles, includesSample, onChooseIncludesSample, folderPreview, slug, hasLatex, disabled, dataSampleName,
+   files, onChooseFiles, includesSample, onChooseIncludesSample, folderPreview, slug, hasLatex, disabled, dataSampleName, imageNotes = null, onShowInSample,
 }: ExportTypstFilesGroupProps) {
    const { t } = useLang()
    const isFolder = files === 'folder'
@@ -122,6 +131,28 @@ export function ExportTypstFilesGroup({
                <span>{t.exportTypstDataDefault.replace('{name}', () => dataSampleName)}</span>
             </p>
          )}
+
+         {isFolder && imageNotes?.imagesLine != null && (
+            <p data-export-images-line className="flex items-center gap-1.5 text-xs leading-normal text-muted">
+               <Image size={13} className="shrink-0 text-data" />
+               <span>{imageNotes.imagesLine}</span>
+            </p>
+         )}
+         {isFolder && imageNotes?.fieldsWarning != null && (
+            <p data-export-warning className="flex items-start gap-2 rounded-md bg-yellow/12 px-2.5 py-1.5 text-xs leading-relaxed text-text">
+               <TriangleAlert size={14} className="mt-[3px] shrink-0 text-yellow" />
+               <span>{imageNotes.fieldsWarning}</span>
+            </p>
+         )}
+         {isFolder && imageNotes?.sampleWarnings.map(warning => (
+            <div key={warning.sampleId} data-export-missing={warning.sampleId} className="flex items-start gap-2 rounded-md bg-yellow/12 px-2.5 py-1.5 text-xs leading-relaxed text-text">
+               <ImageOff size={14} className="mt-[3px] shrink-0 text-yellow" />
+               <span className="flex min-w-0 flex-col items-start gap-1.5">
+                  {warning.text}
+                  {onShowInSample !== undefined && <Button variant="default" size="sm" onClick={() => onShowInSample(warning.sampleId)}>{t.typstExportShowInSample}</Button>}
+               </span>
+            </div>
+         ))}
 
          {summaryLine !== null && <p className="text-xs text-muted leading-relaxed">{summaryLine}</p>}
          {hasLatex && <p className="text-xs text-muted leading-relaxed">{t.exportTypstLatexNote}</p>}

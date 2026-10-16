@@ -3,12 +3,13 @@
  * value, one opened in place for its settings; then the named sample sets, the one the page shows tagged. A
  * field row drags within the list to move the field (FieldList.tsx), onto a text as a chip and, for an array,
  * onto a table row to repeat it. A document with no field shows how to start: add a field, or read the fields
- * from a JSON file. Samples left after the last field is deleted stay listed under it, since they hold data.
+ * from a JSON file. Samples left after the last field is deleted stay listed under it, since they hold data. Under
+ * the samples, the sample images every sample names (Import..., or image files dropped on the panel).
  */
 
 // -- React Imports --
 import { useRef, useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { DragEvent, MouseEvent } from 'react'
 
 // -- Icon Imports --
 import { Plus, Search } from 'lucide-react'
@@ -22,27 +23,29 @@ import { useToast } from '../../contexts/ToastContext'
 // -- Lib Imports --
 import { fieldAt } from '../../lib/typst/model/dataPath'
 import { newFieldPath } from '../../lib/typst/model/pressFieldSeeding'
-import { resolveFields } from '../../lib/typst/model/pressData'
+import { resolveFields, validateSample } from '../../lib/typst/model/pressData'
 import { holdsFields } from '../../lib/typst/model/pressFields'
 import { dataFieldRows, fieldCount } from '../../lib/typst/press/dataPanelRows'
 import { itemCountLabel, placeName } from '../../lib/typst/press/dataLabels'
 import { fieldUses } from '../../lib/typst/press/fieldUses'
-import { countedArrayOf, itemCountAt, missingValueCount } from '../../lib/typst/press/sampleValues'
+import { countedArrayOf, itemCountAt } from '../../lib/typst/press/sampleValues'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { DATA_FOLDS_CHOICE } from '../../lib/panelSettings'
 
 // -- Hook Imports --
 import { usePressActions } from '../../hooks/usePressActions'
+import { useSampleImageImport } from '../../hooks/useSampleImageImport'
 import { useStoredChoice } from '../../hooks/useStoredChoice'
 
 // -- Component Imports --
-import { Button } from '../../atoms/Button'
 import { ConfirmDialog } from '../../molecules/ConfirmDialog'
 import { ContextMenu } from '../../molecules/ContextMenu'
 import { PromptDialog } from '../../molecules/PromptDialog'
 import { DataEmptyState } from './DataEmptyState'
 import { FieldList } from './FieldList'
+import { SampleImagesSection } from './SampleImagesSection'
 import { SampleRow } from './SampleRow'
+import { SectionHead } from './SectionHead'
 
 // -- Type Imports --
 import type { ResolvedField } from '../../lib/typst/model/pressData'
@@ -84,6 +87,8 @@ export function TypstDataPanel() {
    const [isReading, setIsReading] = useState(false)
    const [sampleMenu, setSampleMenu] = useState<{ sampleId: SampleId; x: number; y: number } | null>(null)
    const [renaming, setRenaming] = useState<SampleId | null>(null)
+   const [isDroppingFiles, setIsDroppingFiles] = useState(false)
+   const imageImport = useSampleImageImport()
    const scrollRef = useRef<HTMLDivElement>(null)
 
    const { document } = editing
@@ -147,8 +152,28 @@ export function TypstDataPanel() {
       })
    }
 
+   // Image files dropped anywhere on the panel join the sample images.
+   function holdsFiles(event: DragEvent<HTMLDivElement>): boolean {
+      return Array.from(event.dataTransfer.types).includes('Files')
+   }
+
    return (
-      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3 pt-1.5">
+      <div
+         ref={scrollRef}
+         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3 pt-1.5"
+         onDragOver={event => {
+            if (!holdsFiles(event)) return
+            event.preventDefault()
+            setIsDroppingFiles(true)
+         }}
+         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDroppingFiles(false) }}
+         onDrop={event => {
+            if (!holdsFiles(event)) return
+            event.preventDefault()
+            setIsDroppingFiles(false)
+            void imageImport.importFiles(Array.from(event.dataTransfer.files))
+         }}
+      >
          {fieldCount(fields) > SEARCH_THRESHOLD && (
             <label className="mb-1.5 mt-0.5 flex h-[30px] shrink-0 items-center gap-1.5 rounded-md border border-border bg-control px-2 text-muted focus-within:border-accent-fill/60">
                <Search size={14} className="shrink-0" />
@@ -167,7 +192,7 @@ export function TypstDataPanel() {
 
          {fields.length === 0 ? emptyState : (
             <>
-               <SectionHead label={t.typstDataFields} actionLabel={t.typstDataAddField} onAction={addField} />
+               <SectionHead label={t.typstDataFields} actionLabel={t.typstDataAddField} actionIcon={<Plus size={13} />} onAction={addField} />
                <FieldList
                   rows={rows}
                   required={required}
@@ -184,24 +209,31 @@ export function TypstDataPanel() {
          )}
 
          <div className="h-2.5 shrink-0" />
-         <SectionHead label={t.typstDataSamples} actionLabel={t.typstDataAddSample} onAction={() => sampleWindow.open(actions.newSample())} />
+         <SectionHead label={t.typstDataSamples} actionLabel={t.typstDataAddSample} actionIcon={<Plus size={13} />} onAction={() => sampleWindow.open(actions.newSample())} />
          <div className="mt-0.5 flex flex-col">
-            {samples.map(sample => (
-               <SampleRow
-                  key={sample.id}
-                  name={sample.name}
-                  countText={countedArray === null ? '' : itemCountLabel(itemCountAt(sample.json, countedArray), t)}
-                  isActive={press?.activeSample === sample.id}
-                  missing={press === undefined ? 0 : missingValueCount(press, sample.json)}
-                  onShow={() => actions.showSample(sample.id)}
-                  onOpen={() => sampleWindow.open(sample.id)}
-                  onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
-                     event.preventDefault()
-                     setSampleMenu({ sampleId: sample.id, x: event.clientX, y: event.clientY })
-                  }}
-               />
-            ))}
+            {samples.map(sample => {
+               const found = press === undefined ? [] : validateSample(press, sample.json)
+               return (
+                  <SampleRow
+                     key={sample.id}
+                     name={sample.name}
+                     countText={countedArray === null ? '' : itemCountLabel(itemCountAt(sample.json, countedArray), t)}
+                     isActive={press?.activeSample === sample.id}
+                     missing={found.filter(problem => problem.kind === 'missing').length}
+                     problems={found.filter(problem => problem.kind === 'type' || problem.kind === 'unknownImage').length}
+                     onShow={() => actions.showSample(sample.id)}
+                     onOpen={() => sampleWindow.open(sample.id)}
+                     onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
+                        event.preventDefault()
+                        setSampleMenu({ sampleId: sample.id, x: event.clientX, y: event.clientY })
+                     }}
+                  />
+               )
+            })}
          </div>
+
+         <div className="h-2.5 shrink-0" />
+         <SampleImagesSection imageImport={imageImport} isDropTarget={isDroppingFiles} />
 
          {sampleMenu !== null && (
             <ContextMenu
@@ -247,15 +279,6 @@ export function TypstDataPanel() {
 // #########
 // # PARTS #
 // #########
-
-function SectionHead({ label, actionLabel, onAction }: { label: string; actionLabel: string; onAction: () => void }) {
-   return (
-      <div className="-mx-2 mb-1 flex h-8 shrink-0 items-center justify-between gap-2 border-y border-border bg-panel-head pl-3 pr-1.5 first:-mt-1.5 first:border-t-0">
-         <span className="text-[0.6rem] font-semibold uppercase tracking-wider text-muted">{label}</span>
-         <Button variant="ghost" size="sm" className="px-2 py-0.5" onClick={onAction}><Plus size={13} />{actionLabel}</Button>
-      </div>
-   )
-}
 
 /** Asks before deleting a field that prints somewhere or that a rule reads, naming where. */
 function DeleteFieldDialog({ path, onConfirm, onCancel }: { path: DataPath; onConfirm: () => void; onCancel: () => void }) {
