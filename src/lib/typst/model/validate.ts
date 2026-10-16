@@ -314,7 +314,7 @@ function repairSamples(press: PressLayer, newId: () => NodeId, notices: Validati
    return next
 }
 
-function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
+export function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
    let next = table
    if (table.rowBindings !== undefined) {
       const rowTotal = table.richRows?.length ?? 0
@@ -368,7 +368,7 @@ function repairTable(table: BlockNode, notices: ValidationNotice[]): BlockNode {
 }
 
 /** A node whose runs name only ranges it holds, and whose ranges some run names. */
-function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
+export function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
    const held = node.kind === 'block' || node.kind === 'title' ? node.ranges ?? [] : []
    const heldIds = new Set(held.map(range => range.id))
    const dangling = new Set<TextRangeId>()
@@ -394,7 +394,8 @@ function repairRanges(node: FlowNode, notices: ValidationNotice[]): FlowNode {
    return next
 }
 
-function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageKind, path: DataPath): boolean {
+/** Whether the Press declares what a usage of `path` of the given kind reads. */
+export function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageKind, path: DataPath): boolean {
    switch (kind) {
       case 'chip':
          return isChipPath(press, path)

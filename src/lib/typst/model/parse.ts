@@ -18,6 +18,9 @@
  * operators with the operand they take, valid effects); whether it fits the fields is flagged on read, never
  * refused, so a file whose field was deleted still opens. A title is read into its in-memory rich text whichever
  * form it is stored in.
+ *
+ * The same checks read the clipboard's envelope of nodes (`parseTypstNodes`): its nodes are held to a file's rules, and
+ * anything refused refuses the whole payload.
  */
 
 // -- Utils Imports --
@@ -32,11 +35,13 @@ import { isIsoDate } from './pressData'
 import { isSampleImagePath } from './sampleImages'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
+import { TYPST_NODES_FORMAT, TYPST_NODES_VERSION } from './nodesPayload'
 import { mapEveryNode } from './treeUpdate'
 import { TYPST_DOCUMENT_VERSION } from './types'
-import { validateTypstDocument } from './validate'
+import { repairRanges, repairTable, validateTypstDocument } from './validate'
 
 // -- Type Imports --
+import type { TypstNodesParseResult } from './nodesPayload'
 import type { ComparisonOperator } from './ruleTypes'
 import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
 import type { ValidationNotice } from './validate'
@@ -900,6 +905,83 @@ export function parseTypstDocument(raw: unknown, options: TypstParseOptions = {}
       return { status: 'ok', document: validated.document, notices: validated.notices }
    } catch (error) {
       if (error instanceof MalformedPayloadError) return { status: 'malformed', path: error.path, reason: error.message }
+      throw error
+   }
+}
+
+// #############
+// # CLIPBOARD #
+// #############
+
+const NODES_REGIONS: ReadonlySet<string> = new Set(['flow', 'header', 'footer', 'items'])
+
+/** A document around some nodes, to run the node mappers over them. */
+function holderOf(nodes: FlowNode[]): TypstDocument {
+   return { styles: { base: 'plain' }, masters: [], flow: nodes, assets: {} }
+}
+
+function checkNodesSource(value: unknown, path: string): { region: RegionKind; pageItem: boolean } {
+   const source = expectObject(value, path)
+   expectKeys(source, path, ['kind', 'region', 'pageItem'])
+   if (source.kind !== 'typst') fail(`${path}.kind`, 'only Typst nodes can be pasted')
+   const region = expectOneOf(source.region, `${path}.region`, NODES_REGIONS) as RegionKind
+   if (typeof source.pageItem !== 'boolean') fail(`${path}.pageItem`, 'expected a boolean')
+   if (source.pageItem && region !== 'items') fail(`${path}.pageItem`, 'page items sit in the items of a template')
+   return { region, pageItem: source.pageItem }
+}
+
+function checkNodesMasters(value: unknown, path: string): void {
+   const masters = expectObject(value, path)
+   for (const [id, name] of Object.entries(masters)) {
+      if (id.trim() === '' || id === '__proto__') fail(`${path}.${id}`, 'expected a master id')
+      expectString(name, `${path}.${id}`)
+   }
+}
+
+/**
+ * Reads the clipboard's envelope of Typst nodes (the parsed JSON value). Strict as the file reader is: an unknown key,
+ * a wrong type or a node a file would refuse refuses the whole payload, never a part of it. A payload from a newer
+ * version is reported as such. What a file repairs on open (a table's bindings, lines and text ranges) is repaired
+ * here too, node by node; everything that depends on the document the nodes land in is the paste's to check.
+ */
+export function parseTypstNodes(raw: unknown): TypstNodesParseResult {
+   try {
+      const envelope = expectObject(raw, 'clipboard')
+      if (envelope.format !== TYPST_NODES_FORMAT) fail('clipboard.format', 'not Typst nodes')
+      const { version, payloadVersion } = envelope
+      if (typeof version === 'number' && Number.isInteger(version) && version > TYPST_NODES_VERSION) return { status: 'newer', version }
+      if (version !== TYPST_NODES_VERSION) fail('clipboard.version', 'unsupported version')
+      if (typeof payloadVersion === 'number' && Number.isInteger(payloadVersion) && payloadVersion > TYPST_DOCUMENT_VERSION) {
+         return { status: 'newer', version: payloadVersion }
+      }
+      if (payloadVersion !== 1 && payloadVersion !== 2) fail('clipboard.payloadVersion', 'unsupported version')
+      expectKeys(envelope, 'clipboard', ['format', 'version', 'payloadVersion', 'source', 'nodes', 'assets', 'fields', 'masters'])
+      const source = checkNodesSource(envelope.source, 'clipboard.source')
+      const nodes = expectArray(envelope.nodes, 'clipboard.nodes')
+      if (nodes.length === 0) fail('clipboard.nodes', 'expected at least one node')
+      if (source.pageItem) checkPlacedItems(nodes, 'clipboard.nodes', payloadVersion)
+      else checkNodeList(nodes, 'clipboard.nodes', { region: source.region, topOfFlow: source.region === 'flow', version: payloadVersion })
+      checkAssets(envelope.assets, 'clipboard.assets')
+      checkFields(envelope.fields, 'clipboard.fields')
+      checkNodesMasters(envelope.masters, 'clipboard.masters')
+      const repaired = mapEveryNode(holderOf(nodes as FlowNode[]), node => {
+         const read = titleFromStored(node)
+         return repairRanges(read.kind === 'block' && read.type === 'table' ? repairTable(read, []) : read, [])
+      })
+      return {
+         status: 'ok',
+         payload: {
+            source:  { kind: 'typst', ...source },
+            nodes:   repaired.flow,
+            assets:  envelope.assets as TypstDocument['assets'],
+            fields:  envelope.fields as DataField[],
+            masters: envelope.masters as Record<NodeId, string>,
+         },
+      }
+   } catch (error) {
+      if (error instanceof MalformedPayloadError) return { status: 'malformed', path: error.path, reason: error.message }
+      // A payload nested deeper than the stack can read.
+      if (error instanceof RangeError) return { status: 'malformed', path: 'clipboard', reason: 'nested too deeply' }
       throw error
    }
 }

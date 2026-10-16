@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import { FIELD_CHIP_TEXT } from '../../inline'
 import { NAMED_PAPERS } from '../paperCatalog'
 import { buildTypstFixture, PNG_KEY, sequentialIds } from './fixtures'
 import { parseTypstDocument } from './parse'
 import { readStoredTypstContent, referencedAssetKeys, serializeTypstDocument, typstMintContent } from './serialize'
-import type { TypstDocument } from './types'
+import type { FlowNode, TypstDocument } from './types'
 
 const ORPHAN_KEY = 'ffffffffffffffffffffffffffffffff'
 
@@ -42,6 +43,24 @@ describe('serializeTypstDocument', () => {
    it('round-trips every node kind through JSON text', () => {
       const document = buildTypstFixture()
       expect(parseTypstDocument(throughJson(document))).toEqual({ status: 'ok', document, notices: [] })
+   })
+
+   it('writes a document holding a chip and nothing else data-shaped as version 2, and it opens again', () => {
+      const chip = { text: FIELD_CHIP_TEXT, field: 'client.name' }
+      const places: [string, FlowNode][] = [
+         ['a paragraph', { kind: 'block', id: 'chipped', type: 'p', richText: [{ text: 'Hello ' }, chip] }],
+         ['a title', { kind: 'title', id: 'chipped', richText: [chip] }],
+         ['a list item', { kind: 'block', id: 'chipped', type: 'list', items: [{ id: 'item', richText: [chip], children: [] }] }],
+         ['a table cell', { kind: 'block', id: 'chipped', type: 'table', richHeaders: [[{ text: 'H' }]], richRows: [[[chip]]] }],
+      ]
+      for (const [name, node] of places) {
+         const document: TypstDocument = { ...buildTypstFixture(), flow: [node], assets: {} }
+         const raw = throughJson(document)
+         expect(raw.version, name).toBe(2)
+         const parsed = parseTypstDocument(raw)
+         expect(parsed.status, name).toBe('ok')
+         if (parsed.status === 'ok') expect(parsed.document.flow, name).toEqual([node])
+      }
    })
 
    it('writes only referenced assets, sorted by key', () => {

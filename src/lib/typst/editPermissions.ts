@@ -43,7 +43,7 @@ function masterOfNode(document: TypstDocument, nodeId: NodeId): NodeId | null {
 }
 
 /** The page template a list belongs to, null for the main flow and what it holds. */
-function masterOfList(document: TypstDocument, parent: ParentRef): NodeId | null {
+export function masterOfList(document: TypstDocument, parent: ParentRef): NodeId | null {
    switch (parent.kind) {
       case 'flow':         return null
       case 'masterRegion': return parent.masterId

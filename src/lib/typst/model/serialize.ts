@@ -53,7 +53,7 @@ function serializeSampleImage(image: SampleImage): SampleImage {
    return written
 }
 
-function serializeField(field: DataField): DataField {
+export function serializeField(field: DataField): DataField {
    const written: DataField = { key: field.key, type: field.type }
    if (field.itemType !== undefined) written.itemType = field.itemType
    if (field.label !== undefined)    written.label = field.label
@@ -133,7 +133,7 @@ function storedFrom(node: FlowNode): FlowNode {
    return node
 }
 
-/** Whether any node carries rules, text ranges, a repeat over an array or a property read from the data. */
+/** Whether any node carries a chip, rules, text ranges, a repeat over an array or a property read from the data. */
 function usesData(document: TypstDocument): boolean {
    let found = false
    walkDocument(document, ({ node }) => {
@@ -144,7 +144,7 @@ function usesData(document: TypstDocument): boolean {
       else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
       else if (node.kind === 'title' && node.ranges !== undefined) found = true
       else mapInlineContents(node, content => {
-         if (content.some(run => run.rules !== undefined || run.range !== undefined)) found = true
+         if (content.some(run => run.rules !== undefined || run.range !== undefined || run.field !== undefined)) found = true
          return content
       })
    })
@@ -155,8 +155,8 @@ function usesData(document: TypstDocument): boolean {
 export type StoredTypstPayload = TypstDocument & { version: 1 | 2 }
 
 /** The payload as it is written: fixed top-level key order, referenced assets only, sorted by key. The
- *  version is 2 when the document has a Press, rules, a repeat over an array or a property bound to the data, and 1
- *  otherwise, so a document
+ *  version is 2 when the document has a Press, a chip, rules, a repeat over an array or a property bound to the data,
+ *  and 1 otherwise, so a document
  *  without any of them writes exactly what a version 1 build wrote. Rules left after their last field was deleted keep the file on version
  *  2 with an empty Press, so they are never lost on save. The result is plain data, ready for JSON.stringify. */
 export function serializeTypstDocument(document: TypstDocument): StoredTypstPayload {
@@ -177,6 +177,13 @@ export function serializeTypstDocument(document: TypstDocument): StoredTypstPayl
    if (document.preamble !== undefined) payload.preamble = document.preamble
    if (hasData) payload.press = serializePress(document.press ?? EMPTY_PRESS)
    return payload
+}
+
+/** Nodes in the form a version 2 payload stores them: rules in canonical order, unnamed text ranges left out, a plain
+ *  title as its text. Used by the clipboard, whose payload is always version 2. */
+export function storedNodeList(nodes: readonly FlowNode[]): FlowNode[] {
+   const holder: TypstDocument = { styles: { base: 'plain' }, masters: [], flow: [...nodes], assets: {} }
+   return mapEveryNode(holder, node => storedTitle(storedRules(node), true)).flow
 }
 
 /** The content fields a Typst document contributes to its `.mint` record, spread where a Documint record
