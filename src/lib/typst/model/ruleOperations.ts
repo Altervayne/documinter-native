@@ -13,6 +13,7 @@
 // -- Utils Imports --
 import { mapInlineContents } from './inlineFields'
 import { findNode } from './nodeIndex'
+import { canonicalPathMap, mapCondition } from './pressCascade'
 import { pressOf, unchanged } from './pressLayer'
 import { enclosingArray, fieldRepeatSource, rowBindingAt } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
@@ -170,6 +171,12 @@ function editTargetRules(
    return { document: updateNodeById(document, node.id, () => node), touched: [node.id] }
 }
 
+/** The rule with every path of its condition in its canonical form, or the rule itself when all are. */
+function canonicalRule<Rule extends Visibility | StyleRule>(document: TypstDocument, rule: Rule): Rule {
+   const condition = mapCondition(rule.condition, canonicalPathMap(pressOf(document).fields))
+   return condition === rule.condition ? rule : { ...rule, condition }
+}
+
 function withStyles(current: TargetRules | undefined, styles: StyleRule[]): TargetRules {
    const next: TargetRules = { ...current }
    if (styles.length === 0) delete next.styles
@@ -187,7 +194,8 @@ function isStyleComplete(document: TypstDocument, rule: StyleRule, resolved: Res
 
 /** Sets a target's visibility, or shows it always (null). Refused unless the visibility is complete at the
  *  target. Undo: coalesces (typstRuleUndoKind, 'visibility'). */
-export function setVisibility(document: TypstDocument, target: RuleTarget, visibility: Visibility | null): OperationResult {
+export function setVisibility(document: TypstDocument, target: RuleTarget, given: Visibility | null): OperationResult {
+   const visibility = given === null ? null : canonicalRule(document, given)
    return editTargetRules(document, target, (current, resolved) => {
       if (visibility === null) {
          if (current?.visibility === undefined) return null
@@ -201,7 +209,8 @@ export function setVisibility(document: TypstDocument, target: RuleTarget, visib
 }
 
 /** Inserts a complete style rule at `index` of a target's rules. Undo: structural. */
-export function insertStyleRule(document: TypstDocument, target: RuleTarget, index: number, rule: StyleRule): OperationResult {
+export function insertStyleRule(document: TypstDocument, target: RuleTarget, index: number, given: StyleRule): OperationResult {
+   const rule = canonicalRule(document, given)
    return editTargetRules(document, target, (current, resolved) => {
       const styles = current?.styles ?? []
       if (!Number.isInteger(index) || index < 0 || index > styles.length || !isStyleComplete(document, rule, resolved)) return null
@@ -210,7 +219,8 @@ export function insertStyleRule(document: TypstDocument, target: RuleTarget, ind
 }
 
 /** Replaces the style rule at `index` with a complete one. Undo: coalesces (typstRuleUndoKind, 'style:<index>'). */
-export function updateStyleRule(document: TypstDocument, target: RuleTarget, index: number, rule: StyleRule): OperationResult {
+export function updateStyleRule(document: TypstDocument, target: RuleTarget, index: number, given: StyleRule): OperationResult {
+   const rule = canonicalRule(document, given)
    return editTargetRules(document, target, (current, resolved) => {
       const styles = current?.styles ?? []
       if (!Number.isInteger(index) || index < 0 || index >= styles.length || !isStyleComplete(document, rule, resolved)) return null

@@ -5,13 +5,14 @@
  * every sample, in one step. Crossing into or out of an array's items turns one value into one per item: it is
  * refused while anything reads the field, and allowed otherwise, each item then taking the value (into) or each
  * sample keeping the first item's value (out). A move is planned before it runs, so a drag can say at every
- * pointer move where the field would land and why it cannot.
+ * pointer move where the field would land and why it cannot. A recursive field holds no fields, so nothing lands in
+ * it; moved out of every array of objects it loses its flag, and so does one under a moved field, counted.
  */
 
 // -- Utils Imports --
-import { arrayAncestors, childPath, fieldAt, isPathAtOrUnder, lastKey, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
+import { arrayAncestors, canonicalPath, childPath, fieldAt, isPathAtOrUnder, lastKey, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
-import { holdsFields, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
+import { clearMisplacedRecursion, holdsFields, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { moveSampleValue, sampleHoldsKey } from './sampleReshape'
 
@@ -80,8 +81,10 @@ function containerSegments(path: DataPath) {
 /** Where the field at `path` lands when dropped at `index` among the children of `parentPath` (null: the root),
  *  counting its current siblings as they are before it leaves, and whether it may. Cheap enough to run at every
  *  pointer move, samples aside: they are read only for a move to another parent. */
-export function planFieldMove(document: TypstDocument, path: DataPath, parentPath: DataPath | null, index: number): FieldMovePlan {
+export function planFieldMove(document: TypstDocument, givenPath: DataPath, givenParent: DataPath | null, index: number): FieldMovePlan {
    const press = pressOf(document)
+   const path = canonicalPath(press.fields, givenPath)
+   const parentPath = givenParent === null ? null : canonicalPath(press.fields, givenParent)
    const field = fieldAt(press.fields, path)
    const key = lastKey(path)
    const sourceParent = parentPathOf(path)
@@ -138,9 +141,10 @@ export function moveField(document: TypstDocument, path: DataPath, index: number
 /** Moves a field to `index` among the children of `parentPath` (null: the root), counted as planFieldMove
  *  counts it. Among its own siblings it is a reorder; to another parent every path under it is rewritten and
  *  its value moves in every sample. Refused for a problem planFieldMove names. Undo: structural. */
-export function reparentField(document: TypstDocument, path: DataPath, parentPath: DataPath | null, index: number): OperationResult {
-   const plan = planFieldMove(document, path, parentPath, index)
+export function reparentField(document: TypstDocument, givenPath: DataPath, givenParent: DataPath | null, index: number): OperationResult {
+   const plan = planFieldMove(document, givenPath, givenParent, index)
    if (plan.problem !== null || plan.isNoop) return unchanged(document)
+   const { path, parentPath } = plan
    if (parentPath === parentPathOf(path)) return moveField(document, path, plan.index)
    const press = pressOf(document)
    const field = fieldAt(press.fields, path)
@@ -149,8 +153,9 @@ export function reparentField(document: TypstDocument, path: DataPath, parentPat
    const siblings = siblingsAt(without, parentPath)
    const target = parentPath === null ? null : fieldAt(without, parentPath)
    if (siblings === null || (target !== null && !holdsFields(target))) return unchanged(document)
-   const fields = replaceSiblings(without, parentPath, [...siblings.slice(0, plan.index), field, ...siblings.slice(plan.index)])
-   if (fields === null) return unchanged(document)
+   const placed = replaceSiblings(without, parentPath, [...siblings.slice(0, plan.index), field, ...siblings.slice(plan.index)])
+   if (placed === null) return unchanged(document)
+   const { fields, cleared } = clearMisplacedRecursion(placed)
    const from = containerSegments(path)
    const to = containerSegments(plan.newPath)
    const key = lastKey(path)
@@ -159,5 +164,7 @@ export function reparentField(document: TypstDocument, path: DataPath, parentPat
       return json === sample.json ? sample : { ...sample, json }
    })
    const moved = mapDocumentPaths(document, candidate => replacePathPrefix(candidate, path, plan.newPath))
-   return { document: withPress(moved.document, { ...press, fields, samples }), touched: moved.touched }
+   const result: OperationResult = { document: withPress(moved.document, { ...press, fields, samples }), touched: moved.touched }
+   if (cleared.length > 0) result.clearedRecursive = cleared.length
+   return result
 }

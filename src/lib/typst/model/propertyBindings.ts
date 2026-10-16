@@ -9,7 +9,7 @@
  */
 
 // -- Utils Imports --
-import { isRowNumberPath } from './dataPath'
+import { canonicalPath, isRowNumberPath } from './dataPath'
 import { findNode } from './nodeIndex'
 import { valueTypeAt } from './pressFields'
 import { pressOf, unchanged } from './pressLayer'
@@ -110,7 +110,8 @@ export function bindingProblem(document: TypstDocument, binding: PropertyBinding
 /** Binds a property to the field at `path`: a declared field of the property's type that can be read where the
  *  property is printed. Refused (no change) otherwise, and for a property the node does not have. Undo: one step
  *  (typstBindingUndoKind). */
-export function setPropertyBinding(document: TypstDocument, target: BindingTarget, path: DataPath): OperationResult {
+export function setPropertyBinding(document: TypstDocument, target: BindingTarget, given: DataPath): OperationResult {
+   const path = canonicalPath(pressOf(document).fields, given)
    const node = findNode(document, target.nodeId)?.node
    if (node === undefined || !takesProperty(node, target) || boundPath(node, target) === path) return unchanged(document)
    const binding: PropertyBinding = { ...target, path }

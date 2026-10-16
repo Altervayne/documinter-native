@@ -793,7 +793,7 @@ function checkAssets(value: unknown, path: string): void {
 
 function checkField(value: unknown, path: string): void {
    const field = expectObject(value, path)
-   expectKeys(field, path, ['key', 'type', 'itemType', 'label', 'format', 'required', 'digits', 'currency', 'note', 'fields'])
+   expectKeys(field, path, ['key', 'type', 'itemType', 'label', 'format', 'required', 'digits', 'currency', 'note', 'recursive', 'fields'])
    if (typeof field.key !== 'string' || !isDataKey(field.key)) fail(`${path}.key`, 'expected a data key')
    const type = expectOneOf(field.type, `${path}.type`, FIELD_TYPES) as DataFieldType
    if (type === 'array') expectOneOf(field.itemType, `${path}.itemType`, ITEM_TYPES)
@@ -808,7 +808,15 @@ function checkField(value: unknown, path: string): void {
    })
    optional(field, 'currency', path, expectString)
    optional(field, 'note', path, expectString)
-   if (holdsFields({ type, itemType: field.itemType as ArrayItemType | undefined })) checkFields(field.fields, `${path}.fields`)
+   optional(field, 'recursive', path, (recursive, recursivePath) => {
+      if (recursive !== true) fail(recursivePath, 'expected true')
+   })
+   // A recursive field reads its item fields from the enclosing array: it may lack its own (validate.ts repairs
+   // a flag where it may not stand).
+   const spared = field.recursive === true && !('fields' in field)
+   if (holdsFields({ type, itemType: field.itemType as ArrayItemType | undefined })) {
+      if (!spared) checkFields(field.fields, `${path}.fields`)
+   }
    else if ('fields' in field) fail(`${path}.fields`, 'only an object or an array of objects holds fields')
    if (!isFieldShapeValid(field as unknown as DataField)) fail(path, 'a format, decimals or currency the type does not take')
 }

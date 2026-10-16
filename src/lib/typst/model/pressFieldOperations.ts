@@ -5,13 +5,15 @@
  * one step; a delete removes the field's chips and repeats in one step and leaves the sample data alone, since
  * it is the developer's; a change of shape takes its cascade with it (pressFieldRetype.ts). A rule reading a
  * deleted or retyped field keeps its comparison, flagged incomplete on read, which then reads as missing data.
+ * A path given in its long form through a recursive field is read in its canonical form; a field may only be added
+ * carrying a recursive flag where the flag may stand, and a delete counts the recursive flags it takes with it.
  */
 
 // -- Utils Imports --
-import { childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
+import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
 import { readJsonObject, renameJsonKeys } from './jsonText'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
-import { isFieldShapeValid, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
+import { clearMisplacedRecursion, isFieldShapeValid, recursivePaths, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { applyRetype, fieldShape, patchedField } from './pressFieldRetype'
 import { inferFields, mergeFields } from './pressInference'
 import { pressOf, unchanged, withPress } from './pressLayer'
@@ -62,7 +64,7 @@ export function addField(document: TypstDocument, parentPath: DataPath | null, i
    if (!Number.isInteger(index) || index < 0 || index > siblings.length) return unchanged(document)
    if (siblings.some(sibling => sibling.key === field.key)) return unchanged(document)
    const fields = replaceSiblings(press.fields, parentPath, [...siblings.slice(0, index), field, ...siblings.slice(index)])
-   if (fields === null) return unchanged(document)
+   if (fields === null || clearMisplacedRecursion(fields).cleared.length > 0) return unchanged(document)
    return { document: withPress(document, { ...press, fields }), touched: [] }
 }
 
@@ -71,8 +73,9 @@ export function addField(document: TypstDocument, parentPath: DataPath | null, i
  *  change of shape is applied with its cascade (retypeConsequences names it). An array made from another type
  *  holds objects unless the patch names its item type. Undo: coalesces per field and property, or structural
  *  for a change of shape. */
-export function updateField(document: TypstDocument, path: DataPath, patch: FieldPropertiesPatch): OperationResult {
+export function updateField(document: TypstDocument, given: DataPath, patch: FieldPropertiesPatch): OperationResult {
    const press = pressOf(document)
+   const path = canonicalPath(press.fields, given)
    const current = fieldAt(press.fields, path)
    if (current === null) return unchanged(document)
    const next = patchedField(current, patch)
@@ -100,8 +103,9 @@ export function renameFieldProblem(document: TypstDocument, path: DataPath, key:
 /** Gives a field a new key: its path changes in every chip, condition and row binding, and the key is
  *  renamed in every sample (only the key's bytes change). Refused for a problem renameFieldProblem names.
  *  Undo: structural. */
-export function renameField(document: TypstDocument, path: DataPath, key: string): OperationResult {
+export function renameField(document: TypstDocument, given: DataPath, key: string): OperationResult {
    const press = pressOf(document)
+   const path = canonicalPath(press.fields, given)
    const field = fieldAt(press.fields, path)
    if (field === null || key === field.key || renameFieldProblem(document, path, key) !== null) return unchanged(document)
    const parent = parentOf(path)
@@ -119,13 +123,17 @@ export function renameField(document: TypstDocument, path: DataPath, key: string
 
 /** Deletes a field with the fields under it, every chip reading it or under it, and every repeat over it
  *  (fieldUsages counts them first, rules included). Rules reading it stay, flagged incomplete. The samples
- *  keep their data. Undo: structural. */
-export function removeField(document: TypstDocument, path: DataPath): OperationResult {
+ *  keep their data. The recursive fields under it go with it, counted. Undo: structural. */
+export function removeField(document: TypstDocument, given: DataPath): OperationResult {
    const press = pressOf(document)
+   const path = canonicalPath(press.fields, given)
    const fields = updateFieldAt(press.fields, path, () => null)
    if (fields === null) return unchanged(document)
    const cleared = mapDocumentPaths(document, candidate => isPathAtOrUnder(candidate, path) ? null : candidate)
-   return { document: withPress(cleared.document, { ...press, fields }), touched: cleared.touched }
+   const result: OperationResult = { document: withPress(cleared.document, { ...press, fields }), touched: cleared.touched }
+   const flagged = recursivePaths(press.fields).filter(flaggedPath => flaggedPath !== path && isPathAtOrUnder(flaggedPath, path)).length
+   if (flagged > 0) result.clearedRecursive = flagged
+   return result
 }
 
 // #############

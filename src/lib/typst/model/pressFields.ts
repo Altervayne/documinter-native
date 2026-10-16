@@ -7,7 +7,7 @@
  */
 
 // -- Utils Imports --
-import { fieldAt, isDataKey, itemValueArray, parseDataPath, rowNumberArray } from './dataPath'
+import { childPath, fieldAt, isDataKey, itemValueArray, parseDataPath, rowNumberArray, walkFields } from './dataPath'
 
 // -- Type Imports --
 import type { DataPathSegment } from './dataPath'
@@ -109,7 +109,8 @@ function areKeysUnique(fields: readonly DataField[]): boolean {
    return new Set(fields.map(field => field.key)).size === fields.length
 }
 
-/** Whether a field, and every field under it, keeps the rules. */
+/** Whether a field, and every field under it, keeps the rules. A recursive flag is only checked for its value
+ *  here, and spares an array of objects its `fields`: where it may stand is clearMisplacedRecursion's to repair. */
 export function isFieldShapeValid(field: DataField): boolean {
    if (!isDataKey(field.key) || !DATA_FIELD_TYPES.includes(field.type)) return false
    if ((field.type === 'array') !== (field.itemType !== undefined)) return false
@@ -117,7 +118,9 @@ export function isFieldShapeValid(field: DataField): boolean {
    if (field.format !== undefined && !formatsForField(field).includes(field.format)) return false
    if (field.digits !== undefined && (printedType(field) !== 'number' || !Number.isInteger(field.digits) || field.digits < 0 || field.digits > MAX_DIGITS)) return false
    if (field.currency !== undefined && (field.format !== 'money' || !CURRENCY_PATTERN.test(field.currency))) return false
-   if (holdsFields(field) !== (field.fields !== undefined)) return false
+   if (field.recursive !== undefined && field.recursive !== true) return false
+   const spared = field.recursive === true && field.fields === undefined
+   if (holdsFields(field) !== (field.fields !== undefined) && !(spared && holdsFields(field))) return false
    if (field.fields !== undefined) return areKeysUnique(field.fields) && field.fields.every(isFieldShapeValid)
    return true
 }
@@ -162,15 +165,64 @@ export function updateFieldAt(fields: readonly DataField[], path: DataPath, upda
 }
 
 /** The sibling list a new field joins: the root for a null parent, else the children of the object or array
- *  of objects at `parentPath`. Null when that parent holds no fields. */
+ *  of objects at `parentPath`. Null when that parent holds no fields, a recursive field included (its items are
+ *  the enclosing array's). */
 export function siblingsAt(fields: readonly DataField[], parentPath: DataPath | null): readonly DataField[] | null {
    if (parentPath === null) return fields
    const parent = fieldAt(fields, parentPath)
-   return parent !== null && holdsFields(parent) ? parent.fields ?? [] : null
+   return parent !== null && holdsFields(parent) && parent.recursive !== true ? parent.fields ?? [] : null
 }
 
 /** The field list with `siblings` replacing the children of `parentPath` (the root for null). */
 export function replaceSiblings(fields: readonly DataField[], parentPath: DataPath | null, siblings: DataField[]): DataField[] | null {
    if (parentPath === null) return siblings
    return updateFieldAt(fields, parentPath, field => holdsFields(field) ? { ...field, fields: siblings } : field)
+}
+
+// #############
+// # RECURSION #
+// #############
+
+/** Whether a field may carry the recursive flag where it stands: an array of objects holding no fields of its own,
+ *  inside the items of an array of objects. */
+export function mayBeRecursive(field: DataField, isInItem: boolean): boolean {
+   return isInItem && field.type === 'array' && field.itemType === 'object' && field.fields === undefined
+}
+
+/** The paths of the recursive fields in a field list, at every depth, in field order. */
+export function recursivePaths(fields: readonly DataField[]): DataPath[] {
+   const paths: DataPath[] = []
+   walkFields(fields, (field, path) => {
+      if (field.recursive === true) paths.push(path)
+   })
+   return paths
+}
+
+/** The field list with every recursive flag that may not stand where it is cleared (mayBeRecursive): on a field
+ *  that is not an array of objects, on one holding fields, or outside the items of every array of objects. A
+ *  cleared array of objects without fields gets an empty list of them. `cleared` lists their paths, in field
+ *  order; the list itself comes back when none is cleared. */
+export function clearMisplacedRecursion(fields: readonly DataField[]): { fields: DataField[]; cleared: DataPath[] } {
+   const cleared: DataPath[] = []
+   function visit(level: readonly DataField[], parentPath: DataPath | null, parentIsArray: boolean, isInItem: boolean): DataField[] {
+      let result = level as DataField[]
+      level.forEach((field, index) => {
+         const path = childPath(parentPath, parentIsArray, field.key)
+         let next = field
+         if (field.recursive !== undefined && !mayBeRecursive(field, isInItem)) {
+            cleared.push(path)
+            const { recursive: _cleared, ...rest } = field
+            next = holdsFields(rest) && rest.fields === undefined ? { ...rest, fields: [] } : rest
+         }
+         if (next.fields !== undefined) {
+            const children = visit(next.fields, path, next.type === 'array', isInItem || next.type === 'array')
+            if (children !== next.fields) next = { ...next, fields: children }
+         }
+         if (next === field) return
+         if (result === level) result = level.slice()
+         result[index] = next
+      })
+      return result
+   }
+   return { fields: visit(fields, null, false, false), cleared }
 }

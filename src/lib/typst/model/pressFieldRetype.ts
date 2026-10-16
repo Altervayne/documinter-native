@@ -6,13 +6,15 @@
  * go, since one value becomes one per item; a list's item chips read the object once and its repeat stops, each
  * sample keeping its first item or wrapping its object into a one-item list); any other change of shape drops the
  * child fields and every chip and repeat that can no longer read the field. A rule reading it keeps its
- * comparison, flagged incomplete on read. retypeConsequences counts all of this first, for the confirm.
+ * comparison, flagged incomplete on read. A change of shape clears the field's recursive flag, and the flag of a
+ * recursive field it leaves outside every array of objects. retypeConsequences counts all of this first, for the
+ * confirm.
  */
 
 // -- Utils Imports --
-import { fieldAt, isPathAtOrUnder, lastKey, parseDataPath } from './dataPath'
+import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey, parseDataPath } from './dataPath'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
-import { formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
+import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
 import { reshapeSampleValues } from './sampleReshape'
@@ -44,6 +46,8 @@ export interface RetypeConsequences {
    removedRepeats: FieldUsage[]
    /** Rule targets whose conditions read the field, or under it, at a type the change alters. */
    flaggedRules:   RuleTarget[]
+   /** Recursive flags cleared with the change: the field's own, and those it leaves outside every array of objects. */
+   clearedRecursive: number
    /** What happens to the field's value in the samples; null leaves it. */
    samples:        SampleValueReshape | null
    /** Something goes: the change asks before it applies. */
@@ -93,6 +97,7 @@ export function patchedField(current: DataField, patch: FieldPropertiesPatch): D
    if (type !== current.type || itemType !== current.itemType) {
       const shape = { type, itemType }
       next = { ...next, type }
+      delete next.recursive
       if (itemType === undefined) delete next.itemType
       else next.itemType = itemType
       if (holdsFields(shape)) next.fields = holdsFields(current) ? current.fields ?? [] : []
@@ -124,8 +129,10 @@ interface RetypePlan {
 function planRetype(document: TypstDocument, path: DataPath, next: DataField): RetypePlan | null {
    const press = pressOf(document)
    const current = fieldAt(press.fields, path)
-   const fields = updateFieldAt(press.fields, path, () => next)
-   if (current === null || fields === null) return null
+   const updated = updateFieldAt(press.fields, path, () => next)
+   if (current === null || updated === null) return null
+   const { fields, cleared } = clearMisplacedRecursion(updated)
+   const clearedRecursive = cleared.length + (current.recursive === true && next.recursive !== true ? 1 : 0)
    const before = fieldShape(current)
    const after = fieldShape(next)
    const nextPress = { ...press, fields }
@@ -161,6 +168,7 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
       removedChips:   removed('chip'),
       removedRepeats: removed('repeat'),
       flaggedRules,
+      clearedRecursive,
       samples:        null,
       asks:           false,
    }
@@ -178,8 +186,10 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
 // ##########
 
 /** What changing the field at `path` by `patch` takes with it, or null when no field sits there. */
-export function retypeConsequences(document: TypstDocument, path: DataPath, patch: FieldPropertiesPatch): RetypeConsequences | null {
-   const current = fieldAt(pressOf(document).fields, path)
+export function retypeConsequences(document: TypstDocument, given: DataPath, patch: FieldPropertiesPatch): RetypeConsequences | null {
+   const fields = pressOf(document).fields
+   const path = canonicalPath(fields, given)
+   const current = fieldAt(fields, path)
    if (current === null) return null
    return planRetype(document, path, patchedField(current, patch))?.consequences ?? null
 }
@@ -197,5 +207,7 @@ export function applyRetype(document: TypstDocument, path: DataPath, next: DataF
       return json === sample.json ? sample : { ...sample, json }
    })
    const mapped = mapDocumentPaths(document, plan.mapPath, { keepBindings: true })
-   return { document: withPress(mapped.document, { ...press, fields: plan.fields, samples }), touched: mapped.touched }
+   const result: OperationResult = { document: withPress(mapped.document, { ...press, fields: plan.fields, samples }), touched: mapped.touched }
+   if (plan.consequences.clearedRecursive > 0) result.clearedRecursive = plan.consequences.clearedRecursive
+   return result
 }

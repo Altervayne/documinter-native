@@ -1,12 +1,13 @@
 /*
  * The Data panel's field list: every field in order, stepped in under the object or array holding it. A folded
  * container hides what it holds; a search shows the fields whose path holds the searched text, with the
- * containers above them, whatever is folded.
+ * containers above them, whatever is folded. A recursive field is one row with nothing under it: the shape of its
+ * items is listed once, under the enclosing array.
  */
 
 // -- Utils Imports --
 import { childPath } from '../model/dataPath'
-import { isContainerType } from '../model/pressFields'
+import { holdsFields, isContainerType } from '../model/pressFields'
 
 // -- Type Imports --
 import type { DataField, DataPath } from '../model/types'
@@ -49,7 +50,7 @@ export function dataFieldRows(fields: readonly DataField[], collapsed: ReadonlyS
 export function valueFieldCount(fields: readonly DataField[]): number {
    const all: DataFieldRow[] = []
    collect(fields, null, false, 0, all)
-   return all.filter(row => row.field.fields === undefined).length
+   return all.filter(row => !holdsFields(row.field)).length
 }
 
 /** How many fields there are, containers included. */

@@ -25,6 +25,8 @@ function objectOf(fields: readonly DataField[], today: string): JsonObject {
    for (const field of fields) {
       let value: JsonValue
       if (field.type === 'object') value = objectOf(field.fields ?? [], today)
+      // A recursive field starts as a leaf: no item holds items of its own yet.
+      else if (field.recursive === true) value = []
       else if (field.type === 'array' && holdsFields(field)) value = Array.from({ length: BLANK_ITEM_COUNT }, () => objectOf(field.fields ?? [], today))
       else value = seedValue(field, today)
       setOwn(object, field.key, value)

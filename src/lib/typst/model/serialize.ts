@@ -62,6 +62,7 @@ export function serializeField(field: DataField): DataField {
    if (field.digits !== undefined)   written.digits = field.digits
    if (field.currency !== undefined) written.currency = field.currency
    if (field.note !== undefined)     written.note = field.note
+   if (field.recursive === true)     written.recursive = true
    if (field.fields !== undefined)   written.fields = field.fields.map(serializeField)
    return written
 }

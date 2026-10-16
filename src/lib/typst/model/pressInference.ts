@@ -6,15 +6,17 @@
  * an object is an object; an array's items share one type, read the same way, and an array of objects has item
  * fields read across every item of every sample. Formats are left to each type's own: money and percentages
  * look like any number in the data. The merge only appends: an existing field keeps its type, label, format,
- * required flag and note.
+ * required flag and note. Under a recursive field the merge folds what the data holds at every depth into the one
+ * shape of the enclosing array's items: a key seen only in a sub-line becomes a field of the line. Whether an array
+ * should be recursive is only ever proposed (proposeRecursion), never applied by a read.
  */
 
 // -- Utils Imports --
-import { childPath, isDataKey } from './dataPath'
+import { arrayAncestors, childPath, fieldAt, isDataKey, parseDataPath, walkFields } from './dataPath'
 import { isJsonObject } from './jsonText'
 import { looksLikeColor, looksLikeImagePath } from './dataValues'
 import { isIsoDate } from './pressData'
-import { holdsFields } from './pressFields'
+import { holdsFields, recursivePaths } from './pressFields'
 
 // -- Type Imports --
 import type { JsonObject, JsonValue } from './jsonText'
@@ -143,6 +145,52 @@ export function inferFields(objects: readonly JsonObject[]): InferredFields {
 // # MERGE #
 // #########
 
+function sameShape(first: DataField, second: DataField): boolean {
+   return first.type === second.type && first.itemType === second.itemType
+}
+
+/** `extra` added into `target` (a list of inferred fields, owned): a key it lacks is appended, a container both hold
+ *  takes the other's children the same way, and the first type seen wins. */
+function absorbInferred(target: DataField[], extra: readonly DataField[]): void {
+   for (const candidate of extra) {
+      const current = target.find(field => field.key === candidate.key)
+      if (current === undefined) target.push(candidate)
+      else if (sameShape(current, candidate) && holdsFields(current) && candidate.fields !== undefined) {
+         current.fields ??= []
+         absorbInferred(current.fields, candidate.fields)
+      }
+   }
+}
+
+/** One pass moving the item fields inferred under a field `existing` flags recursive into the inferred item fields
+ *  of the enclosing array (`itemFields`). Whether it moved anything. */
+function foldPass(existing: readonly DataField[], inferred: DataField[], itemFields: DataField[] | null): boolean {
+   let moved = false
+   for (const candidate of inferred) {
+      const current = existing.find(field => field.key === candidate.key)
+      if (current === undefined || !sameShape(current, candidate) || candidate.fields === undefined) continue
+      if (current.recursive === true) {
+         if (itemFields === null) continue
+         const fields = candidate.fields
+         delete candidate.fields
+         absorbInferred(itemFields, fields)
+         moved = true
+      } else if (holdsFields(current)) {
+         if (foldPass(current.fields ?? [], candidate.fields, current.type === 'array' ? candidate.fields : itemFields)) moved = true
+      }
+   }
+   return moved
+}
+
+/** A copy of `inferred` with what it holds under a recursive field folded into the enclosing array's items, until
+ *  no depth is left: each pass takes one level off the deepest data, so the passes end. */
+function foldRecursion(existing: readonly DataField[], inferred: readonly DataField[]): DataField[] {
+   const folded = structuredClone(inferred) as DataField[]
+   let moved = foldPass(existing, folded, null)
+   while (moved) moved = foldPass(existing, folded, null)
+   return folded
+}
+
 function mergeLevel(existing: DataField[], inferred: readonly DataField[], parentPath: DataPath | null, parentIsArray: boolean, merge: FieldMerge): DataField[] {
    let result = existing
    const replace = (index: number, field: DataField): void => {
@@ -162,7 +210,7 @@ function mergeLevel(existing: DataField[], inferred: readonly DataField[], paren
          merge.conflicts.push(path)
          continue
       }
-      if (holdsFields(current)) {
+      if (holdsFields(current) && current.recursive !== true) {
          const children = current.fields ?? []
          const mergedChildren = mergeLevel(children, candidate.fields ?? [], path, current.type === 'array', merge)
          if (mergedChildren !== children) replace(index, { ...current, fields: mergedChildren })
@@ -171,9 +219,58 @@ function mergeLevel(existing: DataField[], inferred: readonly DataField[], paren
    return result
 }
 
-/** `inferred` merged into `existing`: new keys are appended at their level, existing fields are kept. */
+/** `inferred` merged into `existing`: new keys are appended at their level, existing fields are kept. What the
+ *  data holds under a recursive field joins the enclosing array's items. */
 export function mergeFields(existing: DataField[], inferred: readonly DataField[]): FieldMerge {
    const merge: FieldMerge = { fields: existing, added: [], conflicts: [] }
-   merge.fields = mergeLevel(existing, inferred, null, false, merge)
+   const folded = recursivePaths(existing).length > 0 ? foldRecursion(existing, inferred) : inferred
+   merge.fields = mergeLevel(existing, folded, null, false, merge)
    return merge
+}
+
+// ############
+// # PROPOSAL #
+// ############
+
+/** Every object the array at `path` holds as an item, across the samples and through every array on the way. */
+function itemsAt(roots: readonly JsonObject[], path: DataPath): JsonObject[] {
+   const segments = parseDataPath(path)
+   if (segments === null) return []
+   let values: JsonValue[] = [...roots]
+   for (const segment of segments) {
+      const next: JsonValue[] = []
+      for (const value of values) {
+         if (!isJsonObject(value) || !Object.hasOwn(value, segment.key)) continue
+         const held = value[segment.key]
+         if (segment.array) {
+            if (Array.isArray(held)) next.push(...held)
+         } else {
+            next.push(held)
+         }
+      }
+      values = next
+   }
+   return values.flatMap(value => Array.isArray(value) ? value.filter(isJsonObject) : [])
+}
+
+/** The arrays of objects the samples suggest are recursive: one nested in the items of an array of objects, whose
+ *  items hold no key the enclosing items do not, and at least one of which holds the same array key again
+ *  ('lines[].sub_lines' when a sub-line holds 'sub_lines'). Paths in field order. Pure: the author decides. */
+export function proposeRecursion(fields: readonly DataField[], samples: readonly JsonObject[]): DataPath[] {
+   const proposals: DataPath[] = []
+   walkFields(fields, (field, path) => {
+      if (field.type !== 'array' || field.itemType !== 'object' || field.recursive === true) return
+      const enclosingPath = arrayAncestors(path).at(-1)
+      if (enclosingPath === undefined) return
+      const enclosing = fieldAt(fields, enclosingPath)
+      if (enclosing === null || enclosing.itemType !== 'object') return
+      const items = itemsAt(samples, path)
+      if (items.length === 0 || !items.some(item => Object.hasOwn(item, field.key))) return
+      const enclosingKeys = new Set([
+         ...(enclosing.fields ?? []).map(child => child.key),
+         ...itemsAt(samples, enclosingPath).flatMap(item => Object.keys(item)),
+      ])
+      if (items.every(item => Object.keys(item).every(key => enclosingKeys.has(key)))) proposals.push(path)
+   })
+   return proposals
 }

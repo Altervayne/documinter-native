@@ -6,9 +6,9 @@
  */
 
 // -- Utils Imports --
-import { itemValueArray, rowNumberArray } from '../model/dataPath'
+import { itemValueArray, parseDataPath, rowNumberArray } from '../model/dataPath'
 import { isJsonObject, readJsonText } from '../model/jsonText'
-import { valueAtPath, validateSample } from '../model/pressData'
+import { validateSample } from '../model/pressData'
 import { formatFieldValue } from '../model/pressFormat'
 import { seedValue } from '../model/pressFieldSeeding'
 import { holdsFields, plainItemType, printingFieldAt } from '../model/pressFields'
@@ -42,25 +42,20 @@ export function activeSampleOf(press: PressLayer | undefined): DataSample | null
    return press?.samples.find(sample => sample.id === press.activeSample) ?? null
 }
 
-function valueIn(from: JsonValue | undefined, relative: string): JsonValue | undefined {
-   let value: JsonValue | undefined = from
-   for (const key of relative.split('.')) {
-      value = isJsonObject(value) && Object.hasOwn(value, key) ? value[key] : undefined
-   }
-   return value
-}
-
-/** The raw value a path reads in a sample: from the root, or from the first item for a path into an array. */
+/** The raw value a path reads in a sample: from the root, or from the first item of every array it steps into
+ *  ('lines[].sub_lines[].qty' reads the first sub-line of the first line). */
 export function firstValueAt(root: JsonValue | null, path: DataPath): JsonValue | undefined {
    if (root === null || !isJsonObject(root)) return undefined
    if (rowNumberArray(path) !== null) return undefined
-   const itemArray = itemValueArray(path)
-   const arrayEnd = path.indexOf('[].')
-   if (itemArray === null && arrayEnd === -1) return valueAtPath(root, path)
-   const array = itemArray ?? path.slice(0, arrayEnd)
-   const items = valueIn(root, array.replace(/\[\]/g, ''))
-   const first = Array.isArray(items) ? items[0] : undefined
-   return itemArray !== null ? first : valueIn(first, path.slice(arrayEnd + 3))
+   const segments = parseDataPath(path)
+   if (segments === null) return undefined
+   let value: JsonValue | undefined = root
+   for (const segment of segments) {
+      value = isJsonObject(value) && Object.hasOwn(value, segment.key) ? value[segment.key] : undefined
+      if (segment.array) value = Array.isArray(value) ? value[0] : undefined
+      if (value === undefined) return undefined
+   }
+   return value
 }
 
 /** How the value at a field path prints in the active sample (the first item's for an item field), or '' when
@@ -76,12 +71,38 @@ export function displayValueAt(press: PressLayer, locale: PressLocale, path: Dat
    return formatFieldValue(printing, value, locale) ?? ''
 }
 
-/** How many items an array holds in a sample, 0 when it holds none or is missing. */
+/** How many items an array holds in a sample, 0 when it holds none or is missing. An array inside the items of
+ *  another is counted in the first item of each. */
 export function itemCountAt(json: string, arrayPath: DataPath): number {
-   const root = sampleRoot(json)
-   if (root === null || !isJsonObject(root)) return 0
-   const value = valueAtPath(root, arrayPath)
+   const value = firstValueAt(sampleRoot(json), arrayPath)
    return Array.isArray(value) ? value.length : 0
+}
+
+/** The shape of a tree in a sample: the array at `arrayPath` (read through first items, as itemCountAt reads it)
+ *  with the items under `childKey` in each item, at every depth. */
+export interface TreeStats {
+   /** Every item, at every depth. */
+   items:  number
+   /** How many levels hold an item: 1 when no item holds children, 0 for no item. */
+   levels: number
+   /** The items sitting deeper than the given level (level 1 is the array's own items). */
+   deeper: number
+}
+
+export function treeStats(root: JsonValue | null, arrayPath: DataPath, childKey: string, level: number): TreeStats {
+   const stats: TreeStats = { items: 0, levels: 0, deeper: 0 }
+   const top = firstValueAt(root, arrayPath)
+   let items: readonly JsonValue[] = Array.isArray(top) ? top : []
+   while (items.length > 0) {
+      stats.levels += 1
+      stats.items += items.length
+      if (stats.levels > level) stats.deeper += items.length
+      items = items.flatMap(item => {
+         const children = isJsonObject(item) && Object.hasOwn(item, childKey) ? item[childKey] : undefined
+         return Array.isArray(children) ? children : []
+      })
+   }
+   return stats
 }
 
 /** The first array at the root of the fields, whose item count names a sample in the lists ("18 items"). */

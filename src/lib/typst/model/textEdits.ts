@@ -10,6 +10,7 @@
 
 // -- Utils Imports --
 import { fieldChipRun, marksForTypedText, mergeRuns } from '../../inline'
+import { canonicalPath } from './dataPath'
 import { findNode } from './nodeIndex'
 import { innermostArray, isChipPath, isPathInScope, repeatSourcesAt } from './pressScope'
 import { pruneTextRanges } from './textRanges'
@@ -236,7 +237,8 @@ export function editText(document: TypstDocument, edit: TextEdit): OperationResu
 /** Inserts a chip bound to `path` into a rich text field at a UTF-16 position. Refused when the field is
  *  plain text (a caption), when no declared field prints at `path`, or when the path reads an array item
  *  where no row repeats over that array. */
-export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, offset: number, path: DataPath): OperationResult {
+export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, offset: number, given: DataPath): OperationResult {
+   const path = canonicalPath(document.press?.fields ?? [], given)
    if (!isChipPath(document.press, path) || !isPathInScope(path, innermostArray(repeatSourcesAt(document, nodeId, field)))) return { document, touched: [] }
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => insertChipInContent(content, offset, path), null))
 }

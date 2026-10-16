@@ -10,6 +10,7 @@
 import { fieldAt, isRootRepeatPath } from './dataPath'
 import { findNode } from './nodeIndex'
 import { withPruned } from './operations'
+import { canonicalPathMap, mapTargetRules } from './pressCascade'
 import { pressOf, unchanged } from './pressLayer'
 import { isInTemplate } from './repeatPlacement'
 import { enclosingArray, outOfScopeCounts, pruneOutOfScope } from './pressScope'
@@ -94,7 +95,8 @@ export function canRowRepeatIn(document: TypstDocument, nodeId: NodeId): boolean
 export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: TableRowBinding): OperationResult {
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
-   const { row, rowCount, repeat, rules } = binding
+   const { row, rowCount, repeat } = binding
+   const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, canonicalPathMap(pressOf(document).fields))
    const rowTotal = table.richRows?.length ?? 0
    if (!Number.isInteger(row) || row < 0) return unchanged(document)
    if (rowCount !== undefined && (!Number.isInteger(rowCount) || rowCount < 1)) return unchanged(document)

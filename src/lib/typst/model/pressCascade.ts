@@ -13,6 +13,7 @@
 
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
+import { canonicalPath } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { walkDocument, walkNodes } from './nodeIndex'
 import { mapNodeBindings, nodeBindings } from './propertyFrom'
@@ -25,7 +26,7 @@ import type { RuleTarget } from './ruleSites'
 import type {
    CellRules, Comparison, ComparisonGroup, Condition, ConditionTerm, StyleRule, TargetRules, TextRange, Visibility,
 } from './ruleTypes'
-import type { BlockNode, DataPath, FlowNode, GridNode, NodeId, RepeatNode, TableRowBinding, TypstDocument } from './types'
+import type { BlockNode, DataField, DataPath, FlowNode, GridNode, NodeId, RepeatNode, TableRowBinding, TypstDocument } from './types'
 
 /** The new path, the same path to keep it, or null to remove what holds it. */
 export type PathMap = (path: DataPath) => DataPath | null
@@ -43,6 +44,11 @@ export interface FieldUsage {
    property?: BoundProperty
    /** The grid cell holding the binding, for a cell's fill. */
    cellId?:   NodeId
+}
+
+/** The map writing every path in its canonical form, the one stored (dataPath.ts canonicalPath). */
+export function canonicalPathMap(fields: readonly DataField[]): PathMap {
+   return path => canonicalPath(fields, path)
 }
 
 export interface PathMapOptions {

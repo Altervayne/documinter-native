@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
-   arrayAncestors, childPath, fieldAt, formatDataPath, isDataKey, isPathAtOrUnder, isRowNumberPath, itemValueArray, parentOf,
+   arrayAncestors, canonicalPath, childPath, fieldAt, formatDataPath, isDataKey, isPathAtOrUnder, isRowNumberPath, itemValueArray, parentOf,
    parseDataPath, replacePathPrefix, rowNumberArray, walkFields,
 } from './dataPath'
 import { INVOICE_FIELDS } from './fixtures'
+import type { DataField } from './types'
 
 describe('data paths', () => {
    it('parses keys, array steps and the row number, and formats them back', () => {
@@ -60,5 +61,63 @@ describe('data paths', () => {
       walkFields(INVOICE_FIELDS, (_field, path) => paths.push(path))
       expect(paths.slice(0, 5)).toEqual(['invoice', 'invoice.number', 'invoice.issueDate', 'invoice.purchaseOrder', 'client'])
       expect(paths).toContain('items[].unitPrice')
+   })
+})
+
+// ##################
+// # RECURSIVE TREE #
+// ##################
+
+/** Lines whose sub-lines are lines again, beside sections whose rows are a plain nested array. */
+const TREE_FIELDS: DataField[] = [
+   { key: 'title', type: 'string' },
+   { key: 'lines', type: 'array', itemType: 'object', fields: [
+      { key: 'label', type: 'string' },
+      { key: 'qty', type: 'number' },
+      { key: 'meta', type: 'object', fields: [{ key: 'children', type: 'array', itemType: 'object', recursive: true }] },
+      { key: 'sub_lines', type: 'array', itemType: 'object', recursive: true },
+   ] },
+   { key: 'sections', type: 'array', itemType: 'object', fields: [
+      { key: 'rows', type: 'array', itemType: 'object', fields: [{ key: 'amount', type: 'number' }] },
+   ] },
+]
+
+describe('a recursive field', () => {
+   it.each([
+      ['long form', 'lines[].sub_lines[].label', 'lines[].label'],
+      ['long form at depth 3', 'lines[].sub_lines[].sub_lines[].qty', 'lines[].qty'],
+      ['mixed, through an object', 'lines[].meta.children[].sub_lines[].label', 'lines[].label'],
+      ['the child array itself', 'lines[].sub_lines', 'lines[].sub_lines'],
+      ['the child array named in long form', 'lines[].sub_lines[].sub_lines', 'lines[].sub_lines'],
+      ['a row number in long form', 'lines[].sub_lines[].#', 'lines[].#'],
+      ['already canonical', 'lines[].label', 'lines[].label'],
+      ['a root field', 'title', 'title'],
+      ['through a non-recursive array', 'sections[].rows[].amount', 'sections[].rows[].amount'],
+      ['an undeclared key past the fold', 'lines[].sub_lines[].note', 'lines[].note'],
+      ['not a path', 'lines[]..x', 'lines[]..x'],
+   ])('folds a path to its canonical form: %s', (_case, path, canonical) => {
+      expect(canonicalPath(TREE_FIELDS, path)).toBe(canonical)
+   })
+
+   it('hands back the same string when nothing folds', () => {
+      const path = 'sections[].rows[].amount'
+      expect(canonicalPath(TREE_FIELDS, path)).toBe(path)
+      expect(canonicalPath(INVOICE_FIELDS, 'items[].qty')).toBe('items[].qty')
+   })
+
+   it('names through the flag the field the canonical path names', () => {
+      expect(fieldAt(TREE_FIELDS, 'lines[].sub_lines[].label')).toBe(fieldAt(TREE_FIELDS, 'lines[].label'))
+      expect(fieldAt(TREE_FIELDS, 'lines[].sub_lines[].sub_lines[].qty')?.type).toBe('number')
+      expect(fieldAt(TREE_FIELDS, 'lines[].sub_lines')?.recursive).toBe(true)
+      expect(fieldAt(TREE_FIELDS, 'lines[].sub_lines[].missing')).toBeNull()
+   })
+
+   it('ends every structural walk: the flag has no children', () => {
+      const paths: string[] = []
+      walkFields(TREE_FIELDS, (_field, path) => paths.push(path))
+      expect(paths).toEqual([
+         'title', 'lines', 'lines[].label', 'lines[].qty', 'lines[].meta', 'lines[].meta.children', 'lines[].sub_lines',
+         'sections', 'sections[].rows', 'sections[].rows[].amount',
+      ])
    })
 })

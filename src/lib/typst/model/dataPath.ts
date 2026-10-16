@@ -148,11 +148,14 @@ export function walkFields(fields: readonly DataField[], visit: FieldVisitor, pa
 }
 
 /** The field a path names, or null. An array is named by its bare path ('items'), its item fields through
- *  '[]' ('items[].qty'); a row-number path and an item-itself path ('tags[]') name no field. */
+ *  '[]' ('items[].qty'); a row-number path and an item-itself path ('tags[]') name no field. A path stepping into
+ *  the items of a recursive field reads the fields of the enclosing array's items: 'lines[].sub_lines[].label'
+ *  names the field 'lines[].label' names. */
 export function fieldAt(fields: readonly DataField[], path: DataPath): DataField | null {
    const segments = parseDataPath(path)
    if (segments === null || segments[segments.length - 1].array) return null
    let level: readonly DataField[] = fields
+   let itemFields: readonly DataField[] | null = null
    let found: DataField | null = null
    for (let index = 0; index < segments.length; index += 1) {
       const segment = segments[index]
@@ -161,9 +164,45 @@ export function fieldAt(fields: readonly DataField[], path: DataPath): DataField
       const isLast = index === segments.length - 1
       if (isLast) return found
       if (segment.array ? found.type !== 'array' : found.type !== 'object') return null
+      if (segment.array && found.recursive === true && itemFields !== null) {
+         level = itemFields
+         continue
+      }
       level = found.fields ?? []
+      if (segment.array) itemFields = level
    }
    return found
+}
+
+/** The canonical form of a path, the one every chip, rule and binding holds: each step into the items of a
+ *  recursive field folded back to the enclosing array's items, so one path serves every depth of the tree.
+ *  'lines[].sub_lines[].label' gives 'lines[].label'; the child array itself stays 'lines[].sub_lines'. A path
+ *  through no recursive field, or not a path, comes back as it is (the same string). */
+export function canonicalPath(fields: readonly DataField[], path: DataPath): DataPath {
+   const segments = parseDataPath(path)
+   if (segments === null) return path
+   const kept: DataPathSegment[] = []
+   let level: readonly DataField[] | null = fields
+   let enclosing: { fields: readonly DataField[]; length: number } | null = null
+   let folded = false
+   for (const segment of segments) {
+      const found: DataField | null = level?.find(field => field.key === segment.key) ?? null
+      if (found !== null && segment.array && found.type === 'array' && found.recursive === true && enclosing !== null) {
+         kept.length = enclosing.length
+         level = enclosing.fields
+         folded = true
+         continue
+      }
+      kept.push(segment)
+      if (found === null) level = null
+      else if (segment.array) {
+         level = found.type === 'array' ? found.fields ?? null : null
+         enclosing = level === null ? enclosing : { fields: level, length: kept.length }
+      } else {
+         level = found.type === 'object' ? found.fields ?? null : null
+      }
+   }
+   return folded ? formatDataPath(kept) : path
 }
 
 /** The path of the field holding `path`, and whether it is an array; null for a top-level path. */

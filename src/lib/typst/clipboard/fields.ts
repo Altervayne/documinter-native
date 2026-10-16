@@ -53,7 +53,8 @@ function keepWanted(fields: readonly DataField[], wanted: ReadonlySet<DataPath>,
       const path = childPath(parentPath, parentIsArray, field.key)
       if (!wanted.has(path)) continue
       const copy = serializeField(field)
-      if (holdsFields(field)) copy.fields = keepWanted(field.fields ?? [], wanted, path, field.type === 'array')
+      // A recursive field keeps its flag and holds no fields: its items are the enclosing array's, kept above it.
+      if (holdsFields(field) && field.recursive !== true) copy.fields = keepWanted(field.fields ?? [], wanted, path, field.type === 'array')
       kept.push(copy)
    }
    return kept
@@ -95,7 +96,8 @@ export function unknownFieldsIn(nodes: readonly FlowNode[], press: PressLayer | 
 // ###########
 
 /** `fields` merged into `existing`: a field it lacks is added whole, an object or array of objects both hold is
- *  merged child by child, and one that exists keeps its own declaration. The list itself when nothing is added. */
+ *  merged child by child, and one that exists keeps its own declaration (a recursive field on either side holds no
+ *  children to merge). The list itself when nothing is added. */
 function mergeMissing(existing: readonly DataField[], fields: readonly DataField[]): DataField[] {
    let merged = existing as DataField[]
    for (const field of fields) {
@@ -106,6 +108,7 @@ function mergeMissing(existing: readonly DataField[], fields: readonly DataField
       }
       const current = merged[index]
       if (current.type !== field.type || !holdsFields(current) || !holdsFields(field)) continue
+      if (current.recursive === true || field.recursive === true) continue
       const children = mergeMissing(current.fields ?? [], field.fields ?? [])
       if (children === current.fields) continue
       merged = merged.slice()

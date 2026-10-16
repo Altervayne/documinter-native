@@ -15,17 +15,20 @@
  * time in one table is dropped; a column alignment longer than the table is trimmed; cell rules outside the
  * table's body are dropped, and so are custom line edges off its cell grid (the rest put in canonical order); a run naming a text range the node does not hold loses the reference, and a range
  * no run names is dropped; a duplicate sample id is replaced and an active sample naming no sample is cleared.
+ * A recursive flag where it may not stand (pressFields.ts clearMisplacedRecursion) is cleared, and a path stored in
+ * its long form through a recursive field ('lines[].sub_lines[].label') is folded to its canonical form, each
+ * reported.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
  * comparison reading it is flagged incomplete and reads as missing data; a property bound to it prints its own value. A rule is never rewritten here:
  * dropping one comparison would silently widen or narrow it.
  */
 
 // -- Utils Imports --
-import { fieldAt, isRowNumberPath } from './dataPath'
+import { canonicalPath, fieldAt, isRowNumberPath } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { mapMasterLists, walkDocument } from './nodeIndex'
-import { pathUsages } from './pressCascade'
-import { valueTypeAt } from './pressFields'
+import { mapDocumentPaths, pathUsages } from './pressCascade'
+import { clearMisplacedRecursion, recursivePaths, valueTypeAt } from './pressFields'
 import { isChipPath } from './pressScope'
 import { canGridRepeat, canHoldRepeat, holdsTemplate, templateMayHold } from './repeatPlacement'
 import { referencedRanges } from './ruleSites'
@@ -54,6 +57,10 @@ export type ValidationNotice =
    | { kind: 'duplicateSampleIdReplaced'; id: SampleId; replacement: SampleId }
    | { kind: 'activeSampleCleared'; sampleId: SampleId }
    | { kind: 'unknownFieldPath'; nodeId: NodeId; path: DataPath }
+   /** A recursive flag on a field that may not carry it, cleared. */
+   | { kind: 'recursiveFlagCleared'; path: DataPath }
+   /** A path stored in its long form through a recursive field, written in its canonical form. */
+   | { kind: 'fieldPathFolded'; nodeId: NodeId; path: DataPath; canonical: DataPath }
    | { kind: 'leadingBreakDropped'; nodeId: NodeId }
    | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
    | { kind: 'repeatUnwrapped'; nodeId: NodeId }
@@ -408,12 +415,28 @@ export function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageK
    }
 }
 
+/** The fields with every misplaced recursive flag cleared, and every path written in its canonical form. */
+function repairRecursion(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   if (document.press === undefined) return document
+   let next = document
+   const repaired = clearMisplacedRecursion(document.press.fields)
+   for (const path of repaired.cleared) notices.push({ kind: 'recursiveFlagCleared', path })
+   if (repaired.fields !== document.press.fields) next = { ...next, press: { ...document.press, fields: repaired.fields } }
+   const fields = repaired.fields
+   if (recursivePaths(fields).length === 0) return next
+   const folded = pathUsages(next, path => canonicalPath(fields, path) !== path)
+   if (folded.length === 0) return next
+   for (const usage of folded) notices.push({ kind: 'fieldPathFolded', nodeId: usage.nodeId, path: usage.path, canonical: canonicalPath(fields, usage.path) })
+   return mapDocumentPaths(next, path => canonicalPath(fields, path), { keepBindings: true }).document
+}
+
 function repairPress(document: TypstDocument, newId: () => NodeId, notices: ValidationNotice[]): TypstDocument {
    let next = document
    if (document.press !== undefined) {
       const press = repairSamples(document.press, newId, notices)
       if (press !== document.press) next = { ...next, press }
    }
+   next = repairRecursion(next, notices)
    const tables = rewriteNodes(next, node => node.kind === 'block' && node.type === 'table' ? repairTable(node, notices) : node)
    next = rewriteNodes(tables.document, node => repairRanges(node, notices)).document
    for (const usage of pathUsages(next, () => true)) {

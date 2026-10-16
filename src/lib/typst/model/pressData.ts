@@ -4,6 +4,11 @@
  * Nothing here is stored. A field left without a typographer's required flag is required when every sample
  * holding its parent gives it a value, and required when no sample holds its parent yet (a field added by
  * hand before any data exists). A null value counts as no value, so an optional field accepts null.
+ *
+ * A recursive field's items are read with the fields of the enclosing array's items, at every depth the data holds
+ * (the JSON reader stops a sample deeper than JSON_MAX_DEPTH, so every walk here ends): the required flags are
+ * settled over the items of every depth, a value path names its indices ('lines[0].sub_lines[2].qty') beside the
+ * canonical field path, and the schema writes the enclosing item once, under `$defs`, for both arrays to name.
  */
 
 // -- Utils Imports --
@@ -25,7 +30,7 @@ export interface ResolvedField {
    field:    DataField
    path:     DataPath
    required: boolean
-   /** object and array only. */
+   /** object and array only; absent on a recursive field, whose items take the enclosing array's. */
    fields?:  ResolvedField[]
 }
 
@@ -107,6 +112,37 @@ function ownValue(object: JsonObject, key: string): JsonValue | undefined {
    return Object.hasOwn(object, key) ? object[key] : undefined
 }
 
+/** The key chains from an item to the recursive fields its fields hold, through objects and never into an array. */
+function recursiveChains(fields: readonly DataField[], above: readonly string[] = []): string[][] {
+   const chains: string[][] = []
+   for (const field of fields) {
+      if (field.recursive === true) chains.push([...above, field.key])
+      else if (field.type === 'object') chains.push(...recursiveChains(field.fields ?? [], [...above, field.key]))
+   }
+   return chains
+}
+
+/** The items of an array of objects with the items of its recursive fields, at every depth, depth by depth. */
+function itemsAtEveryDepth(items: readonly JsonObject[], itemFields: readonly DataField[]): JsonObject[] {
+   const chains = recursiveChains(itemFields)
+   if (chains.length === 0) return items as JsonObject[]
+   const all: JsonObject[] = []
+   let level: readonly JsonObject[] = items
+   while (level.length > 0) {
+      all.push(...level)
+      const deeper: JsonObject[] = []
+      for (const item of level) {
+         for (const chain of chains) {
+            let value: JsonValue | undefined = item
+            for (const key of chain) value = isJsonObject(value) ? ownValue(value, key) : undefined
+            if (Array.isArray(value)) deeper.push(...value.filter(isJsonObject))
+         }
+      }
+      level = deeper
+   }
+   return all
+}
+
 function resolveLevel(fields: readonly DataField[], parents: readonly JsonObject[], parentPath: DataPath | null, parentIsArray: boolean): ResolvedField[] {
    return fields.map(field => {
       const path = childPath(parentPath, parentIsArray, field.key)
@@ -115,9 +151,9 @@ function resolveLevel(fields: readonly DataField[], parents: readonly JsonObject
       const resolved: ResolvedField = { field, path, required }
       if (field.type === 'object') {
          resolved.fields = resolveLevel(field.fields ?? [], values.filter(isJsonObject), path, false)
-      } else if (field.type === 'array' && holdsFields(field)) {
+      } else if (field.type === 'array' && holdsFields(field) && field.recursive !== true) {
          const items = values.flatMap(value => Array.isArray(value) ? value.filter(isJsonObject) : [])
-         resolved.fields = resolveLevel(field.fields ?? [], items, path, true)
+         resolved.fields = resolveLevel(field.fields ?? [], itemsAtEveryDepth(items, field.fields ?? []), path, true)
       }
       return resolved
    })
@@ -155,9 +191,25 @@ function typeDescription(field: DataField): string | null {
    }
 }
 
-function objectSchema(fields: readonly ResolvedField[]): JsonObject {
+/** What the schema of an item carries down: the path of the array of objects whose items hold it, and the item
+ *  schemas a recursive field names, under `$defs`, by that array's path. */
+interface SchemaContext {
+   enclosing: DataPath | null
+   defs:      Map<DataPath, JsonObject | null>
+}
+
+/** The `$defs` name of the item schema of the array at `path`: 'lines_item', 'sections.rows_item'. */
+function itemDefName(path: DataPath): string {
+   return `${path.replace(/\[\]/g, '')}_item`
+}
+
+function itemRef(path: DataPath): JsonObject {
+   return { $ref: `#/$defs/${itemDefName(path)}` }
+}
+
+function objectSchema(fields: readonly ResolvedField[], context: SchemaContext): JsonObject {
    const properties: JsonObject = {}
-   for (const resolved of fields) setOwn(properties, resolved.field.key, fieldSchema(resolved))
+   for (const resolved of fields) setOwn(properties, resolved.field.key, fieldSchema(resolved, context))
    const schema: JsonObject = { type: 'object', properties }
    const required = fields.filter(resolved => resolved.required).map(resolved => resolved.field.key)
    if (required.length > 0) schema.required = required
@@ -175,7 +227,22 @@ function plainSchema(type: Exclude<DataFieldType, 'object' | 'array'>): JsonObje
    }
 }
 
-function fieldSchema(resolved: ResolvedField): JsonObject {
+/** The items of an array: its plain type, the enclosing item for a recursive field, else its item object, written
+ *  under `$defs` instead when a recursive field below names it. */
+function itemsSchema(resolved: ResolvedField, context: SchemaContext): JsonObject {
+   const itemType = plainItemType(resolved.field)
+   if (itemType !== null) return plainSchema(itemType)
+   if (resolved.field.recursive === true && context.enclosing !== null) {
+      if (!context.defs.has(context.enclosing)) context.defs.set(context.enclosing, null)
+      return itemRef(context.enclosing)
+   }
+   const item = objectSchema(resolved.fields ?? [], { ...context, enclosing: resolved.path })
+   if (!context.defs.has(resolved.path)) return item
+   context.defs.set(resolved.path, item)
+   return itemRef(resolved.path)
+}
+
+function fieldSchema(resolved: ResolvedField, context: SchemaContext): JsonObject {
    const { field } = resolved
    const schema: JsonObject = {}
    if (field.label !== undefined && field.label !== '') schema.title = field.label
@@ -183,24 +250,27 @@ function fieldSchema(resolved: ResolvedField): JsonObject {
    if (description !== '') schema.description = description
    let base: JsonObject
    switch (field.type) {
-      case 'object': base = objectSchema(resolved.fields ?? []); break
-      case 'array': {
-         const itemType = plainItemType(field)
-         base = { type: 'array', items: itemType === null ? objectSchema(resolved.fields ?? []) : plainSchema(itemType) }
-         break
-      }
-      default: base = plainSchema(field.type)
+      case 'object': base = objectSchema(resolved.fields ?? [], context); break
+      case 'array':  base = { type: 'array', items: itemsSchema(resolved, context) }; break
+      default:       base = plainSchema(field.type)
    }
    if (!resolved.required) base.type = [base.type, 'null']
    return { ...schema, ...base }
 }
 
 /** The data contract as a JSON Schema (2020-12), in standard keywords only: a field's label is its title,
- *  its note and format its description; an optional field also accepts null. */
+ *  its note and format its description; an optional field also accepts null. The item of an array a recursive
+ *  field repeats is written once, under `$defs`, and both arrays name it (`"items": {"$ref": "#/$defs/lines_item"}`);
+ *  without a recursive field there is no `$defs`. */
 export function jsonSchema(press: PressLayer, title?: string): JsonObject {
    const schema: JsonObject = { $schema: JSON_SCHEMA_DIALECT }
    if (title !== undefined && title.trim() !== '') schema.title = title.trim()
-   return { ...schema, ...objectSchema(resolveFields(press)) }
+   const context: SchemaContext = { enclosing: null, defs: new Map() }
+   const root = { ...schema, ...objectSchema(resolveFields(press), context) }
+   if (context.defs.size === 0) return root
+   const defs: JsonObject = {}
+   for (const [path, item] of context.defs) setOwn(defs, itemDefName(path), item ?? { type: 'object', properties: {} })
+   return { ...root, $defs: defs }
 }
 
 // ##############
@@ -232,7 +302,9 @@ function checkImage(value: JsonValue, path: string, fieldPath: DataPath, held: R
    if (file !== null && !held.has(file)) problems.push({ kind: 'unknownImage', path, fieldPath, file })
 }
 
-function checkObject(fields: readonly ResolvedField[], object: JsonObject, valuePath: string | null, held: ReadonlySet<string>, problems: SampleProblem[]): void {
+/** `itemFields` are the fields of the items of the innermost array the object sits in, which a recursive field's
+ *  items are checked against. */
+function checkObject(fields: readonly ResolvedField[], object: JsonObject, valuePath: string | null, held: ReadonlySet<string>, problems: SampleProblem[], itemFields: readonly ResolvedField[] | null): void {
    for (const resolved of fields) {
       const { field } = resolved
       const path = valuePath === null ? field.key : `${valuePath}.${field.key}`
@@ -249,14 +321,15 @@ function checkObject(fields: readonly ResolvedField[], object: JsonObject, value
          continue
       }
       if (field.type === 'image') checkImage(value, path, resolved.path, held, problems)
-      if (field.type === 'object') checkObject(resolved.fields ?? [], value as JsonObject, path, held, problems)
+      if (field.type === 'object') checkObject(resolved.fields ?? [], value as JsonObject, path, held, problems, itemFields)
       if (field.type === 'array') {
          const itemType = field.itemType ?? 'object'
          const items = value as JsonValue[]
+         const ownItemFields = field.recursive === true && itemFields !== null ? itemFields : resolved.fields ?? []
          items.forEach((item, index) => {
             const itemPath = `${path}[${index}]`
             if (itemType === 'object' && isJsonObject(item)) {
-               checkObject(resolved.fields ?? [], item, itemPath, held, problems)
+               checkObject(ownItemFields, item, itemPath, held, problems, ownItemFields)
             } else if (!matchesType(item, itemType)) {
                const problem: Extract<SampleProblem, { kind: 'type' }> = { kind: 'type', path: itemPath, fieldPath: resolved.path, expected: itemType, found: kindOf(item) }
                if (item === null || typeof item !== 'object') problem.value = item
@@ -276,11 +349,18 @@ export function validateSample(press: PressLayer, json: string): SampleProblem[]
    if (!read.ok) return [read.reason === 'tooDeep' ? { kind: 'tooDeep' } : { kind: 'invalidJson', line: read.line, column: read.column }]
    if (!isJsonObject(read.value)) return [{ kind: 'notAnObject' }]
    const problems: SampleProblem[] = []
-   checkObject(resolveFields(press), read.value, null, heldImagePaths(press), problems)
+   checkObject(resolveFields(press), read.value, null, heldImagePaths(press), problems, null)
    return problems
 }
 
-function collectUnknownKeys(fields: readonly DataField[], objects: readonly JsonObject[], parentPath: DataPath | null, parentIsArray: boolean, unknown: Set<DataPath>): void {
+/** The items of the innermost array an object sits in: their fields and the array's path, which a recursive
+ *  field's items are read against, so a key they lack is named by its canonical path ('lines[].note'). */
+interface EnclosingItems {
+   fields: readonly DataField[]
+   path:   DataPath
+}
+
+function collectUnknownKeys(fields: readonly DataField[], objects: readonly JsonObject[], parentPath: DataPath | null, parentIsArray: boolean, unknown: Set<DataPath>, enclosing: EnclosingItems | null): void {
    for (const object of objects) {
       for (const key of Object.keys(object)) {
          const field = fields.find(candidate => candidate.key === key)
@@ -290,8 +370,10 @@ function collectUnknownKeys(fields: readonly DataField[], objects: readonly Json
          }
          const value = object[key]
          const path = childPath(parentPath, parentIsArray, key)
-         if (field.type === 'object' && isJsonObject(value)) collectUnknownKeys(field.fields ?? [], [value], path, false, unknown)
-         if (field.type === 'array' && holdsFields(field) && Array.isArray(value)) collectUnknownKeys(field.fields ?? [], value.filter(isJsonObject), path, true, unknown)
+         if (field.type === 'object' && isJsonObject(value)) collectUnknownKeys(field.fields ?? [], [value], path, false, unknown, enclosing)
+         if (field.type !== 'array' || !holdsFields(field) || !Array.isArray(value)) continue
+         const items: EnclosingItems = field.recursive === true && enclosing !== null ? enclosing : { fields: field.fields ?? [], path }
+         collectUnknownKeys(items.fields, value.filter(isJsonObject), items.path, true, unknown, items)
       }
    }
 }
@@ -302,6 +384,6 @@ export function unknownSampleKeys(press: PressLayer, json: string): DataPath[] {
    const read = readJsonObject(json)
    if (read === null) return []
    const unknown = new Set<DataPath>()
-   collectUnknownKeys(press.fields, [read.value], null, false, unknown)
+   collectUnknownKeys(press.fields, [read.value], null, false, unknown, null)
    return [...unknown]
 }

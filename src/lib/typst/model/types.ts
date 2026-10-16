@@ -101,8 +101,13 @@ export interface DataField {
    currency?: string
    /** For the developer: the field's description in the schema. */
    note?:     string
-   /** object: its keys. An array of objects: the keys of each item. Absent on every other field. */
+   /** object: its keys. An array of objects: the keys of each item. Absent on every other field, and on a recursive
+    *  field. */
    fields?:   DataField[]
+   /** An array of objects inside the items of another array of objects whose items have the same fields as the
+    *  enclosing array's items: a tree as deep as the data. A flag, never a reference: the field holds no `fields`, and
+    *  a path through it is written in its canonical form (dataPath.ts canonicalPath). Absent = a plain field. */
+   recursive?: true
 }
 
 export interface DataSample {
@@ -546,4 +551,7 @@ export interface OperationResult {
    /** The property bindings removed in the same step for the same reason (their stored values print again), for the
     *  same toast. Absent when none. */
    prunedBindings?: number
+   /** The recursive flags cleared in the same step (a flagged field retyped or moved out of every array of objects,
+    *  its enclosing array retyped or deleted), for the same toast. Absent when none. */
+   clearedRecursive?: number
 }
