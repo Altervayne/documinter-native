@@ -9,7 +9,7 @@
 // -- Type Imports --
 import type { Block, BlockType, InlineContent } from '../../../types'
 import type { PageMargins, PageNumberStyle } from '../../format'
-import type { CellRules, DataPath, TargetRules, TextRange } from './ruleTypes'
+import type { CellRules, DataPath, TargetRules, TextRange, Visibility } from './ruleTypes'
 
 export type { DataPath } from './ruleTypes'
 
@@ -150,6 +150,10 @@ export interface TableRowBinding {
    repeat?:   DataPath
    /** Visibility and looks of every row of the range; a repeated range tests them per item. */
    rules?:    TargetRules
+   /** A repeated range only: the items filter ("Only items where"), tested on each item together with the visibility
+    *  of `rules`, before the items are numbered; an item either one leaves out prints no row, its sub-lines with it in
+    *  a tree. Goes with the repeat. */
+   filter?:   Visibility
    /** A tree: the recursive field directly under the repeated array whose items print below their parent, at every
     *  depth, stored as the child array's canonical path ('lines[].sub_lines'). The tree keys below need it. */
    nested?:       DataPath
@@ -580,4 +584,7 @@ export interface OperationResult {
    /** The table row ranges that stopped nesting their items in the same step (the child array deleted, retyped or
     *  moved out from under the repeated items), for the same toast. Absent when none. */
    stoppedNesting?: number
+   /** The items filters cleared in the same step (a table range that stopped repeating, or was unbound), for the same
+    *  toast. Absent when none. */
+   clearedFilters?: number
 }

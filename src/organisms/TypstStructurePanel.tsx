@@ -18,7 +18,7 @@ import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
 import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
 import { nodesHiddenInActiveSample, nodesHiddenInSomeItems } from '../lib/typst/press/hiddenNodes'
-import { repeatCountsOf } from '../lib/typst/press/repeatChrome'
+import { repeatCountsOf, treeLinesOf } from '../lib/typst/press/repeatChrome'
 import { tableSizeLabel } from '../lib/typst/press/dataLabels'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { nodeRuleEntries } from '../lib/typst/rules/ruleTargets'
@@ -74,11 +74,14 @@ interface RowTag {
 
 /** A row's tag: in how many items a node of a template is hidden, a Repeat with a copy taller than a page in the
  *  page's last compile ("Too tall in this sample"), how many copies of a Repeat print ("6", or "3/6" with a filter),
- *  how many rows a repeated grid row prints, else the tag of its kind. */
+ *  how many rows a repeated grid row prints, how many lines a table printing a tree prints ("Nested 14"), else the tag
+ *  of its kind. */
 function rowTagOf(row: StructureRow, hiddenSome: ItemsHidden | undefined, isTooTall: boolean, document: TypstDocument, t: T): RowTag | null {
    if (hiddenSome !== undefined) return { text: t.typstHiddenInSome.replace('{hidden}', String(hiddenSome.hidden)).replace('{count}', String(hiddenSome.of)), isData: true }
    if (isTooTall) return { text: t.typstTooTallTag, isData: false, isWarning: true }
    if (row.tag === null) return null
+   const tree = row.tag === 'repeats' ? treeLinesOf(document, row.nodeId) : null
+   if (tree !== null) return { text: `${t.typstTreeTagNested} ${tree.printed}`, isData: true }
    const label = tagLabel(row.tag, t)
    const counts = row.repeatArray === null ? null : repeatCountsOf(document, row.nodeId)
    if (counts === null) return { text: label, isData: row.tag === 'repeats' }

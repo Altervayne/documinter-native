@@ -8,6 +8,7 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
+import type { ToastAction } from './ToastContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
@@ -103,6 +104,11 @@ export interface TypstEditing {
     *  it touched. An operation that changes nothing records nothing. The operation may run more than once
     *  (it composes on the freshest state), so it must be deterministic. */
    commit:        (undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions) => readonly NodeId[]
+   /** Runs `edit` (one commit) and, when it recorded an undo step, hands `show` an Undo action (labelled `label`) that
+    *  undoes that step and nothing else: pressed after anything else was committed, undone or redone, or on another
+    *  tab, it does nothing, and the toast `show` returns (its id) is taken back at that moment. `show` gets undefined
+    *  when the edit recorded nothing. */
+   offerUndo?:    (label: string, edit: () => void, show: (action: ToastAction | undefined) => string) => void
    /** Runs a pure operation outside the undo history: a view choice saved with the document (which sample the
     *  page shows). */
    applyView:     (operation: (document: TypstDocument) => OperationResult) => void

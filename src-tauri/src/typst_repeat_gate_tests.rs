@@ -596,9 +596,10 @@ fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
 // open rows prints them again at the top of the pages their sub-lines continue on: those repeats are the same lines
 // again (their outline and label, no value), never new ones.
 
-const TREE_CASES: [&str; 9] = [
+const TREE_CASES: [&str; 10] = [
   "tree-invoice",
   "tree-hidden-and-filtered",
+  "tree-filter-and-rule",
   "tree-empty-null",
   "tree-deep",
   "tree-fr",

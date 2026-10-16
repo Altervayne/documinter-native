@@ -160,7 +160,7 @@ describe('three copies of a template node on one page', () => {
       renderPage({ onSelect, onRegionPointerDown })
       const third = buttonsOf('card-name')[2]
       act(() => third.click())
-      expect(onSelect).toHaveBeenCalledWith('card-name', [2])
+      expect(onSelect).toHaveBeenCalledWith('card-name', [2], expect.any(Object))
       act(() => { third.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
       expect(onRegionPointerDown).toHaveBeenCalledWith('card-name', expect.anything(), [2])
    })

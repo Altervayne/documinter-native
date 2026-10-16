@@ -1,0 +1,97 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": [
+    {
+      "label": "Display stand",
+      "qty": 1,
+      "total": 900,
+      "sub_lines": [
+        {
+          "label": "Frame",
+          "qty": 1,
+          "total": 900,
+          "sub_lines": [
+            {
+              "label": "Timber",
+              "qty": 1,
+              "total": 900,
+              "sub_lines": [
+                {
+                  "label": "Oak battens",
+                  "qty": 1,
+                  "total": 900,
+                  "sub_lines": [
+                    {
+                      "label": "Finishing",
+                      "qty": 1,
+                      "total": 900,
+                      "sub_lines": [
+                        {
+                          "label": "Sanding",
+                          "qty": 1,
+                          "total": 400,
+                          "sub_lines": [],
+                          "billed": true
+                        },
+                        {
+                          "label": "Oiling",
+                          "qty": 1,
+                          "total": 500,
+                          "sub_lines": [
+                            {
+                              "label": "First coat",
+                              "qty": 1,
+                              "total": 300,
+                              "sub_lines": [
+                                {
+                                  "label": "Dilution test",
+                                  "qty": 1,
+                                  "total": 300,
+                                  "sub_lines": [],
+                                  "billed": true
+                                }
+                              ],
+                              "billed": true
+                            },
+                            {
+                              "label": "Second coat",
+                              "qty": 1,
+                              "total": 200,
+                              "sub_lines": [],
+                              "billed": true
+                            }
+                          ],
+                          "billed": true
+                        }
+                      ],
+                      "billed": true
+                    }
+                  ],
+                  "billed": true
+                }
+              ],
+              "billed": true
+            }
+          ],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Delivery",
+      "qty": 1,
+      "total": 60,
+      "sub_lines": [],
+      "billed": true
+    }
+  ]
+}

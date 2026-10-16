@@ -4,7 +4,8 @@
  * condition whose every path is a declared field in scope at the target, with an operator of the field's type
  * and an operand of that type, and for a style rule at least one valid effect. A half-built rule is the
  * builder's draft, never the model's. A target left with no rule loses its rules: a cell its entry, a row range
- * with no repeat its binding, a text range its entry and the references of its runs, a repeat its item rules.
+ * with no repeat its binding, a text range its entry and the references of its runs, a repeat its item rules, a
+ * repeated row range its items filter. The filter is a visibility only: a style rule is refused there.
  *
  * Undo: a visibility edit and a style rule update coalesce per target (typstRuleUndoKind); inserting, removing
  * and moving style rules, and marking or clearing a text range, are structural.
@@ -106,6 +107,21 @@ function withItemRules(node: FlowNode, rules: TargetRules | undefined): FlowNode
    return { ...node, repeat: rules === undefined ? repeat : { ...repeat, itemRules: rules } }
 }
 
+/** A table with the items filter of the repeated range starting at `row` replaced (none: the key removed). A style
+ *  rule never sits there: given one, the table is returned as it is. */
+function withBindingFilter(table: BlockNode, row: number, rules: TargetRules | undefined): BlockNode {
+   if (rules?.styles !== undefined) return table
+   const filter = rules?.visibility
+   return {
+      ...table,
+      rowBindings: (table.rowBindings ?? []).map(binding => {
+         if (binding.row !== row) return binding
+         const { filter: _previous, ...rest } = binding
+         return filter === undefined ? rest : { ...rest, filter }
+      }),
+   }
+}
+
 function isTableBodyCell(table: BlockNode, row: number, column: number): boolean {
    const columnTotal = Math.max(table.richHeaders?.length ?? 0, ...(table.richRows ?? []).map(cells => cells.length))
    return Number.isInteger(row) && Number.isInteger(column) && row >= 0 && column >= 0 && row < (table.richRows?.length ?? 0) && column < columnTotal
@@ -130,6 +146,14 @@ function resolveTarget(document: TypstDocument, target: RuleTarget): ResolvedTar
          if (binding === undefined) return null
          const array = binding.repeat ?? enclosing
          return { node, rules: binding.rules, scope: scopeAt(array), visibilityScope: scopeAt(array, binding.repeat === undefined), write: rules => withBindingRules(node, target.row, rules) }
+      }
+      case 'filter': {
+         if (node.kind !== 'block' || node.type !== 'table') return null
+         const binding = node.rowBindings?.find(candidate => candidate.row === target.row)
+         if (binding?.repeat === undefined) return null
+         const scope = scopeAt(binding.repeat, false)
+         const rules = binding.filter === undefined ? undefined : { visibility: binding.filter }
+         return { node, rules, scope, visibilityScope: scope, write: rules => withBindingFilter(node, target.row, rules) }
       }
       case 'cell': {
          if (node.kind !== 'block' || node.type !== 'table' || !isTableBodyCell(node, target.row, target.column)) return null
@@ -206,6 +230,19 @@ export function setVisibility(document: TypstDocument, target: RuleTarget, given
       if (!isRuleComplete(pressOf(document).fields, visibility, resolved.visibilityScope)) return null
       return { ...current, visibility }
    })
+}
+
+/** Sets the items filter of a table's repeated row range ("Only items where"), the range holding body `row`, or
+ *  removes it (null). The range then prints an item only when the filter keeps it and its own visibility shows it.
+ *  Refused for a row no repeated range holds, and unless the filter is complete there (it is tested before the
+ *  items are numbered: the level reads, the row number and the outline do not). One undo step: coalesces as a
+ *  visibility does (typstRuleUndoKind on the 'filter' target, 'visibility'). */
+export function setRangeFilter(document: TypstDocument, tableId: NodeId, row: number, filter: Visibility | null): OperationResult {
+   const table = findNode(document, tableId)?.node
+   if (table?.kind !== 'block' || table.type !== 'table') return unchanged(document)
+   const binding = rowBindingAt(table.rowBindings, row)
+   if (binding?.repeat === undefined) return unchanged(document)
+   return setVisibility(document, { kind: 'filter', nodeId: tableId, row: binding.row }, filter)
 }
 
 /** Inserts a complete style rule at `index` of a target's rules. Undo: structural. */

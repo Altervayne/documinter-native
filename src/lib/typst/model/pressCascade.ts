@@ -1,15 +1,16 @@
 /*
- * The places a data path is written in the tree: chips in rich text, the array of every repeat (a table row
- * binding, a Repeat, a repeated grid row), the conditions of every rule (on nodes, row ranges, cells, chips,
- * text ranges and a repeat's items), and the property bindings (a frame's fill read from the data, propertyFrom.ts).
- * One mapper rewrites them all, so renaming a field reaches every copy of its path in one step, masters included.
- * Deleting removes chips, repeats and bindings: a chip removed from its text lets the runs around it merge again, a
- * row binding left with neither a repeat nor rules is dropped, a tree range whose child array goes (or leaves the items
- * of the array it repeats over) stops nesting, its tree settings with it, a Repeat keeps its template with no array, a grid
- * stops repeating, and a property loses its binding and prints its own value again. A condition is rewritten by a
- * rename and never by a delete: a comparison on a deleted field stays, flagged incomplete on read, since dropping it
- * would silently widen or narrow its rule. A change of a field's type keeps its bindings the same way (`keepBindings`):
- * a binding reading a field that is no longer of its type stays, flagged on read, and prints the fallback.
+ * The places a data path is written in the tree: chips in rich text, the array of every repeat (a table row binding, a
+ * Repeat, a repeated grid row), the conditions of every rule (on nodes, row ranges and their items filters, cells,
+ * chips, text ranges and a repeat's items), and the property bindings (a frame's fill read from the data,
+ * propertyFrom.ts). One mapper rewrites them all, so renaming a field reaches every copy of its path in one step,
+ * masters included. Deleting removes chips, repeats and bindings: a chip removed from its text lets the runs around it
+ * merge again, a row binding left with neither a repeat nor rules is dropped, a range that stops repeating loses its
+ * items filter, a tree range whose child array goes (or leaves the items of the array it repeats over) stops nesting,
+ * its tree settings with it, a Repeat keeps its template with no array, a grid stops repeating, and a property loses
+ * its binding and prints its own value again. A condition is rewritten by a rename and never by a delete: a comparison
+ * on a deleted field stays, flagged incomplete on read, since dropping it would silently widen or narrow its rule. A
+ * change of a field's type keeps its bindings the same way (`keepBindings`): a binding reading a field that is no
+ * longer of its type stays, flagged on read, and prints the fallback.
  */
 
 // -- Utils Imports --
@@ -138,21 +139,29 @@ function mapRuns(content: InlineContent, mapPath: PathMap): InlineContent {
    return changed ? mergeRuns(runs) : content
 }
 
+/** A visibility with its condition's paths renamed, or the visibility itself when none changes. */
+function mapVisibility(visibility: Visibility, mapPath: PathMap): Visibility {
+   const condition = mapCondition(visibility.condition, mapPath)
+   return condition === visibility.condition ? visibility : { ...visibility, condition }
+}
+
 /** A binding with its paths mapped. A tree goes, its settings with it, when its child array goes or no longer sits
- *  directly under the items of the array the range repeats over. */
+ *  directly under the items of the array the range repeats over; the items filter goes with the repeat. */
 function mapBinding(binding: TableRowBinding, mapPath: PathMap): TableRowBinding | null {
    const repeat = binding.repeat === undefined ? undefined : mapPath(binding.repeat) ?? undefined
    const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, mapPath)
+   const filter = binding.filter === undefined || repeat === undefined ? undefined : mapVisibility(binding.filter, mapPath)
    const mappedNested = binding.nested === undefined ? undefined : mapPath(binding.nested) ?? undefined
    const moved = mappedNested !== binding.nested || repeat !== binding.repeat
    // A tree that already did not fit is validate's to clear and report; the map only takes one it breaks.
    const nested = moved && nestedChildKey(repeat, mappedNested) === null ? undefined : mappedNested
-   if (repeat === binding.repeat && rules === binding.rules && nested === binding.nested) return binding
+   if (repeat === binding.repeat && rules === binding.rules && nested === binding.nested && filter === binding.filter) return binding
    if (repeat === undefined && rules === undefined) return null
-   const { repeat: _repeat, rules: _rules, ...kept } = nested === undefined ? withoutTree(binding) : binding
+   const { repeat: _repeat, rules: _rules, filter: _filter, ...kept } = nested === undefined ? withoutTree(binding) : binding
    const next: TableRowBinding = kept
    if (repeat !== undefined) next.repeat = repeat
    if (rules !== undefined) next.rules = rules
+   if (filter !== undefined) next.filter = filter
    if (nested !== undefined) next.nested = nested
    return next
 }

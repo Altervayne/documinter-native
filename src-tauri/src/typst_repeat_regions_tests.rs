@@ -1001,9 +1001,10 @@ fn assert_tree_boxes(document: &PagedDocument, regions: &[ClickRegion], columns:
   order
 }
 
-const TREE_REGION_CASES: [(&str, &[&str]); 7] = [
+const TREE_REGION_CASES: [(&str, &[&str]); 8] = [
   ("tree-invoice", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
   ("tree-hidden-and-filtered", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
+  ("tree-filter-and-rule", &["march-invoice.json"]),
   ("tree-deep", &["deep-scope.json"]),
   ("tree-fr", &["march-invoice.json"]),
   ("tree-empty-null", &["odd-sub-lines.json", "no-lines.json"]),

@@ -33,6 +33,7 @@ import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { ownRepeatSource } from '../../lib/typst/model/pressScope'
 import { itemCountLabel, tableSizeLabel, tableSizeOf } from '../../lib/typst/press/dataLabels'
 import { repeatCountsOf } from '../../lib/typst/press/repeatChrome'
+import { treeFactsOf } from '../../lib/typst/press/treeFacts'
 import { nodeRuleEntries } from '../../lib/typst/rules/ruleTargets'
 
 // -- Component Imports --
@@ -60,7 +61,11 @@ function summaryOf(document: TypstDocument, node: FlowNode, t: T): string | null
       const cells = node.cells.length === 1 ? t.typstGridCellCountOne : t.typstGridCellCount.replace('{count}', String(node.cells.length))
       return node.repeat === undefined || counts === null ? cells : `${cells}, ${itemCountLabel(counts.total, t)}`
    }
-   if (node.kind === 'block' && node.type === 'table') return tableSizeLabel(tableSizeOf(node), t)
+   if (node.kind === 'block' && node.type === 'table') {
+      const tree = treeFactsOf(document, node.id)
+      if (tree === null) return tableSizeLabel(tableSizeOf(node), t)
+      return t.typstTreeSummaryTable.replace('{columns}', () => String(tableSizeOf(node).columns)).replace('{printed}', () => String(tree.printed))
+   }
    if (node.kind !== 'repeat') return null
    if (counts === null || counts.printed === 0) return t.typstCopiesSummaryNone
    const perLine = node.columns ?? 1

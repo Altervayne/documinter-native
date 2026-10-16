@@ -10,7 +10,7 @@ import type { DocMeta } from '../types'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
 import type { ServedCompile } from '../lib/typst/heldMarks'
-import type { SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
+import type { PagePoint, SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
 import type { TableLineStyle } from '../lib/typst/model/types'
 import type { OrientedFrame } from '../lib/typst/compilePreview'
 import type { CopyTrail } from '../lib/typst/copyRegions'
@@ -77,9 +77,11 @@ import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
 import { repeatsPrintingNoCopy } from '../lib/typst/press/hiddenNodes'
-import { groupTagText, repeatChromeByPage, repeatChromeOn, tooTallCopies } from '../lib/typst/press/repeatChrome'
+import { groupTagText, isTreeHolder, repeatChromeByPage, repeatChromeOn, tooTallCopies } from '../lib/typst/press/repeatChrome'
+import { treeChromeByPage, treeChromeOn, treeColumnAt } from '../lib/typst/press/treeChrome'
 import { useCopySelectionFollow, useLinkedRingPulse } from '../hooks/useTypstCopySelection'
 import { useTypstArrayMenu } from '../hooks/useTypstArrayMenu'
+import { useTypstTreeCell } from '../hooks/useTypstTreeCell'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -109,6 +111,7 @@ import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { TypstGuideDragLabels } from '../molecules/TypstGuideDragLabels'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
+import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 
 // #############
@@ -185,6 +188,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const rulerAreaRef = useRef<HTMLDivElement>(null)
 
    const [snapping, setSnapping] = useState(true)
+   // The cell clicked in a line of a table printing a tree, and what the page does with a line picked.
+   const treeCell = useTypstTreeCell(typst, selectedId, selectedCopy)
 
    // The zoom is the tab's, kept by App; the page reports the percent it shows for the View menu and the shortcuts.
    const zoom = useTypstCanvasZoom({
@@ -220,9 +225,13 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // click on a region button does not focus it on every platform, and the button goes away with its node. A
    // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
    // A right-click selects the same way, without the gestures' clicks to give back.
-   function selectOnPage(nodeId: NodeId, page?: number, copy?: CopyTrail | null): void {
+   function selectOnPage(nodeId: NodeId, page?: number, copy?: CopyTrail | null, point?: PagePoint): void {
       if (placed.takeClick() || columns.takeClick()) return
       canvasMenu.selectFromPage(nodeId, page, copy)
+      // A line of a table printing a tree is picked in the cell clicked: which one is view state, kept with the line.
+      if (copy !== undefined && copy !== null && point !== undefined && page !== undefined && lastGoodResult !== null && isTreeHolder(typst, nodeId)) {
+         treeCell.remember(nodeId, copy, treeColumnAt(lastGoodResult.clickMap, typst, nodeId, page, point.x))
+      }
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
@@ -462,6 +471,21 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const selectionChrome: SelectionChrome = blockMove.lift !== null ? 'moving' : blockMove.isLanding ? 'landing' : 'shown'
    const liftedNode = blockMove.lift === null ? undefined : findNode(typst, blockMove.lift.nodeId)?.node
 
+   // A table printing a tree is picked in a line: the page rings the cell clicked (or the line); the toolbar, the width
+   // handles and the rulers stay on the table whole.
+   const { isTreeSelected, isLinePicked: isTreeLinePicked, pageCopy } = treeCell
+   const treeChrome = lastGoodResult === null || mode !== 'content'
+      ? new Map()
+      : treeChromeByPage({
+         document:     typst,
+         clickMap:     lastGoodResult.clickMap,
+         atomBoxes,
+         selectedId:   selectionChrome === 'shown' ? selectedId : null,
+         selectedCopy,
+         column:       treeCell.column,
+         isWindowOpen: sampleWindow.request !== null,
+      })
+
    // What the width handles start from; null disables them for a node that is not a leaf, and inside a placed item,
    // whose frame has its own handles.
    const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null && !template.isFilledSelection && !isLinesMode
@@ -490,7 +514,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const rulerSelection = rulerSelectionOf({
       selectedId:   selectionChrome === 'shown' ? selectedId : null,
       selectedPage: editing.selectedPage,
-      selectedCopy,
+      selectedCopy: pageCopy,
       regions:      lastGoodResult?.clickMap ?? [],
       movingFrames,
    })
@@ -650,10 +674,11 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  }}
                                  breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                                  selectedId={selectedId}
-                                 selectedCopy={selectedCopy}
+                                 selectedCopy={pageCopy}
+                                 isRingHidden={isTreeLinePicked}
                                  previewId={editing.previewRingId}
                                  // An empty grid cell's region stands for its grid.
-                                 onSelect={(regionId, copy) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy)}
+                                 onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {
                                     const nodeId = regionNodeId(typst, regionId)
                                     if (!template.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
@@ -725,7 +750,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  quarantine={quarantine}
                                  onGoToError={handleGoToError}
                                  overlay={(scale, hoveredId) => {
-                                    const bracket = repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
+                                    const bracket = isTreeSelected ? null : repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
                                     const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions, selectedCopy) : null
                                     return (
                                        <>
@@ -778,6 +803,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                                 onChooseArray={arrayMenu.open}
                                              />
                                           )}
+                                          {mode === 'content' && (
+                                             <TypstTreeChrome scale={scale} chrome={treeChromeOn(treeChrome, pageIndex)} pulse={ringPulse} />
+                                          )}
                                           <TypstDataMarks
                                              // View > Highlight data fields hides the underline for a clean proof; the repeat bracket
                                              // is selection chrome and stays.
@@ -787,7 +815,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                              bracketLabel={bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`}
                                              scale={scale}
                                              selectedId={selectedId}
-                                             onSelect={(nodeId, copy) => selectOnPage(nodeId, pageIndex, copy)}
+                                             onSelect={(nodeId, copy, point) => selectOnPage(nodeId, pageIndex, copy, point)}
                                           />
                                           <TypstMenuTargetMarks marks={canvasMenu.subTargetMarksOn(pageIndex)} scale={scale} />
                                        </>

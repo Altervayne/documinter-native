@@ -39,7 +39,7 @@ function canonicalEffects(effects: StyleEffects): StyleEffects {
    return written as StyleEffects
 }
 
-function canonicalVisibility(visibility: Visibility): Visibility {
+export function canonicalVisibility(visibility: Visibility): Visibility {
    const written: Visibility = { mode: visibility.mode, condition: canonicalCondition(visibility.condition) }
    return visibility.name === undefined ? written : { name: visibility.name, ...written }
 }

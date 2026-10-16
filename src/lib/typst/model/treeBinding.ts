@@ -52,9 +52,10 @@ export function withoutTree(binding: TableRowBinding): TableRowBinding {
    return rest
 }
 
-/** The binding with its repeat removed, and the tree that nests under it with it. */
+/** The binding with its repeat removed, and what stands only with it: the tree that nests under it and the items
+ *  filter. */
 export function withoutRepeat(binding: TableRowBinding): TableRowBinding {
-   const { repeat: _stopped, ...rest } = withoutTree(binding)
+   const { repeat: _stopped, filter: _filter, ...rest } = withoutTree(binding)
    return rest
 }
 

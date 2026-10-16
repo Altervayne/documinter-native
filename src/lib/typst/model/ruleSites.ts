@@ -1,8 +1,8 @@
 /*
- * Every place in the tree that carries rules, with the scope its conditions are tested in. The six targets are
- * a node, a table row range, a table body cell, a chip, a range of text and the items of a Repeat or a repeated
- * grid row. A repeated row range and a repeat's items test their visibility on each item before the items are
- * numbered (it decides which items print, and so their numbers), so the row number is out of its reach; their
+ * Every place in the tree that carries rules, with the scope its conditions are tested in. The seven targets are
+ * a node, a table row range, the items filter of a repeated row range, a table body cell, a chip, a range of text and
+ * the items of a Repeat or a repeated grid row. A repeated row range (its filter and its own visibility, together)
+ * and a repeat's items test their visibility on each item before the items are numbered (it decides which items print, and so their numbers), so the row number is out of its reach; their
  * looks, and every cell, chip and range inside, see the numbered items. A range of text reads the items of the
  * repeat its text sits in, when all of its text sits in one. Every target of a node inside the template of a Repeat
  * or a repeated grid row reads that repeat's numbered items, unless a row range of its own repeats.
@@ -33,6 +33,8 @@ export type RuleTarget =
    | { kind: 'range'; nodeId: NodeId; range: TextRangeId }
    /** The per-item rules of a Repeat or of a grid repeating its row: which items print, and their looks. */
    | { kind: 'items'; nodeId: NodeId }
+   /** The items filter of a table's repeated row range, named by the range's first row: a visibility only. */
+   | { kind: 'filter'; nodeId: NodeId; row: number }
 
 export interface RuleSite {
    target:          RuleTarget
@@ -105,8 +107,8 @@ export function itemRepeatOf(node: FlowNode): Partial<ItemRepeat> | null {
 // # SITES #
 // #########
 
-/** The rule sites of one node (not of the nodes inside it), in order: the node, its items, its row ranges, its
- *  cells, then its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
+/** The rule sites of one node (not of the nodes inside it), in order: the node, its items, its row ranges (each
+ *  one's filter first), its cells, then its chips and text ranges in text order. `enclosing` is the array the templates around the node repeat over
  *  (null outside every template, pressScope.ts enclosingArray). */
 export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null): RuleSite[] {
    if (node.kind === 'break' || node.kind === 'pageNumber') return []
@@ -122,8 +124,11 @@ export function nodeRuleSites(node: FlowNode, enclosing: DataPath | null = null)
    }
    if (node.kind === 'block') {
       for (const binding of node.rowBindings ?? []) {
-         if (binding.rules === undefined) continue
          const array = binding.repeat ?? enclosing
+         if (binding.filter !== undefined && binding.repeat !== undefined) {
+            add({ kind: 'filter', nodeId: node.id, row: binding.row }, { visibility: binding.filter }, scopeAt(array, false))
+         }
+         if (binding.rules === undefined) continue
          add({ kind: 'rows', nodeId: node.id, row: binding.row }, binding.rules, scopeAt(array), scopeAt(array, binding.repeat === undefined))
       }
       for (const cell of node.cellRules ?? []) {

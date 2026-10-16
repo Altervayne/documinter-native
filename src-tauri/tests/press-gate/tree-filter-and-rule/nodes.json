@@ -1,0 +1,39 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 344,
+    "end": 431
+  },
+  {
+    "id": "customer",
+    "file": "/main.typ",
+    "start": 433,
+    "end": 484
+  },
+  {
+    "id": "dates",
+    "file": "/main.typ",
+    "start": 486,
+    "end": 576
+  },
+  {
+    "id": "invoice-lines",
+    "file": "/main.typ",
+    "start": 578,
+    "end": 1874,
+    "repeat": true
+  },
+  {
+    "id": "large-orders-heading",
+    "file": "/main.typ",
+    "start": 1876,
+    "end": 1891
+  },
+  {
+    "id": "large-orders",
+    "file": "/main.typ",
+    "start": 1893,
+    "end": 2479
+  }
+]

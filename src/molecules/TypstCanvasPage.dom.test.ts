@@ -271,7 +271,7 @@ describe('the page template guides on the page', () => {
       renderPage('shown', { guides: guideProps({ onPress }), onSelect })
       for (const line of container.querySelectorAll('[data-guide-line]')) expect(Array.from(line.classList)).toContain('typst-guide-line')
       act(() => { container.querySelector<HTMLElement>('[data-region-id="reserves"]')?.click() })
-      expect(onSelect).toHaveBeenCalledWith('reserves', null)
+      expect(onSelect).toHaveBeenCalledWith('reserves', null, expect.any(Object))
       expect(onPress).not.toHaveBeenCalled()
    })
 

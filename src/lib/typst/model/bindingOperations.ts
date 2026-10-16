@@ -5,13 +5,15 @@
  * keeps a chip that has no item to print from and none goes silently. Rules are kept: a comparison reading items the rows no longer repeat over is flagged
  * incomplete on read and reads as missing data. A repeating range may nest a tree (treeBinding.ts): Nest, Stop
  * nesting and the tree's settings are written here too, and a change that ends a tree counts it (`stoppedNesting`).
+ * A repeating range may carry an items filter, which stands only with its repeat: a change that stops the range
+ * repeating, or unbinds it, clears the filter and counts it (`clearedFilters`).
  */
 
 // -- Utils Imports --
 import { canonicalPath, fieldAt, isRootRepeatPath, itemPathOf } from './dataPath'
 import { findNode } from './nodeIndex'
 import { withPruned } from './operations'
-import { canonicalPathMap, mapTargetRules, withStoppedNesting } from './pressCascade'
+import { canonicalPathMap, mapCondition, mapTargetRules, withStoppedNesting } from './pressCascade'
 import { pressOf, unchanged } from './pressLayer'
 import { isInTemplate } from './repeatPlacement'
 import { enclosingArray, outOfScopeCounts, pruneOutOfScope, rowBindingAt } from './pressScope'
@@ -20,7 +22,7 @@ import { DEFAULT_TREE_INDENT, isTreePath, storedTreeKeeps, withoutTree } from '.
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
-import type { TargetRules } from './ruleTypes'
+import type { TargetRules, Visibility } from './ruleTypes'
 import type {
    BlockNode, ColumnAlign, DataField, DataPath, FlowNode, Length, NodeId, OperationResult, TableRowBinding, TreeKeeps, TreeNumbering,
    TypstDocument,
@@ -90,8 +92,20 @@ export function canRowRepeatIn(document: TypstDocument, nodeId: NodeId): boolean
    return location !== null && !isInTemplate(document, location.ancestors)
 }
 
+/** An items filter with every path of its condition in its canonical form, or the filter itself when all are. */
+function canonicalFilter(filter: Visibility, fields: readonly DataField[]): Visibility {
+   const condition = mapCondition(filter.condition, canonicalPathMap(fields))
+   return condition === filter.condition ? filter : { ...filter, condition }
+}
+
+/** The result counting the items filter it cleared, when it changed the document and `cleared` says one went. */
+function withClearedFilter(result: OperationResult, cleared: boolean): OperationResult {
+   return cleared && result.touched.length > 0 ? { ...result, clearedFilters: 1 } : result
+}
+
 /** Binds a range of body rows: it repeats over an array and / or carries rules (a static range with a
- *  visibility is a line printed only when the data says so), and a repeating range may nest a tree (`nested` and its
+ *  visibility is a line printed only when the data says so), a repeating range may carry an items filter (`filter`,
+ *  dropped and counted in `clearedFilters` once the range does not repeat), and a repeating range may nest a tree (`nested` and its
  *  settings, kept only when `nested` names a recursive field directly under the items of `repeat`, else dropped and
  *  counted in `stoppedNesting`). A binding starting at the same row is replaced;
  *  any other overlap is refused, as is a second repeat in one table (one repeating range per table) and a
@@ -103,22 +117,26 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    const table = tableAt(document, nodeId)
    if (table === null) return unchanged(document)
    const { row, rowCount, repeat } = binding
-   const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, canonicalPathMap(pressOf(document).fields))
+   const fields = pressOf(document).fields
+   const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, canonicalPathMap(fields))
+   const filter = binding.filter === undefined || repeat === undefined ? undefined : canonicalFilter(binding.filter, fields)
    const rowTotal = table.richRows?.length ?? 0
    if (!Number.isInteger(row) || row < 0) return unchanged(document)
    if (rowCount !== undefined && (!Number.isInteger(rowCount) || rowCount < 1)) return unchanged(document)
    if (repeat === undefined && rules === undefined) return unchanged(document)
-   if (repeat !== undefined && (!isRootRepeatPath(repeat) || fieldAt(pressOf(document).fields, repeat)?.type !== 'array')) return unchanged(document)
+   if (repeat !== undefined && (!isRootRepeatPath(repeat) || fieldAt(fields, repeat)?.type !== 'array')) return unchanged(document)
    if (repeat !== undefined && !canRowRepeatIn(document, nodeId)) return unchanged(document)
    const current = table.rowBindings?.find(existing => existing.row === row)
    if (rules !== undefined && rules !== current?.rules && !areRowRulesComplete(document, rules, repeat ?? null)) return unchanged(document)
+   if (filter !== undefined && filter !== current?.filter && (repeat === undefined || !isRuleComplete(fields, filter, { array: repeat, numbered: false }))) return unchanged(document)
 
    const normalized: TableRowBinding = { row }
    if (rowCount !== undefined && rowCount > 1) normalized.rowCount = rowCount
    if (repeat !== undefined) normalized.repeat = repeat
    if (rules !== undefined) normalized.rules = rules
+   if (filter !== undefined) normalized.filter = filter
    if (rangeEnd(normalized) > rowTotal) return unchanged(document)
-   const tree = treeKeysOf(binding, pressOf(document).fields, tableColumnCount(table))
+   const tree = treeKeysOf(binding, fields, tableColumnCount(table))
    if (tree === null) return unchanged(document)
    Object.assign(normalized, tree)
 
@@ -126,16 +144,18 @@ export function setRowBinding(document: TypstDocument, nodeId: NodeId, binding: 
    if (others.some(existing => overlaps(existing, normalized))) return unchanged(document)
    if (repeat !== undefined && others.some(existing => existing.repeat !== undefined)) return unchanged(document)
    if (current !== undefined && JSON.stringify(current) === JSON.stringify(normalized)) return unchanged(document)
-   return withStoppedNesting(document, rebound(document, table, [...others, normalized]))
+   const cleared = current?.filter !== undefined && normalized.filter === undefined
+   return withClearedFilter(withStoppedNesting(document, rebound(document, table, [...others, normalized])), cleared)
 }
 
 /** Removes the binding starting at `row`; the item chips of rows that stop repeating leave their cells in
- *  the same step. Undo: structural. */
+ *  the same step, and its items filter goes (counted). Undo: structural. */
 export function clearRowBinding(document: TypstDocument, nodeId: NodeId, row: number): OperationResult {
    const table = tableAt(document, nodeId)
    const bindings = table?.rowBindings ?? []
-   if (table === null || !bindings.some(binding => binding.row === row)) return unchanged(document)
-   return withStoppedNesting(document, rebound(document, table, bindings.filter(binding => binding.row !== row)))
+   const cleared = bindings.find(binding => binding.row === row)
+   if (table === null || cleared === undefined) return unchanged(document)
+   return withClearedFilter(withStoppedNesting(document, rebound(document, table, bindings.filter(binding => binding.row !== row))), cleared.filter !== undefined)
 }
 
 // #########

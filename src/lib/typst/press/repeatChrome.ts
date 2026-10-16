@@ -22,7 +22,7 @@ import { fieldAt } from '../model/dataPath'
 import { isJsonObject } from '../model/jsonText'
 import { findNode, walkDocument } from '../model/nodeIndex'
 import { enclosingRepeatSources, ownRepeatSource, rowRepeatSource } from '../model/pressScope'
-import { printedItems } from '../model/ruleEvaluation'
+import { hiddenTreeRows, printedItems } from '../model/ruleEvaluation'
 import { holdsTemplate } from '../model/repeatPlacement'
 import { repeatedRangeOf } from '../model/tableLines'
 import { nestedChildKey } from '../model/treeBinding'
@@ -50,6 +50,8 @@ export interface GroupBracket {
    isActive: boolean
    /** The first page the copies reach: the active bracket's tag shows there. */
    showsTag: boolean
+   /** A table printing a tree: its tag leads with the tree glyph. */
+   isTree:   boolean
 }
 
 /** What a page draws for the repeats on it. */
@@ -144,6 +146,12 @@ export function treeRangeOf(document: TypstDocument, nodeId: NodeId): RepeatSour
    return source !== null && nestedChildKey(source.array, source.nested) !== null ? source : null
 }
 
+/** Whether a node is a table whose tree the page can read lines of: it nests, and no Repeat holds it (the twin reads a
+ *  tree from the data's root only, so a tree inside a template shows nothing tree-specific). */
+export function isTreeHolder(document: TypstDocument, nodeId: NodeId): boolean {
+   return treeRangeOf(document, nodeId) !== null && enclosingRepeatSources(document, nodeId).length === 0
+}
+
 /** The copy a node is drawn whole in. A table's lines are copies of it, so a line picked in it stands for the table in
  *  the copies of the Repeats around it (its trail cut to theirs), or in none at the top level. Any other node's copy
  *  is its own. */
@@ -167,11 +175,13 @@ export function templateHolderOf(document: TypstDocument, nodeId: NodeId): FlowN
    return null
 }
 
-/** The repeat whose group a selection makes active: the one whose template holds it, or a Repeat itself. */
+/** The repeat whose group a selection makes active: the one whose template holds it, or a Repeat itself, or a table
+ *  printing a tree (its lines are its group). */
 function activeHolderOf(document: TypstDocument, selectedId: NodeId | null): NodeId | null {
    if (selectedId === null) return null
    const node = findNode(document, selectedId)?.node
    if (node?.kind === 'repeat') return node.id
+   if (isTreeHolder(document, selectedId)) return selectedId
    return templateHolderOf(document, selectedId)?.id ?? null
 }
 
@@ -187,7 +197,7 @@ export function repeatCountsOf(document: TypstDocument, holderId: NodeId): { pri
 /** The tag of a repeat's bracket: "For each: exhibitors (6)", or "(3/6)" when its filter leaves some items out. */
 export function groupTagText(document: TypstDocument, holderId: NodeId, t: T): string {
    const node = findNode(document, holderId)?.node
-   const source = node === undefined ? null : ownRepeatSource(node)
+   const source = node === undefined ? null : ownRepeatSource(node) ?? (isTreeHolder(document, holderId) ? treeRangeOf(document, holderId) : null)
    if (source === null) return ''
    const label = t.typstRepeatBracket.replace('{array}', () => source.array)
    const items = itemsOf(document, source)
@@ -213,17 +223,29 @@ export function repeatChromeByPage(
    selectedCopy: CopyTrail | null,
 ): ReadonlyMap<number, PageRepeatChrome> {
    const holders = new Set<NodeId>()
-   walkDocument(document, ({ node }) => { if (holdsTemplate(node) && ownRepeatSource(node) !== null) holders.add(node.id) })
+   const trees = new Set<NodeId>()
+   walkDocument(document, ({ node }) => {
+      if (holdsTemplate(node) && ownRepeatSource(node) !== null) holders.add(node.id)
+      else if (node.kind === 'block' && node.type === 'table' && isTreeHolder(document, node.id)) {
+         holders.add(node.id)
+         trees.add(node.id)
+      }
+   })
    if (holders.size === 0) return new Map()
 
    const activeId = activeHolderOf(document, selectedId)
    const isRowSelected = activeId !== null && activeId === selectedId && findNode(document, activeId)?.node.kind === 'grid'
-   const outlines = activeId !== null && !isRowSelected
-   const ringsLinked = (activeId !== null && activeId !== selectedId) || isRowSelected
+   // A table printing a tree outlines its lines while it is selected whole; picked in a line it rings that line's cell
+   // and the same cell of the others (treeChrome.ts), so it has neither outlines nor linked rings here.
+   const isLinePicked = activeId !== null && trees.has(activeId) && selectedCopy !== null
+   const outlines = activeId !== null && !isRowSelected && !isLinePicked
+   const ringsLinked = ((activeId !== null && activeId !== selectedId) || isRowSelected) && !trees.has(activeId ?? '')
    const picked = ringsLinked && selectedId !== null ? regionsOfCopy(clickMap, selectedId, selectedCopy)[0]?.copy ?? null : null
 
    const pages = new Map<number, PageRepeatChrome>()
    const extents = new Map<string, { holderId: NodeId; page: number; x: number; top: number; bottom: number }>()
+   // A tree's bracket runs along the table's own left edge, not the cells' text.
+   const tableLeft = new Map<string, number>()
    const firstPages = new Map<NodeId, number>()
    const chromeOn = (page: number): PageRepeatChrome => {
       let chrome = pages.get(page)
@@ -234,7 +256,10 @@ export function repeatChromeByPage(
       return chrome
    }
    for (const region of clickMap) {
-      if (region.copy === undefined) continue
+      if (region.copy === undefined) {
+         if (trees.has(region.id)) tableLeft.set(`${region.id}@${region.page}`, region.x)
+         continue
+      }
       if (holders.has(region.id)) {
          const key = `${region.id}@${region.page}`
          const extent = extents.get(key)
@@ -249,14 +274,15 @@ export function repeatChromeByPage(
       }
       if (ringsLinked && region.id === selectedId && !sameCopy(region.copy, picked)) chromeOn(region.page).linkedRings.push(region)
    }
-   for (const extent of extents.values()) {
+   for (const [key, extent] of extents) {
       chromeOn(extent.page).brackets.push({
          holderId: extent.holderId,
-         x:        extent.x,
+         x:        tableLeft.get(key) ?? extent.x,
          top:      extent.top,
          bottom:   extent.bottom,
          isActive: extent.holderId === activeId,
          showsTag: firstPages.get(extent.holderId) === extent.page,
+         isTree:   trees.has(extent.holderId),
       })
    }
    return pages
@@ -337,6 +363,45 @@ export function treeLinesOf(document: TypstDocument, tableId: NodeId): { printed
    return items === null ? null : { printed: items.printed.length, total: items.total }
 }
 
+/** Every line a table's tree prints in the active sample, in print order, each with its trail, depth, label and
+ *  outline; null where `treeLinesOf` is null. */
+export function treePrintedLines(document: TypstDocument, tableId: NodeId): (TreeLine & { trail: readonly number[]; depth: number })[] | null {
+   const source = treeRangeOf(document, tableId)
+   if (source === null || enclosingRepeatSources(document, tableId).length > 0) return null
+   const items = itemsOf(document, source)
+   if (items === null) return null
+   return items.printed.map(context => ({
+      trail:   context.trail ?? [],
+      depth:   context.depth ?? 0,
+      label:   itemName(document, source.array, context.item),
+      outline: context.outline ?? '',
+      level:   (context.depth ?? 0) + 1,
+   }))
+}
+
+/** A row the table's hide rule keeps off the page, as the cue names it. */
+export interface HiddenTreeCue {
+   /** The trail of the line printed right before the place it would have held; null when it would have headed the table. */
+   after:    readonly number[] | null
+   name:     string
+   /** Every item below it in the data, at every level. */
+   subItems: number
+}
+
+/** The rows a table's hide rule keeps off the page in the active sample, each with its name; empty without a sample,
+ *  for a filter that only keeps items, and where `treeLinesOf` is null. */
+export function hiddenTreeCues(document: TypstDocument, tableId: NodeId): HiddenTreeCue[] {
+   const source = treeRangeOf(document, tableId)
+   const sample = activeSampleOf(document.press)
+   const root = sample === null ? null : sampleRoot(sample.json)
+   if (source === null || root === null || enclosingRepeatSources(document, tableId).length > 0) return []
+   return hiddenTreeRows(document.press?.fields ?? [], source, root).map(row => ({
+      after:    row.after,
+      name:     itemName(document, source.array, row.item),
+      subItems: row.subItems,
+   }))
+}
+
 /** The line of a table's tree printing at `copy` (the trail picked on the page), as the twin prints it in the active
  *  sample; null while no such line prints, and where `treeLinesOf` is null. */
 export function treeLineOf(document: TypstDocument, tableId: NodeId, copy: CopyTrail | null): TreeLine | null {
@@ -345,6 +410,20 @@ export function treeLineOf(document: TypstDocument, tableId: NodeId, copy: CopyT
    const line = itemsOf(document, source)?.printed.find(context => sameCopy(context.trail, copy))
    if (line === undefined) return null
    return { label: itemName(document, source.array, line.item), outline: line.outline ?? '', level: (line.depth ?? 0) + 1 }
+}
+
+/** The line under the Block panel's header for a table picked in a line of its tree: "Edits apply to all 14 rows, at
+ *  every level. This row: Sewn text block, 1.2, level 2." Null while no line is picked, while it does not print, and where
+ *  `treeLinesOf` is null. */
+export function treeStatusText(document: TypstDocument, tableId: NodeId, copy: CopyTrail | null, t: T): string | null {
+   const lines = treeLinesOf(document, tableId)
+   const line = treeLineOf(document, tableId, copy)
+   if (lines === null || line === null) return null
+   return t.typstTreeTemplateOfTree
+      .replace('{count}', () => String(lines.printed))
+      .replace('{name}', () => line.label)
+      .replace('{outline}', () => line.outline)
+      .replace('{level}', () => String(line.level))
 }
 
 /** The status line's words. */

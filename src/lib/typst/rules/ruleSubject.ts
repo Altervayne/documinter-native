@@ -111,6 +111,12 @@ export function subjectSite(document: TypstDocument, subject: RuleSubject): Rule
          const array = binding?.repeat ?? enclosing
          return site(target, binding?.rules, scopeAt(array), scopeAt(array, binding?.repeat === undefined))
       }
+      case 'filter': {
+         if (node.kind !== 'block' || node.type !== 'table') return null
+         const binding = node.rowBindings?.find(candidate => candidate.row === target.row)
+         if (binding?.repeat === undefined) return null
+         return site(target, binding.filter === undefined ? undefined : { visibility: binding.filter }, scopeAt(binding.repeat, false))
+      }
       case 'cell': {
          if (node.kind !== 'block' || node.type !== 'table' || node.richRows?.[target.row]?.[target.column] === undefined) return null
          const entry = node.cellRules?.find(candidate => candidate.row === target.row && candidate.column === target.column)

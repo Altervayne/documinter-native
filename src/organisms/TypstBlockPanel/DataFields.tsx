@@ -2,7 +2,7 @@
  * The Data section: everything on a node the data drives. A Repeat or a repeated grid row has its own
  * (RepeatDataFields.tsx). Any other node: a table's repeat (which row, over which array, how many items the sample
  * holds, and the way back to a static row), then Nested items and, for a tree, its indent, numbering, page breaks,
- * Items and Item style rules (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
+ * Items, Item style rules and Row rules (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
  * Repeat for each item of where a repeat can start. A node of a repeat's template hidden in some of the copies says
  * in how many.
  */
@@ -63,8 +63,8 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
    )
 }
 
-/** A repeating table's tree: Nested items, and once it nests the layout of its levels and the range's Items and Item
- *  style rules. */
+/** A repeating table's tree: Nested items, and once it nests the layout of its levels and the range's Items, Item style rules
+ *  and Row rules. */
 function TableTreeFields({ table }: { table: BlockNode }) {
    const range = repeatedRangeOf(table)
    if (range === null || range.repeat === undefined) return null

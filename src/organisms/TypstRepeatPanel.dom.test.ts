@@ -20,6 +20,7 @@ import { tableShapeKey } from '../lib/typst/model/tableShape'
 import { stopRepeating } from '../lib/typst/model/repeatOperations'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { BADGE_ID, buildEmptyCellDocument, buildExhibitorDocument, CARDS_ID, PAPERS_ID } from '../lib/typst/pressGate/exhibitorDocument'
+import { buildTreeInvoiceDocument, SUMMARY_TABLE_ID, TREE_TABLE_ID } from '../lib/typst/pressGate/invoiceTreeDocument'
 import { fieldPickerModel } from '../lib/typst/press/fieldPicker'
 import { FieldPickerMenu } from '../molecules/FieldPickerMenu'
 import { TypstBlockPanel } from './TypstBlockPanel'
@@ -348,6 +349,16 @@ describe('Structure', () => {
       expect(text(`[data-structure-row="${CARDS_ID}"] [data-structure-tag]`)).toBe('3/6')
       expect(text(`[data-structure-row="card-offer"] [data-structure-tag]`)).toMatch(/^Hidden in \d of 3 items$/)
       expect(text(`[data-structure-row="${PAPERS_ID}"] [data-structure-tag]`)).toBe('Repeats 8')
+   })
+
+   it('says Nested with the rows the twin prints for a table printing a tree', () => {
+      render(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(text(`[data-structure-row="${TREE_TABLE_ID}"] [data-structure-tag]`)).toBe('Nested 14')
+   })
+
+   it('keeps Repeats for a table that repeats without nesting', () => {
+      render(buildTreeInvoiceDocument({ builtInRules: true }))
+      expect(text(`[data-structure-row="${SUMMARY_TABLE_ID}"] [data-structure-tag]`)).toMatch(/^Repeats/)
    })
 })
 

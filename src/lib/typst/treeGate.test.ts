@@ -5,7 +5,7 @@ import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exp
 import { typstExportSlug } from './exportHeader'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
-   buildTreeInvoiceDocument, SUMMARY_TABLE_ID, TREE_SAMPLES, TREE_TABLE_ID, treeInvoiceEnvelope, type TreeInvoiceOptions,
+   buildTreeInvoiceDocument, LARGE_ORDERS_TABLE_ID, SUMMARY_TABLE_ID, TREE_SAMPLES, TREE_TABLE_ID, treeInvoiceEnvelope, type TreeInvoiceOptions,
 } from './pressGate/invoiceTreeDocument'
 import { readJsonText } from './model/jsonText'
 import { outlineText, printedItems } from './model/ruleEvaluation'
@@ -56,6 +56,8 @@ const CASES: TreeCase[] = [
    { folder: 'tree-sweep-plain', options: { sweep: true, sceneRules: true, keeps: { withFirstChild: false } }, envelope: treeInvoiceEnvelope() },
    { folder: 'tree-sweep-open', options: { sweep: true, sceneRules: true, keeps: { repeatOpen: true } }, envelope: treeInvoiceEnvelope() },
    { folder: 'tree-sweep-open-only', options: { sweep: true, sceneRules: true, keeps: { withFirstChild: false, repeatOpen: true } }, envelope: treeInvoiceEnvelope() },
+   // An items filter beside a hide rule, on the tree and on a flat table.
+   { folder: 'tree-filter-and-rule', options: { filterAndRule: true }, envelope: treeInvoiceEnvelope() },
 ]
 
 // ###########
@@ -305,5 +307,48 @@ describe('the tree golden folders', () => {
       expect(readme).toContain('## Trees')
       expect(readme).toContain('- `lines[].sub_lines` holds more items of `lines`: it repeats their shape, itself included, to any depth.')
       expect(readme).toContain('Typst reads data nested up to 127 JSON levels, about 62 levels of items under one another.')
+   })
+})
+
+describe('an items filter beside a row rule', () => {
+   const filterCase = CASES.find(entry => entry.folder === 'tree-filter-and-rule') as TreeCase
+
+   function tableBinding(document: TypstDocument, tableId: string): TableRowBinding {
+      const table = document.flow.find(node => node.id === tableId)
+      const binding = table?.kind === 'block' ? table.rowBindings?.[0] : undefined
+      if (binding === undefined) throw new Error('the table holds its binding')
+      return binding
+   }
+
+   it('keep an item of the tree only when the filter keeps it and the rule shows it, in the one keep test', () => {
+      const main = previewBundle(filterCase).main
+      expect(main).toContain('tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => billed-lines(item) and not bills-nothing(item), keep: true)')
+      expect(main).toContain('..for (row-number, row) in rows("lines").filter(item => large-orders(item, 1) and not over-a-thousand(item)).enumerate(start: 1) {(')
+      const press = bundleFiles(previewBundle(filterCase)).find(file => file.path === '/press.typ')?.text ?? ''
+      expect(press).toContain('#let billed-lines(item) = ')
+      expect(press).toContain('#let bills-nothing(item) = ')
+      expect(press).toContain('#let large-orders(item, level) = ')
+   })
+
+   it('drop a filtered line and a hidden one with their sub-lines, the lines left numbered again', () => {
+      const document = documentOf(filterCase)
+      const fields = document.press?.fields ?? []
+      const march = sampleValue(document.press?.samples.find(sample => sample.id === TREE_SAMPLES.march)?.json ?? '')
+      const printed = printedItems(fields, treeBinding(document), march).map(context => `${context.outline ?? ''} ${labelOf(context.item)}`)
+      // The die engraving is not billed (the filter), the proofs bill nothing (the rule): each goes with its sub-lines.
+      expect(printed).toContain('2.2.1 Stamping run')
+      expect(printed).not.toContain('2.2.1 Die engraving')
+      expect(printed).toContain('3 Delivery, two pickups')
+      expect(printed.some(line => line.includes('Proof'))).toBe(false)
+   })
+
+   it('filter a flat table on the level and the quantity, hide a line by its rule, and number the lines left', () => {
+      const document = documentOf(filterCase)
+      const fields = document.press?.fields ?? []
+      const full = sampleValue(document.press?.samples.find(sample => sample.id === TREE_SAMPLES.full)?.json ?? '')
+      const printed = printedItems(fields, tableBinding(document, LARGE_ORDERS_TABLE_ID), full)
+      expect(printed.map(context => [context.itemNumber, labelOf(context.item)])).toEqual([
+         [1, 'Slipcases'], [2, 'Boxes, made to order'], [3, 'Portfolios'], [4, 'Repairs'],
+      ])
    })
 })

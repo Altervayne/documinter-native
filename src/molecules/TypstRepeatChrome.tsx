@@ -8,7 +8,8 @@
  * menu, or "exhibitors: 0 items" (at the top of the first page for a Repeat alone in the main flow). A click on the
  * hairline selects the repeat; a right-click opens its menu. A copy taller than a page, selected or not, is ringed in
  * amber down to the paper's bottom edge, where a hatched band marks the cut with "Taller than a page: cut off when
- * printed".
+ * printed". A table printing a tree is a group of its own: its bracket runs along the table's left edge and its tag
+ * leads with the tree glyph.
  */
 
 // -- React Imports --
@@ -16,7 +17,7 @@ import { useState } from 'react'
 import type { MouseEvent } from 'react'
 
 // -- Icon Imports --
-import { Repeat, TriangleAlert } from 'lucide-react'
+import { ListTree, Repeat, TriangleAlert } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -93,7 +94,7 @@ export function TypstRepeatChrome({
             className="repeat-tag"
             style={{ left: bracket.x * scale - TAG_OFFSET_PX, top: bracket.top * scale, maxHeight: Math.max(TAG_MIN_LENGTH_PX, height) }}
          >
-            <Repeat size={11} className="shrink-0" />
+            {bracket.isTree ? <ListTree size={11} className="shrink-0" /> : <Repeat size={11} className="shrink-0" />}
             <span className="repeat-tag-text">{text}</span>
          </div>
       )

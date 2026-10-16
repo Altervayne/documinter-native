@@ -21,7 +21,7 @@ import { findNode } from '../../lib/typst/model/nodeIndex'
 import { nodeHome } from '../../lib/typst/nodeHome'
 import { ownRepeatSource } from '../../lib/typst/model/pressScope'
 import { anchorInfo } from '../../lib/typst/placedFrameWords'
-import { copyStatusOf, copyStatusText, templateHolderOf } from '../../lib/typst/press/repeatChrome'
+import { copyStatusOf, copyStatusText, templateHolderOf, treeStatusText } from '../../lib/typst/press/repeatChrome'
 
 // -- Component Imports --
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
@@ -76,16 +76,19 @@ export function PanelNotes({ node, isFilled }: { node: FlowNode; isFilled: boole
 
 /** The line under the header for a node of a repeat's template: "Edits apply to all 6 copies. This copy: Reliure
  *  Ferrand, item 3 of 6." The copy is the one picked on the page, else the first that prints. Nothing while no copy
- *  prints. */
+ *  prints. A table picked in a line of its tree says it at every level: "Edits apply to all 14 rows, at every level.
+ *  This row: Sewn text block, 1.2, level 2." */
 export function CopyStatusLine({ nodeId }: { nodeId: NodeId }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const status = copyStatusOf(editing.document, nodeId, editing.selectedCopy ?? null)
-   if (status === null) return null
+   const treeText = treeStatusText(editing.document, nodeId, editing.selectedCopy ?? null, t)
+   const text = treeText ?? (status === null ? null : copyStatusText(status, t))
+   if (text === null) return null
    return (
       <div data-copy-status="" className="flex shrink-0 items-center gap-1.5 border-b border-border bg-control px-3 py-1.5 text-[11.5px] leading-4 text-muted">
          <Repeat size={13} className="shrink-0 text-data" />
-         <span>{copyStatusText(status, t)}</span>
+         <span>{text}</span>
       </div>
    )
 }

@@ -35,3 +35,14 @@
 .repeat-cut-band { position: absolute; z-index: 5; pointer-events: none; box-sizing: border-box; border-top: 1.5px solid #d97706; background: repeating-linear-gradient(-45deg, rgba(217, 119, 6, .4) 0 5px, rgba(217, 119, 6, .08) 5px 10px); }
 .repeat-cut-tag { position: absolute; z-index: 8; pointer-events: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 4px; background: #fde68a; color: #78350f; font: 600 11px/20px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transform: translateY(-100%); }
 .repeat-cut-tag > svg { color: #b45309; }
+
+/* ==== A table printing a tree: the cell picked, the rows a rule hides, the indent cap ==== */
+.tree-cell-ring { position: absolute; z-index: 5; pointer-events: none; border-radius: 2px; box-shadow: 0 0 0 2px var(--color-accent-fill); background: color-mix(in srgb, var(--color-accent-fill) 6%, transparent); }
+.tree-hidden-hairline { position: absolute; z-index: 7; height: 0; border-top: 1px dashed var(--paper-data); pointer-events: none; }
+.tree-hidden-pills { position: absolute; z-index: 8; display: flex; gap: 4px; transform: translateY(-50%); }
+.tree-hidden-pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; max-width: 190px; padding: 0 6px; border: 1px solid var(--paper-data); border-radius: 9px; background: #ffffff; color: #5b21b6; font: 600 10.5px/16px var(--font-mono); white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.tree-hidden-pill > svg { color: var(--paper-data); }
+.tree-hidden-pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tree-cap-line { position: absolute; z-index: 5; width: 0; border-left: 1.5px dashed #d97706; pointer-events: none; }
+.tree-cap-tag { position: absolute; z-index: 8; pointer-events: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 4px; background: #fde68a; color: #78350f; font: 600 11px/20px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transform: translate(-100%, -50%); }
+.tree-cap-tag > svg { color: #b45309; }

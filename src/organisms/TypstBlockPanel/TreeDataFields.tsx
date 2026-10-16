@@ -2,9 +2,9 @@
  * The Data section of a table whose repeated row can nest its items into a tree, after "Repeats": Nested items (the
  * Nest items from... button listing the recursive fields, or once nested the field's chip with its Stop cross and the
  * levels and counts in the sample shown), and for a tree Indent per level, Numbering (1.2.3 or 1.a.i), Page breaks (the
- * two keeps), then the range's Items with its filter, the note that totals come from the data, and its Item style
- * rules. The range has one visibility, tested on each item before numbering: Items sets it as a filter, or as a hide
- * rule (then the field reads Row rules).
+ * two keeps), then the range's Items with its filter, the note that totals come from the data (only while a filter is
+ * set), its Item style rules and its Row rules. The range holds a filter and a visibility of its own: Items edits the
+ * filter, Row rules the visibility (Show when or Hide when), and both can be set together.
  */
 
 // -- React Imports --
@@ -22,11 +22,11 @@ import { useTableRepeat } from '../../hooks/useTableRepeat'
 import { enteredLength } from '../../lib/lengthUnits'
 import { lastKey } from '../../lib/typst/model/dataPath'
 import { nestableFieldsOf } from '../../lib/typst/model/pressFields'
-import { DEFAULT_TREE_INDENT, TREE_INDENT_DEPTH_CAP, treeKeepsOf } from '../../lib/typst/model/treeBinding'
+import { DEFAULT_TREE_INDENT, DEFAULT_TREE_KEEPS, TREE_INDENT_DEPTH_CAP, treeKeepsOf } from '../../lib/typst/model/treeBinding'
 import { nestNoneText, nestPickerEntries } from '../../lib/typst/nodeMenuEntries'
 import { storedLengthOf } from '../../lib/typst/panelLengths'
 import { treeFactsOf } from '../../lib/typst/press/treeFacts'
-import { rowTarget, subjectSite } from '../../lib/typst/rules/ruleSubject'
+import { rowTarget } from '../../lib/typst/rules/ruleSubject'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
@@ -119,6 +119,7 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
    const repeat = useTableRepeat()
    const keeps = treeKeepsOf(range)
    const numbering = range.numbering ?? 'numbers'
+   const keepsAreDefault = keeps.withFirstChild === DEFAULT_TREE_KEEPS.withFirstChild && keeps.repeatOpen === DEFAULT_TREE_KEEPS.repeatOpen
    return (
       <>
          <TypstInspectorField
@@ -148,7 +149,11 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
             />
          </TypstInspectorField>
 
-         <TypstInspectorField label={t.typstTreePageBreaks} help={t.typstTreeRepeatOpenHelp}>
+         <TypstInspectorField
+            label={t.typstTreePageBreaks}
+            help={t.typstTreeRepeatOpenHelp}
+            reset={keepsAreDefault ? null : { to: t.typstTreePageBreaksDefault, onReset: () => repeat.setTreeKeeps(table.id, DEFAULT_TREE_KEEPS) }}
+         >
             <div className="flex flex-col gap-1.5">
                <Checkbox
                   checked={keeps.withFirstChild}
@@ -166,19 +171,21 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
    )
 }
 
-/** Items with its filter (and the note that totals come from the data), then the Item style rules, both of the
- *  tree's one repeating range. */
+/** Items with its filter (and the note that totals come from the data while a filter is set), the Item style rules, then
+ *  the Row rules, all of the tree's one repeating range: Items is the range's items filter, Row rules its own
+ *  visibility, and the two can be set together. */
 export function TreeItemFields({ table, range }: { table: BlockNode; range: TableRowBinding }) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const target = rowTarget(editing.document, table.id, range.row)
-   const visibility = subjectSite(editing.document, { kind: 'target', target })?.rules.visibility
+   const rows = rowTarget(editing.document, table.id, range.row)
+   const filter = { kind: 'filter', nodeId: table.id, row: range.row } as const
    return (
       <>
          {/* Keyed by target: a condition removed with All items is kept to put back only while this table is selected. */}
-         <VisibilityField key={`tree-items:${table.id}`} target={target} asTreeItems help={visibility?.mode === 'hideWhen' ? t.typstTreeRowRulesHelp : t.typstTreeItemsHint} />
-         {visibility !== undefined && <TypstPanelNote icon={<Info size={13} />}><span data-totals-note="">{t.typstTreeFilterNote}</span></TypstPanelNote>}
-         <StyleRulesField target={target} asItems />
+         <VisibilityField key={`tree-filter:${table.id}`} target={filter} help={t.typstTreeItemsHint} />
+         {range.filter !== undefined && <TypstPanelNote icon={<Info size={13} />}><span data-totals-note="">{t.typstTreeFilterNote}</span></TypstPanelNote>}
+         <StyleRulesField target={rows} asItems />
+         <VisibilityField key={`tree-rows:${table.id}`} target={rows} help={t.typstTreeRowRulesHelp} asRowRules />
       </>
    )
 }

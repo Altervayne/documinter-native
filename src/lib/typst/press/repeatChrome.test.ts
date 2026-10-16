@@ -7,7 +7,7 @@ import { translations, type T } from '../../i18n'
 import { hiddenMarkersOnPage } from './pageRuleMarks'
 import {
    copyItemName, copyStatusOf, copyStatusText, groupTagText, repeatChromeByPage, repeatChromeOn, selectionLeavingCopy, templateHolderOf, tooTallCopies,
-   treeLineOf, treeLinesOf, treeRangeOf, wholeNodeCopy,
+   treeLineOf, treeLinesOf, treeRangeOf, treeStatusText, wholeNodeCopy,
 } from './repeatChrome'
 import type { ClickRegion } from '../compilePreview'
 import type { RepeatNode, TypstDocument } from '../model/types'
@@ -54,7 +54,7 @@ describe('the chrome of the copies', () => {
    it('at rest draws only a bracket per repeat on each page its copies reach, with no outline and no linked ring', () => {
       const chrome = repeatChromeByPage(buildExhibitorDocument(), CLICK_MAP, 'intro', null)
       const first = repeatChromeOn(chrome, 0)
-      expect(first.brackets).toEqual([{ holderId: CARDS_ID, x: 60, top: 100, bottom: 320, isActive: false, showsTag: true }])
+      expect(first.brackets).toEqual([{ holderId: CARDS_ID, x: 60, top: 100, bottom: 320, isActive: false, showsTag: true, isTree: false }])
       expect(repeatChromeOn(chrome, 1).brackets.map(bracket => [bracket.holderId, bracket.showsTag])).toEqual([[CARDS_ID, false], [PAPERS_ID, true]])
       expect([...chrome.values()].flatMap(page => [...page.copyOutlines, ...page.linkedRings])).toEqual([])
    })
@@ -262,5 +262,56 @@ describe('the selection once a line of a tree stops printing', () => {
       expect(selectionLeavingCopy(repeated, [], TREE_TABLE_ID, [2, 0, 1])).toEqual({ nodeId: 'invoices', copy: null })
       expect(selectionLeavingCopy(repeated, copy, TREE_TABLE_ID, [2])).toBeNull()
       expect(selectionLeavingCopy(repeated, [], TREE_TABLE_ID, [2])).toEqual({ nodeId: 'invoices', copy: null })
+   })
+})
+
+describe('the bracket, the tag and the status of a tree table', () => {
+   const document = buildTreeInvoiceDocument({ sceneRules: true })
+   const clickMap = treeClickMap(MARCH_TRAILS)
+
+   it('draws a bracket along the table\'s own left edge at rest, with no outline and no ring', () => {
+      const page = repeatChromeOn(repeatChromeByPage(document, clickMap, null, null), 0)
+      expect(page.brackets).toEqual([{ holderId: TREE_TABLE_ID, x: 50, top: 135, bottom: 135 + 13 * 17 + 7, isActive: false, showsTag: true, isTree: true }])
+      expect([page.copyOutlines, page.linkedRings]).toEqual([[], []])
+   })
+
+   it('is active with a faint outline on every printed line while the table is selected whole', () => {
+      const page = repeatChromeOn(repeatChromeByPage(document, clickMap, TREE_TABLE_ID, null), 0)
+      expect(page.brackets[0]).toMatchObject({ isActive: true, isTree: true })
+      expect(page.copyOutlines).toHaveLength(14)
+      expect(page.linkedRings).toEqual([])
+   })
+
+   it('leaves the rings to the cell chrome once a line is picked: no outline, no linked ring of whole lines', () => {
+      const page = repeatChromeOn(repeatChromeByPage(document, clickMap, TREE_TABLE_ID, [0, 1]), 0)
+      expect(page.brackets[0].isActive).toBe(true)
+      expect([page.copyOutlines, page.linkedRings]).toEqual([[], []])
+   })
+
+   it('has no bracket for a tree inside a Repeat\'s template, nor for a table that stopped nesting', () => {
+      expect(repeatChromeByPage(treeInRepeat(), clickMap, null, null).size).toBe(0)
+      const flat = buildTreeInvoiceDocument({ sceneRules: true })
+      const table = flat.flow.find(node => node.id === TREE_TABLE_ID)
+      if (table?.kind !== 'block') throw new Error('no tree table')
+      const stopped: TypstDocument = { ...flat, flow: flat.flow.map(node => (node === table ? { ...table, rowBindings: table.rowBindings?.map(withoutTree) } : node)) }
+      expect(repeatChromeByPage(stopped, clickMap, null, null).size).toBe(0)
+   })
+
+   it('tags the bracket with the printed lines of all the lines, at every level: "For each: lines (14/18)"', () => {
+      expect(groupTagText(document, TREE_TABLE_ID, en)).toBe('For each: lines (14/18)')
+      expect(groupTagText(buildTreeInvoiceDocument(), TREE_TABLE_ID, en)).toBe('For each: lines (18)')
+      expect(groupTagText(treeInRepeat(), TREE_TABLE_ID, en)).toBe('')
+   })
+
+   it('says what an edit applies to under the panel header, the picked line named by its outline and level', () => {
+      expect(treeStatusText(document, TREE_TABLE_ID, [0, 1], en)).toBe('Edits apply to all 14 rows, at every level. This row: Sewn text block, 1.2, level 2.')
+      expect(treeStatusText(document, TREE_TABLE_ID, null, en)).toBeNull()
+      expect(treeStatusText(document, TREE_TABLE_ID, [1, 1, 0], en)).toBeNull()
+      expect(treeStatusText(treeInRepeat(), TREE_TABLE_ID, [0, 1], en)).toBeNull()
+   })
+
+   it('says it in French with the same figures', () => {
+      const fr = translations.fr as T
+      expect(treeStatusText(document, TREE_TABLE_ID, [0, 1], fr)).toBe('Les modifications s\'appliquent aux 14 lignes, à tous les niveaux. Cette ligne : Sewn text block, 1.2, niveau 2.')
    })
 })

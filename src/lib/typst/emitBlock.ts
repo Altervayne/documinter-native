@@ -27,7 +27,7 @@ import type { LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
-import type { CellRules, StyleRule, TargetRules, TextRange } from './model/ruleTypes'
+import type { CellRules, StyleRule, TargetRules, TextRange, VisibilityMode } from './model/ruleTypes'
 import type { DataPath, FlowNode, ImageFit, NodeId, TableRowBinding, TrackSize } from './model/types'
 import type { PressEmitter, RepeatScope, TreeLoop } from './pressEmit'
 import type { TestScope } from './ruleEmit'
@@ -509,6 +509,19 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
 // # TABLES #
 // ##########
 
+/** The keep test of a repeated range's items, written on the item being filtered: its items filter and its
+ *  visibility, each that applies where the range repeats; both joined into one test that shows the items they both
+ *  print. Null when neither applies. */
+function rangeKeepTest(binding: TableRowBinding, scope: RepeatScope, press: PressEmitter): { test: string; mode: VisibilityMode } | null {
+   const where = testScope(scope, true)
+   const parts = [binding.filter, binding.rules?.visibility].flatMap(visibility => {
+      const test = visibility === undefined ? null : press.test(visibility, where)
+      return test === null || visibility === undefined ? [] : [{ test, mode: visibility.mode }]
+   })
+   if (parts.length < 2) return parts[0] ?? null
+   return { test: parts.map(part => shownTest(part.test, part.mode)).join(' and '), mode: 'showWhen' }
+}
+
 /** The opening of a bound row range, spread into the table's cells: a loop over the array's printed items, or
  *  an `if` around a static range, tested in the template around the table (`enclosing`). The cells follow as one
  *  array, which the loop joins across items. Null when the range is written as plain rows (static, with no
@@ -529,8 +542,7 @@ function boundRangeOpening(
       if (test === null || visibility === undefined) return null
       return { open: `..if ${shownTest(test, visibility.mode)} {(`, close: '\n  )}' }
    }
-   const test = visibility === undefined ? null : press.test(visibility, testScope(scope, true))
-   const head = repeatLoopHead(scope, test === null || visibility === undefined ? null : { test, mode: visibility.mode }, { numbered, indexed: false })
+   const head = repeatLoopHead(scope, rangeKeepTest(binding, scope, press), { numbered, indexed: false })
    if (head.prelude === undefined) return { open: `..for ${head.binding} in ${head.printed}${head.numbering} {(`, close: '\n  )}' }
    const prelude = [...head.prelude, ...extra.prelude]
    const array = extra.cells === null ? '(' : `let ${extra.cells} = (`

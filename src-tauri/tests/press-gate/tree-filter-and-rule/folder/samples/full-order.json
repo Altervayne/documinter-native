@@ -1,0 +1,261 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": [
+    {
+      "label": "Guest books, bound",
+      "qty": 12,
+      "total": 1596,
+      "sub_lines": [
+        {
+          "label": "Cover, cloth",
+          "qty": 12,
+          "total": 600,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Sewn text block",
+          "qty": 12,
+          "total": 540,
+          "sub_lines": [
+            {
+              "label": "Folding and gathering",
+              "qty": 12,
+              "total": 180,
+              "sub_lines": [],
+              "billed": true
+            },
+            {
+              "label": "Sewing on tapes",
+              "qty": 12,
+              "total": 360,
+              "sub_lines": [],
+              "billed": true
+            }
+          ],
+          "billed": true
+        },
+        {
+          "label": "Endpapers, marbled",
+          "qty": 12,
+          "total": 300,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Headbands",
+          "qty": 12,
+          "total": 96,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Packing",
+          "qty": 1,
+          "total": 60,
+          "sub_lines": [],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Slipcases",
+      "qty": 12,
+      "total": 960,
+      "sub_lines": [
+        {
+          "label": "Board and cloth",
+          "qty": 12,
+          "total": 480,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Foil stamping",
+          "qty": 12,
+          "total": 288,
+          "sub_lines": [
+            {
+              "label": "Die engraving",
+              "qty": 1,
+              "total": 150,
+              "sub_lines": [],
+              "billed": true
+            },
+            {
+              "label": "Stamping run",
+              "qty": 12,
+              "total": 138,
+              "sub_lines": [],
+              "billed": true
+            }
+          ],
+          "billed": true
+        },
+        {
+          "label": "Assembly",
+          "qty": 12,
+          "total": 192,
+          "sub_lines": [],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Boxes, made to order",
+      "qty": 6,
+      "total": 840,
+      "sub_lines": [
+        {
+          "label": "Lid and base",
+          "qty": 6,
+          "total": 420,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Lining, linen",
+          "qty": 6,
+          "total": 240,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Ribbon pulls",
+          "qty": 6,
+          "total": 36,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Foil label",
+          "qty": 6,
+          "total": 144,
+          "sub_lines": [
+            {
+              "label": "Die engraving",
+              "qty": 1,
+              "total": 90,
+              "sub_lines": [],
+              "billed": true
+            },
+            {
+              "label": "Stamping run",
+              "qty": 6,
+              "total": 54,
+              "sub_lines": [],
+              "billed": true
+            }
+          ],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Portfolios",
+      "qty": 8,
+      "total": 536,
+      "sub_lines": [
+        {
+          "label": "Spine and boards",
+          "qty": 8,
+          "total": 320,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Corner protectors",
+          "qty": 8,
+          "total": 128,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Fittings",
+          "qty": 8,
+          "total": 88,
+          "sub_lines": [
+            {
+              "label": "Rings",
+              "qty": 8,
+              "total": 64,
+              "sub_lines": [],
+              "billed": true
+            },
+            {
+              "label": "Rivets",
+              "qty": 8,
+              "total": 24,
+              "sub_lines": [],
+              "billed": true
+            }
+          ],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Repairs",
+      "qty": 5,
+      "total": 445,
+      "sub_lines": [
+        {
+          "label": "Re-backing",
+          "qty": 3,
+          "total": 210,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Re-sewing",
+          "qty": 2,
+          "total": 160,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Leather dressing",
+          "qty": 5,
+          "total": 75,
+          "sub_lines": [],
+          "billed": true
+        }
+      ],
+      "billed": true
+    },
+    {
+      "label": "Delivery",
+      "qty": 2,
+      "total": 180,
+      "sub_lines": [
+        {
+          "label": "Courier, Lyon",
+          "qty": 1,
+          "total": 60,
+          "sub_lines": [],
+          "billed": true
+        },
+        {
+          "label": "Courier, Paris",
+          "qty": 1,
+          "total": 120,
+          "sub_lines": [],
+          "billed": true
+        }
+      ],
+      "billed": true
+    }
+  ]
+}

@@ -354,17 +354,19 @@ function checkRuleName(value: unknown, path: string): void {
    if (expectString(value, path).trim() === '') fail(path, 'expected a non-empty name')
 }
 
+function checkVisibility(value: unknown, path: string): void {
+   const visibility = expectObject(value, path)
+   expectKeys(visibility, path, ['name', 'mode', 'condition'])
+   optional(visibility, 'name', path, checkRuleName)
+   expectOneOf(visibility.mode, `${path}.mode`, VISIBILITY_MODES)
+   checkCondition(visibility.condition, `${path}.condition`)
+}
+
 function checkTargetRules(value: unknown, path: string): void {
    const rules = expectObject(value, path)
    expectKeys(rules, path, ['visibility', 'styles'])
    if (!('visibility' in rules) && !('styles' in rules)) fail(path, 'expected a visibility or style rules')
-   optional(rules, 'visibility', path, (visibilityValue, visibilityPath) => {
-      const visibility = expectObject(visibilityValue, visibilityPath)
-      expectKeys(visibility, visibilityPath, ['name', 'mode', 'condition'])
-      optional(visibility, 'name', visibilityPath, checkRuleName)
-      expectOneOf(visibility.mode, `${visibilityPath}.mode`, VISIBILITY_MODES)
-      checkCondition(visibility.condition, `${visibilityPath}.condition`)
-   })
+   optional(rules, 'visibility', path, checkVisibility)
    optional(rules, 'styles', path, (stylesValue, stylesPath) => {
       const styles = expectArray(stylesValue, stylesPath)
       if (styles.length === 0) fail(stylesPath, 'expected at least one style rule')
@@ -461,11 +463,13 @@ function checkRowBindings(value: unknown, path: string): void {
    expectArray(value, path).forEach((entry, index) => {
       const bindingPath = `${path}[${index}]`
       const binding = expectObject(entry, bindingPath)
-      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules', 'nested', 'indent', 'indentColumn', 'numbering', 'keeps'])
+      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules', 'filter', 'nested', 'indent', 'indentColumn', 'numbering', 'keeps'])
       if (!Number.isInteger(binding.row) || (binding.row as number) < 0) fail(`${bindingPath}.row`, 'expected a row index')
       optional(binding, 'rowCount', bindingPath, expectPositiveInteger)
       optional(binding, 'repeat', bindingPath, checkRepeatPath)
       optional(binding, 'rules', bindingPath, checkTargetRules)
+      // A filter on a range that does not repeat is validate's to clear (validate.ts).
+      optional(binding, 'filter', bindingPath, checkVisibility)
       // Whether `nested` names the right field under the right array is validate's to repair (validate.ts).
       optional(binding, 'nested', bindingPath, expectDataPath)
       optional(binding, 'indent', bindingPath, checkNonNegativeLength)

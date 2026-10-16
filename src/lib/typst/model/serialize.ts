@@ -19,7 +19,7 @@ import { walkDocument } from './nodeIndex'
 import { parseTypstDocument } from './parse'
 import { EMPTY_PRESS } from './pressLayer'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES } from './propertyFrom'
-import { canonicalCellRules, canonicalTargetRules, canonicalTextRange } from './ruleCanonical'
+import { canonicalCellRules, canonicalTargetRules, canonicalTextRange, canonicalVisibility } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
 import { hasTreeKeys } from './treeBinding'
 import { mapEveryNode } from './treeUpdate'
@@ -98,17 +98,19 @@ function storedRuns(content: InlineContent): InlineContent {
 }
 
 function storedBinding(binding: TableRowBinding): TableRowBinding {
-   const stored = binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
+   let stored = binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
+   if (stored.filter !== undefined) stored = { ...stored, filter: canonicalVisibility(stored.filter) }
    return hasTreeKeys(stored) ? storedTreeBinding(stored) : stored
 }
 
 /** A tree range's binding with its keys in their fixed order, so one tree always saves to the same bytes. */
 function storedTreeBinding(binding: TableRowBinding): TableRowBinding {
-   const { row, rowCount, repeat, rules, nested, indent, indentColumn, numbering, keeps } = binding
+   const { row, rowCount, repeat, rules, filter, nested, indent, indentColumn, numbering, keeps } = binding
    const stored: TableRowBinding = { row }
    if (rowCount !== undefined) stored.rowCount = rowCount
    if (repeat !== undefined) stored.repeat = repeat
    if (rules !== undefined) stored.rules = rules
+   if (filter !== undefined) stored.filter = filter
    if (nested !== undefined) stored.nested = nested
    if (indent !== undefined) stored.indent = { unit: indent.unit, value: indent.value }
    if (indentColumn !== undefined) stored.indentColumn = indentColumn
@@ -163,7 +165,7 @@ function usesData(document: TypstDocument): boolean {
       if (node.rules !== undefined || nodeBindings(node).length > 0) found = true
       else if (node.kind === 'repeat' && (node.array !== undefined || node.itemRules !== undefined)) found = true
       else if (node.kind === 'grid' && node.repeat !== undefined) found = true
-      else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined))) found = true
+      else if (node.kind === 'block' && (node.cellRules !== undefined || node.ranges !== undefined || node.rowBindings?.some(binding => binding.rules !== undefined || binding.filter !== undefined))) found = true
       else if (node.kind === 'title' && node.ranges !== undefined) found = true
       else mapInlineContents(node, content => {
          if (content.some(run => run.rules !== undefined || run.range !== undefined || run.field !== undefined)) found = true

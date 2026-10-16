@@ -114,13 +114,13 @@ const STROKE_SLACK_PT = 1.5
 // # HELPERS #
 // ###########
 
-function distinctSorted(values: readonly number[]): number[] {
+export function distinctSorted(values: readonly number[]): number[] {
    const sorted = [...values].sort((first, second) => first - second)
    return sorted.filter((value, index) => index === 0 || value - sorted[index - 1] > SAME_EDGE_PT)
 }
 
 /** The row edges of a part: its drawn horizontal lines, with the box's top and bottom where no line is drawn. */
-function rowEdgesOf(region: ClickRegion): number[] {
+export function rowEdgesOf(region: ClickRegion): number[] {
    const lines = distinctSorted(region.rowLines ?? [])
    const top = region.y
    const bottom = region.y + region.height

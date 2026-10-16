@@ -6,7 +6,10 @@
  * nothing, the die engraving filtered out because it is not billed), Full order (34 lines) and Deep scope (8 levels,
  * past the indent's cap). Variants: the rules reading the built-in fields (a filter on the level, looks on the
  * number and the outline, and a flat table of the top-level lines reading them too), data with no lines, null lines
- * and odd sub-lines, and the same invoice in French with its outline in letters (1.a.i). The sweep (TR4) is a
+ * and odd sub-lines, and the same invoice in French with its outline in letters (1.a.i). The filter and rule variant
+ * gives the tree the scene's items filter (only the lines whose `billed` is true, every line of its samples saying so
+ * but the die engraving) beside its hide rule (total 0), and a flat table of the large top-level orders with its own
+ * filter (reading the level) and rule, so both a tree and a flat range test the two together. The sweep (TR4) is a
  * narrower page: a generated tree of 64 lines on 6 levels (two chains to the full depth, lines filtered out at every
  * level, top-level leaves after subtrees) in a three-column table closed by a static total row, the page-break keeps
  * set per variant.
@@ -14,13 +17,13 @@
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { anyOf, compare, styleRule, visibility } from '../model/fixtures'
+import { allOf, anyOf, compare, styleRule, visibility } from '../model/fixtures'
 import { typstPageWords } from '../pageWords'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
-import type { TargetRules } from '../model/ruleTypes'
+import type { TargetRules, Visibility } from '../model/ruleTypes'
 import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument } from '../model/types'
 
 // #############
@@ -41,6 +44,9 @@ export const TREE_TABLE_ID = 'invoice-lines'
 /** The flat table of the top-level lines of the rules variant. */
 export const SUMMARY_TABLE_ID = 'invoice-summary'
 
+/** The flat table of the large orders in the filter and rule variant. */
+export const LARGE_ORDERS_TABLE_ID = 'large-orders'
+
 /** The colour the rules variant writes the second top-level line's outline in. */
 export const OUTLINE_RED = '#b3261e'
 
@@ -55,11 +61,12 @@ const REST: TrackSize = { kind: 'fr', value: 1 }
 const LABELS: Record<TreeInvoiceLanguage, Record<string, string>> = {
    en: {
       title: 'Invoice', issued: 'Issued ', due: ', due ', number: 'No.', description: 'Description', quantity: 'Qty',
-      total: 'Total', level: 'Level', summary: 'Top-level lines', totalDue: 'Total due',
+      total: 'Total', level: 'Level', summary: 'Top-level lines', totalDue: 'Total due', largeOrders: 'Large orders',
    },
    fr: {
       title: 'Facture', issued: 'Émise le ', due: ', à régler le ', number: 'N°', description: 'Désignation',
       quantity: 'Qté', total: 'Montant', level: 'Niveau', summary: 'Lignes principales', totalDue: 'Total à régler',
+      largeOrders: 'Grosses commandes',
    },
 }
 
@@ -231,6 +238,18 @@ const INVOICE_SAMPLES: DataSample[] = [
    { id: TREE_SAMPLES.deep, name: 'Deep scope', json: DEEP_SAMPLE_JSON },
 ]
 
+/** The lines with `billed` written on each, true unless the line says otherwise. */
+function billedLines(lines: readonly InvoiceLine[]): InvoiceLine[] {
+   return lines.map(entry => ({ ...entry, billed: entry.billed ?? true, sub_lines: billedLines(entry.sub_lines) }))
+}
+
+/** The invoice's samples for the filter and rule variant, every line saying whether it is billed. */
+const BILLED_SAMPLES: DataSample[] = [
+   { id: TREE_SAMPLES.march, name: 'March invoice', json: sampleJson({ ...HEAD, lines: billedLines(MARCH_LINES) }) },
+   { id: TREE_SAMPLES.full, name: 'Full order', json: sampleJson({ ...HEAD, lines: billedLines(FULL_LINES) }) },
+   { id: TREE_SAMPLES.deep, name: 'Deep scope', json: sampleJson({ ...HEAD, lines: billedLines(DEEP_LINES) }) },
+]
+
 const SWEEP_SAMPLES: DataSample[] = [{ id: TREE_SAMPLES.sweep, name: 'Sweep', json: SWEEP_SAMPLE_JSON }]
 
 const EMPTY_SAMPLES: DataSample[] = [
@@ -251,6 +270,9 @@ export interface TreeInvoiceOptions {
    sceneRules?:   boolean
    /** The rules reading the built-in fields, and a flat table of the top-level lines reading them too. */
    builtInRules?: boolean
+   /** The scene's items filter beside a hide rule on the tree, and a flat table of the large orders filtered and
+    *  ruled the same way. */
+   filterAndRule?: boolean
    /** The samples with no lines, null lines and odd sub-lines in place of the invoice's. */
    emptySamples?: boolean
    /** The tree's page-break keeps, as the binding stores them. */
@@ -287,6 +309,12 @@ function treeRules(options: TreeInvoiceOptions): TargetRules | undefined {
          ],
       }
    }
+   if (options.filterAndRule === true) {
+      return {
+         ...visibility('hideWhen', compare('lines[].total', 'equals', 0), 'bills-nothing'),
+         styles: [styleRule(compare('lines[].#level', 'equals', 1), { bold: true }, 'top-level')],
+      }
+   }
    if (options.sceneRules === true) {
       return {
          ...visibility('hideWhen', anyOf(compare('lines[].billed', 'isFalse'), compare('lines[].total', 'equals', 0)), 'not-printed'),
@@ -294,6 +322,32 @@ function treeRules(options: TreeInvoiceOptions): TargetRules | undefined {
       }
    }
    return undefined
+}
+
+/** The tree's items filter in the filter and rule variant: "Only items where billed is true". */
+function treeFilter(options: TreeInvoiceOptions): Visibility | undefined {
+   if (options.filterAndRule !== true) return undefined
+   return { name: 'billed-lines', mode: 'showWhen', condition: allOf(compare('lines[].billed', 'isTrue')) }
+}
+
+/** The flat table of the filter and rule variant: the top-level lines ordered by more than two, filtered on their
+ *  quantity and their level (always 1 there), a line over 1000 hidden by its rule; the lines left are numbered. */
+function largeOrdersTable(label: Record<string, string>): FlowNode[] {
+   return [
+      { kind: 'block', id: 'large-orders-heading', type: 'h3', richText: plain(label.largeOrders) },
+      {
+         kind: 'block', id: LARGE_ORDERS_TABLE_ID, type: 'table',
+         richHeaders: [plain('#'), plain(label.description), plain(label.total)],
+         richRows: [[[chip('lines[].#')], [chip('lines[].label')], [chip('lines[].total')]]],
+         rowBindings: [{
+            row: 0, repeat: 'lines',
+            rules: visibility('hideWhen', compare('lines[].total', 'greater', 1000), 'over-a-thousand'),
+            filter: { name: 'large-orders', mode: 'showWhen', condition: allOf(compare('lines[].qty', 'greater', 2), compare('lines[].#level', 'equals', 1)) },
+         }],
+         columnAlign: ['left', 'left', 'right'],
+         columnWidths: [CONTENT, REST, CONTENT],
+      },
+   ]
 }
 
 /** The flat table of the rules variant: the top-level lines with their number, level and outline. Its filter reads
@@ -326,12 +380,16 @@ export function buildTreeInvoiceDocument(options: TreeInvoiceOptions = {}): Typs
    const language = options.language ?? 'en'
    const label = LABELS[language]
    const rules = treeRules(options)
+   const filter = treeFilter(options)
    const binding: TableRowBinding = {
-      row: 0, repeat: 'lines', ...(rules === undefined ? {} : { rules }), nested: 'lines[].sub_lines',
+      row: 0, repeat: 'lines', ...(rules === undefined ? {} : { rules }), ...(filter === undefined ? {} : { filter }), nested: 'lines[].sub_lines',
       ...(options.numbering === undefined ? {} : { numbering: options.numbering }),
       ...(options.keeps === undefined ? {} : { keeps: options.keeps }),
    }
-   const samples = options.sweep === true ? SWEEP_SAMPLES : options.emptySamples === true ? EMPTY_SAMPLES : INVOICE_SAMPLES
+   const samples = options.sweep === true ? SWEEP_SAMPLES
+      : options.emptySamples === true ? EMPTY_SAMPLES
+      : options.filterAndRule === true ? BILLED_SAMPLES
+      : INVOICE_SAMPLES
    const sweep = options.sweep === true
    const flow: FlowNode[] = [
       { kind: 'title', id: 'title', richText: [{ text: `${label.title} ` }, chip('invoice.number')] },
@@ -355,6 +413,7 @@ export function buildTreeInvoiceDocument(options: TreeInvoiceOptions = {}): Typs
          rowBindings: [binding],
       },
       ...(options.builtInRules === true ? summaryTable(label) : []),
+      ...(options.filterAndRule === true ? largeOrdersTable(label) : []),
    ]
    return {
       styles:  { base: 'plain', text: { lang: language, sizePt: 10 } },

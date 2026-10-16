@@ -69,7 +69,8 @@ import { useContainerMutations } from './hooks/useContainerMutations'
 import { DocumentMutationsContext } from './contexts/DocumentMutationsContext'
 import { LangProvider, useLang } from './contexts/LangContext'
 import { LengthUnitContext } from './contexts/LengthUnitContext'
-import { useToast } from './contexts/ToastContext'
+import { useToast, type ToastAction } from './contexts/ToastContext'
+import { useUndoOffers } from './hooks/useUndoOffers'
 import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
@@ -341,6 +342,10 @@ export default function App() {
       setCanRedoActive(!!history && canRedo(history))
    }, [])
 
+   // Every change of the active history (an edit, an undo, a redo, a tab switch) goes through `historyChanged`, so a
+   // toast's Undo only ever undoes the step it reports.
+   const { historyChanged, offer: offerUndoStep } = useUndoOffers(activeTabKeyRef)
+
    // The single choke point every content lever routes through: snapshot the active tab's pre-edit slice
    // into history, then apply the edit. `kind` coalesces a burst of like edits into one entry, unless
    // `options.coalesce` is false (a structural edit). produceNext runs inside the functional update so it
@@ -354,9 +359,10 @@ export default function App() {
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
       refreshHistoryFlags()
+      historyChanged()
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === tabKey ? produceNext(document) : document))
-   }, [refreshHistoryFlags, readOnlyTabsRef])
+   }, [refreshHistoryFlags, historyChanged, readOnlyTabsRef])
 
    // Write a restored slice back onto a tab, leaving its identity + save bookkeeping untouched. Goes
    // through the same setOpenDocuments path as a live edit, so autosave and the pure paged reflow
@@ -392,15 +398,21 @@ export default function App() {
       if (!step) return
       historyRef.current.set(tabKey, step.history)
       refreshHistoryFlags()
+      historyChanged()
       applySnapshotToTab(tabKey, step)
       selectRestoredNode(step)
-   }, [applySnapshotToTab, refreshHistoryFlags, selectRestoredNode])
+   }, [applySnapshotToTab, refreshHistoryFlags, historyChanged, selectRestoredNode])
 
    const undo = useCallback(() => stepHistory('undo'), [stepHistory])
    const redo = useCallback(() => stepHistory('redo'), [stepHistory])
 
    // Switching tabs shows a different history, so refresh the toolbar's enabled state for the new tab.
    useEffect(() => { refreshHistoryFlags() }, [activeTabKey, refreshHistoryFlags])
+   useEffect(() => { historyChanged() }, [activeTabKey, historyChanged])
+
+   const offerUndo = useCallback((label: string, edit: () => void, show: (action: ToastAction | undefined) => string) => {
+      offerUndoStep(label, edit, show, undo)
+   }, [offerUndoStep, undo])
 
    // The active document, derived from the list (undefined with no tab open); its content + identity drive the
    // render + effects below. documentId / saveStatus are per-tab.
@@ -2034,7 +2046,7 @@ export default function App() {
    // A tab showing a recovery copy opens no editor window: nothing there can be edited.
    const typstEditing: TypstEditing | null = activeDocument?.kind === 'typst'
       ? {
-         document: activeDocument.typst, commit: commitTypstEdit, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
+         document: activeDocument.typst, commit: commitTypstEdit, offerUndo, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
          zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom, showRulers, setShowRulers: changeShowRulers,
          showGuides, setShowGuides: changeShowGuides,
          ...(activeIsCopy ? { openEditor: () => {} } : {}),

@@ -7,12 +7,13 @@
  *
  * A repeating range can nest a tree: Nest prints each item's children below it from the same rows, Stop nesting makes
  * it flat again with every chip kept, and the tree's indent, numbering and keeps are set here too. A step that ends a
- * tree (stopping the repeat, switching its array) says so in its toast.
+ * tree (stopping the repeat, switching its array) says so in its toast, and one that ends a range's items filter says
+ * so too. The Nest and Stop nesting toasts carry an Undo button for that step (`TypstEditing.offerUndo`).
  */
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
-import { useToast } from '../contexts/ToastContext'
+import { useToast, type ToastAction } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
@@ -51,6 +52,12 @@ export interface TableRepeat {
    setTreeKeeps:     (tableId: NodeId, keeps: TreeKeeps) => void
 }
 
+/** A toast's message with the sentence saying an items filter went with the range, when the step ended one. */
+function withClearedFilter(message: string | null, clearedFilters: number | undefined, t: T): string | null {
+   if (clearedFilters === undefined || clearedFilters === 0) return message
+   return message === null ? t.typstRepeatFilterCleared : `${message} ${t.typstRepeatFilterCleared}`
+}
+
 /** A toast's message with the sentence saying a tree stopped nesting after it, when the step ended one. */
 function withStoppedNesting(message: string | null, stoppedNesting: number | undefined, t: T): string | null {
    if (stoppedNesting === undefined || stoppedNesting === 0) return message
@@ -62,6 +69,16 @@ export function useTableRepeat(): TableRepeat {
    const lang = useLang()
    const editing = useTypstEditing()
    const toast = useToast()
+
+   /** Runs one commit and shows its toast with an Undo button for that step (none where the surface offers no undo). */
+   function offerUndo(edit: () => void, show: (action: ToastAction | undefined) => string): void {
+      if (editing.offerUndo === undefined) {
+         edit()
+         show(undefined)
+         return
+      }
+      editing.offerUndo(lang.t.undo, edit, show)
+   }
 
    function repeatRow(tableId: NodeId, row: number, array: DataPath | null): void {
       const table = tableAt(editing.document, tableId)
@@ -81,7 +98,8 @@ export function useTableRepeat(): TableRepeat {
       const switched = pruned > 0 && array !== null
          ? lang.t.typstRepeatSwitched.replace('{row}', String(displayedRowNumber(row))).replace('{array}', () => array).replace('{count}', String(pruned))
          : null
-      const message = withStoppedNesting(withPrunedBindings(switched, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t)
+      const message = withClearedFilter(
+         withStoppedNesting(withPrunedBindings(switched, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t), planned.clearedFilters, lang.t)
       if (message !== null && array !== null) toast.showToast(message, { type: 'success' })
    }
 
@@ -101,7 +119,8 @@ export function useTableRepeat(): TableRepeat {
       const stopped = removed === 0
          ? lang.t.typstRepeatStoppedClean.replace('{row}', rowNumber)
          : lang.t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed))
-      const message = withStoppedNesting(withPrunedBindings(stopped, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t)
+      const message = withClearedFilter(
+         withStoppedNesting(withPrunedBindings(stopped, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t), planned.clearedFilters, lang.t)
       toast.showToast(message ?? stopped, { type: 'success' })
    }
 
@@ -117,7 +136,6 @@ export function useTableRepeat(): TableRepeat {
       const nest = (document: TypstDocument): OperationResult => nestTableItems(document, tableId, row, path, column)
       const planned = nest(editing.document)
       if (planned.document === editing.document) return
-      editing.commit(TYPST_STRUCTURE_UNDO_KIND, nest, { coalesce: false })
       // The counts are the new tree's in the sample shown: the rows that print and the levels the data goes down.
       const facts = treeFactsOf(planned.document, tableId)
       const nested = facts === null
@@ -125,7 +143,8 @@ export function useTableRepeat(): TableRepeat {
          : lang.t.typstTreeNestedToast.replace('{printed}', String(facts.printed)).replace('{levels}', String(facts.levels))
       const pruned = planned.pruned ?? 0
       const said = pruned === 0 ? nested : `${nested} ${lang.t.typstTreeChipsRemoved.replace('{count}', String(pruned))}`
-      toast.showToast(withPrunedBindings(said, planned.prunedBindings, lang.t) ?? said, { type: 'success' })
+      const message = withPrunedBindings(said, planned.prunedBindings, lang.t) ?? said
+      offerUndo(() => editing.commit(TYPST_STRUCTURE_UNDO_KIND, nest, { coalesce: false }), action => toast.showToast(message, { type: 'success', action }))
    }
 
    function stopTree(tableId: NodeId): void {
@@ -134,11 +153,13 @@ export function useTableRepeat(): TableRepeat {
       if (tree === null) return
       // Read before the step: once the table is flat, the sub-items are no longer its tree.
       const facts = treeFactsOf(editing.document, tableId)
-      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => stopNesting(document, tableId), { coalesce: false })
       const stopped = facts === null
          ? lang.t.typstTreeStoppedToastNone
          : lang.t.typstTreeStoppedToast.replace('{count}', String(facts.subItems))
-      toast.showToast(stopped, { type: 'success' })
+      offerUndo(
+         () => editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => stopNesting(document, tableId), { coalesce: false }),
+         action => toast.showToast(stopped, { type: 'success', action }),
+      )
    }
 
    function changeIndent(tableId: NodeId, indent: Length | null): void {

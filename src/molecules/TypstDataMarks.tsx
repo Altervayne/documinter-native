@@ -32,7 +32,8 @@ interface TypstDataMarksProps {
    bracketLabel: string
    scale:      number
    selectedId: NodeId | null
-   onSelect:   (nodeId: NodeId, copy: CopyTrail | null) => void
+   /** A click on a value: its node, the copy it printed in and the middle of the value, in page points. */
+   onSelect:   (nodeId: NodeId, copy: CopyTrail | null, point: { x: number; y: number }) => void
 }
 
 // The page is paper in both app themes, so page chrome uses the violet that reads on it (index.css).
@@ -55,7 +56,7 @@ export function TypstDataMarks({ marks, titleOf, bracket, bracketLabel, scale, s
                   data-region-copy={copyAttribute(mark.copy)}
                   onMouseEnter={() => setHovered(index)}
                   onMouseLeave={() => setHovered(current => current === index ? null : current)}
-                  onClick={event => { event.stopPropagation(); onSelect(mark.nodeId, mark.copy ?? null) }}
+                  onClick={event => { event.stopPropagation(); onSelect(mark.nodeId, mark.copy ?? null, { x: mark.x + mark.width / 2, y: mark.y + mark.height / 2 }) }}
                   className="absolute z-[5] cursor-default"
                   style={{
                      left:         mark.x * scale,

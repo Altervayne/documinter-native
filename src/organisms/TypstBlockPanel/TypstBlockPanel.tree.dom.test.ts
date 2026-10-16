@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, createElement, useEffect, useState } from 'react'
+import { act, createElement, useEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { FieldChipProvider } from '../../contexts/FieldChipContext'
@@ -9,12 +9,14 @@ import { LangProvider } from '../../contexts/LangContext'
 import { ToastProvider, useToast } from '../../contexts/ToastContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { RuleBuilderContext, type RuleBuilder } from '../../contexts/ruleBuilder'
+import { useUndoOffers } from '../../hooks/useUndoOffers'
 import { TypstBlockPanel } from '.'
 import { emitTypstDocument, previewEmitOptions } from '../../lib/typst/emitDocument'
 import { stopNesting, tableAt } from '../../lib/typst/model/bindingOperations'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { buildTreeInvoiceDocument, TREE_TABLE_ID, treeInvoiceEnvelope } from '../../lib/typst/pressGate/invoiceTreeDocument'
 import type { Lang } from '../../lib/i18n'
+import type { CopyTrail } from '../../lib/typst/copyRegions'
 import type { DataField, OperationResult, TableRowBinding, TypstDocument } from '../../lib/typst/model/types'
 
 // The Block panel's Data section for a repeating table: Nested items (the Nest items from... button listing the
@@ -30,7 +32,11 @@ let container: HTMLDivElement
 let root: Root
 let commits: string[]
 // What the harness reports: the document as the last commit left it, and the toasts showing.
-const state: { current: TypstDocument; toasts: string[] } = { current: null as unknown as TypstDocument, toasts: [] }
+const state: { current: TypstDocument; toasts: string[]; actions: (string | undefined)[]; copy: CopyTrail | null; undoable: boolean; pressUndo: () => void } = {
+   current: null as unknown as TypstDocument, toasts: [], actions: [], copy: null, undoable: true, pressUndo: () => {},
+}
+// The documents before each commit, newest last: what the harness's undo steps back through.
+let history: TypstDocument[] = []
 
 function rangeOf(document: TypstDocument = state.current): TableRowBinding {
    const binding = tableAt(document, TREE_TABLE_ID)?.rowBindings?.[0]
@@ -44,7 +50,11 @@ function mainOf(document: TypstDocument = state.current): string {
 
 function Toasts() {
    const { toasts } = useToast()
-   useEffect(() => { state.toasts = toasts.map(toast => toast.message) })
+   useEffect(() => {
+      state.toasts = toasts.filter(toast => !toast.exiting).map(toast => toast.message)
+      state.actions = toasts.filter(toast => !toast.exiting).map(toast => toast.action?.label)
+      state.pressUndo = () => toasts.find(toast => !toast.exiting)?.action?.onClick()
+   })
    return null
 }
 
@@ -53,6 +63,7 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
    const result = operation(state.current)
    if (result.touched.length === 0) return []
    commits.push(undoKind)
+   history.push(state.current)
    state.current = result.document
    show(result.document)
    return result.touched
@@ -60,10 +71,26 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
 
 function Harness() {
    const [document, setDocument] = useState(state.current)
+   const tab = useRef('tab')
+   const offers = useUndoOffers(tab)
    const editing = {
       document,
-      commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
+      commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => {
+         const touched = applyCommit(undoKind, operation, setDocument)
+         if (touched.length > 0) offers.historyChanged()
+         return touched
+      },
+      ...(state.undoable ? {
+         offerUndo: (label: string, edit: () => void, shown: Parameters<NonNullable<TypstEditing['offerUndo']>>[2]) => offers.offer(label, edit, shown, () => {
+            const previous = history.pop()
+            if (previous === undefined) return
+            state.current = previous
+            setDocument(previous)
+            offers.historyChanged()
+         }),
+      } : {}),
       selectedId: TREE_TABLE_ID,
+      selectedCopy: state.copy,
       templateMode: null,
       positionNote: null,
       overlappingItem: null,
@@ -87,6 +114,7 @@ function Harness() {
 function show(document: TypstDocument, lang: Lang = 'en'): void {
    state.current = document
    commits = []
+   history = []
    act(() => root.render(createElement('div')))
    act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: createElement(ToastProvider, { children: createElement(Harness) }) })))
    const data = container.querySelector('[data-panel-section="data"]')
@@ -141,6 +169,9 @@ beforeEach(() => {
    document.body.appendChild(container)
    root = createRoot(container)
    state.toasts = []
+   state.actions = []
+   state.copy = null
+   state.undoable = true
 })
 
 afterEach(() => {
@@ -151,7 +182,7 @@ afterEach(() => {
 describe('a table that nests', () => {
    it('lists its Data in the fixed order, the summary naming both arrays and the chip carrying the sample\'s counts', () => {
       show(buildTreeInvoiceDocument())
-      expect(labels().slice(0, 8)).toEqual(['Repeats', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks', 'Items', 'Item style rules', 'Visibility'])
+      expect(labels().slice(0, 9)).toEqual(['Repeats', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks', 'Items', 'Item style rules', 'Row rules', 'Visibility'])
       expect(dataSection().textContent).toContain('Row 1 repeats for each item of lines, and for the items of sub_lines under each (18 in this sample).')
       expect(dataSection().querySelector('[data-nested-chip]')?.textContent).toBe('sub_lines')
       expect(dataSection().querySelector('[data-nested-summary]')?.textContent).toBe('3 levels in this sample. 18 items in the data, 18 print.')
@@ -184,6 +215,21 @@ describe('a table that nests', () => {
       expect(commits).toHaveLength(2)
    })
 
+   it('shows a reset on Page breaks only while a keep is off its default, and one step puts both back', () => {
+      show(buildTreeInvoiceDocument())
+      const reset = () => dataSection().querySelector('[data-field-reset][aria-label^="Page breaks"]')
+      expect(reset()).toBeNull()
+      click(checkbox('Repeat the open rows at the top of the next page'))
+      click(checkbox('Keep a row with its first sub-row'))
+      expect(rangeOf().keeps).toEqual({ repeatOpen: true, withFirstChild: false })
+      click(reset())
+      expect(rangeOf().keeps).toBeUndefined()
+      expect(checkbox('Keep a row with its first sub-row').getAttribute('aria-checked')).toBe('true')
+      expect(checkbox('Repeat the open rows at the top of the next page').getAttribute('aria-checked')).toBe('false')
+      expect(reset()).toBeNull()
+      expect(commits).toHaveLength(3)
+   })
+
    it('sets the indent from the length field, stored in millimetres and emitted', () => {
       show(buildTreeInvoiceDocument())
       const before = mainOf()
@@ -209,6 +255,36 @@ describe('a table that nests', () => {
       expect(buttonNamed('Nest items from...')).toBeDefined()
    })
 
+   it('carries an Undo on the Stop nesting toast that puts the tree back, the toast going with it', () => {
+      show(buildTreeInvoiceDocument())
+      click(dataSection().querySelector('[data-stop-nesting]'))
+      expect(state.actions).toEqual(['Undo'])
+      act(() => state.pressUndo())
+      expect(state.current).toEqual(buildTreeInvoiceDocument())
+      expect(dataSection().querySelector('[data-nested-chip]')).not.toBeNull()
+      expect(state.toasts).toEqual([])
+   })
+
+   it('drops the Undo once another edit lands, so it can never undo something else', () => {
+      show(buildTreeInvoiceDocument())
+      click(dataSection().querySelector('[data-stop-nesting]'))
+      expect(state.actions).toEqual(['Undo'])
+      click(buttonNamed('Nest items from...'))
+      click(menuItem('sub_lines'))
+      expect(state.toasts).toEqual(['The rows now nest: 18 rows print, 3 levels deep.'])
+      expect(state.actions).toEqual(['Undo'])
+      click(buttonNamed('1.a.i'))
+      expect(state.toasts).toEqual([])
+   })
+
+   it('shows the toast without a button where the surface offers no undo', () => {
+      state.undoable = false
+      show(buildTreeInvoiceDocument())
+      click(dataSection().querySelector('[data-stop-nesting]'))
+      expect(state.toasts).toHaveLength(1)
+      expect(state.actions).toEqual([undefined])
+   })
+
    it('says it in French, accents kept', () => {
       show(buildTreeInvoiceDocument(), 'fr')
       expect(labels().slice(0, 6)).toEqual(['Répétition', 'Éléments imbriqués', 'Retrait par niveau', 'Numérotation', 'Sauts de page', 'Éléments'])
@@ -227,7 +303,11 @@ describe('a table that repeats and does not nest yet', () => {
       expect(commits).toEqual([TYPST_STRUCTURE_UNDO_KIND])
       expect(rangeOf().nested).toBe('lines[].sub_lines')
       expect(state.toasts).toEqual(['The rows now nest: 18 rows print, 3 levels deep.'])
+      expect(state.actions).toEqual(['Undo'])
       expect(labels().slice(0, 5)).toEqual(['Repeats', 'Nested items', 'Indent per level', 'Numbering', 'Page breaks'])
+      act(() => state.pressUndo())
+      expect(rangeOf().nested).toBeUndefined()
+      expect(buttonNamed('Nest items from...')).toBeDefined()
    })
 
    it('says why nothing can nest when no field of the array holds items of its own kind', () => {
@@ -240,33 +320,132 @@ describe('a table that repeats and does not nest yet', () => {
    })
 })
 
-describe('the range\'s Items, the note that totals come from the data, and the Item style rules', () => {
-   it('says nothing of totals while the range filters nothing, and offers All items, Only items where and Hide when', () => {
+describe('the range\'s Items and Row rules, the note that totals come from the data, and the Item style rules', () => {
+   function options(label: string): (string | null)[] {
+      return Array.from(dataSection().querySelectorAll(`[role="radiogroup"][aria-label="${label}"] [role="radio"]`)).map(option => option.textContent)
+   }
+   function chosen(label: string): string | null {
+      return dataSection().querySelector(`[role="radiogroup"][aria-label="${label}"] [role="radio"][aria-checked="true"]`)?.textContent ?? null
+   }
+   function reset(label: string): Element | null {
+      return dataSection().querySelector(`[data-field-reset][aria-label^="${label}"]`)
+   }
+
+   it('offers All items or Only items where under Items, and Always, Show when or Hide when under Row rules, with no note while nothing filters', () => {
       show(buildTreeInvoiceDocument())
+      expect(options('Items')).toEqual(['All items', 'Only items where'])
+      expect(options('Row rules')).toEqual(['Always', 'Show when', 'Hide when'])
+      expect(chosen('Items')).toBe('All items')
+      expect(chosen('Row rules')).toBe('Always')
       expect(dataSection().querySelector('[data-totals-note]')).toBeNull()
       expect(dataSection().textContent).toContain('Tested on each item before numbering: an item number counts the rows that print.')
-      const options = Array.from(dataSection().querySelectorAll('[role="radiogroup"][aria-label="Items"] [role="radio"]')).map(option => option.textContent)
-      expect(options).toEqual(['All items', 'Only items where', 'Hide when'])
+      expect(dataSection().textContent).toContain('A row hidden by a rule hides its sub-rows too. Hidden rows leave no gap: the numbers run on, as under a filter.')
    })
 
-   it('reads Row rules with the totals note and the hidden-rows line once a hide rule is the range\'s visibility, and lists the item style rule', () => {
+   it('keeps Items at All items while a hide rule is the row rule, with no totals note and the item style rule listed', () => {
       show(buildTreeInvoiceDocument({ sceneRules: true }))
       expect(labels()).toContain('Row rules')
-      expect(labels()).not.toContain('Items')
-      expect(dataSection().querySelector('[data-totals-note]')?.textContent).toBe(
-         'Totals come from the data. A total still includes the rows this filter hides, so a printed total can exceed the rows printed under it.')
-      expect(dataSection().textContent).toContain('A row hidden by a rule hides its sub-rows too. Hidden rows leave no gap: the numbers run on, as under a filter.')
+      expect(labels()).toContain('Items')
+      expect(chosen('Items')).toBe('All items')
+      expect(chosen('Row rules')).toBe('Hide when')
+      expect(dataSection().querySelector('[data-totals-note]')).toBeNull()
       expect(dataSection().textContent).toContain('level')
       expect(dataSection().textContent).not.toContain('#level')
    })
 
-   it('returns to All items when the rule is reset, in one step', () => {
-      show(buildTreeInvoiceDocument({ sceneRules: true }))
-      const before = rangeOf().rules?.visibility
-      expect(before?.mode).toBe('hideWhen')
-      click(dataSection().querySelector('[data-field-reset][aria-label^="Row rules"]'))
-      expect(rangeOf().rules?.visibility).toBeUndefined()
+   it('holds the filter and the hide rule together, the totals note showing for the filter', () => {
+      show(buildTreeInvoiceDocument({ filterAndRule: true }))
+      expect(chosen('Items')).toBe('Only items where')
+      expect(chosen('Row rules')).toBe('Hide when')
+      expect(dataSection().querySelector('[data-totals-note]')?.textContent).toBe(
+         'Totals come from the data. A total still includes the rows this filter hides, so a printed total can exceed the rows printed under it.')
+      expect(rangeOf().filter?.mode).toBe('showWhen')
+      expect(rangeOf().rules?.visibility?.mode).toBe('hideWhen')
+   })
+
+   it('resets the filter without touching the rule, in one step, and the note goes with the filter', () => {
+      show(buildTreeInvoiceDocument({ filterAndRule: true }))
+      click(reset('Items'))
+      expect(rangeOf().filter).toBeUndefined()
+      expect(rangeOf().rules?.visibility?.mode).toBe('hideWhen')
       expect(commits).toHaveLength(1)
       expect(dataSection().querySelector('[data-totals-note]')).toBeNull()
+      expect(chosen('Row rules')).toBe('Hide when')
+   })
+
+   it('resets the row rule without touching the filter, in one step', () => {
+      show(buildTreeInvoiceDocument({ filterAndRule: true }))
+      click(reset('Row rules'))
+      expect(rangeOf().rules?.visibility).toBeUndefined()
+      expect(rangeOf().filter?.mode).toBe('showWhen')
+      expect(commits).toHaveLength(1)
+      expect(dataSection().querySelector('[data-totals-note]')).not.toBeNull()
+   })
+
+   it('counts the filter in the Stop repeating toast, never silently', () => {
+      show(buildTreeInvoiceDocument({ filterAndRule: true }))
+      click(buttonNamed('Stop repeating'))
+      expect(rangeOf().filter).toBeUndefined()
+      expect(rangeOf().repeat).toBeUndefined()
+      expect(state.toasts).toHaveLength(1)
+      expect(state.toasts[0]).toContain('no longer repeats.')
+      expect(state.toasts[0]).toContain('Its items filter was removed.')
+   })
+
+   it('says nothing of a filter in the Stop repeating toast when the range had none', () => {
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      click(buttonNamed('Stop repeating'))
+      expect(state.toasts).toHaveLength(1)
+      expect(state.toasts[0]).not.toContain('filter')
+   })
+
+   it('says Items and Row rules in French, accents kept', () => {
+      show(buildTreeInvoiceDocument({ filterAndRule: true }), 'fr')
+      expect(labels()).toContain('Éléments')
+      expect(labels()).toContain('Règles de la ligne')
+      expect(dataSection().querySelector('[data-totals-note]')?.textContent).toContain('Les totaux viennent des données.')
+   })
+})
+
+describe('the header and the line under it for a table that nests', () => {
+   function status(): string | null {
+      return container.querySelector('[data-copy-status]')?.textContent ?? null
+   }
+   function summary(): string {
+      return container.querySelector('[data-panel-header]')?.textContent ?? ''
+   }
+
+   it('says how many columns it has and how many rows print, read from the twin', () => {
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(summary()).toContain('4 columns, 14 rows print')
+      show(buildTreeInvoiceDocument())
+      expect(summary()).toContain('4 columns, 18 rows print')
+   })
+
+   it('says nothing under the header while no line is picked', () => {
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(status()).toBeNull()
+   })
+
+   it('says the edit applies to every row at every level, and which row was clicked, with its outline and level', () => {
+      state.copy = [0, 1]
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(status()).toBe('Edits apply to all 14 rows, at every level. This row: Sewn text block, 1.2, level 2.')
+      state.copy = [1, 1, 1]
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(status()).toBe('Edits apply to all 14 rows, at every level. This row: Stamping run, 2.2.1, level 3.')
+   })
+
+   it('says it in French with the accents', () => {
+      state.copy = [0, 1]
+      show(buildTreeInvoiceDocument({ sceneRules: true, language: 'fr' }), 'fr')
+      expect(status()).toBe("Les modifications s'appliquent aux 14 lignes, à tous les niveaux. Cette ligne : Sewn text block, 1.2, niveau 2.")
+      expect(summary()).toContain("4 colonnes, 14 lignes s'impriment")
+   })
+
+   it('says nothing for a line that no longer prints', () => {
+      state.copy = [1, 1, 0]
+      show(buildTreeInvoiceDocument({ sceneRules: true }))
+      expect(status()).toBeNull()
    })
 })

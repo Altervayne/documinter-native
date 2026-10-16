@@ -22,6 +22,7 @@ import { mapNodeBindings, nodeBindings } from './propertyFrom'
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { PropertyBinding } from './propertyFrom'
+import type { Visibility } from './ruleTypes'
 import type { TextFieldRef } from './textEdits'
 import type { BlockNode, DataPath, FlowNode, ItemRepeat, NodeId, PressLayer, TableRowBinding, TreeNumbering, TypstDocument } from './types'
 
@@ -37,6 +38,9 @@ export interface RepeatSource extends ItemRepeat {
    nested?:    DataPath
    /** A table's tree range: how its outline numbers the levels. */
    numbering?: TreeNumbering
+   /** A table's repeated range: its items filter, tested with the visibility of `itemRules` (types.ts
+    *  TableRowBinding.filter). */
+   filter?:    Visibility
 }
 
 /** A node holding table row bindings: a table leaf, or its parts as the emitter holds them. */
@@ -61,6 +65,7 @@ export function rowRepeatSource(table: RowBound, row: number): RepeatSource | nu
    const source: RepeatSource = { nodeId: table.id, array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
    if (binding.nested !== undefined) source.nested = binding.nested
    if (binding.nested !== undefined && binding.numbering !== undefined) source.numbering = binding.numbering
+   if (binding.filter !== undefined) source.filter = binding.filter
    return source
 }
 

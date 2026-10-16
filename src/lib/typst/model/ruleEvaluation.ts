@@ -10,9 +10,10 @@
  * parity test compiles the emitted Typst over the same cases and holds the two to the same answers.
  *
  * A tree range (treeBinding.ts) prints its items flattened, the way the emitted Typst walks them: in pre-order, each
- * item followed by its children, the keep test (the range's visibility) run on an item before it is numbered, with its
- * level known. An item the test drops takes its whole subtree with it, and the items that print are numbered among
- * their printed siblings, so a hidden row renumbers the rows after it as a filtered one does.
+ * item followed by its children, the keep test (the range's items filter, then its visibility) run on an item before
+ * it is numbered, with its level known. An item the test drops takes its whole subtree with it, and the items that
+ * print are numbered among their printed siblings, so a hidden row renumbers the rows after it as a filtered one does.
+ * A flat range runs the same keep test on each of its items.
  */
 
 // -- Utils Imports --
@@ -59,8 +60,9 @@ export interface EvaluationContext {
    childCount?: number
 }
 
-/** A repeat whose items may nest, as a table's tree range reads it. */
-type TreeRepeat = ItemRepeat & { nested?: DataPath; numbering?: TreeNumbering }
+/** A repeat whose items may nest, as a table's tree range reads it; `filter` is a table range's items filter, tested
+ *  with the item visibility. */
+type TreeRepeat = ItemRepeat & { nested?: DataPath; numbering?: TreeNumbering; filter?: Visibility }
 
 /** How often a rule holds: `matches` of `of` instances (1 outside a repeat, one per item inside one), and
  *  whether it is flagged incomplete where it sits. For a visibility, `matches` counts the instances that print;
@@ -258,7 +260,14 @@ function bindingRepeat(binding: TableRowBinding): TreeRepeat | null {
    const repeat: TreeRepeat = { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
    if (binding.nested !== undefined) repeat.nested = binding.nested
    if (binding.nested !== undefined && binding.numbering !== undefined) repeat.numbering = binding.numbering
+   if (binding.filter !== undefined) repeat.filter = binding.filter
    return repeat
+}
+
+/** Whether one part of a keep test lets an item through: none set, or one whose condition is not well formed, keeps
+ *  every item. */
+function passes(fields: readonly DataField[], visibility: Visibility | undefined, context: EvaluationContext): boolean {
+   return visibility === undefined || !isConditionWellFormed(visibility.condition) || isShown(fields, visibility, context)
 }
 
 /** The key a tree's items hold their children under, or null for a flat repeat. */
@@ -311,18 +320,23 @@ export function outlineText(numbers: readonly number[], numbering: TreeNumbering
  *  drops are never reached), unnumbered; `printed` the items that print, in pre-order, numbered among their printed
  *  siblings, with their outline and how many of their children print. A child array that is missing, null or not an
  *  array makes its item a leaf. */
-function walkTree(fields: readonly DataField[], repeat: TreeRepeat, childKey: string, root: JsonValue): { tested: EvaluationContext[]; printed: EvaluationContext[] } {
+function walkTree(fields: readonly DataField[], repeat: TreeRepeat, childKey: string, root: JsonValue): { tested: EvaluationContext[]; printed: EvaluationContext[]; dropped: DroppedTreeItem[] } {
    const visibility = repeat.itemRules?.visibility
-   const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
    const tested: EvaluationContext[] = []
    const printed: EvaluationContext[] = []
+   const dropped: DroppedTreeItem[] = []
    const visit = (items: readonly JsonValue[], parentTrail: readonly number[], depth: number, parentNumbers: readonly number[]): number => {
       let number = 0
       items.forEach((item, index) => {
          const trail = [...parentTrail, index]
          const context: EvaluationContext = { root, array: repeat.array, item, trail, depth }
          tested.push(context)
-         if (filtering && !isShown(fields, visibility, context)) return
+         // The items filter leaves no mark; the visibility does (hiddenTreeRows).
+         if (!passes(fields, repeat.filter, context)) return
+         if (!passes(fields, visibility, context)) {
+            dropped.push({ context, after: printed.length === 0 ? null : printed[printed.length - 1].trail ?? null })
+            return
+         }
          number += 1
          const numbers = [...parentNumbers, number]
          const shown: EvaluationContext = { ...context, itemNumber: number, outline: outlineText(numbers, repeat.numbering) }
@@ -333,11 +347,51 @@ function walkTree(fields: readonly DataField[], repeat: TreeRepeat, childKey: st
       return number
    }
    visit(itemsAt(root, repeat.array), [], 0, [])
-   return { tested, printed }
+   return { tested, printed, dropped }
+}
+
+/** An item the range's visibility keeps out of a tree (the items filter does not count), the first of its branch the walk
+ *  meets (its children are never reached), with the trail of the last line printed before it. */
+interface DroppedTreeItem {
+   context: EvaluationContext
+   after:   readonly number[] | null
+}
+
+/** A row a tree's hide rule keeps off the page: where it would have printed, and what goes with it. */
+export interface HiddenTreeRow {
+   trail:    readonly number[]
+   depth:    number
+   item:     JsonValue
+   /** The trail of the line printed right before the place it would have held; null when it would have headed the table. */
+   after:    readonly number[] | null
+   /** Every item below it in the data, at every level: the rows that go with it. */
+   subItems: number
+}
+
+function itemsBelow(item: JsonValue, childKey: string): number {
+   const children = isJsonObject(item) && Object.hasOwn(item, childKey) ? item[childKey] : null
+   if (!Array.isArray(children)) return 0
+   return children.reduce<number>((total, child) => total + 1 + itemsBelow(child, childKey), 0)
+}
+
+/** The rows a tree range's row rule (its visibility, "Hide when") keeps off the page, in the order the walk meets them.
+ *  The items filter ("Only items where") leaves no mark, so the rows it drops are not listed. Empty for a range that
+ *  does not nest. */
+export function hiddenTreeRows(fields: readonly DataField[], source: TreeRepeat | TableRowBinding, root: JsonValue): HiddenTreeRow[] {
+   const repeat = 'array' in source ? source : bindingRepeat(source)
+   const childKey = repeat === null ? null : childKeyOf(repeat)
+   if (repeat === null || childKey === null) return []
+   return walkTree(fields, repeat, childKey, root).dropped.map(({ context, after }) => ({
+      trail:    context.trail ?? [],
+      depth:    context.depth ?? 0,
+      item:     context.item ?? null,
+      after,
+      subItems: itemsBelow(context.item ?? null, childKey),
+   }))
 }
 
 /** The items of a repeat that print, numbered from 1, filtered by its item visibility: a Repeat, a repeated grid
- *  row, or a table's repeated row range (its own visibility filters). Each keeps its trail, its index in the data
+ *  row, or a table's repeated row range (its items filter and its own visibility, together). Each keeps its trail, its index in the data
  *  taken before the filter, so a copy is named the same whatever prints around it, and its depth. A tree range's
  *  items come flattened (walkTree). A static range prints no item. */
 export function printedItems(fields: readonly DataField[], source: TreeRepeat | TableRowBinding, root: JsonValue): EvaluationContext[] {
@@ -346,9 +400,8 @@ export function printedItems(fields: readonly DataField[], source: TreeRepeat | 
    const childKey = childKeyOf(repeat)
    if (childKey !== null) return walkTree(fields, repeat, childKey, root).printed
    const visibility = repeat.itemRules?.visibility
-   const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
    return everyItem(root, repeat.array)
-      .filter(context => !filtering || isShown(fields, visibility, context))
+      .filter(context => passes(fields, repeat.filter, context) && passes(fields, visibility, context))
       .map((context, index) => ({ ...context, itemNumber: index + 1 }))
 }
 
@@ -363,7 +416,7 @@ function testedItems(fields: readonly DataField[], source: TreeRepeat, root: Jso
 function sourceOfSite(document: TypstDocument, site: RuleSite, array: DataPath): RepeatSource | null {
    const target = site.target
    const node = findNode(document, target.nodeId)?.node
-   const row = target.kind === 'rows' || target.kind === 'cell' ? target.row
+   const row = target.kind === 'rows' || target.kind === 'filter' || target.kind === 'cell' ? target.row
       : target.kind === 'chip' && target.field.kind === 'tableCell' ? target.field.row
       : null
    const own = node === undefined ? null

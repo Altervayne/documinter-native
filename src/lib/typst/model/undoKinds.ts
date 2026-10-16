@@ -75,6 +75,7 @@ function targetKey(target: RuleTarget): string {
       case 'chip':  return `chip:${fieldKey(target.field)}:${target.offset}`
       case 'range': return `range:${target.range}`
       case 'items': return 'items'
+      case 'filter': return `filter:${target.row}`
    }
 }
 

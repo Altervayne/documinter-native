@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent, ReactNode } from 'react'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -57,8 +57,10 @@ interface TypstCanvasPageProps {
    selectedCopy?: CopyTrail | null
    /** A node a menu row previews (Select): its regions get a dashed ring beside the selection's. */
    previewId?: string | null
-   /** Select a region on click, with the copy it belongs to. */
-   onSelect:   (regionId: string, copy?: CopyTrail | null) => void
+   /** The selected region carries no ring: chrome of its own marks what was picked in it (the cell of a table's line). */
+   isRingHidden?: boolean
+   /** Select a region on click, with the copy it belongs to and the point clicked, in page points. */
+   onSelect:   (regionId: string, copy?: CopyTrail | null, point?: PagePoint) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
    onEdit:     (regionId: string, anchorRect: DOMRect) => void
    /** A press on a region (in a repeat's `copy`), which may start moving the placed item it belongs to. */
@@ -115,6 +117,12 @@ interface TypstCanvasPageProps {
  * the old place first.
  */
 export type SelectionChrome = 'shown' | 'moving' | 'landing'
+
+/** A point on the page, in page points. */
+export interface PagePoint {
+   x: number
+   y: number
+}
 
 /**
  * How a region answers the pointer. 'flow' is content. 'filled' is page template content outside template mode,
@@ -207,7 +215,7 @@ const DENSITY_SETTLE_MS = 200
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides,
 }: TypstCanvasPageProps) {
@@ -232,6 +240,13 @@ export function TypstCanvasPage({
    // Aspect is preserved between pt and px, so one scale maps a region's x, y, width, and height alike.
    const layoutWidth = displayWidthPx ?? renderedWidth
    const scale = layoutWidth > 0 ? layoutWidth / page.widthPt : 0
+
+   /** Where a click landed on the page, in page points; undefined while the page has no scale. */
+   function pointOf(event: MouseEvent<HTMLElement>): PagePoint | undefined {
+      const rect = wrapperRef.current?.getBoundingClientRect()
+      if (rect === undefined || scale <= 0) return undefined
+      return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale }
+   }
    const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
 
    // A node of a repeat's template is selected in one copy: the one picked, else the first drawn here.
@@ -288,13 +303,13 @@ export function TypstCanvasPage({
                   data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
                   onPointerDown={event => onRegionPointerDown?.(region.id, event, region.copy ?? null)}
-                  onClick={event => { event.stopPropagation(); onSelect(region.id, region.copy ?? null) }}
+                  onClick={event => { event.stopPropagation(); onSelect(region.id, region.copy ?? null, pointOf(event)) }}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.
                   className={`absolute rounded-[2px] transition-[background-color,box-shadow,opacity] ${
-                     regionClasses(toneOf?.(region.id) ?? 'flow', isSelected, isErrorPanel, refusedId === region.id)
+                     regionClasses(toneOf?.(region.id) ?? 'flow', isSelected && !isRingHidden, isErrorPanel, refusedId === region.id)
                   } ${isAside ? 'pointer-events-none opacity-0' : ''}`}
                   style={regionButtonStyle(region, scale, page)}
                />

@@ -19,7 +19,8 @@
  * its long form through a recursive field ('lines[].sub_lines[].label') is folded to its canonical form, each
  * reported. A tree range whose `nested` names no recursive field directly under the items of the array it repeats
  * over loses its tree keys, as does a range holding tree keys with no `nested`; a tree's indented column past the
- * table's last column is cleared; each reported.
+ * table's last column is cleared; each reported. An items filter on a range that does not repeat is cleared and
+ * reported; one reading a field no one declares is kept and flagged on read, as any visibility is.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
  * comparison reading it is flagged incomplete and reads as missing data; a property bound to it prints its own value. A rule is never rewritten here:
  * dropping one comparison would silently widen or narrow it.
@@ -73,6 +74,8 @@ export type ValidationNotice =
    | { kind: 'nestingCleared'; nodeId: NodeId; row: number }
    /** A tree's indented column past the table's last column, cleared (the default column applies). */
    | { kind: 'indentColumnCleared'; nodeId: NodeId; row: number }
+   /** An items filter on a row range that does not repeat, cleared (a filter stands only with its repeat). */
+   | { kind: 'rangeFilterCleared'; nodeId: NodeId; row: number }
    | { kind: 'gridRepeatDropped'; nodeId: NodeId }
    | { kind: 'movedOutOfTemplate'; nodeId: NodeId }
 
@@ -347,6 +350,14 @@ export function repairTable(table: BlockNode, notices: ValidationNotice[]): Bloc
          const { rowBindings: _repaired, ...rest } = table
          next = kept.length === 0 ? rest : { ...rest, rowBindings: kept }
       }
+   }
+   if (next.rowBindings?.some(binding => binding.filter !== undefined && binding.repeat === undefined)) {
+      next = { ...next, rowBindings: next.rowBindings.map(binding => {
+         if (binding.filter === undefined || binding.repeat !== undefined) return binding
+         notices.push({ kind: 'rangeFilterCleared', nodeId: table.id, row: binding.row })
+         const { filter: _alone, ...rest } = binding
+         return rest
+      }) }
    }
    const columnTotal = Math.max(table.richHeaders?.length ?? 0, ...(table.richRows ?? []).map(row => row.length))
    if (next.rowBindings?.some(binding => binding.indentColumn !== undefined && binding.indentColumn >= columnTotal)) {
