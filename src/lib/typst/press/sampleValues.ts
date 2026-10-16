@@ -6,7 +6,7 @@
  */
 
 // -- Utils Imports --
-import { itemValueArray, parseDataPath, rowNumberArray } from '../model/dataPath'
+import { itemValueArray, parseDataPath, reservedFieldOf } from '../model/dataPath'
 import { isJsonObject, readJsonText } from '../model/jsonText'
 import { validateSample } from '../model/pressData'
 import { formatFieldValue } from '../model/pressFormat'
@@ -46,7 +46,7 @@ export function activeSampleOf(press: PressLayer | undefined): DataSample | null
  *  ('lines[].sub_lines[].qty' reads the first sub-line of the first line). */
 export function firstValueAt(root: JsonValue | null, path: DataPath): JsonValue | undefined {
    if (root === null || !isJsonObject(root)) return undefined
-   if (rowNumberArray(path) !== null) return undefined
+   if (reservedFieldOf(path) !== null) return undefined
    const segments = parseDataPath(path)
    if (segments === null) return undefined
    let value: JsonValue | undefined = root

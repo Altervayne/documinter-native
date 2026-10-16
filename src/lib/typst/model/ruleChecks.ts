@@ -9,11 +9,11 @@
  */
 
 // -- Utils Imports --
-import { fieldAt, isRowNumberPath } from './dataPath'
+import { LEVEL_KEY, fieldAt, reservedFieldOf } from './dataPath'
 import { isIsoDate } from './pressData'
 import { holdsComparableItems, plainItemType, valueTypeAt } from './pressFields'
 import { isPathInScope } from './pressScope'
-import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind, operatorsFor } from './ruleOperators'
+import { COMPARISON_OPERATORS, builtInOptions, isDateOperator, isOrderOperator, operandKind, operatorsFor } from './ruleOperators'
 
 // -- Type Imports --
 import type { Comparison, ComparisonOperand, Condition, ConditionJoin, StyleEffects, StyleRule, Visibility } from './ruleTypes'
@@ -35,7 +35,7 @@ export type ComparisonProblem =
    | 'undeclaredPath'
    /** An item path, left or right, where no repeat over its array is in force. */
    | 'outOfScope'
-   /** The row number read where items are not numbered yet. */
+   /** The row number or the outline read where items are not numbered yet. */
    | 'rowNumber'
    /** An operator the type does not take. */
    | 'operator'
@@ -124,7 +124,9 @@ export function conditionComparisons(condition: Condition): Comparison[] {
 function pathProblem(fields: readonly DataField[], path: DataPath, scope: RuleScope): ComparisonProblem | null {
    if (valueTypeAt(fields, path) === null) return 'undeclaredPath'
    if (!isPathInScope(path, scope.array)) return 'outOfScope'
-   if (isRowNumberPath(path) && !scope.numbered) return 'rowNumber'
+   // An item's level is known before the items are numbered, so the filter may read it; its number and outline not.
+   const reserved = reservedFieldOf(path)
+   if (reserved !== null && reserved.key !== LEVEL_KEY && !scope.numbered) return 'rowNumber'
    return null
 }
 
@@ -160,7 +162,7 @@ export function comparisonProblem(fields: readonly DataField[], comparison: Comp
    if (pathIssue !== null) return pathIssue
    const leftType = valueTypeAt(fields, comparison.path) as DataFieldType
    const array = leftType === 'array' ? fieldAt(fields, comparison.path) : null
-   const operators = operatorsFor(leftType, { plainItems: array !== null && holdsComparableItems(array), rowNumber: isRowNumberPath(comparison.path) })
+   const operators = operatorsFor(leftType, { plainItems: array !== null && holdsComparableItems(array), ...builtInOptions(comparison.path) })
    if (!operators.includes(comparison.operator)) return 'operator'
    if (comparison.operand === undefined) return null
    const type = operandType(fields, comparison, leftType)

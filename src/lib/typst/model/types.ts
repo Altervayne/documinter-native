@@ -150,6 +150,29 @@ export interface TableRowBinding {
    repeat?:   DataPath
    /** Visibility and looks of every row of the range; a repeated range tests them per item. */
    rules?:    TargetRules
+   /** A tree: the recursive field directly under the repeated array whose items print below their parent, at every
+    *  depth, stored as the child array's canonical path ('lines[].sub_lines'). The tree keys below need it. */
+   nested?:       DataPath
+   /** A tree: how far each level is indented from the one above. Absent = 5 mm. */
+   indent?:       Length
+   /** A tree: the column whose cells are indented. Absent = the first column that does not hold only a numbering
+    *  chip. */
+   indentColumn?: number
+   /** A tree: how the outline numbers its levels. Absent = 'numbers'. */
+   numbering?:    TreeNumbering
+   /** A tree: which rows stay on one page together. Absent = the defaults of `TreeKeeps`. */
+   keeps?:        TreeKeeps
+}
+
+/** How a tree numbers its levels: 1.2.3, or 1.a.i (letters on the second level, roman numerals below). */
+export type TreeNumbering = 'numbers' | 'letters'
+
+/** Which rows of a tree stay on one page together. Open to further keys. */
+export interface TreeKeeps {
+   /** A parent row stays with its first child row. Absent = true. */
+   withFirstChild?: boolean
+   /** The open parent rows print again above the rows that continue on the next page. Absent = false. */
+   repeatOpen?:     boolean
 }
 
 export type ColumnAlign = 'left' | 'center' | 'right'
@@ -554,4 +577,7 @@ export interface OperationResult {
    /** The recursive flags cleared in the same step (a flagged field retyped or moved out of every array of objects,
     *  its enclosing array retyped or deleted), for the same toast. Absent when none. */
    clearedRecursive?: number
+   /** The table row ranges that stopped nesting their items in the same step (the child array deleted, retyped or
+    *  moved out from under the repeated items), for the same toast. Absent when none. */
+   stoppedNesting?: number
 }

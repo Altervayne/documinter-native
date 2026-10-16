@@ -6,7 +6,7 @@
  */
 
 // -- Utils Imports --
-import { childPath, formatDataPath, itemValueArray, parseDataPath, rowNumberArray } from '../model/dataPath'
+import { childPath, formatDataPath, itemValueArray, parseDataPath, reservedFieldOf } from '../model/dataPath'
 import { holdsFields } from '../model/pressFields'
 import { pathUsages } from '../model/pressCascade'
 import { pressOf, unchanged, withPress } from '../model/pressLayer'
@@ -34,9 +34,10 @@ export interface UnknownFields {
 
 const NO_DOCUMENT: TypstDocument = { styles: { base: 'plain' }, masters: [], flow: [], assets: {} }
 
-/** The path of the field a usage of `path` reads: an array for its row number or its item itself, else the path. */
+/** The path of the field a usage of `path` reads: an array for a built-in field of its items (its row number, level
+ *  or outline) or its item itself, else the path. */
 export function declaringPath(path: DataPath): DataPath {
-   return rowNumberArray(path) ?? itemValueArray(path) ?? path
+   return reservedFieldOf(path)?.array ?? itemValueArray(path) ?? path
 }
 
 /** `path` and every field above it, each as the path of the field itself ('items[].qty' gives 'items' and

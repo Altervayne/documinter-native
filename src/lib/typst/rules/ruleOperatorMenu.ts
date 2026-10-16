@@ -6,9 +6,9 @@
  */
 
 // -- Utils Imports --
-import { fieldAt, isRowNumberPath } from '../model/dataPath'
+import { fieldAt, reservedFieldOf } from '../model/dataPath'
 import { holdsComparableItems, plainItemType, valueTypeAt } from '../model/pressFields'
-import { operatorsFor } from '../model/ruleOperators'
+import { builtInOptions, operatorsFor } from '../model/ruleOperators'
 
 // -- Type Imports --
 import type { ComparisonOperator } from '../model/ruleTypes'
@@ -50,7 +50,10 @@ const NUMBER_SYMBOLS: Partial<Record<ComparisonOperator, string>> = {
 
 /** The family of the field a path reads, or 'presence' when no declared field types it. */
 export function operatorFamily(fields: readonly DataField[], path: DataPath): OperatorFamily {
-   if (isRowNumberPath(path)) return valueTypeAt(fields, path) === null ? 'presence' : 'number'
+   if (reservedFieldOf(path) !== null) {
+      const builtIn = valueTypeAt(fields, path)
+      return builtIn === null ? 'presence' : builtIn === 'string' ? 'string' : 'number'
+   }
    const type = valueTypeAt(fields, path)
    if (type === null || type === 'object' || type === 'color' || type === 'image') return 'presence'
    if (type === 'array') {
@@ -64,7 +67,8 @@ export function operatorFamily(fields: readonly DataField[], path: DataPath): Op
 export function operatorMenu(fields: readonly DataField[], path: DataPath): OperatorMenuEntry[] {
    const family = operatorFamily(fields, path)
    const tests = TESTS_BY_FAMILY[family].map((operator): OperatorMenuEntry => ({ kind: 'operator', operator }))
-   if (isRowNumberPath(path) && family === 'number') return tests
+   // A built-in field of an item is always there: no presence test.
+   if (reservedFieldOf(path) !== null && family !== 'presence') return tests
    const presence = PRESENCE.map((operator): OperatorMenuEntry => ({ kind: 'operator', operator }))
    return tests.length === 0 ? presence : [...tests, { kind: 'separator' }, ...presence]
 }
@@ -125,6 +129,6 @@ export function isMenuConsistent(fields: readonly DataField[], path: DataPath): 
    const type = valueTypeAt(fields, path)
    if (type === null) return true
    const array = type === 'array' ? fieldAt(fields, path) : null
-   const allowed = operatorsFor(type, { plainItems: array !== null && plainItemType(array) !== null, rowNumber: isRowNumberPath(path) })
+   const allowed = operatorsFor(type, { plainItems: array !== null && plainItemType(array) !== null, ...builtInOptions(path) })
    return operatorMenu(fields, path).every(entry => entry.kind === 'separator' || allowed.includes(entry.operator))
 }

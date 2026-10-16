@@ -31,7 +31,7 @@ export function fieldUses(document: TypstDocument, path: DataPath): FieldUses {
    const bindings: NodeId[] = []
    const seenRules = new Set<string>()
    for (const usage of fieldUsages(document, path)) {
-      if (usage.kind === 'chip' || usage.kind === 'repeat') {
+      if (usage.kind === 'chip' || usage.kind === 'repeat' || usage.kind === 'nested') {
          if (!places.includes(usage.nodeId)) places.push(usage.nodeId)
       } else if (usage.kind === 'property') {
          bindings.push(usage.nodeId)

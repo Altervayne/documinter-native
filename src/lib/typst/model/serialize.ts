@@ -21,6 +21,7 @@ import { EMPTY_PRESS } from './pressLayer'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES } from './propertyFrom'
 import { canonicalCellRules, canonicalTargetRules, canonicalTextRange } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
+import { hasTreeKeys } from './treeBinding'
 import { mapEveryNode } from './treeUpdate'
 
 // -- Type Imports --
@@ -97,7 +98,27 @@ function storedRuns(content: InlineContent): InlineContent {
 }
 
 function storedBinding(binding: TableRowBinding): TableRowBinding {
-   return binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
+   const stored = binding.rules === undefined ? binding : { ...binding, rules: canonicalTargetRules(binding.rules) }
+   return hasTreeKeys(stored) ? storedTreeBinding(stored) : stored
+}
+
+/** A tree range's binding with its keys in their fixed order, so one tree always saves to the same bytes. */
+function storedTreeBinding(binding: TableRowBinding): TableRowBinding {
+   const { row, rowCount, repeat, rules, nested, indent, indentColumn, numbering, keeps } = binding
+   const stored: TableRowBinding = { row }
+   if (rowCount !== undefined) stored.rowCount = rowCount
+   if (repeat !== undefined) stored.repeat = repeat
+   if (rules !== undefined) stored.rules = rules
+   if (nested !== undefined) stored.nested = nested
+   if (indent !== undefined) stored.indent = { unit: indent.unit, value: indent.value }
+   if (indentColumn !== undefined) stored.indentColumn = indentColumn
+   if (numbering !== undefined) stored.numbering = numbering
+   if (keeps !== undefined) {
+      stored.keeps = {}
+      if (keeps.withFirstChild !== undefined) stored.keeps.withFirstChild = keeps.withFirstChild
+      if (keeps.repeatOpen !== undefined) stored.keeps.repeatOpen = keeps.repeatOpen
+   }
+   return stored
 }
 
 /** A node with its rules in canonical form and its unnamed text ranges left out. */

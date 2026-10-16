@@ -74,11 +74,12 @@ function keyOf(path: DataPath): string {
 // # USES #
 // ########
 
-/** Chips, repeats and bound properties counted one by one, rules once per target. */
+/** Chips, repeats and bound properties counted one by one, rules once per target. A tree range's child array counts
+ *  as a repeat: its items repeat under their parents. */
 export function usageCounts(usages: readonly FieldUsage[]): UsageCounts {
    const rules = new Set(usages.filter(usage => usage.kind === 'visibility' || usage.kind === 'style').map(usage => JSON.stringify(usage.target)))
    const chips = usages.filter(usage => usage.kind === 'chip').length
-   const repeats = usages.filter(usage => usage.kind === 'repeat').length
+   const repeats = usages.filter(usage => usage.kind === 'repeat' || usage.kind === 'nested').length
    const bindings = usages.filter(usage => usage.kind === 'property').length
    return { chips, rules: rules.size, repeats, bindings, total: chips + rules.size + repeats + bindings }
 }

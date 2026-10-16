@@ -4,6 +4,10 @@
  * removes the item chips the rows can no longer read in the same undo step (the operation's `pruned`), and a toast
  * says how many went. A table repeats one row range: asking for a second says so instead. New Array field... makes
  * the array and repeats the row over it in one step.
+ *
+ * A repeating range can nest a tree: Nest prints each item's children below it from the same rows, Stop nesting makes
+ * it flat again with every chip kept, and the tree's indent, numbering and keeps are set here too. A step that ends a
+ * tree (stopping the repeat, switching its array) says so in its toast.
  */
 
 // -- Context Imports --
@@ -13,23 +17,43 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
 import { todayIso } from '../lib/today'
-import { clearRowBinding, setRowBinding, tableAt } from '../lib/typst/model/bindingOperations'
+import {
+   clearRowBinding, nestTableItems, setRowBinding, setTreeIndent, setTreeKeeps, setTreeNumbering, stopNesting, tableAt, treeRangeOf,
+} from '../lib/typst/model/bindingOperations'
 import { withChosenArray } from '../lib/typst/model/pressFieldSeeding'
 import { rowBindingAt } from '../lib/typst/model/pressScope'
 import { repeatedRangeOf } from '../lib/typst/model/tableLines'
-import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { withoutRepeat } from '../lib/typst/model/treeBinding'
+import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
 
 // -- Type Imports --
-import type { DataPath, NodeId, OperationResult, TableRowBinding, TypstDocument } from '../lib/typst/model/types'
+import type { T } from '../lib/i18n'
+import type { DataPath, Length, NodeId, OperationResult, TableRowBinding, TreeKeeps, TreeNumbering, TypstDocument } from '../lib/typst/model/types'
 
 export interface TableRepeat {
    /** Repeats the range holding `row` (the row alone when no range holds it) over `array`, one undo step; null makes
     *  a new Array field for it in that step. */
-   repeatRow:     (tableId: NodeId, row: number, array: DataPath | null) => void
+   repeatRow:        (tableId: NodeId, row: number, array: DataPath | null) => void
    /** Stops the table's repeating range, one undo step. */
-   stopRepeating: (tableId: NodeId) => void
+   stopRepeating:    (tableId: NodeId) => void
+   /** Nests the items of the range holding `row` under the recursive field at `path` ('lines[].sub_lines'), `column`
+    *  being the indented column (the cell the menu was opened on), one undo step. */
+   nestItems:        (tableId: NodeId, row: number, path: DataPath, column?: number) => void
+   /** Makes the table's tree flat again, every chip kept, one undo step. */
+   stopNesting:      (tableId: NodeId) => void
+   /** How far each level of the table's tree is indented; null for the default. */
+   setTreeIndent:    (tableId: NodeId, indent: Length | null) => void
+   setTreeNumbering: (tableId: NodeId, numbering: TreeNumbering) => void
+   /** Changes the keys given of the tree's keeps, one undo step. */
+   setTreeKeeps:     (tableId: NodeId, keeps: TreeKeeps) => void
+}
+
+/** A toast's message with the sentence saying a tree stopped nesting after it, when the step ended one. */
+function withStoppedNesting(message: string | null, stoppedNesting: number | undefined, t: T): string | null {
+   if (stoppedNesting === undefined || stoppedNesting === 0) return message
+   return message === null ? t.typstTreeAlsoStopped : `${message} ${t.typstTreeAlsoStopped}`
 }
 
 export function useTableRepeat(): TableRepeat {
@@ -56,7 +80,7 @@ export function useTableRepeat(): TableRepeat {
       const switched = pruned > 0 && array !== null
          ? lang.t.typstRepeatSwitched.replace('{row}', String(displayedRowNumber(row))).replace('{array}', () => array).replace('{count}', String(pruned))
          : null
-      const message = withPrunedBindings(switched, planned.prunedBindings, lang.t)
+      const message = withStoppedNesting(withPrunedBindings(switched, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t)
       if (message !== null && array !== null) toast.showToast(message, { type: 'success' })
    }
 
@@ -65,11 +89,10 @@ export function useTableRepeat(): TableRepeat {
       const repeating = table === null ? null : repeatedRangeOf(table)
       if (table === null || repeating === null) return
       const rowNumber = String(displayedRowNumber(repeating.row))
-      // A range that also carries rules stays, static; one that only repeated goes.
+      // A range that also carries rules stays, static; one that only repeated goes. A tree goes with the repeat.
       const stop = (document: TypstDocument): OperationResult => {
          if (repeating.rules === undefined) return clearRowBinding(document, tableId, repeating.row)
-         const { repeat: _stopped, ...kept } = repeating
-         return setRowBinding(document, tableId, kept)
+         return setRowBinding(document, tableId, withoutRepeat(repeating))
       }
       const planned = stop(editing.document)
       const removed = planned.pruned ?? 0
@@ -77,8 +100,57 @@ export function useTableRepeat(): TableRepeat {
       const stopped = removed === 0
          ? lang.t.typstRepeatStoppedClean.replace('{row}', rowNumber)
          : lang.t.typstRepeatStopped.replace('{row}', rowNumber).replace('{count}', String(removed))
-      toast.showToast(withPrunedBindings(stopped, planned.prunedBindings, lang.t) ?? stopped, { type: 'success' })
+      const message = withStoppedNesting(withPrunedBindings(stopped, planned.prunedBindings, lang.t), planned.stoppedNesting, lang.t)
+      toast.showToast(message ?? stopped, { type: 'success' })
    }
 
-   return { repeatRow, stopRepeating }
+   function nestItems(tableId: NodeId, row: number, path: DataPath, column?: number): void {
+      const table = tableAt(editing.document, tableId)
+      if (table === null) return
+      const repeating = repeatedRangeOf(table)
+      const current = rowBindingAt(table.rowBindings, row)
+      if (repeating !== null && repeating !== current) {
+         toast.showToast(lang.t.typstRepeatOnlyOne, { type: 'warning' })
+         return
+      }
+      const nest = (document: TypstDocument): OperationResult => nestTableItems(document, tableId, row, path, column)
+      const planned = nest(editing.document)
+      if (planned.document === editing.document) return
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, nest, { coalesce: false })
+      const rowNumber = String(displayedRowNumber(current?.row ?? row))
+      const pruned = planned.pruned ?? 0
+      const nested = (pruned === 0 ? lang.t.typstTreeNested : lang.t.typstTreeNestedPruned)
+         .replace('{row}', rowNumber).replace('{field}', () => path).replace('{count}', String(pruned))
+      toast.showToast(withPrunedBindings(nested, planned.prunedBindings, lang.t) ?? nested, { type: 'success' })
+   }
+
+   function stopTree(tableId: NodeId): void {
+      const table = tableAt(editing.document, tableId)
+      const tree = table === null ? null : treeRangeOf(table)
+      if (tree === null) return
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => stopNesting(document, tableId), { coalesce: false })
+      toast.showToast(lang.t.typstTreeStopped.replace('{row}', String(displayedRowNumber(tree.row))), { type: 'success' })
+   }
+
+   function changeIndent(tableId: NodeId, indent: Length | null): void {
+      editing.commit(typstPropertyUndoKind(tableId, 'treeIndent'), document => setTreeIndent(document, tableId, indent))
+   }
+
+   function changeNumbering(tableId: NodeId, numbering: TreeNumbering): void {
+      editing.commit(typstPropertyUndoKind(tableId, 'treeNumbering'), document => setTreeNumbering(document, tableId, numbering), { coalesce: false })
+   }
+
+   function changeKeeps(tableId: NodeId, keeps: TreeKeeps): void {
+      editing.commit(typstPropertyUndoKind(tableId, 'treeKeeps'), document => setTreeKeeps(document, tableId, keeps), { coalesce: false })
+   }
+
+   return {
+      repeatRow,
+      stopRepeating,
+      nestItems,
+      stopNesting:      stopTree,
+      setTreeIndent:    changeIndent,
+      setTreeNumbering: changeNumbering,
+      setTreeKeeps:     changeKeeps,
+   }
 }

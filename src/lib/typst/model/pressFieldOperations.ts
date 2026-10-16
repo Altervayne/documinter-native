@@ -12,7 +12,7 @@
 // -- Utils Imports --
 import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
 import { readJsonObject, renameJsonKeys } from './jsonText'
-import { mapDocumentPaths, pathUsages } from './pressCascade'
+import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, isFieldShapeValid, recursivePaths, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { applyRetype, fieldShape, patchedField } from './pressFieldRetype'
 import { inferFields, mergeFields } from './pressInference'
@@ -123,7 +123,8 @@ export function renameField(document: TypstDocument, given: DataPath, key: strin
 
 /** Deletes a field with the fields under it, every chip reading it or under it, and every repeat over it
  *  (fieldUsages counts them first, rules included). Rules reading it stay, flagged incomplete. The samples
- *  keep their data. The recursive fields under it go with it, counted. Undo: structural. */
+ *  keep their data. The recursive fields under it go with it, counted, and so do the trees nesting through it. Undo:
+ *  structural. */
 export function removeField(document: TypstDocument, given: DataPath): OperationResult {
    const press = pressOf(document)
    const path = canonicalPath(press.fields, given)
@@ -133,7 +134,7 @@ export function removeField(document: TypstDocument, given: DataPath): Operation
    const result: OperationResult = { document: withPress(cleared.document, { ...press, fields }), touched: cleared.touched }
    const flagged = recursivePaths(press.fields).filter(flaggedPath => flaggedPath !== path && isPathAtOrUnder(flaggedPath, path)).length
    if (flagged > 0) result.clearedRecursive = flagged
-   return result
+   return withStoppedNesting(document, result)
 }
 
 // #############

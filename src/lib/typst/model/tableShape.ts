@@ -77,6 +77,19 @@ function bindingsWithRowRemoved(bindings: readonly TableRowBinding[], removed: n
    return next
 }
 
+/** The bindings with each tree's indented column moved by `move` (null: it falls back to the default column); the
+ *  bindings themselves when none moves. */
+function bindingsWithIndentColumn(bindings: readonly TableRowBinding[] | undefined, move: (column: number) => number | null): TableRowBinding[] | undefined {
+   if (bindings === undefined || !bindings.some(binding => binding.indentColumn !== undefined)) return bindings as TableRowBinding[] | undefined
+   return bindings.map(binding => {
+      if (binding.indentColumn === undefined) return binding
+      const column = move(binding.indentColumn)
+      if (column === binding.indentColumn) return binding
+      const { indentColumn: _previous, ...rest } = binding
+      return column === null ? rest : { ...rest, indentColumn: column }
+   })
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -132,6 +145,8 @@ export function insertTableColumn(document: TypstDocument, nodeId: NodeId, at: n
    if (table.cellRules !== undefined) {
       next = withCellRules(next, table.cellRules.map(entry => (entry.column >= at ? { ...entry, column: entry.column + 1 } : entry)))
    }
+   const bindings = bindingsWithIndentColumn(table.rowBindings, column => (column >= at ? column + 1 : column))
+   if (bindings !== table.rowBindings) next = { ...next, rowBindings: bindings }
    const align = table.columnAlign
    return replaceTable(document, align === undefined || at >= align.length ? next : withColumnAlign(next, inserted(align, at, 'left')))
 }
@@ -149,6 +164,9 @@ export function removeTableColumn(document: TypstDocument, nodeId: NodeId, colum
          .map(entry => (entry.column > column ? { ...entry, column: entry.column - 1 } : entry)))
    }
    if (table.columnAlign !== undefined) next = withColumnAlign(next, without(table.columnAlign, column))
+   // A tree indenting the removed column falls back to the default one.
+   const bindings = bindingsWithIndentColumn(table.rowBindings, indented => (indented === column ? null : indented > column ? indented - 1 : indented))
+   if (bindings !== table.rowBindings) next = { ...next, rowBindings: bindings }
    return replaceTable(document, withNamedRanges(next))
 }
 

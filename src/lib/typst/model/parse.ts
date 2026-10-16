@@ -95,6 +95,8 @@ const BREAK_KINDS:     ReadonlySet<string> = new Set(['page', 'column'])
 const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const CONTENT_VERTICALS: ReadonlySet<string> = new Set(['top', 'horizon', 'bottom'])
+const TREE_NUMBERINGS: ReadonlySet<string> = new Set(['numbers', 'letters'])
+const TREE_KEEPS = ['withFirstChild', 'repeatOpen']
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
 const GUIDE_AXES:      ReadonlySet<string> = new Set(['vertical', 'horizontal'])
@@ -446,15 +448,30 @@ function checkListItems(value: unknown, path: string, version: PayloadVersion): 
    })
 }
 
+function checkTreeKeeps(value: unknown, path: string): void {
+   const keeps = expectObject(value, path)
+   expectKeys(keeps, path, TREE_KEEPS)
+   if (Object.keys(keeps).length === 0) fail(path, 'expected at least one keep')
+   for (const key of TREE_KEEPS) optional(keeps, key, path, (flag, flagPath) => {
+      if (typeof flag !== 'boolean') fail(flagPath, 'expected a boolean')
+   })
+}
+
 function checkRowBindings(value: unknown, path: string): void {
    expectArray(value, path).forEach((entry, index) => {
       const bindingPath = `${path}[${index}]`
       const binding = expectObject(entry, bindingPath)
-      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules'])
+      expectKeys(binding, bindingPath, ['row', 'rowCount', 'repeat', 'rules', 'nested', 'indent', 'indentColumn', 'numbering', 'keeps'])
       if (!Number.isInteger(binding.row) || (binding.row as number) < 0) fail(`${bindingPath}.row`, 'expected a row index')
       optional(binding, 'rowCount', bindingPath, expectPositiveInteger)
       optional(binding, 'repeat', bindingPath, checkRepeatPath)
       optional(binding, 'rules', bindingPath, checkTargetRules)
+      // Whether `nested` names the right field under the right array is validate's to repair (validate.ts).
+      optional(binding, 'nested', bindingPath, expectDataPath)
+      optional(binding, 'indent', bindingPath, checkNonNegativeLength)
+      optional(binding, 'indentColumn', bindingPath, expectIndex)
+      optional(binding, 'numbering', bindingPath, (value, valuePath) => expectOneOf(value, valuePath, TREE_NUMBERINGS))
+      optional(binding, 'keeps', bindingPath, checkTreeKeeps)
       if (!('repeat' in binding) && !('rules' in binding)) fail(bindingPath, 'a row binding repeats or carries rules')
    })
 }

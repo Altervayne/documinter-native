@@ -13,7 +13,7 @@
 
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
-import { arrayAncestors, fieldAt, isDataPath, itemValueArray, rowNumberArray } from './dataPath'
+import { arrayAncestors, fieldAt, isDataPath, itemValueArray, reservedFieldOf } from './dataPath'
 import { mapInlineContents } from './inlineFields'
 import { findNode, hasBody, walkDocument } from './nodeIndex'
 import { isContainerType, plainItemType } from './pressFields'
@@ -23,7 +23,7 @@ import { mapNodeBindings, nodeBindings } from './propertyFrom'
 import type { InlineContent } from '../../../types'
 import type { PropertyBinding } from './propertyFrom'
 import type { TextFieldRef } from './textEdits'
-import type { BlockNode, DataPath, FlowNode, ItemRepeat, NodeId, PressLayer, TableRowBinding, TypstDocument } from './types'
+import type { BlockNode, DataPath, FlowNode, ItemRepeat, NodeId, PressLayer, TableRowBinding, TreeNumbering, TypstDocument } from './types'
 
 // #########
 // # TYPES #
@@ -32,7 +32,11 @@ import type { BlockNode, DataPath, FlowNode, ItemRepeat, NodeId, PressLayer, Tab
 /** What prints once per item of an array: a table's repeating row range, a Repeat or a repeated grid row. */
 export interface RepeatSource extends ItemRepeat {
    /** The table, Repeat or grid that repeats. */
-   nodeId: NodeId
+   nodeId:     NodeId
+   /** A table's tree range: the recursive field its items nest under ('lines[].sub_lines'). */
+   nested?:    DataPath
+   /** A table's tree range: how its outline numbers the levels. */
+   numbering?: TreeNumbering
 }
 
 /** A node holding table row bindings: a table leaf, or its parts as the emitter holds them. */
@@ -54,7 +58,10 @@ export function rowBindingAt(bindings: readonly TableRowBinding[] | undefined, r
 export function rowRepeatSource(table: RowBound, row: number): RepeatSource | null {
    const binding = rowBindingAt(table.rowBindings, row)
    if (binding?.repeat === undefined) return null
-   return { nodeId: table.id, array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
+   const source: RepeatSource = { nodeId: table.id, array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
+   if (binding.nested !== undefined) source.nested = binding.nested
+   if (binding.nested !== undefined && binding.numbering !== undefined) source.numbering = binding.numbering
+   return source
 }
 
 /** The repeats a table's row ranges hold. */
@@ -154,11 +161,12 @@ export function isPathInScope(path: DataPath, repeated: DataPath | null): boolea
 }
 
 /** Whether a chip can name `path`: a declared field that prints a value (not an object or an array), the
- *  item itself of a declared array of plain values, or the row number of a declared array. */
+ *  item itself of a declared array of plain values, or a built-in field of the items of a declared array (its row
+ *  number, level or outline). */
 export function isChipPath(press: PressLayer | undefined, path: DataPath): boolean {
    if (press === undefined || !isDataPath(path)) return false
-   const array = rowNumberArray(path)
-   if (array !== null) return fieldAt(press.fields, array)?.type === 'array'
+   const reserved = reservedFieldOf(path)
+   if (reserved !== null) return fieldAt(press.fields, reserved.array)?.type === 'array'
    const itself = itemValueArray(path)
    if (itself !== null) {
       const field = fieldAt(press.fields, itself)

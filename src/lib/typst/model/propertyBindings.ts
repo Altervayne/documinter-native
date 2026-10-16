@@ -9,7 +9,7 @@
  */
 
 // -- Utils Imports --
-import { canonicalPath, isRowNumberPath } from './dataPath'
+import { canonicalPath, reservedFieldOf } from './dataPath'
 import { findNode } from './nodeIndex'
 import { valueTypeAt } from './pressFields'
 import { pressOf, unchanged } from './pressLayer'
@@ -95,7 +95,7 @@ export function bindingScopeArrays(document: TypstDocument, target: BindingTarge
 export function bindingPathProblem(fields: readonly DataField[], path: DataPath, property: BoundProperty, arrays: readonly (DataPath | null)[]): BindingProblem | null {
    const type = valueTypeAt(fields, path)
    if (type === null) return 'undeclaredPath'
-   if (isRowNumberPath(path) || type !== propertyFieldType(property)) return 'wrongType'
+   if (reservedFieldOf(path) !== null || type !== propertyFieldType(property)) return 'wrongType'
    return arrays.some(array => isPathInScope(path, array)) ? null : 'outOfScope'
 }
 

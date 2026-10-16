@@ -11,7 +11,7 @@
 
 // -- Utils Imports --
 import { arrayAncestors, canonicalPath, childPath, fieldAt, isPathAtOrUnder, lastKey, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
-import { mapDocumentPaths, pathUsages } from './pressCascade'
+import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, holdsFields, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { moveSampleValue, sampleHoldsKey } from './sampleReshape'
@@ -166,5 +166,5 @@ export function reparentField(document: TypstDocument, givenPath: DataPath, give
    const moved = mapDocumentPaths(document, candidate => replacePathPrefix(candidate, path, plan.newPath))
    const result: OperationResult = { document: withPress(moved.document, { ...press, fields, samples }), touched: moved.touched }
    if (cleared.length > 0) result.clearedRecursive = cleared.length
-   return result
+   return withStoppedNesting(document, result)
 }

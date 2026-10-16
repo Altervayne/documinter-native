@@ -17,14 +17,16 @@
  * no run names is dropped; a duplicate sample id is replaced and an active sample naming no sample is cleared.
  * A recursive flag where it may not stand (pressFields.ts clearMisplacedRecursion) is cleared, and a path stored in
  * its long form through a recursive field ('lines[].sub_lines[].label') is folded to its canonical form, each
- * reported.
+ * reported. A tree range whose `nested` names no recursive field directly under the items of the array it repeats
+ * over loses its tree keys, as does a range holding tree keys with no `nested`; a tree's indented column past the
+ * table's last column is cleared; each reported.
  * A path no field declares is kept and reported: a chip prints nothing, or the value when the data has one; a
  * comparison reading it is flagged incomplete and reads as missing data; a property bound to it prints its own value. A rule is never rewritten here:
  * dropping one comparison would silently widen or narrow it.
  */
 
 // -- Utils Imports --
-import { canonicalPath, fieldAt, isRowNumberPath } from './dataPath'
+import { canonicalPath, fieldAt, reservedFieldOf } from './dataPath'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { mapMasterLists, walkDocument } from './nodeIndex'
 import { mapDocumentPaths, pathUsages } from './pressCascade'
@@ -33,12 +35,13 @@ import { isChipPath } from './pressScope'
 import { canGridRepeat, canHoldRepeat, holdsTemplate, templateMayHold } from './repeatPlacement'
 import { referencedRanges } from './ruleSites'
 import { canonicalEdges, isEdgeOnTable } from './tableLines'
+import { hasTreeKeys, isTreePath, withoutRepeat, withoutTree } from './treeBinding'
 
 // -- Type Imports --
 import type { FieldUsageKind } from './pressCascade'
 import type { TextRangeId } from './ruleTypes'
 import type {
-   AssetHash, BlockNode, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, RegionKind, SampleId, TableRowBinding,
+   AssetHash, BlockNode, DataField, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, RegionKind, SampleId, TableRowBinding,
    TypstDocument,
 } from './types'
 
@@ -65,6 +68,11 @@ export type ValidationNotice =
    | { kind: 'placedFieldDropped'; nodeId: NodeId; field: 'align' | 'lock' }
    | { kind: 'repeatUnwrapped'; nodeId: NodeId }
    | { kind: 'rowRepeatDropped'; nodeId: NodeId; row: number }
+   /** A tree range that cannot nest (its `nested` names no recursive field directly under the items of the array it
+    *  repeats over, or it does not repeat), or tree settings with no tree: every tree key cleared. */
+   | { kind: 'nestingCleared'; nodeId: NodeId; row: number }
+   /** A tree's indented column past the table's last column, cleared (the default column applies). */
+   | { kind: 'indentColumnCleared'; nodeId: NodeId; row: number }
    | { kind: 'gridRepeatDropped'; nodeId: NodeId }
    | { kind: 'movedOutOfTemplate'; nodeId: NodeId }
 
@@ -210,7 +218,7 @@ function withoutRowRepeats(table: BlockNode, notices: ValidationNotice[]): Block
          continue
       }
       notices.push({ kind: 'rowRepeatDropped', nodeId: table.id, row: binding.row })
-      const { repeat: _stopped, ...kept } = binding
+      const kept = withoutRepeat(binding)
       if (kept.rules !== undefined) bindings.push(kept)
    }
    const { rowBindings: _previous, ...rest } = table
@@ -341,6 +349,14 @@ export function repairTable(table: BlockNode, notices: ValidationNotice[]): Bloc
       }
    }
    const columnTotal = Math.max(table.richHeaders?.length ?? 0, ...(table.richRows ?? []).map(row => row.length))
+   if (next.rowBindings?.some(binding => binding.indentColumn !== undefined && binding.indentColumn >= columnTotal)) {
+      next = { ...next, rowBindings: next.rowBindings.map(binding => {
+         if (binding.indentColumn === undefined || binding.indentColumn < columnTotal) return binding
+         notices.push({ kind: 'indentColumnCleared', nodeId: table.id, row: binding.row })
+         const { indentColumn: _outside, ...rest } = binding
+         return rest
+      }) }
+   }
    if (table.columnAlign !== undefined && table.columnAlign.length > columnTotal) {
       notices.push({ kind: 'columnAlignTrimmed', nodeId: table.id })
       next = { ...next, columnAlign: table.columnAlign.slice(0, columnTotal) }
@@ -407,7 +423,11 @@ export function isDeclaredUsage(press: PressLayer | undefined, kind: FieldUsageK
       case 'chip':
          return isChipPath(press, path)
       case 'repeat':
-         return press !== undefined && !isRowNumberPath(path) && fieldAt(press.fields, path)?.type === 'array'
+         return press !== undefined && reservedFieldOf(path) === null && fieldAt(press.fields, path)?.type === 'array'
+      case 'nested': {
+         const field = press === undefined || reservedFieldOf(path) !== null ? null : fieldAt(press.fields, path)
+         return field?.type === 'array' && field.recursive === true
+      }
       case 'visibility':
       case 'style':
       case 'property':
@@ -430,6 +450,18 @@ function repairRecursion(document: TypstDocument, notices: ValidationNotice[]): 
    return mapDocumentPaths(next, path => canonicalPath(fields, path), { keepBindings: true }).document
 }
 
+/** A table whose tree ranges each nest a recursive field directly under the items of the array they repeat over;
+ *  any other range holding tree keys loses them all. */
+function repairTrees(table: BlockNode, fields: readonly DataField[], notices: ValidationNotice[]): BlockNode {
+   const fits = (binding: TableRowBinding): boolean => binding.nested !== undefined && isTreePath(fields, binding.repeat, binding.nested)
+   if (!(table.rowBindings ?? []).some(binding => hasTreeKeys(binding) && !fits(binding))) return table
+   return { ...table, rowBindings: (table.rowBindings ?? []).map(binding => {
+      if (!hasTreeKeys(binding) || fits(binding)) return binding
+      notices.push({ kind: 'nestingCleared', nodeId: table.id, row: binding.row })
+      return withoutTree(binding)
+   }) }
+}
+
 function repairPress(document: TypstDocument, newId: () => NodeId, notices: ValidationNotice[]): TypstDocument {
    let next = document
    if (document.press !== undefined) {
@@ -437,7 +469,8 @@ function repairPress(document: TypstDocument, newId: () => NodeId, notices: Vali
       if (press !== document.press) next = { ...next, press }
    }
    next = repairRecursion(next, notices)
-   const tables = rewriteNodes(next, node => node.kind === 'block' && node.type === 'table' ? repairTable(node, notices) : node)
+   const fields = next.press?.fields ?? []
+   const tables = rewriteNodes(next, node => node.kind === 'block' && node.type === 'table' ? repairTrees(repairTable(node, notices), fields, notices) : node)
    next = rewriteNodes(tables.document, node => repairRanges(node, notices)).document
    for (const usage of pathUsages(next, () => true)) {
       if (!isDeclaredUsage(next.press, usage.kind, usage.path)) notices.push({ kind: 'unknownFieldPath', nodeId: usage.nodeId, path: usage.path })

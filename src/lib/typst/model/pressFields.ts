@@ -7,7 +7,7 @@
  */
 
 // -- Utils Imports --
-import { childPath, fieldAt, isDataKey, itemValueArray, parseDataPath, rowNumberArray, walkFields } from './dataPath'
+import { OUTLINE_KEY, childPath, fieldAt, isDataKey, itemValueArray, parseDataPath, reservedFieldOf, walkFields } from './dataPath'
 
 // -- Type Imports --
 import type { DataPathSegment } from './dataPath'
@@ -92,11 +92,11 @@ export function printingFieldAt(fields: readonly DataField[], path: DataPath): D
 }
 
 /** The type of the value a path reads, or null when no declared field gives it one: a field's own type, the
- *  item type for the item itself of an array of plain values ('tags[]'), a number for a row number
- *  ('items[].#'). */
+ *  item type for the item itself of an array of plain values ('tags[]'), a number for a row number or a level
+ *  ('items[].#', 'items[].#level'), a string for an outline ('items[].#outline'). */
 export function valueTypeAt(fields: readonly DataField[], path: DataPath): DataFieldType | null {
-   const counted = rowNumberArray(path)
-   if (counted !== null) return fieldAt(fields, counted)?.type === 'array' ? 'number' : null
+   const reserved = reservedFieldOf(path)
+   if (reserved !== null) return fieldAt(fields, reserved.array)?.type !== 'array' ? null : reserved.key === OUTLINE_KEY ? 'string' : 'number'
    const array = itemValueArray(path)
    if (array !== null) {
       const field = fieldAt(fields, array)

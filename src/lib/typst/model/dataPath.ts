@@ -24,10 +24,23 @@ export interface DataPathSegment {
 // #############
 
 const DATA_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/
-const SEGMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_-]*|#)(\[\])?$/
+const SEGMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_-]*|#|#level|#outline)(\[\])?$/
 
-/** The key of the row-number pseudo-field of an array item: 'items[].#' prints 1, 2, 3... */
+/** The key of the row-number pseudo-field of an array item: 'items[].#' prints 1, 2, 3... (in a tree, its number
+ *  under its parent). */
 export const ROW_NUMBER_KEY = '#'
+
+/** The key of an item's level: 1 for an item of the array itself, 2 for its children in a tree, and so on. */
+export const LEVEL_KEY = '#level'
+
+/** The key of an item's outline number in a tree: its own number after its parent's, '1.2.1'. */
+export const OUTLINE_KEY = '#outline'
+
+/** The keys of the built-in fields of an array item, written after its '[]' as the last segment. A data key
+ *  never starts with '#', so none collides with a field of the data. */
+export type ReservedKey = typeof ROW_NUMBER_KEY | typeof LEVEL_KEY | typeof OUTLINE_KEY
+
+const RESERVED_KEYS: ReadonlySet<string> = new Set([ROW_NUMBER_KEY, LEVEL_KEY, OUTLINE_KEY])
 
 // ########
 // # KEYS #
@@ -43,8 +56,8 @@ export function isDataKey(key: string): boolean {
 // # PATHS #
 // #########
 
-/** The segments of a path, or null when it is not a valid path. The row number '#' only follows an array's
- *  '[]'. */
+/** The segments of a path, or null when it is not a valid path. A built-in field ('#', '#level', '#outline') only
+ *  follows an array's '[]', as the last segment. */
 export function parseDataPath(path: string): DataPathSegment[] | null {
    if (path === '') return null
    const segments: DataPathSegment[] = []
@@ -55,8 +68,9 @@ export function parseDataPath(path: string): DataPathSegment[] | null {
       const key = match[1]
       const array = match[2] !== undefined
       const isLast = index === parts.length - 1
-      if (key === ROW_NUMBER_KEY && (!isLast || array || index === 0 || !segments[index - 1].array)) return null
-      if (key !== ROW_NUMBER_KEY && !isDataKey(key)) return null
+      const reserved = RESERVED_KEYS.has(key)
+      if (reserved && (!isLast || array || index === 0 || !segments[index - 1].array)) return null
+      if (!reserved && !isDataKey(key)) return null
       segments.push({ key, array })
    }
    return segments
@@ -123,13 +137,24 @@ export function itemValueArray(path: DataPath): DataPath | null {
    return path.endsWith('[]') && isDataPath(path) ? path.slice(0, -2) : null
 }
 
+/** The built-in field a path reads and the array whose items carry it ('lines[].#level' gives 'lines' and '#level'),
+ *  or null for a path to a field of the data. */
+export function reservedFieldOf(path: DataPath): { array: DataPath; key: ReservedKey } | null {
+   const marker = path.lastIndexOf('[].#')
+   if (marker === -1) return null
+   const key = path.slice(marker + 3)
+   if (!RESERVED_KEYS.has(key) || !isDataPath(path)) return null
+   return { array: path.slice(0, marker), key: key as ReservedKey }
+}
+
 export function isRowNumberPath(path: DataPath): boolean {
-   return path.endsWith(`[].${ROW_NUMBER_KEY}`) && isDataPath(path)
+   return reservedFieldOf(path)?.key === ROW_NUMBER_KEY
 }
 
 /** The path of the array a row-number path counts, or null. */
 export function rowNumberArray(path: DataPath): DataPath | null {
-   return isRowNumberPath(path) ? path.slice(0, -`[].${ROW_NUMBER_KEY}`.length) : null
+   const reserved = reservedFieldOf(path)
+   return reserved?.key === ROW_NUMBER_KEY ? reserved.array : null
 }
 
 // ##############

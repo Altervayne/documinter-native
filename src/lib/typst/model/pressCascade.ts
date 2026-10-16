@@ -4,7 +4,8 @@
  * text ranges and a repeat's items), and the property bindings (a frame's fill read from the data, propertyFrom.ts).
  * One mapper rewrites them all, so renaming a field reaches every copy of its path in one step, masters included.
  * Deleting removes chips, repeats and bindings: a chip removed from its text lets the runs around it merge again, a
- * row binding left with neither a repeat nor rules is dropped, a Repeat keeps its template with no array, a grid
+ * row binding left with neither a repeat nor rules is dropped, a tree range whose child array goes (or leaves the items
+ * of the array it repeats over) stops nesting, its tree settings with it, a Repeat keeps its template with no array, a grid
  * stops repeating, and a property loses its binding and prints its own value again. A condition is rewritten by a
  * rename and never by a delete: a comparison on a deleted field stays, flagged incomplete on read, since dropping it
  * would silently widen or narrow its rule. A change of a field's type keeps its bindings the same way (`keepBindings`):
@@ -18,6 +19,7 @@ import { mapInlineContents, rewriteNodes } from './inlineFields'
 import { walkDocument, walkNodes } from './nodeIndex'
 import { mapNodeBindings, nodeBindings } from './propertyFrom'
 import { nodeRuleSites } from './ruleSites'
+import { nestedChildKey, withoutTree } from './treeBinding'
 
 // -- Type Imports --
 import type { InlineContent, InlineRun } from '../../../types'
@@ -26,12 +28,13 @@ import type { RuleTarget } from './ruleSites'
 import type {
    CellRules, Comparison, ComparisonGroup, Condition, ConditionTerm, StyleRule, TargetRules, TextRange, Visibility,
 } from './ruleTypes'
-import type { BlockNode, DataField, DataPath, FlowNode, GridNode, NodeId, RepeatNode, TableRowBinding, TypstDocument } from './types'
+import type { BlockNode, DataField, DataPath, FlowNode, GridNode, NodeId, OperationResult, RepeatNode, TableRowBinding, TypstDocument } from './types'
 
 /** The new path, the same path to keep it, or null to remove what holds it. */
 export type PathMap = (path: DataPath) => DataPath | null
 
-export type FieldUsageKind = 'chip' | 'repeat' | 'visibility' | 'style' | 'property'
+/** `nested` is a tree range's child array ('lines[].sub_lines'), written beside the repeat it nests under. */
+export type FieldUsageKind = 'chip' | 'repeat' | 'nested' | 'visibility' | 'style' | 'property'
 
 export interface FieldUsage {
    /** The node writing the path; for a grid cell's binding, the grid. */
@@ -135,15 +138,22 @@ function mapRuns(content: InlineContent, mapPath: PathMap): InlineContent {
    return changed ? mergeRuns(runs) : content
 }
 
+/** A binding with its paths mapped. A tree goes, its settings with it, when its child array goes or no longer sits
+ *  directly under the items of the array the range repeats over. */
 function mapBinding(binding: TableRowBinding, mapPath: PathMap): TableRowBinding | null {
    const repeat = binding.repeat === undefined ? undefined : mapPath(binding.repeat) ?? undefined
    const rules = binding.rules === undefined ? undefined : mapTargetRules(binding.rules, mapPath)
-   if (repeat === binding.repeat && rules === binding.rules) return binding
+   const mappedNested = binding.nested === undefined ? undefined : mapPath(binding.nested) ?? undefined
+   const moved = mappedNested !== binding.nested || repeat !== binding.repeat
+   // A tree that already did not fit is validate's to clear and report; the map only takes one it breaks.
+   const nested = moved && nestedChildKey(repeat, mappedNested) === null ? undefined : mappedNested
+   if (repeat === binding.repeat && rules === binding.rules && nested === binding.nested) return binding
    if (repeat === undefined && rules === undefined) return null
-   const next: TableRowBinding = { row: binding.row }
-   if (binding.rowCount !== undefined) next.rowCount = binding.rowCount
+   const { repeat: _repeat, rules: _rules, ...kept } = nested === undefined ? withoutTree(binding) : binding
+   const next: TableRowBinding = kept
    if (repeat !== undefined) next.repeat = repeat
    if (rules !== undefined) next.rules = rules
+   if (nested !== undefined) next.nested = nested
    return next
 }
 
@@ -216,6 +226,20 @@ export function mapNodePaths(node: FlowNode, mapPath: PathMap, options: PathMapO
    return mapRanges(next, mapPath)
 }
 
+function treeRangeCount(document: TypstDocument): number {
+   let count = 0
+   walkDocument(document, ({ node }) => {
+      if (node.kind === 'block') count += (node.rowBindings ?? []).filter(binding => binding.nested !== undefined).length
+   })
+   return count
+}
+
+/** `result` with how many of the tree ranges of `before` it stopped (`stoppedNesting`), for the step's toast. */
+export function withStoppedNesting(before: TypstDocument, result: OperationResult): OperationResult {
+   const stopped = treeRangeCount(before) - treeRangeCount(result.document)
+   return stopped > 0 ? { ...result, stoppedNesting: stopped } : result
+}
+
 /** Every path in the document mapped. `touched` lists the nodes that changed. */
 export function mapDocumentPaths(document: TypstDocument, mapPath: PathMap, options: PathMapOptions = {}): { document: TypstDocument; touched: NodeId[] } {
    return rewriteNodes(document, node => mapNodePaths(node, mapPath, options))
@@ -249,7 +273,10 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
          return content
       })
       if (node.kind === 'block') {
-         for (const binding of node.rowBindings ?? []) if (binding.repeat !== undefined) record('repeat', binding.repeat)
+         for (const binding of node.rowBindings ?? []) {
+            if (binding.repeat !== undefined) record('repeat', binding.repeat)
+            if (binding.nested !== undefined) record('nested', binding.nested)
+         }
       }
       if (node.kind === 'repeat' && node.array !== undefined) record('repeat', node.array)
       if (node.kind === 'grid' && node.repeat !== undefined) record('repeat', node.repeat.array)

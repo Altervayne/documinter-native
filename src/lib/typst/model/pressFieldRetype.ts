@@ -13,7 +13,7 @@
 
 // -- Utils Imports --
 import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey, parseDataPath } from './dataPath'
-import { mapDocumentPaths, pathUsages } from './pressCascade'
+import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
@@ -209,5 +209,5 @@ export function applyRetype(document: TypstDocument, path: DataPath, next: DataF
    const mapped = mapDocumentPaths(document, plan.mapPath, { keepBindings: true })
    const result: OperationResult = { document: withPress(mapped.document, { ...press, fields: plan.fields, samples }), touched: mapped.touched }
    if (plan.consequences.clearedRecursive > 0) result.clearedRecursive = plan.consequences.clearedRecursive
-   return result
+   return withStoppedNesting(document, result)
 }

@@ -8,10 +8,15 @@
  * decides whether its target prints; an incomplete style rule never fires. A repeat's own visibility filters its
  * items before they are numbered, and every other rule inside the repeat sees the numbered items that print. A
  * parity test compiles the emitted Typst over the same cases and holds the two to the same answers.
+ *
+ * A tree range (treeBinding.ts) prints its items flattened, the way the emitted Typst walks them: in pre-order, each
+ * item followed by its children, the keep test (the range's visibility) run on an item before it is numbered, with its
+ * level known. An item the test drops takes its whole subtree with it, and the items that print are numbered among
+ * their printed siblings, so a hidden row renumbers the rows after it as a filtered one does.
  */
 
 // -- Utils Imports --
-import { arrayAncestors, fieldAt, itemValueArray, rowNumberArray } from './dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, arrayAncestors, fieldAt, itemValueArray, reservedFieldOf } from './dataPath'
 import { isJsonObject, readJsonText } from './jsonText'
 import { findNode } from './nodeIndex'
 import { isPresentValue } from './pressData'
@@ -20,6 +25,7 @@ import { ownRepeatSource, repeatSourcesOfNode, rowRepeatSource } from './pressSc
 import { comparisonProblem, isConditionWellFormed, isRuleComplete } from './ruleChecks'
 import { negatedOperator } from './ruleOperators'
 import { documentRuleSites } from './ruleSites'
+import { nestedChildKey } from './treeBinding'
 
 // -- Type Imports --
 import type { JsonValue } from './jsonText'
@@ -27,25 +33,34 @@ import type { RepeatSource } from './pressScope'
 import type { RuleScope } from './ruleChecks'
 import type { RuleSite } from './ruleSites'
 import type { Comparison, ComparisonOperand, Condition, StyleRule, Visibility } from './ruleTypes'
-import type { DataField, DataFieldType, DataPath, ItemRepeat, TableRowBinding, TypstDocument } from './types'
+import type { DataField, DataFieldType, DataPath, ItemRepeat, TableRowBinding, TreeNumbering, TypstDocument } from './types'
 
 // #########
 // # TYPES #
 // #########
 
 /** What a condition reads: the data root, and inside a repeat the array, the item and its 1-based number among
- *  the items that print (absent while the items are being filtered). */
+ *  the items that print (absent while the items are being filtered; in a tree, among its printed siblings). */
 export interface EvaluationContext {
    root:        JsonValue
    array?:      DataPath
    item?:       JsonValue
    itemNumber?: number
    /** Inside a repeat: the item's index in each array of the chain, outermost first, counted in the data before any
-    *  filter (the copy label's trail). One entry while repeats do not nest. */
+    *  filter (the copy label's trail); in a tree, one entry per level down to the item. One entry while repeats do not
+    *  nest. */
    trail?:      readonly number[]
-   /** Inside a repeat: how many repeats enclose the one this item belongs to (0 for an outermost repeat). */
+   /** Inside a repeat: how many repeats enclose the one this item belongs to (0 for an outermost repeat); in a tree,
+    *  how many levels are above the item (its level is one more). */
    depth?:      number
+   /** In a tree, once numbered: the item's number after its parent's, written in the tree's numbering ('1.2.1'). */
+   outline?:    string
+   /** In a tree, once numbered: how many of the item's children print. */
+   childCount?: number
 }
+
+/** A repeat whose items may nest, as a table's tree range reads it. */
+type TreeRepeat = ItemRepeat & { nested?: DataPath; numbering?: TreeNumbering }
 
 /** How often a rule holds: `matches` of `of` instances (1 outside a repeat, one per item inside one), and
  *  whether it is flagged incomplete where it sits. For a visibility, `matches` counts the instances that print;
@@ -75,9 +90,15 @@ function valueIn(from: JsonValue | undefined, relative: string): JsonValue | nul
    return value ?? null
 }
 
-/** The raw value a path reads where `context` stands. */
+/** The raw value a path reads where `context` stands. Outside a tree an item's level is 1 and its outline its
+ *  number. */
 function rawValue(path: DataPath, context: EvaluationContext): JsonValue | null {
-   if (rowNumberArray(path) !== null) return context.itemNumber ?? null
+   const reserved = reservedFieldOf(path)
+   if (reserved !== null) {
+      if (reserved.key === LEVEL_KEY) return context.depth === undefined ? null : context.depth + 1
+      if (reserved.key === OUTLINE_KEY) return context.outline ?? (context.itemNumber === undefined ? null : String(context.itemNumber))
+      return context.itemNumber ?? null
+   }
    if (itemValueArray(path) !== null) return context.item ?? null
    const arrays = arrayAncestors(path)
    if (arrays.length === 0) return valueIn(context.root, path)
@@ -232,23 +253,104 @@ function everyItem(root: JsonValue, array: DataPath): EvaluationContext[] {
 }
 
 /** The repeat a row range stands for, or null for a static range. */
-function bindingRepeat(binding: TableRowBinding): ItemRepeat | null {
+function bindingRepeat(binding: TableRowBinding): TreeRepeat | null {
    if (binding.repeat === undefined) return null
-   return { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
+   const repeat: TreeRepeat = { array: binding.repeat, ...(binding.rules === undefined ? {} : { itemRules: binding.rules }) }
+   if (binding.nested !== undefined) repeat.nested = binding.nested
+   if (binding.nested !== undefined && binding.numbering !== undefined) repeat.numbering = binding.numbering
+   return repeat
+}
+
+/** The key a tree's items hold their children under, or null for a flat repeat. */
+function childKeyOf(repeat: TreeRepeat): string | null {
+   return nestedChildKey(repeat.array, repeat.nested)
+}
+
+const ROMAN_NUMERALS: readonly [number, string][] = [
+   [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i'],
+]
+
+/** A positive number in letters as Typst's 'a' counts: a to z, then aa, ab... */
+function letterNumber(value: number): string {
+   let rest = value
+   let text = ''
+   while (rest > 0) {
+      rest -= 1
+      text = String.fromCharCode(97 + (rest % 26)) + text
+      rest = Math.floor(rest / 26)
+   }
+   return text
+}
+
+function romanNumber(value: number): string {
+   let rest = value
+   let text = ''
+   for (const [amount, symbol] of ROMAN_NUMERALS) {
+      while (rest >= amount) {
+         text += symbol
+         rest -= amount
+      }
+   }
+   return text
+}
+
+/** An item's outline from its number and those of its ancestors, outermost first, the way Typst's numbering
+ *  patterns write it: '1.2.3' for numbers, '1.a.i' for letters (numbers on the first level, letters on the second,
+ *  roman numerals below). */
+export function outlineText(numbers: readonly number[], numbering: TreeNumbering = 'numbers'): string {
+   if (numbering === 'numbers') return numbers.join('.')
+   return numbers.map((value, level) => (level === 0 ? String(value) : level === 1 ? letterNumber(value) : romanNumber(value))).join('.')
+}
+
+/** The items of a tree as the walk meets them: `tested` every item the keep test runs on (the children of an item it
+ *  drops are never reached), unnumbered; `printed` the items that print, in pre-order, numbered among their printed
+ *  siblings, with their outline and how many of their children print. A child array that is missing, null or not an
+ *  array makes its item a leaf. */
+function walkTree(fields: readonly DataField[], repeat: TreeRepeat, childKey: string, root: JsonValue): { tested: EvaluationContext[]; printed: EvaluationContext[] } {
+   const visibility = repeat.itemRules?.visibility
+   const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
+   const tested: EvaluationContext[] = []
+   const printed: EvaluationContext[] = []
+   const visit = (items: readonly JsonValue[], parentTrail: readonly number[], depth: number, parentNumbers: readonly number[]): number => {
+      let number = 0
+      items.forEach((item, index) => {
+         const trail = [...parentTrail, index]
+         const context: EvaluationContext = { root, array: repeat.array, item, trail, depth }
+         tested.push(context)
+         if (filtering && !isShown(fields, visibility, context)) return
+         number += 1
+         const numbers = [...parentNumbers, number]
+         const shown: EvaluationContext = { ...context, itemNumber: number, outline: outlineText(numbers, repeat.numbering) }
+         printed.push(shown)
+         const children = isJsonObject(item) && Object.hasOwn(item, childKey) ? item[childKey] : null
+         shown.childCount = visit(Array.isArray(children) ? children : [], trail, depth + 1, numbers)
+      })
+      return number
+   }
+   visit(itemsAt(root, repeat.array), [], 0, [])
+   return { tested, printed }
 }
 
 /** The items of a repeat that print, numbered from 1, filtered by its item visibility: a Repeat, a repeated grid
  *  row, or a table's repeated row range (its own visibility filters). Each keeps its trail, its index in the data
- *  taken before the filter, so a copy is named the same whatever prints around it, and its depth. A static range
- *  prints no item. */
-export function printedItems(fields: readonly DataField[], source: ItemRepeat | TableRowBinding, root: JsonValue): EvaluationContext[] {
+ *  taken before the filter, so a copy is named the same whatever prints around it, and its depth. A tree range's
+ *  items come flattened (walkTree). A static range prints no item. */
+export function printedItems(fields: readonly DataField[], source: TreeRepeat | TableRowBinding, root: JsonValue): EvaluationContext[] {
    const repeat = 'array' in source ? source : bindingRepeat(source)
    if (repeat === null) return []
+   const childKey = childKeyOf(repeat)
+   if (childKey !== null) return walkTree(fields, repeat, childKey, root).printed
    const visibility = repeat.itemRules?.visibility
    const filtering = visibility !== undefined && isConditionWellFormed(visibility.condition)
    return everyItem(root, repeat.array)
       .filter(context => !filtering || isShown(fields, visibility, context))
       .map((context, index) => ({ ...context, itemNumber: index + 1 }))
+}
+
+/** The items a repeat's keep test runs on, unnumbered: every item of a flat repeat, the items a tree's walk reaches. */
+function testedItems(fields: readonly DataField[], source: TreeRepeat, root: JsonValue): EvaluationContext[] {
+   const childKey = childKeyOf(source)
+   return childKey === null ? everyItem(root, source.array) : walkTree(fields, source, childKey, root).tested
 }
 
 /** The repeat a site's numbered scope reads: the target's own (a repeat's items, a table cell's or row's row
@@ -269,11 +371,12 @@ function sourceOfSite(document: TypstDocument, site: RuleSite, array: DataPath):
    return null
 }
 
-/** The contexts a site's rules are tested in: the root, or each printed item of the repeat in scope. */
+/** The contexts a site's rules are tested in: the root, each item the keep test of the repeat in scope runs on, or
+ *  each printed item of that repeat. */
 export function siteInstances(document: TypstDocument, fields: readonly DataField[], site: RuleSite, scope: RuleScope, root: JsonValue): EvaluationContext[] {
    if (scope.array === null) return [{ root }]
-   if (!scope.numbered) return everyItem(root, scope.array)
    const source = sourceOfSite(document, site, scope.array)
+   if (!scope.numbered) return source === null ? everyItem(root, scope.array) : testedItems(fields, source, root)
    return source === null ? [] : printedItems(fields, source, root)
 }
 
