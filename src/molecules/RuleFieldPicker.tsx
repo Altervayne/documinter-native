@@ -117,7 +117,7 @@ export function RuleFieldPicker({ anchorRect, entriesFor, valueOf, onPick, onCan
             onClick={() => onPick(entry.path)}
             className={clsx('flex w-full cursor-pointer items-center gap-2 px-3 py-[5px] text-left text-xs leading-4 transition-colors', isActive ? 'bg-data/14 text-text' : 'text-text/80')}
          >
-            {entry.isRowNumber
+            {entry.isRowNumber || entry.builtIn !== undefined
                ? <Hash size={13} className={clsx('shrink-0', isActive ? 'text-data' : 'text-muted')} />
                : <DataTypeIcon type={entry.type} className={clsx('shrink-0', isActive ? 'text-data' : 'text-muted')} />}
             <span className="shrink-0 font-mono text-[11.5px]">{entry.isRowNumber ? t.typstFieldRowNumber : <PathLabel label={entry.label} />}</span>

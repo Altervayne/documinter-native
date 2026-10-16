@@ -8,6 +8,7 @@
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
+import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Lib Imports --
@@ -23,6 +24,7 @@ import { readJsonObject } from '../lib/typst/model/jsonText'
 import { siblingsAt } from '../lib/typst/model/pressFields'
 import { pressOf } from '../lib/typst/model/pressLayer'
 import { importSample, seededSampleJson, uniqueSampleName } from '../lib/typst/model/pressSampleImport'
+import { treeStepMessage } from '../lib/typst/press/fieldMoveText'
 import { addSample, removeSample, renameSample, replaceSampleJson, setActiveSample, setSampleValue } from '../lib/typst/model/pressSampleOperations'
 import { addSampleImages } from '../lib/typst/model/sampleImageImport'
 import { removeSampleImage, renameSampleImage } from '../lib/typst/model/sampleImages'
@@ -34,7 +36,7 @@ import type { FieldPropertiesPatch } from '../lib/typst/model/pressFieldOperatio
 import type { JsonStep } from '../lib/typst/model/jsonText'
 import type { SampleImageImportOptions } from '../lib/typst/model/sampleImageImport'
 import type { SampleImageImport } from '../lib/typst/model/sampleImages'
-import type { DataField, DataPath, SampleId } from '../lib/typst/model/types'
+import type { DataField, DataPath, OperationResult, SampleId, TypstDocument } from '../lib/typst/model/types'
 
 const JSON_FILTERS = [{ name: 'JSON', extensions: ['json'] }]
 
@@ -50,6 +52,9 @@ export interface PressActions {
    updateField:       (path: DataPath, patch: FieldPropertiesPatch, property: string) => void
    /** A change of shape with its cascade (retypeConsequences), in one structural step. */
    retypeField:       (path: DataPath, patch: FieldPropertiesPatch) => void
+   /** Declares an array's items the same as the enclosing array's, or its own type again, in one structural step; the
+    *  toast names the tables that stopped nesting, never the flag the choice itself cleared. */
+   setFieldSame:      (path: DataPath, same: boolean) => void
    renameField:       (path: DataPath, key: string) => void
    /** Moves a field to `index` among the children of `parentPath` (null: the root), as planFieldMove counts it. */
    moveField:         (path: DataPath, parentPath: DataPath | null, index: number) => void
@@ -82,11 +87,22 @@ export interface PressActions {
 export function usePressActions(): PressActions {
    const { t, lang } = useLang()
    const editing = useTypstEditing()
+   // Read when a toast is due, not before: a surface may run the actions without a toast host.
+   const toast = useToast()
    const { document } = editing
    const structural = { coalesce: false }
 
    function commitStructure(operation: Parameters<typeof editing.commit>[1]): void {
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, operation, structural)
+   }
+
+   /** One structural step that says what it did to the trees (the tables that stopped nesting, the "Same as"
+    *  settings it cleared), counted, when it did any. */
+   function commitStructureSaying(operation: (current: TypstDocument) => OperationResult, ownClears = 0): void {
+      const planned = operation(document)
+      const message = treeStepMessage({ ...planned, clearedRecursive: Math.max(0, (planned.clearedRecursive ?? 0) - ownClears) }, t)
+      commitStructure(operation)
+      if (message !== null) toast.showToast(message, { type: 'success' })
    }
 
    function addFieldAction(parentPath: DataPath | null): string {
@@ -168,10 +184,11 @@ export function usePressActions(): PressActions {
    return {
       addField:        addFieldAction,
       updateField:     (path, patch, property) => editing.commit(typstPressFieldUndoKind(path, property), current => updateSeededField(current, path, patch, todayIso())),
-      retypeField:     (path, patch) => commitStructure(current => updateSeededField(current, path, patch, todayIso())),
+      retypeField:     (path, patch) => commitStructureSaying(current => updateSeededField(current, path, patch, todayIso())),
       renameField:     (path, key) => commitStructure(current => renameSeededField(current, path, key, todayIso())),
-      moveField:       (path, parentPath, index) => commitStructure(current => reparentField(current, path, parentPath, index)),
-      deleteField:     path => commitStructure(current => removeField(current, path)),
+      setFieldSame:    (path, same) => commitStructureSaying(current => updateSeededField(current, path, same ? { recursive: true } : { recursive: undefined }, todayIso()), same ? 0 : 1),
+      moveField:       (path, parentPath, index) => commitStructureSaying(current => reparentField(current, path, parentPath, index)),
+      deleteField:     path => commitStructureSaying(current => removeField(current, path)),
       showSample:      sampleId => editing.applyView(current => setActiveSample(current, sampleId)),
       newSample,
       duplicateSample,

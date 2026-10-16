@@ -19,16 +19,18 @@ import type { DataFieldType, DataPath, NodeId } from '../../lib/typst/model/type
 interface RetypeDialogProps {
    path:         DataPath
    type:         DataFieldType
+   /** What the change makes of the field when that is not a type (the "Same as" setting). */
+   typeName?:    string
    consequences: RetypeConsequences
    onConfirm:    () => void
    onCancel:     () => void
 }
 
 /** Asks before a change of type that takes something with it, naming what goes, what stays and where. */
-export function RetypeDialog({ path, type, consequences, onConfirm, onCancel }: RetypeDialogProps) {
+export function RetypeDialog({ path, type, typeName: namedAs, consequences, onConfirm, onCancel }: RetypeDialogProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const typeName = dataTypeLabel(type, t)
+   const typeName = namedAs ?? dataTypeLabel(type, t)
    const placeNames = (nodeIds: readonly NodeId[]): string => [...new Set(nodeIds)]
       .map(nodeId => {
          const node = findNode(editing.document, nodeId)?.node

@@ -1,16 +1,17 @@
 /*
  * The rows of the field picker a condition's field is chosen from. Inside a target that reads the items of a
  * repeat, "This row" comes first: the item's fields by their own key, the item itself of an array of plain
- * values, and the row number (only where the items are numbered). Then every field the root can read, objects
+ * values, the row number (only where the items are numbered) and, where the items hold a recursive field, the
+ * outline number (numbered items only) and the level. Then every field the root can read, objects
  * and arrays included: they take the presence tests, and an array of plain values also contains. No "New field"
  * row: a field is born in the Data panel with its type. Comparing with another field offers only fields of the
  * same type.
  */
 
 // -- Utils Imports --
-import { ROW_NUMBER_KEY, childPath, fieldAt, walkFields } from '../model/dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, ROW_NUMBER_KEY, childPath, fieldAt, walkFields } from '../model/dataPath'
 import { plainItemType, valueTypeAt } from '../model/pressFields'
-import { matchRank } from '../press/fieldPicker'
+import { holdsRecursiveField, matchRank } from '../press/fieldPicker'
 
 // -- Type Imports --
 import type { DataField, DataFieldType, DataPath } from '../model/types'
@@ -26,6 +27,8 @@ export interface RuleFieldEntry {
    type:    DataFieldType
    section: 'row' | 'fields'
    isRowNumber: boolean
+   /** The outline number or the level of a tree's items, named by their key ('outline', 'level'). */
+   builtIn?: 'outline' | 'level'
 }
 
 export interface RuleFieldOptions {
@@ -39,6 +42,9 @@ export interface RuleFieldOptions {
    exclude?:  DataPath
    /** Whether the row number label matches the typed text, the label being the interface's. */
    rowNumberMatches: boolean
+   /** Whether the interface's words for the outline number and the level match the typed text. */
+   outlineMatches?: boolean
+   levelMatches?: boolean
 }
 
 // ##############
@@ -62,6 +68,14 @@ function rowEntries(fields: readonly DataField[], query: string, options: RuleFi
    }
    if (options.numbered && options.rowNumberMatches) {
       entries.push({ path: childPath(options.repeated, true, ROW_NUMBER_KEY), label: '', type: 'number', section: 'row', isRowNumber: true })
+   }
+   if (holdsRecursiveField(fields, options.repeated)) {
+      if (options.numbered && (options.outlineMatches === true || matchRank('outline', query) > 0)) {
+         entries.push({ path: childPath(options.repeated, true, OUTLINE_KEY), label: 'outline', type: 'string', section: 'row', isRowNumber: false, builtIn: 'outline' })
+      }
+      if (options.levelMatches === true || matchRank('level', query) > 0) {
+         entries.push({ path: childPath(options.repeated, true, LEVEL_KEY), label: 'level', type: 'number', section: 'row', isRowNumber: false, builtIn: 'level' })
+      }
    }
    return entries
 }

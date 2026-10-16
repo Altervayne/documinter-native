@@ -3,7 +3,9 @@
  * when or Hide when on a target with no condition opens the field picker under the toggle, and picking a field
  * sets "has a value": two clicks, no window. Escape on the picker leaves it at Always. Always (or the field's reset)
  * removes the condition, and choosing Show when or Hide when again puts it back while the selection stays on this
- * node. On a repeat's items it reads Items: All items or Only items where, the filter tested on each item.
+ * node. On a repeat's items it reads Items: All items or Only items where, the filter tested on each item. On the
+ * range of a table that nests (`asTreeItems`) it also offers Hide when, and reads Row rules once a hide rule is the
+ * range's one visibility: a range has one, tested on each item before numbering, whichever word it is set in.
  */
 
 // -- React Imports --
@@ -36,9 +38,11 @@ interface VisibilityFieldProps {
    target: RuleTarget
    /** The line under the toggle. */
    help?:  string
+   /** The target is the repeating range of a tree table: its items filter, with Hide when as a third choice. */
+   asTreeItems?: boolean
 }
 
-export function VisibilityField({ target, help }: VisibilityFieldProps) {
+export function VisibilityField({ target, help, asTreeItems = false }: VisibilityFieldProps) {
    const { t } = useLang()
    const { document } = useTypstEditing()
    const builder = useRuleBuilder()
@@ -68,11 +72,12 @@ export function VisibilityField({ target, help }: VisibilityFieldProps) {
       actions.startVisibility(subject, choice, rect)
    }
 
-   const forItems = target.kind === 'items'
-   const label = forItems ? t.typstItemsLabel : t.typstVisibility
+   const forItems = target.kind === 'items' || asTreeItems
+   const label = asTreeItems && visibility?.mode === 'hideWhen' ? t.typstTreeRowRules : forItems ? t.typstItemsLabel : t.typstVisibility
    const always = forItems ? t.typstItemsAll : t.typstShowAlways
+   const itemOptions = [{ value: 'always' as const, label: t.typstItemsAll }, { value: 'showWhen' as const, label: t.typstItemsOnly }]
    const options = forItems
-      ? [{ value: 'always' as const, label: t.typstItemsAll }, { value: 'showWhen' as const, label: t.typstItemsOnly }]
+      ? asTreeItems ? [...itemOptions, { value: 'hideWhen' as const, label: t.typstHideWhen, icon: <EyeOff size={13} /> }] : itemOptions
       : [
          { value: 'always' as const, label: t.typstShowAlways },
          { value: 'showWhen' as const, label: t.typstShowWhen, icon: <Eye size={13} /> },

@@ -2,13 +2,14 @@
  * The rows of the field picker a chip is chosen from, for what was typed after "{" and where the text sits.
  * Inside a repeat, the item comes first: "This item" in a Repeat's template, "This row" in a repeated table or grid
  * row, with the item's fields by their own key, the item itself for an array of plain values, and its number (the
- * row number of a table, the item number elsewhere). Then every field that prints a value, by its full path; an
+ * row number of a table, the item number elsewhere). Where the items hold a recursive field (a table that can nest),
+ * the field is listed there disabled, and the item number, the outline number and the level sit under Built in. Then every field that prints a value, by its full path; an
  * array is listed but cannot be chosen (it repeats, it never prints as one chip). A typed text that names no field
  * exactly also offers to create a field of that name.
  */
 
 // -- Utils Imports --
-import { ROW_NUMBER_KEY, childPath, fieldAt, lastKey, walkFields } from '../model/dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, ROW_NUMBER_KEY, childPath, fieldAt, lastKey, walkFields } from '../model/dataPath'
 import { holdsFields, plainItemType } from '../model/pressFields'
 import { templateHolderOf } from './repeatChrome'
 
@@ -19,13 +20,13 @@ import type { DataField, DataFieldType, DataPath, NodeId, TypstDocument } from '
 // # TYPES #
 // #########
 
-export type FieldPickerSection = 'row' | 'fields'
+export type FieldPickerSection = 'row' | 'builtIn' | 'fields'
 
 /** What repeats where the text sits: a table's row range, a grid's repeated row, or a Repeat's template (an item). */
 export type FieldScopeKind = 'table' | 'grid' | 'item'
 
 export interface FieldPickerEntry {
-   kind:     'field' | 'rowNumber' | 'itemValue' | 'array'
+   kind:     'field' | 'rowNumber' | 'outline' | 'level' | 'itemValue' | 'array'
    path:     DataPath
    /** What the row shows: the key inside "This row", the full path elsewhere. */
    label:    string
@@ -66,7 +67,19 @@ export function keyFromTypedName(name: string): string {
    return name.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_-]/g, '').replace(/^[0-9-]+/, '')
 }
 
-function rowEntries(fields: readonly DataField[], array: DataPath, query: string): FieldPickerEntry[] {
+/** The words that name a table's built-in fields in the interface language, for matching what was typed. */
+export interface BuiltInLabels {
+   rowNumber: string
+   outline:   string
+   level:     string
+}
+
+/** Whether the items of the array at `array` hold a recursive field: the array can be nested into a tree. */
+export function holdsRecursiveField(fields: readonly DataField[], array: DataPath): boolean {
+   return fieldAt(fields, array)?.fields?.some(child => child.type === 'array' && child.recursive === true) ?? false
+}
+
+function rowEntries(fields: readonly DataField[], array: DataPath, query: string, isTree: boolean): FieldPickerEntry[] {
    const field = fieldAt(fields, array)
    if (field === null || field.type !== 'array') return []
    const entries: FieldPickerEntry[] = []
@@ -77,12 +90,24 @@ function rowEntries(fields: readonly DataField[], array: DataPath, query: string
       }
    } else if (holdsFields(field)) {
       walkFields(field.fields ?? [], (child, path) => {
+         if (child.type === 'array' && child.recursive === true && isTree) {
+            // Shown and refused: it repeats the row under each item, it never prints.
+            if (matchRank(path, query) > 0) entries.push({ kind: 'array', path: `${array}[].${path}`, label: path, section: 'row', type: 'array', disabled: true })
+            return
+         }
          if (child.type === 'object' || child.type === 'array' || path.includes('[]')) return
          const label = path
          if (matchRank(label, query) > 0) entries.push({ kind: 'field', path: `${array}[].${path}`, label, section: 'row', type: child.type, disabled: false })
       })
    }
-   entries.push({ kind: 'rowNumber', path: childPath(array, true, ROW_NUMBER_KEY), label: '', section: 'row', type: 'number', disabled: false })
+   const section = isTree ? 'builtIn' : 'row'
+   entries.push({ kind: 'rowNumber', path: childPath(array, true, ROW_NUMBER_KEY), label: isTree ? ROW_NUMBER_KEY : '', section, type: 'number', disabled: false })
+   if (isTree) {
+      entries.push(
+         { kind: 'outline', path: childPath(array, true, OUTLINE_KEY), label: 'outline', section, type: 'string', disabled: false },
+         { kind: 'level', path: childPath(array, true, LEVEL_KEY), label: 'level', section, type: 'number', disabled: false },
+      )
+   }
    return entries
 }
 
@@ -105,8 +130,15 @@ export function fieldPickerModel(
    repeated:         DataPath | null,
    rowNumberMatches: boolean,
    scopeKind:        FieldScopeKind = 'table',
+   labels?:          BuiltInLabels,
 ): FieldPickerModel {
-   const rows = repeated === null ? [] : rowEntries(fields, repeated, query).filter(entry => entry.kind !== 'rowNumber' || rowNumberMatches)
+   const isTree = scopeKind === 'table' && repeated !== null && holdsRecursiveField(fields, repeated)
+   const matchesBuiltIn = (entry: FieldPickerEntry): boolean => {
+      if (entry.kind === 'rowNumber') return rowNumberMatches || (isTree && matchRank(ROW_NUMBER_KEY, query) > 0)
+      if (entry.kind === 'outline' || entry.kind === 'level') return matchRank(entry.label, query) > 0 || (labels !== undefined && matchRank(labels[entry.kind], query) > 0)
+      return true
+   }
+   const rows = repeated === null ? [] : rowEntries(fields, repeated, query, isTree).filter(matchesBuiltIn)
    const ranked: { entry: FieldPickerEntry; rank: number }[] = []
    walkFields(fields, (field, path) => {
       // A path through an array reads an item: only a row repeating over that array can hold it.
@@ -128,7 +160,7 @@ export function fieldPickerModel(
 /** The choosable entry the typed text names exactly (its full path or its last key), or null. */
 export function findExactEntry(entries: readonly FieldPickerEntry[], query: string): FieldPickerEntry | null {
    if (query === '') return null
-   return entries.find(entry => !entry.disabled && entry.kind !== 'rowNumber' && (entry.path === query || entry.label === query || lastKey(entry.path) === query)) ?? null
+   return entries.find(entry => !entry.disabled && entry.kind !== 'rowNumber' && entry.kind !== 'outline' && entry.kind !== 'level' && (entry.path === query || entry.label === query || lastKey(entry.path) === query)) ?? null
 }
 
 /** The entries a person can choose, in order: the arrow keys walk these, then the "New field" row. */

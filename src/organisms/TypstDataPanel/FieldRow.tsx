@@ -2,12 +2,13 @@
 import type { MouseEvent, PointerEvent } from 'react'
 
 // -- Icon Imports --
-import { ChevronDown, ChevronRight, CornerDownRight, GripVertical } from 'lucide-react'
+import { ChevronDown, ChevronRight, CornerDownRight, GripVertical, ListTree } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
+import { arrayAncestors, lastKey } from '../../lib/typst/model/dataPath'
 import { hexColorOf } from '../../lib/typst/model/dataValues'
 import { holdsFields } from '../../lib/typst/model/pressFields'
 import { dataTypeLabel } from '../../lib/typst/press/dataLabels'
@@ -57,6 +58,7 @@ export function FieldRow({
 }: FieldRowProps) {
    const { t } = useLang()
    const holds = holdsFields(row.field)
+   const sameAs = row.field.recursive === true ? arrayAncestors(row.path).at(-1) : undefined
    const swatch = row.field.type === 'color' ? hexColorOf(value) : null
    const shown = row.field.type === 'image' ? value.slice(value.lastIndexOf('/') + 1) : value
    let look = isExpanded ? 'rounded-t-md bg-data/12 text-text' : 'rounded-md text-muted hover:bg-hover hover:text-text'
@@ -108,6 +110,11 @@ export function FieldRow({
          )}
          <DataTypeIcon type={row.field.type} className={`shrink-0 ${isExpanded ? 'text-data' : 'text-faint'}`} />
          <span className="max-w-[62%] shrink-0 truncate font-mono text-[11.5px] text-text">{row.field.key}</span>
+         {sameAs !== undefined && (
+            <span data-same-as="" className="inline-flex shrink-0 items-center gap-[3px] rounded bg-data/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-data">
+               <ListTree size={10} />{t.typstTreeTagSame.replace('{array}', () => lastKey(sameAs))}
+            </span>
+         )}
          {dropInto !== null && !dropInto.isRefused ? (
             <span className="ml-auto flex min-w-0 shrink items-center gap-1 text-[11px] text-accent-text">
                <CornerDownRight size={12} className="shrink-0" />

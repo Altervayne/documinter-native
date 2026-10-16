@@ -25,6 +25,7 @@ import { DataTypeIcon } from '../atoms/DataTypeIcon'
 
 // -- Type Imports --
 import type { FieldPickerEntry, FieldPickerModel } from '../lib/typst/press/fieldPicker'
+import type { T } from '../lib/i18n'
 
 interface FieldPickerMenuProps {
    model:       FieldPickerModel
@@ -59,6 +60,24 @@ function PathLabel({ label, query }: { label: string; query: string }) {
    return <>{parts}</>
 }
 
+function isBuiltIn(entry: FieldPickerEntry): boolean {
+   return entry.kind === 'rowNumber' || entry.kind === 'outline' || entry.kind === 'level'
+}
+
+function sectionTitle(section: FieldPickerEntry['section'], scopeKind: FieldPickerModel['scopeKind'], t: T): string {
+   if (section === 'fields') return t.typstFieldPickerFields
+   if (section === 'builtIn') return t.typstTreeBuiltIns
+   return scopeKind === 'item' ? t.typstPickerThisItem : t.typstFieldPickerThisRow
+}
+
+/** What a built-in row says of itself on the right, or null for a field. */
+function builtInMeta(entry: FieldPickerEntry, t: T): string | null {
+   if (entry.kind === 'outline') return `${t.typstTreeChipOutline}, ${t.typstTreeChipOutlineMeta}`
+   if (entry.kind === 'level') return `${t.typstTreeChipLevel}, ${t.typstTreeChipLevelMeta}`
+   if (entry.kind === 'rowNumber') return entry.section === 'builtIn' ? t.typstTreeChipItemMeta : '1, 2, 3'
+   return null
+}
+
 export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf, itemCount, onChoose, onChooseNew }: FieldPickerMenuProps) {
    const { t } = useLang()
    const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
@@ -72,15 +91,16 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
          lastSection = entry.section
          rows.push(
             <div key={`section-${entry.section}`} className="px-3 pb-0.5 pt-1.5 text-[0.6rem] font-semibold uppercase tracking-wider text-muted">
-               {entry.section === 'fields' ? t.typstFieldPickerFields : model.scopeKind === 'item' ? t.typstPickerThisItem : t.typstFieldPickerThisRow}
+               {sectionTitle(entry.section, model.scopeKind, t)}
             </div>,
          )
       }
       const choosableIndex = choosable.indexOf(entry)
       const isActive = choosableIndex !== -1 && choosableIndex === activeIndex
-      const value = entry.kind === 'rowNumber' ? '1, 2, 3'
+      const value = builtInMeta(entry, t)
+         ?? (entry.kind === 'array' && entry.section === 'row' ? t.typstTreeArrayNoChip
          : entry.kind === 'array' ? (itemCount(entry.path) === 1 ? t.typstDataItemCountOne : t.typstDataItemCount.replace('{count}', String(itemCount(entry.path))))
-         : valueOf(entry.path)
+         : valueOf(entry.path))
       rows.push(
          <button
             key={entry.path}
@@ -92,16 +112,16 @@ export function FieldPickerMenu({ model, query, activeIndex, anchorRect, valueOf
                isActive ? 'bg-data/14 text-text' : 'text-text/80'
             } ${entry.disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-data/14 hover:text-text'}`}
          >
-            {entry.kind === 'rowNumber'
+            {isBuiltIn(entry)
                ? <Hash size={13} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />
                : <DataTypeIcon type={entry.type} className={isActive ? 'shrink-0 text-data' : 'shrink-0 text-muted'} />}
             <span className="shrink-0 font-mono text-[11.5px]">
-               {entry.kind === 'rowNumber' ? numberLabel : <PathLabel label={entry.label} query={query} />}
+               {entry.kind === 'rowNumber' && entry.label === '' ? numberLabel : isBuiltIn(entry) ? entry.label : <PathLabel label={entry.label} query={query} />}
             </span>
             <span className="min-w-0 flex-1 truncate text-right text-muted">{value}</span>
          </button>,
       )
-      if (entry.kind === 'array') {
+      if (entry.kind === 'array' && entry.section === 'fields') {
          rows.push(<div key={`${entry.path}-hint`} className="px-3 pb-1 pl-[33px] text-[11px] leading-[14px] text-muted">{t.typstFieldPickerArrayHint}</div>)
       }
    }

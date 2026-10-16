@@ -159,5 +159,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
       removeColumn: (tableId, column) => commitShape(document => removeTableColumn(document, tableId, column)),
       repeatTableRow: (tableId, row, array) => tableRepeat.repeatRow(tableId, row, array),
       stopTableRepeat: tableId => tableRepeat.stopRepeating(tableId),
+      nestTableItems: (tableId, row, path, column) => tableRepeat.nestItems(tableId, row, path, column),
+      stopTableNesting: tableId => tableRepeat.stopNesting(tableId),
    }
 }

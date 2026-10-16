@@ -73,7 +73,8 @@ export function addField(document: TypstDocument, parentPath: DataPath | null, i
  *  objects) drops what the new type cannot print, and rules comparing the old type are flagged incomplete; a
  *  change of shape is applied with its cascade (retypeConsequences names it). An array made from another type
  *  holds objects unless the patch names its item type. Undo: coalesces per field and property, or structural
- *  for a change of shape. */
+ *  for a change of shape and for setting or clearing the recursive flag ("Same as the enclosing array"), which is
+ *  refused where the flag may not stand. */
 export function updateField(document: TypstDocument, given: DataPath, patch: FieldPropertiesPatch): OperationResult {
    const press = pressOf(document)
    const path = canonicalPath(press.fields, given)
@@ -81,9 +82,11 @@ export function updateField(document: TypstDocument, given: DataPath, patch: Fie
    if (current === null) return unchanged(document)
    const next = patchedField(current, patch)
    if (sameField(current, next) || !isFieldShapeValid(next)) return unchanged(document)
-   if (fieldShape(next) !== fieldShape(current)) return applyRetype(document, path, next)
    const fields = updateFieldAt(press.fields, path, () => next)
    if (fields === null) return unchanged(document)
+   // The flag only stands where recursion can: an array of objects inside the items of an array of objects.
+   if (next.recursive === true && current.recursive !== true && clearMisplacedRecursion(fields).cleared.length > 0) return unchanged(document)
+   if (fieldShape(next) !== fieldShape(current) || (next.recursive === true) !== (current.recursive === true)) return applyRetype(document, path, next)
    return { document: withPress(document, { ...press, fields }), touched: [] }
 }
 

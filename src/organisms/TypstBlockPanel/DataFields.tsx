@@ -1,9 +1,10 @@
 /*
  * The Data section: everything on a node the data drives. A Repeat or a repeated grid row has its own
  * (RepeatDataFields.tsx). Any other node: a table's repeat (which row, over which array, how many items the sample
- * holds, and the way back to a static row), the node's Visibility and Style rules, the rules inside it, and Repeat
- * for each item of where a repeat can start. A node of a repeat's template hidden in some of the copies says in how
- * many.
+ * holds, and the way back to a static row), then Nested items and, for a tree, its indent, numbering, page breaks,
+ * Items and Item style rules (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
+ * Repeat for each item of where a repeat can start. A node of a repeat's template hidden in some of the copies says
+ * in how many.
  */
 
 // -- Icon Imports --
@@ -16,9 +17,12 @@ import { useTableRepeat } from '../../hooks/useTableRepeat'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 
 // -- Lib Imports --
+import { treeRangeOf } from '../../lib/typst/model/bindingOperations'
 import { repeatedRangeOf } from '../../lib/typst/model/tableLines'
+import { lastKey } from '../../lib/typst/model/dataPath'
 import { displayedRowNumber } from '../../lib/typst/press/dataLabels'
 import { nodesHiddenInSomeItems } from '../../lib/typst/press/hiddenNodes'
+import { treeFactsOf } from '../../lib/typst/press/treeFacts'
 import { repeatHolderOf } from '../../lib/typst/repeatMenuEntries'
 
 // -- Component Imports --
@@ -29,6 +33,7 @@ import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
 import { RepeatDataFields } from './RepeatDataFields'
 import { RepeatStartField } from './RepeatStartField'
+import { NestedItemsField, TreeItemFields, TreeLayoutFields } from './TreeDataFields'
 
 // -- Type Imports --
 import type { BlockNode, FlowNode } from '../../lib/typst/model/types'
@@ -48,6 +53,7 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
    return (
       <>
          {leaf?.type === 'table' && <RepeatsField table={leaf} />}
+         {leaf?.type === 'table' && <TableTreeFields table={leaf} />}
          {/* Keyed by node: a condition removed with Always is kept to put back only while this node is selected. */}
          <VisibilityField key={node.id} target={target} help={hiddenLine} />
          <StyleRulesField target={target} />
@@ -57,24 +63,46 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
    )
 }
 
-/** A table whose row repeats: which row, over which array and how many items the sample holds, and the way
- *  back to a static row. */
+/** A repeating table's tree: Nested items, and once it nests the layout of its levels and the range's Items and Item
+ *  style rules. */
+function TableTreeFields({ table }: { table: BlockNode }) {
+   const range = repeatedRangeOf(table)
+   if (range === null || range.repeat === undefined) return null
+   const tree = treeRangeOf(table)
+   return (
+      <>
+         <NestedItemsField table={table} range={range} />
+         {tree !== null && <TreeLayoutFields table={table} range={tree} />}
+         {tree !== null && <TreeItemFields table={table} range={tree} />}
+      </>
+   )
+}
+
+/** A table whose row repeats: which row, over which array and how many items the sample holds (and, for a tree, the
+ *  items under each), and the way back to a static row. */
 function RepeatsField({ table }: { table: BlockNode }) {
    const { t } = useLang()
+   const editing = useTypstEditing()
    const chips = useFieldChips()
    const repeat = useTableRepeat()
    const binding = repeatedRangeOf(table)
    if (binding === null || binding.repeat === undefined) return null
    const array = binding.repeat
-   const summary = t.typstRepeatSummary
+   const child = binding.nested === undefined ? null : lastKey(binding.nested)
+   const counted = treeFactsOf(editing.document, table.id)?.items ?? chips?.itemCount(array) ?? 0
+   const summary = (child === null ? t.typstRepeatSummary : t.typstTreeSummaryTree)
       .replace('{row}', String(displayedRowNumber(binding.row)))
-      .replace('{count}', String(chips?.itemCount(array) ?? 0))
-   const [before, after = ''] = summary.split('{array}')
+      .replace('{count}', String(child === null ? chips?.itemCount(array) ?? 0 : counted))
+   const parts = summary.split(/({array}|{field})/)
    return (
       <TypstInspectorField label={t.typstRepeatField}>
          <div className="flex items-start gap-2 text-xs leading-[17px] text-text">
             <Repeat size={13} className="mt-px shrink-0 text-data" />
-            <span>{before}<b className="font-mono font-medium text-data">{array}</b>{after}</span>
+            <span>{parts.map((part, index) => {
+               if (part === '{array}') return <b key={index} className="font-mono font-medium text-data">{array}</b>
+               if (part === '{field}') return <b key={index} className="font-mono font-medium text-data">{child}</b>
+               return part
+            })}</span>
          </div>
          <div>
             <Button variant="ghost" size="sm" onClick={() => repeat.stopRepeating(table.id)}><X size={13} />{t.typstRepeatStop}</Button>

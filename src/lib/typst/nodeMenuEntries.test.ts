@@ -576,7 +576,7 @@ describe('the canvas sub-targets: a table row and cell, a printed field', () => 
       expect(rows.slice(rows.indexOf('# This field: items[].description'))).toEqual([
          '# This field: items[].description', ...ROW_RULES, 'Row 1 >', 'This cell >', 'Table >', ...TAIL,
       ])
-      expect(lines(submenu(entries, 'rowData'))).toEqual(['Repeat for each item of >', ...ROW_RULES])
+      expect(lines(submenu(entries, 'rowData'))).toEqual(['Repeat for each item of >', 'Nest items from >', ...ROW_RULES])
    })
 
    it('refuses the row\'s Repeat for a cell of a table inside a Repeat, and selects the Repeat by its array', () => {

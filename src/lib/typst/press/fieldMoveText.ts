@@ -102,6 +102,17 @@ export function withPrunedBindings(message: string | null, prunedBindings: numbe
    return message === null ? bindings : `${message} ${bindings}`
 }
 
+/** What a step did to the trees: the tables that stopped nesting and the "Same as" settings it cleared, counted; null
+ *  when it touched none. Said in the toast after a delete, a move or a change of shape, never silent. */
+export function treeStepMessage(result: { stoppedNesting?: number; clearedRecursive?: number }, t: T): string | null {
+   const sentences: string[] = []
+   const stopped = result.stoppedNesting ?? 0
+   const cleared = result.clearedRecursive ?? 0
+   if (stopped > 0) sentences.push(counted(stopped, t.typstTreeStoppedByFieldOne, t.typstTreeStoppedByFieldMany))
+   if (cleared > 0) sentences.push(counted(cleared, t.typstTreeSameClearedOne, t.typstTreeSameClearedMany))
+   return sentences.length === 0 ? null : sentences.join(' ')
+}
+
 // #########
 // # MOVES #
 // #########
@@ -217,6 +228,8 @@ export function retypeMessage(
       const places = placesSlot(consequences.flaggedRules.map((target: RuleTarget) => target.nodeId))
       sentences.push(counted(rules, t.typstDataRetypeRulesOne, t.typstDataRetypeRulesMany).replace('{them}', () => them).replace('{places}', () => places))
    }
+   if (consequences.stoppedNesting > 0) sentences.push(counted(consequences.stoppedNesting, t.typstDataRetypeStopsNestingOne, t.typstDataRetypeStopsNestingMany))
+   if (consequences.clearedRecursive > 0) sentences.push(counted(consequences.clearedRecursive, t.typstDataRetypeClearsSameOne, t.typstDataRetypeClearsSameMany))
    if (consequences.samples === 'clear') sentences.push(t.typstDataRetypeCleared)
    sentences.push(t.typstDataRetypeUndo)
    return { template: sentences.join(' '), values, code: ['name'] }

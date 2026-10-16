@@ -245,6 +245,15 @@ export function mapDocumentPaths(document: TypstDocument, mapPath: PathMap, opti
    return rewriteNodes(document, node => mapNodePaths(node, mapPath, options))
 }
 
+/** Every table range nesting through the recursive field at `path` made flat again, its tree settings gone with it
+ *  (the field stopped being recursive). `touched` lists the tables that changed. */
+export function stopNestingThrough(document: TypstDocument, path: DataPath): { document: TypstDocument; touched: NodeId[] } {
+   return rewriteNodes(document, node => {
+      if (node.kind !== 'block' || node.rowBindings === undefined || !node.rowBindings.some(binding => binding.nested === path)) return node
+      return { ...node, rowBindings: node.rowBindings.map(binding => (binding.nested === path ? withoutTree(binding) : binding)) }
+   })
+}
+
 // ##########
 // # USAGES #
 // ##########

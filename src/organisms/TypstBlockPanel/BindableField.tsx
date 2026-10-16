@@ -195,7 +195,7 @@ function BindingPicker({ target, anchorRect, title, onPick, onNew, onCancel }: B
    const fields = document.press?.fields ?? []
    const choices = useRuleFieldChoices({ array: scope, numbered: false }, { onlyType: type })
    const entriesFor = (query: string): RuleFieldEntry[] => choices.entriesFor(query)
-      .filter(entry => !entry.isRowNumber && bindingPathProblem(fields, entry.path, target.property, arrays) === null)
+      .filter(entry => !entry.isRowNumber && entry.builtIn === undefined && bindingPathProblem(fields, entry.path, target.property, arrays) === null)
    const rowLabel = fieldScopeKindAt(document, target.nodeId) === 'item' ? t.typstPickerThisItem : t.typstFieldPickerThisRow
    return (
       <RuleFieldPicker

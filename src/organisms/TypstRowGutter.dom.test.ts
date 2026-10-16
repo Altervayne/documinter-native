@@ -14,7 +14,8 @@ import { TypstEditingProvider, useTypstEditing, type TypstEditing } from '../con
 import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 import { translations } from '../lib/i18n'
-import { tableAt } from '../lib/typst/model/bindingOperations'
+import { stopNesting, tableAt, treeRangeOf } from '../lib/typst/model/bindingOperations'
+import { buildTreeInvoiceDocument, TREE_TABLE_ID } from '../lib/typst/pressGate/invoiceTreeDocument'
 import { tableShapeKey } from '../lib/typst/model/tableShape'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
@@ -315,5 +316,56 @@ describe('the row gutter', () => {
       openGutter(0)
       choose('insertRowBelow')
       expect(columnName()).toContain(t.typstTableColumnOf.replace('{name}', '#'))
+   })
+})
+
+/** The tree invoice's table under this suite's table id, nesting or flat (the same table byte for byte). */
+function treeTable(nested: boolean): TypstDocument {
+   const document = nested ? buildTreeInvoiceDocument() : stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document
+   return { ...document, flow: document.flow.map(node => (node.id === TREE_TABLE_ID ? { ...node, id: TABLE } : node)) }
+}
+
+describe('Nest items from at the row gutter', () => {
+   it('lists the recursive field tagged "same as lines" and nests in one undo step, the toast saying what printed', () => {
+      render(treeTable(false))
+      openGutter(0)
+      expect(menuLines()).toContain(t.typstTreeNestMenu)
+      act(() => row('nest').click())
+      expect(menuLines(1)[1]).toBe('sub_linessame as lines')
+      choose('nest:lines[].sub_lines')
+      expect(stage.commits).toEqual([TYPST_STRUCTURE_UNDO_KIND])
+      expect(treeRangeOf(table())?.nested).toBe('lines[].sub_lines')
+      expect(stage.toasts).toEqual(['The rows now nest: 18 rows print, 3 levels deep.'])
+      undo()
+      expect(treeRangeOf(table())).toBeNull()
+   })
+
+   it('offers Stop nesting once nested, in one undo step, the toast counting the sub-items left in the data', () => {
+      render(treeTable(true))
+      openGutter(0)
+      expect(menuLevel()?.querySelector('[data-menu-row-id="nest"]')).toBeNull()
+      choose('stopNesting')
+      expect(stage.commits).toEqual([TYPST_STRUCTURE_UNDO_KIND])
+      expect(treeRangeOf(table())).toBeNull()
+      expect(stage.toasts).toEqual(['Nesting stopped: the first level prints, 14 sub-items stay in the data.'])
+      undo()
+      expect(treeRangeOf(table())?.nested).toBe('lines[].sub_lines')
+   })
+
+   it('says why nothing can nest, and runs nothing, when the array has no field of its own kind', () => {
+      const document = treeTable(false)
+      const press = document.press
+      if (press === undefined) throw new Error('a Press')
+      const fields = press.fields.map(field => field.key !== 'lines' ? field : {
+         ...field,
+         fields: (field.fields ?? []).map(child => child.key === 'sub_lines' ? { key: 'sub_lines', type: 'array' as const, itemType: 'object' as const, fields: [{ key: 'label', type: 'string' as const }] } : child),
+      })
+      render({ ...document, press: { ...press, fields } })
+      openGutter(0)
+      act(() => row('nest').click())
+      expect(row('nest:lines[].sub_lines').getAttribute('aria-disabled')).toBe('true')
+      expect(menuLevel(1)?.textContent).toContain('No field of lines holds items of its own kind.')
+      act(() => row('nest:lines[].sub_lines').click())
+      expect(stage.commits).toEqual([])
    })
 })

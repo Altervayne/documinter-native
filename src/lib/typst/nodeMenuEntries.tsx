@@ -22,7 +22,7 @@ import type { ReactElement, ReactNode } from 'react'
 // -- Icon Imports --
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
-   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Check, ChevronsDownUp,
+   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Brackets, Check, ChevronsDownUp,
    ChevronsUpDown, Columns3, Copy, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
    Ratio, Repeat, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
@@ -36,10 +36,12 @@ import { frameFitRefusalText } from './imageFrameWords'
 import { insertRefusal } from './insertRefusal'
 import { canRowRepeatIn, tableAt } from './model/bindingOperations'
 import { cellAlignOf, cellOfNode } from './model/cellAlign'
+import { lastKey } from './model/dataPath'
 import { findNode } from './model/nodeIndex'
 import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
+import { nestableFieldsOf, otherArraysUnder } from './model/pressFields'
 import { rowBindingAt } from './model/pressScope'
 import { chipAt, contentAt } from './model/ruleSites'
 import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
@@ -129,6 +131,11 @@ export interface NodeMenuCommands extends RepeatMenuCommands {
     *  field for it in the same step. */
    repeatTableRow:  (tableId: NodeId, row: number, array: DataPath | null) => void
    stopTableRepeat: (tableId: NodeId) => void
+   /** Makes the range holding the body row a tree over the recursive field at `path` ('lines[].sub_lines'), the
+    *  indented column being `column` (the cell the menu was opened on) when the menu knows one. */
+   nestTableItems:  (tableId: NodeId, row: number, path: DataPath, column?: number) => void
+   /** Makes the table's tree flat again, every chip kept. */
+   stopTableNesting: (tableId: NodeId) => void
    /** Selects the node and opens the field picker of one of its properties in the Block panel. */
    bindFromData:    (nodeId: NodeId, target: BindingTarget) => void
 }
@@ -165,6 +172,8 @@ export interface GutterMenuInput {
    tableId:    NodeId
    /** The body row, an index into the table's rows. */
    row:        number
+   /** The column under the pointer, when the menu knows one (the page's right-click): the column a new tree indents. */
+   column?:    number
    itemCount:  (array: DataPath) => number
    /** Where a field picker or a rule window opens once the menu has closed. */
    anchorRect: DOMRect
@@ -542,8 +551,10 @@ function rowDataEntries(cell: NonNullable<NodeMenuSubTargets['cell']>, input: No
       return [repeat, ...headerRefused(ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), t)]
    }
    const row = cell.row
+   const gutter: GutterMenuInput = { t, document, tableId: nodeId, row, column: cell.column, itemCount, anchorRect, commands, rules }
    return [
-      ...rowRepeatEntry({ t, document, tableId: nodeId, row, itemCount, anchorRect, commands, rules }),
+      ...rowRepeatEntry(gutter),
+      ...rowNestEntry(gutter),
       ...ruleMenuEntries(t, { kind: 'target', target: rowTarget(document, nodeId, row) }, anchorRect, rules),
    ]
 }
@@ -698,6 +709,56 @@ export function rowRepeatEntry(input: GutterMenuInput): ContextMenuEntry[] {
    return [{ ...base, entries }]
 }
 
+/** What the Nest items from picker lists for the items of `array`: the recursive fields under them, each tagged "same as
+ *  lines" and doing it in one step when chosen; with none, the arrays they do have, disabled, and a note saying how to
+ *  make one. The Block panel's button opens the same list. */
+export function nestPickerEntries(t: T, document: TypstDocument, array: DataPath, choose: (path: DataPath) => void): ContextMenuEntry[] {
+   const fields = document.press?.fields ?? []
+   const arrayName = lastKey(array)
+   const nestable = nestableFieldsOf(fields, array)
+   const entries: ContextMenuEntry[] = [{ type: 'header', label: t.typstTreeNestMenu }]
+   if (nestable.length > 0) {
+      for (const path of nestable) {
+         entries.push({
+            id:           `nest:${path}`,
+            label:        lastKey(path),
+            labelContent: <code className="font-mono text-[11.5px]">{lastKey(path)}</code>,
+            icon:         <ListTree size={ICON} />,
+            hint:         t.typstTreeTagSame.replace('{array}', () => arrayName),
+            onSelect:     () => choose(path),
+         })
+      }
+      entries.push({ type: 'separator' }, { type: 'note', label: t.typstTreeNestPickerHint.replace('{array}', () => arrayName) })
+      return entries
+   }
+   for (const path of otherArraysUnder(fields, array)) {
+      entries.push({ id: `nest:${path}`, label: lastKey(path), labelContent: <code className="font-mono text-[11.5px]">{lastKey(path)}</code>, icon: <Brackets size={ICON} />, disabled: true, onSelect: () => {} })
+   }
+   entries.push({ type: 'separator' }, { type: 'note', label: nestNoneText(t, array) })
+   return entries
+}
+
+/** Why nothing can be nested from the items of `array`, and how to make something that can. */
+export function nestNoneText(t: T, array: DataPath): string {
+   return t.typstTreeNestNone.replace(/{array}/g, () => lastKey(array))
+}
+
+/** A repeating row's Nest items from, the picker in a submenu. A range already nesting offers Stop nesting in its
+ *  place (the sub-items stay in the data). Left out for a row that does not repeat, and for a table where a repeat may
+ *  not stand. With nothing to nest the row says why in its tooltip and the submenu lists the reason. */
+export function rowNestEntry(input: GutterMenuInput): ContextMenuEntry[] {
+   const { t, document, tableId, row, column, commands } = input
+   const table = tableAt(document, tableId)
+   const range = table === null ? undefined : rowBindingAt(table.rowBindings, row)
+   if (table === null || range?.repeat === undefined || !canRowRepeatIn(document, tableId)) return []
+   if (range.nested !== undefined) {
+      return [{ id: 'stopNesting', label: t.typstTreeNestStop, icon: <X size={ICON} />, title: t.typstTreeNestStopHint, onSelect: () => commands.stopTableNesting(tableId) }]
+   }
+   const entries = nestPickerEntries(t, document, range.repeat, path => commands.nestTableItems(tableId, row, path, column))
+   const hasNone = nestableFieldsOf(document.press?.fields ?? [], range.repeat).length === 0
+   return [{ type: 'submenu', id: 'nest', label: t.typstTreeNestMenu, icon: <ListTree size={ICON} />, entries, title: hasNone ? nestNoneText(t, range.repeat) : undefined }]
+}
+
 /** The gutter's menu of one table body row: Row n, Insert row above and below, Delete this row, then Repeat for
  *  each item of and the row's three rules. */
 export function gutterMenuEntries(input: GutterMenuInput): ContextMenuEntry[] {
@@ -711,6 +772,7 @@ export function gutterMenuEntries(input: GutterMenuInput): ContextMenuEntry[] {
       { id: 'deleteRow', label: t.deleteTableRow, icon: <Trash2 size={ICON} />, danger: true, disabled: cannotRemove, onSelect: () => commands.removeRow(tableId, row) },
       { type: 'separator' },
       ...rowRepeatEntry(input),
+      ...rowNestEntry(input),
       ...ruleMenuEntries(t, { kind: 'target', target: rowTarget(document, tableId, row) }, anchorRect, rules),
    ])
 }

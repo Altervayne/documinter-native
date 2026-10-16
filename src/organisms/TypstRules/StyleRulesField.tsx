@@ -23,7 +23,8 @@ import { RuleCardList } from './RuleCardList'
 import type { RuleTarget } from '../../lib/typst/model/ruleSites'
 import type { RuleEntry } from '../../lib/typst/rules/ruleTargets'
 
-export function StyleRulesField({ target }: { target: RuleTarget }) {
+/** `asItems`: the target is a tree table's repeating range, whose style rules are tested on each item. */
+export function StyleRulesField({ target, asItems = false }: { target: RuleTarget; asItems?: boolean }) {
    const { t } = useLang()
    const { document } = useTypstEditing()
    const actions = useRuleActions()
@@ -32,7 +33,7 @@ export function StyleRulesField({ target }: { target: RuleTarget }) {
    const entries: RuleEntry[] = (site.rules.styles ?? []).map((rule, index) => ({ site, part: { kind: 'style', index }, rule }))
    return (
       <TypstInspectorField
-         label={target.kind === 'items' ? t.typstItemStyles : t.typstStyleRules}
+         label={target.kind === 'items' || asItems ? t.typstItemStyles : t.typstStyleRules}
          trailing={
             <button
                type="button"

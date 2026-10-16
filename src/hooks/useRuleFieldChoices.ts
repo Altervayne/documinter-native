@@ -37,9 +37,13 @@ export function useRuleFieldChoices(scope: RuleScope, filter: { onlyType?: DataF
          onlyType:         filter.onlyType,
          exclude:          filter.exclude,
          rowNumberMatches: matchRank(t.typstFieldRowNumber, query) > 0,
+         outlineMatches:   matchRank(t.typstTreeChipOutline, query) > 0,
+         levelMatches:     matchRank(t.typstTreeChipLevel, query) > 0,
       }),
       valueOf: entry => {
          if (entry.isRowNumber) return '1, 2, 3'
+         if (entry.builtIn === 'outline') return `${t.typstTreeChipOutline}, ${t.typstTreeChipOutlineMeta}`
+         if (entry.builtIn === 'level') return `${t.typstTreeChipLevel}, ${t.typstTreeChipLevelMeta}`
          if (entry.type === 'array') return itemCountLabel(chips?.itemCount(entry.path) ?? 0, t)
          if (entry.type === 'object') return t.typstRuleObjectFields.replace('{count}', String(fieldAt(fields, entry.path)?.fields?.length ?? 0))
          return chips?.valueOf(entry.path) ?? ''

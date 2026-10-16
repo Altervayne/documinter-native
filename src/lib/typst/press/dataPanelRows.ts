@@ -19,13 +19,14 @@ export interface DataFieldRow {
    depth:        number
    /** Its place among its siblings. */
    index:        number
+   /** An object or an array that lists fields under it: a recursive field lists none, its shape is the enclosing array's. */
    isContainer:  boolean
 }
 
 function collect(fields: readonly DataField[], parentPath: DataPath | null, parentIsArray: boolean, depth: number, into: DataFieldRow[]): void {
    fields.forEach((field, index) => {
       const path = childPath(parentPath, parentIsArray, field.key)
-      into.push({ field, path, parentPath, depth, index, isContainer: isContainerType(field.type) })
+      into.push({ field, path, parentPath, depth, index, isContainer: isContainerType(field.type) && field.recursive !== true })
       if (field.fields !== undefined) collect(field.fields, path, field.type === 'array', depth + 1, into)
    })
 }

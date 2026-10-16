@@ -27,6 +27,7 @@ import { withoutRepeat } from '../lib/typst/model/treeBinding'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
+import { treeFactsOf } from '../lib/typst/press/treeFacts'
 
 // -- Type Imports --
 import type { T } from '../lib/i18n'
@@ -117,19 +118,27 @@ export function useTableRepeat(): TableRepeat {
       const planned = nest(editing.document)
       if (planned.document === editing.document) return
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, nest, { coalesce: false })
-      const rowNumber = String(displayedRowNumber(current?.row ?? row))
+      // The counts are the new tree's in the sample shown: the rows that print and the levels the data goes down.
+      const facts = treeFactsOf(planned.document, tableId)
+      const nested = facts === null
+         ? lang.t.typstTreeNestedNoSample
+         : lang.t.typstTreeNestedToast.replace('{printed}', String(facts.printed)).replace('{levels}', String(facts.levels))
       const pruned = planned.pruned ?? 0
-      const nested = (pruned === 0 ? lang.t.typstTreeNested : lang.t.typstTreeNestedPruned)
-         .replace('{row}', rowNumber).replace('{field}', () => path).replace('{count}', String(pruned))
-      toast.showToast(withPrunedBindings(nested, planned.prunedBindings, lang.t) ?? nested, { type: 'success' })
+      const said = pruned === 0 ? nested : `${nested} ${lang.t.typstTreeChipsRemoved.replace('{count}', String(pruned))}`
+      toast.showToast(withPrunedBindings(said, planned.prunedBindings, lang.t) ?? said, { type: 'success' })
    }
 
    function stopTree(tableId: NodeId): void {
       const table = tableAt(editing.document, tableId)
       const tree = table === null ? null : treeRangeOf(table)
       if (tree === null) return
+      // Read before the step: once the table is flat, the sub-items are no longer its tree.
+      const facts = treeFactsOf(editing.document, tableId)
       editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => stopNesting(document, tableId), { coalesce: false })
-      toast.showToast(lang.t.typstTreeStopped.replace('{row}', String(displayedRowNumber(tree.row))), { type: 'success' })
+      const stopped = facts === null
+         ? lang.t.typstTreeStoppedToastNone
+         : lang.t.typstTreeStoppedToast.replace('{count}', String(facts.subItems))
+      toast.showToast(stopped, { type: 'success' })
    }
 
    function changeIndent(tableId: NodeId, indent: Length | null): void {

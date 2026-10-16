@@ -3,18 +3,20 @@ import { Fragment, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Trash2 } from 'lucide-react'
+import { Table, Trash2 } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 
 // -- Lib Imports --
-import { childPath, parentOf } from '../../lib/typst/model/dataPath'
+import { arrayAncestors, childPath, fieldAt, lastKey, parentOf } from '../../lib/typst/model/dataPath'
+import { readJsonObject } from '../../lib/typst/model/jsonText'
 import { findNode } from '../../lib/typst/model/nodeIndex'
-import { renameFieldProblem } from '../../lib/typst/model/pressFieldOperations'
-import { ARRAY_ITEM_TYPES, DATA_FIELD_TYPES, effectiveFormat, printedType } from '../../lib/typst/model/pressFields'
+import { fieldUsages, renameFieldProblem } from '../../lib/typst/model/pressFieldOperations'
+import { ARRAY_ITEM_TYPES, DATA_FIELD_TYPES, canBeRecursive, effectiveFormat, printedType } from '../../lib/typst/model/pressFields'
 import { retypeConsequences } from '../../lib/typst/model/pressFieldRetype'
+import { proposeRecursion } from '../../lib/typst/model/pressInference'
 import { dataTypeLabel, placeName } from '../../lib/typst/press/dataLabels'
 import { fieldUses } from '../../lib/typst/press/fieldUses'
 
@@ -30,7 +32,7 @@ import { RetypeDialog } from './RetypeDialog'
 
 // -- Type Imports --
 import type { FieldPropertiesPatch, RetypeConsequences } from '../../lib/typst/model/pressFieldRetype'
-import type { ArrayItemType, DataField, DataFieldFormat, DataFieldType, DataPath, NodeId } from '../../lib/typst/model/types'
+import type { ArrayItemType, DataField, DataFieldFormat, DataFieldType, DataPath, NodeId, TypstDocument } from '../../lib/typst/model/types'
 import type { T } from '../../lib/i18n'
 
 // #########
@@ -45,6 +47,8 @@ type DateFormat = Extract<DataFieldFormat, 'date' | 'shortDate' | 'isoDate'>
 interface PendingRetype {
    patch:        FieldPropertiesPatch
    type:         DataFieldType
+   /** Set when the change makes the field something that is not a type ("Same as lines"). */
+   typeName?:    string
    consequences: RetypeConsequences
 }
 
@@ -113,6 +117,12 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
    const numberStyle = numberStyleOf(format)
    const printsDate = printedType(field) === 'date'
    const dateFormat: DateFormat = format === 'shortDate' || format === 'isoDate' ? format : 'date'
+   const fields = editing.document.press?.fields ?? []
+   const enclosingArray = arrayAncestors(path).at(-1) ?? null
+   const canRecurse = canBeRecursive(fields, path)
+   const isSame = field.recursive === true
+   const sameLabel = t.typstTreeItemsSame.replace('{array}', () => enclosingArray === null ? '' : lastKey(enclosingArray))
+   const proposesSame = canRecurse && !isSame && enclosingArray !== null && proposesRecursion(editing.document, path)
 
    function commitName(): void {
       if (nameDraft === null) return
@@ -139,6 +149,16 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
       if (consequences.asks) setPendingRetype({ patch, type: patch.type ?? field.type, consequences })
       else if (consequences.before !== consequences.after) actions.retypeField(path, patch)
       else actions.updateField(path, patch, property)
+   }
+
+   /** Declares the array's items the same as the enclosing array's, or its own type again: one structural step, asking
+    *  first only when fields of its own would go. */
+   function setSame(same: boolean): void {
+      const patch: FieldPropertiesPatch = same ? { recursive: true } : { recursive: undefined }
+      const consequences = retypeConsequences(editing.document, path, patch)
+      if (consequences === null) return
+      if (consequences.asks) setPendingRetype({ patch, type: field.type, typeName: sameLabel, consequences })
+      else actions.setFieldSame(path, same)
    }
 
    function optionTitle(label: string, patch: FieldPropertiesPatch): string {
@@ -193,13 +213,37 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
 
          {field.type === 'array' && (
             <Field label={t.typstDataArrayItems}>
-               <SegmentedIconToggle<ArrayItemType>
-                  options={itemOptions}
-                  value={field.itemType ?? 'object'}
-                  onChange={itemType => changeType({ itemType }, 'itemType')}
-                  ariaLabel={t.typstDataArrayItems}
-               />
+               {canRecurse && (
+                  <SegmentedIconToggle<'own' | 'same'>
+                     options={[{ value: 'own', label: t.typstTreeItemsOwn }, { value: 'same', label: sameLabel }]}
+                     value={isSame ? 'same' : 'own'}
+                     onChange={choice => setSame(choice === 'same')}
+                     ariaLabel={t.typstDataArrayItems}
+                  />
+               )}
+               {isSame ? (
+                  <SameHelp array={enclosingArray === null ? '' : lastKey(enclosingArray)} fields={fieldAt(fields, enclosingArray ?? '')?.fields ?? []} />
+               ) : (
+                  <>
+                     <SegmentedIconToggle<ArrayItemType>
+                        options={itemOptions}
+                        value={field.itemType ?? 'object'}
+                        onChange={itemType => changeType({ itemType }, 'itemType')}
+                        ariaLabel={canRecurse ? t.typstDataFieldType : t.typstDataArrayItems}
+                     />
+                     {canRecurse && (field.itemType ?? 'object') === 'object' && (
+                        <span className="text-[11px] leading-[15px] text-muted">{t.typstTreeItemsOwnHelp.replace('{field}', () => field.key)}</span>
+                     )}
+                  </>
+               )}
             </Field>
+         )}
+
+         {proposesSame && enclosingArray !== null && (
+            <div data-recursion-proposal="" className="flex flex-col gap-1.5 rounded-md border border-data/30 bg-data/6 px-2 py-1.5 text-xs leading-4 text-text">
+               <span>{t.typstTreeProposal.replace('{field}', () => field.key).replace('{array}', () => lastKey(enclosingArray))}</span>
+               <div><Button size="sm" onClick={() => setSame(true)}>{sameLabel}</Button></div>
+            </div>
          )}
 
          <Field label={t.typstDataPresence}>
@@ -210,6 +254,8 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
                ariaLabel={t.typstDataPresence}
             />
          </Field>
+
+         {isSame && <NestedUseLine path={path} />}
 
          {printsNumber && (
             <>
@@ -310,6 +356,7 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
             <RetypeDialog
                path={path}
                type={pendingRetype.type}
+               typeName={pendingRetype.typeName}
                consequences={pendingRetype.consequences}
                onConfirm={() => {
                   actions.retypeField(path, pendingRetype.patch)
@@ -318,6 +365,50 @@ export function FieldEditor({ path, field, isRequired, example, onRenamed, onDel
                onCancel={() => setPendingRetype(null)}
             />
          )}
+      </div>
+   )
+}
+
+// #############
+// # RECURSION #
+// #############
+
+/** Whether the samples suggest the array at `path` holds items shaped like the enclosing array's (TR1's offer). */
+function proposesRecursion(document: TypstDocument, path: DataPath): boolean {
+   const press = document.press
+   if (press === undefined) return false
+   const roots = press.samples.flatMap(sample => {
+      const read = readJsonObject(sample.json)
+      return read === null ? [] : [read.value]
+   })
+   return proposeRecursion(press.fields, roots).includes(path)
+}
+
+/** Under "Same as lines": the fields every item holds, at any depth. */
+function SameHelp({ array, fields }: { array: string; fields: readonly DataField[] }) {
+   const { t } = useLang()
+   const [before, after = ''] = t.typstTreeItemsSameHelp.replace('{array}', () => array).split('{fields}')
+   return (
+      <span className="text-[11px] leading-[15px] text-muted">
+         {before}<b className="font-mono font-medium text-text">{fields.map(child => child.key).join(', ')}</b>{after}
+      </span>
+   )
+}
+
+/** The tables nesting their items from this field: the declaration and the table cannot disagree, so it says so. */
+function NestedUseLine({ path }: { path: DataPath }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const tables = [...new Set(fieldUsages(editing.document, path).filter(usage => usage.kind === 'nested').map(usage => usage.nodeId))]
+   if (tables.length === 0) return null
+   const names = tables.map(nodeId => {
+      const node = findNode(editing.document, nodeId)?.node
+      return node === undefined ? '' : placeName(node, t)
+   }).filter(name => name !== '')
+   const text = names.length === 0 ? t.typstTreeUsedNestedUnnamed : t.typstTreeUsedNested.replace('{table}', () => names.join(', '))
+   return (
+      <div data-nested-use="" className="flex items-start gap-1.5 text-[11px] leading-[15px] text-muted">
+         <Table size={12} className="mt-px shrink-0 text-data" /><span>{text}</span>
       </div>
    )
 }

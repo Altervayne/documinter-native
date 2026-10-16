@@ -113,7 +113,9 @@ export function useFieldChipEditing(elementRef: RefObject<HTMLElement | null>, s
 
    const numberMatches = (query: string, kind: FieldScopeKind): boolean => matchRank(kind === 'table' ? t.typstFieldRowNumber : t.typstItemNumber, query) > 0
    const model = picker === null || support === null ? null
-      : fieldPickerModel(support.fields, picker.query, picker.scope, numberMatches(picker.query, picker.scopeKind), picker.scopeKind)
+      : fieldPickerModel(support.fields, picker.query, picker.scope, numberMatches(picker.query, picker.scopeKind), picker.scopeKind, {
+         rowNumber: t.typstFieldRowNumber, outline: t.typstTreeChipOutline, level: t.typstTreeChipLevel,
+      })
 
    // Leaving a picker never leaves its highlight behind.
    useEffect(() => () => highlight(null), [])

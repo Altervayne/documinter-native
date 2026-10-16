@@ -7,7 +7,7 @@
  */
 
 // -- Utils Imports --
-import { OUTLINE_KEY, childPath, fieldAt, isDataKey, itemValueArray, parseDataPath, reservedFieldOf, walkFields } from './dataPath'
+import { OUTLINE_KEY, arrayAncestors, childPath, fieldAt, isDataKey, itemValueArray, parseDataPath, reservedFieldOf, walkFields } from './dataPath'
 
 // -- Type Imports --
 import type { DataPathSegment } from './dataPath'
@@ -225,4 +225,32 @@ export function clearMisplacedRecursion(fields: readonly DataField[]): { fields:
       return result
    }
    return { fields: visit(fields, null, false, false), cleared }
+}
+
+/** Whether the array field at `path` can be declared "Same as the enclosing array": it holds objects (or is not told
+ *  to hold anything else) and sits inside the items of another array. */
+export function canBeRecursive(fields: readonly DataField[], path: DataPath): boolean {
+   const field = fieldAt(fields, path)
+   return field !== null && field.type === 'array' && (field.itemType ?? 'object') === 'object' && arrayAncestors(path).length > 0
+}
+
+/** The canonical paths of the recursive arrays directly under the items of the array at `array`
+ *  ('lines[].sub_lines' for 'lines'), in field order: what a table repeating over it can nest. */
+export function nestableFieldsOf(fields: readonly DataField[], array: DataPath): DataPath[] {
+   const items = fieldAt(fields, array)
+   if (items === null || items.type !== 'array') return []
+   return (items.fields ?? []).filter(child => child.type === 'array' && child.recursive === true).map(child => childPath(array, true, child.key))
+}
+
+/** The arrays directly under the items of the array at `array` that are not recursive, which a table cannot nest
+ *  (listed beside the reason), in field order. */
+export function otherArraysUnder(fields: readonly DataField[], array: DataPath): DataPath[] {
+   const items = fieldAt(fields, array)
+   if (items === null || items.type !== 'array') return []
+   return (items.fields ?? []).filter(child => child.type === 'array' && child.recursive !== true).map(child => childPath(array, true, child.key))
+}
+
+/** Whether any field of the document is declared "Same as the enclosing array". */
+export function hasRecursiveField(fields: readonly DataField[]): boolean {
+   return recursivePaths(fields).length > 0
 }

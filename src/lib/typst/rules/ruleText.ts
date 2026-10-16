@@ -5,7 +5,7 @@
  */
 
 // -- Utils Imports --
-import { arrayAncestors, isRowNumberPath, itemValueArray, lastKey } from '../model/dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, arrayAncestors, isRowNumberPath, itemValueArray, lastKey, reservedFieldOf } from '../model/dataPath'
 import { valueTypeAt } from '../model/pressFields'
 import { operandKind } from '../model/ruleOperators'
 import { operatorFamily, operatorShort } from './ruleOperatorMenu'
@@ -48,6 +48,10 @@ const EFFECT_FLAGS = ['bold', 'italic', 'underline', 'strikethrough'] as const
 /** A path as a person reads it: relative to the item inside a repeat, the row number by its name. */
 export function displayPath(path: DataPath, t: T): string {
    if (isRowNumberPath(path)) return t.typstFieldRowNumber
+   // A tree's level and outline number are named by their keys, like the picker lists them.
+   const reserved = reservedFieldOf(path)
+   if (reserved?.key === LEVEL_KEY) return 'level'
+   if (reserved?.key === OUTLINE_KEY) return 'outline'
    const itself = itemValueArray(path)
    if (itself !== null) return lastKey(itself)
    const arrays = arrayAncestors(path)

@@ -7,13 +7,15 @@
  * sample keeping its first item or wrapping its object into a one-item list); any other change of shape drops the
  * child fields and every chip and repeat that can no longer read the field. A rule reading it keeps its
  * comparison, flagged incomplete on read. A change of shape clears the field's recursive flag, and the flag of a
- * recursive field it leaves outside every array of objects. retypeConsequences counts all of this first, for the
- * confirm.
+ * recursive field it leaves outside every array of objects. Setting the flag on an array of objects ("Same as the
+ * enclosing array") drops the fields it held of its own with the chips reading them and leaves the samples alone;
+ * clearing it gives the array an empty list of fields. A table nesting through a field whose flag goes stops nesting,
+ * counted. retypeConsequences counts all of this first, for the confirm.
  */
 
 // -- Utils Imports --
 import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey } from './dataPath'
-import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
+import { mapDocumentPaths, pathUsages, stopNestingThrough, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
@@ -30,7 +32,7 @@ import type { DataField, DataPath, OperationResult, TypstDocument } from './type
 // #########
 
 /** The field properties a patch may set; a key given as undefined clears that property. */
-export type FieldPropertiesPatch = Partial<Pick<DataField, 'type' | 'itemType' | 'label' | 'format' | 'required' | 'digits' | 'currency' | 'note'>>
+export type FieldPropertiesPatch = Partial<Pick<DataField, 'type' | 'itemType' | 'label' | 'format' | 'required' | 'digits' | 'currency' | 'note' | 'recursive'>>
 
 /** What a field holds: one value, a list of values, an object, or a list of objects. */
 export type FieldShape = 'value' | 'values' | 'object' | 'objects'
@@ -48,6 +50,8 @@ export interface RetypeConsequences {
    flaggedRules:   RuleTarget[]
    /** Recursive flags cleared with the change: the field's own, and those it leaves outside every array of objects. */
    clearedRecursive: number
+   /** Table ranges that stop nesting their items because the field they nest through goes, changes shape or loses its flag. */
+   stoppedNesting: number
    /** What happens to the field's value in the samples; null leaves it. */
    samples:        SampleValueReshape | null
    /** Something goes: the change asks before it applies. */
@@ -111,7 +115,21 @@ export function patchedField(current: DataField, patch: FieldPropertiesPatch): D
       if (printedType(next) !== 'number') delete next.digits
    }
    if (next.format !== 'money') delete next.currency
+   if ('recursive' in patch) next = withRecursive(next, patch.recursive === true)
    return next
+}
+
+/** The field with its recursive flag set (an array of objects, its own fields dropped) or cleared (an array of
+ *  objects gets an empty list of fields). Any other field comes back as it is. */
+function withRecursive(field: DataField, recursive: boolean): DataField {
+   if (field.type !== 'array') return field
+   if (recursive) {
+      const { fields: _own, ...rest } = field
+      return { ...rest, itemType: 'object', recursive: true }
+   }
+   if (field.recursive !== true) return field
+   const { recursive: _cleared, ...rest } = field
+   return holdsFields(rest) && rest.fields === undefined ? { ...rest, fields: [] } : rest
 }
 
 // ########
@@ -132,7 +150,9 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
    const updated = updateFieldAt(press.fields, path, () => next)
    if (current === null || updated === null) return null
    const { fields, cleared } = clearMisplacedRecursion(updated)
-   const clearedRecursive = cleared.length + (current.recursive === true && next.recursive !== true ? 1 : 0)
+   const unflagging = current.recursive === true && next.recursive !== true
+   const flagging = next.recursive === true && current.recursive !== true
+   const clearedRecursive = cleared.length + (unflagging ? 1 : 0)
    const before = fieldShape(current)
    const after = fieldShape(next)
    const nextPress = { ...press, fields }
@@ -142,6 +162,8 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
    // then has no item fields left to print.
    const keepsRepeat = isListShape(before) && isListShape(after) && after !== 'values'
    const mapPath: PathMap = candidate => {
+      // The fields a flagged array held of its own are gone: what read them goes.
+      if (flagging && candidate.startsWith(`${path}[].`)) return null
       if (before === after || !isPathAtOrUnder(candidate, path)) return candidate
       if (candidate === path) return keepsRepeat ? candidate : null
       // Without its repeat, nothing reads an item any more, the row number included.
@@ -160,19 +182,25 @@ function planRetype(document: TypstDocument, path: DataPath, next: DataField): R
       flaggedRules.push(usage.target)
    }
    const descendants = descendantCount(current)
+   // A table nesting through the field stops when the field goes, changes shape or loses its flag.
+   const stoppedNesting = usages.filter(usage => usage.kind === 'nested' && (mapPath(usage.path) === null || (unflagging && usage.path === path))).length
    const consequences: RetypeConsequences = {
       before,
       after,
-      removedFields:  before === after || keepsFields ? 0 : descendants,
+      removedFields:  flagging ? descendants : before === after || keepsFields ? 0 : descendants,
       keptFields:     keepsFields ? descendants : 0,
       removedChips:   removed('chip'),
       removedRepeats: removed('repeat'),
       flaggedRules,
       clearedRecursive,
+      stoppedNesting,
       samples:        null,
       asks:           false,
    }
-   consequences.asks = consequences.removedFields > 0 || consequences.removedChips.length > 0 || consequences.removedRepeats.length > 0 || flaggedRules.length > 0
+   // A change of shape that clears a flag or stops a tree asks too; turning the flag off alone is its own control's step.
+   const losesTree = before !== after && (clearedRecursive > 0 || stoppedNesting > 0)
+   consequences.asks = consequences.removedFields > 0 || consequences.removedChips.length > 0 || consequences.removedRepeats.length > 0
+      || flaggedRules.length > 0 || losesTree
    // A plain value and a list of values keep their samples; any other change of shape clears them when it asks
    // (the confirm says so). One that asks nothing leaves them for the sample window to flag.
    const valueToValues = (before === 'value' && after === 'values') || (before === 'values' && after === 'value')
@@ -207,7 +235,13 @@ export function applyRetype(document: TypstDocument, path: DataPath, next: DataF
       return json === sample.json ? sample : { ...sample, json }
    })
    const mapped = mapDocumentPaths(document, plan.mapPath, { keepBindings: true })
-   const result: OperationResult = { document: withPress(mapped.document, { ...press, fields: plan.fields, samples }), touched: mapped.touched }
+   // A field that stops being recursive no longer carries the tables nesting through it.
+   const nestedOn = fieldAt(press.fields, path)?.recursive === true && fieldAt(plan.fields, path)?.recursive !== true
+   const flattened = nestedOn ? stopNestingThrough(mapped.document, path) : { document: mapped.document, touched: [] }
+   const result: OperationResult = {
+      document: withPress(flattened.document, { ...press, fields: plan.fields, samples }),
+      touched:  [...new Set([...mapped.touched, ...flattened.touched])],
+   }
    if (plan.consequences.clearedRecursive > 0) result.clearedRecursive = plan.consequences.clearedRecursive
    return withStoppedNesting(document, result)
 }

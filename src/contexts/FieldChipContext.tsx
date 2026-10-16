@@ -16,7 +16,7 @@ import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Lib Imports --
-import { arrayAncestors, fieldAt, itemValueArray, lastKey, rowNumberArray } from '../lib/typst/model/dataPath'
+import { LEVEL_KEY, arrayAncestors, fieldAt, itemValueArray, lastKey, reservedFieldOf, rowNumberArray } from '../lib/typst/model/dataPath'
 import { addSeededField, newFieldPath } from '../lib/typst/model/pressFieldSeeding'
 import { holdsFields } from '../lib/typst/model/pressFields'
 import { isChipPath, isPathInScope, itemNumberedArrays } from '../lib/typst/model/pressScope'
@@ -121,8 +121,12 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       const itself = itemValueArray(path)
       let prefix = ''
       let name = path
+      // A tree's built-in fields are named by their keys, like the picker lists them.
+      const reserved = counted === null ? reservedFieldOf(path) : null
       if (counted !== null) {
          name = itemNumbered.has(counted) ? t.typstItemNumber : t.typstFieldRowNumber
+      } else if (reserved !== null) {
+         name = reserved.key === LEVEL_KEY ? 'level' : 'outline'
       } else if (itself !== null) {
          name = lastKey(itself)
       } else {
