@@ -417,6 +417,88 @@ async fn print_html_to_pdf(
   Err("pdf-unsupported-platform".to_string())
 }
 
+// ####################
+// # CLIPBOARD READ GRANT
+// ####################
+// Ctrl+V reads the system clipboard with navigator.clipboard, and WebView2 asks the user a browser-style
+// permission question for that. The app answers it itself, so pasting feels native. The grant is for the
+// clipboard-read kind and for the app's OWN page only; every other kind, and every other origin, keeps
+// WebView2's default behaviour.
+
+// The origins the app's page is served from in a development build: the Vite dev server (build.devUrl in
+// tauri.conf.json, which may land on the next port when 5173 is taken).
+#[cfg(any(windows, test))]
+const DEVELOPMENT_ORIGINS: [&str; 2] = ["http://localhost:5173", "http://localhost:5174"];
+
+// The origins Tauri serves the bundled page from in a release build: http or https on Windows (by the
+// useHttpsScheme setting), and the tauri scheme elsewhere.
+#[cfg(any(windows, test))]
+const RELEASE_ORIGINS: [&str; 3] = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
+
+// Whether a permission request comes from the app's own page. Only scheme://host[:port] is compared,
+// exactly: a lookalike host, another port, user info, an empty or malformed URI all fail.
+#[cfg(any(windows, test))]
+fn is_own_page_origin(uri: &str, development: bool) -> bool {
+  let Some((scheme, remainder)) = uri.split_once("://") else {
+    return false;
+  };
+  let authority = remainder.split(['/', '?', '#']).next().unwrap_or("");
+  let origin = format!("{}://{}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase());
+  let allowed: &[&str] = if development { &DEVELOPMENT_ORIGINS } else { &RELEASE_ORIGINS };
+  allowed.contains(&origin.as_str())
+}
+
+// Answer one permission request: allow a clipboard read from the app's own page, touch nothing else. Setting
+// a state other than the default is what keeps WebView2 from showing its own prompt.
+#[cfg(windows)]
+unsafe fn answer_permission_request(
+  arguments: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PermissionRequestedEventArgs,
+) -> windows::core::Result<()> {
+  use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+  };
+  use webview2_com::take_pwstr;
+  use windows::core::PWSTR;
+
+  let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+  arguments.PermissionKind(&mut kind)?;
+  if kind != COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ {
+    return Ok(());
+  }
+
+  let mut raw_uri = PWSTR::null();
+  arguments.Uri(&mut raw_uri)?;
+  let uri = take_pwstr(raw_uri);
+  if is_own_page_origin(&uri, cfg!(debug_assertions)) {
+    arguments.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+  }
+  Ok(())
+}
+
+// Register the permission handler on the loaded webview. Runs on the thread that owns the webview (inside
+// with_webview). The event token is dropped on purpose: the registration is never removed, WebView2 keeps
+// its own reference to the handler, and both live as long as the window.
+#[cfg(windows)]
+unsafe fn allow_own_clipboard_read(platform: tauri::webview::PlatformWebview) -> Result<(), String> {
+  use webview2_com::PermissionRequestedEventHandler;
+
+  let core = platform
+    .controller()
+    .CoreWebView2()
+    .map_err(|error| error.to_string())?;
+  let handler = PermissionRequestedEventHandler::create(Box::new(|_sender, arguments| {
+    // A failed read of the request leaves it unanswered, which is the default behaviour.
+    if let Some(arguments) = arguments {
+      let _ = answer_permission_request(&arguments);
+    }
+    Ok(())
+  }));
+  let mut token = 0i64;
+  core
+    .add_PermissionRequested(&handler, &mut token)
+    .map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -457,6 +539,15 @@ pub fn run() {
       let args: Vec<String> = std::env::args().collect();
       if let Some(path) = first_launch_argument(&args) {
         *lock_or_recover(&app.state::<LaunchFile>().0) = Some(path);
+      }
+      // Paste without WebView2's clipboard permission prompt.
+      #[cfg(windows)]
+      if let Some(window) = app.get_webview_window("main") {
+        let _ = window.with_webview(|platform| {
+          if let Err(error) = unsafe { allow_own_clipboard_read(platform) } {
+            eprintln!("Could not register the clipboard permission handler: {error}");
+          }
+        });
       }
       // From here on a panic reaches the error log and the frontend. Without a log folder it still reaches
       // the default hook.
@@ -504,4 +595,56 @@ pub fn run() {
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod own_page_origin_tests {
+  use super::is_own_page_origin;
+
+  #[test]
+  fn development_accepts_the_dev_server_ports() {
+    assert!(is_own_page_origin("http://localhost:5173/", true));
+    assert!(is_own_page_origin("http://localhost:5173/some/page?x=1#top", true));
+    assert!(is_own_page_origin("http://localhost:5174", true));
+  }
+
+  #[test]
+  fn release_accepts_the_tauri_origins() {
+    assert!(is_own_page_origin("http://tauri.localhost/", false));
+    assert!(is_own_page_origin("https://tauri.localhost/index.html", false));
+    assert!(is_own_page_origin("tauri://localhost", false));
+    assert!(is_own_page_origin("HTTP://Tauri.Localhost/", false));
+  }
+
+  #[test]
+  fn a_build_refuses_the_other_builds_origins() {
+    assert!(!is_own_page_origin("http://tauri.localhost/", true));
+    assert!(!is_own_page_origin("http://localhost:5173/", false));
+    assert!(!is_own_page_origin("http://localhost:5174/", false));
+  }
+
+  #[test]
+  fn other_sites_and_lookalikes_are_refused() {
+    for development in [true, false] {
+      assert!(!is_own_page_origin("https://example.com/", development));
+      assert!(!is_own_page_origin("http://tauri.localhost.evil.com/", development));
+      assert!(!is_own_page_origin("http://localhost:5173.evil.com/", development));
+      assert!(!is_own_page_origin("http://localhost:5173@evil.com/", development));
+      assert!(!is_own_page_origin("http://evil.com/?next=http://localhost:5173", development));
+      assert!(!is_own_page_origin("http://localhost:8080/", development));
+      assert!(!is_own_page_origin("http://localhost/", development));
+      assert!(!is_own_page_origin("https://localhost:5173/", development));
+    }
+  }
+
+  #[test]
+  fn empty_and_malformed_uris_are_refused() {
+    for development in [true, false] {
+      assert!(!is_own_page_origin("", development));
+      assert!(!is_own_page_origin("about:blank", development));
+      assert!(!is_own_page_origin("localhost:5173", development));
+      assert!(!is_own_page_origin("://", development));
+      assert!(!is_own_page_origin("tauri.localhost", development));
+    }
+  }
 }
