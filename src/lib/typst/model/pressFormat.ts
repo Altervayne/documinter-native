@@ -85,6 +85,26 @@ function roundDecimal(whole: string, fraction: string, digits: number): { whole:
    return { whole: digitsOf.slice(0, splitAt) || '0', fraction: digitsOf.slice(splitAt) }
 }
 
+/** A number or a decimal string as a whole count of 10^-digits, rounded as it prints (half away from zero), so
+ *  amounts add up and compare exactly, never through binary floats. Null for anything else. */
+export function scaledDecimal(value: JsonValue | undefined, digits: number): bigint | null {
+   const text = decimalText(value)
+   if (text === null) return null
+   const negative = text.startsWith('-')
+   const [whole, fraction = ''] = (negative ? text.slice(1) : text).split('.')
+   const rounded = roundDecimal(whole, fraction, digits)
+   const magnitude = BigInt(rounded.whole + rounded.fraction)
+   return negative ? -magnitude : magnitude
+}
+
+/** The decimal text of a scaled amount: 1250n at 2 digits gives '12.50'. */
+export function scaledDecimalText(scaled: bigint, digits: number): string {
+   const negative = scaled < 0n
+   const allDigits = (negative ? -scaled : scaled).toString().padStart(digits + 1, '0')
+   const splitAt = allDigits.length - digits
+   return (negative ? '-' : '') + allDigits.slice(0, splitAt) + (digits > 0 ? `.${allDigits.slice(splitAt)}` : '')
+}
+
 function groupThousands(whole: string, separator: string): string {
    let grouped = ''
    for (let index = 0; index < whole.length; index += 1) {

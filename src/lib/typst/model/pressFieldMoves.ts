@@ -10,11 +10,11 @@
  */
 
 // -- Utils Imports --
-import { arrayAncestors, canonicalPath, childPath, fieldAt, isPathAtOrUnder, lastKey, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
+import { arrayAncestors, canonicalPath, childPath, fieldAt, isPathAtOrUnder, lastKey, parentOf, replacePathPrefix } from './dataPath'
 import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, holdsFields, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
-import { moveSampleValue, sampleHoldsKey } from './sampleReshape'
+import { moveSampleValue, sampleHoldsKey, sampleSegments } from './sampleReshape'
 
 // -- Type Imports --
 import type { FieldUsage } from './pressCascade'
@@ -69,11 +69,6 @@ function itemScopeOf(path: DataPath): DataPath | null {
    return arrays.length === 0 ? null : arrays[arrays.length - 1]
 }
 
-/** The keys above a field, an array key stepping into its items. */
-function containerSegments(path: DataPath) {
-   return (parseDataPath(path) ?? []).slice(0, -1)
-}
-
 // ########
 // # PLAN #
 // ########
@@ -101,7 +96,7 @@ export function planFieldMove(document: TypstDocument, givenPath: DataPath, give
    }
    if (parentPath !== null && isPathAtOrUnder(parentPath, path)) return { ...plan, problem: { kind: 'self' } }
    if (siblings.some(sibling => sibling.key === key)) return { ...plan, problem: { kind: 'takenKey' } }
-   const segments = containerSegments(newPath)
+   const segments = sampleSegments(press.fields, newPath)
    if (press.samples.some(sample => sampleHoldsKey(sample.json, segments, key))) return { ...plan, problem: { kind: 'sampleConflict' } }
    const fromScope = itemScopeOf(path)
    const toScope = itemScopeOf(newPath)
@@ -156,8 +151,8 @@ export function reparentField(document: TypstDocument, givenPath: DataPath, give
    const placed = replaceSiblings(without, parentPath, [...siblings.slice(0, plan.index), field, ...siblings.slice(plan.index)])
    if (placed === null) return unchanged(document)
    const { fields, cleared } = clearMisplacedRecursion(placed)
-   const from = containerSegments(path)
-   const to = containerSegments(plan.newPath)
+   const from = sampleSegments(press.fields, path)
+   const to = sampleSegments(fields, plan.newPath)
    const key = lastKey(path)
    const samples = press.samples.map(sample => {
       const json = moveSampleValue(sample.json, from, key, to)

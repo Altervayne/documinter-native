@@ -12,12 +12,12 @@
  */
 
 // -- Utils Imports --
-import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey, parseDataPath } from './dataPath'
+import { canonicalPath, fieldAt, isPathAtOrUnder, lastKey } from './dataPath'
 import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, formatsForField, holdsFields, printedType, updateFieldAt, valueTypeAt } from './pressFields'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { isChipPath } from './pressScope'
-import { reshapeSampleValues } from './sampleReshape'
+import { reshapeSampleValues, sampleSegments } from './sampleReshape'
 
 // -- Type Imports --
 import type { FieldUsage, PathMap } from './pressCascade'
@@ -201,7 +201,7 @@ export function applyRetype(document: TypstDocument, path: DataPath, next: DataF
    if (plan === null) return unchanged(document)
    const press = pressOf(document)
    const reshape = plan.consequences.samples
-   const segments = (parseDataPath(path) ?? []).slice(0, -1)
+   const segments = sampleSegments(press.fields, path)
    const samples = reshape === null ? press.samples : press.samples.map(sample => {
       const json = reshapeSampleValues(sample.json, segments, lastKey(path), reshape)
       return json === sample.json ? sample : { ...sample, json }

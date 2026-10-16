@@ -10,13 +10,14 @@
  */
 
 // -- Utils Imports --
-import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, parseDataPath, replacePathPrefix } from './dataPath'
+import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, replacePathPrefix } from './dataPath'
 import { readJsonObject, renameJsonKeys } from './jsonText'
 import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, isFieldShapeValid, recursivePaths, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
 import { applyRetype, fieldShape, patchedField } from './pressFieldRetype'
 import { inferFields, mergeFields } from './pressInference'
 import { pressOf, unchanged, withPress } from './pressLayer'
+import { sampleSegments } from './sampleReshape'
 
 // -- Type Imports --
 import type { JsonObject } from './jsonText'
@@ -95,13 +96,13 @@ export function renameFieldProblem(document: TypstDocument, path: DataPath, key:
    if (key === field.key) return null
    const siblings = siblingsAt(press.fields, parentPathOf(path)) ?? []
    if (siblings.some(sibling => sibling.key === key)) return 'takenKey'
-   const parentKeys = (parseDataPath(path) ?? []).slice(0, -1)
+   const parentKeys = sampleSegments(press.fields, path)
    const conflict = press.samples.some(sample => renameJsonKeys(sample.json, parentKeys, field.key, key).status === 'conflict')
    return conflict ? 'sampleConflict' : null
 }
 
 /** Gives a field a new key: its path changes in every chip, condition and row binding, and the key is
- *  renamed in every sample (only the key's bytes change). Refused for a problem renameFieldProblem names.
+ *  renamed in every sample (only the key's bytes change), at every depth of a tree. Refused for a problem renameFieldProblem names.
  *  Undo: structural. */
 export function renameField(document: TypstDocument, given: DataPath, key: string): OperationResult {
    const press = pressOf(document)
@@ -110,7 +111,7 @@ export function renameField(document: TypstDocument, given: DataPath, key: strin
    if (field === null || key === field.key || renameFieldProblem(document, path, key) !== null) return unchanged(document)
    const parent = parentOf(path)
    const newPath = childPath(parent?.path ?? null, parent?.isArray ?? false, key)
-   const parentKeys = (parseDataPath(path) ?? []).slice(0, -1)
+   const parentKeys = sampleSegments(press.fields, path)
    const samples = press.samples.map((sample): DataSample => {
       const outcome = renameJsonKeys(sample.json, parentKeys, field.key, key)
       return outcome.status === 'renamed' && outcome.count > 0 ? { ...sample, json: outcome.text } : sample

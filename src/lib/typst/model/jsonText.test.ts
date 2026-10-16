@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readJsonObject, readJsonText, removeJsonMember, renameJsonKeys, setJsonValue } from './jsonText'
+import { appendJsonItem, insertJsonItem, jsonIndentUnit, jsonNodeText, moveJsonItem, readJsonObject, readJsonText, removeJsonItem, removeJsonMember, renameJsonKeys, setJsonValue } from './jsonText'
 import { FRENCH_NOTE, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON } from './fixtures'
 
 const E_ACUTE = String.fromCodePoint(0x00E9)
@@ -81,3 +81,48 @@ describe('removeJsonMember', () => {
       expect(removeJsonMember('{"a": ', [], 'a')).toBeNull()
    })
 })
+
+describe('the array item editors', () => {
+   const TABBED = '{\n\t"rows": [\n\t\t{\n\t\t\t"a": 1\n\t\t},\n\t\t{"a": 2}\n\t]\n}'
+
+   it('reads the indentation unit of a text, two spaces when it has none', () => {
+      expect(jsonIndentUnit(TABBED)).toBe('\t')
+      expect(jsonIndentUnit('{"a": 1}')).toBe('  ')
+      expect(jsonIndentUnit('{\n    "a": 1\n}')).toBe('    ')
+   })
+
+   it('lifts a node off its indentation and writes it back at another one', () => {
+      const read = readJsonText(TABBED)
+      const rows = read.ok && read.tree.kind === 'object' ? read.tree.members[0].value : null
+      expect(rows?.kind).toBe('array')
+      if (rows?.kind !== 'array') return
+      expect(jsonNodeText(TABBED, rows.items[0])).toBe('{\n\t"a": 1\n}')
+      expect(insertJsonItem(TABBED, ['rows'], 2, '{\n\t"b": 3\n}')).toBe('{\n\t"rows": [\n\t\t{\n\t\t\t"a": 1\n\t\t},\n\t\t{"a": 2},\n\t\t{\n\t\t\t"b": 3\n\t\t}\n\t]\n}')
+   })
+
+   it('inserts at the front and inline, and fills an empty array', () => {
+      expect(insertJsonItem('{"rows": [1, 2]}', ['rows'], 0, '0')).toBe('{"rows": [0, 1, 2]}')
+      expect(insertJsonItem('{"rows": [1, 2]}', ['rows'], 1, '9')).toBe('{"rows": [1, 9, 2]}')
+      expect(insertJsonItem('{"rows": []}', ['rows'], 0, '1')).toBe('{"rows": [1]}')
+      expect(insertJsonItem('{\n  "rows": []\n}', ['rows'], 0, '1')).toBe('{\n  "rows": [\n    1\n  ]\n}')
+      expect(insertJsonItem('{"rows": [1]}', ['rows'], 3, '1')).toBeNull()
+      expect(insertJsonItem('{"rows": 1}', ['rows'], 0, '1')).toBeNull()
+   })
+
+   it('appends to an array, creating it when missing or null, refusing any other value', () => {
+      expect(appendJsonItem('{"a": {"rows": [1]}}', ['a'], 'rows', '2')).toBe('{"a": {"rows": [1, 2]}}')
+      expect(appendJsonItem('{"a": {}}', ['a'], 'rows', '2')).toBe('{"a": {"rows": [2]}}')
+      expect(appendJsonItem('{"a": {"rows": null}}', ['a'], 'rows', '2')).toBe('{"a": {"rows": [2]}}')
+      expect(appendJsonItem('{\n  "x": 1\n}', [], 'rows', '2')).toBe('{\n  "x": 1,\n  "rows": [\n    2\n  ]\n}')
+      expect(appendJsonItem('{"a": {"rows": "no"}}', ['a'], 'rows', '2')).toBeNull()
+   })
+
+   it('removes an item with its comma, and moves items keeping the separators', () => {
+      expect(removeJsonItem('{"rows": [1, 2, 3]}', ['rows'], 0)).toBe('{"rows": [2, 3]}')
+      expect(removeJsonItem('{"rows": [1, 2, 3]}', ['rows'], 2)).toBe('{"rows": [1, 2]}')
+      expect(removeJsonItem('{"rows": [\n  1\n]}', ['rows'], 0)).toBe('{"rows": []}')
+      expect(moveJsonItem('{"rows": [1,2 ,  3]}', ['rows'], 0, 2)).toBe('{"rows": [2,3 ,  1]}')
+      expect(moveJsonItem('{"rows": [1, 2]}', ['rows'], 0, 2)).toBeNull()
+   })
+})
+

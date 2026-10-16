@@ -257,18 +257,52 @@ function applyReplacements(text: string, replacements: readonly TextReplacement[
    return next
 }
 
+/** The keys from an item to an array whose items have the item's own shape (a tree's sub-items): 'sub_lines', or
+ *  'meta' then 'children'. */
+export type SubItemRoute = readonly string[]
+
+/** One key on the way to the objects an edit reaches. `array` steps into every item of its array; each route in
+ *  `nested` then reaches those items' sub-items too, at every depth. */
+export interface JsonKeyStep {
+   key:     string
+   array:   boolean
+   nested?: readonly SubItemRoute[]
+}
+
+/** A node with its steps from the root, then every sub-item `routes` reach under it, at every depth, in reading
+ *  order (an item before its sub-items). Without routes, the node alone. */
+export function withSubItems(node: JsonNode, steps: readonly JsonStep[], routes: readonly SubItemRoute[] | undefined): { node: JsonNode; steps: JsonStep[] }[] {
+   const found: { node: JsonNode; steps: JsonStep[] }[] = []
+   const visit = (current: JsonNode, at: JsonStep[]): void => {
+      found.push({ node: current, steps: at })
+      for (const route of routes ?? []) {
+         let holder: JsonNode | null = current
+         const routeSteps = [...at]
+         for (const key of route) {
+            const member: JsonMember | undefined = holder?.kind === 'object' ? holder.members.find(candidate => candidate.key === key) : undefined
+            holder = member?.value ?? null
+            routeSteps.push(key)
+         }
+         if (holder?.kind === 'array') holder.items.forEach((item, index) => visit(item, [...routeSteps, index]))
+      }
+   }
+   visit(node, [...steps])
+   return found
+}
+
 /** The objects reached by walking `keys` from the root, stepping into every item of an array met on the
- *  way ('items' then 'qty' visits the object of every item). */
-function objectsAlong(root: JsonNode, keys: readonly { key: string; array: boolean }[]): Extract<JsonNode, { kind: 'object' }>[] {
+ *  way ('items' then 'qty' visits the object of every item), and into the sub-items of each at every depth where
+ *  the step names them. */
+function objectsAlong(root: JsonNode, keys: readonly JsonKeyStep[]): Extract<JsonNode, { kind: 'object' }>[] {
    let current: JsonNode[] = [root]
-   for (const { key, array } of keys) {
+   for (const { key, array, nested } of keys) {
       const next: JsonNode[] = []
       for (const node of current) {
          if (node.kind !== 'object') continue
          const member = node.members.find(candidate => candidate.key === key)
          if (member === undefined) continue
          if (array) {
-            if (member.value.kind === 'array') next.push(...member.value.items)
+            if (member.value.kind === 'array') for (const item of member.value.items) next.push(...withSubItems(item, [], nested).map(found => found.node))
          } else {
             next.push(member.value)
          }
@@ -285,8 +319,9 @@ export type KeyRenameOutcome =
    | { status: 'invalid' }
 
 /** Renames the member `from` to `to` in every object `parentKeys` leads to, rewriting only the key tokens.
- *  `parentKeys` lists the keys above the member; an array key steps into each of its items. */
-export function renameJsonKeys(text: string, parentKeys: readonly { key: string; array: boolean }[], from: string, to: string): KeyRenameOutcome {
+ *  `parentKeys` lists the keys above the member; an array key steps into each of its items, and into their
+ *  sub-items at every depth when it names them. */
+export function renameJsonKeys(text: string, parentKeys: readonly JsonKeyStep[], from: string, to: string): KeyRenameOutcome {
    const result = readJsonText(text)
    if (!result.ok) return { status: 'invalid' }
    const replacements: TextReplacement[] = []
@@ -377,4 +412,120 @@ export function removeJsonMember(text: string, objectSteps: readonly JsonStep[],
       ? { start: object.members[index - 1].value.end, end: member.value.end, text: '' }
       : { start: member.keyStart, end: object.members[1].keyStart, text: '' }
    return applyReplacements(text, [replacement])
+}
+
+// ==== Array items ====
+
+/** The indentation one level adds in a text: the first member's of the root object when it sits on its own line,
+ *  two spaces otherwise. */
+export function jsonIndentUnit(text: string): string {
+   const result = readJsonText(text)
+   if (!result.ok || result.tree.kind !== 'object') return '  '
+   const first = result.tree.members[0]
+   if (first === undefined || !text.slice(result.tree.start, first.keyStart).includes('\n')) return '  '
+   const unit = indentAt(text, first.keyStart).slice(indentAt(text, result.tree.start).length)
+   return unit === '' ? '  ' : unit
+}
+
+/** The text of a node with the indentation of the line it starts on taken off its later lines, so it can be written
+ *  again at another depth (insertJsonItem puts the new indentation back). */
+export function jsonNodeText(text: string, node: JsonNode): string {
+   const own = indentAt(text, node.start)
+   const lines = text.slice(node.start, node.end).split('\n')
+   return lines.map((line, index) => (index > 0 && line.startsWith(own) ? line.slice(own.length) : line)).join('\n')
+}
+
+function indented(itemText: string, indent: string): string {
+   return itemText.split('\n').join(`\n${indent}`)
+}
+
+/** An array holding one item, laid out like the object it is written into: on lines of its own, one level in, when
+ *  that object spans lines; inline otherwise. `lineIndent` is the indentation of the member's line. */
+function oneItemArrayText(itemText: string, multiline: boolean, lineIndent: string, unit: string): string {
+   if (!multiline) return `[${indented(itemText, lineIndent)}]`
+   const inner = lineIndent + unit
+   return `[\n${inner}${indented(itemText, inner)}\n${lineIndent}]`
+}
+
+function spansLines(text: string, node: JsonNode): boolean {
+   return text.slice(node.start, node.end).includes('\n')
+}
+
+/** Inserts an item, given as jsonNodeText gives it, at `index` in the array at `arraySteps`, laid out like the items
+ *  around it: on its own line at their indentation when they sit on lines of their own, after a comma and a space
+ *  otherwise; an empty array takes it on a line of its own when the object holding the array spans lines. Null when
+ *  the text is not JSON, no array sits there or the index is out of range. */
+export function insertJsonItem(text: string, arraySteps: readonly JsonStep[], index: number, itemText: string): string | null {
+   const result = readJsonText(text)
+   if (!result.ok) return null
+   const array = jsonNodeAt(result.tree, arraySteps)
+   if (array === null || array.kind !== 'array' || !Number.isInteger(index) || index < 0 || index > array.items.length) return null
+   if (array.items.length === 0) {
+      const holder = jsonNodeAt(result.tree, arraySteps.slice(0, -1))
+      const multiline = holder !== null && spansLines(text, holder)
+      return applyReplacements(text, [{ start: array.start, end: array.end, text: oneItemArrayText(itemText, multiline, indentAt(text, array.start), jsonIndentUnit(text)) }])
+   }
+   const ownLines = text.slice(array.start + 1, array.items[0].start).includes('\n')
+   const neighbour = array.items[Math.max(0, index - 1)]
+   const indent = indentAt(text, neighbour.start)
+   const placed = indented(itemText, indent)
+   const separator = ownLines ? `,\n${indent}` : ', '
+   if (index === 0) return applyReplacements(text, [{ start: neighbour.start, end: neighbour.start, text: placed + separator }])
+   return applyReplacements(text, [{ start: neighbour.end, end: neighbour.end, text: separator + placed }])
+}
+
+/** Adds an item, given as jsonNodeText gives it, at the end of the array under `key` in the object at `objectSteps`,
+ *  creating the array when the key is missing or holds null. Null when the text is not JSON, no object sits there,
+ *  or the key holds anything else than an array or null. */
+export function appendJsonItem(text: string, objectSteps: readonly JsonStep[], key: string, itemText: string): string | null {
+   const result = readJsonText(text)
+   if (!result.ok) return null
+   const object = jsonNodeAt(result.tree, objectSteps)
+   if (object === null || object.kind !== 'object') return null
+   const member = object.members.find(candidate => candidate.key === key)
+   const unit = jsonIndentUnit(text)
+   const multiline = spansLines(text, object) && object.members.length > 0
+   if (member === undefined) {
+      const lineIndent = indentAt(text, object.members.length === 0 ? object.start : object.members[object.members.length - 1].keyStart)
+      return applyReplacements(text, [appendMember(text, object, key, oneItemArrayText(itemText, multiline, lineIndent, unit))])
+   }
+   if (member.value.kind === 'array') return insertJsonItem(text, [...objectSteps, key], member.value.items.length, itemText)
+   if (text.slice(member.value.start, member.value.end) !== 'null') return null
+   return applyReplacements(text, [{ start: member.value.start, end: member.value.end, text: oneItemArrayText(itemText, multiline, indentAt(text, member.keyStart), unit) }])
+}
+
+/** Removes the item at `index` of the array at `arraySteps` with the comma that separated it, so the items around
+ *  it keep their layout. Null when the text is not JSON or the item is not there. */
+export function removeJsonItem(text: string, arraySteps: readonly JsonStep[], index: number): string | null {
+   const result = readJsonText(text)
+   if (!result.ok) return null
+   const array = jsonNodeAt(result.tree, arraySteps)
+   if (array === null || array.kind !== 'array' || !Number.isInteger(index) || index < 0 || index >= array.items.length) return null
+   if (array.items.length === 1) return applyReplacements(text, [{ start: array.start + 1, end: array.end - 1, text: '' }])
+   const item = array.items[index]
+   const replacement = index > 0
+      ? { start: array.items[index - 1].end, end: item.end, text: '' }
+      : { start: item.start, end: array.items[1].start, text: '' }
+   return applyReplacements(text, [replacement])
+}
+
+/** Moves the item at `from` of the array at `arraySteps` to `to`, its place once moved. The items trade places and
+ *  every separator stays where it was. Null when the text is not JSON or either place is out of range. */
+export function moveJsonItem(text: string, arraySteps: readonly JsonStep[], from: number, to: number): string | null {
+   const result = readJsonText(text)
+   if (!result.ok) return null
+   const array = jsonNodeAt(result.tree, arraySteps)
+   if (array === null || array.kind !== 'array') return null
+   const count = array.items.length
+   if (![from, to].every(place => Number.isInteger(place) && place >= 0 && place < count)) return null
+   if (from === to) return text
+   const order = array.items.map((_, index) => index)
+   const [moved] = order.splice(from, 1)
+   order.splice(to, 0, moved)
+   const replacements = order.flatMap((source, slot) => {
+      if (source === slot) return []
+      const target = array.items[slot]
+      return [{ start: target.start, end: target.end, text: text.slice(array.items[source].start, array.items[source].end) }]
+   })
+   return applyReplacements(text, replacements)
 }

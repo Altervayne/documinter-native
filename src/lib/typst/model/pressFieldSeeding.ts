@@ -4,22 +4,25 @@
  * made, a boolean true, an array three items. A value the developer's data already holds is never overwritten,
  * and a missing parent object is created on the way. The first field of a document also creates the first
  * sample and sets the document language, so the whole start of a Press is one undo step. A value still at its
- * seed follows the field: a retype or a rename gives it the new seed, so "Field" never stays in a number.
+ * seed follows the field: a retype or a rename gives it the new seed, so "Field" never stays in a number. A field of
+ * a tree's items is seeded and reseeded in the sub-items at every depth too.
  */
 
 // -- Utils Imports --
 import { childPath, fieldAt, isDataKey, lastKey, parentOf, parseDataPath } from './dataPath'
 import { withDocumentLanguage } from './documentLanguage'
-import { isJsonObject, readJsonText, setJsonValue } from './jsonText'
+import { isJsonObject, jsonNodeAt, readJsonText, setJsonValue, setOwn, withSubItems } from './jsonText'
 import { addField, renameField, updateField } from './pressFieldOperations'
-import { holdsFields } from './pressFields'
+import { effectiveFormat, holdsFields } from './pressFields'
 import { pressOf, withPress } from './pressLayer'
 import { addSample } from './pressSampleOperations'
+import { sampleObjectSteps, sampleSegments, withNestedRoutes } from './sampleReshape'
 
 // -- Type Imports --
 import type { DataPathSegment } from './dataPath'
-import type { JsonStep, JsonValue } from './jsonText'
+import type { JsonObject, JsonStep, JsonValue } from './jsonText'
 import type { FieldPropertiesPatch } from './pressFieldOperations'
+import type { SampleSegment } from './sampleReshape'
 import type { DataField, DataPath, DataSample, OperationResult, SampleId, TypstDocument } from './types'
 
 // #############
@@ -78,6 +81,30 @@ export function seedValue(field: DataField, today: string): JsonValue {
    return Array.from({ length: SEED_ITEM_COUNT }, (_, index) => holdsFields(field) ? {} : plainSeed(field.itemType ?? 'string', field.key, today, index))
 }
 
+/** A new item of an array of objects as the Sample data outline adds it: every plain field at an empty start (an
+ *  empty string, 0 for an amount or money, 1 for any other number, false, today, the seed color), so a rule such as
+ *  "total is 0" keeps it off the page until it is filled in. An image, an object or an array is left out. */
+export function newItemValue(fields: readonly DataField[], today: string): JsonObject {
+   const item: JsonObject = {}
+   for (const field of fields) {
+      let value: JsonValue | undefined
+      switch (field.type) {
+         case 'string':  value = ''; break
+         case 'number': {
+            const format = effectiveFormat(field)
+            value = format === 'money' || format === 'amount' ? 0 : 1
+            break
+         }
+         case 'boolean': value = false; break
+         case 'date':    value = today; break
+         case 'color':   value = SEED_COLOR; break
+         default:        value = undefined
+      }
+      if (value !== undefined) setOwn(item, field.key, value)
+   }
+   return item
+}
+
 // ###########
 // # SAMPLES #
 // ###########
@@ -104,8 +131,9 @@ export function parentSegments(fields: readonly DataField[], parentPath: DataPat
 }
 
 /** A sample's text with `valueText` written at `key` in every object the parent segments reach (each item of
- *  an array on the way), creating missing parent objects and leaving a value already there alone. */
-export function seedSampleJson(json: string, segments: readonly DataPathSegment[], key: string, valueText: string): string {
+ *  an array on the way, and its sub-items where the segment names them), creating missing parent objects and leaving
+ *  a value already there alone. */
+export function seedSampleJson(json: string, segments: readonly SampleSegment[], key: string, valueText: string): string {
    let text = json
    let locations: JsonStep[][] = [[]]
    for (const segment of segments) {
@@ -116,7 +144,11 @@ export function seedSampleJson(json: string, segments: readonly DataPathSegment[
          const here = [...steps, segment.key]
          const value = valueAtSteps(read.value, here)
          if (segment.array) {
-            if (Array.isArray(value)) value.forEach((item, index) => { if (isJsonObject(item)) next.push([...here, index]) })
+            const array = jsonNodeAt(read.tree, here)
+            if (array?.kind !== 'array') continue
+            array.items.forEach((item, index) => {
+               for (const found of withSubItems(item, [...here, index], segment.nested)) if (found.node.kind === 'object') next.push(found.steps)
+            })
             continue
          }
          if (value === undefined) {
@@ -139,32 +171,18 @@ export function seedSampleJson(json: string, segments: readonly DataPathSegment[
    return text
 }
 
-/** The steps to every object the segments reach, each item of an array on the way. Nothing is created. */
-function objectLocations(root: JsonValue, segments: readonly DataPathSegment[]): JsonStep[][] {
-   let locations: JsonStep[][] = [[]]
-   for (const segment of segments) {
-      const next: JsonStep[][] = []
-      for (const steps of locations) {
-         const here = [...steps, segment.key]
-         const value = valueAtSteps(root, here)
-         if (segment.array && Array.isArray(value)) value.forEach((item, index) => { if (isJsonObject(item)) next.push([...here, index]) })
-         else if (!segment.array && isJsonObject(value)) next.push(here)
-      }
-      locations = next
-   }
-   return locations
-}
-
-/** A sample's text with every value of the field at `path` that still equals `before` set to `after`. */
-export function reseedSampleJson(json: string, path: DataPath, before: JsonValue, after: JsonValue): string {
+/** A sample's text with every value of the field at `path` that still equals `before` set to `after`. With the
+ *  fields, the sub-items of a tree are reached at every depth. */
+export function reseedSampleJson(json: string, path: DataPath, before: JsonValue, after: JsonValue, fields?: readonly DataField[]): string {
    const beforeText = JSON.stringify(before)
    const afterText = JSON.stringify(after)
    if (beforeText === afterText) return json
    const read = readJsonText(json)
    if (!read.ok) return json
    const key = lastKey(path)
+   const segments = fields === undefined ? (parseDataPath(path) ?? []).slice(0, -1) : sampleSegments(fields, path)
    let text = json
-   for (const steps of objectLocations(read.value, (parseDataPath(path) ?? []).slice(0, -1))) {
+   for (const steps of sampleObjectSteps(json, segments)) {
       if (JSON.stringify(valueAtSteps(read.value, [...steps, key])) !== beforeText) continue
       text = setJsonValue(text, [...steps, key], afterText) ?? text
    }
@@ -174,7 +192,7 @@ export function reseedSampleJson(json: string, path: DataPath, before: JsonValue
 function reseeded(result: OperationResult, path: DataPath, before: JsonValue, after: JsonValue): OperationResult {
    const press = pressOf(result.document)
    const samples = press.samples.map((sample): DataSample => {
-      const json = reseedSampleJson(sample.json, path, before, after)
+      const json = reseedSampleJson(sample.json, path, before, after, press.fields)
       return json === sample.json ? sample : { ...sample, json }
    })
    if (samples.every((sample, index) => sample === press.samples[index])) return result
@@ -205,7 +223,7 @@ export function addSeededField(document: TypstDocument, parentPath: DataPath | n
       next = addSample(next, { id: options.firstSample.id, name: options.firstSample.name, json: '{}' }).document
    }
    const press = pressOf(next)
-   const segments = parentSegments(press.fields, parentPath) ?? []
+   const segments = withNestedRoutes(press.fields, parentSegments(press.fields, parentPath) ?? [])
    const seedText = JSON.stringify(seedValue(field, options.today))
    const samples = press.samples.map((sample): DataSample => {
       const valueText = sample.id === press.activeSample && options.activeValueText !== undefined ? options.activeValueText : seedText
