@@ -2,8 +2,9 @@
  * The selection in a repeat's copies, over the compiles the page shows. The linked rings flash once when the page
  * lands an edit of the selected node of a template, so the writer sees what else changed. And when a compile of the
  * document as it is now no longer prints the copy the selection was picked in (a sample switched, an array emptied,
- * a filter set), the selection moves to the repeat itself, never to another copy. A stale or failed compile keeps the
- * last good page and the selection together, so it never moves the selection.
+ * a filter set), the selection moves to the repeat itself, never to another copy; a table picked in one of its lines
+ * moves to the table, never to another line. A stale or failed compile keeps the last good page and the selection
+ * together, so it never moves the selection.
  */
 
 // -- React Imports --
@@ -47,12 +48,12 @@ export function useLinkedRingPulse(drawn: TypstDocument | null, selectedId: Node
    return state.isOn ? state.serial : null
 }
 
-/** Moves the selection to the repeat once a served compile of `current` no longer prints its copy. */
+/** Moves the selection to the repeat (or the table) once a served compile of `current` no longer prints its copy. */
 export function useCopySelectionFollow(served: ServedClickMap | null, current: TypstDocument): void {
    const editing = useTypstEditing()
    const follow = useEffectEvent((clickMap: readonly ClickRegion[]) => {
-      const holderId = selectionLeavingCopy(editing.document, clickMap, editing.selectedId, editing.selectedCopy)
-      if (holderId !== null) editing.select(holderId, undefined, null)
+      const target = selectionLeavingCopy(editing.document, clickMap, editing.selectedId, editing.selectedCopy)
+      if (target !== null) editing.select(target.nodeId, undefined, target.copy)
    })
    const isCurrent = served !== null && served.ok && served.document === current
    const clickMap = isCurrent ? served.clickMap : null

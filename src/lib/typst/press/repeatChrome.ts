@@ -9,6 +9,11 @@
  * copy that no longer prints for the repeat itself. A copy of a Repeat never splits, so one taller than a page runs
  * past the paper's bottom edge, which Typst does silently: the click map reports its overflow, and the page, the
  * Structure panel and the Block panel say so. Read from the compile's boxes, matched to the document as it is.
+ *
+ * A table printing a tree is its own template, as a repeated grid row is: each printed line is a copy, boxed as the
+ * union of its cells, and a click in one keeps its trail as the selected copy. What the panel says about the lines
+ * (how many print, and the picked line's label, outline and level) is read from the twin, never from the boxes: the
+ * pages load lazily, so the boxes hold only the lines of the pages already compiled.
  */
 
 // -- Utils Imports --
@@ -16,9 +21,11 @@ import { regionsOfCopy, sameCopy } from '../copyRegions'
 import { fieldAt } from '../model/dataPath'
 import { isJsonObject } from '../model/jsonText'
 import { findNode, walkDocument } from '../model/nodeIndex'
-import { ownRepeatSource } from '../model/pressScope'
+import { enclosingRepeatSources, ownRepeatSource, rowRepeatSource } from '../model/pressScope'
 import { printedItems } from '../model/ruleEvaluation'
 import { holdsTemplate } from '../model/repeatPlacement'
+import { repeatedRangeOf } from '../model/tableLines'
+import { nestedChildKey } from '../model/treeBinding'
 import { activeSampleOf, sampleRoot } from './sampleValues'
 
 // -- Type Imports --
@@ -63,6 +70,22 @@ export interface TooTallCopy {
    region:   ClickRegion
 }
 
+/** Where the selection goes once its copy stops printing: a node, in a copy or as a whole. */
+export interface CopySelection {
+   nodeId: NodeId
+   copy:   CopyTrail | null
+}
+
+/** A printed line of a table's tree, as the twin prints it in the active sample. */
+export interface TreeLine {
+   /** The value of its item's first String field, else the array's name. */
+   label:   string
+   /** Its number after its parent's, in the tree's numbering ('1.2.1'). */
+   outline: string
+   /** 1 for a top-level line. */
+   level:   number
+}
+
 /** The line under the Block panel's header for a node of a template: how many copies print, which one was picked,
  *  its name and its place among the array's items. Rows for a repeated grid row. */
 export interface CopyStatus {
@@ -85,13 +108,15 @@ const NO_CHROME: PageRepeatChrome = { brackets: [], copyOutlines: [], linkedRing
 // ###########
 
 /** The printed items of a source in the active sample, and how many items its array holds; null without a sample
- *  to read. */
+ *  to read. A tree compares like with like: its printed lines at every level, of all the lines it holds at every
+ *  level (a line under a filtered one counted, as an item a filter leaves out is). */
 function itemsOf(document: TypstDocument, source: RepeatSource): { printed: ReturnType<typeof printedItems>; total: number } | null {
    const sample = activeSampleOf(document.press)
    const root = sample === null ? null : sampleRoot(sample.json)
    if (root === null) return null
    const fields = document.press?.fields ?? []
-   return { printed: printedItems(fields, source, root), total: printedItems(fields, { array: source.array }, root).length }
+   const every = { array: source.array, ...(source.nested === undefined ? {} : { nested: source.nested }) }
+   return { printed: printedItems(fields, source, root), total: printedItems(fields, every, root).length }
 }
 
 /** An item's name: the value of its first String field that holds one (the item itself in an array of texts),
@@ -109,6 +134,25 @@ function itemName(document: TypstDocument, array: DataPath, item: JsonValue | un
 // ###########
 // # HOLDERS #
 // ###########
+
+/** The tree range a table prints, or null for a node that is not a table walking a tree. */
+export function treeRangeOf(document: TypstDocument, nodeId: NodeId): RepeatSource | null {
+   const node = findNode(document, nodeId)?.node
+   if (node === undefined || node.kind !== 'block' || node.type !== 'table') return null
+   const range = repeatedRangeOf(node)
+   const source = range === null ? null : rowRepeatSource(node, range.row)
+   return source !== null && nestedChildKey(source.array, source.nested) !== null ? source : null
+}
+
+/** The copy a node is drawn whole in. A table's lines are copies of it, so a line picked in it stands for the table in
+ *  the copies of the Repeats around it (its trail cut to theirs), or in none at the top level. Any other node's copy
+ *  is its own. */
+export function wholeNodeCopy(document: TypstDocument, nodeId: NodeId, copy: CopyTrail | null): CopyTrail | null {
+   const node = findNode(document, nodeId)?.node
+   if (copy === null || node === undefined || node.kind !== 'block' || node.type !== 'table') return copy
+   const around = enclosingRepeatSources(document, nodeId).length
+   return around === 0 ? null : copy.slice(0, around)
+}
 
 /** The repeat whose template a node belongs to: the innermost Repeat or repeated grid holding it, or the node itself
  *  when it is a repeated grid (its one row is the template). Null outside every template, and for a Repeat itself. */
@@ -283,6 +327,26 @@ export function copyStatusOf(document: TypstDocument, nodeId: NodeId, copy: Copy
    }
 }
 
+/** How many lines a table's tree prints in the active sample, at every level, and how many it holds; null for a node
+ *  that is not a tree table, without a sample to read, and for a table in a Repeat's template (the twin reads a tree
+ *  from the data's root only). */
+export function treeLinesOf(document: TypstDocument, tableId: NodeId): { printed: number; total: number } | null {
+   const source = treeRangeOf(document, tableId)
+   if (source === null || enclosingRepeatSources(document, tableId).length > 0) return null
+   const items = itemsOf(document, source)
+   return items === null ? null : { printed: items.printed.length, total: items.total }
+}
+
+/** The line of a table's tree printing at `copy` (the trail picked on the page), as the twin prints it in the active
+ *  sample; null while no such line prints, and where `treeLinesOf` is null. */
+export function treeLineOf(document: TypstDocument, tableId: NodeId, copy: CopyTrail | null): TreeLine | null {
+   const source = treeRangeOf(document, tableId)
+   if (source === null || copy === null || enclosingRepeatSources(document, tableId).length > 0) return null
+   const line = itemsOf(document, source)?.printed.find(context => sameCopy(context.trail, copy))
+   if (line === undefined) return null
+   return { label: itemName(document, source.array, line.item), outline: line.outline ?? '', level: (line.depth ?? 0) + 1 }
+}
+
 /** The status line's words. */
 export function copyStatusText(status: CopyStatus, t: T): string {
    return (status.kind === 'rows' ? t.typstTemplateOfRows : t.typstTemplateOfCopies)
@@ -299,10 +363,17 @@ export function copyStatusText(status: CopyStatus, t: T): string {
 /** Where the selection goes once a compile of the document as it is no longer prints the copy it was picked in (a
  *  sample switched, an array emptied, a filter set): the repeat itself, never another copy. Null while the copy
  *  prints, or for a selection in no copy. Read on the repeat's own box of the copy, so a node a rule hides in that
- *  copy keeps its selection. */
-export function selectionLeavingCopy(document: TypstDocument, clickMap: readonly ClickRegion[], nodeId: NodeId | null, copy: CopyTrail | null): NodeId | null {
+ *  copy keeps its selection. A table picked in one of its lines goes to the table once the line no longer prints (a
+ *  rule, a filter, Stop nesting, a sample switched), never to another line: whole, or in the copy of the Repeats
+ *  around it while that copy prints. */
+export function selectionLeavingCopy(document: TypstDocument, clickMap: readonly ClickRegion[], nodeId: NodeId | null, copy: CopyTrail | null): CopySelection | null {
    if (nodeId === null || copy === null) return null
+   const whole = wholeNodeCopy(document, nodeId, copy)
+   const isLine = !sameCopy(whole, copy)
+   if (isLine && clickMap.some(region => region.id === nodeId && sameCopy(region.copy, copy))) return null
+   if (whole === null) return { nodeId, copy: null }
    const holder = templateHolderOf(document, nodeId)
-   if (holder === null) return null
-   return clickMap.some(region => region.id === holder.id && sameCopy(region.copy, copy)) ? null : holder.id
+   const holderPrints = holder !== null && clickMap.some(region => region.id === holder.id && sameCopy(region.copy, whole))
+   if (holder === null || holderPrints) return isLine ? { nodeId, copy: whole } : null
+   return { nodeId: holder.id, copy: null }
 }

@@ -6,6 +6,8 @@ import { buildRepeatFixture, compare, styleRule, visibility } from './model/fixt
 import { copyLabel, loopNames, repeatLoopHead, repeatScope } from './pressEmit'
 import { conditionIdentifier } from './ruleEmit'
 import { nodeTable } from './sourceMap'
+import { buildTreeInvoiceDocument, TREE_TABLE_ID } from './pressGate/invoiceTreeDocument'
+import { withoutTree } from './model/treeBinding'
 import type { BlockNode, FlowNode, RepeatNode, TypstDocument } from './model/types'
 
 // The emitter forms of a Repeat and a repeated grid row: one loop head for them and the table's row range, the
@@ -232,5 +234,22 @@ describe('a flow item of a template', () => {
       const source = preview(withRepeat(repeatOf([frame, paragraph('card-name')])))
       expect(source).toContain('#block(sticky: true, below: 0pt, width: 100%)[#place(left, dx: 4mm, dy: -2mm)[#box[Text] <place-badge>]]')
       expect(source.match(/#label\("rep-cards-"/g)?.length).toBe(2)
+   })
+})
+
+describe('a table printing a tree', () => {
+   function tableRow(document: TypstDocument) {
+      return nodeTable(emitTypstDocument(document, TEST_ENVELOPE, previewEmitOptions(() => null)).sourceMap).find(row => row.id === TREE_TABLE_ID)
+   }
+
+   it('marks its node table row as a repeat, its lines being its copies; a range that walks no tree is not marked', () => {
+      const tree = buildTreeInvoiceDocument({ sceneRules: true })
+      expect(tableRow(tree)?.repeat).toBe(true)
+      const flat: TypstDocument = {
+         ...tree,
+         flow: tree.flow.map(node => (node.id === TREE_TABLE_ID && node.kind === 'block' ? { ...node, rowBindings: node.rowBindings?.map(withoutTree) } : node)),
+      }
+      expect(tableRow(flat)).toBeDefined()
+      expect(tableRow(flat)?.repeat).toBeUndefined()
    })
 })

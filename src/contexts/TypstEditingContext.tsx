@@ -121,8 +121,9 @@ export interface TypstEditing {
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */
    selectedPage:  number | null
-   /** The copy of a repeat the selection was clicked in, whose region gets the selection's chrome; null outside a
-    *  repeat or when the selection was made off the page. View state: never part of an edit or an undo step. */
+   /** The copy of a repeat the selection was clicked in, whose region gets the selection's chrome (for a table
+    *  printing a tree, the line clicked); null outside a repeat or when the selection was made off the page. View
+    *  state: never part of an edit or an undo step. */
    selectedCopy:  CopyTrail | null
    /** Selects a node, on `page` and in `copy` when picked on the page. A copy left out is kept while the same node
     *  stays selected and cleared with another. A Repeat is selected as a whole, never in one of its copies. */

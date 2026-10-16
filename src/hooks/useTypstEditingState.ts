@@ -18,7 +18,8 @@ export interface TypstEditingState {
    selectedId:       NodeId | null
    /** The page the selection was clicked on; null when it was made elsewhere (a panel, an undo). */
    selectedPage:     number | null
-   /** The copy of a repeat the selection was clicked in; null outside a repeat or when made off the page. */
+   /** The copy of a repeat the selection was clicked in (for a table printing a tree, the line clicked); null outside
+    *  a repeat or when made off the page. */
    selectedCopy:     CopyTrail | null
    select:           (nodeId: NodeId | null, page?: number, copy?: CopyTrail | null) => void
    reveal:           (nodeId: NodeId, copy?: CopyTrail) => void
@@ -158,7 +159,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       : null
    // A copy picked on the page stays while its node stays selected from elsewhere (a panel row): only another node
    // or a pick in another copy changes it. A Repeat is not part of its own template, so it is selected whole (the
-   // group ringed), even from a click inside one of its copies.
+   // group ringed), even from a click inside one of its copies. A table printing a tree is its own template, as a
+   // repeated grid row is: a click in one of its lines keeps the line's trail.
    const selectOn = (nodeId: NodeId | null, page: number | null, copy?: CopyTrail | null): void => {
       const isRepeat = nodeId !== null && document !== null && findNode(document, nodeId)?.node.kind === 'repeat'
       setSelectedGuide(null)

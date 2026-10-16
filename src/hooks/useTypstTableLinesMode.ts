@@ -28,6 +28,7 @@ import {
 } from '../lib/typst/tableLinesGeometry'
 import { edgeLabel, rangeLabel } from '../lib/typst/tableLinesWords'
 import { regionsOfCopy } from '../lib/typst/copyRegions'
+import { wholeNodeCopy } from '../lib/typst/press/repeatChrome'
 
 // -- Type Imports --
 import type { AtomBox } from '../lib/typst/atomBoxes'
@@ -180,7 +181,7 @@ export function useTypstTableLinesMode({ canvasRef, drawnDocument, regions, atom
    const repeatArray = drawnTable?.rowBindings?.find(binding => binding.repeat !== undefined)?.repeat
    const parts = shape === null || tableId === null
       ? []
-      : tableLinesParts(shape, regionsOfCopy(regions, tableId, editing.selectedCopy), cellTextsOf(atomBoxes, tableId), repeatArray === undefined ? 0 : itemCount(repeatArray))
+      : tableLinesParts(shape, regionsOfCopy(regions, tableId, wholeNodeCopy(document, tableId, editing.selectedCopy)), cellTextsOf(atomBoxes, tableId), repeatArray === undefined ? 0 : itemCount(repeatArray))
    const style = styleWith(weight, color, customHex)
    const breaks = parts.length > 1
    const columnNames = table === null ? [] : columnNamesOf(table, number => t.typstColumnFallbackName.replace('{number}', String(number)))

@@ -904,3 +904,305 @@ fn traces_the_exhibitor_guide_at_three_and_five_hundred_cards() {
     );
   }
 }
+
+// ####################
+// # A TABLE PRINTING A TREE
+// ####################
+
+// The tree invoice of scene 15 and its variants (treeGate.test.ts writes them): one table range walking a tree of lines,
+// each cell of a printed line a block carrying the line's copy label. The table is a repeat whose copies are its lines.
+
+const TREE_TABLE: &str = "invoice-lines";
+
+/// The value fields a tree line prints, as the atom rows the frontend sends for them.
+const TREE_ATOMS: [(&str, &str); 3] = [("label", "atom-label"), ("qty", "atom-qty"), ("total", "atom-total")];
+
+/// A case's preview bundle, its data read from a sample of its Folder, or `data` when given.
+fn tree_files(case: &str, sample: &str, data: Option<String>) -> Vec<SourceFile> {
+  let mut files = source_files(&gate_folder(case).join("preview"));
+  let text = data.unwrap_or_else(|| std::fs::read_to_string(gate_folder(case).join("folder").join("samples").join(sample)).expect("the sample is readable"));
+  files.iter_mut().find(|file| file.path == "/data.json").expect("the bundle holds its data").text = text;
+  files
+}
+
+/// The case's node table and an atom row for each value field the table's lines print.
+fn tree_nodes(case: &str, files: &[SourceFile]) -> Vec<NodeEntry> {
+  let mut nodes = golden_nodes(case);
+  let main = &files.iter().find(|file| file.path == MAIN).expect("the bundle holds its main source").text;
+  let table = nodes.iter().find(|node| node.id == TREE_TABLE).expect("the table is a node").clone();
+  for (key, id) in TREE_ATOMS {
+    let call = format!("#field(\"{key}\", from: row");
+    let Some(offset) = main[table.start..table.end].find(&call) else { continue };
+    let start = table.start + offset;
+    let end = start + main[start..].find(')').expect("the call closes") + 1;
+    nodes.push(NodeEntry { id: id.to_string(), file: MAIN.to_string(), start, end, anchor: None, atom: true, measures_overflow: false, repeat: false });
+  }
+  nodes
+}
+
+/// The lines the TypeScript twin prints for a sample, as dotted trails, in order.
+fn twin_trails(case: &str, sample: &str) -> Vec<String> {
+  let text = std::fs::read_to_string(gate_folder(case).join("twin.json")).expect("the twin is readable");
+  let value: serde_json::Value = serde_json::from_str(&text).expect("the twin is JSON");
+  value["samples"][sample]["rows"].as_array().expect("the sample's rows").iter().map(|row| row[0].as_str().expect("a trail").to_string()).collect()
+}
+
+fn dotted(trail: &[u32]) -> String {
+  trail.iter().map(u32::to_string).collect::<Vec<_>>().join(".")
+}
+
+fn has_area(rect: &Rect) -> bool {
+  rect.x1 - rect.x0 > 0.01 && rect.y1 - rect.y0 > 0.01
+}
+
+/// Checks the table's boxes against its labeled cell blocks: on every page, one copy box per line printing a cell
+/// there, the union of its cells' blocks of some area, none of no area; at most one labeled block per cell of the
+/// line (the keep column carries none); every box below the header; every atom box of a line inside its line's box.
+/// Returns the lines in the order they first print.
+fn assert_tree_boxes(document: &PagedDocument, regions: &[ClickRegion], columns: usize, context: &str) -> Vec<String> {
+  let mut order: Vec<String> = Vec::new();
+  for (page, found) in copy_groups(document, TREE_TABLE).iter().enumerate() {
+    let mut cells: BTreeMap<Vec<u32>, usize> = BTreeMap::new();
+    let mut own: BTreeMap<Vec<u32>, Rect> = BTreeMap::new();
+    for (trail, rect) in found {
+      *cells.entry(trail.clone()).or_insert(0) += 1;
+      if !order.contains(&dotted(trail)) {
+        order.push(dotted(trail));
+      }
+      if has_area(rect) {
+        own.entry(trail.clone()).and_modify(|existing| *existing = existing.union(*rect)).or_insert(*rect);
+      }
+    }
+    for (trail, count) in &cells {
+      assert!(*count <= columns, "{context}: line {trail:?} labels one block per cell on page {page}, the keep column none: {count}");
+    }
+    let table: Vec<&ClickRegion> = regions.iter().filter(|region| region.id == TREE_TABLE && region.page == page).collect();
+    let whole: Vec<&&ClickRegion> = table.iter().filter(|region| region.copy.is_none()).collect();
+    assert_eq!(whole.len(), usize::from(!table.is_empty()), "{context}: the table has one box of its own on page {page}");
+    let copies: Vec<&&ClickRegion> = table.iter().filter(|region| region.copy.is_some()).collect();
+    let keyed: Vec<Vec<u32>> = copies.iter().filter_map(|region| region.copy.clone()).collect();
+    assert_eq!(keyed.len(), keyed.iter().collect::<BTreeSet<_>>().len(), "{context}: one box per line on page {page}");
+    assert_eq!(keyed.into_iter().collect::<BTreeSet<_>>(), own.keys().cloned().collect(), "{context}: a box for each line printing on page {page}");
+    let header_baseline = whole.first().and_then(|region| region.baseline);
+    for region in &copies {
+      let trail = region.copy.as_ref().expect("a keyed box");
+      assert!(region.width > 0.01 && region.height > 0.01, "{context}: line {trail:?} has a box of some area on page {page}");
+      assert!(Rect::of_region(region).same_as(&own[trail]), "{context}: line {trail:?} is boxed by its cells on page {page}: {region:?} {:?}", own[trail]);
+      if let Some(baseline) = header_baseline {
+        assert!(region.y > baseline, "{context}: line {trail:?} lies below the header on page {page}");
+      }
+    }
+    for atom in regions.iter().filter(|region| region.page == page && region.id.starts_with("atom-")) {
+      let trail = atom.copy.as_ref().unwrap_or_else(|| panic!("{context}: the atom box {atom:?} lies in a line"));
+      let (center_x, center_y) = (atom.x + atom.width / 2.0, atom.y + atom.height / 2.0);
+      assert!(own[trail].contains(center_x, center_y), "{context}: the atom box {atom:?} lies in its line's box on page {page}");
+    }
+  }
+  order
+}
+
+const TREE_REGION_CASES: [(&str, &[&str]); 7] = [
+  ("tree-invoice", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
+  ("tree-hidden-and-filtered", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
+  ("tree-deep", &["deep-scope.json"]),
+  ("tree-fr", &["march-invoice.json"]),
+  ("tree-empty-null", &["odd-sub-lines.json", "no-lines.json"]),
+  ("tree-sweep-keep", &["sweep.json"]),
+  ("tree-sweep-open", &["sweep.json"]),
+];
+
+#[test]
+fn boxes_each_printed_line_of_a_tree_table_as_one_copy_of_its_cells() {
+  for (case, samples) in TREE_REGION_CASES {
+    for sample in samples {
+      let files = tree_files(case, sample, None);
+      let (document, sources) = compiled(&files);
+      let regions = regions_of(&document, &sources, tree_nodes(case, &files));
+      let context = format!("{case} {sample}");
+      let columns = if case.starts_with("tree-sweep") { 3 } else { 4 };
+      let order = assert_tree_boxes(&document, &regions, columns, &context);
+      assert_eq!(order, twin_trails(case, sample), "{context}: the lines boxed are the ones the twin prints, in its order");
+      let atoms = regions.iter().filter(|region| region.id.starts_with("atom-")).count();
+      assert!(order.is_empty() || atoms >= order.len(), "{context}: every line's values are boxed");
+      for node in ["title", "customer", "dates"] {
+        assert!(regions.iter().filter(|region| region.id == node).all(|region| region.copy.is_none()), "{context}: {node} is outside the table");
+      }
+    }
+  }
+}
+
+// A line whose open row prints again above its sub-lines on a later page is the same copy again: one box on each page
+// it prints on. There it prints its outline and label only; its value cell is an empty block, which widens nothing.
+#[test]
+fn a_repeated_open_row_has_a_box_on_each_page_it_prints_on() {
+  let files = tree_files("tree-sweep-open", "sweep.json", None);
+  let (document, sources) = compiled(&files);
+  let regions = regions_of(&document, &sources, tree_nodes("tree-sweep-open", &files));
+  let mut pages: BTreeMap<Vec<u32>, Vec<&ClickRegion>> = BTreeMap::new();
+  for region in regions.iter().filter(|region| region.id == TREE_TABLE) {
+    if let Some(trail) = &region.copy {
+      pages.entry(trail.clone()).or_default().push(region);
+    }
+  }
+  let repeated: Vec<(&Vec<u32>, &Vec<&ClickRegion>)> = pages.iter().filter(|(_, boxes)| boxes.len() > 1).collect();
+  assert!(!repeated.is_empty(), "an open row prints again on a later page");
+  let empty_blocks: Vec<(usize, Vec<u32>, Rect)> = copy_groups(&document, TREE_TABLE)
+    .into_iter()
+    .enumerate()
+    .flat_map(|(page, found)| found.into_iter().filter(|(_, rect)| !has_area(rect)).map(move |(trail, rect)| (page, trail, rect)))
+    .collect();
+  assert!(!empty_blocks.is_empty(), "a repeated row's value cell is an empty block");
+  for (trail, boxes) in repeated {
+    let first = boxes[0];
+    for again in &boxes[1..] {
+      assert!(again.page > first.page, "{trail:?}: printed again on a later page");
+      assert!(again.width < first.width - 20.0, "{trail:?}: the repeat is boxed by its outline and label only: {again:?} {first:?}");
+      let values = regions.iter().filter(|region| region.page == again.page && region.copy.as_ref() == Some(trail) && region.id != "atom-label" && region.id.starts_with("atom-"));
+      assert_eq!(values.count(), 0, "{trail:?}: the repeat prints no value");
+    }
+  }
+  for (page, trail, rect) in empty_blocks {
+    let line = regions.iter().find(|region| region.id == TREE_TABLE && region.page == page && region.copy.as_ref() == Some(&trail)).expect("the line has a box");
+    assert!(rect.x0 > line.x + line.width + 1.0, "{trail:?}: the empty block on page {page} lies right of the line's box");
+  }
+}
+
+// Sable's open item: the label cell indents its text with a `pad` inside the cell's block. The block starts at the
+// cell's edge at every depth, so the line's box has no dead zone and no offset on an indented line; only the label's
+// own atom box moves right by the indent.
+#[test]
+fn an_indented_line_is_boxed_from_its_cells_edge() {
+  let files = tree_files("tree-invoice", "march-invoice.json", None);
+  let (document, sources) = compiled(&files);
+  let regions = regions_of(&document, &sources, tree_nodes("tree-invoice", &files));
+  let found = &copy_groups(&document, TREE_TABLE)[0];
+  let label_cell = |trail: &[u32]| found.iter().filter(|(own, _)| own == trail).nth(1).map(|(_, rect)| *rect).expect("the label cell");
+  let line = |trail: &[u32]| regions.iter().find(|region| region.id == TREE_TABLE && region.copy.as_deref() == Some(trail)).expect("the line's box");
+  let label = |trail: &[u32]| regions.iter().find(|region| region.id == "atom-label" && region.copy.as_deref() == Some(trail)).expect("the label's box");
+  let indent_pt = 5.0 * 72.0 / 25.4;
+  for (trail, depth) in [(vec![0, 0], 1.0), (vec![0, 1, 0], 2.0)] {
+    assert!((label_cell(&trail).x0 - label_cell(&[0]).x0).abs() < 0.01, "{trail:?}: the label cell's block starts at the cell's edge");
+    assert!((line(&trail).x - line(&[0]).x).abs() < 0.01, "{trail:?}: the line's box starts where the top-level line's does");
+    let shift = label(&trail).x - label(&[0]).x;
+    assert!((shift - depth * indent_pt).abs() < 0.05, "{trail:?}: only the label moves, by the indent: {shift}");
+  }
+}
+
+/// A sample with an unbilled line first: it prints nothing and moves every top-level line's place in the array.
+fn with_unbilled_line_first(case: &str, sample: &str) -> String {
+  let text = std::fs::read_to_string(gate_folder(case).join("folder").join("samples").join(sample)).expect("the sample is readable");
+  let mut root: serde_json::Value = serde_json::from_str(&text).expect("the sample parses");
+  let unbilled = serde_json::json!({ "label": "Unbilled", "qty": 1, "total": 10, "billed": false, "sub_lines": [] });
+  root["lines"].as_array_mut().expect("the sample's lines").insert(0, unbilled);
+  root.to_string()
+}
+
+// An unbilled line inserted first moves every top-level line's trail and no pixel: the label signature catches it.
+#[test]
+fn a_tree_line_inserted_unprinted_walks_the_page_again() {
+  let files = tree_files("tree-invoice", "march-invoice.json", None);
+  let table = NodeTable::new(tree_nodes("tree-invoice", &files));
+  let mut cache = RegionCache::default();
+  let (document, sources) = compiled(&files);
+  let hashes_before: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let signatures_before: Vec<u64> = document.pages().iter().map(|page| label_signature(&page.frame)).collect();
+  let (before, _) = node_regions(&document, &sources, &table, &hashes_before, &mut cache);
+
+  let (document, sources) = compiled(&tree_files("tree-invoice", "", Some(with_unbilled_line_first("tree-invoice", "march-invoice.json"))));
+  let hashes_after: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let signatures_after: Vec<u64> = document.pages().iter().map(|page| label_signature(&page.frame)).collect();
+  assert_eq!(hashes_before, hashes_after, "the visual hashes do not change");
+  assert_ne!(signatures_before, signatures_after, "the label signatures do");
+
+  let lines = |regions: &[ClickRegion]| -> Vec<Vec<u32>> { regions.iter().filter(|region| region.id == TREE_TABLE).filter_map(|region| region.copy.clone()).take(3).collect() };
+  assert_eq!(lines(&before), vec![vec![0], vec![0, 0], vec![0, 1]], "before: the first line's trails");
+  let (after, walked) = node_regions(&document, &sources, &table, &hashes_after, &mut cache);
+  assert_eq!(walked, document.pages().len(), "every page whose labels changed is walked again");
+  assert_eq!(lines(&after), vec![vec![1], vec![1, 0], vec![1, 1]], "after: the same lines, one place down");
+  let geometry = |regions: &[ClickRegion]| -> Vec<String> {
+    regions.iter().map(|region| format!("{}@{}:{:.2},{:.2},{:.2},{:.2}", region.id, region.page, region.x, region.y, region.width, region.height)).collect()
+  };
+  assert_eq!(geometry(&before), geometry(&after), "no box moves");
+}
+
+// The same table read without the repeat flag (a range that walks no tree is never flagged): one box per page, no
+// copy, and the table's own box and every other node's exactly as the flagged walk gives them.
+#[test]
+fn a_tree_table_not_flagged_keeps_one_box_per_page_and_no_copy() {
+  let files = tree_files("tree-invoice", "full-order.json", None);
+  let (document, sources) = compiled(&files);
+  let flagged = regions_of(&document, &sources, tree_nodes("tree-invoice", &files));
+  let unflagged = regions_of(&document, &sources, tree_nodes("tree-invoice", &files).into_iter().map(|node| NodeEntry { repeat: false, ..node }).collect());
+  assert!(unflagged.iter().all(|region| region.copy.is_none()), "no box carries a copy");
+  let whole = |regions: &[ClickRegion]| -> Vec<ClickRegion> {
+    regions.iter().filter(|region| region.copy.is_none() && !region.id.starts_with("atom-")).cloned().collect()
+  };
+  assert_eq!(whole(&flagged), whole(&unflagged), "the nodes and the table's own boxes are the same either way");
+}
+
+/// The sweep invoice's data with a generated tree of `tops` top-level lines, each with `children` sub-lines holding
+/// `grandchildren` lines each.
+fn generated_tree(tops: usize, children: usize, grandchildren: usize) -> String {
+  let text = std::fs::read_to_string(gate_folder("tree-sweep-open").join("folder").join("samples").join("sweep.json")).expect("the sample is readable");
+  let mut root: serde_json::Value = serde_json::from_str(&text).expect("the sample parses");
+  let line = |label: String, sub_lines: Vec<serde_json::Value>| serde_json::json!({ "label": label, "qty": 2, "total": 25, "sub_lines": sub_lines });
+  let lines: Vec<serde_json::Value> = (0..tops)
+    .map(|top| {
+      let subs = (0..children)
+        .map(|child| line(format!("Line {top}.{child}"), (0..grandchildren).map(|leaf| line(format!("Line {top}.{child}.{leaf}"), Vec::new())).collect()))
+        .collect();
+      line(format!("Line {top}"), subs)
+    })
+    .collect();
+  root["lines"] = serde_json::Value::Array(lines);
+  root.to_string()
+}
+
+/// Walks a generated tree in the open-row form, `runs` times through a fresh cache, and prints the walk's cost.
+/// Returns the table's line boxes and the lines they key.
+fn bench_tree_walk(tops: usize, children: usize, grandchildren: usize, runs: usize) -> (usize, usize) {
+  let rows = tops * (1 + children * (1 + grandchildren));
+  let files = tree_files("tree-sweep-open", "", Some(generated_tree(tops, children, grandchildren)));
+  let (document, sources) = compiled(&files);
+  let table = NodeTable::new(tree_nodes("tree-sweep-open", &files));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let mut walks = Vec::new();
+  let mut regions = Vec::new();
+  for _ in 0..runs {
+    let started = Instant::now();
+    regions = node_regions(&document, &sources, &table, &hashes, &mut RegionCache::default()).0;
+    walks.push(elapsed_ms(started));
+  }
+  let mut cache = RegionCache::default();
+  node_regions(&document, &sources, &table, &hashes, &mut cache);
+  let started = Instant::now();
+  node_regions(&document, &sources, &table, &hashes, &mut cache);
+  let cached = elapsed_ms(started);
+  let copies: Vec<&ClickRegion> = regions.iter().filter(|region| region.id == TREE_TABLE && region.copy.is_some()).collect();
+  let lines: BTreeSet<Vec<u32>> = copies.iter().filter_map(|region| region.copy.clone()).collect();
+  println!(
+    "tree of {rows} lines: {} pages; walk {:.2} ms ({} boxes, {} line boxes over {} lines); all pages cached {cached:.3} ms",
+    document.pages().len(),
+    median(walks),
+    regions.len(),
+    copies.len(),
+    lines.len(),
+  );
+  assert_eq!(lines.len(), rows, "every line is boxed");
+  (copies.len(), lines.len())
+}
+
+// The walk of a 136-line tree, every line boxed and the open rows repeated:
+// `cargo test --release --lib -- --nocapture walks_a_tree_of_136_lines`.
+#[test]
+fn walks_a_tree_of_136_lines() {
+  let (boxes, lines) = bench_tree_walk(8, 4, 3, 3);
+  assert!(boxes > lines, "the open rows repeated on later pages have boxes of their own");
+}
+
+// `cargo test --release --lib -- --ignored --nocapture walks_a_tree_of_550_lines`.
+#[test]
+#[ignore]
+fn walks_a_tree_of_550_lines() {
+  bench_tree_walk(25, 3, 6, 9);
+}

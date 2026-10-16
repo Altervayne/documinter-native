@@ -32,6 +32,7 @@ import {
 } from '../lib/typst/columnDividers'
 import { pairStops, snapBoundary } from '../lib/typst/columnLayout'
 import { regionsOfCopy } from '../lib/typst/copyRegions'
+import { wholeNodeCopy } from '../lib/typst/press/repeatChrome'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { resizeAdjacentTracks } from '../lib/typst/model/trackSizing'
 import { typstColumnWidthsUndoKind } from '../lib/typst/model/undoKinds'
@@ -106,8 +107,10 @@ export function useTypstColumnDividers({ nodeId, document, drawnDocument, region
    })
 
    const node = nodeId === null ? undefined : findNode(document, nodeId)?.node
-   // A grid or table in a repeat's template has dividers in the selected copy only.
-   const parts = nodeId === null ? [] : columnPartsOf(document, drawnDocument, nodeId, regionsOfCopy(regions, nodeId, editing.selectedCopy))
+   // A grid or table in a repeat's template has dividers in the selected copy only; a table picked in one of its lines
+   // has them over the whole table.
+   const columnsCopy = nodeId === null ? null : wholeNodeCopy(document, nodeId, editing.selectedCopy)
+   const parts = nodeId === null ? [] : columnPartsOf(document, drawnDocument, nodeId, regionsOfCopy(regions, nodeId, columnsCopy))
    const names = node === undefined ? [] : columnNamesOf(node, number => t.typstColumnFallbackName.replace('{number}', String(number)))
    const views = nodeId === null ? new Map<number, ColumnDividersView>() : columnDividerViews(parts, drag, names, {
       share:            t.typstColumnKindShare,

@@ -24,6 +24,12 @@
 // box per copy (the bounds of that copy's groups) reporting how far the copy's ink runs past its frame, which a
 // copy taller than its page does. Labels never reach a page's visual hash and a trail can change with no pixel
 // changing (an item filtered out earlier is removed from the data), so the region cache keys a page by both.
+//
+// A table printing a tree is flagged as a repeat too: each printed line labels the block of every one of its cells
+// with the line's trail, so the copy box of a line is the union of its cells' blocks on a page, and a line printed
+// again on a later page (an open row repeated above its sub-lines) has a box on each page it prints on. A cell that
+// prints nothing there (a value cell of a repeated row) is a block of no area: it widens no box. The header, the
+// keep column and the closing headers carry no label, so they belong to no line.
 
 use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
@@ -565,6 +571,11 @@ impl Bounds {
   fn is_empty(&self) -> bool {
     self.min_x > self.max_x || self.min_y > self.max_y
   }
+
+  /// Whether the box encloses any area: an empty block is a line or a point, which no click can land on.
+  fn has_area(&self) -> bool {
+    self.max_x - self.min_x > SAME_LINE_PT && self.max_y - self.min_y > SAME_LINE_PT
+  }
 }
 
 struct Walk<'a> {
@@ -795,14 +806,15 @@ impl Walk<'_> {
     }
   }
 
-  /// Gives a repeat its box of one copy, the bounds of a group of that copy, and the copy's overflow when its ink
-  /// runs past the group (a copy that never breaks, taller than its page, is cut at the page's body). The ink is
-  /// measured only when a line's descender reaches past the group, which no copy that fits does. A flow item of the
-  /// template is drawn by its page's layer in a box carrying the copy's label: that box is the item's alone, so the
-  /// item's text running past its own frame is the item's overflow (measured on the item), never the copy's.
+  /// Gives a repeat its box of one copy, the bounds of a group of that copy (a group of no area, an empty cell's
+  /// block, left out), and the copy's overflow when its ink runs past the group (a copy that never breaks, taller
+  /// than its page, is cut at the page's body). The ink is measured only when a line's descender reaches past the
+  /// group, which no copy that fits does. A flow item of the template is drawn by its page's layer in a box carrying
+  /// the copy's label: that box is the item's alone, so the item's text running past its own frame is the item's
+  /// overflow (measured on the item), never the copy's.
   fn grow_copy(&mut self, boxes: &mut HashMap<Key, Bounds>, copy: OpenCopy, group: &GroupItem, bounds: Bounds) {
     let key = (copy.repeat, Some(copy.trail));
-    if let Some(shown) = self.shown(bounds) {
+    if let Some(shown) = self.shown(bounds).filter(|shown| shown.has_area()) {
       boxes.entry(key).and_modify(|existing| *existing = existing.union(shown)).or_insert(shown);
     }
     if copy.lowest_text <= bounds.max_y + VISIBLE_OVERFLOW_PT || self.is_placed_item_box(group) {
