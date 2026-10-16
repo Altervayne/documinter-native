@@ -1,0 +1,9 @@
+/* The line a warning's Show brought into view: a short amber tint so the eye finds it. */
+@keyframes sample-row-flash {
+   from { background: color-mix(in srgb, var(--color-yellow) 30%, transparent); }
+   to   { background: transparent; }
+}
+
+.sample-row-flash td {
+   animation: sample-row-flash 1200ms ease-out 1;
+}

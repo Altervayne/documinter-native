@@ -33,8 +33,7 @@ import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { usePressActions } from '../hooks/usePressActions'
 import { useSampleWindow } from '../contexts/SampleWindowContext'
 import { useToast } from '../contexts/ToastContext'
-import { itemCountLabel } from '../lib/typst/press/dataLabels'
-import { countedArrayOf, itemCountAt } from '../lib/typst/press/sampleValues'
+import { sampleCountLabel } from '../lib/typst/press/dataLabels'
 import { pageDataMarks, repeatBracketOnPage, type DataMark } from '../lib/typst/press/pageDataMarks'
 import { emptyNodeMarks } from '../lib/typst/emptyNodeMarks'
 import { selectedCellBox } from '../lib/typst/cellOutline'
@@ -164,7 +163,6 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
    const press = typst.press
-   const countedArray = countedArrayOf(press?.fields ?? [])
    const chips = useFieldChips()
    const atomBoxes = lastGoodResult?.atomBoxes ?? []
 
@@ -569,7 +567,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                         samples={press.samples.map(sample => ({
                            id:        sample.id,
                            name:      sample.name,
-                           countText: countedArray === null ? '' : itemCountLabel(itemCountAt(sample.json, countedArray), t),
+                           countText: sampleCountLabel(press, sample.json, t),
                         }))}
                         activeId={press.activeSample ?? null}
                         onShow={pressActions.showSample}

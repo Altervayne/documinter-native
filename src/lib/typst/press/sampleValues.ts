@@ -119,6 +119,11 @@ export function missingValueCount(press: PressLayer, json: string): number {
 // # FORM #
 // ########
 
+/** The columns of an array of objects' grid: its plain fields (an object or an array in an item is not a cell). */
+export function gridColumnsOf(field: Pick<DataField, 'fields'>): DataField[] {
+   return (field.fields ?? []).filter(child => child.type !== 'object' && child.type !== 'array')
+}
+
 function formEntries(fields: readonly DataField[], parentPath: DataPath | null, parentIsArray: boolean, steps: JsonStep[], root: JsonValue, depth: number, into: SampleFormEntry[]): void {
    for (const field of fields) {
       const fieldPath = parentPath === null ? field.key : `${parentPath}${parentIsArray ? '[]' : ''}.${field.key}`
@@ -128,8 +133,7 @@ function formEntries(fields: readonly DataField[], parentPath: DataPath | null, 
          into.push({ kind: 'group', key: field.key, depth, fieldPath })
          formEntries(field.fields ?? [], fieldPath, false, here, root, depth + 1, into)
       } else if (field.type === 'array' && holdsFields(field)) {
-         const columns = (field.fields ?? []).filter(child => child.type !== 'object' && child.type !== 'array')
-         into.push({ kind: 'grid', field, fieldPath, steps: here, columns, items: Array.isArray(value) ? value : [], depth })
+         into.push({ kind: 'grid', field, fieldPath, steps: here, columns: gridColumnsOf(field), items: Array.isArray(value) ? value : [], depth })
       } else {
          into.push({ kind: 'value', field, fieldPath, steps: here, value, depth })
       }

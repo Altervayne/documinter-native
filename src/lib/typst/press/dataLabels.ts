@@ -6,12 +6,15 @@
 // -- Utils Imports --
 import { blockKindLabel, kindOfNode, nodeTextPreview } from '../blockKinds'
 import { tableColumnCount } from '../model/bindingOperations'
+import { fieldAt } from '../model/dataPath'
 import { placedOwnName } from '../model/placedName'
 import { hasTableHeader, tableBodyRowCount } from '../model/tableLines'
+import { countedArrayOf, itemCountAt, sampleRoot, treeStats } from './sampleValues'
+import { recursiveChildKey } from './treeOutline'
 
 // -- Type Imports --
 import type { T } from '../../i18n'
-import type { BlockNode, DataFieldType, FlowNode } from '../model/types'
+import type { BlockNode, DataFieldType, FlowNode, PressLayer } from '../model/types'
 
 // Long enough to recognise a paragraph in a sentence ("Used in 2 places: Bill to, ..."), short enough to list.
 const PLACE_NAME_LENGTH = 28
@@ -31,6 +34,19 @@ export function dataTypeLabel(type: DataFieldType, t: T): string {
 
 export function itemCountLabel(count: number, t: T): string {
    return count === 1 ? t.typstDataItemCountOne : t.typstDataItemCount.replace('{count}', String(count))
+}
+
+/** What a sample holds, for the lists of samples: "18 items", or "23 items, 3 levels" when the counted array nests its
+ *  own kind and the data goes more than one level down. Empty when the fields hold no array. */
+export function sampleCountLabel(press: PressLayer, json: string, t: T): string {
+   const counted = countedArrayOf(press.fields)
+   if (counted === null) return ''
+   const childKey = recursiveChildKey(fieldAt(press.fields, counted) ?? {})
+   if (childKey !== null) {
+      const stats = treeStats(sampleRoot(json), counted, childKey, 0)
+      if (stats.levels > 1) return t.typstTreeSampleLevels.replace('{count}', String(stats.items)).replace('{levels}', String(stats.levels))
+   }
+   return itemCountLabel(itemCountAt(json, counted), t)
 }
 
 /** A node named in a list of places: the start of its text, a placed item's name, else its kind. */

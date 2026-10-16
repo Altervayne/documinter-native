@@ -35,6 +35,8 @@ interface NumberFieldProps {
    allowEmpty?:  boolean
    /** Commit each valid keystroke as well as on Enter and blur. */
    liveCommit?:  boolean
+   /** Text that is not a number goes back to the committed value when the field is left, instead of staying flagged. */
+   revertsInvalid?: boolean
    /** The value as it prints, shown muted after the field ("= 1 400,00 EUR"). */
    echo?:        string | null
    /** The hint shown in place of the echo while the text is not a number. */
@@ -61,7 +63,7 @@ interface NumberFieldProps {
 // #############
 
 export function NumberField({
-   value, rawText, onCommit, min, max, step = 1, integer, allowEmpty, liveCommit, echo, invalidHint, unit, placeholder,
+   value, rawText, onCommit, min, max, step = 1, integer, allowEmpty, liveCommit, revertsInvalid, echo, invalidHint, unit, placeholder,
    ariaLabel, disabled, className, inputClassName, unstyled, style, id, onFocus, onBlur,
 }: NumberFieldProps) {
    // While focused, the typed text is the truth, so a partial "1" of "150" is never reformatted under the caret.
@@ -131,9 +133,9 @@ export function NumberField({
             }}
             onKeyDown={handleKeyDown}
             onBlur={() => {
-               // Text that is not a number stays in the field, flagged, rather than silently reverting.
+               // Text that is not a number stays in the field, flagged, rather than silently reverting (unless asked to).
                commitText(shown)
-               if (!isInvalid) setDraft(null)
+               if (!isInvalid || revertsInvalid === true) setDraft(null)
                onBlur?.()
             }}
          />

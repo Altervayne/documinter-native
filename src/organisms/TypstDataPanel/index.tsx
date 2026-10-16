@@ -26,9 +26,9 @@ import { newFieldPath } from '../../lib/typst/model/pressFieldSeeding'
 import { resolveFields, validateSample } from '../../lib/typst/model/pressData'
 import { holdsFields } from '../../lib/typst/model/pressFields'
 import { dataFieldRows, fieldCount } from '../../lib/typst/press/dataPanelRows'
-import { itemCountLabel, placeName } from '../../lib/typst/press/dataLabels'
+import { placeName, sampleCountLabel } from '../../lib/typst/press/dataLabels'
+import { sampleTreeProblems } from '../../lib/typst/press/sampleProblems'
 import { fieldUses } from '../../lib/typst/press/fieldUses'
-import { countedArrayOf, itemCountAt } from '../../lib/typst/press/sampleValues'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { DATA_FOLDS_CHOICE } from '../../lib/panelSettings'
 
@@ -121,7 +121,6 @@ export function TypstDataPanel() {
 
    const rows = dataFieldRows(fields, collapsed, search)
    const required = press === undefined ? new Map<DataPath, boolean>() : requiredByPath(resolveFields(press))
-   const countedArray = countedArrayOf(fields)
    const expandedField = expanded === null ? null : fieldAt(fields, expanded)
 
    function addField(): void {
@@ -217,10 +216,11 @@ export function TypstDataPanel() {
                   <SampleRow
                      key={sample.id}
                      name={sample.name}
-                     countText={countedArray === null ? '' : itemCountLabel(itemCountAt(sample.json, countedArray), t)}
+                     countText={press === undefined ? '' : sampleCountLabel(press, sample.json, t)}
                      isActive={press?.activeSample === sample.id}
                      missing={found.filter(problem => problem.kind === 'missing').length}
                      problems={found.filter(problem => problem.kind === 'type' || problem.kind === 'unknownImage').length}
+                     warnings={press === undefined ? 0 : sampleTreeProblems(press, sample.json).length}
                      onShow={() => actions.showSample(sample.id)}
                      onOpen={() => sampleWindow.open(sample.id)}
                      onContextMenu={(event: MouseEvent<HTMLDivElement>) => {

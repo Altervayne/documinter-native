@@ -4,8 +4,11 @@
  * step. Text that is not valid JSON never reaches the page: the JSON view applies on blur only what reads as a
  * JSON object. Import reads a file into a new sample, Export writes this one. Opened at a value (an item of an
  * array), its first input takes the focus. A Color value opens the color picker and an Image value the sample
- * images; an Image value naming no sample image is listed with Import it... and Pick an image. It opens over the
- * left dock, so the page and the copy being edited stay in view.
+ * images; an Image value naming no sample image is listed with Import it... and Pick an image. An array whose items
+ * hold items of their own kind is an outline (`SampleOutline`), with its keys listed in the footer and its two
+ * warnings (items deeper than four levels, a total that is not its sub-items' sum) counted beside the problems, each
+ * with a Show that unfolds, scrolls to and flashes the item. It opens over the left dock, so the page and the copy
+ * being edited stay in view.
  */
 
 // -- React Imports --
@@ -29,12 +32,14 @@ import { readJsonText } from '../../lib/typst/model/jsonText'
 import { unknownSampleKeys, validateSample } from '../../lib/typst/model/pressData'
 import { pressLocaleOf } from '../../lib/typst/model/pressFormat'
 import { sampleColorsOf } from '../../lib/typst/press/sampleColors'
-import { isValueProblem, problemMessage } from '../../lib/typst/press/sampleProblems'
-import { sampleInputId, stepsKey, stepsOfValuePath } from '../../lib/typst/press/sampleValues'
+import { isValueProblem, problemMessage, sampleTreeProblems, treeProblemMessage } from '../../lib/typst/press/sampleProblems'
+import { sampleForm, sampleInputId, stepsKey, stepsOfValuePath } from '../../lib/typst/press/sampleValues'
+import { isOutlineEntry } from '../../lib/typst/press/treeOutline'
 
 // -- Hook Imports --
 import { usePressActions } from '../../hooks/usePressActions'
 import { useSampleImageImport } from '../../hooks/useSampleImageImport'
+import { useSampleTreeEdits } from '../../hooks/useSampleTreeEdits'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
@@ -46,15 +51,18 @@ import { FloatingWindowBoundary } from '../errors/FloatingWindowBoundary'
 
 // -- Type Imports --
 import type { SampleWindowRequest } from '../../contexts/SampleWindowContext'
+import type { T } from '../../lib/i18n'
+import type { JsonStep } from '../../lib/typst/model/jsonText'
 import type { SampleProblem } from '../../lib/typst/model/pressData'
 import type { CellTools } from './cellTools'
+import type { OutlineReveal } from './SampleOutline'
 import type { WindowSize } from 'react-pop-a-window'
 
 // #############
 // # CONSTANTS #
 // #############
 
-const SIZE: WindowSize = { width: 600, height: 620 }
+const SIZE: WindowSize = { width: 612, height: 690 }
 const TOP = 84
 // The window floats over the left dock, so the page's right column and the copy being edited stay in view.
 const MARGIN = 8
@@ -95,6 +103,8 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const [problemsOpen, setProblemsOpen] = useState(request.problemsOpen ?? false)
    const [jsonDraft, setJsonDraft] = useState<string | null>(null)
    const [isReading, setIsReading] = useState(false)
+   const [reveal, setReveal] = useState<OutlineReveal | null>(null)
+   const treeEdits = useSampleTreeEdits(request.sampleId)
 
    const press = editing.document.press
    const sample = press?.samples.find(candidate => candidate.id === request.sampleId)
@@ -122,6 +132,8 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const valueProblems = problems.filter(isValueProblem)
    const problemKeys = new Set(valueProblems.map(problem => stepsKey(stepsOfValuePath(problem.path) ?? [])))
    const unknown = unknownSampleKeys(press, sample.json)
+   const treeProblems = sampleTreeProblems(press, sample.json)
+   const hasOutline = mode === 'form' && sampleForm(press, sample.json).some(isOutlineEntry)
    const tools: CellTools = {
       sampleId:   sample.id,
       swatches:   sampleColorsOf(press, sample.json),
@@ -134,10 +146,16 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
       onImport:   imageImport.open,
    }
 
+   // An outline item to bring into view: it unfolds, is selected, scrolls into view and flashes.
+   function revealSteps(steps: readonly JsonStep[]): void {
+      setMode('form')
+      setReveal(current => ({ steps, serial: (current?.serial ?? 0) + 1 }))
+   }
+
    function focusProblem(path: string): void {
       const steps = stepsOfValuePath(path)
       if (steps === null) return
-      setMode('form')
+      revealSteps(steps)
       // The form mounts in this commit when the JSON view was showing, so the input exists a frame later.
       requestAnimationFrame(() => {
          const input = document.getElementById(sampleInputId(request.sampleId, steps))
@@ -197,7 +215,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                   { value: 'json', label: t.typstDataJson, icon: <Braces size={13} /> },
                ]}
                value={mode}
-               onChange={next => { setMode(next); setJsonDraft(null) }}
+               onChange={next => { setMode(next); setJsonDraft(null); setReveal(null) }}
                ariaLabel={t.typstDataForm}
             />
             <span className="font-mono text-[11px] text-muted">{`${slugify(sample.name) || 'sample'}.json`}</span>
@@ -229,6 +247,9 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                   problemKeys={problemKeys}
                   tools={tools}
                   onWrite={(steps, valueText, gesture) => actions.setSampleValue(sample.id, steps, valueText, gesture)}
+                  treeProblems={treeProblems}
+                  treeEdits={treeEdits}
+                  reveal={reveal}
                />
             ) : (
                <textarea
@@ -249,57 +270,89 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
          </div>
 
          <input {...imageImport.inputProps} />
-         <div className="flex shrink-0 items-start gap-2 border-t border-border bg-footer px-3.5 py-2.5">
-            <div className="flex min-w-0 flex-1 flex-col gap-[3px] text-xs leading-4">
-               {draftRead !== null && !draftRead.ok ? (
-                  <span className="inline-flex items-center gap-1.5 self-start text-red">
-                     <TriangleAlert size={13} />{draftRead.reason === 'tooDeep' ? t.typstDataJsonTooDeep : t.typstDataJsonInvalid.replace('{line}', String(draftRead.line))}
-                  </span>
-               ) : draftRead !== null && (draftRead.value === null || typeof draftRead.value !== 'object' || Array.isArray(draftRead.value)) ? (
-                  <span className="inline-flex items-center gap-1.5 self-start text-red"><TriangleAlert size={13} />{t.typstDataJsonNotObject}</span>
-               ) : valueProblems.length === 0 ? (
-                  <span className="inline-flex items-center gap-1.5 self-start text-green"><CircleCheck size={13} />{t.typstDataValid}</span>
-               ) : (
-                  <>
+         <div className="flex shrink-0 flex-col gap-1.5 border-t border-border bg-footer px-3.5 py-2.5 text-xs leading-4">
+            {problemsOpen && draftRead === null && valueProblems.map(problem => (
+               <div key={`${problem.kind}:${problem.path}`} className="ml-[19px] flex flex-col items-start gap-1">
+                  <button
+                     type="button"
+                     onClick={() => focusProblem(problem.path)}
+                     className="flex cursor-pointer items-start gap-1.5 self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
+                  >
+                     {problem.kind === 'unknownImage' && <ImageOff size={13} className="mt-px shrink-0" />}
+                     {problemMessage(problem, t)}
+                  </button>
+                  {problem.kind === 'unknownImage' && (
+                     <div className="flex gap-1.5">
+                        <Button variant="default" size="sm" onClick={() => importMissing(problem)}><Upload size={12} />{t.typstImportIt}</Button>
+                        <Button variant="ghost" size="sm" onClick={() => pickForProblem(problem.path)}>{t.typstPickImage}</Button>
+                     </div>
+                  )}
+               </div>
+            ))}
+            {problemsOpen && draftRead === null && treeProblems.map(problem => (
+               <div key={`${problem.kind}:${problem.path}`} className="flex items-start gap-2 rounded-md bg-yellow/10 px-2 py-1.5 text-[11.5px] leading-[1.45] text-text">
+                  <TriangleAlert size={14} className="mt-px shrink-0 text-yellow" />
+                  <span className="min-w-0 flex-1">{treeProblemMessage(problem, t, locale)}</span>
+                  <Button variant="default" size="sm" onClick={() => revealSteps(problem.steps)}>{t.typstTreeShow}</Button>
+               </div>
+            ))}
+            {hasOutline && <OutlineKeys />}
+            <div className="flex items-center gap-2">
+               <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                  {draftRead !== null && !draftRead.ok ? (
+                     <span className="inline-flex items-center gap-1.5 self-start text-red">
+                        <TriangleAlert size={13} />{draftRead.reason === 'tooDeep' ? t.typstDataJsonTooDeep : t.typstDataJsonInvalid.replace('{line}', String(draftRead.line))}
+                     </span>
+                  ) : draftRead !== null && (draftRead.value === null || typeof draftRead.value !== 'object' || Array.isArray(draftRead.value)) ? (
+                     <span className="inline-flex items-center gap-1.5 self-start text-red"><TriangleAlert size={13} />{t.typstDataJsonNotObject}</span>
+                  ) : valueProblems.length === 0 && treeProblems.length === 0 ? (
+                     <span className="inline-flex items-center gap-1.5 self-start text-green"><CircleCheck size={13} />{t.typstDataValid}</span>
+                  ) : (
                      <button
                         type="button"
                         onClick={() => setProblemsOpen(open => !open)}
                         className="inline-flex cursor-pointer items-center gap-1.5 self-start font-semibold text-yellow"
                      >
                         <TriangleAlert size={13} />
-                        {valueProblems.length === 1 ? t.typstDataProblemsOne : t.typstDataProblemsMany.replace('{count}', String(valueProblems.length))}
+                        {problemCountText(valueProblems.length, treeProblems.length, t)}
                         {problemsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                      </button>
-                     {problemsOpen && valueProblems.map(problem => (
-                        <div key={`${problem.kind}:${problem.path}`} className="ml-[19px] flex flex-col items-start gap-1">
-                           <button
-                              type="button"
-                              onClick={() => focusProblem(problem.path)}
-                              className="flex cursor-pointer items-start gap-1.5 self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
-                           >
-                              {problem.kind === 'unknownImage' && <ImageOff size={13} className="mt-px shrink-0" />}
-                              {problemMessage(problem, t)}
-                           </button>
-                           {problem.kind === 'unknownImage' && (
-                              <div className="flex gap-1.5">
-                                 <Button variant="default" size="sm" onClick={() => importMissing(problem)}><Upload size={12} />{t.typstImportIt}</Button>
-                                 <Button variant="ghost" size="sm" onClick={() => pickForProblem(problem.path)}>{t.typstPickImage}</Button>
-                              </div>
-                           )}
-                        </div>
-                     ))}
-                  </>
-               )}
-            </div>
-            <div className="flex shrink-0 gap-1.5">
-               <Button variant="ghost" size="sm" disabled={isReading} onClick={() => void importFile()}>
-                  <Upload size={13} />{isReading ? t.typstDataReading : t.typstDataImport}
-               </Button>
-               <Button variant="ghost" size="sm" onClick={() => void actions.exportSampleFile(sample.id)}>
-                  <Download size={13} />{t.typstDataExport}
-               </Button>
+                  )}
+               </div>
+               <div className="flex shrink-0 gap-1.5">
+                  <Button variant="ghost" size="sm" disabled={isReading} onClick={() => void importFile()}>
+                     <Upload size={13} />{isReading ? t.typstDataReading : t.typstDataImport}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void actions.exportSampleFile(sample.id)}>
+                     <Download size={13} />{t.typstDataExport}
+                  </Button>
+               </div>
             </div>
          </div>
       </PopAWindow>
+   )
+}
+
+// ##########
+// # FOOTER #
+// ##########
+
+/** "2 problems, 1 warning": what the footer counts, the value problems and the tree warnings each in their words. */
+function problemCountText(problems: number, warnings: number, t: T): string {
+   const parts: string[] = []
+   if (problems > 0) parts.push(problems === 1 ? t.typstDataProblemsOne : t.typstDataProblemsMany.replace('{count}', String(problems)))
+   if (warnings > 0) parts.push(warnings === 1 ? t.typstTreeWarningsOne : t.typstTreeWarningsMany.replace('{count}', String(warnings)))
+   return parts.join(', ')
+}
+
+/** The keys of an outline's number cell, listed under the problems. */
+function OutlineKeys() {
+   const { t } = useLang()
+   const key = (text: string) => <kbd className="rounded border border-border bg-control px-[5px] font-mono text-[10.5px] leading-[15px] text-text">{text}</kbd>
+   return (
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-muted">
+         {t.typstTreeKeysHint} {key('Tab')}{t.typstTreeKeyIndent} {key('Shift+Tab')}{t.typstTreeKeyOutdent} {key(t.shortcutMoveUp)}{key(t.shortcutMoveDown)}{t.typstTreeKeyMove}
+         {' '}{key('Enter')}{t.typstTreeKeyAdd} {key(t.shortcutDeleteKey)}{t.typstTreeKeyDelete}
+      </div>
    )
 }

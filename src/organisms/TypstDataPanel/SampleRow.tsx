@@ -15,13 +15,15 @@ interface SampleRowProps {
    missing:     number
    /** Values of the wrong form and Image values naming no sample image. */
    problems:    number
+   /** The tree warnings: items nested too deep, a total that is not its sub-items' sum. */
+   warnings:    number
    onShow:      () => void
    onOpen:      () => void
    onContextMenu: (event: MouseEvent<HTMLDivElement>) => void
 }
 
 /** One sample set of the Data panel: a click shows it on the page, a double-click or the pencil opens it. */
-export function SampleRow({ name, countText, isActive, missing, problems, onShow, onOpen, onContextMenu }: SampleRowProps) {
+export function SampleRow({ name, countText, isActive, missing, problems, warnings, onShow, onOpen, onContextMenu }: SampleRowProps) {
    const { t } = useLang()
    return (
       <div
@@ -44,6 +46,11 @@ export function SampleRow({ name, countText, isActive, missing, problems, onShow
          {missing > 0 && (
             <span className="shrink-0 rounded bg-yellow/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-yellow">
                {missing === 1 ? t.typstDataMissingOne : t.typstDataMissingMany.replace('{count}', String(missing))}
+            </span>
+         )}
+         {warnings > 0 && (
+            <span data-sample-warnings className="shrink-0 rounded bg-yellow/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-yellow">
+               {warnings === 1 ? t.typstTreeWarningsOne : t.typstTreeWarningsMany.replace('{count}', String(warnings))}
             </span>
          )}
          {problems > 0 && (
