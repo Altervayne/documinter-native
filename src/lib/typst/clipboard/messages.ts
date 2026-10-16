@@ -57,6 +57,11 @@ export function pastedMessage(result: PasteResult, count: number, t: T): { text:
    return withBindings === null ? { text: base, hasNotes: false } : { text: `${base}. ${withBindings}`, hasNotes: true }
 }
 
+/** The confirmation of "Declare them"; `count` is the fields declared. */
+export function declaredMessage(count: number, t: T): string {
+   return counted(count, t.typstClipboardDeclaredOne, t.typstClipboardDeclaredMany)
+}
+
 export function refusalMessage(refusal: PasteRefusal, t: T): string {
    switch (refusal) {
       case 'topLevelOnly':   return t.typstClipboardRefusedTopLevel

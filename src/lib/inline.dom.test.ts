@@ -149,6 +149,18 @@ describe('chips shown as pills', () => {
       expect(domToInlineContent(element)).toEqual(content)
    })
 
+   it('draws a pill dashed when its path names no declared field, and keeps the data on it', () => {
+      const element = document.createElement('div')
+      element.innerHTML = renderInlineContent([fieldChipRun('client.name'), fieldChipRun('client.city')], path => ({
+         prefix: 'client.', name: path.slice('client.'.length), title: 'Unknown field', ...path === 'client.city' ? { isUnknown: true } : {},
+      }))
+      const [known, unknown] = Array.from(element.querySelectorAll<HTMLElement>('.field-chip'))
+      expect(known.classList.contains('is-unknown')).toBe(false)
+      expect(unknown.classList.contains('is-unknown')).toBe(true)
+      expect(unknown.getAttribute('data-field')).toBe('client.city')
+      expect(domToInlineContent(element)).toEqual([fieldChipRun('client.name'), fieldChipRun('client.city')])
+   })
+
    it('counts a pill as one character for the caret', () => {
       const element = document.createElement('div')
       element.innerHTML = renderInlineContent([{ text: 'ab' }, fieldChipRun('client.name'), { text: 'cd' }], view)

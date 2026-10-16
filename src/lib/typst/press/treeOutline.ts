@@ -2,11 +2,12 @@
  * What the Sample data window's outline needs around the tree edits: the lines it draws once the folded items hide
  * theirs, how many items each fold hides, why a verb is unavailable on an item, where a problem's value sits in the
  * outline, and where the folds go when an edit moves the items they belong to. Folds are view state keyed by an
- * item's trail (its index in each array from the tree's own down), so an edit that moves items carries them along.
+ * item's trail (its index in each array from the tree's own down), so an edit that moves items carries them along; a
+ * change the window did not make itself (an undo, a redo) carries them along by what each item holds.
  */
 
 // -- Type Imports --
-import type { JsonStep } from '../model/jsonText'
+import type { JsonStep, JsonValue } from '../model/jsonText'
 import type { DataField } from '../model/types'
 import type { SampleTreeAt, SampleTreeRow } from './sampleTree'
 import type { SampleFormEntry } from './sampleValues'
@@ -173,6 +174,48 @@ export function remapFolded(folded: ReadonlySet<string>, remap: FoldRemap): Set<
             break
       }
       if (moved !== null) next.add(trailKey(moved))
+   }
+   return next
+}
+
+/** An item's own content, its sub-items left out: what tells it from its siblings when something other than the
+ *  window moves it. */
+function ownContent(item: JsonValue, childKey: string): string {
+   if (item === null || typeof item !== 'object' || Array.isArray(item)) return JSON.stringify(item)
+   return JSON.stringify(Object.fromEntries(Object.entries(item).filter(([key]) => key !== childKey)))
+}
+
+/** Whether two readings of the tree have the same items in the same places: a value was edited and nothing moved. */
+export function sameTreeShape(before: readonly SampleTreeRow[], after: readonly SampleTreeRow[]): boolean {
+   return before.length === after.length && before.every((row, index) => trailKey(row.trail) === trailKey(after[index].trail) && row.childCount === after[index].childCount)
+}
+
+function groupByContent(rows: readonly SampleTreeRow[], childKey: string): Map<string, SampleTreeRow[]> {
+   const groups = new Map<string, SampleTreeRow[]>()
+   for (const row of rows) {
+      const content = ownContent(row.item, childKey)
+      groups.set(content, [...(groups.get(content) ?? []), row])
+   }
+   return groups
+}
+
+/** The folds after the tree changed in a way the window did not make (an undo or a redo moved items): each fold
+ *  follows the item it was on to where an item with the same content now sits. Items with the same content are told
+ *  apart by their order, which holds while the change leaves as many of them as there were; a fold whose item cannot
+ *  be told is dropped. */
+export function remapFoldedByContent(folded: ReadonlySet<string>, before: readonly SampleTreeRow[], after: readonly SampleTreeRow[], childKey: string): Set<string> {
+   const was = groupByContent(before, childKey)
+   const now = groupByContent(after, childKey)
+   const byKey = new Map(before.map(row => [trailKey(row.trail), row]))
+   const next = new Set<string>()
+   for (const key of folded) {
+      const row = byKey.get(key)
+      if (row === undefined) continue
+      const content = ownContent(row.item, childKey)
+      const same = was.get(content) ?? []
+      const candidates = now.get(content) ?? []
+      const match = candidates.length === same.length ? candidates[same.indexOf(row)] : candidates.length === 1 ? candidates[0] : undefined
+      if (match !== undefined) next.add(trailKey(match.trail))
    }
    return next
 }

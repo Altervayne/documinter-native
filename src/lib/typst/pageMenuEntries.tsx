@@ -3,7 +3,7 @@
  * content mode: a title naming the page, Insert here (the catalog's frequent kinds, each landing where a card dropped
  * at the pointer would), Page view (Rulers, Guides, a guide at the pointer, the zoom, Highlight data fields on a data
  * document), then the whole Document menu, as the header has it. On a page in template mode: the template's own
- * kinds to insert, Done, and Page view. Outside every page, nothing is "here": Page view and the Document menu.
+ * kinds to insert, Paste, Done, and Page view. Paste follows Insert here in both modes. Outside every page, nothing is "here": Page view and the Document menu.
  *
  * Pure, as the node menu is: every effect goes through `commands`, and the drops are read off the page by the caller.
  */
@@ -15,6 +15,7 @@ import { Blocks, Check, Database, FileText, LayoutTemplate, Plus, SeparatorHoriz
 import { buildDocumentMenuEntries } from '../documentMenuEntries'
 import { CATALOG_DENSITY, blockKindLabel, isOfferedAt } from './blockKinds'
 import { dropListPlace } from './catalogDropTarget'
+import { pasteEntry } from './clipboardMenuEntries'
 import { TYPST_DOCUMENT_LOOK } from './emitDocument'
 import { insertRefusal } from './insertRefusal'
 import { findMaster } from './model/nodeIndex'
@@ -33,6 +34,7 @@ import type { TypstDocumentMenuOptions } from '../documentMenuEntries'
 import type { T } from '../i18n'
 import type { CatalogBlockKind } from './blockKinds'
 import type { CatalogDropTarget } from './catalogDropTarget'
+import type { PasteAvailability } from './clipboard/menuState'
 import type { GuideAxis } from './guideGesture'
 import type { NodeId, TypstDocument } from './model/types'
 import type { PageViewInput } from './pageViewMenu'
@@ -50,6 +52,8 @@ export type PageMenuPlace =
 /** What the page menu runs. A kind is inserted where it lands at the pointer the menu was opened at. */
 export interface PageMenuCommands {
    insertHere:    (kind: CatalogBlockKind) => void
+   /** Pastes the clipboard's blocks where they would land at the pointer the menu was opened at. */
+   paste:         () => void
    /** Shows the Blocks panel with its search focused. */
    revealCatalog: () => void
    /** A new guide at the pointer, landing as a ruler drag released there would. */
@@ -65,6 +69,8 @@ export interface PageMenuInput {
    place:            PageMenuPlace
    /** Where a card of each kind dropped at the pointer would land; null where it lands nowhere. */
    dropOf:           (kind: CatalogBlockKind) => CatalogDropTarget | null
+   /** Whether Paste can be used here and, if not, why; absent reads as usable. */
+   paste?:           PasteAvailability
    /** Page view, as the View menu has it; null with no page to view. */
    pageView:         PageViewInput | null
    /** The percent the page is shown at, for the zoom's level. */
@@ -104,6 +110,7 @@ export function pageMenuEntries(input: PageMenuInput): ContextMenuEntry[] {
       return tidyMenu([
          { type: 'title', label: t.typstMenuTitlePage.replace('{page}', String(place.page + 1)), icon: <FileText size={14} /> },
          ...insertHereEntries(input),
+         pasteEntry(t, input.paste ?? { allowed: true }, commands.paste),
          ...pageViewEntries(input),
          ...(documentMenu === null ? [] : [{ type: 'separator' } as const, ...typstDocumentMenuEntries(t, documentMenu)]),
       ])
@@ -112,6 +119,7 @@ export function pageMenuEntries(input: PageMenuInput): ContextMenuEntry[] {
    return tidyMenu([
       { type: 'title', label: t.typstMenuTitleNamed.replace('{kind}', () => t.typstModeTemplate).replace('{name}', () => name), icon: <LayoutTemplate size={14} /> },
       ...insertHereEntries(input),
+      pasteEntry(t, input.paste ?? { allowed: true }, commands.paste),
       ...menuGroup(t.typstModeTemplate, [
          { id: 'templateDone', label: t.typstTemplateDone, icon: <Check size={ICON} />, shortcut: t.typstTemplateBannerKey, onSelect: commands.leaveTemplate },
       ]),

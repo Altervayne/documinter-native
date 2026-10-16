@@ -802,7 +802,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                              />
                                           )}
                                           {mode === 'content' && (
-                                             <TypstTreeChrome scale={scale} chrome={treeChromeOn(treeChrome, pageIndex)} pulse={ringPulse} />
+                                             <TypstTreeChrome scale={scale} pageWidthPt={page.widthPt} chrome={treeChromeOn(treeChrome, pageIndex)} pulse={ringPulse} />
                                           )}
                                           <TypstDataMarks
                                              // View > Highlight data fields hides the underline for a clean proof; the repeat bracket

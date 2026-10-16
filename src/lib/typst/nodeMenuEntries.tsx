@@ -1,7 +1,7 @@
 /*
  * The context menu of a Typst node, one list for every surface that opens it: the Block panel's More menu and
  * header, a Structure row, and the canvas; and the slice of it a table body row's gutter opens in the table window. The order is fixed: a title naming the node, the frequent verbs with no
- * header, the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
+ * header (Cut, Copy and Paste first, then Edit, Duplicate, Move and Insert), the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
  * Data, then Select and Show in Structure, and Delete last on its own. On the canvas, what the pointer is on inside
  * the node (a table's row and cell, a printed field) names the title, takes its row and column edits under Rows and
  * columns, and comes first in Data, inline; what holds it (the row, the cell, the node) follows as one submenu each.
@@ -23,13 +23,14 @@ import type { ReactElement, ReactNode } from 'react'
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
    BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Brackets, Check, ChevronsDownUp,
-   ChevronsUpDown, Columns3, Copy, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
-   Ratio, Repeat, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
+   ChevronsUpDown, Columns3, Copy, CopyPlus, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
+   Ratio, Repeat, Scissors, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
 
 // -- Lib Imports --
 import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeDisplayName, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
 import { besidePlace } from './catalogInsertion'
+import { pasteEntry } from './clipboardMenuEntries'
 import { canDelete, canEditContent, canReplaceImage, canResize, effectiveLock, movableTargetOf, type CanvasMode } from './editPermissions'
 import { canPlaceItemAt, showsDataSection, windowTargetOf } from './blockPanelSections'
 import { frameFitRefusalText } from './imageFrameWords'
@@ -59,6 +60,7 @@ import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
 
 // -- Type Imports --
 import type { InsertionPlace } from './catalogInsertion'
+import type { PasteAvailability } from './clipboard/menuState'
 import type { CopyTrail } from './copyRegions'
 import type { CellAlignChange, CellHorizontal } from './model/cellAlign'
 import type { NodeLocation } from './model/nodeIndex'
@@ -95,7 +97,13 @@ export interface NodeMenuCommands extends RepeatMenuCommands {
    /** Focuses the name field in the Block panel header: `nodeId` is the node the name is written on. */
    focusName:       (nodeId: NodeId) => void
    duplicate:       (nodeId: NodeId) => void
-   move:            (nodeId: NodeId, direction: 'up' | 'down') => void
+   /** Copies the node and the placed items anchored to it. */
+   copy:            (nodeId: NodeId) => void
+   /** Copies the node, then removes it as Delete does. */
+   cut:             (nodeId: NodeId) => void
+   /** Pastes the clipboard's blocks at a place, read fresh when it runs. */
+   paste:           (place: InsertionPlace) => void
+   move:           (nodeId: NodeId, direction: 'up' | 'down') => void
    /** Removes the node and selects the one that took its place. Refused (and noted for the panel) where the mode
     *  does not allow it. */
    remove:          (nodeId: NodeId, select?: (nodeId: NodeId | null) => void) => 'removed' | 'refused' | 'none'
@@ -163,6 +171,8 @@ export interface NodeMenuInput {
    panel?:     NodeMenuPanelTail
    /** The copy of a repeat the node was picked in, named by the note under the title. */
    copy?:      CopyTrail | null
+   /** Whether Paste can be used after this node and, if not, why; absent reads as usable (a key never asks). */
+   paste?:     PasteAvailability
 }
 
 /** A table body row's gutter in the table window: the row's slice of the table's menu. */
@@ -237,6 +247,13 @@ function inTemplateRefusal(t: T): Pick<ContextMenuItem, 'disabled' | 'hint' | 't
    return { disabled: true, hint: t.typstMenuInTemplate, title: t.typstTemplateDeleteRefused }
 }
 
+/** What Delete and Cut share: allowed where the mode lets the node be removed, else disabled, with the page
+ *  template's reason when the node is template content shown outside template mode. */
+function removalRefusal({ input, isFilled }: MenuTarget): Pick<ContextMenuItem, 'disabled' | 'hint' | 'title'> {
+   if (canDelete(input.document, input.nodeId, input.mode)) return {}
+   return isFilled ? inTemplateRefusal(input.t) : { disabled: true }
+}
+
 /** The sub-targets that still name a cell and a chip of the node as it is now: the menu stays open across an edit
  *  made with it (a column's alignment) or an undo, and its entries are rebuilt from the current document. */
 function liveSubTargets(document: TypstDocument, node: FlowNode, sub: NodeMenuSubTargets): NodeMenuSubTargets {
@@ -296,11 +313,29 @@ function insertEntries(target: MenuTarget, side: 'above' | 'below'): ContextMenu
    return items
 }
 
-/** Edit in window, Replace, Rename, Duplicate, Move up and down, Insert above and below. */
+/** Cut, Copy and Paste: Cut is disabled where Delete is, with Delete's reason; Paste after the node, refused by what
+ *  the clipboard holds or the spot allows (`input.paste`), and always on page template content shown outside template
+ *  mode. */
+function clipboardEntries(target: MenuTarget): ContextMenuEntry[] {
+   const { input, isFilled } = target
+   const { t, nodeId, commands } = input
+   const availability: PasteAvailability = input.paste ?? { allowed: true }
+   const pasteHere: PasteAvailability = isFilled && (availability.allowed || availability.hint === undefined)
+      ? { allowed: false, hint: t.typstMenuInTemplate, title: t.typstClipboardRefusedOther }
+      : availability
+   return [
+      { id: 'cut', label: t.typstCanvasCut, icon: <Scissors size={ICON} />, shortcut: t.shortcutCut, ...removalRefusal(target), onSelect: () => commands.cut(nodeId) },
+      { id: 'copy', label: t.typstCanvasCopy, icon: <Copy size={ICON} />, shortcut: t.shortcutCopy, onSelect: () => commands.copy(nodeId) },
+      pasteEntry(t, pasteHere, () => commands.paste({ kind: 'after', nodeId })),
+      { type: 'separator' },
+   ]
+}
+
+/** Cut, Copy, Paste, then Edit in window, Replace, Rename, Duplicate, Move up and down, Insert above and below. */
 function verbEntries(target: MenuTarget): ContextMenuEntry[] {
    const { input, node, isFilled, isPageItem } = target
    const { t, document, nodeId, mode, commands, anchorRect } = input
-   const entries: ContextMenuEntry[] = []
+   const entries: ContextMenuEntry[] = clipboardEntries(target)
 
    const windowTarget = windowTargetOf(node)
    if (windowTarget !== null && !isFilled && canEditContent(document, windowTarget, mode)) {
@@ -332,7 +367,7 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
       entries.push({
          id:       'duplicate',
          label:    t.typstCanvasDuplicate,
-         icon:     <Copy size={ICON} />,
+         icon:     <CopyPlus size={ICON} />,
          shortcut: t.shortcutDuplicate,
          ...isFilled ? inTemplateRefusal(t) : {},
          onSelect: () => commands.duplicate(nodeId),
@@ -666,12 +701,11 @@ function whereEntries({ input, location }: MenuTarget): ContextMenuEntry[] {
    return entries
 }
 
-function deleteEntries({ input, isFilled }: MenuTarget): ContextMenuEntry[] {
-   const { t, document, nodeId, mode, commands } = input
-   const refused = canDelete(document, nodeId, mode) ? {} : isFilled ? inTemplateRefusal(t) : { disabled: true }
+function deleteEntries(target: MenuTarget): ContextMenuEntry[] {
+   const { t, nodeId, commands } = target.input
    return [
       { type: 'separator' },
-      { id: 'delete', label: t.typstCanvasDelete, icon: <Trash2 size={ICON} />, danger: true, shortcut: t.shortcutDeleteKey, ...refused, onSelect: () => commands.remove(nodeId) },
+      { id: 'delete', label: t.typstCanvasDelete, icon: <Trash2 size={ICON} />, danger: true, shortcut: t.shortcutDeleteKey, ...removalRefusal(target), onSelect: () => commands.remove(nodeId) },
    ]
 }
 

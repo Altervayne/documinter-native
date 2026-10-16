@@ -596,7 +596,7 @@ fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
 // open rows prints them again at the top of the pages their sub-lines continue on: those repeats are the same lines
 // again (their outline and label, no value), never new ones.
 
-const TREE_CASES: [&str; 10] = [
+const TREE_CASES: [&str; 11] = [
   "tree-invoice",
   "tree-hidden-and-filtered",
   "tree-filter-and-rule",
@@ -607,6 +607,7 @@ const TREE_CASES: [&str; 10] = [
   "tree-sweep-plain",
   "tree-sweep-open",
   "tree-sweep-open-only",
+  "tree-no-strokes",
 ];
 
 /// The levels whose open rows repeat: depth 0 to 2 (treeBinding.ts TREE_OPEN_DEPTH_CAP).

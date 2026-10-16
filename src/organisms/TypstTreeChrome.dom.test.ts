@@ -156,7 +156,7 @@ function Canvas({ drawn }: { drawn: Drawn }) {
             onSelect:      holderId => editing.select(holderId, 0, null),
             onChooseArray: () => {},
          }),
-         createElement(TypstTreeChrome, { key: 'tree', scale, chrome: treeChromeOn(treeChrome, 0), pulse }),
+         createElement(TypstTreeChrome, { key: 'tree', scale, pageWidthPt: 595.28, chrome: treeChromeOn(treeChrome, 0), pulse }),
       ],
    })
 }
@@ -307,9 +307,10 @@ describe('the chrome of a table printing a tree', () => {
       expect(marks).toHaveLength(2)
       expect(all('[data-tree-hidden-name]').map(pill => pill.textContent)).toEqual(['Die engraving', 'Proofs and samples'])
       expect(all('[data-tree-hidden-name]').map(pill => pill.title)).toEqual(['Hidden by a rule: Die engraving', 'Hidden by a rule: Proofs and samples, with 2 sub-rows'])
-      // A pill sits past the table's right edge.
+      // The margin right of the table holds no pill: it ends on the table's right edge, inside the page.
       const pills = marks[1].querySelector<HTMLElement>('.tree-hidden-pills')
-      expect(Number.parseFloat(pills?.style.left ?? '0')).toBeGreaterThan(COLUMNS[4])
+      expect(pills?.classList.contains('is-inside')).toBe(true)
+      expect(Number.parseFloat(pills?.style.left ?? '0')).toBeLessThan(COLUMNS[4])
    })
 
    it('shows the hidden rows for a table not selected while the Sample data window is open, and nothing else', () => {

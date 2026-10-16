@@ -12,6 +12,7 @@ import { useTypstShell } from '../contexts/typstShell'
 
 // -- Hook Imports --
 import { useTableRepeat } from './useTableRepeat'
+import { useTypstClipboard } from './useTypstClipboard'
 import { useTypstInsertion } from './useTypstInsertion'
 import { useTypstRepeatCommands } from './useTypstRepeatCommands'
 import { nodeOperationsOf } from './useTypstNodeOperations'
@@ -72,6 +73,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
    const tableRepeat = useTableRepeat()
    const repeatCommands = useTypstRepeatCommands()
    const shell = useTypstShell()
+   const clipboard = useTypstClipboard()
    const mode = canvasModeOf(editing.templateMode)
 
    const operationsOf = (nodeId: NodeId) => nodeOperationsOf(editing, lang, toast, nodeId)
@@ -97,6 +99,9 @@ export function useTypstNodeCommands(): NodeMenuCommands {
       replaceImage: (imageId, anchorRect) => editing.openEditor({ nodeId: imageId, anchorRect }),
       focusName,
       duplicate: nodeId => operationsOf(nodeId)?.duplicate(),
+      copy: nodeId => clipboard.copy(nodeId),
+      cut: nodeId => clipboard.cut(nodeId),
+      paste: place => clipboard.paste(place),
       move: (nodeId, direction) => {
          const operations = operationsOf(nodeId)
          if (direction === 'up') operations?.moveUp()

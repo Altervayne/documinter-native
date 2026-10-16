@@ -7,6 +7,7 @@ import { tableShapeKey } from './model/tableShape'
 import { updateNodeById } from './model/treeUpdate'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { translations, type T } from '../i18n'
+import type { PasteAvailability } from './clipboard/menuState'
 import type { RuleActions } from '../../hooks/useRuleActions'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
 import type { CanvasMode } from './editPermissions'
@@ -72,7 +73,7 @@ const rules = {
    startStyleRule:   () => {},
 } as unknown as RuleActions
 
-function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean; document?: TypstDocument; panel?: boolean; lang?: T } = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
+function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean; document?: TypstDocument; panel?: boolean; lang?: T; paste?: PasteAvailability } = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
    const { commands, calls } = recorder()
    const input: NodeMenuInput = {
       t:          options.lang ?? t,
@@ -86,6 +87,7 @@ function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean;
       anchorRect: ANCHOR,
       commands,
       rules,
+      paste:      options.paste,
       panel:      options.panel === true ? { collapseAll: () => calls.push({ name: 'collapseAll', args: [] }), expandAll: () => calls.push({ name: 'expandAll', args: [] }) } : undefined,
    }
    return { entries: nodeMenuEntries(input), calls }
@@ -121,6 +123,7 @@ function item(entries: readonly ContextMenuEntry[], label: string): ContextMenuI
    return found
 }
 
+const CLIP = ['Cut', 'Copy', 'Paste', '---']
 const VERBS = ['Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert below >']
 const RULES = ['---', '# Data', 'Show when...', 'Hide when...', 'Style rule...']
 const RULES_REPEAT = [...RULES, 'Repeat for each item of >']
@@ -164,13 +167,13 @@ describe('Image from data and Color from data', () => {
 describe('a node menu per target', () => {
    it('gives a paragraph its verbs, Layout, Template, then Show in Structure and Delete, Data only on a data document', () => {
       expect(lines(menu('para').entries)).toEqual([
-         'title Paragraph', 'Edit in window', ...VERBS,
+         'title Paragraph', ...CLIP, 'Edit in window', ...VERBS,
          '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot',
          ...TAIL,
       ])
       expect(lines(menu('para', { hasFields: true }).entries)).toEqual([
-         'title Paragraph', 'Edit in window', ...VERBS,
+         'title Paragraph', ...CLIP, 'Edit in window', ...VERBS,
          '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot',
          ...RULES_REPEAT,
@@ -180,7 +183,7 @@ describe('a node menu per target', () => {
 
    it('gives a heading and a callout the paragraph\'s menu, Move up off on the first block', () => {
       expect(lines(menu('head').entries)).toEqual([
-         'title Heading', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down', 'Insert above >', 'Insert below >',
+         'title Heading', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down', 'Insert above >', 'Insert below >',
          '---', '# Layout', 'Place an item here', '---', '# Template', 'Fill-in slot', ...TAIL,
       ])
       expect(lines(menu('note').entries)[0]).toBe('title Callout')
@@ -189,14 +192,14 @@ describe('a node menu per target', () => {
 
    it('gives a grid row no window and no slot', () => {
       expect(lines(menu('grid', { hasFields: true }).entries)).toEqual([
-         'title Grid row', ...VERBS, '---', '# Layout', 'Place an item here', ...RULES_REPEAT, ...TAIL,
+         'title Grid row', ...CLIP, ...VERBS, '---', '# Layout', 'Place an item here', ...RULES_REPEAT, ...TAIL,
       ])
    })
 
    it('gives a block in a grid cell the cell\'s alignment and Select > Grid row, moving within its cell', () => {
       const { entries } = menu('cellText', { hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Grid cell', '[Alignment: left]',
          '---', '# Template', 'Fill-in slot',
          ...RULES_REPEAT,
@@ -208,13 +211,13 @@ describe('a node menu per target', () => {
 
    it('gives a flow image Replace, its alignment and Place an item here', () => {
       expect(lines(menu('photo').entries)).toEqual([
-         'title Image', 'Edit in window', 'Replace...', ...VERBS, '---', '# Layout', '[Alignment: center]', 'Place an item here', ...TAIL,
+         'title Image', ...CLIP, 'Edit in window', 'Replace...', ...VERBS, '---', '# Layout', '[Alignment: center]', 'Place an item here', ...TAIL,
       ])
    })
 
    it('gives a placed item Rename, its layer and position, and no Move or Insert', () => {
       expect(lines(menu('sticker', { hasFields: true }).entries)).toEqual([
-         'title Placed item', 'Edit in window', 'Rename', 'Duplicate',
+         'title Placed item', ...CLIP, 'Edit in window', 'Rename', 'Duplicate',
          '---', '# Layout', '[Layer: foreground]', 'Stay on page', 'Move with text [x]',
          ...RULES, ...TAIL,
       ])
@@ -223,7 +226,7 @@ describe('a node menu per target', () => {
    it('gives what a placed item holds the block\'s menu, the page break refused and Select > the item by its name', () => {
       const { entries } = menu('stickerText')
       expect(lines(entries)).toEqual([
-         'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Template', 'Fill-in slot',
          '---', 'Select >', 'Show in Structure', '---', 'Delete',
       ])
@@ -234,7 +237,7 @@ describe('a node menu per target', () => {
    it('gives a page item in template mode its layer, fit, the three locks and Done', () => {
       const { entries } = menu('logo', { mode: 'template', hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Page item', 'Edit in window', 'Replace...', 'Duplicate',
+         'title Page item', ...CLIP, 'Edit in window', 'Replace...', 'Duplicate',
          '---', '# Layout', '[Layer: foreground]', expect.stringMatching(/^Fit frame to image/),
          '---', '# Lock', 'Free [x]', 'Position locked', 'Locked',
          '---', '# Page template', 'Done',
@@ -247,7 +250,7 @@ describe('a node menu per target', () => {
    it('gives the filled page item Replace, Duplicate and Delete refused in the page template, and Edit page template', () => {
       const { entries } = menu('logo', { hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Page item', 'Replace...', 'Duplicate (d) In the page template',
+         'title Page item', 'Cut (d) In the page template', 'Copy', 'Paste (d) In the page template', '---', 'Replace...', 'Duplicate (d) In the page template',
          '---', '# Page template', 'Edit page template',
          '---', 'Show in Structure', '---', 'Delete (d) In the page template',
       ])
@@ -259,20 +262,20 @@ describe('a node menu per target', () => {
 
    it('gives a page number Done in template mode and Edit page template, Delete refused, when filled', () => {
       expect(lines(menu('number', { mode: 'template', hasFields: true }).entries)).toEqual([
-         'title Page number', 'Duplicate', '---', '# Page template', 'Done', ...TAIL,
+         'title Page number', ...CLIP, 'Duplicate', '---', '# Page template', 'Done', ...TAIL,
       ])
       expect(lines(menu('number', { hasFields: true }).entries)).toEqual([
-         'title Page number', '# Page template', 'Edit page template', '---', 'Show in Structure', '---', 'Delete (d) In the page template',
+         'title Page number', 'Cut (d) In the page template', 'Copy', 'Paste (d) In the page template', '---', '# Page template', 'Edit page template', '---', 'Show in Structure', '---', 'Delete (d) In the page template',
       ])
    })
 
    it('gives a page break its verbs only', () => {
-      expect(lines(menu('brk', { hasFields: true }).entries)).toEqual(['title Page break', ...VERBS, ...TAIL])
+      expect(lines(menu('brk', { hasFields: true }).entries)).toEqual(['title Page break', ...CLIP, ...VERBS, ...TAIL])
    })
 
    it('gives a Repeat its verbs, Copies per line, and its own Data', () => {
       expect(lines(menu('cards', { hasFields: true }).entries)).toEqual([
-         'title Repeat', 'Duplicate', 'Move up', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Repeat', ...CLIP, 'Duplicate', 'Move up', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Layout', '[Copies per line: 1]', 'Place an item here',
          '---', '# Data', 'Repeat for each item of >', 'Only items where...', 'Item style rule...', 'Show when...', 'Hide when...', '---', 'Stop repeating',
          ...TAIL,
@@ -281,20 +284,20 @@ describe('a node menu per target', () => {
 
    it('gives a quarantined raw block Edit source', () => {
       expect(lines(menu('raw').entries)).toEqual([
-         'title Raw Typst', 'Edit source', ...VERBS, '---', '# Layout', 'Place an item here', ...TAIL,
+         'title Raw Typst', ...CLIP, 'Edit source', ...VERBS, '---', '# Layout', 'Place an item here', ...TAIL,
       ])
    })
 
    it('gives a table Edit lines under Rows and columns', () => {
       expect(lines(menu('table').entries)).toEqual([
-         'title Table', 'Edit in window', ...VERBS, '---', '# Rows and columns', 'Edit lines', '---', '# Layout', 'Place an item here', ...TAIL,
+         'title Table', ...CLIP, 'Edit in window', ...VERBS, '---', '# Rows and columns', 'Edit lines', '---', '# Layout', 'Place an item here', ...TAIL,
       ])
    })
 
    it('refuses a slot and a page break inside a Repeat, places an item in its template, and selects the Repeat by its array', () => {
       const { entries } = menu('cardText', { hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Paragraph', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot (d) Inside a Repeat',
          ...RULES, 'Repeat for each item of > (d)', 'For each: exhibitors >',
@@ -314,8 +317,8 @@ describe('a node menu per target', () => {
 
    it('speaks French', () => {
       const { entries } = menu('cellText', { lang: french })
-      expect(lines(entries).slice(0, 8)).toEqual([
-         'title Paragraphe', 'Modifier dans une fenêtre', 'Dupliquer', 'Monter (d)', 'Descendre (d)', 'Insérer au-dessus >', 'Insérer en dessous >', '---',
+      expect(lines(entries).slice(0, 12)).toEqual([
+         'title Paragraphe', 'Couper', 'Copier', 'Coller', '---', 'Modifier dans une fenêtre', 'Dupliquer', 'Monter (d)', 'Descendre (d)', 'Insérer au-dessus >', 'Insérer en dessous >', '---',
       ])
       expect(item(submenu(entries, 'insertBelow'), 'Saut de page').hint).toBe('Seulement entre blocs de premier niveau')
       expect(lines(submenu(entries, 'select'))).toEqual(['Rangée de grille'])
@@ -522,7 +525,7 @@ describe('the canvas sub-targets: a table row and cell, a printed field', () => 
    it('names a body row in the title, edits it and its column under Rows and columns, and puts it first in Data', () => {
       expect(shape).not.toBe('')
       expect(lines(canvas('items-table', cellAt(1, 1)).entries)).toEqual([
-         'title Table, row 2', 'Edit in window', 'Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert below >',
+         'title Table, row 2', ...CLIP, 'Edit in window', 'Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert below >',
          '---', '# Rows and columns', 'Insert row above', 'Insert row below', 'Delete this row', 'Column 2 >', 'Edit lines',
          '---', '# Layout', 'Place an item here',
          '---', '# Row 2', 'Repeat for each item of > (d)', ...ROW_RULES, 'This cell >', 'Table >',
@@ -646,7 +649,7 @@ describe('the canvas sub-targets: a table row and cell, a printed field', () => 
          sub: { cell: { row: 0, column: 0, shape: tableShapeKey(plain, 'plainTable') ?? '' } },
       })
       expect(lines(entries)).toEqual([
-         'title Table, row 1', 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Table, row 1', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Rows and columns', 'Insert row above', 'Insert row below', 'Delete this row', 'Column 1 >', 'Edit lines',
          '---', '# Layout', 'Place an item here', ...TAIL,
       ])
@@ -695,5 +698,52 @@ describe('the shortcuts shown on the rows', () => {
       expect(keys.edit).toBe('Entrée')
       expect(keys.duplicate).toBe('Ctrl+D')
       expect(keys.delete).toBe('Suppr')
+   })
+})
+
+describe('Cut, Copy and Paste', () => {
+   it('come first with their shortcuts and act on the node the menu was built for', () => {
+      const { entries, calls } = menu('para')
+      expect(lines(entries).slice(0, 6)).toEqual(['title Paragraph', 'Cut', 'Copy', 'Paste', '---', 'Edit in window'])
+      expect(['Cut', 'Copy', 'Paste'].map(label => item(entries, label).shortcut)).toEqual(['Ctrl+X', 'Ctrl+C', 'Ctrl+V'])
+      item(entries, 'Cut').onSelect()
+      item(entries, 'Copy').onSelect()
+      item(entries, 'Paste').onSelect()
+      expect(calls).toEqual([
+         { name: 'cut', args: ['para'] },
+         { name: 'copy', args: ['para'] },
+         { name: 'paste', args: [{ kind: 'after', nodeId: 'para' }] },
+      ])
+   })
+
+   it('disable Cut where Delete is disabled, with the same reason', () => {
+      const flowInTemplateMode = menu('para', { mode: 'template' }).entries
+      expect(item(flowInTemplateMode, 'Cut')).toMatchObject({ disabled: true })
+      expect(item(flowInTemplateMode, 'Cut').hint).toBe(item(flowInTemplateMode, 'Delete').hint)
+      const pageTemplateContent = menu('number').entries
+      expect(item(pageTemplateContent, 'Cut')).toMatchObject({ disabled: true, hint: 'In the page template', title: item(pageTemplateContent, 'Delete').title })
+      expect(item(pageTemplateContent, 'Copy').disabled).toBeUndefined()
+      expect(item(menu('para').entries, 'Cut').disabled).toBeUndefined()
+   })
+
+   it('disable Paste with the reason the clipboard or the spot gave, as its hint and tooltip', () => {
+      const reason: PasteAvailability = { allowed: false, hint: 'Inside a Repeat', title: 'Cannot paste here: this cannot go inside a Repeat.' }
+      const { entries } = menu('para', { paste: reason })
+      expect(item(entries, 'Paste')).toMatchObject({ disabled: true, hint: 'Inside a Repeat', title: reason.allowed ? undefined : reason.title })
+   })
+
+   it('keep Paste off on page template content shown outside template mode, and say so', () => {
+      const entries = menu('number').entries
+      expect(item(entries, 'Paste')).toMatchObject({ disabled: true, hint: 'In the page template' })
+   })
+
+   it('say the page template reason only when the clipboard itself is not the reason', () => {
+      const entries = menu('number', { paste: { allowed: false, hint: 'Nothing to paste', title: 'Nothing to paste: the clipboard holds no blocks.' } }).entries
+      expect(item(entries, 'Paste').hint).toBe('Nothing to paste')
+   })
+
+   it('read in French', () => {
+      const { entries } = menu('para', { lang: french })
+      expect(lines(entries).slice(1, 5)).toEqual(['Couper', 'Copier', 'Coller', '---'])
    })
 })

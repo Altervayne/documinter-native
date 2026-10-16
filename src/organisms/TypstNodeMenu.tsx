@@ -1,7 +1,8 @@
 /*
  * The context menu of one Typst node, on whichever surface opened it. It holds the node it was opened for and
  * rebuilds its entries on every render from the current document, so a checked state follows an edit made with the
- * menu open, and it closes itself once the node is gone (an undo, a sample switch that hides it).
+ * menu open, and it closes itself once the node is gone (an undo, a sample switch that hides it). Paste is enabled
+ * from the clipboard snapshot at once; the reason a placement refuses it arrives right after (usePasteMenu).
  */
 
 // -- React Imports --
@@ -11,6 +12,7 @@ import { useEffect, useEffectEvent } from 'react'
 import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { usePasteMenu } from '../hooks/usePasteMenu'
 import { useRuleActions } from '../hooks/useRuleActions'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 
@@ -61,6 +63,7 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
    const commands = useTypstNodeCommands()
    const rules = useRuleActions()
    const isGone = findNode(editing.document, request.nodeId) === null
+   const pasteMenu = usePasteMenu(() => ({ kind: 'after', nodeId: request.nodeId }))
 
    const close = useEffectEvent(onClose)
    useEffect(() => {
@@ -82,6 +85,7 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
       rules,
       panel,
       copy:       editing.selectedId === request.nodeId ? editing.selectedCopy : null,
+      paste:      pasteMenu.availability,
    })
    return <ContextMenu position={request.point} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }

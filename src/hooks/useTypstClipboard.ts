@@ -4,7 +4,8 @@
  * Paste reads the clipboard fresh, parses and hashes it, and only then resolves where it lands: the place is held by
  * node id and looked up against the freshest document inside the commit, so a node deleted or a tab switched during
  * the wait leaves a paste with nothing to do. Every outcome that is not a plain success says so in a toast: a
- * failed read or write, an empty clipboard, a refusal with its reason, a landing with what to look at.
+ * failed read or write, an empty clipboard, a refusal with its reason, a landing with what to look at. A landing that
+ * left data fields undeclared offers "Declare them" on its toast: the copy's own declarations, as one more undo step.
  */
 
 // -- React Imports --
@@ -17,8 +18,9 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { clipboardTransport } from '../lib/typst/clipboard/clipboardTransport'
-import { copiedMessage, cutMessage, pastedMessage, refusalMessage, unreadableMessage } from '../lib/typst/clipboard/messages'
+import { copiedMessage, cutMessage, declaredMessage, pastedMessage, refusalMessage, unreadableMessage } from '../lib/typst/clipboard/messages'
 import { planCut } from '../lib/typst/clipboard/cut'
+import { declareMissingFields, newlyDeclared } from '../lib/typst/clipboard/fields'
 import { pasteNodes, pasteRefusal } from '../lib/typst/clipboard/paste'
 import { buildNodesPayload } from '../lib/typst/clipboard/payload'
 import { getSnapshot, setSnapshot, subscribeSnapshot } from '../lib/typst/clipboard/snapshot'
@@ -31,11 +33,12 @@ import { selectionAfterRemoval } from '../lib/typst/nodeDeleteKey'
 import { canvasModeOf } from '../lib/typst/templateMode'
 
 // -- Type Imports --
+import type { ToastAction } from '../contexts/ToastContext'
 import type { ClipboardSnapshot } from '../lib/typst/clipboard/snapshot'
 import type { ClipboardTransport } from '../lib/typst/clipboard/clipboardTransport'
 import type { PasteRefusal, PasteResult } from '../lib/typst/clipboard/paste'
 import type { InsertionPlace } from '../lib/typst/catalogInsertion'
-import type { NodeId } from '../lib/typst/model/types'
+import type { DataField, DataPath, NodeId } from '../lib/typst/model/types'
 
 // #############
 // # CONSTANTS #
@@ -92,8 +95,26 @@ export function useTypstClipboard(transport: ClipboardTransport = clipboardTrans
    const lang = useLang()
    const toast = useToast()
 
-   const say = (message: string, type: 'success' | 'warning' | 'error'): void => {
-      toast.showToast(message, { type })
+   const say = (message: string, type: 'success' | 'warning' | 'error', action?: ToastAction): void => {
+      toast.showToast(message, action === undefined ? { type } : { type, action })
+   }
+
+   /** "Declare them": the declarations the copy carried for the fields the paste left unknown, as one more undo step.
+    *  It works from the payload and the ids held since the paste (never a new read of the clipboard), against the
+    *  document as it is now: a field declared since is not declared again, and it does nothing once the pasted block is
+    *  no longer in this document (undone, deleted, or another tab). */
+   function declareUnknown(pastedId: NodeId, fields: readonly DataField[], paths: readonly DataPath[]): void {
+      let declared = 0
+      editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => {
+         if (findNode(document, pastedId) === null) {
+            declared = 0
+            return { document, touched: [] }
+         }
+         const result = declareMissingFields(document, fields)
+         declared = newlyDeclared(document, result.document, paths)
+         return result
+      }, STRUCTURAL)
+      say(declared === 0 ? lang.t.typstClipboardDeclareNone : declaredMessage(declared, lang.t), declared === 0 ? 'warning' : 'success')
    }
 
    async function copyNode(nodeId: NodeId): Promise<void> {
@@ -174,8 +195,15 @@ export function useTypstClipboard(transport: ClipboardTransport = clipboardTrans
          return
       }
       if (settled.result.selected !== null) editing.reveal(settled.result.selected)
-      const message = pastedMessage(settled.result, payload.nodes.length, lang.t)
-      say(message.text, message.hasNotes ? 'warning' : 'success')
+      const { result } = settled
+      const message = pastedMessage(result, payload.nodes.length, lang.t)
+      // Offered only when the copy carries a declaration for at least one of the fields the paste left unknown.
+      const pastedId = result.selected
+      const canDeclare = pastedId !== null && result.unknownFields.length > 0
+         && newlyDeclared(result.document, declareMissingFields(result.document, payload.fields).document, result.unknownFields) > 0
+      say(message.text, message.hasNotes ? 'warning' : 'success', canDeclare
+         ? { label: lang.t.typstClipboardDeclare, onClick: () => declareUnknown(pastedId, payload.fields, result.unknownFields) }
+         : undefined)
    }
 
    return {

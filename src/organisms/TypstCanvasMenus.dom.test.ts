@@ -38,6 +38,10 @@ import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { translations } from '../lib/i18n'
+import { clipboardTransport } from '../lib/typst/clipboard/clipboardTransport'
+import { installFakeClipboard, removeFakeClipboard } from '../lib/typst/clipboard/fakeClipboard'
+import { buildNodesPayload } from '../lib/typst/clipboard/payload'
+import { writeNodes } from '../lib/typst/clipboard/transfer'
 import type { TypstShellMenus } from '../contexts/typstShell'
 import type { AtomBox } from '../lib/typst/atomBoxes'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -346,6 +350,12 @@ function choose(id: string): void {
    act(() => row(id).click())
 }
 
+async function settleClipboard(): Promise<void> {
+   await act(async () => {
+      for (let turn = 0; turn < 6; turn++) await new Promise(resolve => setTimeout(resolve, 2))
+   })
+}
+
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    globalThis.ResizeObserver = WidthObserver as unknown as typeof ResizeObserver
@@ -446,6 +456,47 @@ describe('empty page space', () => {
       expect(menuLines().slice(0, 2)).toEqual(['title Page 1', 'Insert here'])
       expect(menuLines()).toContain('Highlight data fields')
       expect(menuLines()).toContain('Export...')
+   })
+
+   it('offers Paste right after Insert here, disabled with "Nothing to paste" while the clipboard holds no blocks', async () => {
+      installFakeClipboard()
+      render(invoice())
+      rightClick(find('[data-page-index="0"]'), 300, 700)
+      expect(menuLines().slice(0, 3)).toEqual(['title Page 1', 'Insert here', 'PasteCtrl+V'])
+      await settleClipboard()
+      expect(row('paste').getAttribute('aria-disabled')).toBe('true')
+      expect(row('paste').textContent).toContain('Nothing to paste')
+      removeFakeClipboard()
+   })
+
+   it('pastes where a card of the copied kind would land, in one step, selected', async () => {
+      installFakeClipboard()
+      render(invoice())
+      const payload = buildNodesPayload(stage.current, 'bill-to')
+      if (payload === null) throw new Error('a payload')
+      await writeNodes(clipboardTransport, payload)
+      rightClick(find('[data-page-index="0"]'), 300, 700)
+      const expected = catalogDropAt(stage.current, null, 'paragraph', 300, 700, false)
+      if (expected?.kind !== 'flow') throw new Error('a flow gap')
+      const before = stage.current.flow.map(node => node.id)
+      await settleClipboard()
+      expect(row('paste').getAttribute('aria-disabled')).toBeNull()
+      choose('paste')
+      await settleClipboard()
+      expect(stage.commits).toHaveLength(1)
+      const after = stage.current.flow.map(node => node.id)
+      expect(after).toHaveLength(before.length + 1)
+      const pasted = after.filter(id => !before.includes(id))
+      expect(after.indexOf(pasted[0])).toBe(expected.gap.index)
+      expect(editing().selectedId).toBe(pasted[0])
+      removeFakeClipboard()
+   })
+
+   it('offers Paste in template mode too', () => {
+      render(invoice())
+      act(() => editing().enterTemplate('master'))
+      rightClick(find('[data-page-index="0"]'), 300, 400)
+      expect(menuLines().slice(0, 3)).toEqual(['title Page template: Main', 'Insert here', 'PasteCtrl+V'])
    })
 
    it('names the page template in template mode, with Done and no Document menu', () => {
@@ -721,7 +772,7 @@ describe('the menu from the keyboard', () => {
       const press = keyDown(canvas(), SHIFT_F10)
       expect(press.defaultPrevented).toBe(true)
       expect(menuLines()[0]).toBe('title Paragraph')
-      expect(focusedRowId()).toBe('edit')
+      expect(focusedRowId()).toBe('cut')
       // The menu opens 6 px under the region's left corner.
       const box = find('[data-region-id="bill-to"]').getBoundingClientRect()
       expect(menuLevel()!.style.left).toBe(`${box.left}px`)
@@ -789,7 +840,7 @@ describe('the menu from the keyboard', () => {
       render(invoice())
       clickRegion('bill-to')
       keyDown(canvas(), SHIFT_F10)
-      for (let step = 0; step < 6 && focusedRowId() !== 'insertBelow'; step++) keyDown(canvas(), { key: 'ArrowDown' })
+      for (let step = 0; step < 12 && focusedRowId() !== 'insertBelow'; step++) keyDown(canvas(), { key: 'ArrowDown' })
       expect(focusedRowId()).toBe('insertBelow')
       keyDown(canvas(), { key: 'ArrowRight' })
       expect(menuLevel(1)).not.toBeNull()

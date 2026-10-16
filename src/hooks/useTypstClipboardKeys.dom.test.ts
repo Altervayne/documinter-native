@@ -5,7 +5,7 @@ import { act, createElement, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { LangProvider } from '../contexts/LangContext'
-import { ToastProvider, useToast } from '../contexts/ToastContext'
+import { ToastProvider, useToast, type ToastEntry } from '../contexts/ToastContext'
 import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
 import { installFakeClipboard, removeFakeClipboard, type FakeClipboard } from '../lib/typst/clipboard/fakeClipboard'
 import { createInAppTransport } from '../lib/typst/clipboard/clipboardTransport'
@@ -35,6 +35,7 @@ interface Stage {
    selections: (NodeId | null)[]
    revealed:   NodeId[]
    toasts:     string[]
+   toastEntries: ToastEntry[]
    direct:     TypstClipboard | null
    lang:       Lang
 }
@@ -67,6 +68,7 @@ function Probe() {
    const direct = useTypstClipboard(inApp)
    useEffect(() => {
       stage.toasts = toasts.map(toast => toast.message)
+      stage.toastEntries = toasts
       stage.direct = direct
    })
    return null
@@ -82,9 +84,11 @@ function render(): void {
       commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => {
          // The seam may run an operation twice against the freshest state.
          operation(stage.document)
-         const result = operation(stage.document)
+         const before = stage.document
+         const result = operation(before)
          stage.document = result.document
-         if (result.touched.length > 0) stage.commits.push(undoKind)
+         // As the app's choke point does: a step is recorded when the document changed (a declaration touches no node).
+         if (result.document !== before) stage.commits.push(undoKind)
          return result.touched
       },
       select: (nodeId: NodeId | null) => { stage.selections.push(nodeId) },
@@ -133,7 +137,7 @@ beforeEach(() => {
    container = document.createElement('div')
    document.body.appendChild(container)
    root = createRoot(container)
-   stage = { document: baseDocument(), selectedId: null, templateMode: null, commits: [], selections: [], revealed: [], toasts: [], direct: null, lang: 'en' }
+   stage = { document: baseDocument(), selectedId: null, templateMode: null, commits: [], selections: [], revealed: [], toasts: [], toastEntries: [], direct: null, lang: 'en' }
 })
 
 afterEach(() => {
@@ -410,5 +414,88 @@ describe('the other transport', () => {
       await settle()
       expect(paragraphTexts()).toEqual(['Alpha', 'Beta', 'Alpha'])
       expect(stage.toasts.at(-1)).toBe('Nothing to paste: the clipboard holds no blocks.')
+   })
+})
+
+describe('"Declare them"', () => {
+   const SOURCE_PRESS = { fields: [{ key: 'customer', type: 'string' as const }, { key: 'total', type: 'number' as const }], samples: [] }
+
+   function chipped(id: string, field: string): FlowNode {
+      return { kind: 'block', id, type: 'p', richText: [{ text: FIELD_CHIP_TEXT, field }] }
+   }
+
+   /** Copies a block reading `customer` from a document declaring it, then moves to one that does not. */
+   async function pasteIntoDocumentWithoutFields(): Promise<void> {
+      stage.document = { ...baseDocument(), press: SOURCE_PRESS, flow: [text('plain'), chipped('chipped', 'customer')] }
+      select('chipped')
+      await press('c')
+      stage.document = { ...baseDocument(), flow: [text('plain')] }
+      select('plain')
+      await press('v')
+   }
+
+   function declareAction(): { label: string; onClick: () => void } | undefined {
+      return stage.toastEntries.at(-1)?.action
+   }
+
+   it('is offered on the paste toast that reports unknown fields, and declares them as one more undo step with no sample value', async () => {
+      await pasteIntoDocumentWithoutFields()
+      expect(stage.toasts.at(-1)).toContain('1 data field this document does not declare')
+      expect(declareAction()?.label).toBe('Declare them')
+      expect(stage.commits).toEqual([TYPST_STRUCTURE_UNDO_KIND])
+      act(() => declareAction()?.onClick())
+      expect(stage.commits).toEqual([TYPST_STRUCTURE_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND])
+      expect(stage.document.press?.fields).toEqual([{ key: 'customer', type: 'string' }])
+      expect(stage.document.press?.samples).toEqual([])
+      expect(stage.toasts.at(-1)).toBe('Declared 1 data field.')
+   })
+
+   it('is not offered when the paste reported nothing unknown, or when the copy carried no declaration for it', async () => {
+      select('a')
+      await press('c')
+      await press('v')
+      expect(declareAction()).toBeUndefined()
+      stage.document = { ...baseDocument(), flow: [text('plain'), chipped('chipped', 'customer')] }
+      select('chipped')
+      await press('c')
+      select('plain')
+      await press('v')
+      expect(stage.toasts.at(-1)).toContain('1 data field this document does not declare')
+      expect(declareAction()).toBeUndefined()
+   })
+
+   it('declares only what is still missing, counts it, and never reads the clipboard again', async () => {
+      stage.document = { ...baseDocument(), press: SOURCE_PRESS, flow: [text('plain'), { kind: 'block', id: 'both', type: 'p', richText: [{ text: FIELD_CHIP_TEXT, field: 'customer' }, { text: FIELD_CHIP_TEXT, field: 'total' }] }] }
+      select('both')
+      await press('c')
+      stage.document = { ...baseDocument(), flow: [text('plain')] }
+      select('plain')
+      await press('v')
+      expect(stage.toasts.at(-1)).toContain('2 data fields this document does not declare')
+      // The author declared `total` by hand in the meantime, and the clipboard changed under the toast.
+      stage.document = { ...stage.document, press: { fields: [{ key: 'total', type: 'number' }], samples: [] } }
+      clipboard.copyElsewhere('something else')
+      act(() => declareAction()?.onClick())
+      expect(stage.document.press?.fields.map(field => field.key)).toEqual(['total', 'customer'])
+      expect(stage.toasts.at(-1)).toBe('Declared 1 data field.')
+   })
+
+   it('does nothing once the pasted block is gone, and says there is nothing left', async () => {
+      await pasteIntoDocumentWithoutFields()
+      const action = declareAction()
+      stage.document = { ...stage.document, flow: stage.document.flow.filter(node => node.id === 'plain') }
+      const commitsBefore = stage.commits.length
+      act(() => action?.onClick())
+      expect(stage.commits.length).toBe(commitsBefore)
+      expect(stage.document.press).toBeUndefined()
+      expect(stage.toasts.at(-1)).toBe('Nothing left to declare.')
+   })
+
+   it('speaks French', async () => {
+      stage.lang = 'fr'
+      await pasteIntoDocumentWithoutFields()
+      expect(declareAction()?.label).toBe('Les déclarer')
+      act(() => declareAction()?.onClick())
+      expect(stage.toasts.at(-1)).toBe('1 champ de données déclaré.')
    })
 })

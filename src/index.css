@@ -509,6 +509,11 @@ body.block-moving * { cursor: grabbing !important; }
 }
 .field-chip-prefix { color: var(--color-muted); }
 .field-chip.is-selected { box-shadow: 0 0 0 1.5px var(--color-data); }
+/* A path the document does not declare (a pasted block keeps its chips): dashed, the fill gone. */
+.field-chip.is-unknown {
+  border-style: dashed;
+  background: transparent;
+}
 /* The text a chip about to be picked replaces. */
 ::highlight(field-chip-pending) {
   background-color: color-mix(in srgb, var(--color-data) 22%, transparent);

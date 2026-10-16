@@ -138,11 +138,13 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
          name = dot === -1 ? relative : relative.slice(dot + 1)
       }
       const shownPath = prefix + name
-      const title = t.typstFieldChipTitle.replace('{path}', () => shownPath).replace('{value}', () => valueOf(path))
+      // A path the Press does not declare (a block pasted from another document keeps its chips) is marked as such.
+      const isUnknown = !isChipPath(press, path)
+      const title = isUnknown ? t.typstFieldChipUnknown : t.typstFieldChipTitle.replace('{path}', () => shownPath).replace('{value}', () => valueOf(path))
       const ruleLines = rules === undefined ? [] : [rules.visibility, ...(rules.styles ?? [])]
          .filter(rule => rule !== undefined)
          .map(rule => ruleSentence(fields, rule, true, t))
-      return { prefix, name, title: [title, ...ruleLines].join('\n') }
+      return { prefix, name, title: [title, ...ruleLines].join('\n'), ...isUnknown ? { isUnknown } : {} }
    }
 
    function createField(key: string, scope: DataPath | null, firstValue: string | null): DataPath {

@@ -1,7 +1,8 @@
 /*
  * The menu of the Typst page where no node is (pageMenuEntries.tsx): empty page space, or the canvas around the
  * pages. Insert here lands a kind where a catalog card dropped at the right-click's point lands, read again when the
- * kind is chosen, selected, holding its mark until the page shows it, one undo step. The Document menu, Page view and
+ * kind is chosen, selected, holding its mark until the page shows it, one undo step. Paste lands where a card of the
+ * clipboard's kind of block would (clipboard/pagePlace.ts). The Document menu, Page view and
  * Highlight data fields are the header's own (the shell's menus).
  */
 
@@ -11,10 +12,13 @@ import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstShell } from '../contexts/typstShell'
+import { usePasteMenu } from '../hooks/usePasteMenu'
+import { useTypstClipboard } from '../hooks/useTypstClipboard'
 import { useTypstInsertion } from '../hooks/useTypstInsertion'
 
 // -- Lib Imports --
 import { placeOfDrop } from '../lib/typst/catalogDropTarget'
+import { pagePastePlace } from '../lib/typst/clipboard/pagePlace'
 import { pageMenuEntries } from '../lib/typst/pageMenuEntries'
 import { anchorRectOfDrop, findCanvas, holdOfDrop } from './TypstBlocksPanel/canvasGeometry'
 import { catalogDropAt, isRefusedCardDrop } from './TypstBlocksPanel/useCatalogCardDrag'
@@ -62,7 +66,10 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
    const chips = useFieldChips()
    const { showToast } = useToast()
    const insert = useTypstInsertion()
+   const clipboard = useTypstClipboard()
    const { x, y } = request.point
+   // Where Paste lands is held as "before node X" or the end of the flow, so it survives the wait on the clipboard.
+   const pasteMenu = usePasteMenu(payload => pagePastePlace(editing.document, payload, kind => request.drops.get(kind) ?? null))
 
    function insertHere(kind: CatalogBlockKind): void {
       const target = catalogDropAt(editing.document, editing.templateMode, kind, x, y, false)
@@ -81,12 +88,14 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
       templateMasterId: editing.templateMode,
       place:            request.place,
       dropOf:           kind => request.drops.get(kind) ?? null,
-      pageView:         menus?.pageView ?? null,
+      paste:            pasteMenu.availability,
+      pageView:       menus?.pageView ?? null,
       zoomPercent,
       highlight:        chips?.hasFields === true ? menus?.highlightDataFields ?? null : null,
       documentMenu:     menus?.documentMenu ?? null,
       commands:         {
          insertHere,
+         paste:         () => { if (pasteMenu.place !== null) clipboard.paste(pasteMenu.place) },
          revealCatalog: () => shell?.requestCatalogSearch(),
          addGuide:      axis => onAddGuide(axis, x, y),
          leaveTemplate: editing.leaveTemplate,

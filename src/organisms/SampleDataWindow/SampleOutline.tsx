@@ -25,7 +25,7 @@ import { itemCountLabel } from '../../lib/typst/press/dataLabels'
 import { TREE_DEEP_WARNING_LEVEL } from '../../lib/typst/press/sampleProblems'
 import { sampleTreeRows, treeItemSteps } from '../../lib/typst/press/sampleTree'
 import { sampleInputId, sampleRoot, stepsKey } from '../../lib/typst/press/sampleValues'
-import { outlineLines, remapFolded, trailKey, trailOfSteps, verbRefusal, withoutFoldsAbove } from '../../lib/typst/press/treeOutline'
+import { outlineLines, remapFolded, remapFoldedByContent, sameTreeShape, trailKey, trailOfSteps, verbRefusal, withoutFoldsAbove } from '../../lib/typst/press/treeOutline'
 
 // -- Component Imports --
 import { Checkbox } from '../../atoms/Checkbox'
@@ -102,11 +102,21 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
    const [flash, setFlash] = useState<{ key: string; serial: number } | null>(null)
    const [revealSeen, setRevealSeen] = useState(0)
    const [openDrills, setOpenDrills] = useState<ReadonlySet<string>>(new Set())
+   // The sample text this window's own last structural edit wrote, and the text and rows it was last drawn from.
+   const [ownJson, setOwnJson] = useState<string | null>(null)
 
    const tree: SampleTreeAt = { array: entry.steps, childKey }
    const itemFields = entry.field.fields ?? []
    const drills = drillColumnsOf(entry.field)
    const rows = sampleTreeRows(sampleRoot(sample.json), tree)
+   const [seen, setSeen] = useState({ json: sample.json, sampleId: sample.id, rows })
+
+   // Items moved by a change that is not this window's edit (an undo, a redo): the folds follow what the items hold.
+   if (seen.json !== sample.json) {
+      setSeen({ json: sample.json, sampleId: sample.id, rows })
+      if (ownJson !== null) setOwnJson(null)
+      if (seen.sampleId === sample.id && ownJson !== sample.json && !sameTreeShape(seen.rows, rows)) setFolded(remapFoldedByContent(folded, seen.rows, rows, childKey))
+   }
    const lines = outlineLines(rows, folded)
    const levels = rows.reduce((deepest, row) => Math.max(deepest, row.depth + 1), 0)
    const labelColumn = entry.columns[0]
@@ -155,6 +165,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
    // ==== Edits ====
 
    function finish(plan: SampleTreeEdit, remap: FoldRemap | null, target: FocusRequest['target']): void {
+      setOwnJson(plan.json)
       setFolded(current => withoutFoldsAbove(remap === null ? current : remapFolded(current, remap), plan.trail))
       setSelected(trailKey(plan.trail))
       setMenu(null)
@@ -212,6 +223,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
       const named = isJsonObject(item) ? entry.columns.map(column => item[column.key]).find((value): value is string => typeof value === 'string' && value !== '') : undefined
       const plan = edits.remove(tree, line.row.trail, named ?? line.row.outline)
       if (plan === null) return
+      setOwnJson(plan.json)
       const parent = line.row.trail.slice(0, -1)
       const neighbour = line.index < line.siblings - 1 ? line.row.trail : line.index > 0 ? [...parent, line.index - 1] : parent.length > 0 ? parent : null
       setFolded(current => remapFolded(current, { kind: 'remove', at: line.row.trail }))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { sampleRoot } from './sampleValues'
 import { sampleTreeRows } from './sampleTree'
-import { ancestorTrails, isOutlineEntry, outlineLines, recursiveChildKey, remapFolded, trailKey, trailOfSteps, verbRefusal, withoutFoldsAbove } from './treeOutline'
+import { ancestorTrails, isOutlineEntry, outlineLines, recursiveChildKey, remapFolded, remapFoldedByContent, sameTreeShape, trailKey, trailOfSteps, verbRefusal, withoutFoldsAbove } from './treeOutline'
 import type { DataField } from '../model/types'
 import type { SampleTreeAt } from './sampleTree'
 import type { SampleFormEntry } from './sampleValues'
@@ -148,6 +148,45 @@ describe('remapFolded', () => {
 
    it('is the identity when nothing moves', () => {
       expect(folds(['0', '1.0'], { kind: 'insert', at: [5] })).toEqual(['0', '1.0'])
+   })
+})
+
+describe('remapFoldedByContent', () => {
+   const read = (value: unknown) => sampleTreeRows(sampleRoot(JSON.stringify({ lines: value })), TREE)
+   const before = read([{ label: 'E', sub_lines: [{ label: 'F' }] }, { label: 'G' }])
+   const after = read([{ label: 'A' }, { label: 'E', sub_lines: [{ label: 'F' }] }, { label: 'G' }])
+
+   it('carries a fold to the item with the same content, wherever an undo put it', () => {
+      expect([...remapFoldedByContent(new Set(['0']), before, after, 'sub_lines')]).toEqual(['1'])
+   })
+
+   it('carries a fold on a sub-item along with its parent', () => {
+      const nested = read([{ label: 'X', sub_lines: [{ label: 'Y', sub_lines: [{ label: 'Z' }] }] }])
+      const moved = read([{ label: 'W' }, { label: 'X', sub_lines: [{ label: 'Y', sub_lines: [{ label: 'Z' }] }] }])
+      expect([...remapFoldedByContent(new Set(['0.0']), nested, moved, 'sub_lines')]).toEqual(['1.0'])
+   })
+
+   it('tells items with the same content apart by their order while their count holds', () => {
+      const twins = read([{ label: 'T' }, { label: 'T' }])
+      const more = read([{ label: 'A' }, { label: 'T' }, { label: 'T' }])
+      expect([...remapFoldedByContent(new Set(['1']), twins, more, 'sub_lines')]).toEqual(['2'])
+   })
+
+   it('drops a fold whose item cannot be told apart or is gone', () => {
+      const twins = read([{ label: 'T' }, { label: 'T' }])
+      const three = read([{ label: 'T' }, { label: 'T' }, { label: 'T' }])
+      expect(remapFoldedByContent(new Set(['0']), twins, three, 'sub_lines').size).toBe(0)
+      expect(remapFoldedByContent(new Set(['1']), before, read([{ label: 'E', sub_lines: [{ label: 'F' }] }]), 'sub_lines').size).toBe(0)
+   })
+})
+
+describe('sameTreeShape', () => {
+   it('holds while only values change, and not once an item moves or is added', () => {
+      const first = sampleTreeRows(sampleRoot(TEXT), TREE)
+      const edited = sampleTreeRows(sampleRoot(TEXT.replace('"E"', '"Edited"')), TREE)
+      const added = sampleTreeRows(sampleRoot(TEXT.replace('{"label":"F"}', '{"label":"F"},{"label":"G"}')), TREE)
+      expect(sameTreeShape(first, edited)).toBe(true)
+      expect(sameTreeShape(first, added)).toBe(false)
    })
 })
 

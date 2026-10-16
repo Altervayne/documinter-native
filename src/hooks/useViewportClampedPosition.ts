@@ -90,6 +90,15 @@ export function submenuPosition(
    }
 }
 
+/**
+ * The popover's layout size, which a transform does not change. Popovers open with `menu-in` (scale 0.97 to 1), so
+ * the on-screen box measured on the first frame is 3% short, and the clamp then let a tall menu pass the bottom edge
+ * by 3% of its height.
+ */
+export function layoutSizeOf(element: HTMLElement): { width: number; height: number } {
+   return { width: element.offsetWidth, height: element.offsetHeight }
+}
+
 // #############
 // # HOOK      #
 // #############
@@ -114,8 +123,7 @@ export function useViewportClampedPosition<ElementType extends HTMLElement = HTM
    useLayoutEffect(() => {
       const element = ref.current
       if (!element) return
-      const rect = element.getBoundingClientRect()
-      setSize({ width: rect.width, height: rect.height })
+      setSize(layoutSizeOf(element))
    }, [])
 
    // A menu can grow while open (the accent section expands an inline ColorPicker in place), so
@@ -124,10 +132,10 @@ export function useViewportClampedPosition<ElementType extends HTMLElement = HTM
       const element = ref.current
       if (!element || typeof ResizeObserver === 'undefined') return
       const observer = new ResizeObserver(() => {
-         const rect = element.getBoundingClientRect()
-         setSize(current => (current.width === rect.width && current.height === rect.height)
+         const measured = layoutSizeOf(element)
+         setSize(current => (current.width === measured.width && current.height === measured.height)
             ? current
-            : { width: rect.width, height: rect.height })
+            : measured)
       })
       observer.observe(element)
       return () => observer.disconnect()

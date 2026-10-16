@@ -402,3 +402,21 @@ describe('an item preview', () => {
       expect(calls).toEqual(['Grid row:true', 'Grid row:false', 'Grid row:true', 'Grid row:false', 'Repeat:true', 'Repeat:false'])
    })
 })
+
+// ############
+// # CLAMPING #
+// ############
+
+describe('the clamp', () => {
+   it('measures the menu at its layout size, not its box while the opening animation scales it down', () => {
+      // A 1000 px tall menu drawn at 0.97 on its first frame: the box reads 970 px, the layout 1000 px.
+      const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(1000)
+      const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+      const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 194, 970))
+      const innerHeight = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1100)
+      act(() => root.render(createElement(ContextMenu, { position: { x: 10, y: 900 }, entries: [item('Edit')], onClose })))
+      const menu = document.querySelector<HTMLElement>('[role="menu"]')
+      expect(menu?.style.top).toBe('88px')
+      for (const spy of [offsetHeight, offsetWidth, box, innerHeight]) spy.mockRestore()
+   })
+})

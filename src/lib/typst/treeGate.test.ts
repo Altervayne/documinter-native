@@ -58,6 +58,8 @@ const CASES: TreeCase[] = [
    { folder: 'tree-sweep-open-only', options: { sweep: true, sceneRules: true, keeps: { withFirstChild: false, repeatOpen: true } }, envelope: treeInvoiceEnvelope() },
    // An items filter beside a hide rule, on the tree and on a flat table.
    { folder: 'tree-filter-and-rule', options: { filterAndRule: true }, envelope: treeInvoiceEnvelope() },
+   // TR10: no stroke at all, so the page's only edges are the preview's probes.
+   { folder: 'tree-no-strokes', options: { sceneRules: true, lines: 'none' }, envelope: treeInvoiceEnvelope() },
 ]
 
 // ###########

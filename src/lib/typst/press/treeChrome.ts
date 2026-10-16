@@ -84,9 +84,28 @@ export interface TreeChromeInput {
    isWindowOpen: boolean
 }
 
+/** Where the pills of a hidden-row mark sit, in screen pixels: `left` of the group's left edge, or, when `isInside`,
+ *  of its right edge (the pills end on the table's right edge, over its last column). The group takes at most
+ *  `maxWidth`; its pills shorten their names to fit. */
+export interface HiddenPillPlacement {
+   left:     number
+   isInside: boolean
+   maxWidth: number
+}
+
 // #############
 // # CONSTANTS #
 // #############
+
+// The pills sit this far right of the table's edge, and stay this far from the page's edge.
+export const HIDDEN_PILL_OFFSET_PX = 8
+const HIDDEN_PILL_EDGE_GAP_PX = 4
+// A pill's width: its icon, padding and border, then its name in the chip font, up to the stylesheet's cap; pills in a
+// row are this far apart.
+const HIDDEN_PILL_FRAME_PX = 31
+const HIDDEN_PILL_CHARACTER_PX = 6.3
+const HIDDEN_PILL_MAX_PX = 190
+const HIDDEN_PILL_GAP_PX = 4
 
 // The cap line sits this far left of the text it marks, and runs this far past the first and last line at the cap.
 const CAP_LINE_GAP_PT = 2
@@ -240,6 +259,22 @@ export function treeChromeByPage(input: TreeChromeInput): ReadonlyMap<number, Pa
       }
    }
    return pages
+}
+
+/** The width, in screen pixels, the pills of a hidden-row mark take side by side (the stylesheet sets the real one;
+ *  this is what the page is held to). */
+export function hiddenPillGroupWidth(mark: HiddenRowMark): number {
+   const widths = mark.rows.map(row => Math.min(HIDDEN_PILL_MAX_PX, HIDDEN_PILL_FRAME_PX + HIDDEN_PILL_CHARACTER_PX * row.name.length))
+   return widths.reduce((sum, width) => sum + width, 0) + HIDDEN_PILL_GAP_PX * Math.max(0, widths.length - 1)
+}
+
+/** Where the pills of a hidden-row mark go on a page `pageWidthPt` wide drawn at `scale`: right of the table when the
+ *  margin has room for all of them, else ending on the table's right edge, so they never run off the page. */
+export function hiddenPillPlacement(mark: HiddenRowMark, pageWidthPt: number, scale: number): HiddenPillPlacement {
+   const tableRight = (mark.x + mark.width) * scale
+   const isOutside = tableRight + HIDDEN_PILL_OFFSET_PX + hiddenPillGroupWidth(mark) + HIDDEN_PILL_EDGE_GAP_PX <= pageWidthPt * scale
+   if (isOutside) return { left: tableRight + HIDDEN_PILL_OFFSET_PX, isInside: false, maxWidth: pageWidthPt * scale - tableRight - HIDDEN_PILL_OFFSET_PX - HIDDEN_PILL_EDGE_GAP_PX }
+   return { left: tableRight - HIDDEN_PILL_OFFSET_PX, isInside: true, maxWidth: Math.max(0, mark.width * scale - 2 * HIDDEN_PILL_OFFSET_PX) }
 }
 
 /** One page's tree chrome out of treeChromeByPage, nothing when the page has none. */

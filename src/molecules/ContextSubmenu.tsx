@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Hook Imports --
-import { SUBMENU_MARGIN, submenuPosition } from '../hooks/useViewportClampedPosition'
+import { SUBMENU_MARGIN, layoutSizeOf, submenuPosition } from '../hooks/useViewportClampedPosition'
 
 // #########
 // # TYPES #
@@ -51,9 +51,8 @@ export function ContextSubmenu({ treeId, level, anchorId, label, onPointerEnter,
       function place(): void {
          const row = anchorRowOf(treeId, level, anchorId)
          if (row === null) return
-         const rect = box.getBoundingClientRect()
          const viewport = { width: window.innerWidth, height: window.innerHeight }
-         const { top, left } = submenuPosition(row.getBoundingClientRect(), { width: rect.width, height: rect.height }, viewport)
+         const { top, left } = submenuPosition(row.getBoundingClientRect(), layoutSizeOf(box), viewport)
          box.style.top = `${top}px`
          box.style.left = `${left}px`
          box.style.visibility = 'visible'

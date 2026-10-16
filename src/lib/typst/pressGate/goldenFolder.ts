@@ -54,3 +54,8 @@ export function expectGolden(folder: URL, files: Map<string, Uint8Array>): void 
    expect([...golden.keys()].sort()).toEqual([...files.keys()].sort())
    for (const [path, bytes] of files) expect(decoder.decode(golden.get(path)), path).toBe(decoder.decode(bytes))
 }
+
+/** A checked-in file of src-tauri/tests (beside the gate folders), as text. */
+export function readTestsFile(path: string): string {
+   return decoder.decode(fileSystem.readFileSync(new URL(`../${path}`, GATE_FOLDER)))
+}

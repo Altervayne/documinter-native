@@ -6,7 +6,7 @@
  */
 
 // -- Utils Imports --
-import { childPath, formatDataPath, itemValueArray, parseDataPath, reservedFieldOf } from '../model/dataPath'
+import { childPath, fieldAt, formatDataPath, itemValueArray, parseDataPath, reservedFieldOf } from '../model/dataPath'
 import { holdsFields } from '../model/pressFields'
 import { pathUsages } from '../model/pressCascade'
 import { pressOf, unchanged, withPress } from '../model/pressLayer'
@@ -125,4 +125,11 @@ export function declareMissingFields(document: TypstDocument, fields: readonly D
    const merged = mergeMissing(press.fields, fields)
    if (merged === press.fields) return unchanged(document)
    return { document: withPress(document, { ...press, fields: merged }), touched: [] }
+}
+
+/** How many of `paths` the document declared after an operation that it did not declare before: what "Declare them"
+ *  tells the author, so a field declared in the meantime, or one the copy carried no declaration for, is not counted. */
+export function newlyDeclared(before: TypstDocument, after: TypstDocument, paths: readonly DataPath[]): number {
+   const wasDeclared = (document: TypstDocument, path: DataPath): boolean => fieldAt(document.press?.fields ?? [], path) !== null
+   return paths.filter(path => !wasDeclared(before, path) && wasDeclared(after, path)).length
 }

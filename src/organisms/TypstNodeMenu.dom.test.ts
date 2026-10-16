@@ -19,6 +19,7 @@ import { buildImagesDocument, LOGO_FRAME_ID, LOGO_ID, POSTER_ID } from '../lib/t
 import { TypstBlockPanel } from './TypstBlockPanel'
 import { TypstBlocksPanel } from './TypstBlocksPanel'
 import { TypstStructurePanel } from './TypstStructurePanel'
+import { installFakeClipboard, removeFakeClipboard } from '../lib/typst/clipboard/fakeClipboard'
 import type { NodeMenuCommands } from '../lib/typst/nodeMenuEntries'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { FlowNode, OperationResult, PlacedNode, TypstDocument } from '../lib/typst/model/types'
@@ -489,7 +490,7 @@ describe('the Block panel menu from the keyboard', () => {
       expect(keyDown(section, { key: 'F10', code: 'F10', shiftKey: true }).defaultPrevented).toBe(true)
       expect(menuLines()[0]).toBe('title Paragraph')
       expect(menuLines().slice(-2)).toEqual(['Collapse all sections', 'Expand all sections'])
-      expect(document.body.querySelector('[data-context-menu] [data-focused]')?.getAttribute('data-menu-row-id')).toBe('edit')
+      expect(document.body.querySelector('[data-context-menu] [data-focused]')?.getAttribute('data-menu-row-id')).toBe('cut')
       const more = buttonLabelled('More actions', within('[data-block] [data-panel-header]'))
       expect(more.getAttribute('aria-expanded')).toBe('true')
       // The webview's own event, at the focused element: taken, so the header's right-click opens no second menu.
@@ -509,5 +510,93 @@ describe('the Block panel menu from the keyboard', () => {
       if (field === null) throw new Error('no text field in the panel')
       expect(keyDown(field, { key: 'ContextMenu', code: 'ContextMenu' }).defaultPrevented).toBe(false)
       expect(menuLevel()).toBeNull()
+   })
+})
+
+describe('Cut, Copy and Paste in the menu', () => {
+   async function settle(): Promise<void> {
+      await act(async () => {
+         for (let turn = 0; turn < 6; turn++) await new Promise(resolve => setTimeout(resolve, 2))
+      })
+   }
+
+   function withPageNumber(): TypstDocument {
+      const base = guide()
+      return { ...base, masters: [testMaster({ items: [logo], footer: [{ kind: 'pageNumber', id: 'number', style: 'pageOf' }] })] }
+   }
+
+   beforeEach(() => { installFakeClipboard() })
+   afterEach(() => { removeFakeClipboard() })
+
+   it('disables Paste with "Nothing to paste" once the empty clipboard has been looked at, and the menu opens at once', async () => {
+      render(guide())
+      select('para')
+      openMore()
+      expect(menuLines().slice(0, 5)).toEqual(['title Paragraph', 'CutCtrl+X', 'CopyCtrl+C', 'PasteCtrl+V', '---'])
+      await settle()
+      expect(row('paste').getAttribute('aria-disabled')).toBe('true')
+      expect(row('paste').textContent).toContain('Nothing to paste')
+      expect(row('copy').getAttribute('aria-disabled')).toBeNull()
+   })
+
+   it('copies from one open of the menu, pastes after the node from the next, as one undo step', async () => {
+      render(guide())
+      select('para')
+      openMore()
+      choose('copy')
+      await settle()
+      expect(stage.commits).toEqual([])
+      select('second')
+      openMore()
+      await settle()
+      expect(row('paste').getAttribute('aria-disabled')).toBeNull()
+      choose('paste')
+      await settle()
+      expect(stage.commits).toHaveLength(1)
+      const order = stage.current.flow.map(node => node.id)
+      expect(order.slice(0, 2)).toEqual(['para', 'second'])
+      expect(order[2]).not.toBe('sticker')
+      expect(stage.current.flow).toHaveLength(6)
+   })
+
+   it('cuts from the menu as one undo step, and the Paste after it lands the block back', async () => {
+      render(guide())
+      select('second')
+      openMore()
+      choose('cut')
+      await settle()
+      expect(stage.commits).toHaveLength(1)
+      expect(findNode(stage.current, 'second')).toBeNull()
+      select('para')
+      openMore()
+      await settle()
+      choose('paste')
+      await settle()
+      expect(stage.current.flow).toHaveLength(5)
+   })
+
+   it('names the reason a spot refuses the blocks on the Paste row, resolved right after the menu opens', async () => {
+      render(withPageNumber())
+      select('number')
+      openMore()
+      choose('copy')
+      await settle()
+      select('para')
+      openMore()
+      expect(row('paste').getAttribute('aria-disabled')).toBeNull()
+      await settle()
+      expect(row('paste').getAttribute('aria-disabled')).toBe('true')
+      expect(row('paste').textContent).toContain('Page templates only')
+      expect(row('paste').getAttribute('title')).toBe('Cannot paste here: this goes in a page template only.')
+   })
+
+   it('disables Cut where Delete is, in the page template, with its reason', async () => {
+      render(guide())
+      select('logo')
+      openMore()
+      await settle()
+      expect(row('cut').getAttribute('aria-disabled')).toBe('true')
+      expect(row('cut').textContent).toContain('In the page template')
+      expect(row('copy').getAttribute('aria-disabled')).toBeNull()
    })
 })

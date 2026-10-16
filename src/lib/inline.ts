@@ -487,6 +487,8 @@ export interface ChipView {
    prefix: string
    name:   string
    title:  string
+   /** The path names no declared field: the pill is drawn dashed. */
+   isUnknown?: boolean
 }
 
 /** InlineContent to a clean HTML string (for innerHTML or export). Wraps inside-out: text range > link > color >
@@ -504,7 +506,8 @@ export function renderInlineContent(content: InlineContent, chipView?: (path: st
          } else {
             const view = chipView(run.field, run.rules)
             const prefix = view.prefix === '' ? '' : `<span class="field-chip-prefix">${esc(view.prefix)}</span>`
-            inner = `<span data-field="${esc(run.field)}"${rules} contenteditable="false" class="field-chip" title="${esc(view.title)}">${prefix}${esc(view.name)}</span>`
+            const chipClass = view.isUnknown === true ? 'field-chip is-unknown' : 'field-chip'
+            inner = `<span data-field="${esc(run.field)}"${rules} contenteditable="false" class="${chipClass}" title="${esc(view.title)}">${prefix}${esc(view.name)}</span>`
          }
       }
       if (run.strikethrough) inner = `<s>${inner}</s>`

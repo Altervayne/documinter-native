@@ -12,7 +12,8 @@
  * filter (reading the level) and rule, so both a tree and a flat range test the two together. The sweep (TR4) is a
  * narrower page: a generated tree of 64 lines on 6 levels (two chains to the full depth, lines filtered out at every
  * level, top-level leaves after subtrees) in a three-column table closed by a static total row, the page-break keeps
- * set per variant.
+ * set per variant. A variant with the table's lines set to none draws the tree with no stroke but the preview's
+ * invisible probes.
  */
 
 // -- Utils Imports --
@@ -24,7 +25,7 @@ import { typstPageWords } from '../pageWords'
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
 import type { TargetRules, Visibility } from '../model/ruleTypes'
-import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument } from '../model/types'
+import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableLines, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument } from '../model/types'
 
 // #############
 // # CONSTANTS #
@@ -93,7 +94,7 @@ export const TREE_INVOICE_FIELDS: DataField[] = [
 // # DATA #
 // ########
 
-interface InvoiceLine {
+export interface InvoiceLine {
    label:     string
    qty:       number
    total:     number
@@ -223,6 +224,31 @@ function sweepLines(total: number, levels: number): InvoiceLine[] {
    return top
 }
 
+/** A tree of `tops` top-level lines, each with `children` sub-lines holding `grandchildren` lines each (8, 4, 3 is the
+ *  136-line invoice, 25, 3, 6 the 550-line table); every parent bills the sum of its sub-lines. */
+export function generatedInvoiceLines(tops: number, children: number, grandchildren: number): InvoiceLine[] {
+   const leaf = (label: string, index: number): InvoiceLine => ({ label, qty: 1 + (index % 5), total: 25, sub_lines: [] })
+   return Array.from({ length: tops }, (_top, top) => {
+      const subs = Array.from({ length: children }, (_child, child) => {
+         const leaves = Array.from({ length: grandchildren }, (_leaf, index) => leaf(`Item ${top + 1}.${child + 1}.${index + 1}`, index))
+         return { label: `Group ${top + 1}.${child + 1}`, qty: 1, total: 25 * grandchildren, sub_lines: leaves }
+      })
+      return { label: `Order ${top + 1}`, qty: 1, total: 25 * grandchildren * children, sub_lines: subs }
+   })
+}
+
+/** The deepest tree Typst reads: one line under another, `levels` deep, each billing the same amount. */
+export function chainInvoiceLines(levels: number): InvoiceLine[] {
+   let chain: InvoiceLine = { label: `Level ${levels}`, qty: 1, total: 12.5, sub_lines: [] }
+   for (let depth = levels - 1; depth >= 1; depth -= 1) chain = { label: `Level ${depth}`, qty: 1, total: 12.5, sub_lines: [chain] }
+   return [chain]
+}
+
+/** A sample's text for lines of the invoice: its head and the given lines. */
+export function invoiceSampleJson(lines: unknown): string {
+   return sampleJson({ ...HEAD, lines })
+}
+
 function sampleJson(data: object): string {
    return `${JSON.stringify(data, null, 2)}\n`
 }
@@ -277,6 +303,8 @@ export interface TreeInvoiceOptions {
    emptySamples?: boolean
    /** The tree's page-break keeps, as the binding stores them. */
    keeps?:        TreeKeeps
+   /** The tree table's line preset: 'none' draws no stroke at all (the preview's probes still mark its edges). */
+   lines?:        TableLines
    /** The sweep: its generated tree in a three-column table (No., Description, Total) closed by a total row, on a
     *  page the native gate steps the height of. */
    sweep?:        boolean
@@ -397,6 +425,7 @@ export function buildTreeInvoiceDocument(options: TreeInvoiceOptions = {}): Typs
       paragraph('dates', [{ text: label.issued }, chip('invoice.issued'), { text: label.due }, chip('invoice.due')]),
       {
          kind: 'block', id: TREE_TABLE_ID, type: 'table',
+         ...(options.lines === undefined ? {} : { lines: options.lines }),
          ...(sweep
             ? {
                richHeaders: [plain(label.number), plain(label.description), plain(label.total)],

@@ -468,6 +468,20 @@ describe('folding', () => {
     expect(rowOf('2').textContent).toContain('+2')
   })
 
+  it('keeps a fold on the item it belongs to when an undo brings back an item above it', () => {
+    show()
+    click(rowOf('3').querySelector('button[aria-expanded]'))
+    key(numberCell('2'), 'Delete')
+    expect(rowOf('2').textContent).toContain('+2')
+    click(toastAction())
+    // "Proofs and samples" and its two sub-items are back; "Delivery" is item 4 again, folded, and the item that
+    // took its old place is open.
+    expect(labelsShown()).toHaveLength(16)
+    expect(rowOf('3').textContent).toContain('+2')
+    expect(labelInput('3').value).toContain('Delivery')
+    expect(rowOf('2').textContent).not.toContain('+')
+  })
+
   it('shows an item that lands under a folded parent', () => {
     show()
     click(rowOf('0').querySelector('button[aria-expanded]'))
@@ -638,5 +652,40 @@ describe('a large tree', () => {
     expect(drawn).toBeLessThan(4000)
     expect(edit).toBeLessThan(2000)
     console.info(`outline 136 rows: draw ${drawn.toFixed(0)} ms, one indent ${edit.toFixed(0)} ms`)
+  })
+})
+
+// ###########
+// # DEEPEST #
+// ###########
+
+describe('the deepest tree Typst reads', () => {
+  function chainDocument(levels: number): TypstDocument {
+    const document = buildTreeInvoiceDocument()
+    let chain: Line = { label: `D${levels - 1}`, qty: 1, total: 12.5, sub_lines: [] }
+    for (let depth = levels - 2; depth >= 0; depth -= 1) chain = { label: `D${depth}`, qty: 1, total: 12.5, sub_lines: [chain] }
+    return {
+      ...document,
+      press: { ...document.press!, samples: [{ id: 'chain', name: 'Chain', json: JSON.stringify({ invoice: {}, customer: {}, lines: [chain] }) }], activeSample: 'chain' },
+    }
+  }
+
+  it('draws a chain of 62 levels, its outline running down to 1.1.1 and so on, and one warning for the depth', () => {
+    show(chainDocument(62), { sampleId: 'chain' })
+    const outlines = outlinesShown()
+    expect(outlines).toHaveLength(62)
+    expect(outlines[61]).toBe(Array.from({ length: 62 }, () => '1').join('.'))
+    expect(labelsShown()[61]).toBe('D61')
+    expect(rowOf(Array.from({ length: 62 }, () => '0').join('.')).querySelector('[data-outline-number]')).not.toBeNull()
+    expect(footerText()).toContain('1 warning')
+  })
+
+  it('outdents the deepest item of the chain and indents it back', () => {
+    show(chainDocument(62), { sampleId: 'chain' })
+    const deepest = Array.from({ length: 62 }, () => '0').join('.')
+    key(numberCell(deepest), 'Tab', { shift: true })
+    expect(commits).toHaveLength(1)
+    expect(outlinesShown()).toHaveLength(62)
+    expect(outlinesShown()[61]).toBe([...Array.from({ length: 60 }, () => '1'), '2'].join('.'))
   })
 })

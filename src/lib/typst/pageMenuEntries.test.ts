@@ -4,6 +4,7 @@ import { pageMenuEntries, typstDocumentMenuEntries, type PageMenuCommands, type 
 import { flowDocument, leaf, testMaster } from './emitTestDocuments'
 import { FIT_WIDTH, percentZoom } from './canvasZoom'
 import { translations, type T } from '../i18n'
+import type { PasteAvailability } from './clipboard/menuState'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
 import type { CatalogBlockKind } from './blockKinds'
 import type { CatalogDropTarget } from './catalogDropTarget'
@@ -72,6 +73,7 @@ interface MenuOptions {
    drops?:      (kind: CatalogBlockKind) => CatalogDropTarget | null
    highlight?:  boolean
    lang?:       T
+   paste?:      PasteAvailability
 }
 
 function menu(options: MenuOptions = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
@@ -82,6 +84,7 @@ function menu(options: MenuOptions = {}): { entries: ContextMenuEntry[]; calls: 
       templateMasterId: options.template === true ? 'master' : null,
       place:            options.place ?? { kind: 'page', page: 1, masterId: 'master' },
       dropOf:           options.drops ?? (() => flowDrop(2)),
+      paste:            options.paste,
       pageView,
       zoomPercent:      84,
       highlight:        options.highlight === true ? { isOn: true, onToggle: () => calls.push({ name: 'highlight', args: [] }) } : null,
@@ -131,7 +134,7 @@ const DOCUMENT_MENU = [
 describe('the page background menu', () => {
    it('in content mode names the page, offers Insert here first, then Page view and the Document menu', () => {
       const { entries } = menu()
-      expect(lines(entries)).toEqual(['title Page 2', 'Insert here >', ...PAGE_VIEW, ...DOCUMENT_MENU])
+      expect(lines(entries)).toEqual(['title Page 2', 'Insert here >', 'Paste', ...PAGE_VIEW, ...DOCUMENT_MENU])
       expect(lines(submenu(entries, 'insertHere'))).toEqual([
          'Paragraph', 'Heading', 'List', 'Table', 'Image', 'Callout', 'Grid row', 'Repeat', 'Placed item', 'Page break', '---', 'All blocks...',
       ])
@@ -182,11 +185,29 @@ describe('the page background menu', () => {
 
    it('in template mode names the template, inserts its kinds, then Done and Page view, no Document menu', () => {
       const { entries, calls } = menu({ template: true, drops: () => pageItemDrop })
-      expect(lines(entries)).toEqual(['title Page template: Guide', 'Insert here >', '---', '# Page template', 'Done', ...PAGE_VIEW])
+      expect(lines(entries)).toEqual(['title Page template: Guide', 'Insert here >', 'Paste', '---', '# Page template', 'Done', ...PAGE_VIEW])
       expect(lines(submenu(entries, 'insertHere'))).toEqual(['Page number', 'Paragraph', 'Image', 'Placed item', '---', 'All blocks...'])
       expect(item(entries, 'Done').shortcut).toBe('Esc')
       item(entries, 'Done').onSelect()
       expect(calls).toEqual([{ name: 'leaveTemplate', args: [] }])
+   })
+
+   it('puts Paste right after Insert here with its shortcut, and runs the paste command', () => {
+      const { entries, calls } = menu()
+      expect(item(entries, 'Paste').shortcut).toBe('Ctrl+V')
+      expect(item(entries, 'Paste').disabled).toBeUndefined()
+      item(entries, 'Paste').onSelect()
+      expect(calls).toEqual([{ name: 'paste', args: [] }])
+   })
+
+   it('disables Paste with the reason as its hint and tooltip', () => {
+      const { entries } = menu({ paste: { allowed: false, hint: 'Nothing to paste', title: 'Nothing to paste: the clipboard holds no blocks.' } })
+      expect(item(entries, 'Paste')).toMatchObject({ disabled: true, hint: 'Nothing to paste', title: 'Nothing to paste: the clipboard holds no blocks.' })
+   })
+
+   it('offers Paste in template mode too, and not around the pages', () => {
+      expect(lines(menu({ template: true, drops: () => pageItemDrop }).entries)).toContain('Paste')
+      expect(lines(menu({ place: { kind: 'outside' } }).entries)).not.toContain('Paste')
    })
 
    it('leaves Insert here out on a page no kind lands on (another template\'s page while one is open)', () => {

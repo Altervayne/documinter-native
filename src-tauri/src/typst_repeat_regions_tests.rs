@@ -1001,7 +1001,7 @@ fn assert_tree_boxes(document: &PagedDocument, regions: &[ClickRegion], columns:
   order
 }
 
-const TREE_REGION_CASES: [(&str, &[&str]); 8] = [
+const TREE_REGION_CASES: [(&str, &[&str]); 9] = [
   ("tree-invoice", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
   ("tree-hidden-and-filtered", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
   ("tree-filter-and-rule", &["march-invoice.json"]),
@@ -1010,6 +1010,7 @@ const TREE_REGION_CASES: [(&str, &[&str]); 8] = [
   ("tree-empty-null", &["odd-sub-lines.json", "no-lines.json"]),
   ("tree-sweep-keep", &["sweep.json"]),
   ("tree-sweep-open", &["sweep.json"]),
+  ("tree-no-strokes", &["march-invoice.json", "deep-scope.json"]),
 ];
 
 #[test]
@@ -1141,6 +1142,60 @@ fn a_tree_table_not_flagged_keeps_one_box_per_page_and_no_copy() {
   assert_eq!(whole(&flagged), whole(&unflagged), "the nodes and the table's own boxes are the same either way");
 }
 
+// The deepest tree Typst reads (127 JSON levels hold 62 levels of lines), through the app's region walk: one line under
+// another, 62 deep, on a page wide enough for its outline and short enough to break the chain many times. Every line is
+// boxed in order by its trail, an open row printed again keeps its one trail, and the cells of a line stay inside its box.
+#[test]
+fn boxes_every_line_of_a_62_deep_chain_in_order() {
+  let mut chain = serde_json::json!({ "label": "D61", "qty": 1, "total": 12.5, "sub_lines": [] });
+  for depth in (0..61).rev() {
+    chain = serde_json::json!({ "label": format!("D{depth}"), "qty": 1, "total": 12.5, "sub_lines": [chain] });
+  }
+  let expected: Vec<String> = (1..=62).map(|length| vec!["0"; length].join(".")).collect();
+  for case in ["tree-sweep-keep", "tree-sweep-open"] {
+    let text = std::fs::read_to_string(gate_folder(case).join("folder").join("samples").join("sweep.json")).expect("the sample is readable");
+    let mut root: serde_json::Value = serde_json::from_str(&text).expect("the sample parses");
+    root["lines"] = serde_json::json!([chain]);
+    let mut files = tree_files(case, "", Some(root.to_string()));
+    let mut nodes = tree_nodes(case, &files);
+    let main = &mut files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source").text;
+    let (old, wide) = ("paper: \"a5\"", "width: 1400pt, height: 300pt");
+    let at = main.find(old).expect("the page is set");
+    main.replace_range(at..at + old.len(), wide);
+    let shift = wide.len() - old.len();
+    for node in &mut nodes {
+      node.start += shift;
+      node.end += shift;
+    }
+    let (document, sources) = compiled(&files);
+    let regions = regions_of(&document, &sources, nodes);
+    let order = assert_tree_boxes(&document, &regions, 3, case);
+    assert_eq!(order, expected, "{case}: every line of the chain is boxed, in order");
+    assert!(document.pages().len() > 4, "{case}: the chain runs over many pages");
+  }
+}
+
+// The same chain on the invoice's own A4 page, where the deepest line's outline number is far wider than the page: the
+// compile succeeds, the table keeps the width of the text area, and every line is boxed in order.
+#[test]
+fn a_62_deep_chain_on_a_page_too_narrow_for_its_outline_still_boxes_every_line() {
+  let mut chain = serde_json::json!({ "label": "D61", "qty": 1, "total": 12.5, "sub_lines": [] });
+  for depth in (0..61).rev() {
+    chain = serde_json::json!({ "label": format!("D{depth}"), "qty": 1, "total": 12.5, "sub_lines": [chain] });
+  }
+  let expected: Vec<String> = (1..=62).map(|length| vec!["0"; length].join(".")).collect();
+  let text = std::fs::read_to_string(gate_folder("tree-invoice").join("folder").join("samples").join("march-invoice.json")).expect("the sample is readable");
+  let mut root: serde_json::Value = serde_json::from_str(&text).expect("the sample parses");
+  root["lines"] = serde_json::json!([chain]);
+  let files = tree_files("tree-invoice", "", Some(root.to_string()));
+  let (document, sources) = compiled(&files);
+  let regions = regions_of(&document, &sources, tree_nodes("tree-invoice", &files));
+  let widest = regions.iter().filter(|region| region.id == TREE_TABLE && region.copy.is_none()).map(|region| region.width).fold(0.0, f64::max);
+  assert!(widest < 500.0, "the table keeps the text area's width: {widest}");
+  let order = assert_tree_boxes(&document, &regions, 4, "tree-invoice chain");
+  assert_eq!(order, expected, "every line of the chain is boxed, in order");
+}
+
 /// The sweep invoice's data with a generated tree of `tops` top-level lines, each with `children` sub-lines holding
 /// `grandchildren` lines each.
 fn generated_tree(tops: usize, children: usize, grandchildren: usize) -> String {
@@ -1206,4 +1261,101 @@ fn walks_a_tree_of_136_lines() {
 #[ignore]
 fn walks_a_tree_of_550_lines() {
   bench_tree_walk(25, 3, 6, 9);
+}
+
+// ####################
+// # THE TREE'S BOXES, AS THE CANVAS CHROME READS THEM
+// ####################
+
+// What the canvas draws over a tree table (treeChrome.ts) is held in the front end to the boxes the walk gives: this test
+// writes them for the cases below (`tests/tree-regions.json`, with UPDATE_PRESS_GATE=1) and treeChromeGate.test.ts reads
+// them back. Each case lists its pages' sizes, its click map (every box but the value atoms') and the label atoms, the
+// column the indent steps in, in page points rounded to a hundredth. Without UPDATE_PRESS_GATE the file is held to the
+// walk instead.
+
+const TREE_FIXTURE_CASES: [(&str, &str); 9] = [
+  ("tree-invoice", "march-invoice.json"),
+  ("tree-invoice", "deep-scope.json"),
+  ("tree-filter-and-rule", "march-invoice.json"),
+  ("tree-hidden-and-filtered", "full-order.json"),
+  ("tree-no-strokes", "march-invoice.json"),
+  ("tree-no-strokes", "deep-scope.json"),
+  ("tree-fr", "march-invoice.json"),
+  ("tree-sweep-keep", "sweep.json"),
+  ("tree-sweep-open", "sweep.json"),
+];
+
+fn rounded(value: f64) -> serde_json::Value {
+  serde_json::json!((value * 100.0).round() / 100.0)
+}
+
+fn rounded_region(region: &ClickRegion) -> serde_json::Value {
+  let mut value = serde_json::to_value(region).expect("a box serializes");
+  let object = value.as_object_mut().expect("a box is an object");
+  for key in ["x", "y", "width", "height"] {
+    let number = object[key].as_f64().expect("a number");
+    object.insert(key.to_string(), rounded(number));
+  }
+  for key in ["columnLines", "rowLines"] {
+    if let Some(lines) = object.get_mut(key).and_then(|lines| lines.as_array_mut()) {
+      for line in lines.iter_mut() {
+        *line = rounded(line.as_f64().expect("a number"));
+      }
+    }
+  }
+  value
+}
+
+fn tree_fixture() -> serde_json::Value {
+  let mut cases = serde_json::Map::new();
+  for (case, sample) in TREE_FIXTURE_CASES {
+    let files = tree_files(case, sample, None);
+    let (document, sources) = compiled(&files);
+    let regions = regions_of(&document, &sources, tree_nodes(case, &files));
+    let pages: Vec<serde_json::Value> = document
+      .pages()
+      .iter()
+      .map(|page| serde_json::json!({ "widthPt": rounded(page.frame.size().x.to_pt()), "heightPt": rounded(page.frame.size().y.to_pt()) }))
+      .collect();
+    let click_map: Vec<serde_json::Value> = regions.iter().filter(|region| !region.id.starts_with("atom-")).map(rounded_region).collect();
+    let labels: Vec<serde_json::Value> = regions.iter().filter(|region| region.id == "atom-label").map(rounded_region).collect();
+    cases.insert(format!("{case}/{sample}"), serde_json::json!({ "pages": pages, "clickMap": click_map, "labelAtoms": labels }));
+  }
+  serde_json::Value::Object(cases)
+}
+
+fn close_json(expected: &serde_json::Value, actual: &serde_json::Value, path: &str) {
+  use serde_json::Value;
+  match (expected, actual) {
+    (Value::Number(left), Value::Number(right)) => {
+      let (left, right) = (left.as_f64().expect("a number"), right.as_f64().expect("a number"));
+      assert!((left - right).abs() < 0.06, "{path}: {left} against {right}");
+    }
+    (Value::Array(left), Value::Array(right)) => {
+      assert_eq!(left.len(), right.len(), "{path}: the same number of entries");
+      for (index, (left, right)) in left.iter().zip(right).enumerate() {
+        close_json(left, right, &format!("{path}[{index}]"));
+      }
+    }
+    (Value::Object(left), Value::Object(right)) => {
+      assert_eq!(left.keys().collect::<Vec<_>>(), right.keys().collect::<Vec<_>>(), "{path}: the same keys");
+      for (key, value) in left {
+        close_json(value, &right[key], &format!("{path}.{key}"));
+      }
+    }
+    _ => assert_eq!(expected, actual, "{path}"),
+  }
+}
+
+#[test]
+fn the_tree_boxes_match_the_checked_in_fixture_the_chrome_is_held_to() {
+  let fixture = tree_fixture();
+  let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("tree-regions.json");
+  if std::env::var_os("UPDATE_PRESS_GATE").is_some() {
+    let text = serde_json::to_string_pretty(&fixture).expect("the fixture serializes");
+    std::fs::write(&path, format!("{text}\n")).expect("the fixture is written");
+  }
+  let text = std::fs::read_to_string(&path).expect("the checked-in fixture is readable");
+  let golden: serde_json::Value = serde_json::from_str(&text).expect("the checked-in fixture parses");
+  close_json(&golden, &fixture, "tree-regions");
 }
