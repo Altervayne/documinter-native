@@ -1,0 +1,247 @@
+import { describe, it, expect } from 'vitest'
+
+import { emitTypstDocument, previewEmitOptions, typstDocumentSource, type TypstEnvelope } from './emitDocument'
+import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exportFolder'
+import { typstExportSlug } from './exportHeader'
+import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
+import {
+   buildTreeInvoiceDocument, SUMMARY_TABLE_ID, TREE_SAMPLES, TREE_TABLE_ID, treeInvoiceEnvelope, type TreeInvoiceOptions,
+} from './pressGate/invoiceTreeDocument'
+import { readJsonText } from './model/jsonText'
+import { outlineText, printedItems } from './model/ruleEvaluation'
+import { withoutTree } from './model/treeBinding'
+import { nodeTable } from './sourceMap'
+import { bundleFiles } from './sourceWriter'
+import type { JsonValue } from './model/jsonText'
+import type { TableRowBinding, TreeNumbering, TypstDocument } from './model/types'
+
+// The nested repeats pass test (TR3): the tree invoice of scene 15 and its variants, each written to a checked-in
+// folder that the native suite (typst_repeat_gate_tests.rs) compiles the way stock Typst does and with the app's own
+// compile. Each folder holds the preview bundle (copy labels and line probes on), the Single .typ, the Folder export
+// with every sample, the preview's node table, and twin.json: what the TypeScript twin (ruleEvaluation.ts) says each
+// sample prints, line by line (the copy label's trail, the outline, the label), the labels it leaves out, and the
+// outlines of a few numbers as the twin writes them. The native suite reads the pages back and holds them to it.
+// Run with UPDATE_PRESS_GATE=1 to write the folders again after a deliberate change.
+
+const encoder = new TextEncoder()
+
+// The fonts folder is packed by the app from the native side; only the names reach the source's opening comment.
+const FONT_FILES: TypstFolderAsset[] = [
+   { path: 'fonts/Inter[opsz,wght].ttf', bytes: new Uint8Array() },
+   { path: 'fonts/Inter-OFL.txt', bytes: new Uint8Array() },
+   { path: 'fonts/JetBrainsMono[wght].ttf', bytes: new Uint8Array() },
+   { path: 'fonts/JetBrainsMono-OFL.txt', bytes: new Uint8Array() },
+]
+
+/** Numbers whose outline the twin writes the way Typst does: letters past z, roman numerals past 3999. */
+const OUTLINE_PROBES: readonly (readonly number[])[] = [
+   [1], [3, 1, 4, 1, 5], [1, 26], [1, 27], [1, 702, 703], [1, 2, 3999], [1, 2, 4000], [1, 2, 4001], [1, 2, 9999], [1, 1, 12345, 2],
+   [1, 1, 40000], [1, 1, 900000], [1, 1, 2500000],
+]
+
+interface TreeCase {
+   folder:   string
+   options:  TreeInvoiceOptions
+   envelope: TypstEnvelope
+}
+
+const CASES: TreeCase[] = [
+   { folder: 'tree-invoice', options: { sceneRules: true }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-hidden-and-filtered', options: { builtInRules: true, activeSample: TREE_SAMPLES.full }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-empty-null', options: { emptySamples: true }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-deep', options: { activeSample: TREE_SAMPLES.deep }, envelope: treeInvoiceEnvelope() },
+   { folder: 'tree-fr', options: { language: 'fr', numbering: 'letters', sceneRules: true }, envelope: treeInvoiceEnvelope('fr') },
+]
+
+// ###########
+// # HELPERS #
+// ###########
+
+function documentOf(treeCase: TreeCase): TypstDocument {
+   return buildTreeInvoiceDocument(treeCase.options)
+}
+
+function previewBundle(treeCase: TreeCase): ReturnType<typeof emitTypstDocument> {
+   return emitTypstDocument(documentOf(treeCase), treeCase.envelope, previewEmitOptions(() => null))
+}
+
+function exportFolder(treeCase: TreeCase): Promise<TypstFolder> {
+   return buildTypstFolder(documentOf(treeCase), treeCase.envelope, { fonts: FONT_FILES })
+}
+
+function treeBinding(document: TypstDocument): TableRowBinding {
+   const table = document.flow.find(node => node.id === TREE_TABLE_ID)
+   const binding = table?.kind === 'block' ? table.rowBindings?.[0] : undefined
+   if (binding === undefined) throw new Error('the tree table holds its binding')
+   return binding
+}
+
+function sampleValue(json: string): JsonValue {
+   const read = readJsonText(json)
+   if (!read.ok) throw new Error('the sample is JSON')
+   return read.value
+}
+
+function labelOf(item: JsonValue | undefined): string {
+   if (item === null || item === undefined || typeof item !== 'object' || Array.isArray(item)) return ''
+   const label = item.label
+   return typeof label === 'string' ? label : ''
+}
+
+/** Every label a sample holds, at any depth. */
+function everyLabel(items: JsonValue | undefined): string[] {
+   if (!Array.isArray(items)) return []
+   return items.flatMap(item => {
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) return []
+      return [labelOf(item), ...everyLabel(item.sub_lines)].filter(label => label !== '')
+   })
+}
+
+/** What the twin says a sample prints in the tree table: each line's trail, outline and label in order, and the
+ *  labels that never print. */
+function twinOfSample(document: TypstDocument, json: string): { rows: [string, string, string][]; absent: string[] } {
+   const root = sampleValue(json)
+   const printed = printedItems(document.press?.fields ?? [], treeBinding(document), root)
+   const rows = printed.map((context): [string, string, string] => [(context.trail ?? []).join('.'), context.outline ?? '', labelOf(context.item)])
+   const shown = new Set(rows.map(row => row[2]))
+   const all = root !== null && typeof root === 'object' && !Array.isArray(root) ? everyLabel(root.lines) : []
+   return { rows, absent: [...new Set(all.filter(label => !shown.has(label)))] }
+}
+
+/** twin.json: the table, its header line as the pages read it, the Folder's source, the active sample's file and, per
+ *  sample file, what the twin prints. */
+async function twinFile(treeCase: TreeCase): Promise<string> {
+   const document = documentOf(treeCase)
+   const folder = await exportFolder(treeCase)
+   const press = document.press
+   if (press === undefined) throw new Error('the invoice has a Press')
+   const files = folder.dataFiles.filter(file => file.path.startsWith('samples/')).map(file => file.path.slice('samples/'.length))
+   const samples: Record<string, ReturnType<typeof twinOfSample>> = {}
+   press.samples.forEach((sample, index) => { samples[files[index]] = twinOfSample(document, sample.json) })
+   const numbering: TreeNumbering = treeBinding(document).numbering ?? 'numbers'
+   const table = document.flow.find(node => node.id === TREE_TABLE_ID)
+   const header = table?.kind === 'block' ? (table.richHeaders ?? []).map(cell => cell.map(run => run.text).join('')).join(' | ') : ''
+   const twin = {
+      table:     TREE_TABLE_ID,
+      header,
+      source:    `${typstExportSlug(treeCase.envelope.title)}.typ`,
+      active:    files[press.samples.findIndex(sample => sample.id === press.activeSample)],
+      columns:   4,
+      pattern:   numbering === 'letters' ? '1.a.i' : '1.1.1',
+      samples,
+      outlines:  OUTLINE_PROBES.map(numbers => [numbers, outlineText(numbers, numbering)]),
+   }
+   return `${JSON.stringify(twin, null, 2)}\n`
+}
+
+/** Every file of a case's golden folder, by path. */
+async function caseFiles(treeCase: TreeCase): Promise<Map<string, Uint8Array>> {
+   const document = documentOf(treeCase)
+   const slug = typstExportSlug(treeCase.envelope.title)
+   const bundle = previewBundle(treeCase)
+   const files = new Map<string, Uint8Array>(bundleFiles(bundle).map(file => [`preview${file.path}`, encoder.encode(file.text)]))
+   files.set(`single/${slug}.typ`, encoder.encode(typstDocumentSource(document, treeCase.envelope)))
+   files.set('nodes.json', encoder.encode(`${JSON.stringify(nodeTable(bundle.sourceMap), null, 2)}\n`))
+   const folder = await exportFolder(treeCase)
+   files.set(`folder/${slug}.typ`, encoder.encode(folder.source))
+   for (const file of [...folder.dataFiles, ...folder.assets]) files.set(`folder/${file.path}`, file.bytes)
+   files.set('twin.json', encoder.encode(await twinFile(treeCase)))
+   return files
+}
+
+/** The exported sources of a case: every `.typ` that leaves the app. */
+async function exportedSources(treeCase: TreeCase): Promise<string[]> {
+   const document = documentOf(treeCase)
+   return [
+      typstDocumentSource(document, treeCase.envelope),
+      typstDocumentSource(document, treeCase.envelope, undefined, false),
+      (await exportFolder(treeCase)).source,
+   ]
+}
+
+// #########
+// # TESTS #
+// #########
+
+describe.each(CASES)('the tree golden folder $folder', treeCase => {
+   it('is the checked-in folder: the preview bundle, the Single .typ, the Folder export, the node table and the twin', async () => {
+      expectGolden(new URL(`${treeCase.folder}/`, GATE_FOLDER), await caseFiles(treeCase))
+   })
+
+   it('writes no copy label into any source that leaves the app', async () => {
+      for (const source of await exportedSources(treeCase)) {
+         expect(source).not.toContain('label(')
+         expect(source).not.toContain('rep-')
+      }
+   })
+})
+
+describe('the tree golden folders', () => {
+   it('walk the tree as one range of the table, its lines labeled by their path in the preview', () => {
+      const main = previewBundle(CASES[0]).main
+      expect(main).toContain([
+         '  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not not-printed(item)) {',
+         '    let row = entry.line',
+         '    let row-number = entry.number.last()',
+         '    let row-level = entry.depth + 1',
+         '    let row-outline = numbering("1.1.1", ..entry.number)',
+         `    let row-copy = label("rep-${TREE_TABLE_ID}-" + entry.path.map(str).join("."))`,
+         '    (',
+      ].join('\n'))
+      expect(main).toContain('table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#row-outline]]#row-copy]')
+      expect(main).toContain('[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]#row-copy]')
+   })
+
+   it('write the helper into press.typ, and the outline in letters for a French invoice in 1.a.i', () => {
+      const press = bundleFiles(previewBundle(CASES[0])).find(file => file.path === '/press.typ')?.text ?? ''
+      expect(press).toContain('#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {')
+      expect(previewBundle(CASES[4]).main).toContain('let row-outline = numbering("1.a.i", ..entry.number)')
+   })
+
+   it('test the level in the filter by the depth, and in a flat table as 1, with one condition', () => {
+      const main = previewBundle(CASES[1]).main
+      expect(main).toContain('shown: (item, depth) => not two-levels(item, depth + 1)')
+      expect(main).toContain('..for (row-number, row) in rows("lines").filter(item => not two-levels(item, 1)).enumerate(start: 1) {(')
+      expect(main).toContain('#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#row-outline]')
+      expect(main).toContain('#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#str(row-number)]')
+      expect(main).toContain('#when(first-of-its-level(row, row-number), italic: true)')
+      const press = bundleFiles(previewBundle(CASES[1])).find(file => file.path === '/press.typ')?.text ?? ''
+      expect(press).toContain('#let two-levels(item, level) = number-at("total", from: item) == 0 or above(level, 2)')
+      expect(press).toContain('#let second-branch(item, outline) = outline in ("2", "2.1",)')
+      expect(press).toContain('// number, level or outline when it reads them.')
+   })
+
+   it('print the level and the outline of a flat table: 1, and the row number', () => {
+      const main = previewBundle(CASES[1]).main
+      expect(main).toContain('fill: rgb("#b3261e"))[#"1"]],')
+      expect(main.match(/\[#str\(row-number\)\]\],/g)).toHaveLength(2)
+   })
+
+   it('mark the tree table in the node table, and no flat table', () => {
+      const rows = nodeTable(previewBundle(CASES[1]).sourceMap)
+      expect(rows.filter(row => row.repeat === true).map(row => row.id)).toEqual([TREE_TABLE_ID])
+      expect(rows.map(row => row.id)).toContain(SUMMARY_TABLE_ID)
+   })
+
+   it('write a table that stops nesting as a flat range, with no helper and no entry', () => {
+      const document = documentOf(CASES[0])
+      const table = document.flow.find(node => node.id === TREE_TABLE_ID)
+      if (table?.kind !== 'block') throw new Error('the tree table')
+      const flat: TypstDocument = { ...document, flow: document.flow.map(node => (node === table ? { ...table, rowBindings: table.rowBindings?.map(withoutTree) } : node)) }
+      const bundle = emitTypstDocument(flat, CASES[0].envelope, previewEmitOptions(() => null))
+      const text = bundleFiles(bundle).map(file => file.text).join('\n')
+      expect(text).not.toContain('tree-rows')
+      expect(text).not.toContain('entry')
+      expect(text).not.toContain('rep-')
+      expect(bundle.main).toContain('..for (row-number, row) in rows("lines").filter(item => not not-printed(item)).enumerate(start: 1) {(')
+      expect(nodeTable(bundle.sourceMap).some(row => row.repeat === true)).toBe(false)
+   })
+
+   it('write the README line for the tree', async () => {
+      const folder = await exportFolder(CASES[0])
+      const readme = new TextDecoder().decode(folder.dataFiles.find(file => file.path === 'README.md')?.bytes)
+      expect(readme).toContain('## Trees')
+      expect(readme).toContain('- `lines[].sub_lines` holds more items of `lines`: it repeats their shape, itself included, to any depth.')
+      expect(readme).toContain('Typst reads data nested up to 127 JSON levels, about 62 levels of items under one another.')
+   })
+})

@@ -11,19 +11,20 @@
  */
 
 // -- Utils Imports --
-import { itemPathOf, itemValueArray, rowNumberArray } from './model/dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, itemPathOf, itemValueArray, reservedFieldOf } from './model/dataPath'
 import { pathUsages } from './model/pressCascade'
 import { effectiveFormat, printingFieldAt, valueTypeAt } from './model/pressFields'
 import { isPathInScope } from './model/pressScope'
 import { bindingPathProblem } from './model/propertyBindings'
 import { typstStringLiteral } from './inlineTypst'
 import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
+import { nestedChildKey } from './model/treeBinding'
 
 // -- Type Imports --
 import type { BoundProperty } from './model/propertyFrom'
 import type { RuleSite } from './model/ruleSites'
 import type { StyleRule, Visibility } from './model/ruleTypes'
-import type { DataFieldFormat, DataPath, FlowNode, NodeId, PressLayer, TypstDocument, TypstStyles } from './model/types'
+import type { DataFieldFormat, DataPath, FlowNode, NodeId, PressLayer, TreeNumbering, TypstDocument, TypstStyles } from './model/types'
 import type { VisibilityMode } from './model/ruleTypes'
 import type { ConditionDefinition, RuleHelper, TestScope } from './ruleEmit'
 
@@ -73,6 +74,29 @@ const ROWS = String.raw`// The items of the array at a path, or none at all: a r
 #let rows(path, from: data) = {
   let value = value-at(path, from: from)
   if type(value) == array { value } else { () }
+}`
+
+const TREE_ROWS = String.raw`// The lines of a tree in reading order, each line followed by its sub-lines (held under key). Each entry: line
+// (the item), depth (0 at the top), path (the item's index in its own array at every level, before the filter),
+// number (its printed number at every level, after the filter) and children (how many of its sub-lines print).
+// shown keeps a line, and its sub-lines with it, before the numbering. Iterative: the depth is limited only by the
+// data.
+#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {
+  let printed(list, depth) = list.enumerate().filter(pair => shown(pair.at(1), depth)).enumerate(start: 1)
+  let result = ()
+  let pending = printed(items, 0).rev().map(((number, (index, line))) => (line: line, depth: 0, path: (index,), number: (number,)))
+  while pending.len() > 0 {
+    // A batch of lines per turn: Typst stops a while loop after 10000 turns, and a tree may print more lines.
+    for _ in range(1000) {
+      if pending.len() == 0 { break }
+      let entry = pending.pop()
+      let children = printed(rows(key, from: entry.line), entry.depth + 1)
+      entry.insert("children", children.len())
+      result.push(entry)
+      pending += children.rev().map(((number, (index, line))) => (line: line, depth: entry.depth + 1, path: entry.path + (index,), number: entry.number + (number,)))
+    }
+  }
+  result
 }`
 
 const PRESENT = String.raw`// Whether the value at a path is present: not missing, null, false, an empty string, array or object.
@@ -353,6 +377,21 @@ export interface LoopNames {
    printed:    string
    /** The copy label, bound once per item of a repeated grid row and set on each of its cells. */
    copy:       string
+   /** In a tree: the entry `tree-rows` gives for one printed line. */
+   entry:      string
+   /** The item's level: 1 for an item of the array itself, 2 for its sub-lines in a tree. */
+   level:      string
+   /** In a tree: the item's outline number ('1.2.1'). */
+   outline:    string
+   /** In a tree: the depth of the item while the filter tests it (0 at the top). */
+   filterDepth: string
+}
+
+/** A repeat that prints a tree: `child` the key its items hold their sub-lines under, `numbering` how the outline
+ *  numbers the levels. */
+export interface TreeLoop {
+   child:     string
+   numbering: TreeNumbering
 }
 
 /** The repeat a template, or a table row range, is written in: the array it repeats over, its depth (0 outside
@@ -360,15 +399,19 @@ export interface LoopNames {
 export interface RepeatScope extends LoopNames {
    array: DataPath
    depth: number
+   /** Set for a table's tree range: its items are walked by `tree-rows`. */
+   tree?: TreeLoop
 }
 
 /** The loop of a repeat over the items of its array that print: `printed`, the expression of those items
  *  (indexed first when the loop reads the index, then filtered); `binding`, what one of them binds; `numbering`,
- *  the call numbering them after the filter, or ''. */
+ *  the call numbering them after the filter, or ''; `prelude`, for a tree, the lines binding the item and its
+ *  numbers from the entry, written first in the loop's body. */
 export interface RepeatLoopHead {
    printed:   string
    binding:   string
    numbering: string
+   prelude?:  readonly string[]
 }
 
 /** What a document's Press needs from the helpers, and its named conditions. */
@@ -377,6 +420,8 @@ export interface PressUses {
    repeats:     boolean
    /** Whether a chip or a property reads the item itself of an array of plain values. */
    itemItself:  boolean
+   /** Whether a table prints a tree range, which `tree-rows` walks. */
+   trees:       boolean
    /** Whether a property reads its color from the data. */
    colors:      boolean
    /** Whether an image reads its file from the data. */
@@ -414,18 +459,35 @@ export function pressLocale(styles: TypstStyles): string {
 export function loopNames(depth: number): LoopNames {
    const suffix = depth === 0 ? '' : `-${depth + 1}`
    return {
-      item:       `row${suffix}`,
-      number:     `row${suffix}-number`,
-      index:      `row${suffix}-index`,
-      filterItem: `item${suffix}`,
-      printed:    `printed-rows${suffix}`,
-      copy:       `row${suffix}-copy`,
+      item:        `row${suffix}`,
+      number:      `row${suffix}-number`,
+      index:       `row${suffix}-index`,
+      filterItem:  `item${suffix}`,
+      printed:     `printed-rows${suffix}`,
+      copy:        `row${suffix}-copy`,
+      entry:       `entry${suffix}`,
+      level:       `row${suffix}-level`,
+      outline:     `row${suffix}-outline`,
+      filterDepth: `depth${suffix}`,
    }
 }
 
-/** The scope of a repeat over `array` at `depth`. */
-export function repeatScope(array: DataPath, depth = 0): RepeatScope {
-   return { array, depth, ...loopNames(depth) }
+/** The scope of a repeat over `array` at `depth`, walked as a tree when `tree` is given. */
+export function repeatScope(array: DataPath, depth = 0, tree?: TreeLoop): RepeatScope {
+   return { array, depth, ...loopNames(depth), ...(tree === undefined ? {} : { tree }) }
+}
+
+/** The tree a table range prints, or undefined for a flat range: `nested` must name a field directly under the
+ *  items of `repeat`. */
+export function treeLoopOf(repeat: DataPath, nested: DataPath | undefined, numbering: TreeNumbering | undefined): TreeLoop | undefined {
+   const child = nestedChildKey(repeat, nested)
+   return child === null ? undefined : { child, numbering: numbering ?? 'numbers' }
+}
+
+/** The Typst numbering pattern an outline is written in: '1.1.1', or '1.a.i' (a pattern shorter than the depth
+ *  repeats its last symbol). */
+export function outlinePattern(numbering: TreeNumbering): string {
+   return numbering === 'letters' ? '1.a.i' : '1.1.1'
 }
 
 /** The argument of `filter` keeping the items a visibility shows, its test written on `item`: a condition's own
@@ -444,6 +506,7 @@ export function repeatLoopHead(
    filter:  { test: string; mode: VisibilityMode } | null,
    options: { numbered: boolean; indexed: boolean },
 ): RepeatLoopHead {
+   if (scope.tree !== undefined) return treeLoopHead(scope, scope.tree, filter)
    const { numbered, indexed } = options
    const item = indexed ? `(${scope.index}, ${scope.item})` : scope.item
    return {
@@ -453,11 +516,38 @@ export function repeatLoopHead(
    }
 }
 
+/** The loop of a tree range: the entries `tree-rows` gives, the filter's test written on the item and its depth, and
+ *  the prelude binding the item, its number among its printed siblings, its level and its outline. Always numbered. */
+function treeLoopHead(scope: RepeatScope, tree: TreeLoop, filter: { test: string; mode: VisibilityMode } | null): RepeatLoopHead {
+   const settings = [`rows(${typstStringLiteral(scope.array)})`, `key: ${typstStringLiteral(tree.child)}`]
+   if (filter !== null) settings.push(`shown: (${scope.filterItem}, ${scope.filterDepth}) => ${shownTest(filter.test, filter.mode)}`)
+   return {
+      printed:   `tree-rows(${settings.join(', ')})`,
+      binding:   scope.entry,
+      numbering: '',
+      prelude:   [
+         `let ${scope.item} = ${scope.entry}.line`,
+         `let ${scope.number} = ${scope.entry}.number.last()`,
+         `let ${scope.level} = ${scope.entry}.depth + 1`,
+         `let ${scope.outline} = numbering(${typstStringLiteral(outlinePattern(tree.numbering))}, ..${scope.entry}.number)`,
+      ],
+   }
+}
+
 /** The label of the copy of the Repeat or repeated grid `nodeId` written for the current item: `rep-<id>-` and
  *  the item's index in its array, preceded at depth > 0 by the indices of the items around it, joined with dots
  *  (`rep-<id>-0.2`). The preview only: an exported source carries no copy label. */
 export function copyLabel(nodeId: NodeId, depth: number): string {
    const trail = Array.from({ length: depth + 1 }, (_unused, level) => `str(${loopNames(level).index})`).join(' + "." + ')
+   return `label(${typstStringLiteral(`rep-${nodeId}-`)} + ${trail})`
+}
+
+/** The label of the copy of a tree range's line in the table `nodeId`: `rep-<id>-` and the line's path (its index in
+ *  its own array at every level, before the filter), joined with dots, preceded at depth > 0 by the indices of the
+ *  items around the table (`rep-<id>-0.2.1`). The preview only. */
+export function treeCopyLabel(nodeId: NodeId, depth: number): string {
+   const around = Array.from({ length: depth }, (_unused, level) => `str(${loopNames(level).index}) + "."`)
+   const trail = [...around, `${loopNames(depth).entry}.path.map(str).join(".")`].join(' + ')
    return `label(${typstStringLiteral(`rep-${nodeId}-`)} + ${trail})`
 }
 
@@ -474,18 +564,26 @@ function lookupArguments(path: DataPath, scope: RepeatScope | null): string[] {
 export function testScope(scope: RepeatScope | null, filtering = false): TestScope {
    if (scope === null) {
       const names = loopNames(0)
-      return { array: null, item: names.item, number: names.number }
+      return { array: null, item: names.item, number: names.number, level: null, outline: null }
    }
-   return filtering ? { array: scope.array, item: scope.filterItem, number: null } : { array: scope.array, item: scope.item, number: scope.number }
+   // Outside a tree an item's level is 1 and its outline its number.
+   const tree = scope.tree !== undefined
+   if (filtering) return { array: scope.array, item: scope.filterItem, number: null, level: tree ? `${scope.filterDepth} + 1` : '1', outline: null }
+   return { array: scope.array, item: scope.item, number: scope.number, level: tree ? scope.level : '1', outline: tree ? scope.outline : `str(${scope.number})` }
 }
 
 /** The expression printing the chip at `path` where `scope` is the repeat in force: the lookup formatted by its
- *  field (a money field without a currency is in euros), the item's number for a row number, or null for a
- *  path that has no value to read there. */
+ *  field (a money field without a currency is in euros), the item's number, level or outline for a built-in field
+ *  (outside a tree the level is 1 and the outline the number), or null for a path that has no value to read there. */
 export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatScope | null): string | null {
    if (!isPathInScope(path, scope?.array ?? null)) return null
-   const numbered = rowNumberArray(path)
-   if (numbered !== null) return scope?.array === numbered ? `str(${scope.number})` : null
+   const reserved = reservedFieldOf(path)
+   if (reserved !== null) {
+      if (scope?.array !== reserved.array) return null
+      if (reserved.key === LEVEL_KEY) return scope.tree === undefined ? '"1"' : `str(${scope.level})`
+      if (reserved.key === OUTLINE_KEY) return scope.tree === undefined ? `str(${scope.number})` : scope.outline
+      return `str(${scope.number})`
+   }
    const field = printingFieldAt(press.fields, path)
    const format = field === null ? null : effectiveFormat(field)
    const settings = lookupArguments(path, scope)
@@ -527,11 +625,13 @@ export function pressEmission(
    const rules = ruleEmitter(press.fields, sites)
    const formats = new Set<DataFieldFormat>()
    let repeats = false
+   let trees = false
    let itemItself = false
    let colors = false
    let images = false
    for (const usage of pathUsages(document, () => true, standIns)) {
       if (usage.kind === 'repeat') repeats = true
+      if (usage.kind === 'nested' && nestedChildKey(itemPathOf(usage.path)?.array, usage.path) !== null) trees = true
       if (usage.kind === 'property' && valueTypeAt(press.fields, usage.path) === 'color' && usage.property !== 'image') {
          colors = true
          if (itemValueArray(usage.path) !== null) itemItself = true
@@ -553,7 +653,7 @@ export function pressEmission(
          color: (path, scope, fallback, property) => colorExpression(press, path, scope, fallback, property),
          image: (path, scope, fallback, settings) => imageExpression(press, path, scope, fallback, settings),
       },
-      uses: { formats, repeats, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
+      uses: { formats, repeats, trees, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
    }
 }
 
@@ -624,6 +724,7 @@ export function pressPreamble({ locale, data, sampleJson, uses, images }: PressP
          + `#let locale = ${typstStringLiteral(locale)}`,
       uses.itemItself || uses.helpers.has('item-itself') ? VALUE_AT_ITSELF : VALUE_AT,
       ...(uses.repeats ? [ROWS] : []),
+      ...(uses.trees ? [TREE_ROWS] : []),
       ...(uses.helpers.has('present') ? [PRESENT] : []),
       NUMBERS,
       ...(uses.formats.has('money') ? [MONEY] : []),

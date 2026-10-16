@@ -1,12 +1,12 @@
 /*
- * Whether a repeat numbers its items: only when something it prints reads the item number of its array, in a chip
- * or in a rule, so a repeat that never shows a number loops without counting. A table's repeated row range looks
+ * Whether a repeat numbers its items: only when something it prints reads the item number of its array (its row
+ * number, level or outline), in a chip or in a rule, so a repeat that never shows a number loops without counting. A table's repeated row range looks
  * at its own rows, its looks, and the cells, chips and text ranges inside it; a Repeat or a repeated grid row at
  * its item looks and at every node of its template. The item filter never counts: it runs before the numbering.
  */
 
 // -- Utils Imports --
-import { rowNumberArray } from './dataPath'
+import { reservedFieldOf } from './dataPath'
 import { forEachInlineContent } from './inlineFields'
 import { leafBindings } from './leafBlock'
 import { childLists } from './nodeIndex'
@@ -24,9 +24,14 @@ import type { DataPath, FlowNode, ItemRepeat, TableRowBinding } from './types'
 // # HELPERS #
 // ###########
 
+/** The array whose built-in field (row number, level or outline) a path reads, or null. */
+function numberedArray(path: DataPath): DataPath | null {
+   return reservedFieldOf(path)?.array ?? null
+}
+
 function readsRowNumber(condition: Condition, array: DataPath): boolean {
-   return conditionComparisons(condition).some(comparison => rowNumberArray(comparison.path) === array
-      || (comparison.operand !== undefined && 'field' in comparison.operand && rowNumberArray(comparison.operand.field) === array))
+   return conditionComparisons(condition).some(comparison => numberedArray(comparison.path) === array
+      || (comparison.operand !== undefined && 'field' in comparison.operand && numberedArray(comparison.operand.field) === array))
 }
 
 /** The conditions of a target's rules: its visibility, then its style rules. */
@@ -57,7 +62,7 @@ export function rangeNumbersItems(rows: readonly InlineContent[][], binding: Tab
    for (const row of rows.slice(binding.row, end)) {
       for (const cell of row) {
          for (const run of cell) {
-            if (run.field !== undefined && rowNumberArray(run.field) === array) return true
+            if (run.field !== undefined && numberedArray(run.field) === array) return true
             if (run.range !== undefined) rangeIds.add(run.range)
             if (run.field !== undefined) conditions.push(...ruleConditions(run.rules))
          }
@@ -77,7 +82,7 @@ export function templateNumbersItems(template: readonly FlowNode[], repeat: Item
    for (const node of subtreeNodes(template)) {
       let readsChip = false
       forEachInlineContent(node, content => {
-         if (content.some(run => run.field !== undefined && rowNumberArray(run.field) === array)) readsChip = true
+         if (content.some(run => run.field !== undefined && numberedArray(run.field) === array)) readsChip = true
       })
       if (readsChip) return true
       for (const site of nodeRuleSites(node)) conditions.push(...ruleConditions(site.rules))

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 344,
+    "end": 431
+  },
+  {
+    "id": "customer",
+    "file": "/main.typ",
+    "start": 433,
+    "end": 484
+  },
+  {
+    "id": "dates",
+    "file": "/main.typ",
+    "start": 486,
+    "end": 576
+  },
+  {
+    "id": "invoice-lines",
+    "file": "/main.typ",
+    "start": 578,
+    "end": 2080,
+    "repeat": true
+  },
+  {
+    "id": "summary-heading",
+    "file": "/main.typ",
+    "start": 2082,
+    "end": 2100
+  },
+  {
+    "id": "invoice-summary",
+    "file": "/main.typ",
+    "start": 2102,
+    "end": 2919
+  }
+]

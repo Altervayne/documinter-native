@@ -6,9 +6,10 @@
  */
 
 // -- Utils Imports --
-import { fieldAt, itemPathOf, parseDataPath } from './dataPath'
+import { fieldAt, itemPathOf, parseDataPath, reservedFieldOf } from './dataPath'
 
 // -- Type Imports --
+import type { InlineContent } from '../../../types'
 import type { DataField, DataPath, Length, TableRowBinding, TreeKeeps } from './types'
 
 // #############
@@ -20,6 +21,9 @@ export const TREE_KEYS = ['nested', 'indent', 'indentColumn', 'numbering', 'keep
 
 /** How far a level is indented from the one above when the binding does not say. */
 export const DEFAULT_TREE_INDENT: Length = { unit: 'mm', value: 5 }
+
+/** The deepest a line is indented, counted from the top level (0): level 6 and below print at level 6's indent. */
+export const TREE_INDENT_DEPTH_CAP = 5
 
 /** The keeps a tree applies when its binding does not say. */
 export const DEFAULT_TREE_KEEPS: Required<TreeKeeps> = { withFirstChild: true, repeatOpen: false }
@@ -79,4 +83,35 @@ export function storedTreeKeeps(keeps: TreeKeeps): TreeKeeps | null {
    if (keeps.withFirstChild !== undefined && keeps.withFirstChild !== DEFAULT_TREE_KEEPS.withFirstChild) stored.withFirstChild = keeps.withFirstChild
    if (keeps.repeatOpen !== undefined && keeps.repeatOpen !== DEFAULT_TREE_KEEPS.repeatOpen) stored.repeatOpen = keeps.repeatOpen
    return Object.keys(stored).length === 0 ? null : stored
+}
+
+/** How many numbering chips a cell holds (chips of a built-in field, row number, level or outline, of the items of
+ *  `array`), or null when it holds anything else: another chip, or text that is not blank. */
+function numberingChips(cell: InlineContent | undefined, array: DataPath): number | null {
+   let chips = 0
+   for (const run of cell ?? []) {
+      if (run.field !== undefined) {
+         if (reservedFieldOf(run.field)?.array !== array) return null
+         chips += 1
+      } else if (run.text.trim() !== '') {
+         return null
+      }
+   }
+   return chips
+}
+
+/** The column a tree indents: the binding's own when it names one inside the table, else the first column of the
+ *  range that does not hold only numbering (a column whose cells hold numbering chips, at least one, and nothing
+ *  else), column 0 when every one does. `rows` are the table's body rows. */
+export function treeIndentColumn(binding: TableRowBinding, rows: readonly (readonly InlineContent[])[], columnCount: number): number {
+   if (binding.indentColumn !== undefined && binding.indentColumn < columnCount) return binding.indentColumn
+   const array = binding.repeat
+   if (array === undefined) return 0
+   const range = rows.slice(binding.row, binding.row + (binding.rowCount ?? 1))
+   for (let column = 0; column < columnCount; column += 1) {
+      const counts = range.map(row => numberingChips(row[column], array))
+      const numbering = counts.every(count => count !== null) && counts.some(count => count !== null && count > 0)
+      if (!numbering) return column
+   }
+   return 0
 }

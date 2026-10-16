@@ -1,0 +1,65 @@
+{
+  "invoice": {
+    "number": "2026-031",
+    "issued": "2026-03-03",
+    "due": "2026-04-02"
+  },
+  "customer": {
+    "name": "Moulin de Vallis",
+    "address": "14 rue du Moulin, 69007 Lyon"
+  },
+  "lines": [
+    {
+      "label": "Binding, null sub-lines",
+      "qty": 1,
+      "total": 10,
+      "sub_lines": null
+    },
+    {
+      "label": "Binding, text sub-lines",
+      "qty": 1,
+      "total": 20,
+      "sub_lines": "none"
+    },
+    {
+      "label": "Binding, object sub-lines",
+      "qty": 1,
+      "total": 30,
+      "sub_lines": {
+        "label": "Not an array"
+      }
+    },
+    {
+      "label": "Binding, no sub-lines",
+      "qty": 1,
+      "total": 40
+    },
+    {
+      "label": "Binding, odd items",
+      "qty": 3,
+      "total": 50,
+      "sub_lines": [
+        "Plain text",
+        5,
+        null,
+        {
+          "label": "Real sub-line",
+          "qty": 1,
+          "total": 50,
+          "sub_lines": []
+        }
+      ]
+    },
+    {
+      "qty": 2,
+      "total": 60,
+      "sub_lines": [
+        {
+          "label": "Under a line with no label",
+          "qty": 2,
+          "total": 60
+        }
+      ]
+    }
+  ]
+}

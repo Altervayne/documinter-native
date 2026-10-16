@@ -1,0 +1,207 @@
+// Fonts: Inter (text), JetBrains Mono (code), New Computer Modern Math (equations).
+// Not included: install them, or compile with typst compile --font-path <their folder> tree-invoice.typ
+// Data: the sample written below, or a file with typst compile --input data=<file.json> tree-invoice.typ
+
+#let accent = rgb("#2dcea8")
+#let table-rule = color.mix((rgb("#374151"), 20%), (rgb("#ffffff"), 80%), space: rgb)
+#let table-ink = rgb("#374151")
+#set text(font: "Inter", fill: rgb("#374151"), size: 10pt, lang: "en")
+#set document(title: "Tree invoice")
+#show link: set text(fill: accent)
+#show raw: set text(font: "JetBrains Mono")
+// Data: the JSON file named by `--input data=<path>` (relative to this file), else the sample written here.
+#let data = json(sys.inputs.at("data", default: bytes("{\n  \"invoice\": {\n    \"number\": \"2026-031\",\n    \"issued\": \"2026-03-03\",\n    \"due\": \"2026-04-02\"\n  },\n  \"customer\": {\n    \"name\": \"Moulin de Vallis\",\n    \"address\": \"14 rue du Moulin, 69007 Lyon\"\n  },\n  \"lines\": [\n    {\n      \"label\": \"Guest books, bound\",\n      \"qty\": 12,\n      \"total\": 1596,\n      \"sub_lines\": [\n        {\n          \"label\": \"Cover, cloth\",\n          \"qty\": 12,\n          \"total\": 600,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Sewn text block\",\n          \"qty\": 12,\n          \"total\": 540,\n          \"sub_lines\": [\n            {\n              \"label\": \"Folding and gathering\",\n              \"qty\": 12,\n              \"total\": 180,\n              \"sub_lines\": []\n            },\n            {\n              \"label\": \"Sewing on tapes\",\n              \"qty\": 12,\n              \"total\": 360,\n              \"sub_lines\": []\n            }\n          ]\n        },\n        {\n          \"label\": \"Endpapers, marbled\",\n          \"qty\": 12,\n          \"total\": 300,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Headbands\",\n          \"qty\": 12,\n          \"total\": 96,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Packing\",\n          \"qty\": 1,\n          \"total\": 60,\n          \"sub_lines\": []\n        }\n      ]\n    },\n    {\n      \"label\": \"Slipcases\",\n      \"qty\": 12,\n      \"total\": 960,\n      \"sub_lines\": [\n        {\n          \"label\": \"Board and cloth\",\n          \"qty\": 12,\n          \"total\": 480,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Foil stamping\",\n          \"qty\": 12,\n          \"total\": 288,\n          \"sub_lines\": [\n            {\n              \"label\": \"Die engraving\",\n              \"qty\": 1,\n              \"total\": 150,\n              \"sub_lines\": []\n            },\n            {\n              \"label\": \"Stamping run\",\n              \"qty\": 12,\n              \"total\": 138,\n              \"sub_lines\": []\n            }\n          ]\n        },\n        {\n          \"label\": \"Assembly\",\n          \"qty\": 12,\n          \"total\": 192,\n          \"sub_lines\": []\n        }\n      ]\n    },\n    {\n      \"label\": \"Boxes, made to order\",\n      \"qty\": 6,\n      \"total\": 840,\n      \"sub_lines\": [\n        {\n          \"label\": \"Lid and base\",\n          \"qty\": 6,\n          \"total\": 420,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Lining, linen\",\n          \"qty\": 6,\n          \"total\": 240,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Ribbon pulls\",\n          \"qty\": 6,\n          \"total\": 36,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Foil label\",\n          \"qty\": 6,\n          \"total\": 144,\n          \"sub_lines\": [\n            {\n              \"label\": \"Die engraving\",\n              \"qty\": 1,\n              \"total\": 90,\n              \"sub_lines\": []\n            },\n            {\n              \"label\": \"Stamping run\",\n              \"qty\": 6,\n              \"total\": 54,\n              \"sub_lines\": []\n            }\n          ]\n        }\n      ]\n    },\n    {\n      \"label\": \"Portfolios\",\n      \"qty\": 8,\n      \"total\": 536,\n      \"sub_lines\": [\n        {\n          \"label\": \"Spine and boards\",\n          \"qty\": 8,\n          \"total\": 320,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Corner protectors\",\n          \"qty\": 8,\n          \"total\": 128,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Fittings\",\n          \"qty\": 8,\n          \"total\": 88,\n          \"sub_lines\": [\n            {\n              \"label\": \"Rings\",\n              \"qty\": 8,\n              \"total\": 64,\n              \"sub_lines\": []\n            },\n            {\n              \"label\": \"Rivets\",\n              \"qty\": 8,\n              \"total\": 24,\n              \"sub_lines\": []\n            }\n          ]\n        }\n      ]\n    },\n    {\n      \"label\": \"Repairs\",\n      \"qty\": 5,\n      \"total\": 445,\n      \"sub_lines\": [\n        {\n          \"label\": \"Re-backing\",\n          \"qty\": 3,\n          \"total\": 210,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Re-sewing\",\n          \"qty\": 2,\n          \"total\": 160,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Leather dressing\",\n          \"qty\": 5,\n          \"total\": 75,\n          \"sub_lines\": []\n        }\n      ]\n    },\n    {\n      \"label\": \"Delivery\",\n      \"qty\": 2,\n      \"total\": 180,\n      \"sub_lines\": [\n        {\n          \"label\": \"Courier, Lyon\",\n          \"qty\": 1,\n          \"total\": 60,\n          \"sub_lines\": []\n        },\n        {\n          \"label\": \"Courier, Paris\",\n          \"qty\": 1,\n          \"total\": 120,\n          \"sub_lines\": []\n        }\n      ]\n    }\n  ]\n}\n")))
+// Numbers, amounts and dates are written the way this language writes them.
+#let locale = "en"
+
+// The value at a dotted path ("client.name") in the given object, or none as soon as a step is missing.
+#let value-at(path, from: data) = {
+  let value = from
+  for key in path.split(".") {
+    value = if type(value) == dictionary { value.at(key, default: none) } else { none }
+  }
+  value
+}
+
+// The items of the array at a path, or none at all: a repeat over a missing array prints no row.
+#let rows(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) == array { value } else { () }
+}
+
+// The lines of a tree in reading order, each line followed by its sub-lines (held under key). Each entry: line
+// (the item), depth (0 at the top), path (the item's index in its own array at every level, before the filter),
+// number (its printed number at every level, after the filter) and children (how many of its sub-lines print).
+// shown keeps a line, and its sub-lines with it, before the numbering. Iterative: the depth is limited only by the
+// data.
+#let tree-rows(items, key: "sub_lines", shown: (item, depth) => true) = {
+  let printed(list, depth) = list.enumerate().filter(pair => shown(pair.at(1), depth)).enumerate(start: 1)
+  let result = ()
+  let pending = printed(items, 0).rev().map(((number, (index, line))) => (line: line, depth: 0, path: (index,), number: (number,)))
+  while pending.len() > 0 {
+    // A batch of lines per turn: Typst stops a while loop after 10000 turns, and a tree may print more lines.
+    for _ in range(1000) {
+      if pending.len() == 0 { break }
+      let entry = pending.pop()
+      let children = printed(rows(key, from: entry.line), entry.depth + 1)
+      entry.insert("children", children.len())
+      result.push(entry)
+      pending += children.rev().map(((number, (index, line))) => (line: line, depth: entry.depth + 1, path: entry.path + (index,), number: entry.number + (number,)))
+    }
+  }
+  result
+}
+
+#let number-marks = (
+  en: (decimal: ".", group: ",", minus: "\u{2212}", percent: "%"),
+  fr: (decimal: ",", group: "\u{202F}", minus: "\u{2212}", percent: "\u{202F}%"),
+)
+
+// The decimal pattern, built once: a regex built inside the helper is rebuilt on every call.
+#let decimal-pattern = regex("^[-\u{2212}]?[0-9]{1,15}([.][0-9]+)?$")
+
+// An exact decimal from a number or a decimal string ("1999.50"), or none. A float goes through its shortest
+// decimal text, never through its binary value, and noise past twelve decimals is cut.
+#let to-decimal(value) = {
+  let text = if type(value) == int { str(value) } else if type(value) == float and calc.abs(value) < 1e15 { str(value) } else if type(value) == str { value } else { none }
+  if text == none or text.match(decimal-pattern) == none { return none }
+  let parts = text.split(".")
+  if parts.len() == 2 and parts.at(1).len() > 12 { text = parts.at(0) + "." + parts.at(1).slice(0, 12) }
+  decimal(text)
+}
+
+// A number with the marks of the locale, grouped by thousands; digits: auto keeps the value's own decimals.
+#let format-number(value, digits: auto) = {
+  let amount = to-decimal(value)
+  if amount == none { return none }
+  let marks = number-marks.at(locale, default: number-marks.en)
+  let negative = amount < decimal("0")
+  let magnitude = if negative { -amount } else { amount }
+  if digits != auto { magnitude = calc.round(magnitude, digits: digits) }
+  let parts = str(magnitude).split(".")
+  let whole = parts.at(0)
+  let fraction = parts.at(1, default: "")
+  if digits != auto { fraction = fraction + "0" * calc.max(0, digits - fraction.len()) }
+  let grouped = ""
+  for (index, digit) in whole.clusters().enumerate() {
+    if index > 0 and calc.rem(whole.len() - index, 3) == 0 { grouped += marks.group }
+    grouped += digit
+  }
+  let sign = if negative and (grouped != "0" or fraction.trim("0") != "") { marks.minus } else { "" }
+  sign + grouped + (if fraction == "" { "" } else { marks.decimal + fraction })
+}
+
+// The ISO date pattern, built once (see decimal-pattern).
+#let date-pattern = regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
+// A value as a calendar date, "2026-10-01" (a time part dropped), or none when it is not an ISO date that
+// exists. Dates compare as text.
+#let date-of(value) = {
+  if type(value) != str { return none }
+  let found = value.match(date-pattern)
+  if found == none { return none }
+  let (year, month, day) = found.captures.map(int)
+  let leap = calc.rem(year, 4) == 0 and (calc.rem(year, 100) != 0 or calc.rem(year, 400) == 0)
+  let days = (31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+  if month < 1 or month > 12 or day < 1 or day > days.at(month - 1) { none } else { found.text }
+}
+
+#let month-names = (
+  en: ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
+  fr: ("janvier", "f\u{E9}vrier", "mars", "avril", "mai", "juin", "juillet", "ao\u{FB}t", "septembre", "octobre", "novembre", "d\u{E9}cembre"),
+)
+
+// A calendar date ("2026-10-01", a time part ignored) written out: "1 October 2026", "1er octobre 2026". A date
+// that does not exist ("2026-02-30") prints nothing.
+#let format-date(value) = {
+  let date = date-of(value)
+  if date == none { return none }
+  let (year, month, day) = date.split("-").map(int)
+  let day-text = if locale == "fr" and day == 1 { "1er" } else { str(day) }
+  day-text + " " + month-names.at(locale, default: month-names.en).at(month - 1) + " " + str(year)
+}
+
+// One bound value as text, or none, which prints nothing: a missing key, a wrong type or a value that does not
+// read. Text, not content, so the printed value keeps the place of the call in the source.
+#let field(path, from: data, format: auto, digits: auto, currency: "EUR") = {
+  let value = value-at(path, from: from)
+  if value == none { none }
+  else if format == "number" { format-number(value, digits: digits) }
+  else if format == "amount" { format-number(value, digits: if digits == auto { 2 } else { digits }) }
+  else if format == "date" { format-date(value) }
+  else if type(value) == str { value }
+  else if type(value) in (int, float) { format-number(value, digits: digits) }
+  else { none }
+}
+
+// The value at a path when it is a JSON number, else none: "12" is text, not a number.
+#let number-at(path, from: data) = {
+  let value = value-at(path, from: from)
+  if type(value) in (int, float) { value } else { none }
+}
+
+// Order tests: false when either side is missing, or the two are not both numbers or both dates.
+#let comparable(a, b) = (type(a) in (int, float) and type(b) in (int, float)) or (type(a) == str and type(b) == str)
+#let above(a, b) = comparable(a, b) and a > b
+
+// The body with these looks while the condition holds, else unchanged: fill (text color), background (a color
+// behind the text), bold, italic, underline, strike, hide (prints nothing). Nested, the inner one wins where
+// both set the same look.
+#let when(condition, fill: none, background: none, bold: false, italic: false, underline: false, strike: false, hide: false, body) = {
+  if not condition { return body }
+  if hide { return none }
+  let looks = (:)
+  if fill != none { looks.insert("fill", fill) }
+  if bold { looks.insert("weight", "bold") }
+  if italic { looks.insert("style", "italic") }
+  let result = { set strong(delta: 0) if bold; text(..looks, body) }
+  if underline { result = std.underline(result) }
+  if strike { result = std.strike(result) }
+  if background != none { result = std.highlight(fill: background, result) }
+  result
+}
+
+// Conditions over the data, each defined once. One that reads an item of an array takes the item, and its
+// number, level or outline when it reads them.
+#let two-levels(item, level) = number-at("total", from: item) == 0 or above(level, 2)
+#let first-of-its-level(item, number) = number == 1
+#let second-branch(item, outline) = outline in ("2", "2.1",)
+#set page(paper: "a4", margin: (top: 20mm, right: 18mm, bottom: 22mm, left: 18mm), fill: rgb("#ffffff"))
+
+#block(below: 0.8em)[#text(size: 1.6em, weight: 700)[Invoice #field("invoice.number")]]
+
+#field("customer.name"), #field("customer.address")
+
+Issued #field("invoice.issued", format: "date"), due #field("invoice.due", format: "date")
+
+#table(
+  columns: (auto, 1fr, auto, auto),
+  align: (left, left, right, right),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([No.], [Description], [Qty], [Total], table.hline(stroke: 1pt + table-ink)),
+  ..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not two-levels(item, depth + 1)) {
+    let row = entry.line
+    let row-number = entry.number.last()
+    let row-level = entry.depth + 1
+    let row-outline = numbering("1.1.1", ..entry.number)
+    (
+    table.cell(breakable: false)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#row-outline]]],
+    table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("label", from: row)]]]],
+    table.cell(breakable: false)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("qty", from: row, format: "number")]]],
+    table.cell(breakable: false)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("total", from: row, format: "amount")]]],
+  )},
+)
+
+== Top-level lines
+
+#table(
+  columns: (auto, auto, auto, 1fr),
+  stroke: (rest: none, bottom: 0.5pt + table-rule),
+  table.header([\#], [Level], [No.], [Description], table.hline(stroke: 1pt + table-ink)),
+  ..for (row-number, row) in rows("lines").filter(item => not two-levels(item, 1)).enumerate(start: 1) {(
+    table.cell(breakable: false)[#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#str(row-number)]],
+    table.cell(breakable: false)[#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#"1"]],
+    table.cell(breakable: false)[#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#str(row-number)]],
+    table.cell(breakable: false)[#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#field("label", from: row)]],
+  )},
+)

@@ -1,0 +1,430 @@
+{
+  "table": "invoice-lines",
+  "header": "N° | Désignation | Qté | Montant",
+  "source": "facture-en-arbre.typ",
+  "active": "march-invoice.json",
+  "columns": 4,
+  "pattern": "1.a.i",
+  "samples": {
+    "march-invoice.json": {
+      "rows": [
+        [
+          "0",
+          "1",
+          "Guest books, bound"
+        ],
+        [
+          "0.0",
+          "1.a",
+          "Cover, cloth"
+        ],
+        [
+          "0.1",
+          "1.b",
+          "Sewn text block"
+        ],
+        [
+          "0.1.0",
+          "1.b.i",
+          "Folding and gathering"
+        ],
+        [
+          "0.1.1",
+          "1.b.ii",
+          "Sewing on tapes"
+        ],
+        [
+          "0.2",
+          "1.c",
+          "Endpapers, marbled"
+        ],
+        [
+          "1",
+          "2",
+          "Slipcases"
+        ],
+        [
+          "1.0",
+          "2.a",
+          "Board and cloth"
+        ],
+        [
+          "1.1",
+          "2.b",
+          "Foil stamping"
+        ],
+        [
+          "1.1.1",
+          "2.b.i",
+          "Stamping run"
+        ],
+        [
+          "1.2",
+          "2.c",
+          "Assembly"
+        ],
+        [
+          "3",
+          "3",
+          "Delivery, two pickups"
+        ],
+        [
+          "3.0",
+          "3.a",
+          "Courier, Lyon"
+        ],
+        [
+          "3.1",
+          "3.b",
+          "Courier, Paris"
+        ]
+      ],
+      "absent": [
+        "Die engraving",
+        "Proofs and samples",
+        "Proof, hand-set",
+        "Colour swatches"
+      ]
+    },
+    "full-order.json": {
+      "rows": [
+        [
+          "0",
+          "1",
+          "Guest books, bound"
+        ],
+        [
+          "0.0",
+          "1.a",
+          "Cover, cloth"
+        ],
+        [
+          "0.1",
+          "1.b",
+          "Sewn text block"
+        ],
+        [
+          "0.1.0",
+          "1.b.i",
+          "Folding and gathering"
+        ],
+        [
+          "0.1.1",
+          "1.b.ii",
+          "Sewing on tapes"
+        ],
+        [
+          "0.2",
+          "1.c",
+          "Endpapers, marbled"
+        ],
+        [
+          "0.3",
+          "1.d",
+          "Headbands"
+        ],
+        [
+          "0.4",
+          "1.e",
+          "Packing"
+        ],
+        [
+          "1",
+          "2",
+          "Slipcases"
+        ],
+        [
+          "1.0",
+          "2.a",
+          "Board and cloth"
+        ],
+        [
+          "1.1",
+          "2.b",
+          "Foil stamping"
+        ],
+        [
+          "1.1.0",
+          "2.b.i",
+          "Die engraving"
+        ],
+        [
+          "1.1.1",
+          "2.b.ii",
+          "Stamping run"
+        ],
+        [
+          "1.2",
+          "2.c",
+          "Assembly"
+        ],
+        [
+          "2",
+          "3",
+          "Boxes, made to order"
+        ],
+        [
+          "2.0",
+          "3.a",
+          "Lid and base"
+        ],
+        [
+          "2.1",
+          "3.b",
+          "Lining, linen"
+        ],
+        [
+          "2.2",
+          "3.c",
+          "Ribbon pulls"
+        ],
+        [
+          "2.3",
+          "3.d",
+          "Foil label"
+        ],
+        [
+          "2.3.0",
+          "3.d.i",
+          "Die engraving"
+        ],
+        [
+          "2.3.1",
+          "3.d.ii",
+          "Stamping run"
+        ],
+        [
+          "3",
+          "4",
+          "Portfolios"
+        ],
+        [
+          "3.0",
+          "4.a",
+          "Spine and boards"
+        ],
+        [
+          "3.1",
+          "4.b",
+          "Corner protectors"
+        ],
+        [
+          "3.2",
+          "4.c",
+          "Fittings"
+        ],
+        [
+          "3.2.0",
+          "4.c.i",
+          "Rings"
+        ],
+        [
+          "3.2.1",
+          "4.c.ii",
+          "Rivets"
+        ],
+        [
+          "4",
+          "5",
+          "Repairs"
+        ],
+        [
+          "4.0",
+          "5.a",
+          "Re-backing"
+        ],
+        [
+          "4.1",
+          "5.b",
+          "Re-sewing"
+        ],
+        [
+          "4.2",
+          "5.c",
+          "Leather dressing"
+        ],
+        [
+          "5",
+          "6",
+          "Delivery"
+        ],
+        [
+          "5.0",
+          "6.a",
+          "Courier, Lyon"
+        ],
+        [
+          "5.1",
+          "6.b",
+          "Courier, Paris"
+        ]
+      ],
+      "absent": []
+    },
+    "deep-scope.json": {
+      "rows": [
+        [
+          "0",
+          "1",
+          "Display stand"
+        ],
+        [
+          "0.0",
+          "1.a",
+          "Frame"
+        ],
+        [
+          "0.0.0",
+          "1.a.i",
+          "Timber"
+        ],
+        [
+          "0.0.0.0",
+          "1.a.i.i",
+          "Oak battens"
+        ],
+        [
+          "0.0.0.0.0",
+          "1.a.i.i.i",
+          "Finishing"
+        ],
+        [
+          "0.0.0.0.0.0",
+          "1.a.i.i.i.i",
+          "Sanding"
+        ],
+        [
+          "0.0.0.0.0.1",
+          "1.a.i.i.i.ii",
+          "Oiling"
+        ],
+        [
+          "0.0.0.0.0.1.0",
+          "1.a.i.i.i.ii.i",
+          "First coat"
+        ],
+        [
+          "0.0.0.0.0.1.0.0",
+          "1.a.i.i.i.ii.i.i",
+          "Dilution test"
+        ],
+        [
+          "0.0.0.0.0.1.1",
+          "1.a.i.i.i.ii.ii",
+          "Second coat"
+        ],
+        [
+          "1",
+          "2",
+          "Delivery"
+        ]
+      ],
+      "absent": []
+    }
+  },
+  "outlines": [
+    [
+      [
+        1
+      ],
+      "1"
+    ],
+    [
+      [
+        3,
+        1,
+        4,
+        1,
+        5
+      ],
+      "3.a.iv.i.v"
+    ],
+    [
+      [
+        1,
+        26
+      ],
+      "1.z"
+    ],
+    [
+      [
+        1,
+        27
+      ],
+      "1.aa"
+    ],
+    [
+      [
+        1,
+        702,
+        703
+      ],
+      "1.zz.dcciii"
+    ],
+    [
+      [
+        1,
+        2,
+        3999
+      ],
+      "1.b.mmmcmxcix"
+    ],
+    [
+      [
+        1,
+        2,
+        4000
+      ],
+      "1.b.i̅v̅"
+    ],
+    [
+      [
+        1,
+        2,
+        4001
+      ],
+      "1.b.i̅v̅i"
+    ],
+    [
+      [
+        1,
+        2,
+        9999
+      ],
+      "1.b.v̅i̅v̅cmxcix"
+    ],
+    [
+      [
+        1,
+        1,
+        12345,
+        2
+      ],
+      "1.a.x̅mmcccxlv.ii"
+    ],
+    [
+      [
+        1,
+        1,
+        40000
+      ],
+      "1.a.x̅x̅x̅x̅"
+    ],
+    [
+      [
+        1,
+        1,
+        900000
+      ],
+      "1.a.d̅c̅c̅c̅c̅"
+    ],
+    [
+      [
+        1,
+        1,
+        2500000
+      ],
+      "1.a.m̅m̅d̅"
+    ]
+  ]
+}

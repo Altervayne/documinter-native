@@ -2,12 +2,14 @@
  * The README.md of the Folder export of a document filled from data: what a developer who only receives the
  * folder needs to run it. The document title, the two compile commands (with the sample data, with their own),
  * the data conventions, a table of the fields, then for a document with Image fields how their paths are read
- * (and that a path naming no readable image stops the compile), and for one with Color fields the forms a color takes. Plain
+ * (and that a path naming no readable image stops the compile), for one with Color fields the forms a color takes, and
+ * for one with recursive fields (a tree) how deep the data may go. Plain
  * Markdown in English, the developer's language of code, and it names nothing but the document and Typst.
  */
 
 // -- Utils Imports --
 import { isTypstNewline } from './markupEscape'
+import { itemPathOf } from './model/dataPath'
 import { effectiveFormat, plainItemType } from './model/pressFields'
 import { resolveFields } from './model/pressData'
 
@@ -73,6 +75,24 @@ function imagesSection(press: PressLayer, paths: readonly string[], sourceName: 
    ]
 }
 
+/** The paths of the recursive fields, in field order. */
+function recursivePaths(fields: readonly ResolvedField[]): string[] {
+   return fields.flatMap(resolved => [...(resolved.field.recursive === true ? [resolved.path] : []), ...recursivePaths(resolved.fields ?? [])])
+}
+
+function treesSection(paths: readonly string[]): string[] {
+   return [
+      '## Trees',
+      '',
+      ...paths.map(path => {
+         const array = itemPathOf(path)?.array ?? path
+         return `- \`${path}\` holds more items of \`${array}\`: it repeats their shape, itself included, to any depth.`
+      }),
+      '',
+      'Typst reads data nested up to 127 JSON levels, about 62 levels of items under one another.',
+   ]
+}
+
 function colorsSection(paths: readonly string[]): string[] {
    return [
       '## Colors',
@@ -88,6 +108,7 @@ export function pressReadme(press: PressLayer, title: string, sourceName: string
    const resolved = resolveFields(press)
    const imagePaths = pathsOfType(resolved, 'image')
    const colorPaths = pathsOfType(resolved, 'color')
+   const treePaths = recursivePaths(resolved)
    const lines = [
       `# ${cell(title) || sourceName}`,
       '',
@@ -110,6 +131,7 @@ export function pressReadme(press: PressLayer, title: string, sourceName: string
       ...fieldRows(resolved),
       ...(imagePaths.length === 0 ? [] : ['', ...imagesSection(press, imagePaths, sourceName)]),
       ...(colorPaths.length === 0 ? [] : ['', ...colorsSection(colorPaths)]),
+      ...(treePaths.length === 0 ? [] : ['', ...treesSection(treePaths)]),
    ]
    return `${lines.join('\n')}\n`
 }

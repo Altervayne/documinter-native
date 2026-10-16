@@ -57,6 +57,32 @@ describe('canvasShortcutOf', () => {
       expect(press(surface, { key: 'e', code: 'KeyD', ctrlKey: true })).toBeNull()
    })
 
+   it('reads Cut, Copy and Paste by their letter, and by their place on a layout without Latin letters', () => {
+      for (const [letter, code, shortcut] of [['x', 'KeyX', 'cut'], ['c', 'KeyC', 'copy'], ['v', 'KeyV', 'paste']] as const) {
+         expect(press(surface, { key: letter, code, ctrlKey: true })).toBe(shortcut)
+         expect(press(surface, { key: letter.toUpperCase(), code, metaKey: true })).toBe(shortcut)
+         expect(press(surface, { key: String.fromCodePoint(0x44f), code, ctrlKey: true })).toBe(shortcut)
+         // A layout whose key in that place types another Latin letter keeps that letter's own meaning.
+         expect(press(surface, { key: 'q', code, ctrlKey: true })).toBeNull()
+         expect(press(surface, { key: letter, code, ctrlKey: true, repeat: true })).toBeNull()
+         expect(press(surface, { key: letter, code })).toBeNull()
+         expect(press(surface, { key: letter, code, ctrlKey: true, shiftKey: true })).toBeNull()
+         expect(press(surface, { key: letter, code, ctrlKey: true, altKey: true })).toBeNull()
+      }
+   })
+
+   it('leaves native copy and paste to text fields, editable text, menus and windows', () => {
+      const input = place('<input type="text">')
+      const editable = place('<div contenteditable="true"><span>text</span></div>').firstElementChild as Element
+      const menu = place('<div role="menu"><button type="button">item</button></div>').firstElementChild as Element
+      const editorWindow = place('<div role="dialog" aria-modal="false"><button type="button">Close</button></div>', document.body)
+      for (const target of [input, editable, menu, editorWindow.firstElementChild as Element]) {
+         for (const [letter, code] of [['x', 'KeyX'], ['c', 'KeyC'], ['v', 'KeyV']]) {
+            expect(press(target, { key: letter, code, ctrlKey: true })).toBeNull()
+         }
+      }
+   })
+
    it('leaves Ctrl+Shift+D to the pane toggle and AltGr combinations alone', () => {
       expect(press(surface, { key: 'D', code: 'KeyD', ctrlKey: true, shiftKey: true })).toBeNull()
       expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true, altKey: true })).toBeNull()

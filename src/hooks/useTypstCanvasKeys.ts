@@ -14,11 +14,12 @@ import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useKeyboardMenuGuard } from './useKeyboardMenuGuard'
 import { useRuleActions } from './useRuleActions'
+import { useTypstClipboardKeys } from './useTypstClipboardKeys'
 import { useTypstNodeCommands } from './useTypstNodeCommands'
 
 // -- Utils Imports --
 import { isMenuItem } from '../lib/contextMenuNavigation'
-import { canvasShortcutOf } from '../lib/typst/canvasShortcuts'
+import { canvasShortcutOf, isClipboardShortcut } from '../lib/typst/canvasShortcuts'
 import { nodeElementOf } from '../lib/typst/keyboardMenuAnchor'
 import { nodeMenuEntries } from '../lib/typst/nodeMenuEntries'
 import { isOverlayOpen } from '../lib/typst/surfaceKeys'
@@ -26,14 +27,14 @@ import { canvasModeOf } from '../lib/typst/templateMode'
 
 // -- Type Imports --
 import type { TypstCanvasMenu } from './useTypstCanvasMenu'
-import type { CanvasShortcut } from '../lib/typst/canvasShortcuts'
+import type { CanvasShortcut, ClipboardShortcut } from '../lib/typst/canvasShortcuts'
 
 // #############
 // # CONSTANTS #
 // #############
 
 /** The node menu row each shortcut runs. */
-const ENTRY_OF: Record<Exclude<CanvasShortcut, 'menu'>, string> = {
+const ENTRY_OF: Record<Exclude<CanvasShortcut, 'menu' | ClipboardShortcut>, string> = {
    edit:      'edit',
    duplicate: 'duplicate',
    moveUp:    'moveUp',
@@ -65,9 +66,10 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
    const commands = useTypstNodeCommands()
    const rules = useRuleActions()
    const armMenuKey = useKeyboardMenuGuard()
+   const clipboardKeys = useTypstClipboardKeys(editing.select)
 
    /** Runs the selected node's menu row for the shortcut; false where the menu leaves it out or disables it. */
-   function runEntry(shortcut: Exclude<CanvasShortcut, 'menu'>): boolean {
+   function runEntry(shortcut: Exclude<CanvasShortcut, 'menu' | ClipboardShortcut>): boolean {
       const nodeId = editing.selectedId
       const canvas = scrollRef.current
       if (nodeId === null || canvas === null) return false
@@ -100,6 +102,7 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
          if (isFree && !event.repeat) canvasMenu.openFromKeys()
          return true
       }
+      if (isClipboardShortcut(shortcut)) return isFree && clipboardKeys(event)
       if (!isFree || !runEntry(shortcut)) return false
       event.preventDefault()
       return true

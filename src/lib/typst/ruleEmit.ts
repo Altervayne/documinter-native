@@ -1,8 +1,8 @@
 /*
  * Rules as Typst. Every rule's condition is defined once, by name, in a Conditions section after the helpers:
  * the developer's name for it, or a generated `rule-N`, never a Typst keyword or a name the source already uses;
- * a condition reading an item of an array is a function of the item (and of its number when it reads the row
- * number). Equal conditions under one name share one definition. A comparison flagged incomplete where it sits
+ * a condition reading an item of an array is a function of the item (and of its number, level or outline when it
+ * reads them). Equal conditions under one name share one definition. A comparison flagged incomplete where it sits
  * (a deleted or retyped field, a repeat changed under it) is written as what it gives on data lacking the value:
  * false for a positive test, true for its negation. So an incomplete visibility still decides (a Show when on a
  * deleted field hides its target), while an incomplete style rule never fires and is left out. Every test is
@@ -15,7 +15,7 @@
  */
 
 // -- Utils Imports --
-import { arrayAncestors, fieldAt, isRowNumberPath, itemValueArray } from './model/dataPath'
+import { LEVEL_KEY, OUTLINE_KEY, ROW_NUMBER_KEY, arrayAncestors, fieldAt, itemValueArray, reservedFieldOf } from './model/dataPath'
 import { plainItemType, valueTypeAt } from './model/pressFields'
 import { conditionText } from './model/ruleCanonical'
 import { conditionComparisons, conditionProblems, isConditionWellFormed, isRuleComplete } from './model/ruleChecks'
@@ -44,6 +44,11 @@ export interface TestScope {
    item:   string
    /** The name its 1-based number is bound to, or null while the items are being filtered. */
    number: string | null
+   /** The expression of its level (1 outside a tree), or null outside every repeat. */
+   level:   string | null
+   /** The expression of its outline (its number outside a tree), or null while the items are being filtered and
+    *  outside every repeat. */
+   outline: string | null
 }
 
 /** One named condition of the Conditions section. */
@@ -68,6 +73,15 @@ export interface RuleEmitter {
 // The parameter names of a condition on an item.
 const ITEM_PARAMETER = 'item'
 const NUMBER_PARAMETER = 'number'
+const LEVEL_PARAMETER = 'level'
+const OUTLINE_PARAMETER = 'outline'
+
+/** The parameter each built-in field of an item is passed in, in the order a definition takes them. */
+const BUILT_IN_PARAMETERS: readonly (readonly [string, string])[] = [
+   [ROW_NUMBER_KEY, NUMBER_PARAMETER],
+   [LEVEL_KEY, LEVEL_PARAMETER],
+   [OUTLINE_KEY, OUTLINE_PARAMETER],
+]
 
 // Names a condition may never take: Typst keywords, the helpers and bindings the source defines, and the
 // standard library names the source calls. A rule named "table" would otherwise break every table after it.
@@ -79,6 +93,7 @@ const RESERVED_NAMES: ReadonlySet<string> = new Set([
    'format-money', 'format-percent', 'format-date', 'format-short-date', 'number-marks', 'currency-marks', 'month-names',
    'short-month-names', 'row',
    'row-number', 'item', 'number', 'accent', 'row-index', 'printed-rows', 'row-copy', 'label',
+   'tree-rows', 'entry', 'depth', 'level', 'outline', 'row-level', 'row-outline', 'numbering', 'pad',
    'table', 'text', 'block', 'grid', 'rgb', 'strong', 'emph', 'underline', 'strike', 'highlight', 'image', 'align',
    'str', 'int', 'float', 'decimal', 'counter', 'page', 'place', 'box', 'rotate', 'columns', 'raw', 'link', 'line',
    'enum', 'list', 'heading', 'par', 'linebreak', 'parbreak', 'pagebreak', 'colbreak', 'json', 'bytes', 'sys',
@@ -131,11 +146,13 @@ function flaggedComparisons(fields: readonly DataField[], condition: Condition, 
    return new Set(conditionProblems(fields, condition, scope).map(problem => problem.comparison))
 }
 
-/** The parameters a condition's definition takes: the item when a comparison it reads one, and its number when
- *  it reads the row number. A flagged comparison reads nothing. */
+/** The parameters a condition's definition takes: the item when a comparison it reads one, then its number, its
+ *  level and its outline, each when it reads it. A flagged comparison reads nothing. */
 function conditionParameters(condition: Condition, flagged: ReadonlySet<Comparison>): string[] {
    const paths = conditionComparisons(condition).filter(comparison => !flagged.has(comparison)).flatMap(comparisonPaths)
-   if (paths.some(isRowNumberPath)) return [ITEM_PARAMETER, NUMBER_PARAMETER]
+   const builtIn = new Set<string | undefined>(paths.map(path => reservedFieldOf(path)?.key))
+   const reads = BUILT_IN_PARAMETERS.filter(([key]) => builtIn.has(key)).map(([, parameter]) => parameter)
+   if (reads.length > 0) return [ITEM_PARAMETER, ...reads]
    return paths.some(path => arrayAncestors(path).length > 0) ? [ITEM_PARAMETER] : []
 }
 
@@ -165,7 +182,9 @@ class ConditionCompiler {
 
    /** The value a path reads, as its type reads it. */
    private read(path: DataPath, type: DataFieldType): string {
-      if (isRowNumberPath(path)) return NUMBER_PARAMETER
+      const builtIn = reservedFieldOf(path)?.key
+      const parameter = BUILT_IN_PARAMETERS.find(([key]) => key === builtIn)
+      if (parameter !== undefined) return parameter[1]
       switch (type) {
          case 'string':
             this.helpers.add('text-at')
@@ -343,7 +362,15 @@ export function ruleEmitter(fields: readonly DataField[], sites: readonly RuleSi
          if (name === undefined) return null
          const parameters = conditionParameters(rule.condition, flagged)
          if (parameters.length === 0) return name
-         return parameters.length > 1 && scope.number !== null ? `${name}(${scope.item}, ${scope.number})` : `${name}(${scope.item})`
+         const values: Readonly<Record<string, string | null>> = {
+            [ITEM_PARAMETER]:    scope.item,
+            [NUMBER_PARAMETER]:  scope.number,
+            [LEVEL_PARAMETER]:   scope.level,
+            [OUTLINE_PARAMETER]: scope.outline,
+         }
+         // A built-in field the scope does not bind is flagged there, so it is never a parameter; kept total anyway.
+         const written = parameters.map(parameter => values[parameter]).filter(value => value !== null && value !== undefined)
+         return `${name}(${written.join(', ')})`
       },
    }
 }
@@ -355,7 +382,9 @@ export function conditionsSection(definitions: readonly ConditionDefinition[]): 
       const parameters = definition.parameters.length === 0 ? '' : `(${definition.parameters.join(', ')})`
       return `#let ${definition.name}${parameters} = ${definition.expression}`
    })
-   return `// Conditions over the data, each defined once. One that reads an item of an array takes the item, and its\n// number when it reads the row number.\n${lines.join('\n')}`
+   const readsTree = definitions.some(definition => definition.parameters.includes(LEVEL_PARAMETER) || definition.parameters.includes(OUTLINE_PARAMETER))
+   const reads = readsTree ? 'number, level or outline when it reads them' : 'number when it reads the row number'
+   return `// Conditions over the data, each defined once. One that reads an item of an array takes the item, and its\n// ${reads}.\n${lines.join('\n')}`
 }
 
 // ############

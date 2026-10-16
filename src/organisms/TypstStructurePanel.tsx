@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 
 // -- Icon Imports --
 import { ChevronDown, ChevronRight, Copy, File, FileText, LayoutTemplate, Minus, TriangleAlert } from 'lucide-react'
@@ -26,6 +26,7 @@ import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useLengthFormat } from '../hooks/useLengthFormat'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstClipboardKeys } from '../hooks/useTypstClipboardKeys'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { useStoredChoice } from '../hooks/useStoredChoice'
 import { STRUCTURE_FOLDS_CHOICE } from '../lib/panelSettings'
@@ -122,10 +123,15 @@ export function TypstStructurePanel() {
       scrollRef.current?.focus({ preventScroll: true })
       editing.reveal(nodeId)
    }
-   const handleDeleteKey = useTypstDeleteKey(nodeId => {
+   function selectAfterRemoval(nodeId: NodeId | null): void {
       if (nodeId === null) editing.select(null)
       else editing.reveal(nodeId)
-   })
+   }
+   const handleDeleteKey = useTypstDeleteKey(selectAfterRemoval)
+   const handleClipboardKeys = useTypstClipboardKeys(selectAfterRemoval)
+   function handleKeyDown(event: KeyboardEvent<HTMLElement>): void {
+      if (!handleClipboardKeys(event)) handleDeleteKey(event)
+   }
 
    // A node selected on the page or in another panel brings its row into view here too.
    const { selectedId } = editing
@@ -193,7 +199,7 @@ export function TypstStructurePanel() {
    }
 
    return (
-      <div ref={scrollRef} tabIndex={-1} onKeyDown={handleDeleteKey} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 outline-none">
+      <div ref={scrollRef} tabIndex={-1} onKeyDown={handleKeyDown} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 outline-none">
          {tree.templates.length > 0 && <GroupLabel text={t.typstStructurePageTemplates} />}
          {tree.templates.map(template => {
             const isOpen = editing.templateMode === template.masterId

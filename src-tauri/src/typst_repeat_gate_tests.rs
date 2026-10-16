@@ -5,9 +5,10 @@
 // compile. In the preview every printed item reaches the page as groups labeled `rep-<id>-<index>`, the index
 // being the item's place in its array; no label reaches an exported page, and the labels move no glyph. Then the
 // brand sheet (colorsGate.test.ts), whose frames, cells, callouts and table lines take their colors from the data or
-// keep their own, and the value probe, whose page the TypeScript value rules answered first. Last the logo sheet
+// keep their own, and the value probe, whose page the TypeScript value rules answered first. Then the logo sheet
 // (imagesGate.test.ts), whose images read their files from the data: each form prints the file the data names or
-// its fallback, and a path to a missing file stops the Folder's compile.
+// its fallback, and a path to a missing file stops the Folder's compile. Last the tree invoice (treeGate.test.ts), one
+// table range walking a tree of lines, held line by line to what the TypeScript twin says each sample prints.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -582,4 +583,232 @@ fn the_preview_prints_the_fallback_for_a_path_no_sample_image_holds() {
 #[test]
 fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
   assert_eq!(glyph_places(&logo_sheet_preview(None)), glyph_places(&logo_folder("spring-fair.json")));
+}
+
+// ####################
+// # TREES
+// ####################
+
+// The tree invoice of scene 15 and its variants (treeGate.test.ts): one table range walking a tree of lines. Each
+// folder's twin.json holds what the TypeScript twin (ruleEvaluation.ts) says each sample prints; the pages read back
+// from the stock compile and the app's preview must say the same, line for line, trail for trail.
+
+const TREE_CASES: [&str; 5] = ["tree-invoice", "tree-hidden-and-filtered", "tree-empty-null", "tree-deep", "tree-fr"];
+
+/// One printed line as the twin gives it: its copy label's trail, its outline, its label.
+type TwinRow = (String, String, String);
+
+/// What the twin says about one case.
+struct Twin {
+  table:    String,
+  header:   String,
+  source:   String,
+  active:   String,
+  columns:  usize,
+  pattern:  String,
+  /// Per sample file: the printed lines, and the labels that never print.
+  samples:  Vec<(String, Vec<TwinRow>, Vec<String>)>,
+  outlines: Vec<(Vec<u64>, String)>,
+}
+
+fn twin(case: &str) -> Twin {
+  let text = std::fs::read_to_string(gate_folder(case).join("twin.json")).expect("the twin is readable");
+  let value: serde_json::Value = serde_json::from_str(&text).expect("the twin is JSON");
+  let text_of = |value: &serde_json::Value| value.as_str().expect("a string").to_string();
+  let samples = value["samples"]
+    .as_object()
+    .expect("the samples")
+    .iter()
+    .map(|(name, sample)| {
+      let rows = sample["rows"].as_array().expect("the rows").iter().map(|row| (text_of(&row[0]), text_of(&row[1]), text_of(&row[2]))).collect();
+      let absent = sample["absent"].as_array().expect("the absent labels").iter().map(text_of).collect();
+      (name.clone(), rows, absent)
+    })
+    .collect();
+  let outlines = value["outlines"]
+    .as_array()
+    .expect("the outlines")
+    .iter()
+    .map(|probe| (probe[0].as_array().expect("the numbers").iter().map(|number| number.as_u64().expect("a number")).collect(), text_of(&probe[1])))
+    .collect();
+  Twin {
+    table: text_of(&value["table"]),
+    header: text_of(&value["header"]),
+    source: text_of(&value["source"]),
+    active: text_of(&value["active"]),
+    columns: value["columns"].as_u64().expect("the column count") as usize,
+    pattern: text_of(&value["pattern"]),
+    samples,
+    outlines,
+  }
+}
+
+fn tree_folder(case: &str, twin: &Twin, sample_name: &str) -> PagedDocument {
+  compiled(&part(case, "folder"), &twin.source, &[("data", &format!("samples/{sample_name}"))])
+}
+
+/// A case's preview through the app's compile, a sample of its own Folder as the data.
+fn tree_preview(case: &str, sample_name: &str) -> PagedDocument {
+  let data = std::fs::read_to_string(part(case, "folder").join("samples").join(sample_name)).expect("the sample is readable");
+  app_preview(case, Some(data))
+}
+
+/// Whether a page line is the printed line: its outline, its label when it has one, then its other cells.
+fn starts_row(line: &str, outline: &str, label: &str) -> bool {
+  let start = if label.is_empty() { outline.to_string() } else { format!("{outline} | {label}") };
+  line == start || line.starts_with(&format!("{start} | "))
+}
+
+/// Holds the tree's lines on the pages to the twin's: the first right after the header, each next one on the line
+/// after it, or right after the header the next page repeats.
+fn assert_rows(pages: &[Vec<String>], twin: &Twin, rows: &[TwinRow], context: &str) {
+  let header = find_line(pages, |line| line == twin.header).unwrap_or_else(|| panic!("{context}: the header prints:\n{}", page_text(pages)));
+  let (mut page, mut index) = header;
+  for (_, outline, label) in rows {
+    index += 1;
+    if index < pages[page].len() && starts_row(&pages[page][index], outline, label) {
+      continue;
+    }
+    page += 1;
+    let repeated = pages.get(page).and_then(|lines| lines.iter().position(|line| *line == twin.header));
+    index = repeated.unwrap_or_else(|| panic!("{context}: {outline} {label:?} follows the line before it:\n{}", page_text(pages))) + 1;
+    assert!(
+      pages[page].get(index).is_some_and(|line| starts_row(line, outline, label)),
+      "{context}: {outline} {label:?} opens page {}:\n{}",
+      page + 1,
+      page_text(pages)
+    );
+  }
+  if rows.is_empty() {
+    assert_eq!(pages[header.0].get(header.1 + 1), None, "{context}: no line follows the header:\n{}", page_text(pages));
+  }
+}
+
+/// The trails of a table's copy labels in the order they are first met, and how many groups each labels.
+fn tree_trails(document: &PagedDocument, table: &str) -> (Vec<String>, BTreeMap<String, usize>) {
+  let prefix = format!("rep-{table}-");
+  let mut order = Vec::new();
+  let mut counts = BTreeMap::new();
+  for label in copy_labels(document) {
+    if let Some(trail) = label.strip_prefix(&prefix) {
+      if !counts.contains_key(trail) {
+        order.push(trail.to_string());
+      }
+      *counts.entry(trail.to_string()).or_insert(0) += 1;
+    }
+  }
+  (order, counts)
+}
+
+#[test]
+fn compiles_each_tree_folder_from_its_default_data_from_each_sample_and_alone() {
+  for case in TREE_CASES {
+    let twin = twin(case);
+    let default = page_lines(&compiled(&part(case, "folder"), &twin.source, &[]));
+    assert_eq!(default, page_lines(&tree_folder(case, &twin, &twin.active)), "{case}: the default data is the active sample");
+    for (sample_name, _, _) in &twin.samples {
+      tree_folder(case, &twin, sample_name);
+    }
+    assert_eq!(page_lines(&compiled(&part(case, "single"), &twin.source, &[])), default, "{case}: the Single .typ prints the active sample");
+  }
+}
+
+// Risk N4: the emitted walk and the TypeScript flatten are twins. Every line the twin prints prints, in its order,
+// with its outline; every label it leaves out stays out; the preview labels each line by the twin's trail.
+#[test]
+fn prints_every_tree_line_the_typescript_twin_prints_in_its_order_with_its_outline() {
+  for case in TREE_CASES {
+    let twin = twin(case);
+    for (sample_name, rows, absent) in &twin.samples {
+      let context = format!("{case} {sample_name}");
+      let pages = page_lines(&tree_folder(case, &twin, sample_name));
+      assert_rows(&pages, &twin, rows, &context);
+      for label in absent {
+        assert!(!page_text(&pages).contains(label.as_str()), "{context}: {label:?} does not print:\n{}", page_text(&pages));
+      }
+      let preview = tree_preview(case, sample_name);
+      assert_rows(&page_lines(&preview), &twin, rows, &format!("{context} (preview)"));
+      let (order, counts) = tree_trails(&preview, &twin.table);
+      let trails: Vec<String> = rows.iter().map(|(trail, _, _)| trail.clone()).collect();
+      assert_eq!(order, trails, "{context}: the preview labels each line by the twin's trail, in order");
+      assert!(counts.values().all(|&groups| groups == twin.columns), "{context}: one labeled block per cell: {counts:?}");
+    }
+  }
+}
+
+#[test]
+fn no_copy_label_reaches_an_exported_tree_page_and_the_labels_move_no_glyph() {
+  for case in TREE_CASES {
+    let twin = twin(case);
+    for (sample_name, _, _) in &twin.samples {
+      let export = tree_folder(case, &twin, sample_name);
+      assert_eq!(copy_labels(&export), Vec::<String>::new(), "{case} {sample_name}: the export carries no copy label");
+      let root = folder_copy(&format!("{case}/preview"), &format!("tree-glyphs-{}", sample_name.trim_end_matches(".json")));
+      std::fs::copy(part(case, "folder").join("samples").join(sample_name), root.join("data.json")).expect("the data is copied");
+      let preview = compiled(&root, "main.typ", &[]);
+      assert_eq!(glyph_places(&preview), glyph_places(&export), "{case} {sample_name}: the preview lays out every glyph where the export does");
+    }
+  }
+}
+
+#[test]
+fn typst_writes_every_outline_the_way_the_twin_does() {
+  for case in ["tree-invoice", "tree-fr"] {
+    let twin = twin(case);
+    let probes: Vec<String> = twin
+      .outlines
+      .iter()
+      .map(|(numbers, _)| format!("#block(numbering({:?}, {}))", twin.pattern, numbers.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")))
+      .collect();
+    let source = format!("#set page(width: 12cm, height: auto)\n{}\n", probes.join("\n"));
+    let document = compile_bundle_for_tests(&[SourceFile { path: "/main.typ".to_string(), text: source }]).expect("the probes compile");
+    let printed: Vec<String> = page_lines(&document).concat();
+    let expected: Vec<String> = twin.outlines.iter().map(|(_, text)| text.clone()).collect();
+    assert_eq!(printed, expected, "{case}: Typst's numbering and the twin's outline agree");
+  }
+}
+
+// Typst stops a `while` loop after 10000 turns; the walk takes its lines in batches, so a tree may print more.
+#[test]
+fn walks_a_tree_of_more_lines_than_a_while_loop_turns() {
+  let lines: Vec<serde_json::Value> = (0..3000)
+    .map(|index| serde_json::json!({ "label": format!("Line {index}"), "sub_lines": [{ "label": "a" }, { "label": "b", "sub_lines": [{ "label": "c" }] }] }))
+    .collect();
+  let mut files = preview_files("tree-deep", Some(serde_json::json!({ "lines": lines }).to_string()));
+  let main = files.iter_mut().find(|file| file.path == "/main.typ").expect("the bundle holds its main source");
+  main.text = "#import \"/press.typ\": *\n#let walked = tree-rows(rows(\"lines\"), key: \"sub_lines\")\n#walked.len() #walked.last().number.map(str).join(\".\")\n".to_string();
+  let document = compile_bundle_for_tests(&files).unwrap_or_else(|errors| panic!("the walk compiles: {errors:?}"));
+  assert_eq!(page_lines(&document).concat(), vec!["12000 3000.2.1".to_string()]);
+}
+
+#[test]
+fn indents_each_level_one_step_up_to_level_six() {
+  let twin = twin("tree-deep");
+  let runs = styled_lines(&tree_folder("tree-deep", &twin, "deep-scope.json"));
+  let start = |text: &str| runs.iter().flatten().flatten().find(|run| run.text == text).map(|run| run.x).unwrap_or_else(|| panic!("{text} prints"));
+  let step = 5.0 * 72.0 / 25.4;
+  for (outer, inner) in [("Display stand", "Frame"), ("Frame", "Timber"), ("Oak battens", "Finishing"), ("Finishing", "Sanding")] {
+    assert!((start(inner) - start(outer) - step).abs() < 0.01, "{inner} is one step in from {outer}");
+  }
+  // Level 6 (Sanding, Oiling) is the cap: levels 7 and 8 print at its indent.
+  for deeper in ["First coat", "Second coat", "Dilution test"] {
+    assert!((start(deeper) - start("Sanding")).abs() < 0.01, "{deeper} prints at level 6's indent");
+  }
+}
+
+#[test]
+fn prints_the_top_level_in_bold_and_a_flat_table_with_its_level_and_outline() {
+  let invoice = twin("tree-invoice");
+  let runs = styled_lines(&tree_folder("tree-invoice", &invoice, "march-invoice.json"));
+  let weight = |text: &str| runs.iter().flatten().flatten().find(|run| run.text == text).map(|run| run.weight).unwrap_or_else(|| panic!("{text} prints"));
+  assert!(weight("Slipcases") > weight("Assembly"), "the top level prints in bold, the levels below it not");
+
+  let rules = twin("tree-hidden-and-filtered");
+  let document = tree_folder("tree-hidden-and-filtered", &rules, "full-order.json");
+  let pages = page_lines(&document);
+  for line in ["1 | 1 | 1 | Guest books, bound", "2 | 1 | 2 | Slipcases", "6 | 1 | 6 | Delivery"] {
+    assert_eq!(count_lines(&pages, line), 1, "the flat table prints {line:?}:\n{}", page_text(&pages));
+  }
+  let fills: Vec<String> = styled_lines(&document).iter().flatten().flatten().filter(|run| run.text == "2.1").map(|run| run.fill.clone()).collect();
+  assert_eq!(fills, vec!["#b3261e".to_string()], "the outline 2.1 prints in red, by a rule on the outline");
 }

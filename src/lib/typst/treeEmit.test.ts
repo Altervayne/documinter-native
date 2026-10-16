@@ -1,0 +1,184 @@
+import { describe, it, expect } from 'vitest'
+
+import { emitTypstDocument, previewEmitOptions } from './emitDocument'
+import { buildTreeInvoiceDocument, TREE_TABLE_ID, treeInvoiceEnvelope } from './pressGate/invoiceTreeDocument'
+import { chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf } from './pressEmit'
+import { conditionIdentifier } from './ruleEmit'
+import { templateNumbersItems } from './model/itemNumbering'
+import { outlineText } from './model/ruleEvaluation'
+import { treeIndentColumn } from './model/treeBinding'
+import type { InlineContent } from '../../types'
+import type { BlockNode, FlowNode, TableRowBinding, TypstDocument } from './model/types'
+
+// The tree range's emitter (TR3) below the golden folders (treeGate.test.ts): the loop head, the scope it gives
+// chips and rules, the copy label, the indented column, the separators between lines, and the built-in fields of a
+// flat repeat.
+
+const CHIP = '\u{FFFC}'
+
+function chip(path: string): InlineContent {
+   return [{ text: CHIP, field: path }]
+}
+
+function treeTable(document: TypstDocument): BlockNode {
+   const table = document.flow.find(node => node.id === TREE_TABLE_ID)
+   if (table?.kind !== 'block') throw new Error('the tree table')
+   return table
+}
+
+function withTable(document: TypstDocument, change: (table: BlockNode) => BlockNode): TypstDocument {
+   const table = treeTable(document)
+   return { ...document, flow: document.flow.map(node => (node === table ? change(table) : node)) }
+}
+
+function previewMain(document: TypstDocument): string {
+   return emitTypstDocument(document, treeInvoiceEnvelope(), previewEmitOptions(() => null)).main
+}
+
+const PRESS = buildTreeInvoiceDocument().press
+if (PRESS === undefined) throw new Error('the invoice has a Press')
+
+describe('the loop of a tree range', () => {
+   const tree = treeLoopOf('lines', 'lines[].sub_lines', undefined)
+
+   it('is a tree only when nested names a field directly under the repeated items', () => {
+      expect(tree).toEqual({ child: 'sub_lines', numbering: 'numbers' })
+      expect(treeLoopOf('lines', 'lines[].sub_lines', 'letters')).toEqual({ child: 'sub_lines', numbering: 'letters' })
+      expect(treeLoopOf('lines', undefined, 'letters')).toBeUndefined()
+      expect(treeLoopOf('lines', 'items[].sub_lines', undefined)).toBeUndefined()
+      expect(treeLoopOf('lines', 'lines[].#', undefined)).toBeUndefined()
+   })
+
+   it('walks the entries tree-rows gives, the filter written on the item and its depth, and binds the line from each', () => {
+      const scope = repeatScope('lines', 0, tree)
+      expect(repeatLoopHead(scope, { test: 'billed(item)', mode: 'showWhen' }, { numbered: false, indexed: false })).toEqual({
+         printed:   'tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => billed(item))',
+         binding:   'entry',
+         numbering: '',
+         prelude:   [
+            'let row = entry.line',
+            'let row-number = entry.number.last()',
+            'let row-level = entry.depth + 1',
+            'let row-outline = numbering("1.1.1", ..entry.number)',
+         ],
+      })
+      const inner = repeatScope('lines', 1, { child: 'sub_lines', numbering: 'letters' })
+      expect(repeatLoopHead(inner, null, { numbered: true, indexed: true })).toMatchObject({
+         printed: 'tree-rows(rows("lines"), key: "sub_lines")',
+         binding: 'entry-2',
+      })
+      expect(repeatLoopHead(inner, null, { numbered: true, indexed: true }).prelude).toContain('let row-2-outline = numbering("1.a.i", ..entry-2.number)')
+   })
+
+   it('labels a line by its path, after the indices of the items around the table', () => {
+      expect(treeCopyLabel('lines-table', 0)).toBe('label("rep-lines-table-" + entry.path.map(str).join("."))')
+      expect(treeCopyLabel('lines-table', 1)).toBe('label("rep-lines-table-" + str(row-index) + "." + entry-2.path.map(str).join("."))')
+   })
+
+   it('gives rules the level from the depth while filtering, and the bound names after', () => {
+      const scope = repeatScope('lines', 0, tree)
+      expect(testScope(scope, true)).toEqual({ array: 'lines', item: 'item', number: null, level: 'depth + 1', outline: null })
+      expect(testScope(scope)).toEqual({ array: 'lines', item: 'row', number: 'row-number', level: 'row-level', outline: 'row-outline' })
+      const flat = repeatScope('lines')
+      expect(testScope(flat, true)).toEqual({ array: 'lines', item: 'item', number: null, level: '1', outline: null })
+      expect(testScope(flat)).toEqual({ array: 'lines', item: 'row', number: 'row-number', level: '1', outline: 'str(row-number)' })
+      expect(testScope(null)).toEqual({ array: null, item: 'row', number: 'row-number', level: null, outline: null })
+   })
+
+   it('prints the number, the level and the outline, in a tree and in a flat repeat (level 1, outline the number)', () => {
+      const scope = repeatScope('lines', 0, tree)
+      expect(chipExpression(PRESS, 'lines[].#', scope)).toBe('str(row-number)')
+      expect(chipExpression(PRESS, 'lines[].#level', scope)).toBe('str(row-level)')
+      expect(chipExpression(PRESS, 'lines[].#outline', scope)).toBe('row-outline')
+      const flat = repeatScope('lines')
+      expect(chipExpression(PRESS, 'lines[].#level', flat)).toBe('"1"')
+      expect(chipExpression(PRESS, 'lines[].#outline', flat)).toBe('str(row-number)')
+      expect(chipExpression(PRESS, 'lines[].#level', null)).toBeNull()
+   })
+
+   it('keeps its names away from a condition', () => {
+      for (const name of ['tree-rows', 'entry', 'depth', 'level', 'outline', 'row-level', 'row-outline', 'numbering', 'pad']) {
+         expect(conditionIdentifier(name)).toBe(`${name}-rule`)
+      }
+   })
+})
+
+describe('the outline the twin writes', () => {
+   it('writes roman numerals past 3999 as Typst does: an overline per letter, 4000 the one pair', () => {
+      const overline = '̅'
+      expect(outlineText([1, 1, 3999], 'letters')).toBe('1.a.mmmcmxcix')
+      expect(outlineText([1, 1, 4001], 'letters')).toBe(`1.a.i${overline}v${overline}i`)
+      expect(outlineText([1, 1, 9999], 'letters')).toBe(`1.a.v${overline}i${overline}v${overline}cmxcix`)
+      expect(outlineText([1, 1, 40000], 'letters')).toBe(`1.a.${`x${overline}`.repeat(4)}`)
+      expect(outlineText([1, 1, 2500000], 'letters')).toBe(`1.a.m${overline}m${overline}d${overline}`)
+   })
+})
+
+describe('the indented column', () => {
+   const binding: TableRowBinding = { row: 0, repeat: 'lines', nested: 'lines[].sub_lines' }
+   const label = chip('lines[].label')
+
+   it('is the first column not holding only numbering chips', () => {
+      expect(treeIndentColumn(binding, [[chip('lines[].#outline'), label]], 2)).toBe(1)
+      expect(treeIndentColumn(binding, [[[...chip('lines[].#'), { text: ' ' }, ...chip('lines[].#level')], label]], 2)).toBe(1)
+      expect(treeIndentColumn(binding, [[label, chip('lines[].#outline')]], 2)).toBe(0)
+      expect(treeIndentColumn(binding, [[[{ text: 'No. ' }, ...chip('lines[].#')], label]], 2)).toBe(0)
+      expect(treeIndentColumn(binding, [[[], label]], 2)).toBe(0)
+   })
+
+   it('reads every row of the range, a blank cell under a numbering chip still numbering', () => {
+      const twoRows: TableRowBinding = { ...binding, rowCount: 2 }
+      expect(treeIndentColumn(twoRows, [[chip('lines[].#outline'), label], [[], chip('lines[].qty')]], 2)).toBe(1)
+      expect(treeIndentColumn(twoRows, [[chip('lines[].#outline'), label], [chip('lines[].qty'), []]], 2)).toBe(0)
+   })
+
+   it('is the binding\'s own when it names one inside the table, and column 0 when every column numbers', () => {
+      expect(treeIndentColumn({ ...binding, indentColumn: 0 }, [[chip('lines[].#outline'), label]], 2)).toBe(0)
+      expect(treeIndentColumn({ ...binding, indentColumn: 5 }, [[chip('lines[].#outline'), label]], 2)).toBe(1)
+      expect(treeIndentColumn(binding, [[chip('lines[].#outline')]], 1)).toBe(0)
+   })
+})
+
+describe('a tree table', () => {
+   it('indents the column the binding names, by its own step', () => {
+      const document = withTable(buildTreeInvoiceDocument(), table => ({
+         ...table, rowBindings: table.rowBindings?.map(binding => ({ ...binding, indentColumn: 3, indent: { unit: 'em', value: 1.5 } })),
+      }))
+      const main = previewMain(document)
+      expect(main).toContain('#pad(left: calc.min(entry.depth, 5) * 1.5em)[#field("total", from: row, format: "amount")]')
+      expect(main.match(/#pad\(/g)).toHaveLength(1)
+   })
+
+   it('writes its separator before every line but the first: a sub-line follows its parent', () => {
+      const document = withTable(buildTreeInvoiceDocument(), table => ({
+         ...table, lines: 'custom', lineEdges: [{ axis: 'horizontal', line: 'between', column: 0, weight: 'thin', color: 'rule' }],
+      }))
+      expect(previewMain(document)).toContain('\n    ..if entry.depth > 0 or row-number > 1 {(table.hline(')
+   })
+
+   it('writes no copy label and no helper in a source that leaves the app, and only the helper a tree needs', () => {
+      const document = buildTreeInvoiceDocument()
+      const exported = emitTypstDocument(document, treeInvoiceEnvelope())
+      expect(exported.main).not.toContain('row-copy')
+      expect(exported.main).toContain('table.cell(breakable: false)[#row-outline]')
+      expect(exported.main).toContain('table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#field("label", from: row)]]')
+   })
+
+   it('inside a Repeat, labels its lines after the Repeat\'s item', () => {
+      const document = buildTreeInvoiceDocument()
+      const table = treeTable(document)
+      const repeat: FlowNode = { kind: 'repeat', id: 'copies', array: 'lines', body: [table] }
+      const main = previewMain({ ...document, flow: [repeat] })
+      expect(main).toContain('..for entry-2 in tree-rows(rows("lines"), key: "sub_lines") {')
+      expect(main).toContain(`let row-2-copy = label("rep-${TREE_TABLE_ID}-" + str(row-index) + "." + entry-2.path.map(str).join("."))`)
+   })
+})
+
+describe('a flat repeat reading the built-in fields of a tree', () => {
+   it('numbers its items for a chip on the level or the outline', () => {
+      const body: FlowNode[] = [{ kind: 'block', id: 'level', type: 'p', richText: chip('lines[].#level') }]
+      expect(templateNumbersItems(body, { array: 'lines' })).toBe(true)
+      expect(templateNumbersItems([{ kind: 'block', id: 'outline', type: 'p', richText: chip('lines[].#outline') }], { array: 'lines' })).toBe(true)
+      expect(templateNumbersItems([{ kind: 'block', id: 'label', type: 'p', richText: chip('lines[].label') }], { array: 'lines' })).toBe(false)
+   })
+})

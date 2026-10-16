@@ -1,0 +1,27 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 348,
+    "end": 435
+  },
+  {
+    "id": "customer",
+    "file": "/main.typ",
+    "start": 437,
+    "end": 488
+  },
+  {
+    "id": "dates",
+    "file": "/main.typ",
+    "start": 490,
+    "end": 593
+  },
+  {
+    "id": "invoice-lines",
+    "file": "/main.typ",
+    "start": 595,
+    "end": 1795,
+    "repeat": true
+  }
+]

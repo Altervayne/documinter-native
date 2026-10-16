@@ -266,7 +266,12 @@ function childKeyOf(repeat: TreeRepeat): string | null {
    return nestedChildKey(repeat.array, repeat.nested)
 }
 
+// Typst's own table (0.15.1): from 4000 up a numeral takes a combining overline (U+0305) per letter, and only 4000 has a
+// subtractive pair (9000 is v + iv, 40000 is four x).
+const OVERLINE = '\u0305'
 const ROMAN_NUMERALS: readonly [number, string][] = [
+   [1000000, `m${OVERLINE}`], [500000, `d${OVERLINE}`], [100000, `c${OVERLINE}`], [50000, `l${OVERLINE}`], [10000, `x${OVERLINE}`],
+   [5000, `v${OVERLINE}`], [4000, `i${OVERLINE}v${OVERLINE}`],
    [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i'],
 ]
 
