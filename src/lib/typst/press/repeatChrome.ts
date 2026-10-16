@@ -254,6 +254,17 @@ export function copyItemName(document: TypstDocument, holderId: NodeId, copy: Co
 // # STATUS #
 // ##########
 
+/** The item a node of a template prints in the copy picked (`copy`), else in the first copy that prints, with the
+ *  array it belongs to. Null for a node outside every template and while no copy prints. */
+export function copyItemOf(document: TypstDocument, nodeId: NodeId, copy: CopyTrail | null): { array: DataPath; item: JsonValue | undefined } | null {
+   const holder = templateHolderOf(document, nodeId)
+   const source = holder === null ? null : ownRepeatSource(holder)
+   const items = source === null ? null : itemsOf(document, source)
+   if (source === null || items === null || items.printed.length === 0) return null
+   const shown = items.printed.find(context => copy !== null && context.trail?.[0] === copy[0]) ?? items.printed[0]
+   return { array: source.array, item: shown.item }
+}
+
 /** The line for a selected node of a template, in the copy picked (`copy`), else in the first copy that prints. Null
  *  for a node outside every template, for a Repeat itself, and while no copy prints. */
 export function copyStatusOf(document: TypstDocument, nodeId: NodeId, copy: CopyTrail | null): CopyStatus | null {

@@ -33,6 +33,8 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
    const imageId = image.id
    const frameId = frame.id
    const refusal = frameFitRefusalText(frame, t)
+   // A frame whose image is read from the data fits the image it falls back to.
+   const fitTitle = image.from?.image === undefined ? t.typstImageFitFrame : t.typstFitUsesFallback
    const setFit = (fit: ImageFit): void => {
       editing.commit(typstPropertyUndoKind(imageId, 'fit'), document => setImageFit(document, imageId, fit), { coalesce: false })
    }
@@ -44,7 +46,7 @@ export function TypstImageFitField({ frame }: { frame: PlacedNode }) {
                variant="default"
                size="sm"
                disabled={refusal !== null}
-               title={refusal ?? t.typstImageFitFrame}
+               title={refusal ?? fitTitle}
                className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-hover"
                onClick={() => editing.commit(typstPropertyUndoKind(frameId, 'fit-frame'), document => fitFrameToImage(document, frameId), { coalesce: false })}
             >

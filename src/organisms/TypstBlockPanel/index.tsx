@@ -107,6 +107,12 @@ export function TypstBlockPanel() {
       if (contentFocus !== null && contentFocus === focusedLeafId) openContent()
    }, [contentFocus, focusedLeafId])
 
+   // A menu asked for the picker of a property in Content (an image, a callout's color): that section opens first.
+   const { bindRequest } = editing
+   useEffect(() => {
+      if (bindRequest !== null && bindRequest !== undefined) openContent()
+   }, [bindRequest])
+
    const guide = editing.selectedGuide
    if (operations === null && guide !== null && guide.masterId !== editing.templateMode) {
       return <TypstTemplateSettings masterId={guide.masterId} folds={folds} guidesOnly />

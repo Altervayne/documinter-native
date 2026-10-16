@@ -134,6 +134,11 @@ export function useTypstNodeCommands(): NodeMenuCommands {
       fitFrame: frameId => commitProperty(frameId, 'fit-frame', document => fitFrameToImage(document, frameId), STRUCTURAL),
       setCellAlign: (cellId, change) => commitProperty(cellId, 'cell-align', document => setCellAlign(document, cellId, change), STRUCTURAL),
       setColumnAlign: (tableId, column, align) => commitProperty(tableId, `columnAlign:${column}`, document => setColumnAlign(document, tableId, column, align)),
+      bindFromData: (nodeId, target) => {
+         if (editing.selectedId !== nodeId) editing.select(nodeId)
+         shell?.revealPanel('block')
+         editing.requestBind(target)
+      },
       setSlot: (nodeId, on) => {
          const node = findNode(editing.document, nodeId)?.node
          if (node === undefined || !isSlotEligible(node)) return

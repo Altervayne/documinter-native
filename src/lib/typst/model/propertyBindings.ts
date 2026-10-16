@@ -77,6 +77,20 @@ function withBinding(node: FlowNode, target: BindingTarget, path: DataPath | nul
 // # PUBLIC API #
 // ##############
 
+/** The path the property of `target` reads now, or undefined while it reads nothing. */
+export function bindingPathOf(document: TypstDocument, target: BindingTarget): DataPath | undefined {
+   const node = findNode(document, target.nodeId)?.node
+   return node === undefined ? undefined : boundPath(node, target)
+}
+
+/** The arrays whose items the property of `target` may read where it is printed, innermost first, for the field
+ *  picker: the enclosing Repeat's, a repeated grid row's, and for a table's line color its own repeated rows'. Empty
+ *  for a node the document no longer holds. */
+export function bindingScopeArrays(document: TypstDocument, target: BindingTarget): (DataPath | null)[] {
+   const node = findNode(document, target.nodeId)?.node
+   return node === undefined ? [] : bindingArrays(node, { ...target, path: '' }, enclosingArray(document, target.nodeId))
+}
+
 /** Why `path` cannot give `property` a value where the arrays in `arrays` are in scope, or null when it can. */
 export function bindingPathProblem(fields: readonly DataField[], path: DataPath, property: BoundProperty, arrays: readonly (DataPath | null)[]): BindingProblem | null {
    const type = valueTypeAt(fields, path)

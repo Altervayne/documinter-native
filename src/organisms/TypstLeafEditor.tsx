@@ -286,7 +286,7 @@ function LeafComponent({ leaf, block, anchorRect }: LeafComponentProps) {
       case 'h2':
       case 'h3':
       case 'h4':      return <ParagraphBlock block={block} patch={patch} />
-      case 'callout': return <CalloutBlock block={block} patch={patch} />
+      case 'callout': return <CalloutBlock block={block} patch={patch} hideStylePicker />
       case 'code':    return <CodeBlock block={block} patch={patch} />
       case 'math':    return <MathBlock block={block} patch={patch} />
       case 'graph':   return <GraphBlock block={block} patch={patch} onInsertBlockAfter={insertBlockAfter} />

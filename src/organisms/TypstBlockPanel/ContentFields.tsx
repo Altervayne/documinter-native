@@ -1,9 +1,10 @@
 /*
  * The Content section: what the node says. A text block's text (a slot's placeholder shows while it is empty, in a
  * repeat's template a hint at the item's fields; it takes the focus when a Repeat's array was just chosen), the
- * title's single line, an image's picture with Replace and its caption, an image frame's picture, a page number's
- * style. A title has a look of its own and a document without data stores it as a plain string, so a mark typed
- * with a shortcut is dropped from it before it is stored.
+ * title's single line, a callout's style and color, an image's picture with Replace and its caption, an image
+ * frame's picture (both can read the picture from the data), a page number's style. A title has a look of its own
+ * and a document without data stores it as a plain string, so a mark typed with a shortcut is dropped from it
+ * before it is stored.
  */
 
 // -- Type Imports --
@@ -26,6 +27,7 @@ import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { PANEL_INPUT_CLASS, PANEL_TEXT_CLASS } from '../../molecules/typstPanelClasses'
 import { TypstContentField } from '../TypstContentField'
+import { CalloutColorField } from './CalloutColorField'
 import { ImagePictureField } from './ImagePictureField'
 
 // #############
@@ -98,13 +100,13 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
    }
    if (node.kind === 'pageNumber') return <PageNumberStyleField node={node} onChange={style => operations.patchNode('pageNumber', { style }, 'style')} />
    if (node.kind === 'placed' && isImageFrame(node) && node.body[0].kind === 'block') {
-      return <ImagePictureField image={node.body[0]} onOpenEditor={onOpenEditor} />
+      return <ImagePictureField image={node.body[0]} onOpenEditor={onOpenEditor} canBind />
    }
    if (leaf === null || leafOperations === null) return null
    if (leaf.type === 'image') {
       return (
          <>
-            <ImagePictureField image={leaf} onOpenEditor={onOpenEditor} />
+            <ImagePictureField image={leaf} onOpenEditor={onOpenEditor} canBind />
             <TypstInspectorField label={t.typstCanvasImageCaption}>
                <input
                   type="text"
@@ -124,17 +126,20 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
    // In a repeat's template the field says that "{" reaches the item's own fields.
    const placeholder = slotPlaceholderOf(leaf) ?? (templateHolderOf(editing.document, leaf.id) === null ? t.typstCanvasContentPlaceholder : t.typstTemplatePlaceholder)
    return (
-      <TypstContentField
-         key={leaf.id}
-         nodeId={leaf.id}
-         field={{ kind: 'richText' }}
-         content={leaf.richText ?? []}
-         onCommit={richText => leafOperations.patchText({ richText })}
-         placeholder={placeholder}
-         className={PANEL_TEXT_CLASS}
-         focusRequest={editing.contentFocus === leaf.id}
-         onFocusTaken={() => editing.focusContent(null)}
-      />
+      <>
+         <TypstContentField
+            key={leaf.id}
+            nodeId={leaf.id}
+            field={{ kind: 'richText' }}
+            content={leaf.richText ?? []}
+            onCommit={richText => leafOperations.patchText({ richText })}
+            placeholder={placeholder}
+            className={PANEL_TEXT_CLASS}
+            focusRequest={editing.contentFocus === leaf.id}
+            onFocusTaken={() => editing.focusContent(null)}
+         />
+         {leaf.type === 'callout' && <CalloutColorField leaf={leaf} />}
+      </>
    )
 }
 

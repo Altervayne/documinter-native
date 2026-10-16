@@ -14,6 +14,8 @@ import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 import { flowDocument, imageLeaf, leaf, testMaster } from '../lib/typst/emitTestDocuments'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { buildColorsDocument, CALLOUT_ID } from '../lib/typst/pressGate/colorsDocument'
+import { buildImagesDocument, LOGO_FRAME_ID, LOGO_ID, POSTER_ID } from '../lib/typst/pressGate/imagesDocument'
 import { TypstBlockPanel } from './TypstBlockPanel'
 import { TypstBlocksPanel } from './TypstBlocksPanel'
 import { TypstStructurePanel } from './TypstStructurePanel'
@@ -373,6 +375,66 @@ describe('the open menu', () => {
       expect(editing().selectedId).toBe('grid')
       expect(editing().previewRingId).toBeNull()
       expect(stage.commits).toEqual([])
+   })
+})
+
+describe('Image from data and Color from data', () => {
+   it('are first in Data on an image, an image frame and a callout, and on nothing else', () => {
+      render(buildImagesDocument())
+      for (const [nodeId, row] of [[POSTER_ID, 'imageFromData'], [LOGO_FRAME_ID, 'imageFromData']]) {
+         select(nodeId)
+         openMore()
+         const lines = menuLines()
+         expect(lines[lines.indexOf('# Data') + 1]).toBe('Image from data...')
+         expect(document.body.querySelector(`[data-menu-row-id="${row}"]`)).not.toBeNull()
+         key('Escape')
+      }
+      select('title')
+      openMore()
+      expect(menuLines()).not.toContain('Image from data...')
+      expect(menuLines()).not.toContain('Color from data...')
+      key('Escape')
+      act(() => root.render(createElement('div')))
+      render(buildColorsDocument())
+      select(CALLOUT_ID)
+      openMore()
+      const lines = menuLines()
+      expect(lines[lines.indexOf('# Data') + 1]).toBe('Color from data...')
+      key('Escape')
+      // A frame's fill and border, a cell's fill and a table's line color stay in the panel.
+      select('card-swatch')
+      openMore()
+      expect(menuLines()).not.toContain('Color from data...')
+   })
+
+   it('select the node, show the Block panel and ask for the property\'s picker, changing nothing', () => {
+      render(buildImagesDocument())
+      select('title')
+      contextMenu(structureRow(LOGO_FRAME_ID))
+      choose('imageFromData')
+      expect(editing().selectedId).toBe(LOGO_FRAME_ID)
+      expect(editing().bindRequest).toEqual({ nodeId: LOGO_ID, property: 'image' })
+      expect(stage.revealed).toContain('block')
+      expect(stage.commits).toEqual([])
+      act(() => root.render(createElement('div')))
+      render(buildColorsDocument())
+      select('card-name')
+      contextMenu(structureRow(CALLOUT_ID))
+      choose('colorFromData')
+      expect(editing().selectedId).toBe(CALLOUT_ID)
+      expect(editing().bindRequest).toEqual({ nodeId: CALLOUT_ID, property: 'calloutColor' })
+      expect(stage.commits).toEqual([])
+   })
+
+   it('are left out of a document with no data', () => {
+      render(guide())
+      select('para')
+      openMore()
+      expect(menuLines()).not.toContain('Image from data...')
+      key('Escape')
+      select('logo')
+      openMore()
+      expect(menuLines()).not.toContain('Image from data...')
    })
 })
 

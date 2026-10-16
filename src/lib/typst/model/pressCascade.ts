@@ -14,7 +14,7 @@
 // -- Utils Imports --
 import { mergeRuns } from '../../inline'
 import { mapInlineContents, rewriteNodes } from './inlineFields'
-import { walkDocument } from './nodeIndex'
+import { walkDocument, walkNodes } from './nodeIndex'
 import { mapNodeBindings, nodeBindings } from './propertyFrom'
 import { nodeRuleSites } from './ruleSites'
 
@@ -230,10 +230,11 @@ function conditionPaths(condition: Condition): DataPath[] {
    return paths
 }
 
-/** Every place a path matching `matches` is written, in document order. */
-export function pathUsages(document: TypstDocument, matches: (path: DataPath) => boolean): FieldUsage[] {
+/** Every place a path matching `matches` is written, in document order, then in the trees of `extra` (nodes written
+ *  in place of the document's own, such as the last good versions of quarantined nodes). */
+export function pathUsages(document: TypstDocument, matches: (path: DataPath) => boolean, extra: readonly FlowNode[] = []): FieldUsage[] {
    const usages: FieldUsage[] = []
-   walkDocument(document, ({ node }) => {
+   const collect = (node: FlowNode): void => {
       const record = (kind: FieldUsageKind, path: DataPath, target?: RuleTarget): void => {
          if (matches(path)) usages.push({ nodeId: node.id, kind, path, ...(target === undefined ? {} : { target }) })
       }
@@ -258,6 +259,8 @@ export function pathUsages(document: TypstDocument, matches: (path: DataPath) =>
             for (const path of conditionPaths(rule.condition)) record('style', path, site.target)
          }
       }
-   })
+   }
+   walkDocument(document, ({ node }) => collect(node))
+   for (const root of extra) walkNodes([root], { kind: 'flow' }, [], 'flow', ({ node }) => collect(node))
    return usages
 }

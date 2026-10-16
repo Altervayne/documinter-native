@@ -2,11 +2,14 @@
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { RotateCcw } from 'lucide-react'
+import { Database, RotateCcw, X } from 'lucide-react'
 
 // -- Lib / Context Imports --
 import { clsx } from '../lib/clsx'
 import { useLang } from '../contexts/LangContext'
+
+// -- Component Imports --
+import { DataTypeIcon } from '../atoms/DataTypeIcon'
 
 // #########
 // # TYPES #
@@ -18,6 +21,29 @@ export interface FieldReset {
    onReset: () => void
 }
 
+/** What a field shows of the property it can read from the data: the button that picks the field, and once a field
+ *  is picked, its chip, what this copy reads, a note when the binding cannot read, and the unbind cross. The
+ *  field's own control then sits under `fallbackLabel`: it prints when the data gives nothing usable. */
+export interface FieldBinding {
+   /** The type of field the property reads: its glyph and the words around it. */
+   type:          'color' | 'image'
+   /** The path the property reads as its chip shows it, null while it reads nothing. */
+   chip:          string | null
+   /** What this copy (or this sample) reads, null for no line. */
+   valueLine:     string | null
+   /** Why the binding prints its fallback, null when it reads its field. */
+   problem:       string | null
+   isOpen:        boolean
+   /** The database button's tooltip: "Image from data" or "Color from data". */
+   title:         string
+   clearTitle:    string
+   fallbackLabel: string
+   /** The line under the fallback, saying when it prints. */
+   fallbackHelp?: string
+   onOpen:        (button: HTMLButtonElement) => void
+   onClear:       () => void
+}
+
 interface TypstInspectorFieldProps {
    label:    string
    children: ReactNode
@@ -27,6 +53,8 @@ interface TypstInspectorFieldProps {
    reset?:   FieldReset | null
    /** Content at the end of the label row (an action on the field). */
    trailing?: ReactNode
+   /** The property can read its value from the data: a database button ends the label row. */
+   binding?: FieldBinding
 }
 
 // #############
@@ -34,11 +62,13 @@ interface TypstInspectorFieldProps {
 // #############
 
 /** One field of a Typst Block panel: its label over its control, and an optional help line. */
-export function TypstInspectorField({ label, children, help, reset, trailing }: TypstInspectorFieldProps) {
+export function TypstInspectorField({ label, children, help, reset, trailing, binding }: TypstInspectorFieldProps) {
    const { t } = useLang()
    const resetTitle = reset == null ? '' : t.typstFieldResetTo.replace('{value}', () => reset.to)
+   const isBound = binding?.chip != null
+   const pushesEnd = reset == null && trailing === undefined
    return (
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1" data-bound={isBound ? '' : undefined}>
          <div className="flex min-h-4 items-center gap-1">
             <span data-field-label="" className={clsx('min-w-0 truncate text-[11.5px] leading-4 font-medium', reset == null ? 'text-muted' : 'text-text')}>{label}</span>
             {reset != null && (
@@ -54,9 +84,54 @@ export function TypstInspectorField({ label, children, help, reset, trailing }: 
                </button>
             )}
             {trailing !== undefined && <span className={clsx('flex shrink-0 items-center', reset == null && 'ml-auto')}>{trailing}</span>}
+            {binding !== undefined && (
+               <button
+                  type="button"
+                  data-field-data=""
+                  title={binding.title}
+                  aria-label={`${label}: ${binding.title}`}
+                  aria-pressed={isBound}
+                  onClick={event => binding.onOpen(event.currentTarget)}
+                  className={clsx(
+                     'inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded border-0 transition-colors',
+                     pushesEnd && 'ml-auto',
+                     isBound || binding.isOpen ? 'bg-data/20 text-data' : 'bg-transparent text-faint hover:bg-hover hover:text-data',
+                  )}
+               >
+                  <Database size={12} />
+               </button>
+            )}
          </div>
-         {children}
-         {help !== undefined && <span className="text-[11px] leading-snug text-muted">{help}</span>}
+         {binding?.chip != null ? (
+            <>
+               <div data-bound-row="" className="flex min-h-7 items-center gap-1.5 rounded-md border border-data/40 bg-data/6 py-0 pl-1.5 pr-1">
+                  <DataTypeIcon type={binding.type} size={13} className="shrink-0 text-data" />
+                  <span data-bound-chip="" className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-data">{binding.chip}</span>
+                  <button
+                     type="button"
+                     data-bound-clear=""
+                     title={binding.clearTitle}
+                     aria-label={`${label}: ${binding.clearTitle}`}
+                     onClick={binding.onClear}
+                     className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted transition-colors hover:bg-hover hover:text-text"
+                  >
+                     <X size={13} />
+                  </button>
+               </div>
+               {binding.valueLine !== null && <span data-bound-value="" className="text-[11.5px] leading-snug text-muted">{binding.valueLine}</span>}
+               {binding.problem !== null && <span data-bound-problem="" className="text-[11px] leading-snug text-yellow">{binding.problem}</span>}
+               <div data-fallback="" className="flex flex-col gap-1 pt-0.5">
+                  <span className="text-[11px] leading-4 font-medium text-muted">{binding.fallbackLabel}</span>
+                  {children}
+               </div>
+               {(binding.fallbackHelp ?? help) !== undefined && <span className="text-[11px] leading-snug text-muted">{binding.fallbackHelp ?? help}</span>}
+            </>
+         ) : (
+            <>
+               {children}
+               {help !== undefined && <span className="text-[11px] leading-snug text-muted">{help}</span>}
+            </>
+         )}
       </div>
    )
 }

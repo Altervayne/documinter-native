@@ -88,7 +88,7 @@ export function LayoutFields({ leaf }: { leaf: BlockNode }) {
       <>
          <TypstInspectorField
             label={t.typstCanvasWidth}
-            help={t.typstCanvasWidthHint}
+            help={leaf.type === 'image' && leaf.from?.image !== undefined ? t.typstFlowImageHint : t.typstCanvasWidthHint}
             reset={leaf.blockWidth === undefined ? null : { to: '100%', onReset: () => operations.patchLeaf({ blockWidth: undefined }, 'blockWidth') }}
          >
             <NumberField

@@ -23,7 +23,7 @@ import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
 import type { BoundProperty } from './model/propertyFrom'
 import type { RuleSite } from './model/ruleSites'
 import type { StyleRule, Visibility } from './model/ruleTypes'
-import type { DataFieldFormat, DataPath, NodeId, PressLayer, TypstDocument, TypstStyles } from './model/types'
+import type { DataFieldFormat, DataPath, FlowNode, NodeId, PressLayer, TypstDocument, TypstStyles } from './model/types'
 import type { VisibilityMode } from './model/ruleTypes'
 import type { ConditionDefinition, RuleHelper, TestScope } from './ruleEmit'
 
@@ -515,15 +515,22 @@ export function imageExpression(press: PressLayer, path: DataPath, scope: Repeat
 }
 
 /** The emitter of a document's Press and what it needs from the helpers, for the rules at `sites` (the
- *  document's, and those of any stand-in written in place of a node). */
-export function pressEmission(document: TypstDocument, press: PressLayer, sites: readonly RuleSite[]): { emitter: PressEmitter; uses: PressUses } {
+ *  document's, and those of any stand-in written in place of a node). `standIns` are the trees written in place of
+ *  the document's own nodes (the last good versions of quarantined nodes): what they read from the data needs its
+ *  helpers defined too, or the page calls a helper that does not exist. */
+export function pressEmission(
+   document: TypstDocument,
+   press:    PressLayer,
+   sites:    readonly RuleSite[],
+   standIns: readonly FlowNode[] = [],
+): { emitter: PressEmitter; uses: PressUses } {
    const rules = ruleEmitter(press.fields, sites)
    const formats = new Set<DataFieldFormat>()
    let repeats = false
    let itemItself = false
    let colors = false
    let images = false
-   for (const usage of pathUsages(document, () => true)) {
+   for (const usage of pathUsages(document, () => true, standIns)) {
       if (usage.kind === 'repeat') repeats = true
       if (usage.kind === 'property' && valueTypeAt(press.fields, usage.path) === 'color' && usage.property !== 'image') {
          colors = true

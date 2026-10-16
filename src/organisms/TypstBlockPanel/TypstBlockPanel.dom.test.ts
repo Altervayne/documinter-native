@@ -231,7 +231,7 @@ describe('the section order', () => {
       expect(container.querySelector('[data-panel-summary]')?.textContent).toBe('2 col \u00d7 1 row + header')
       expect(sections()).toEqual(['columns', 'rowsLines', 'layout', 'placedItems', 'link'])
       expect(labels(section('columns'))).toEqual(['Column alignment', 'Column widths'])
-      expect(labels(section('rowsLines'))).toEqual(['Header row', 'Lines'])
+      expect(labels(section('rowsLines'))).toEqual(['Header row', 'Lines', 'Line color'])
       expect(button('Edit in window')?.disabled).toBe(false)
    })
 
@@ -266,7 +266,7 @@ describe('the section order', () => {
       show(footerDocument(), 'number', 'master')
       expect(sections()).toEqual(['content', 'frame'])
       expect(labels(section('content'))).toEqual(['Number style'])
-      expect(labels(section('frame'))).toEqual(['Grid cell: Align content'])
+      expect(labels(section('frame'))).toEqual(['Grid cell: Align content', 'Fill'])
    })
 
    it('speaks French', () => {

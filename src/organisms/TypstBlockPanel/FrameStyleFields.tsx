@@ -1,6 +1,7 @@
 /*
  * The Frame style section of a placed item: the look of its frame whatever it holds, its border color and width,
  * corner radius, padding and fill. Each part is absent until set and resets to none; each change is one undo step.
+ * The border's color and the fill can each be read from the data, the color set here then being the fallback.
  */
 
 // -- Type Imports --
@@ -19,8 +20,9 @@ import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
 
 // -- Component Imports --
 import { LengthField } from '../../atoms/LengthField'
-import { ColorSwatchField } from '../../molecules/ColorSwatchField'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
+import { BindableField } from './BindableField'
+import { ColorField } from './ColorField'
 
 // #############
 // # CONSTANTS #
@@ -63,16 +65,20 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
 
    return (
       <>
+         <BindableField
+            target={{ nodeId: node.id, property: 'strokeColor' }}
+            label={t.typstPlacedBorder}
+            reset={stroke === undefined ? null : toNone({ stroke: null }, 'stroke')}
+         >
+            <ColorField
+               color={stroke?.color ?? null}
+               title={t.typstPlacedBorderColor}
+               noneLabel={t.typstPlacedNoColor}
+               onPick={color => setFrame({ stroke: { widthPt: stroke?.widthPt ?? DEFAULT_BORDER_WIDTH_PT, color } }, 'stroke')}
+               onClear={() => setFrame({ stroke: null }, 'stroke')}
+            />
+         </BindableField>
          <div className="flex gap-2">
-            <TypstInspectorField label={t.typstPlacedBorder} reset={stroke === undefined ? null : toNone({ stroke: null }, 'stroke')}>
-               <ColorField
-                  color={stroke?.color ?? null}
-                  title={t.typstPlacedBorderColor}
-                  noneLabel={t.typstPlacedNoColor}
-                  onPick={color => setFrame({ stroke: { widthPt: stroke?.widthPt ?? DEFAULT_BORDER_WIDTH_PT, color } }, 'stroke')}
-                  onClear={() => setFrame({ stroke: null }, 'stroke')}
-               />
-            </TypstInspectorField>
             <TypstInspectorField label={t.typstPlacedBorderWidth} reset={stroke === undefined ? null : toNone({ stroke: null }, 'stroke')}>
                <LengthField
                   value={stroke === undefined ? null : { unit: 'pt', value: stroke.widthPt }}
@@ -87,16 +93,21 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
                   className="w-full"
                />
             </TypstInspectorField>
-         </div>
-         <div className="flex gap-2">
             {lengthField(t.typstPlacedRadius, node.frame?.radius,
                value => setFrame({ radius: value === null || value.mm <= 0 ? null : enteredLength(value) }, 'radius'),
                () => setFrame({ radius: null }, 'radius'))}
+         </div>
+         <div className="flex gap-2">
             {lengthField(t.typstPlacedPadding, node.frame?.inset,
                value => setFrame({ inset: value === null || value.mm <= 0 ? null : enteredLength(value) }, 'inset'),
                () => setFrame({ inset: null }, 'inset'))}
+            <div className="min-w-0 flex-1" />
          </div>
-         <TypstInspectorField label={t.typstPlacedFill} reset={node.frame?.fill === undefined ? null : toNone({ fill: null }, 'fill')}>
+         <BindableField
+            target={{ nodeId: node.id, property: 'fill' }}
+            label={t.typstPlacedFill}
+            reset={node.frame?.fill === undefined ? null : toNone({ fill: null }, 'fill')}
+         >
             <ColorField
                color={node.frame?.fill ?? null}
                title={t.typstPlacedFillColor}
@@ -104,36 +115,7 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
                onPick={color => setFrame({ fill: color }, 'fill')}
                onClear={() => setFrame({ fill: null }, 'fill')}
             />
-         </TypstInspectorField>
+         </BindableField>
       </>
-   )
-}
-
-// ##########
-// # FIELDS #
-// ##########
-
-interface ColorFieldProps {
-   color:     string | null
-   title:     string
-   noneLabel: string
-   onPick:    (color: string) => void
-   onClear:   () => void
-}
-
-/** A swatch opening the app's color picker, with the color's hex beside it, or "None". */
-function ColorField({ color, title, noneLabel, onPick, onClear }: ColorFieldProps) {
-   return (
-      <div className="flex items-center gap-2">
-         <ColorSwatchField
-            value={color ?? 'transparent'}
-            title={title}
-            ariaLabel={title}
-            onChange={onPick}
-            onReset={onClear}
-            resetLabel={noneLabel}
-         />
-         <span className="min-w-0 truncate font-mono text-xs text-muted">{color ?? noneLabel}</span>
-      </div>
    )
 }

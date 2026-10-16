@@ -233,6 +233,28 @@ export function withNewItemsArray(
    return done.document === named.document ? { document, touched: [] } : done
 }
 
+/** Declares a Color or an Image field named after its type, in the item of `scope` where a Repeat or a repeated row
+ *  reads one (else at the root), seeded in every sample, then runs `then` on its path, all in one step: New Color
+ *  field... and New Image field... in the field picker of a bound property. Nothing changes when either part is
+ *  refused. Undo: structural. */
+export function withNewValueField(
+   document: TypstDocument,
+   scope:    DataPath | null,
+   type:     'color' | 'image',
+   options:  FieldSeedOptions,
+   then:     (next: TypstDocument, path: DataPath) => OperationResult,
+): OperationResult {
+   const fields = pressOf(document).fields
+   const scopeField = scope === null ? null : fieldAt(fields, scope)
+   const parentPath = scopeField !== null && holdsFields(scopeField) ? scope : null
+   const siblings = parentPath === null ? fields : scopeField?.fields ?? []
+   const key = uniqueFieldKey(siblings, type)
+   const added = addSeededField(document, parentPath, siblings.length, { key, type }, options)
+   if (added.document === document) return added
+   const done = then(added.document, newFieldPath(document, parentPath, key))
+   return done.document === added.document ? { document, touched: [] } : done
+}
+
 /** Runs `then` on `array`, or on a new Array field of items made for it in the same step when `array` is null. */
 export function withChosenArray(
    document: TypstDocument,

@@ -23,7 +23,7 @@ import type { ReactElement, ReactNode } from 'react'
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
    BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Check, ChevronsDownUp,
-   ChevronsUpDown, Columns3, Copy, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
+   ChevronsUpDown, Columns3, Copy, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
    Ratio, Repeat, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
 
@@ -61,6 +61,7 @@ import type { CopyTrail } from './copyRegions'
 import type { CellAlignChange, CellHorizontal } from './model/cellAlign'
 import type { NodeLocation } from './model/nodeIndex'
 import type { PlacedLayer } from './model/placedLayer'
+import type { BindingTarget } from './model/propertyBindings'
 import type { RuleTarget } from './model/ruleSites'
 import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
 import type { RepeatMenuCommands } from './repeatMenuEntries'
@@ -128,6 +129,8 @@ export interface NodeMenuCommands extends RepeatMenuCommands {
     *  field for it in the same step. */
    repeatTableRow:  (tableId: NodeId, row: number, array: DataPath | null) => void
    stopTableRepeat: (tableId: NodeId) => void
+   /** Selects the node and opens the field picker of one of its properties in the Block panel. */
+   bindFromData:    (nodeId: NodeId, target: BindingTarget) => void
 }
 
 /** The Block panel's own entries, after the node's. */
@@ -553,6 +556,21 @@ function cellDataEntry(cell: NonNullable<NodeMenuSubTargets['cell']>, input: Nod
    return { ...base, entries: ruleMenuEntries(t, { kind: 'target', target: { kind: 'cell', nodeId, row: cell.row, column: cell.column } }, anchorRect, rules) }
 }
 
+/** Image from data... on a node whose main look is an image (an image, an image frame), Color from data... on a
+ *  callout: both open the field picker of that property in the Block panel. Every other bindable property (a
+ *  frame's fill and border, a cell's fill, a table's line color) stays in the panel. */
+function bindFromDataEntries(input: NodeMenuInput, node: FlowNode): ContextMenuEntry[] {
+   const { t, nodeId, commands } = input
+   const image = imageOf(node)
+   if (image !== null) {
+      return [{ id: 'imageFromData', label: t.typstMenuImageFromData, icon: <Database size={ICON} />, onSelect: () => commands.bindFromData(nodeId, { nodeId: image.id, property: 'image' }) }]
+   }
+   if (node.kind === 'block' && node.type === 'callout') {
+      return [{ id: 'colorFromData', label: t.typstMenuColorFromData, icon: <Database size={ICON} />, onSelect: () => commands.bindFromData(nodeId, { nodeId: node.id, property: 'calloutColor' }) }]
+   }
+   return []
+}
+
 /**
  * Data, where the Block panel shows its Data section. With nothing under the pointer: the node's three rules and
  * Repeat for each item of. On a printed field: "This field: {path}" and its rules inline, then the row and the cell
@@ -565,7 +583,7 @@ function dataGroup({ input, node, isFilled, isPageItem, sub }: MenuTarget): Cont
    if (isFilled || !showsDataSection(node, hasFields)) return []
    const ownHolder = repeatHolderOf(node)
    if (ownHolder !== null) return menuGroup(t.typstSectionData, repeatDataEntries(input, ownHolder))
-   const ownEntries = [...ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), ...startRepeatEntries(input, node)]
+   const ownEntries = [...bindFromDataEntries(input, node), ...ruleMenuEntries(t, { kind: 'target', target: { kind: 'node', nodeId } }, anchorRect, rules), ...startRepeatEntries(input, node)]
    const holder = repeatHolderOf(templateHolderOf(document, nodeId))
    const forEach = holder === null ? [] : [forEachEntry(input, holder)]
    const { cell, field } = sub

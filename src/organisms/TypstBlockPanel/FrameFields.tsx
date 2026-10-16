@@ -2,7 +2,7 @@
  * The Frame section: the box around what the node holds. For a placed item, its size with the edge that stays put
  * while a side fits its content, its rotation, where its content sits in it, and how an image alone in it fills
  * it. For an image alone in a placed frame, that fill. For a node sitting straight in a grid cell, the cell's Align
- * content. Each change is one undo step.
+ * content and Fill. Each change is one undo step.
  */
 
 // -- Type Imports --
@@ -29,6 +29,7 @@ import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { TypstContentAlignField } from '../TypstContentAlignField'
 import { TypstImageFitField } from '../TypstImageFitField'
 import { CellAlignField } from './CellAlignField'
+import { CellFillField } from './CellFillField'
 
 // #############
 // # CONSTANTS #
@@ -60,6 +61,7 @@ export function FrameFields({ node, item, leaf }: FrameFieldsProps) {
          {item !== null && <PlacedFrameFields node={item} />}
          {imageFrame !== null && <TypstImageFitField frame={imageFrame} />}
          <CellAlignField nodeId={node.id} />
+         <CellFillField nodeId={node.id} />
       </>
    )
 }

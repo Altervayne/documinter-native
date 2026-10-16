@@ -8,9 +8,11 @@ interface CalloutBlockProps {
    block: Block
    patch: (partial: Partial<Block>) => void
    readOnly?: boolean
+   /** True in a Typst document, whose callout has its style and color in the Block panel alone. */
+   hideStylePicker?: boolean
 }
 
-export function CalloutBlock({ block, patch, readOnly }: CalloutBlockProps) {
+export function CalloutBlock({ block, patch, readOnly, hideStylePicker }: CalloutBlockProps) {
    const { t } = useLang()
    const content: InlineContent = block.richText ?? []
    const customColor = block.calloutColor
@@ -26,7 +28,7 @@ export function CalloutBlock({ block, patch, readOnly }: CalloutBlockProps) {
 
    return (
       <>
-         {!readOnly && (
+         {!readOnly && hideStylePicker !== true && (
             <CalloutStylePicker
                current={block.style ?? 'info'}
                customColor={customColor}

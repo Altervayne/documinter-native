@@ -191,13 +191,18 @@ function emittedRuleSites(document: TypstDocument, quarantine: ReadonlyMap<NodeI
    return sites
 }
 
+/** The last good versions written in place of quarantined nodes. */
+function lastGoodNodes(quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefined): FlowNode[] {
+   return [...quarantine?.values() ?? []].flatMap(quarantined => (quarantined.kind === 'lastGood' ? [quarantined.node] : []))
+}
+
 /** The document as Typst source plus its side files and source map. */
 export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelope, options: TypstEmitOptions = {}): WrittenSource {
    const colors = resolveColors(envelope.docTheme)
    const leaves: BlockNode[] = []
    walkDocument(document, ({ node }) => { if (node.kind === 'block') leaves.push(node) })
    const layout = options.layout ?? 'standalone'
-   const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine))
+   const emission = document.press === undefined ? null : pressEmission(document, document.press, emittedRuleSites(document, options.quarantine), lastGoodNodes(options.quarantine))
    const press: PressEmitter | undefined = emission?.emitter
    const flowItems = drawsFlowItems(document, options.quarantine)
    const context: FlowEmitContext = {

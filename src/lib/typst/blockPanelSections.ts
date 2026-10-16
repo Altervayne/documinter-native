@@ -21,6 +21,7 @@ import { anchoredRunOf } from './model/placedAnchors'
 import { loneTextBlockOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
 import { nodeRuleSites } from './model/ruleSites'
+import { nodeBindings } from './model/propertyFrom'
 import { holdsTemplate } from './model/repeatPlacement'
 import { canBeSlot, isSlotEligible, slotFrameOf } from './model/slotSetting'
 import { templateEntryOf } from './templateMode'
@@ -100,6 +101,12 @@ function hasRepeat(node: FlowNode, leaf: BlockNode | null): boolean {
    return leaf !== null && leaf.type === 'table' && (leaf.rowBindings ?? []).some(binding => binding.repeat !== undefined)
 }
 
+/** Whether the node, or a node a placed item holds, reads a property from the data (an image, a color). */
+function readsFromData(node: FlowNode): boolean {
+   const held: readonly FlowNode[] = node.kind === 'placed' ? [node, ...node.body] : [node]
+   return held.some(entry => nodeBindings(entry).length > 0)
+}
+
 function holdsRules(node: FlowNode): boolean {
    const lone = loneTextBlockOf(node)
    return nodeRuleSites(node).length > 0 || (lone !== null && nodeRuleSites(lone).length > 0)
@@ -134,11 +141,11 @@ export function filledContentOf(document: TypstDocument, nodeId: NodeId): Filled
 // ############
 
 /** Whether the node holds a value the Data section shows: never on a page break or a page number; on any other
- *  node of a data document, or holding a repeat or rules, stale ones included; always on a Repeat, whose array is
- *  chosen there. */
+ *  node of a data document, or holding a repeat, rules or a property read from the data, stale ones included;
+ *  always on a Repeat, whose array is chosen there. */
 export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
    if (node.kind === 'break' || node.kind === 'pageNumber') return false
-   return hasFields || hasRepeat(node, panelLeafOf(node)) || holdsRules(node)
+   return hasFields || hasRepeat(node, panelLeafOf(node)) || holdsRules(node) || readsFromData(node)
 }
 
 /** Whether the Content section has something for the node: a text block's text, a title, an image's picture, a
@@ -168,7 +175,7 @@ function layoutChanged(leaf: BlockNode): boolean {
 
 function frameChanged(document: TypstDocument, node: FlowNode, item: PlacedNode | null, leaf: BlockNode | null): boolean {
    const cell = cellOfNode(document, node.id)?.cell
-   if (cell !== undefined && (cell.align !== undefined || cell.verticalAlign !== undefined)) return true
+   if (cell !== undefined && (cell.align !== undefined || cell.verticalAlign !== undefined || cell.fill !== undefined || cell.from !== undefined)) return true
    if (leaf?.type === 'image' && leaf.fit !== undefined) return true
    if (item === null) return false
    const image = isImageFrame(item) ? item.body[0] : null
@@ -229,13 +236,15 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (node.kind === 'repeat') add('layout', node.spaceAbove !== undefined || node.spaceBelow !== undefined)
    if (item !== null) add('placement', item.layer !== undefined)
    if (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null) add('frame', frameChanged(document, node, item, leaf))
-   if (item !== null) add('frameStyle', item.frame !== undefined, item.frame !== undefined)
+   // A fill or a border read from the data is a frame style in use, whatever the item stores itself.
+   if (item !== null) add('frameStyle', item.frame !== undefined || item.from !== undefined, item.frame !== undefined || item.from !== undefined)
    if (template !== null && (template.lockOf !== null || template.showsOn)) {
       const entry = templateEntryOf(document, nodeId)
       add('template', template.lockOf?.lock !== undefined || (template.showsOn && entry?.showsOn !== 'every'))
    }
-   // A repeat is what a Repeat is: only its rules mark its Data as changed.
-   if (showsDataSection(node, context.hasFields)) add('data', holdsRules(node) || (!holdsTemplate(node) && hasRepeat(node, leaf)))
+   // A repeat is what a Repeat is: only its rules mark its Data as changed. A property read from the data marks it
+   // too, though its control sits beside the value it falls back to.
+   if (showsDataSection(node, context.hasFields)) add('data', holdsRules(node) || readsFromData(node) || (!holdsTemplate(node) && hasRepeat(node, leaf)))
    if (anchored > 0 || canPlaceItemAt(document, node)) add('placedItems', false, anchored > 0)
    if (leaf !== null) add('link', leaf.handle !== undefined, leaf.handle !== undefined)
    return sections

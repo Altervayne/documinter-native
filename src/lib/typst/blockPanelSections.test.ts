@@ -264,3 +264,23 @@ describe('Place an item here', () => {
       expect(ids(document, 'in-repeat')).toContain('placedItems')
    })
 })
+
+describe('a property read from the data', () => {
+   it('marks Data as in use on a node reading one, and shows Data even with no field declared', () => {
+      const plainCallout = flowDocument([leaf('note', 'callout', { richText: [{ text: 'Offer' }] })])
+      expect(ids(plainCallout, 'note')).not.toContain('data')
+      const bound = flowDocument([leaf('note', 'callout', { richText: [{ text: 'Offer' }], from: { calloutColor: 'brand' } })])
+      expect(section(bound, 'note', 'data').changed).toBe(true)
+      expect(section(plainCallout, 'note', 'data', withFields).changed).toBe(false)
+   })
+
+   it('marks the Data of an image frame whose image reads the data, and keeps its Frame style in use for a bound fill', () => {
+      const logo = leaf('logo', 'image', { asset: 'a', from: { image: 'logo' } })
+      const document = flowDocument([frame([logo], { from: { fill: 'tint' } })])
+      expect(section(document, 'box', 'data', withFields).changed).toBe(true)
+      expect(section(document, 'box', 'frameStyle')).toMatchObject({ used: true, changed: true })
+      const bare = flowDocument([frame([leaf('logo', 'image', { asset: 'a' })])])
+      expect(section(bare, 'box', 'frameStyle')).toMatchObject({ used: false, changed: false })
+      expect(section(bare, 'box', 'data', withFields).changed).toBe(false)
+   })
+})

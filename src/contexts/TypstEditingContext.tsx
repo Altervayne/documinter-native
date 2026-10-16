@@ -8,6 +8,7 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
+import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, OperationResult, TrackSize, TypstDocument } from '../lib/typst/model/types'
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
@@ -172,6 +173,10 @@ export interface TypstEditing {
     *  first copy's paragraph of a Repeat whose array was just chosen (typing on the page waits for Phase 5). */
    contentFocus:     NodeId | null
    focusContent:     (nodeId: NodeId | null) => void
+   /** The property whose field in the Block panel opens its field picker the next time the panel shows it: asked by
+    *  a menu's Image from data... or Color from data..., which also selects the node. */
+   bindRequest:      BindingTarget | null
+   requestBind:      (target: BindingTarget | null) => void
    /** The Repeat whose array menu the page opens once its hairline shows: a Repeat just inserted, with no array. */
    arrayMenuFor:     NodeId | null
    requestArrayMenu: (repeatId: NodeId | null) => void

@@ -126,6 +126,41 @@ const RULES = ['---', '# Data', 'Show when...', 'Hide when...', 'Style rule...']
 const RULES_REPEAT = [...RULES, 'Repeat for each item of >']
 const TAIL = ['---', 'Show in Structure', '---', 'Delete']
 
+describe('Image from data and Color from data', () => {
+   const firstInData = (entries: readonly ContextMenuEntry[]): string => lines(entries)[lines(entries).indexOf('# Data') + 1]
+
+   it('come first in Data on an image, an image frame and a callout, each asking the panel for its property', () => {
+      const photo = menu('photo', { hasFields: true })
+      expect(firstInData(photo.entries)).toBe('Image from data...')
+      item(photo.entries, 'Image from data...').onSelect?.()
+      expect(photo.calls).toEqual([{ name: 'bindFromData', args: ['photo', { nodeId: 'photo', property: 'image' }] }])
+      // A frame holding an image binds the image it holds, the frame being the node the menu is for.
+      const flowFrame: PlacedNode = { ...logo, id: 'flowLogo', body: [imageLeaf('flowLogoImage', 'logo.png')] }
+      const frame = menu('flowLogo', { hasFields: true, document: flowDocument([flowFrame]) })
+      expect(firstInData(frame.entries)).toBe('Image from data...')
+      item(frame.entries, 'Image from data...').onSelect?.()
+      expect(frame.calls).toEqual([{ name: 'bindFromData', args: ['flowLogo', { nodeId: 'flowLogoImage', property: 'image' }] }])
+      const note = menu('note', { hasFields: true })
+      expect(firstInData(note.entries)).toBe('Color from data...')
+      item(note.entries, 'Color from data...').onSelect?.()
+      expect(note.calls).toEqual([{ name: 'bindFromData', args: ['note', { nodeId: 'note', property: 'calloutColor' }] }])
+   })
+
+   it('are left out of every other node, and of a document with no data', () => {
+      for (const id of ['para', 'head', 'grid', 'sticker', 'table']) {
+         expect(lines(menu(id, { hasFields: true }).entries).filter(line => line.endsWith('from data...')), id).toEqual([])
+      }
+      expect(lines(menu('photo').entries)).not.toContain('Image from data...')
+      expect(lines(menu('note').entries)).not.toContain('Color from data...')
+   })
+
+   it('are written in French', () => {
+      const entries = menu('photo', { hasFields: true, lang: french }).entries
+      expect(lines(entries)).toContain('Image depuis les données...')
+      expect(lines(menu('note', { hasFields: true, lang: french }).entries)).toContain('Couleur depuis les données...')
+   })
+})
+
 describe('a node menu per target', () => {
    it('gives a paragraph its verbs, Layout, Template, then Show in Structure and Delete, Data only on a data document', () => {
       expect(lines(menu('para').entries)).toEqual([
@@ -203,7 +238,7 @@ describe('a node menu per target', () => {
          '---', '# Layout', '[Layer: foreground]', expect.stringMatching(/^Fit frame to image/),
          '---', '# Lock', 'Free [x]', 'Position locked', 'Locked',
          '---', '# Page template', 'Done',
-         ...RULES, ...TAIL,
+         '---', '# Data', 'Image from data...', 'Show when...', 'Hide when...', 'Style rule...', ...TAIL,
       ])
       expect(item(entries, 'Done').shortcut).toBe('Esc')
       expect(item(entries, 'Locked').keepsOpen).toBe(true)
