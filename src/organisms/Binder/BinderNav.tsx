@@ -1,4 +1,4 @@
-import { FolderPlus, ChevronLeft, X, Files, LayoutTemplate } from 'lucide-react'
+import { FolderPlus, ChevronLeft, X, Library } from 'lucide-react'
 import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable'
 import type { BinderFolderRecord } from '../../types'
 import { useLang } from '../../contexts/LangContext'
@@ -11,12 +11,11 @@ export type FolderDropZone = 'before' | 'after' | 'nest'
 export interface FolderDropTarget { id: string; zone: FolderDropZone }
 
 interface BinderNavProps {
-   view:                 'documents' | 'templates'
-   onSelectDocuments:    () => void
-   onSelectTemplates:    () => void
    currentFolder:        BinderFolderRecord | null   // null = root ("All Documents")
    subfolders:           BinderFolderRecord[]
    folderDocumentCounts: Record<string, number>
+   /** Every document of the Binder, shown on the All Documents row. */
+   totalDocumentCount:   number
    selectedFolderId:     string | null
    editingFolderId:      string | null
    isDocumentDragging:   boolean
@@ -29,6 +28,7 @@ interface BinderNavProps {
    cancelRef?:           React.RefObject<HTMLDivElement | null>      // Cancel-move zone hit target
    isCancelTarget?:      boolean   // the cursor is over the Cancel-move dropzone
    onNavigateUp:         () => void
+   onNavigateRoot:       () => void
    onSelectFolder:       (id: string | null) => void
    onEnterFolder:        (folder: BinderFolderRecord) => void
    onNewFolder:          () => void
@@ -38,53 +38,43 @@ interface BinderNavProps {
 }
 
 /**
- * Left-hand drill-down folder panel. Lists the current folder's immediate subfolders (flat, no
- * nesting); double-click enters one. "New folder" creates a subfolder and enters inline rename.
+ * The Binder section's side list of folders, a drill-down. Under the "Folders" label, All Documents (back to the
+ * root), then the current folder's immediate subfolders (flat, no nesting); double-click enters one. "New folder"
+ * creates a subfolder and enters inline rename.
  */
 export function BinderNav({
-   view, onSelectDocuments, onSelectTemplates,
-   currentFolder, subfolders, folderDocumentCounts, selectedFolderId, editingFolderId, isDocumentDragging,
+   currentFolder, subfolders, folderDocumentCounts, totalDocumentCount, selectedFolderId, editingFolderId, isDocumentDragging,
    draggingDocFolderId, folderDropTarget, rootRef, backRef, isUpTarget, isDragging, cancelRef, isCancelTarget,
-   onNavigateUp, onSelectFolder, onEnterFolder, onNewFolder, onFolderMenu, onCommitRename, onCancelRename,
+   onNavigateUp, onNavigateRoot, onSelectFolder, onEnterFolder, onNewFolder, onFolderMenu, onCommitRename, onCancelRename,
 }: BinderNavProps) {
    const { t } = useLang()
-   const isTemplates = view === 'templates'
+   const atRoot = currentFolder === null
 
    return (
-      <div ref={rootRef} className="w-60 shrink-0 flex flex-col min-h-0 border-r border-border bg-frame">
-         {/* Toggles to the Documents view keeping whichever folder was open, so a trip to Templates
-             and back returns to it. Going up a level is the Back row's job, below. */}
-         <button
-            type="button"
-            onClick={onSelectDocuments}
-            className={`flex w-full items-center gap-1.5 px-3 py-2.5 border-b border-border text-xs font-semibold transition-colors cursor-pointer ${
-               !isTemplates ? 'bg-accent-fill/14 text-text' : 'text-muted hover:text-text hover:bg-hover'
-            }`}
-         >
-            <Files size={14} className="shrink-0" />
-            <span className="truncate">{t.binderAllDocuments}</span>
-         </button>
+      <div ref={rootRef} className="w-[232px] shrink-0 flex flex-col min-h-0 border-r border-border bg-dialog-side">
+         <div className="px-[18px] pt-2.5 pb-1.5 text-[10.5px] leading-none font-semibold uppercase tracking-[.06em] text-muted">{t.binderFolders}</div>
 
-         <button
-            type="button"
-            onClick={onSelectTemplates}
-            className={`flex w-full items-center gap-1.5 px-3 py-2.5 border-b border-border text-xs font-semibold transition-colors cursor-pointer ${
-               isTemplates ? 'bg-accent-fill/14 text-text' : 'text-muted hover:text-text hover:bg-hover'
-            }`}
-         >
-            <LayoutTemplate size={14} className="shrink-0" />
-            <span className="truncate">{t.binderTemplates}</span>
-         </button>
+         <div className="flex-1 overflow-y-auto px-2 pb-2 flex flex-col gap-0.5">
+            {/* All Documents: the root of the drill-down, and the row that reads as on while the root is shown. */}
+            <button
+               type="button"
+               onClick={onNavigateRoot}
+               className={`flex h-[30px] w-full items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors cursor-pointer ${
+                  atRoot ? 'bg-accent-fill/14 font-semibold text-text' : 'text-text hover:bg-hover'
+               }`}
+            >
+               <Library size={15} className="shrink-0 text-muted" />
+               <span className="flex-1 truncate text-left">{t.binderAllDocuments}</span>
+               <span className="shrink-0 text-[11.5px] font-normal text-muted">{totalDocumentCount}</span>
+            </button>
 
-         {!isTemplates && (
-         <div className="flex-1 overflow-y-auto p-1.5 flex flex-col gap-0.5">
             {/* Up-one-level row, and the up-drop target (backRef + isUpTarget) for a dragged card. */}
             {currentFolder && (
                <button
                   ref={backRef}
                   type="button"
                   onClick={onNavigateUp}
-                  className={`flex w-full items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer mb-0.5 ${
+                  className={`flex w-full items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                      isUpTarget ? 'bg-accent-fill/14 ring-1 ring-inset ring-accent-fill text-accent-text' : 'text-muted hover:text-text hover:bg-hover'
                   }`}
                >
@@ -129,7 +119,7 @@ export function BinderNav({
                   </span>
                </button>
             ) : (
-               <div className="sticky bottom-0 mt-1 bg-frame">
+               <div className="sticky bottom-0 mt-1 bg-dialog-side">
                   <button
                      type="button"
                      onClick={onNewFolder}
@@ -141,10 +131,6 @@ export function BinderNav({
                </div>
             )}
          </div>
-         )}
-
-         {/* Fills the remaining nav height so the panel keeps its shape in the Templates view. */}
-         {isTemplates && <div className="flex-1" />}
 
          {/* Cancel-move dropzone: dropping here aborts the move (hit-tested by cursor geometry in the
              binder, like the Back button). */}

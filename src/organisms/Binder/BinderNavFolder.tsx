@@ -76,7 +76,7 @@ export function BinderNavFolder({
          onClick={onSelect}
          onDoubleClick={onEnter}
          onContextMenu={onContextMenu}
-         className={`group relative flex items-center gap-1 px-2 py-1.5 rounded-md cursor-pointer transition-colors select-none
+         className={`group relative flex h-[30px] items-center gap-1 px-2 rounded-md cursor-pointer transition-colors select-none
             ${dropHighlight ? 'bg-accent-fill/14 ring-1 ring-accent-fill' : isSelected ? 'bg-accent-fill/14' : 'hover:bg-hover'}`}
       >
          {reorderEdge && (
@@ -94,7 +94,7 @@ export function BinderNavFolder({
             <GripVertical size={12} />
          </span>
          <Folder size={14} className={`shrink-0 ${dropHighlight ? 'text-accent-text' : 'text-muted'}`} />
-         <span className={`flex-1 truncate text-sm text-text`}>{folder.name}</span>
+         <span className="flex-1 truncate text-[13px] text-text">{folder.name}</span>
          {dropHighlight ? (
             <span className="shrink-0 flex items-center gap-1 text-[0.6rem] font-semibold text-accent-text">
                <CornerDownRight size={11} />
@@ -103,7 +103,7 @@ export function BinderNavFolder({
          ) : (
             <>
                {documentCount > 0 && (
-                  <span className="shrink-0 text-[0.65rem] font-mono text-muted">{documentCount}</span>
+                  <span className="shrink-0 text-[11.5px] text-muted">{documentCount}</span>
                )}
                <button
                   type="button"

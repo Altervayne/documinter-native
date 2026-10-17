@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-   BINDER_LAUNCH_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, SHOW_GUIDES_CHOICE, SHOW_RULERS_CHOICE, applyBandMode,
+   BINDER_LAUNCH_CHOICE, BINDER_VIEW_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, SHOW_GUIDES_CHOICE, SHOW_RULERS_CHOICE, applyBandMode,
    readBinderLaunch, readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowGuides, readShowRulers, writeBinderLaunch, writeLastDocumentKind,
    writeLaunchTabs, writeLengthUnit, writeShowGuides, writeShowRulers,
 } from './appSettings'
+import { readStoredChoice, writeStoredChoice } from './panelSettings'
 
 let stored: Map<string, string>
 
@@ -144,5 +145,21 @@ describe('the band mode', () => {
       expect(root.dataset.band).toBe('mono')
       applyBandMode('color', root)
       expect(root.dataset.band).toBeUndefined()
+   })
+})
+
+describe('the Binder view', () => {
+   it('is cards until the list is chosen, and the choice is kept', () => {
+      expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('cards')
+      writeStoredChoice(BINDER_VIEW_CHOICE, 'list')
+      expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('list')
+      expect(stored.get(BINDER_VIEW_CHOICE.key)).toBe('"list"')
+   })
+
+   it('reads a value it does not know, or a malformed one, as cards', () => {
+      stored.set(BINDER_VIEW_CHOICE.key, '"grid"')
+      expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('cards')
+      stored.set(BINDER_VIEW_CHOICE.key, '{')
+      expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('cards')
    })
 })

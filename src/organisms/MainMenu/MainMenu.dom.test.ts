@@ -64,7 +64,7 @@ function Harness({ initial, back, spies }: HarnessProps) {
       createElement(MainMenuRowTwo, {
          section,
          back: back === null ? null : { ...back, onBack: spies.onBack },
-         actions: createElement(MainMenuActions, { section, asking, onAsk: setAsking, onNewDocument: spies.onNewDocument }),
+         actions: createElement(MainMenuActions, { section, asking, onAsk: setAsking, onNewDocument: spies.onNewDocument, verbsRef: { current: {} } }),
       }),
       createElement(MainMenu, {
          section, onSelectSection: next => { setSection(next); setAsking(false) },
@@ -72,7 +72,7 @@ function Harness({ initial, back, spies }: HarnessProps) {
          openTabs: [{ tabKey: 'a', title: 'Report', kind: 'documint', press: false, active: true }],
          asking, onAsk: setAsking,
          onNewDocument: () => {}, onOpenBinder: () => setSection('binder'), onOpenDocument: () => {}, onActivateTab: spies.onActivateTab,
-         binderStandIn: createElement('div', { 'data-binder-stand-in': '' }),
+         binderPage: createElement('div', { 'data-binder-page-stub': '' }), templatesPage: createElement('div', { 'data-templates-page-stub': '' }),
          switcherRequested: false, onSwitcherRequestHandled: () => {},
       }))
 }
@@ -163,7 +163,7 @@ describe('the rail', () => {
       expect(shownSection()).toBe('home')
       act(() => { railItem('binder').click() })
       expect(shownSection()).toBe('binder')
-      expect(container.querySelector('[data-binder-stand-in]')).not.toBeNull()
+      expect(container.querySelector('[data-binder-page-stub]')).not.toBeNull()
       expect(container.querySelector('[data-main-menu-section]')?.getAttribute('data-main-menu-section')).toBe('binder')
       act(() => { railItem('about').click() })
       expect(shownSection()).toBe('about')

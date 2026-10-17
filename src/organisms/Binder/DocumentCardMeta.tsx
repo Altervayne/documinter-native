@@ -7,74 +7,27 @@ interface DocumentCardMetaProps {
    record: BinderDocumentRecord
 }
 
-/** Right-side metadata panel of a document card, fed entirely from the light record. */
+/** The foot of a card, fed entirely from the light record: the kind mark and the title, then how many sections it
+ *  holds and when it was last saved. */
 export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
    const { t, lang } = useLang()
-   const { meta, sectionTitles, updatedAt, lastOpenedAt } = record
+   const { meta, sectionTitles, updatedAt } = record
 
-   // Up to the first two non-empty fields, rendered as "label: value" (or just value when unlabelled).
-   const previewFields = (meta.fields ?? [])
-      .filter(field => field.label.trim() !== '' || field.value.trim() !== '')
-      .slice(0, 2)
-
-   const sectionCount    = sectionTitles.length
-   const sectionLabel    = sectionCount === 1 ? t.binderSectionOne : t.binderSectionMany
-   const previewTitles   = sectionTitles.slice(0, 3).filter(Boolean)
-   const hasMoreSections = sectionCount > 3
+   const sectionCount = sectionTitles.length
+   const sectionLabel = sectionCount === 1 ? t.binderSectionOne : t.binderSectionMany
 
    return (
-      <div className="flex flex-col gap-2.5 min-w-0 flex-1 p-3.5">
-         <div className="flex items-center gap-2 min-w-0">
+      <div className="flex min-w-0 flex-col gap-[5px] px-[11px] pt-[9px] pb-2.5">
+         <div className="flex min-w-0 items-center gap-[7px]">
             <KindMark kind={record.kind} press={record.press === true} tone="list" />
-            <span className="text-sm font-semibold text-text truncate min-w-0">
+            <span className="min-w-0 truncate text-[13px] font-semibold leading-tight text-text">
                {meta.title || t.untitledDoc}
             </span>
          </div>
-
-         {previewFields.length > 0 && (
-            <div className="flex flex-col gap-0.5 text-[0.7rem] font-mono text-muted">
-               {previewFields.map(field => {
-                  const label = field.label.trim()
-                  const value = field.value.trim()
-                  return (
-                     <div key={field.id} className="flex items-center gap-1.5 min-w-0">
-                        {label && <span className="shrink-0 text-muted">{label}:</span>}
-                        <span className="truncate min-w-0">{value}</span>
-                     </div>
-                  )
-               })}
-            </div>
-         )}
-
-         <div className="flex flex-col gap-0.5 min-w-0">
-            <div className="text-xs font-medium text-muted truncate min-w-0">
-               {sectionCount} {sectionLabel}
-            </div>
-            {(previewTitles.length > 0 || hasMoreSections) && (
-               <ul className="flex flex-col gap-0.5 text-xs text-muted">
-                  {previewTitles.map((title, index) => (
-                     <li key={index} className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-faint shrink-0">·</span>
-                        <span className="truncate min-w-0">{title}</span>
-                     </li>
-                  ))}
-                  {hasMoreSections && (
-                     <li className="flex items-center gap-1.5 min-w-0 text-muted">
-                        <span className="text-faint shrink-0">·</span>
-                        <span>…</span>
-                     </li>
-                  )}
-               </ul>
-            )}
-         </div>
-
-         <div className="mt-auto pt-1 flex flex-col gap-0.5 text-[0.7rem] text-muted">
-            <span className="truncate min-w-0">
-               {t.binderDateUpdated}: {formatRelativeTime(updatedAt, lang)}
-            </span>
-            <span className="truncate min-w-0 text-muted">
-               {lastOpenedAt ? `${t.binderLastOpened}: ${formatRelativeTime(lastOpenedAt, lang)}` : t.binderNeverOpened}
-            </span>
+         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted">
+            <span className="shrink-0">{sectionCount} {sectionLabel}</span>
+            <span className="shrink-0">&middot;</span>
+            <span className="truncate">{formatRelativeTime(updatedAt, lang)}</span>
          </div>
       </div>
    )

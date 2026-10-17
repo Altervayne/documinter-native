@@ -1,28 +1,119 @@
-import { useState } from 'react'
-import { Search, X, ArrowUp, ArrowDown, SlidersHorizontal, Square, CheckSquare, PencilLine, FolderOpen, CalendarPlus, ArrowDownAZ, GripVertical } from 'lucide-react'
-import { SegmentedIconToggle, type SegmentedIconToggleOption } from '../../atoms/SegmentedIconToggle'
+import { X, ArrowUp, ArrowDown, SlidersHorizontal, Square, CheckSquare, PencilLine, FolderOpen, CalendarPlus, ArrowDownAZ, GripVertical, LayoutGrid, List } from 'lucide-react'
+import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { DOCUMENT_DATE_FIELDS } from '../../lib/binderSearch'
+import type { BinderViewMode } from '../../lib/appSettings'
 import type { DocumentSortBy, DocumentDateField, DateFilter } from '../../lib/binderSearch'
 import { useLang } from '../../contexts/LangContext'
 import { DateField } from '../../molecules/DateField'
-import { dateDraftToFilter } from './searchFilters'
-import type { DateFilterMode, DateFilterDraft, SearchScope } from './searchFilters'
+import { SelectMenu, type SelectMenuOption } from '../../molecules/SelectMenu'
+import { StripSearch } from '../MainMenu/SectionParts'
+import { countActiveCriteria, dateDraftToFilter } from './searchFilters'
+import type { BinderFilterState, DateFilterMode, DateFilterDraft, SearchScope } from './searchFilters'
 
-interface BinderControlsProps {
-   search:          string
-   onSearchChange:  (value: string) => void
-   sortBy:          DocumentSortBy
-   onSortByChange:  (value: DocumentSortBy) => void
-   sortDir:         'asc' | 'desc'
-   onSortDirToggle: () => void
-   dateFilters:            Record<DocumentDateField, DateFilterDraft>
-   onDateFilterChange:     (field: DocumentDateField, next: DateFilterDraft) => void
-   hasNeverOpened:         boolean
-   onHasNeverOpenedToggle: () => void
-   scope:                  SearchScope
-   onScopeChange:          (scope: SearchScope) => void
-   onClearFilters:         () => void
+// ##########
+// # TYPES  #
+// ##########
+
+// ###########
+// # STRIP   #
+// ###########
+
+interface BinderStripControlsProps {
+   search:           string
+   onSearchChange:   (value: string) => void
+   sortBy:           DocumentSortBy
+   onSortByChange:   (value: DocumentSortBy) => void
+   sortDir:          'asc' | 'desc'
+   onSortDirToggle:  () => void
+   viewMode:         BinderViewMode
+   onViewModeChange: (mode: BinderViewMode) => void
+   filtersOpen:      boolean
+   onFiltersToggle:  () => void
+   /** The number of active advanced criteria, shown on the Filters button even while the panel is closed. */
+   activeCount:      number
 }
+
+/**
+ * What the Binder's white strip holds: the search field, the sort (a menu and its direction), the Filters button and
+ * the cards / list switch. The advanced panel opens under the strip (BinderFilters), because a 46 px strip has no
+ * room for it. State lives in the Binder session, not persisted, except the view mode.
+ */
+export function BinderStripControls({
+   search, onSearchChange, sortBy, onSortByChange, sortDir, onSortDirToggle, viewMode, onViewModeChange,
+   filtersOpen, onFiltersToggle, activeCount,
+}: BinderStripControlsProps) {
+   const { t } = useLang()
+   const isManual = sortBy === 'manual'
+
+   const sortOptions: SelectMenuOption<DocumentSortBy>[] = [
+      { value: 'updatedAt',    label: t.binderSortUpdated, icon: <PencilLine size={13} /> },
+      { value: 'lastOpenedAt', label: t.binderSortOpened,  icon: <FolderOpen size={13} /> },
+      { value: 'createdAt',    label: t.binderSortCreated, icon: <CalendarPlus size={13} /> },
+      { value: 'title',        label: t.binderSortTitle,   icon: <ArrowDownAZ size={13} /> },
+      { value: 'manual',       label: t.binderSortManual,  icon: <GripVertical size={13} /> },
+   ]
+
+   return (
+      <>
+         <StripSearch value={search} onChange={onSearchChange} placeholder={t.binderSearchPlaceholder} />
+
+         <span className="flex-1" />
+
+         <span className="shrink-0">{t.binderSortBy}</span>
+         <div className="w-[150px] shrink-0">
+            <SelectMenu<DocumentSortBy>
+               ariaLabel={t.binderSortBy}
+               value={sortBy}
+               onChange={onSortByChange}
+               options={sortOptions}
+               className="h-7 w-full rounded-md border border-transparent bg-transparent pl-2 pr-7 text-[12.5px] font-medium text-text hover:bg-hover focus-visible:border-accent-fill"
+            />
+         </div>
+
+         <button
+            type="button"
+            onClick={onSortDirToggle}
+            disabled={isManual}
+            aria-label="Toggle sort direction"
+            className="shrink-0 grid h-7 w-7 place-items-center rounded-md text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+         >
+            {sortDir === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+         </button>
+
+         <button
+            type="button"
+            onClick={onFiltersToggle}
+            aria-expanded={filtersOpen}
+            className={`shrink-0 flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors cursor-pointer ${
+               filtersOpen || activeCount > 0 ? 'bg-hover text-text' : 'text-muted hover:text-text hover:bg-hover'
+            }`}
+         >
+            <SlidersHorizontal size={13} />
+            {t.binderFilters}
+            {activeCount > 0 && (
+               <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent-fill text-on-accent text-[10px] font-semibold leading-none">
+                  {activeCount}
+               </span>
+            )}
+         </button>
+
+         <SegmentedIconToggle<BinderViewMode>
+            ariaLabel={t.binderViewLabel}
+            value={viewMode}
+            onChange={onViewModeChange}
+            iconOnly
+            options={[
+               { value: 'cards', label: t.binderViewCards, icon: <LayoutGrid size={14} /> },
+               { value: 'list',  label: t.binderViewList,  icon: <List size={14} /> },
+            ]}
+         />
+      </>
+   )
+}
+
+// ##########
+// # PANEL  #
+// ##########
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
    return (
@@ -99,27 +190,22 @@ function dateChipLabel(fieldLabel: string, bounds: DateFilter): string {
    return `${fieldLabel} ≤ ${bounds.to}`
 }
 
+interface BinderFiltersProps extends BinderFilterState {
+   open:                   boolean
+   onDateFilterChange:     (field: DocumentDateField, next: DateFilterDraft) => void
+   onHasNeverOpenedToggle: () => void
+   onScopeChange:          (scope: SearchScope) => void
+   onClearFilters:         () => void
+}
+
 /**
- * Search + sort bar above the document grid. The "Filters" toggle reveals an advanced panel whose
- * active criteria show as dismissable chips. All state lives in the binder session, not persisted.
+ * The advanced criteria under the strip: the panel the Filters button opens (search scope, one row per date field,
+ * "never opened"), and, even while it is closed, the active criteria as dismissable chips.
  */
-export function BinderControls({
-   search, onSearchChange, sortBy, onSortByChange, sortDir, onSortDirToggle,
-   dateFilters, onDateFilterChange,
-   hasNeverOpened, onHasNeverOpenedToggle, scope, onScopeChange, onClearFilters,
-}: BinderControlsProps) {
+export function BinderFilters({
+   open, dateFilters, onDateFilterChange, hasNeverOpened, onHasNeverOpenedToggle, scope, onScopeChange, onClearFilters,
+}: BinderFiltersProps) {
    const { t } = useLang()
-   const [isPanelOpen, setIsPanelOpen] = useState(false)
-
-   const isManual = sortBy === 'manual'
-
-   const sortOptions: SegmentedIconToggleOption<DocumentSortBy>[] = [
-      { value: 'updatedAt',    label: t.binderSortUpdated, icon: <PencilLine size={14} /> },
-      { value: 'lastOpenedAt', label: t.binderSortOpened,  icon: <FolderOpen size={14} /> },
-      { value: 'createdAt',    label: t.binderSortCreated, icon: <CalendarPlus size={14} /> },
-      { value: 'title',        label: t.binderSortTitle,   icon: <ArrowDownAZ size={14} /> },
-      { value: 'manual',       label: t.binderSortManual,  icon: <GripVertical size={14} /> },
-   ]
 
    const dateFieldLabels: Record<DocumentDateField, string> = {
       updatedAt:    t.binderDateUpdated,
@@ -132,15 +218,13 @@ export function BinderControls({
       between: t.binderDateBetween,
    }
 
-   // =======================================================
-   //  Active-criteria bookkeeping (drives the badge + chips)
-   // =======================================================
    const activeDateFields = DOCUMENT_DATE_FIELDS
       .map(field => ({ field, bounds: dateDraftToFilter(dateFilters[field]) }))
       .filter((entry): entry is { field: DocumentDateField; bounds: DateFilter } => entry.bounds !== undefined)
 
    const scopeActive = scope === 'current'
-   const activeCount = activeDateFields.length + (hasNeverOpened ? 1 : 0) + (scopeActive ? 1 : 0)
+   const activeCount = countActiveCriteria({ dateFilters, hasNeverOpened, scope })
+   if (!open && activeCount === 0) return null
 
    const scopeButtonClass = (value: SearchScope) =>
       `px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
@@ -148,70 +232,8 @@ export function BinderControls({
       }`
 
    return (
-      <div className="flex flex-col gap-2.5">
-         <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative flex-1 min-w-48 max-w-md">
-               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
-               <input
-                  type="text"
-                  value={search}
-                  onChange={event => onSearchChange(event.target.value)}
-                  // Esc clears the search first; a second one leaves the Main menu.
-                  onKeyDown={event => { if (event.key === 'Escape' && search !== '') onSearchChange('') }}
-                  placeholder={t.binderSearchPlaceholder}
-                  className="w-full bg-control border border-border rounded-md pl-8 pr-8 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
-               />
-               {search && (
-                  <button
-                     type="button"
-                     aria-label="Clear search"
-                     onClick={() => onSearchChange('')}
-                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-text cursor-pointer"
-                  >
-                     <X size={14} />
-                  </button>
-               )}
-            </div>
-
-            {/* Shows the active advanced-criteria count even while collapsed. */}
-            <button
-               type="button"
-               onClick={() => setIsPanelOpen(open => !open)}
-               aria-expanded={isPanelOpen}
-               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors cursor-pointer ${
-                  isPanelOpen || activeCount > 0
-                     ? 'border-accent-fill text-text bg-raised'
-                     : 'border-border text-muted hover:text-text hover:bg-hover'
-               }`}
-            >
-               <SlidersHorizontal size={14} />
-               {t.binderFilters}
-               {activeCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent-fill text-on-accent text-[10px] font-semibold leading-none">
-                     {activeCount}
-                  </span>
-               )}
-            </button>
-
-            <SegmentedIconToggle<DocumentSortBy>
-               ariaLabel={t.binderSortBy}
-               value={sortBy}
-               onChange={onSortByChange}
-               options={sortOptions}
-            />
-
-            <button
-               type="button"
-               onClick={onSortDirToggle}
-               disabled={isManual}
-               aria-label="Toggle sort direction"
-               className="p-1.5 rounded-md border border-border text-muted hover:text-text hover:bg-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-               {sortDir === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
-            </button>
-         </div>
-
-         {isPanelOpen && (
+      <div data-binder-filters="" className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-panel px-6 py-3">
+         {open && (
             <div className="flex flex-col gap-3 rounded-md border border-border bg-control p-3">
                <div className="flex items-center gap-2 flex-wrap">
                   <span className="w-16 shrink-0 text-xs text-muted">{t.binderSearchScope}</span>
@@ -223,17 +245,17 @@ export function BinderControls({
 
                <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
                   <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted">{t.binderDatesHeading}</span>
-               {DOCUMENT_DATE_FIELDS.map(field => (
-                  <DateFilterRow
-                     key={field}
-                     label={dateFieldLabels[field]}
-                     draft={dateFilters[field]}
-                     modeLabels={modeLabels}
-                     fromLabel={`${dateFieldLabels[field]} ${t.binderFilterFrom}`}
-                     toLabel={`${dateFieldLabels[field]} ${t.binderFilterTo}`}
-                     onChange={next => onDateFilterChange(field, next)}
-                  />
-               ))}
+                  {DOCUMENT_DATE_FIELDS.map(field => (
+                     <DateFilterRow
+                        key={field}
+                        label={dateFieldLabels[field]}
+                        draft={dateFilters[field]}
+                        modeLabels={modeLabels}
+                        fromLabel={`${dateFieldLabels[field]} ${t.binderFilterFrom}`}
+                        toLabel={`${dateFieldLabels[field]} ${t.binderFilterTo}`}
+                        onChange={next => onDateFilterChange(field, next)}
+                     />
+                  ))}
                </div>
 
                <button

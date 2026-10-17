@@ -8,22 +8,19 @@ interface DocumentCardPreviewProps {
    docAccent:       string
 }
 
-const BOX_WIDTH  = 180
-const BOX_HEIGHT = 240
-
-/** A fixed-size box holding a read-only DocumentMiniPreview (scaled `.doc-render`). No iframe. */
+/** The head of a card: a 112 px band holding a read-only DocumentMiniPreview (scaled `.doc-render`) of the top of
+ *  the document, drawn as a page in the middle of it. No iframe. */
 export function DocumentCardPreview({ meta, previewSections, docTheme, docAccent }: DocumentCardPreviewProps) {
    return (
-      <div
-         className="shrink-0 overflow-hidden p-2"
-         style={{ width: BOX_WIDTH, height: BOX_HEIGHT, borderRight: '1px solid var(--color-border)' }}
-      >
-         <DocumentMiniPreview
-            meta={meta}
-            previewSections={previewSections}
-            docTheme={docTheme}
-            docAccent={docAccent}
-         />
+      <div className="flex h-28 shrink-0 justify-center overflow-hidden border-b border-border bg-canvas pt-3">
+         <div className="h-full w-[136px] shadow-sm">
+            <DocumentMiniPreview
+               meta={meta}
+               previewSections={previewSections}
+               docTheme={docTheme}
+               docAccent={docAccent}
+            />
+         </div>
       </div>
    )
 }

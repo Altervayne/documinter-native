@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
-import { Info, Trash2 } from 'lucide-react'
+import { Info, Search, Trash2, X } from 'lucide-react'
 
 // -- Atom Imports --
 import { Button } from '../../atoms/Button'
@@ -33,6 +33,35 @@ export function StripNote({ text }: { text: string }) {
          <Info size={14} className="shrink-0" />
          <span className="min-w-0 flex-1 leading-[1.35]">{text}</span>
       </>
+   )
+}
+
+/** The search field of a strip. Esc clears it first, and a second Esc leaves the Main menu (the shortcuts treat a field
+ *  that still holds text as the nearer target). */
+export function StripSearch({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+   return (
+      <div className="relative w-[220px] min-w-[120px] shrink">
+         <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+         <input
+            type="text"
+            value={value}
+            onChange={event => onChange(event.target.value)}
+            onKeyDown={event => { if (event.key === 'Escape' && value !== '') onChange('') }}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            className="h-7 w-full bg-control border border-border rounded-md pl-8 pr-8 text-[13px] text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
+         />
+         {value && (
+            <button
+               type="button"
+               aria-label="Clear search"
+               onClick={() => onChange('')}
+               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-text cursor-pointer"
+            >
+               <X size={14} />
+            </button>
+         )}
+      </div>
    )
 }
 

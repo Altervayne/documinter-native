@@ -17,7 +17,7 @@ interface TemplateCardProps {
    onRename:    () => void
    onDelete:    () => void
    /** Lets the card be picked up and dropped on the canvas to apply it (the Templates dock panel's
-    *  drag source). Off in the Binder's own Templates view, where the card stays click-only. */
+    *  drag source). Off where the card stays click-only. */
    enableApplyDrag?: boolean
 }
 

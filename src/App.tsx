@@ -129,6 +129,8 @@ import { WorkspaceLayout } from './organisms/WorkspaceLayout'
 import { MainMenu } from './organisms/MainMenu'
 import { MainMenuActions } from './organisms/MainMenu/MainMenuActions'
 import { MainMenuRowTwo } from './organisms/MainMenu/MainMenuRowTwo'
+import { TemplatesSection } from './organisms/MainMenu/Templates'
+import type { SectionVerbs } from './organisms/MainMenu/sectionVerbs'
 import type { HomeOpenTab } from './organisms/MainMenu/Home'
 import { NoDocumentPanel } from './molecules/NoDocumentPanel'
 import { Binder } from './organisms/Binder'
@@ -147,6 +149,7 @@ import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
 import { EditingAreaBoundary } from './organisms/errors/EditingAreaBoundary'
 import { TabStripBoundary } from './organisms/errors/TabStripBoundary'
 import { BinderBoundary } from './organisms/errors/BinderBoundary'
+import { TemplatesBoundary } from './organisms/errors/TemplatesBoundary'
 import { DialogBoundary } from './organisms/errors/DialogBoundary'
 import { FloatingWindowBoundary } from './organisms/errors/FloatingWindowBoundary'
 
@@ -1125,6 +1128,8 @@ export default function App() {
    // A Ctrl+Shift+O pressed on the workspace: the Binder switcher only stands on the Main menu's rail, so go to Home
    // and have it open once it is there.
    const [switcherRequested, setSwitcherRequested] = useState(false)
+   // What row 2's Binder and Templates verbs do, registered by whichever of the two pages is on screen.
+   const sectionVerbsRef = useRef<Partial<SectionVerbs>>({})
    // The folder the binder should open into, the current document's folder, resolved before the
    // binder mounts so it lands there directly (no root-then-folder flash). null = root.
    const [binderInitialFolder, setBinderInitialFolder] = useState<BinderFolderRecord | null>(null)
@@ -1213,6 +1218,7 @@ export default function App() {
             historyRef.current.clear()
             replaceTabs([], null)
             setBinderInitialFolder(null)
+            binderCurrentFolderIdRef.current = '0'
             setBinderRemountKey(key => key + 1)
          }
          setBinderRefreshToken(token => token + 1)
@@ -2216,7 +2222,7 @@ export default function App() {
                <MainMenuRowTwo
                   section={shown.section}
                   back={hasDocument ? { tabTitle: meta.title || t.untitledDoc, tabCount: openDocuments.length, onBack: leaveMainMenu } : null}
-                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} />}
+                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} verbsRef={sectionVerbsRef} />}
                />
             ) : (
                <TabStripBoundary>
@@ -2250,26 +2256,35 @@ export default function App() {
                onActivateTab={activateTabAndLeave}
                switcherRequested={switcherRequested}
                onSwitcherRequestHandled={() => setSwitcherRequested(false)}
-               // Until the Binder and Templates pages are built, both are the Binder view; the Templates entry opens
-               // it on its Templates tab.
-               binderStandIn={
+               binderPage={
                   <BinderBoundary>
                   <Binder
-                     key={`${binderRemountKey}-${shown.section}`}
+                     key={`${binderRemountKey}-binder`}
                      openDocumentIds={openDocumentIds}
                      activeDocumentId={documentId}
                      initialFolder={binderInitialFolder}
-                     initialView={shown.section === 'templates' ? 'templates' : 'documents'}
                      refreshToken={binderRefreshToken}
                      onOpenDocument={handleOpenDocument}
                      onNewDocument={folderId => handleOpenNewDocument(folderId ?? null)}
-                     onNewFromTemplate={handleNewFromTemplate}
-                     onApplyTemplate={handleApplyTemplate}
                      onDocumentDeleted={handleDocumentDeleted}
                      onCurrentFolderChange={handleBinderFolderChange}
                      onTinDropped={handleTinDropped}
+                     verbsRef={sectionVerbsRef}
                   />
                   </BinderBoundary>
+               }
+               // Use files the new document in the folder the Binder was last browsing, as the Templates tab of the
+               // Binder did.
+               templatesPage={
+                  <TemplatesBoundary>
+                  <TemplatesSection
+                     key={`${binderRemountKey}-templates`}
+                     onUse={template => handleNewFromTemplate(template, binderCurrentFolderIdRef.current)}
+                     onApply={handleApplyTemplate}
+                     refreshToken={binderRefreshToken}
+                     verbsRef={sectionVerbsRef}
+                  />
+                  </TemplatesBoundary>
                }
             />
          ) : (

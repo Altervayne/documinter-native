@@ -4,7 +4,8 @@
  * both import from here to keep the editable draft and the storage criteria in lock-step.
  */
 
-import type { DateFilter } from '../../lib/binderSearch'
+import { DOCUMENT_DATE_FIELDS } from '../../lib/binderSearch'
+import type { DateFilter, DocumentDateField } from '../../lib/binderSearch'
 
 export type DateFilterMode = 'after' | 'before' | 'between'
 
@@ -26,4 +27,17 @@ export function dateDraftToFilter(draft: DateFilterDraft): DateFilter | undefine
    const from = draft.from || undefined
    const to   = draft.to   || undefined
    return from || to ? { from, to } : undefined
+}
+
+/** The advanced criteria the strip's Filters button counts and the panel under the strip edits. */
+export interface BinderFilterState {
+   dateFilters:    Record<DocumentDateField, DateFilterDraft>
+   hasNeverOpened: boolean
+   scope:          SearchScope
+}
+
+/** How many advanced criteria are active: each constrained date field, "never opened", and the folder-only scope. */
+export function countActiveCriteria({ dateFilters, hasNeverOpened, scope }: BinderFilterState): number {
+   const dates = DOCUMENT_DATE_FIELDS.filter(field => dateDraftToFilter(dateFilters[field]) !== undefined).length
+   return dates + (hasNeverOpened ? 1 : 0) + (scope === 'current' ? 1 : 0)
 }

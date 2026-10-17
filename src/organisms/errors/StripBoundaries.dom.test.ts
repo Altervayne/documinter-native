@@ -9,8 +9,10 @@ import { EditingAreaBoundary } from './EditingAreaBoundary'
 import { DialogBoundary } from './DialogBoundary'
 import { BinderBoundary } from './BinderBoundary'
 import { MainMenuBoundary } from './MainMenuBoundary'
+import { TemplatesBoundary } from './TemplatesBoundary'
 import { LangProvider } from '../../contexts/LangContext'
 import { clearErrorLog, getErrorSnapshot, rootErrorCaptureOptions } from '../../lib/errors'
+import { errorArea } from '../../lib/errors/errorLogView'
 import type { Lang } from '../../lib/i18n'
 
 declare global {
@@ -119,6 +121,27 @@ describe('the Main menu page card', () => {
       fuse.lit = false
       render(createElement(MainMenuBoundary, { resetKey: 'home', children: createElement(Surface) }), 'fr')
       expect(text()).toContain('surface body')
+   })
+})
+
+describe('the Templates page card', () => {
+   it('says the templates are not affected, reloads the page and files the failure under the Binder', () => {
+      render(createElement(TemplatesBoundary, { children: createElement(Surface) }))
+      expect(text()).toContain('The Templates page stopped working')
+      expect(text()).toContain('Your templates are files in your working folder and are not affected, and your open documents stay open.')
+      expect(buttons()).toEqual(['Reload the Templates', 'Copy details', 'Error log'])
+      const entry = getErrorSnapshot().session[0]
+      expect(entry).toMatchObject({ operation: 'render.templates', context: { surface: 'binder' } })
+      expect(errorArea(entry)).toBe('binder')
+      fuse.lit = false
+      act(() => { [...document.body.querySelectorAll('button')][0].click() })
+      expect(text()).toContain('surface body')
+   })
+
+   it('speaks French', () => {
+      render(createElement(TemplatesBoundary, { children: createElement(Surface) }), 'fr')
+      expect(text()).toContain('La page Modèles a cessé de fonctionner')
+      expect(buttons()[0]).toBe('Recharger les Modèles')
    })
 })
 

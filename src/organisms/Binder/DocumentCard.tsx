@@ -3,13 +3,17 @@ import { MoreHorizontal } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { BinderDocumentRecord } from '../../types'
+import type { BinderViewMode } from '../../lib/appSettings'
 import { useLang } from '../../contexts/LangContext'
 import { DocumentCardMeta } from './DocumentCardMeta'
 import { DocumentCardPreview } from './DocumentCardPreview'
+import { DocumentRowBody } from './DocumentRowBody'
 import { BinderContextMenu } from '../../molecules/BinderContextMenu'
 
 interface DocumentCardProps {
    record:           BinderDocumentRecord
+   /** A card with a preview, or one list row. */
+   layout:           BinderViewMode
    isActive:         boolean   // open in the active tab -> "Currently editing"
    isOpen:           boolean   // open in some tab (active or not) -> "Open"
    isSelected:       boolean
@@ -24,12 +28,12 @@ interface DocumentCardProps {
 }
 
 /**
- * A document card: scaled preview (left) + metadata (right). The whole card is grabbable: drag onto
- * a nav folder to move it, or (under manual sort) onto another card to reorder. A 5px drag threshold
- * keeps single-click (select) and double-click (open) working.
+ * A document as a card (a scaled preview over its title and dates) or, in the list layout, as one row. Either way the
+ * whole thing is grabbable: drag onto a nav folder to move it, or (under manual sort) onto another to reorder. A 5px
+ * drag threshold keeps single-click (select) and double-click (open) working.
  */
 export function DocumentCard({
-   record, isActive, isOpen, isSelected, reorderable, onSelect, onOpen, onDuplicate, onDelete, onExportHtml, onExportMarkdown, onSaveAsTemplate,
+   record, layout, isActive, isOpen, isSelected, reorderable, onSelect, onOpen, onDuplicate, onDelete, onExportHtml, onExportMarkdown, onSaveAsTemplate,
 }: DocumentCardProps) {
    const { t } = useLang()
    const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
@@ -48,56 +52,78 @@ export function DocumentCard({
       setMenuPosition({ x: event.clientX, y: event.clientY })
    }
 
+   const isCards = layout === 'cards'
+   const badge = isActive ? t.binderCurrentlyEditing : isOpen ? t.binderOpenTab : null
+
    // Ring priority: selected (strong) > active (subtle) > open (faint). Active/open also badge.
-   const outlineClass = isSelected
+   const cardOutlineClass = isSelected
       ? 'border-accent-fill ring-2 ring-accent-fill'
       : isActive
          ? 'border-faint ring-2 ring-faint/40'
          : isOpen
             ? 'border-faint/70 ring-1 ring-faint/30'
             : 'border-border hover:border-faint'
+   const rowStateClass = isSelected ? 'bg-accent-fill/14' : isActive ? 'bg-hover' : 'hover:bg-hover'
+
+   const moreButton = (
+      <button
+         type="button"
+         aria-label="More actions"
+         onClick={openMenu}
+         onPointerDown={event => event.stopPropagation()}
+         className={`p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-hover transition-opacity cursor-pointer ${isCards ? 'absolute bottom-2 right-2' : 'shrink-0'}`}
+      >
+         <MoreHorizontal size={16} />
+      </button>
+   )
 
    return (
       <>
-         <div
-            ref={setNodeRef}
-            style={style}
-            {...attributes}
-            {...listeners}
-            onClick={onSelect}
-            onDoubleClick={onOpen}
-            onContextMenu={openMenu}
-            className={`group relative flex items-stretch rounded-lg border bg-raised overflow-hidden cursor-grab active:cursor-grabbing transition-colors select-none ${outlineClass}`}
-         >
-            <DocumentCardPreview
-               meta={record.meta}
-               previewSections={record.previewSections}
-               docTheme={record.docTheme}
-               docAccent={record.docAccent}
-            />
-
-            <DocumentCardMeta record={record} />
-
-            {isActive ? (
-               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-accent-fill text-on-accent shadow-md ring-1 ring-black/20">
-                  {t.binderCurrentlyEditing}
-               </div>
-            ) : isOpen && (
-               <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold bg-raised text-muted shadow-md ring-1 ring-border">
-                  {t.binderOpenTab}
-               </div>
-            )}
-
-            <button
-               type="button"
-               aria-label="More actions"
-               onClick={openMenu}
-               onPointerDown={event => event.stopPropagation()}
-               className="absolute bottom-2 right-2 p-1 rounded-md text-muted opacity-0 group-hover:opacity-100 hover:bg-hover transition-opacity cursor-pointer"
+         {isCards ? (
+            <div
+               ref={setNodeRef}
+               style={style}
+               {...attributes}
+               {...listeners}
+               onClick={onSelect}
+               onDoubleClick={onOpen}
+               onContextMenu={openMenu}
+               className={`group relative flex flex-col rounded-lg border bg-raised overflow-hidden cursor-grab active:cursor-grabbing transition-colors select-none ${cardOutlineClass}`}
             >
-               <MoreHorizontal size={16} />
-            </button>
-         </div>
+               <DocumentCardPreview
+                  meta={record.meta}
+                  previewSections={record.previewSections}
+                  docTheme={record.docTheme}
+                  docAccent={record.docAccent}
+               />
+
+               <DocumentCardMeta record={record} />
+
+               {badge !== null && (
+                  <div className={`absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[0.6rem] font-mono font-semibold shadow-md ring-1 ${
+                     isActive ? 'bg-accent-fill text-on-accent ring-black/20' : 'bg-raised text-muted ring-border'
+                  }`}>
+                     {badge}
+                  </div>
+               )}
+
+               {moreButton}
+            </div>
+         ) : (
+            <div
+               ref={setNodeRef}
+               style={style}
+               {...attributes}
+               {...listeners}
+               onClick={onSelect}
+               onDoubleClick={onOpen}
+               onContextMenu={openMenu}
+               className={`group flex h-[38px] items-center gap-2.5 border-t border-border px-3 text-[13px] text-text first:border-t-0 cursor-grab active:cursor-grabbing transition-colors select-none ${rowStateClass}`}
+            >
+               <DocumentRowBody record={record} badge={badge} />
+               {moreButton}
+            </div>
+         )}
 
          {menuPosition && (
             <BinderContextMenu

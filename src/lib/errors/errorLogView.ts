@@ -121,6 +121,7 @@ export type OperationLabelKey =
    | 'opShowMenuBar'
    | 'opShowTabs'
    | 'opShowBinder'
+   | 'opShowTemplates'
    | 'opShowMainMenu'
    | 'opShowPage'
    | 'opShowPanel'
@@ -161,7 +162,7 @@ export function errorArea(entry: ErrorEntry): ErrorArea | null {
    const { operation } = entry
    if (operation === 'render.dock-panel' || operation === 'render.window' || operation === 'render.typst-press') return 'panel'
    if (operation === 'render.workspace-pane') return 'page'
-   if (operation === 'render.binder') return 'binder'
+   if (operation === 'render.binder' || operation === 'render.templates') return 'binder'
    if (operation.startsWith('export.')) return 'export'
    if (PAGE_PREFIXES.some(prefix => operation.startsWith(prefix))) return 'page'
    if (BINDER_PREFIXES.some(prefix => operation.startsWith(prefix))) return 'binder'
@@ -279,6 +280,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'render.header':               'opShowMenuBar',
    'render.tab-strip':            'opShowTabs',
    'render.binder':               'opShowBinder',
+   'render.templates':            'opShowTemplates',
    'render.main-menu':            'opShowMainMenu',
    'render.workspace-pane':       'opShowPage',
    'render.dock-panel':           'opShowPanel',

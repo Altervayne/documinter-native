@@ -1,15 +1,16 @@
 /*
- * The verbs of a Main menu section, at the right end of row 2 in the band's own button. Home: New document. Error
- * log: Copy all and Clear (which asks first, in the section's strip). Recovery copies: Discard all (likewise).
- * Binder, Templates and Settings add theirs with their pages. The destructive two only set `asking`; the question and
- * the answer are the section's strip, so the page and its verbs share one flag, held by App.
+ * The verbs of a Main menu section, at the right end of row 2 in the band's own button. Home: New document. Binder:
+ * New document, New folder and Import... (the page registers what they do, see sectionVerbs). Templates: Import
+ * template (likewise). Error log: Copy all and Clear (which asks first, in the section's strip). Recovery copies:
+ * Discard all (likewise). Settings adds its own with its page. The destructive two only set `asking`; the question
+ * and the answer are the section's strip, so the page and its verbs share one flag, held by App.
  */
 
 // -- React Imports --
 import type { ReactNode } from 'react'
 
 // -- Library Imports --
-import { Check, Copy, FilePlus, Trash2 } from 'lucide-react'
+import { Check, Copy, FilePlus, FolderPlus, Trash2, Upload } from 'lucide-react'
 
 // -- Atom Imports --
 import { BandButton } from '../../atoms/BandButton'
@@ -27,6 +28,7 @@ import { formatReportLog } from '../../lib/errors'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
+import type { SectionVerbsRef } from './sectionVerbs'
 
 interface MainMenuActionsProps {
    section:       MainMenuSection
@@ -34,10 +36,14 @@ interface MainMenuActionsProps {
    asking:        boolean
    onAsk:         (asking: boolean) => void
    onNewDocument: () => void
+   /** What the Binder and Templates pages registered for their verbs. */
+   verbsRef:      SectionVerbsRef
 }
 
-export function MainMenuActions({ section, asking, onAsk, onNewDocument }: MainMenuActionsProps) {
+export function MainMenuActions({ section, asking, onAsk, onNewDocument, verbsRef }: MainMenuActionsProps) {
    if (section === 'home') return <Verbs><NewDocument onNewDocument={onNewDocument} /></Verbs>
+   if (section === 'binder') return <BinderVerbs verbsRef={verbsRef} />
+   if (section === 'templates') return <TemplatesVerbs verbsRef={verbsRef} />
    if (section === 'errorLog') return <ErrorLogVerbs asking={asking} onAsk={onAsk} />
    if (section === 'recovery') return <RecoveryVerbs asking={asking} onAsk={onAsk} />
    return null
@@ -50,6 +56,26 @@ function Verbs({ children }: { children: ReactNode }) {
 function NewDocument({ onNewDocument }: { onNewDocument: () => void }) {
    const { t } = useLang()
    return <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (Ctrl+N)`} onClick={onNewDocument} />
+}
+
+function BinderVerbs({ verbsRef }: { verbsRef: SectionVerbsRef }) {
+   const { t } = useLang()
+   return (
+      <Verbs>
+         <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (Ctrl+N)`} onClick={() => verbsRef.current.newDocument?.()} />
+         <BandButton icon={<FolderPlus size={16} />} label={t.binderNewFolder} name={t.binderNewFolder} onClick={() => verbsRef.current.newFolder?.()} />
+         <BandButton icon={<Upload size={16} />} label={t.fileImport} name={t.fileImport} onClick={() => verbsRef.current.importFile?.()} />
+      </Verbs>
+   )
+}
+
+function TemplatesVerbs({ verbsRef }: { verbsRef: SectionVerbsRef }) {
+   const { t } = useLang()
+   return (
+      <Verbs>
+         <BandButton icon={<Upload size={16} />} label={t.templateImport} name={t.templateImport} onClick={() => verbsRef.current.importTemplate?.()} />
+      </Verbs>
+   )
 }
 
 function ErrorLogVerbs({ asking, onAsk }: Pick<MainMenuActionsProps, 'asking' | 'onAsk'>) {

@@ -29,6 +29,9 @@ export type BinderLaunch = 'last' | 'list'
 
 export const BINDER_LAUNCH_OPTIONS: readonly BinderLaunch[] = ['last', 'list']
 
+/** How the Binder lays out a folder's documents: cards with a preview, or one row each. */
+export type BinderViewMode = 'cards' | 'list'
+
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
 
@@ -47,6 +50,14 @@ export const BINDER_LAUNCH_CHOICE: StoredChoice<BinderLaunch> = {
    key:       'documinter-binder-launch',
    fallback:  'last',
    parse:     raw => (BINDER_LAUNCH_OPTIONS as readonly unknown[]).includes(raw) ? raw as BinderLaunch : null,
+   serialize: value => value,
+}
+
+/** The Binder's cards or list, kept across launches (the sort and the filters are per session). */
+export const BINDER_VIEW_CHOICE: StoredChoice<BinderViewMode> = {
+   key:       'documinter-binder-view',
+   fallback:  'cards',
+   parse:     raw => raw === 'cards' || raw === 'list' ? raw : null,
    serialize: value => value,
 }
 

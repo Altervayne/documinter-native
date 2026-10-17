@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { DndContext, DragOverlay, pointerWithin, useDndMonitor } from '@dnd-kit/core'
-import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, rectSortingStrategy, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Folder, ArrowDown, ArrowUp, FilePlus, FileJson } from 'lucide-react'
 import type { BinderFolderRecord, BinderDocumentRecord } from '../../types'
 import { downloadTin, tinDownloadName, type TinFile } from '../../lib/tinFile'
 import { tinExportFailureText } from '../../lib/tinFailureMessage'
 import { fillShown, reportError } from '../../lib/errors'
+import { BINDER_VIEW_CHOICE, type BinderViewMode } from '../../lib/appSettings'
+import { readStoredChoice, writeStoredChoice } from '../../lib/panelSettings'
 import type { DocumentSortBy } from '../../lib/binderSearch'
-import type { DocumentTemplate } from '../../lib/documentTemplate'
-import type { LibraryTemplate } from '../../lib/libraryTemplate'
 import { useBinderDocuments } from '../../hooks/useBinderDocuments'
 import { useBinderNav } from '../../hooks/useBinderNav'
 import { useBinderSearch } from '../../hooks/useBinderSearch'
 import { useBinderDragAndDrop, SPRING_HOLD_MS } from '../../hooks/useBinderDragAndDrop'
 import { useBinderFileImport } from '../../hooks/useBinderFileImport'
+import { useImportIntoBinder } from '../../hooks/useImportIntoBinder'
 import { useTemplates } from '../../hooks/useTemplates'
 import { useTypstTemplateSaving } from '../../hooks/useTypstTemplateSaving'
 import { useLang } from '../../contexts/LangContext'
@@ -21,11 +22,14 @@ import { useToast } from '../../contexts/ToastContext'
 import { useBinderBackend } from '../../contexts/BinderBackendContext'
 import { BinderNav } from './BinderNav'
 import { BinderBreadcrumb } from './BinderBreadcrumb'
-import { BinderControls } from './BinderControls'
+import { BinderStripControls, BinderFilters } from './BinderControls'
+import { countActiveCriteria } from './searchFilters'
 import { DocumentCard } from './DocumentCard'
 import { DocumentCardPreview } from './DocumentCardPreview'
 import { DocumentCardMeta } from './DocumentCardMeta'
-import { TemplatesPane } from './TemplatesPane'
+import { DocumentRowBody } from './DocumentRowBody'
+import { SectionStrip } from '../MainMenu/SectionParts'
+import { useSectionVerbs, type SectionVerbsRef } from '../MainMenu/sectionVerbs'
 import { SaveTypstTemplateDialog } from '../SaveTypstTemplateDialog'
 import { BinderFolderMenu } from '../../molecules/BinderFolderMenu'
 import { ConfirmDialog } from '../../molecules/ConfirmDialog'
@@ -50,8 +54,6 @@ export interface BinderProps {
    activeDocumentId:  string | null
    /** Folder to open into (the current document's folder); null = root. Seeds the initial view. */
    initialFolder:     BinderFolderRecord | null
-   /** Which top-level view to open into (Documents by default; Templates from "New from template"). */
-   initialView?:      'documents' | 'templates'
    /** Bumped by the caller after adding a record from outside the binder (File -> Import...), so the
     *  list picks up the new card without an in-binder action. */
    refreshToken:      number
@@ -59,10 +61,6 @@ export interface BinderProps {
    onOpenDocument:    (id: string) => void
    /** Create a blank document and open it. With a folderId, the new document is filed there. */
    onNewDocument:     (folderId?: string) => void
-   /** Create a new document from a template of either type and open it (filed into folderId when given). */
-   onNewFromTemplate: (template: LibraryTemplate, folderId?: string) => void
-   /** Overwrite the active document's chrome with a template's, keeping its content. */
-   onApplyTemplate:   (template: DocumentTemplate) => void
    /** Notify the editor that a document was deleted (so it can close its tab if open). */
    onDocumentDeleted: (id: string) => void
    /** Report the folder currently being browsed, so App can target a File-menu Tin import at it.
@@ -71,15 +69,18 @@ export interface BinderProps {
    /** A `.tin` file was dropped onto the binder body; the parsed bundle bubbles up with its drop
     *  folder as the merge target (App owns the merge/replace mode dialog). */
    onTinDropped:      (tin: TinFile, targetFolderId: string) => void
+   /** Where the page registers what row 2's New document, New folder and Import... do. */
+   verbsRef:          SectionVerbsRef
 }
 
 const ROOT_FOLDER_ID = '0'
 
 /**
- * Binder root, the in-app document library, full-screen over the editor when open. Two-pane
- * drill-down: folder nav + breadcrumb + the document grid for the current folder.
+ * The Binder section of the Main menu, the in-app document library. A white strip (search, sort, filters, cards or
+ * list) over a two-pane drill-down: the side list of folders and the documents of the current folder. Templates are
+ * their own section; saving a document as a template starts here, from a document's menu.
  */
-export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initialView = 'documents', refreshToken, onOpenDocument, onNewDocument, onNewFromTemplate, onApplyTemplate, onDocumentDeleted, onCurrentFolderChange, onTinDropped }: BinderProps) {
+export function Binder({ openDocumentIds, activeDocumentId, initialFolder, refreshToken, onOpenDocument, onNewDocument, onDocumentDeleted, onCurrentFolderChange, onTinDropped, verbsRef }: BinderProps) {
    const { t } = useLang()
    const { showToast } = useToast()
    const backend = useBinderBackend()
@@ -89,7 +90,6 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    // ============================
    const [currentFolderId, setCurrentFolderId] = useState(initialFolder?.id ?? ROOT_FOLDER_ID)
    const [currentFolder, setCurrentFolder]     = useState<BinderFolderRecord | null>(initialFolder)
-   const [view, setView]                       = useState<'documents' | 'templates'>(initialView)
    const [dataVersion, setDataVersion]         = useState(0)
    const bumpData = useCallback(() => setDataVersion(version => version + 1), [])
 
@@ -105,16 +105,25 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    // =======================================================================================
    //  Search + sort (session-local; an active search goes global, escaping the current folder).
    //  Search/filter state lives in useBinderSearch; sort stays local, composed with its criteria.
+   //  Cards or list is the one choice kept across launches.
    // =======================================================================================
    const search = useBinderSearch()
    const { resetSearch } = search   // pulled out so navigateTo can depend on the stable callback
    const [sortBy, setSortBy]   = useState<DocumentSortBy>('updatedAt')
    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+   const [viewMode, setViewMode] = useState<BinderViewMode>(() => readStoredChoice(BINDER_VIEW_CHOICE))
+   const [filtersOpen, setFiltersOpen] = useState(false)
+
+   const changeViewMode = (mode: BinderViewMode) => {
+      setViewMode(mode)
+      writeStoredChoice(BINDER_VIEW_CHOICE, mode)
+   }
 
    // Live external-change subscription: when the watcher reconciles an Explorer edit, bumping the data
-   // version re-reads nav + grid + templates.
+   // version re-reads nav + grid.
    useEffect(() => backend.subscribe(bumpData), [backend, bumpData])
 
+   // The list of templates is the Templates section's; this page only stores a new one from a document's menu.
    const templates = useTemplates(dataVersion, bumpData)
    const nav  = useBinderNav(currentFolderId, dataVersion, bumpData)
    const docs = useBinderDocuments(
@@ -138,16 +147,10 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    const [folderMenu, setFolderMenu]                 = useState<{ folder: BinderFolderRecord; x: number; y: number } | null>(null)
    const [folderPendingDelete, setFolderPendingDelete]     = useState<BinderFolderRecord | null>(null)
    const [documentPendingDelete, setDocumentPendingDelete] = useState<BinderDocumentRecord | null>(null)
-   // Text-input dialog shared by "save document as template" (mode 'save') and "rename template".
-   const [templateNameDialog, setTemplateNameDialog]       = useState<
-      | { mode: 'save'; documentId: string; initialName: string }
-      | { mode: 'rename'; templateId: string; initialName: string }
-      | null
-   >(null)
-   const [templatePendingDelete, setTemplatePendingDelete] = useState<LibraryTemplate | null>(null)
+   // Asks for the name of a Documint template saved from a document.
+   const [templateNameDialog, setTemplateNameDialog]       = useState<{ documentId: string; initialName: string } | null>(null)
 
    const navigateTo = useCallback((folder: BinderFolderRecord | null) => {
-      setView('documents')        // entering a folder is a Documents-view action
       setCurrentFolder(folder)
       setCurrentFolderId(folder?.id ?? ROOT_FOLDER_ID)
       setSelectedFolderId(null)
@@ -168,7 +171,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    const openTypstTemplateSave = typstTemplateSaving.open
    const openSaveAsTemplate = useCallback(async (record: BinderDocumentRecord) => {
       if (record.kind !== 'typst') {
-         setTemplateNameDialog({ mode: 'save', documentId: record.id, initialName: record.meta.title ?? '' })
+         setTemplateNameDialog({ documentId: record.id, initialName: record.meta.title ?? '' })
          return
       }
       let loaded
@@ -189,8 +192,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
       const dialog = templateNameDialog
       setTemplateNameDialog(null)
       if (!dialog) return
-      if (dialog.mode === 'rename') { void templates.handleRename(dialog.templateId, name); return }
-      // Save mode: capture only the document's chrome, no content.
+      // Capture only the document's chrome, no content.
       let loaded
       try {
          loaded = await backend.loadDocument(dialog.documentId, { touch: false })
@@ -208,12 +210,6 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
          format:       loaded.format,
       })
    }, [templateNameDialog, templates, showToast, t, backend])
-
-   const handleConfirmDeleteTemplate = useCallback(() => {
-      const template = templatePendingDelete
-      setTemplatePendingDelete(null)
-      if (template) void templates.handleDelete(template.id)
-   }, [templatePendingDelete, templates])
 
    // ===============
    //  Folder actions
@@ -302,6 +298,20 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
    // template export becomes a template, a document backup a new document. Separate from dnd-kit.
    const fileImport = useBinderFileImport({ currentFolderId, onImported: bumpData, onTinDropped })
 
+   // The Import... verb of row 2: the picker of File > Import..., filing into the folder being browsed.
+   const importIntoBinder = useImportIntoBinder(bumpData)
+
+   // What row 2's verbs do while this page is on screen.
+   useSectionVerbs(verbsRef, {
+      newDocument: () => onNewDocument(currentFolderId),
+      newFolder:   () => { void handleNewFolder() },
+      importFile:  () => { void importIntoBinder(currentFolderId) },
+   })
+
+   const isCards = viewMode === 'cards'
+   const totalDocumentCount = Object.values(nav.folderDocumentCounts).reduce((total, count) => total + count, 0)
+   const filterState = { dateFilters: search.dateFilters, hasNeverOpened: search.hasNeverOpened, scope: search.scope }
+
    return (
       <div className="flex flex-col flex-1 min-h-0 bg-panel">
          {/* pointerWithin: the drop target is whatever sits directly under the cursor, so a card lands
@@ -315,7 +325,8 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
          >
          <FolderOverWatcher onChange={setIsOverFolder} />
          <div
-            className="relative flex flex-1 min-h-0"
+            data-binder-page=""
+            className="relative flex flex-1 min-h-0 flex-col"
             onDragOver={fileImport.handleFileDragOver}
             onDragLeave={fileImport.handleFileDragLeave}
             onDrop={fileImport.handleFileDrop}
@@ -333,70 +344,65 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                   </div>
                </div>
             )}
-            <BinderNav
-               view={view}
-               // Toggle back to Documents without touching the current folder, so leaving for Templates
-               // and returning lands on the same folder. Going up is the Back row's and breadcrumb's job.
-               onSelectDocuments={() => setView('documents')}
-               onSelectTemplates={() => setView('templates')}
-               currentFolder={currentFolder}
-               subfolders={nav.subfolders}
-               folderDocumentCounts={nav.folderDocumentCounts}
-               selectedFolderId={selectedFolderId}
-               editingFolderId={editingFolderId}
-               isDocumentDragging={isDocDragging}
-               draggingDocFolderId={activeDrag?.type === 'doc' ? activeDrag.record.folderId : null}
-               folderDropTarget={isFolderDragging ? folderTarget : null}
-               rootRef={navRef}
-               backRef={backRef}
-               isUpTarget={overBack}
-               isDragging={!!activeDrag}
-               cancelRef={cancelRef}
-               isCancelTarget={overCancel}
-               onNavigateUp={() => navigateTo(nav.ancestors.length > 0 ? nav.ancestors[nav.ancestors.length - 1] : null)}
-               onSelectFolder={setSelectedFolderId}
-               onEnterFolder={navigateTo}
-               onNewFolder={handleNewFolder}
-               onFolderMenu={(folder, event) => { event.preventDefault(); setFolderMenu({ folder, x: event.clientX, y: event.clientY }) }}
-               onCommitRename={(id, name) => { setEditingFolderId(null); void nav.renameFolder(id, name) }}
-               onCancelRename={() => setEditingFolderId(null)}
+
+            <SectionStrip>
+               <BinderStripControls
+                  search={search.searchInput}
+                  onSearchChange={search.setSearchInput}
+                  sortBy={sortBy}
+                  onSortByChange={setSortBy}
+                  sortDir={sortDir}
+                  onSortDirToggle={() => setSortDir(direction => direction === 'asc' ? 'desc' : 'asc')}
+                  viewMode={viewMode}
+                  onViewModeChange={changeViewMode}
+                  filtersOpen={filtersOpen}
+                  onFiltersToggle={() => setFiltersOpen(open => !open)}
+                  activeCount={countActiveCriteria(filterState)}
+               />
+            </SectionStrip>
+
+            <BinderFilters
+               open={filtersOpen}
+               {...filterState}
+               onDateFilterChange={search.setDateFilter}
+               onHasNeverOpenedToggle={() => search.setHasNeverOpened(value => !value)}
+               onScopeChange={search.setScope}
+               onClearFilters={search.clearFilters}
             />
 
-            {view === 'templates' ? (
-               <TemplatesPane
-                  templates={templates.templates}
-                  typstTemplates={templates.typstTemplates}
-                  isLoading={templates.isLoading}
-                  onUse={template => onNewFromTemplate(template, currentFolderId)}
-                  onApply={template => onApplyTemplate(template)}
-                  onDuplicate={template => void templates.handleDuplicate(template)}
-                  onExport={template => templates.handleExport(template)}
-                  onRename={template => setTemplateNameDialog({ mode: 'rename', templateId: template.id, initialName: template.name })}
-                  onDelete={template => setTemplatePendingDelete(template)}
-                  onImport={() => templates.handleImport()}
+            <div className="flex flex-1 min-h-0">
+               <BinderNav
+                  currentFolder={currentFolder}
+                  subfolders={nav.subfolders}
+                  folderDocumentCounts={nav.folderDocumentCounts}
+                  totalDocumentCount={totalDocumentCount}
+                  selectedFolderId={selectedFolderId}
+                  editingFolderId={editingFolderId}
+                  isDocumentDragging={isDocDragging}
+                  draggingDocFolderId={activeDrag?.type === 'doc' ? activeDrag.record.folderId : null}
+                  folderDropTarget={isFolderDragging ? folderTarget : null}
+                  rootRef={navRef}
+                  backRef={backRef}
+                  isUpTarget={overBack}
+                  isDragging={!!activeDrag}
+                  cancelRef={cancelRef}
+                  isCancelTarget={overCancel}
+                  onNavigateUp={() => navigateTo(nav.ancestors.length > 0 ? nav.ancestors[nav.ancestors.length - 1] : null)}
+                  onNavigateRoot={() => navigateTo(null)}
+                  onSelectFolder={setSelectedFolderId}
+                  onEnterFolder={navigateTo}
+                  onNewFolder={handleNewFolder}
+                  onFolderMenu={(folder, event) => { event.preventDefault(); setFolderMenu({ folder, x: event.clientX, y: event.clientY }) }}
+                  onCommitRename={(id, name) => { setEditingFolderId(null); void nav.renameFolder(id, name) }}
+                  onCancelRename={() => setEditingFolderId(null)}
                />
-            ) : (
-            <div className="flex flex-1 flex-col min-h-0">
-               <div className="px-6 pt-4 pb-3 border-b border-border flex flex-col gap-3">
-                  <BinderBreadcrumb ancestors={nav.ancestors} currentFolder={currentFolder} onNavigate={navigateTo} />
-                  <BinderControls
-                     search={search.searchInput}
-                     onSearchChange={search.setSearchInput}
-                     sortBy={sortBy}
-                     onSortByChange={setSortBy}
-                     sortDir={sortDir}
-                     onSortDirToggle={() => setSortDir(direction => direction === 'asc' ? 'desc' : 'asc')}
-                     dateFilters={search.dateFilters}
-                     onDateFilterChange={search.setDateFilter}
-                     hasNeverOpened={search.hasNeverOpened}
-                     onHasNeverOpenedToggle={() => search.setHasNeverOpened(value => !value)}
-                     scope={search.scope}
-                     onScopeChange={search.setScope}
-                     onClearFilters={search.clearFilters}
-                  />
-               </div>
 
-               <div className="relative flex-1 overflow-y-auto p-6">
+               <div className="relative min-w-0 flex-1 overflow-y-auto px-6 pt-[18px] pb-7">
+                  {currentFolder && (
+                     <div className="mb-3">
+                        <BinderBreadcrumb ancestors={nav.ancestors} currentFolder={currentFolder} onNavigate={navigateTo} />
+                     </div>
+                  )}
                   {docs.isLoading ? (
                      <div className="text-muted text-sm">…</div>
                   ) : docs.documents.length === 0 ? (
@@ -418,12 +424,17 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                         </div>
                      )
                   ) : (
-                     <SortableContext items={docs.documents.map(record => `doc:${record.id}`)} strategy={rectSortingStrategy}>
-                        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))' }}>
+                     <SortableContext items={docs.documents.map(record => `doc:${record.id}`)} strategy={isCards ? rectSortingStrategy : verticalListSortingStrategy}>
+                        <div
+                           data-binder-layout={viewMode}
+                           className={isCards ? 'grid gap-3' : 'flex flex-col overflow-hidden rounded-lg border border-border bg-raised'}
+                           style={isCards ? { gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' } : undefined}
+                        >
                            {docs.documents.map(record => (
                               <DocumentCard
                                  key={record.id}
                                  record={record}
+                                 layout={viewMode}
                                  isActive={record.id === activeDocumentId}
                                  isOpen={openDocumentIds.includes(record.id)}
                                  isSelected={record.id === selectedDocumentId}
@@ -442,25 +453,32 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                   )}
                </div>
             </div>
-            )}
          </div>
 
          <DragOverlay>
             {activeDrag && (
                activeDrag.type === 'doc' ? (
-                  // State A: full card clone, which funnels into the cursor puck (State B below).
+                  // State A: full card (or row) clone, which funnels into the cursor puck (State B below).
                   <div
                      ref={overlayCardRef}
                      data-over-nav={isOverNav ? 'true' : 'false'}
-                     className="binder-overlay-card w-full h-full flex items-stretch rounded-lg border border-accent-fill bg-raised overflow-hidden shadow-2xl"
+                     className={`binder-overlay-card w-full h-full border border-accent-fill bg-raised overflow-hidden shadow-2xl ${
+                        isCards ? 'flex flex-col rounded-lg' : 'flex items-center gap-2.5 rounded-md px-3 text-[13px] text-text'
+                     }`}
                   >
-                     <DocumentCardPreview
-                        meta={activeDrag.record.meta}
-                        previewSections={activeDrag.record.previewSections}
-                        docTheme={activeDrag.record.docTheme}
-                        docAccent={activeDrag.record.docAccent}
-                     />
-                     <DocumentCardMeta record={activeDrag.record} />
+                     {isCards ? (
+                        <>
+                           <DocumentCardPreview
+                              meta={activeDrag.record.meta}
+                              previewSections={activeDrag.record.previewSections}
+                              docTheme={activeDrag.record.docTheme}
+                              docAccent={activeDrag.record.docAccent}
+                           />
+                           <DocumentCardMeta record={activeDrag.record} />
+                        </>
+                     ) : (
+                        <DocumentRowBody record={activeDrag.record} />
+                     )}
                   </div>
                ) : (
                   // Folder chip (State A), cross-fades to the puck (State B) when over a nest/up target.
@@ -546,10 +564,10 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
 
          {templateNameDialog && (
             <PromptDialog
-               title={templateNameDialog.mode === 'rename' ? t.templateRenameTitle : t.saveAsTemplateTitle}
+               title={t.saveAsTemplateTitle}
                label={t.saveAsTemplateLabel}
                initialValue={templateNameDialog.initialName}
-               confirmLabel={templateNameDialog.mode === 'rename' ? t.templateRenameConfirm : t.saveAsTemplateConfirm}
+               confirmLabel={t.saveAsTemplateConfirm}
                cancelLabel={t.binderUnsavedCancel}
                onConfirm={name => void handleConfirmTemplateName(name)}
                onCancel={() => setTemplateNameDialog(null)}
@@ -562,18 +580,6 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, initi
                title={typstTemplateSaving.request.title}
                onSave={choice => void typstTemplateSaving.save(choice)}
                onCancel={typstTemplateSaving.cancel}
-            />
-         )}
-
-         {templatePendingDelete && (
-            <ConfirmDialog
-               title={t.templateDeleteTitle}
-               message={t.templateDeleteWarning}
-               confirmLabel={t.templateDelete}
-               cancelLabel={t.binderUnsavedCancel}
-               danger
-               onConfirm={handleConfirmDeleteTemplate}
-               onCancel={() => setTemplatePendingDelete(null)}
             />
          )}
       </div>

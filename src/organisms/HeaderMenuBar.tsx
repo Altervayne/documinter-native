@@ -26,11 +26,10 @@ import { readDocumentFile } from '../lib/documentBackupFile'
 import type { DocPresentation } from '../lib/documentRecord'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import { refusalMessage } from '../lib/refusalMessage'
-import { DEFAULT_DOC_ACCENT } from '../lib/documentTemplate'
-import { importMarkdownFile } from '../lib/markdown'
 import { pageViewGroup } from '../lib/typst/pageViewMenu'
 import type { TypstShellMenus } from '../contexts/typstShell'
 import { openTextFile } from '../lib/platform/fileTransfer'
+import { OPEN_FILE_FILTERS, detectOpenFormat, useImportIntoBinder } from '../hooks/useImportIntoBinder'
 import { fileExtensionOf, fillShown, reportError } from '../lib/errors'
 import { giveWayFacts, MIN_DRAG_SPACE_PX, nextGiveWayLevel } from '../lib/bandGiveWay'
 
@@ -43,30 +42,7 @@ import { useErrorAttention } from '../hooks/useErrorAttention'
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
-import { useBinderBackend } from '../contexts/BinderBackendContext'
 import { useRecovery } from '../contexts/RecoveryContext'
-
-// ====================
-//  Open format sniffing
-// ====================
-
-// Route a picked file to the right loader. Extension decides when known; otherwise the content is
-// sniffed (`{` -> JSON backup, else Markdown). HTML is export-only and never routed here.
-type OpenFormat = 'backup' | 'markdown'
-
-function detectOpenFormat(fileName: string, text: string): OpenFormat {
-   const lowerName = fileName.toLowerCase()
-   if (lowerName.endsWith('.mint') || lowerName.endsWith('.json')) return 'backup'
-   if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) return 'markdown'
-   // Ambiguous / unknown extension (.txt, none, or anything else): sniff the content.
-   const trimmed = text.trimStart()
-   if (trimmed.startsWith('{'))   return 'backup'
-   return 'markdown'
-}
-
-// Everything detectOpenFormat can route; shared by Open (new tab) and Import (new binder record). A
-// `.mint` is the native document; `.json` still loads a legacy web-era backup.
-const OPEN_FILE_FILTERS = [{ name: 'Documinter document', extensions: ['mint', 'json', 'md', 'markdown', 'txt'] }]
 
 // #########
 // # PROPS #
@@ -226,7 +202,7 @@ export function HeaderMenuBar({
 }: HeaderMenuBarProps) {
    const { t, lang, setLang }              = useLang()
    const { showToast }                     = useToast()
-   const backend                           = useBinderBackend()
+   const importIntoBinder                  = useImportIntoBinder(onDocumentImported)
 
    const isDocumentMode = mode === 'document'
    const hasDocument    = activeDocument !== null
@@ -275,38 +251,6 @@ export function HeaderMenuBar({
       }
    }
 
-   // Binder Import: the same picker + detection as handleOpen, but the loaded document becomes a new
-   // binder record (saveDocument, no existingId) in the root instead of a tab. Never touches the open
-   // tabs or leaves binder mode; the caller bumps the binder list so the card shows up right away.
-   async function handleImport() {
-      let picked
-      try {
-         picked = await openTextFile({ filters: OPEN_FILE_FILTERS })
-      } catch (error) {
-         reportError('import.binder', error, { trigger: 'menu' }, { shown: t.readFileFailed })
-         return
-      }
-      if (!picked) return
-      try {
-         const format = detectOpenFormat(picked.name, picked.text)
-         if (format === 'backup') {
-            const read = readDocumentFile(picked.text)
-            if (read.status === 'refused') { showToast(refusalMessage(read.reason, t), { type: 'error' }); return }
-            await backend.saveDocument(read.state, read.presentation)
-         } else {
-            const loaded = importMarkdownFile(picked.text)
-            const state: DocState = { kind: 'documint', meta: loaded.meta, sections: loaded.sections }
-            await backend.saveDocument(state, { docTheme: 'light', docAccent: DEFAULT_DOC_ACCENT })
-         }
-         onDocumentImported()
-         showToast(t.binderImportSuccess, { type: 'success' })
-      } catch (error) {
-         reportError('import.binder', error, { trigger: 'menu', fileExtension: fileExtensionOf(picked.name) }, {
-            shown: fillShown(t.importFileFailed, { name: picked.name }),
-         })
-      }
-   }
-
    function handlePreviewClick() {
       onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview')
    }
@@ -351,7 +295,7 @@ export function HeaderMenuBar({
                   onSaveAs={onSaveAs}
                   onSaveAsTemplate={onSaveAsTemplate}
                   onExport={onOpenExport}
-                  onImport={handleImport}
+                  onImport={() => void importIntoBinder()}
                   onSaveTin={onSaveTin}
                   onOpenTin={onOpenTin}
                   t={t}
