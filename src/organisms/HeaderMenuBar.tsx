@@ -75,7 +75,7 @@ const OPEN_FILE_FILTERS = [{ name: 'Documinter document', extensions: ['mint', '
 // #########
 
 interface HeaderMenuBarProps {
-   /** Binder vs document context, read from App's binderOpen state. Drives menu greying + actions. */
+   /** The Main menu or the documents, derived from App's view. Drives menu greying + actions. */
    mode:             'binder' | 'document'
    /** The active document as the Export dialog reads it: its content by kind, its theme and accent, and
     *  (Documint only) its presentation extras and page format. Null with no document open: the Document menu,
@@ -120,7 +120,8 @@ interface HeaderMenuBarProps {
    onNew:            () => void
    /** Add a section to the active document, the Document menu's "Add section" entry. */
    onAddSection:     () => void
-   onToggleBinder:   () => void
+   /** The Main menu button: opens the last section visited, or goes back to the documents. */
+   onToggleMainMenu: () => void
    onImportMarkdownFile: (source: string) => Promise<void>
    /** Notifies the binder (File -> Import... just added a record behind its back) so its list
     *  picks up the new card without waiting on an unrelated action to refresh it. Binder mode only. */
@@ -222,7 +223,7 @@ export function HeaderMenuBar({
    mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved, openTabCount,
    onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
    onPromoteToTypst, canPromoteToTypst,
-   onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleBinder,
+   onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleMainMenu,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
    onOpenFormat, onGoToTypstError, onShowInSample, typstOverflowSlots, typstMenus = null,
@@ -331,16 +332,16 @@ export function HeaderMenuBar({
                 12 px between clusters, 8 at the last level. */}
             <div ref={leftRef} data-tauri-drag-region className={`flex items-center shrink-0 min-w-0 ${gapClass}`}>
 
-            {/* The Main menu entry. For now it opens today's Binder view (what Ctrl+O does) and reads as on while
-                that view shows; AS5 and AS6 give it the view list and the sections. Native only: the open
-                Binder's name beside it, a switcher that moves to the Main menu's rail later. */}
+            {/* The Main menu entry: opens the last section visited and reads as on while the Main menu shows; again
+                goes back to the documents. Native only: the open Binder's name beside it, a switcher that moves to
+                the Main menu's rail later. */}
             <Cluster>
                <BandButton
                   icon={<LayoutGrid size={16} />}
                   label={facts.verbsFolded ? null : t.mainMenu}
                   name={t.mainMenu}
                   title={t.mainMenuTitle}
-                  onClick={onToggleBinder}
+                  onClick={onToggleMainMenu}
                   on={!isDocumentMode}
                />
                <BinderSwitcher openTabCount={openTabCount} folded={facts.verbsFolded} />

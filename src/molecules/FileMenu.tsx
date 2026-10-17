@@ -61,8 +61,16 @@ export function FileMenu({
       function handleOutsideMouseDown(event: MouseEvent) {
          if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
       }
+      // Esc closes the menu first; only a second one leaves the Main menu.
+      function handleEscape(event: KeyboardEvent) {
+         if (event.key === 'Escape') setOpen(false)
+      }
       document.addEventListener('mousedown', handleOutsideMouseDown)
-      return () => document.removeEventListener('mousedown', handleOutsideMouseDown)
+      document.addEventListener('keydown', handleEscape)
+      return () => {
+         document.removeEventListener('mousedown', handleOutsideMouseDown)
+         document.removeEventListener('keydown', handleEscape)
+      }
    }, [open])
 
    // Light right-edge guard: on a narrow window, a left-aligned dropdown near the right side of

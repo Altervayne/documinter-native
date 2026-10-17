@@ -18,7 +18,8 @@ import type { TinFile } from './lib/tinFile'
 // App with no tab open: every path that empties the tab list lands on the start surface (closing the last tab, a
 // Tin replace, a launch with nothing to open, a Binder switch), the "Tabs at launch" setting at launch and on a
 // switch, the hydration flag that keeps the start surface from showing before the restored tabs land, and the
-// shortcuts with no document.
+// shortcuts with no document. Nothing open is the Main menu on Home (the start surface stands in for Home until it
+// has its page), so the Main menu's entries and its way back are tested here too.
 
 vi.mock('./lib/native/launchFile', async importOriginal => ({
    ...await importOriginal<typeof import('./lib/native/launchFile')>(),
@@ -285,10 +286,85 @@ describe('shortcuts with no document', () => {
       expect(document.querySelector('[data-new-document-body]')?.getAttribute('data-new-document-body')).toBe('typst')
    })
 
-   it('the Document menu is disabled and the panes cannot be toggled', async () => {
+   it('nothing open is the Main menu on Home: no Document menu, no pane toggles, and Esc has nowhere to go', async () => {
       await renderApp(fakeBinder({}))
-      expect(buttonByText('Document').disabled).toBe(true)
+      expect([...document.querySelectorAll('button')].some(button => button.textContent?.trim() === 'Document')).toBe(false)
       expect(press('D', { shiftKey: true }).defaultPrevented).toBe(true)
+      expect(escape().defaultPrevented).toBe(false)
       expect(startSurface()).not.toBeNull()
+      expect(container.querySelector('[data-main-menu-no-document]')?.textContent).toBe('No document open')
+      expect(container.querySelector('[data-main-menu-back]')).toBeNull()
+   })
+})
+
+// ==== The Main menu with documents open ====
+
+const sectionShown = () => container.querySelector('[data-main-menu-section]')?.getAttribute('data-main-menu-section') ?? null
+const backButton = () => container.querySelector<HTMLButtonElement>('[data-main-menu-back]')
+
+function escape(): KeyboardEvent {
+   const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+   act(() => { document.dispatchEvent(event) })
+   return event
+}
+
+async function renderTwoTabs(): Promise<void> {
+   storeTabs(BINDER_A, ['doc-1', 'doc-2'])
+   await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report'), 'doc-2': loadedDocument('Minutes') }))
+}
+
+describe('the Main menu', () => {
+   it('Ctrl+O opens the Binder and closes it again on the tab that was left', async () => {
+      await renderTwoTabs()
+      expect(sectionShown()).toBeNull()
+      press('o')
+      await settle()
+      expect(sectionShown()).toBe('binder')
+      expect(tabTitles()).toEqual([])
+      press('o')
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+   })
+
+   it('Back names the tab it returns to and counts the open tabs', async () => {
+      await renderTwoTabs()
+      press('o')
+      await settle()
+      const back = backButton()
+      expect(back?.textContent).toBe('Back to documents2')
+      expect(back?.title).toBe('Back to "Report" (Esc)')
+      act(() => { back?.click() })
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+   })
+
+   it('Esc goes back, and the Main menu button opens the last section visited', async () => {
+      await renderTwoTabs()
+      press(',')
+      await settle()
+      expect(sectionShown()).toBe('settings')
+      expect(escape().defaultPrevented).toBe(true)
+      await settle()
+      expect(sectionShown()).toBeNull()
+      act(() => { buttonByText('Main menu').click() })
+      await settle()
+      expect(sectionShown()).toBe('settings')
+      act(() => { buttonByText('Main menu').click() })
+      await settle()
+      expect(sectionShown()).toBeNull()
+   })
+
+   it('stands the document shortcuts down while it shows', async () => {
+      const binder = fakeBinder({ 'doc-1': loadedDocument('Report') })
+      storeTabs(BINDER_A, ['doc-1'])
+      await renderApp(binder)
+      press('o')
+      await settle()
+      expect(press('e').defaultPrevented).toBe(true)
+      await settle()
+      expect(document.querySelector('[aria-modal="true"]')).toBeNull()
+      expect(sectionShown()).toBe('binder')
    })
 })

@@ -52,6 +52,8 @@ export interface ErrorContext {
    fileExtension?: string
    trigger?:       ErrorTrigger
    tabCount?:      number
+   /** From the app shell: the Main menu was showing instead of the workspace. The name predates the Main menu and the
+    *  log keeps it; the Binder's own reconcile and watch reports set it too. */
    binderOpen?:    boolean
 }
 

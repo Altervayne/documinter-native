@@ -62,6 +62,7 @@ import { readNewDocumentDefaults } from './lib/newDocumentDefaults'
 // -- Hook Imports --
 import { useSectionMutations } from './hooks/useSectionMutations'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
+import { useTabScrollMemory } from './hooks/useTabScrollMemory'
 import { useBlockMutations } from './hooks/useBlockMutations'
 import { useContainerMutations } from './hooks/useContainerMutations'
 
@@ -80,6 +81,7 @@ import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/Surface
 import { useTypstEditingState } from './hooks/useTypstEditingState'
 import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
 import { zoomAfter, type ZoomCommand } from './lib/typst/canvasZoom'
+import { INITIAL_VIEW_STATE, backToWorkspace, openSection, shownView, toggleSection, type MainMenuSection, type ViewState } from './lib/appView'
 import { useTypstAssetRetention } from './hooks/useTypstAssetRetention'
 import { useTypstTemplateSaving } from './hooks/useTypstTemplateSaving'
 import { useRecoveryCopies } from './hooks/useRecoveryCopies'
@@ -124,6 +126,7 @@ import { MarkdownPanel } from './organisms/MarkdownPanel'
 import { WorkspaceLayout } from './organisms/WorkspaceLayout'
 import { StartSurface } from './organisms/StartSurface'
 import { NoDocumentPanel } from './molecules/NoDocumentPanel'
+import { MainMenuRowTwo } from './molecules/MainMenuRowTwo'
 import { Binder } from './organisms/Binder'
 import { ConfirmDialog } from './molecules/ConfirmDialog'
 import { DiskConflictDialog } from './molecules/DiskConflictDialog'
@@ -1090,7 +1093,17 @@ export default function App() {
    // # BINDER (DOCUMENT LIBRARY) #
    // #############################
 
-   const [binderOpen, setBinderOpen] = useState(false)
+   // Which screen shows, the workspace or a Main menu section, and the section the Main menu button opens. With
+   // nothing open the Main menu stands on Home (shownView), whatever was chosen last.
+   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE)
+   const nothingOpen   = !hasDocument && hydrated
+   const shown         = shownView(viewState.view, nothingOpen)
+   const mainMenuShown = shown.kind === 'mainMenu'
+   // Until the Main menu has its pages, they stand in: Home with nothing open is the start surface in the empty
+   // workspace, every other section today's Binder. The workspace of a document never stays mounted under it.
+   const showsBinderStandIn = shown.kind === 'mainMenu' && (shown.section !== 'home' || hasDocument)
+   // Leaving a view never changes the active tab, so this returns to the tab that was left.
+   const leaveMainMenu = () => setViewState(backToWorkspace)
    // The folder the binder should open into, the current document's folder, resolved before the
    // binder mounts so it lands there directly (no root-then-folder flash). null = root.
    const [binderInitialFolder, setBinderInitialFolder] = useState<BinderFolderRecord | null>(null)
@@ -1209,10 +1222,10 @@ export default function App() {
       if (tin) void runTinImport(tin, 'replace', '0')
    }, [tinReplaceConfirm, runTinImport])
 
-   // Open the binder: flush any pending changes first so the document appears up-to-date in the list,
-   // resolve its folder, then mount. Only a BOUND tab flushes: opening the binder must never mint a record
+   // Open a Main menu section: flush any pending changes first so the document appears up-to-date in the Binder,
+   // resolve its folder, then mount. Only a BOUND tab flushes: opening the Main menu must never mint a record
    // for a scratch tab behind the user's back.
-   const handleOpenBinder = useCallback(async () => {
+   const enterMainMenu = useCallback(async (section: MainMenuSection) => {
       if (documentId !== null && saveStatus !== 'clean') await persistNow()
       let folder: BinderFolderRecord | null = null
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
@@ -1227,7 +1240,7 @@ export default function App() {
          }
       }
       setBinderInitialFolder(folder)
-      setBinderOpen(true)
+      setViewState(openSection(section))
    }, [documentId, saveStatus, persistNow, backend])
 
    // Pending action awaiting unsaved-changes confirmation: a dirty tab close (discard-and-close).
@@ -1265,7 +1278,7 @@ export default function App() {
       const existing = openDocumentsRef.current.find(document => document.documentId === id)
       if (existing) {
          void activateTab(existing.tabKey)
-         setBinderOpen(false)
+         setViewState(backToWorkspace)
          showToast(t.binderDocumentOpened, { type: 'success' })
          return
       }
@@ -1275,7 +1288,7 @@ export default function App() {
          const newTab = tabFromLoaded(loaded, id)
          setOpenDocuments(documents => [...documents, newTab])
          void activateTab(newTab.tabKey)
-         setBinderOpen(false)
+         setViewState(backToWorkspace)
          showToast(t.binderDocumentOpened, { type: 'success' })
       } catch (error) {
          // Leave the binder open; nothing was added.
@@ -1307,7 +1320,7 @@ export default function App() {
       const looseTab = tabFromLoaded(read.parsed.loaded, null)
       setOpenDocuments(documents => [...documents, looseTab])
       void activateTab(looseTab.tabKey)
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
       showToast(t.binderDocumentOpened, { type: 'success' })
    }, [activateTab, showToast, t])
 
@@ -1409,7 +1422,7 @@ export default function App() {
 
    // Create the document the dialog composed: Documint, a blank body wearing the blank defaults or the template's
    // chrome with the dialog's accent / theme / format on top; Typst, a blank page on the chosen paper or the
-   // template's content moved to the chosen paper. Adds a tab, activates, closes the binder.
+   // template's content moved to the chosen paper. Adds a tab, activates, leaves the Main menu.
    const handleCreateNewDocument = useCallback((request: NewDocumentRequest) => {
       const folderId = newDocumentDialog?.folderId ?? null
       setNewDocumentDialog(null)
@@ -1427,7 +1440,7 @@ export default function App() {
       }
       setOpenDocuments(documents => [...documents, newDocument])
       void activateTab(newDocument.tabKey)
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
       showToast(t.binderDocumentCreated, { type: 'success' })
    }, [newDocumentDialog, t, activateTab, showToast, lengthUnit])
 
@@ -1440,7 +1453,7 @@ export default function App() {
          : createDocumentFromTemplate(template, t.defaultSectionTitle, folderId ?? null)
       setOpenDocuments(documents => [...documents, newDocument])
       void activateTab(newDocument.tabKey)
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
       showToast(t.binderDocumentCreated, { type: 'success' })
    }, [t, activateTab, showToast])
 
@@ -1458,7 +1471,7 @@ export default function App() {
          return
       }
       commitActiveEdit('apply-template', document => withSnapshot(document, applyTemplateChrome(snapshotOf(document), template)))
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
       showToast(t.templateApplied, { type: 'success' })
    }, [commitActiveEdit, t, showToast])
 
@@ -1839,11 +1852,11 @@ export default function App() {
    }, [activateTab])
 
    // Import a Markdown file, parse it, open it in a new tab. Opening a file lands in the editor,
-   // so leave binder mode if it was open.
+   // so leave the Main menu if it was shown.
    const handleImportMarkdown = useCallback((source: string): Promise<void> => {
       const { sections: newSections, meta: newMeta } = importMarkdownFile(source)
       openLoadedInNewTab({ kind: 'documint', meta: newMeta, sections: newSections })
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
       return Promise.resolve()
    }, [openLoadedInNewTab])
 
@@ -1855,32 +1868,28 @@ export default function App() {
    // editor. Not added to the binder (Open is not Import); closeTab warns before it is lost unsaved.
    const handleLoad = useCallback((state: DocState, presentation: DocPresentation) => {
       openLoadedInNewTab(state, presentation)
-      setBinderOpen(false)
+      setViewState(backToWorkspace)
    }, [openLoadedInNewTab])
 
    // ===================================
-   //  Header: New + standalone binder toggle
+   //  Header: New + the Main menu entries
    // ===================================
 
    // New from the header (and the File menu): open the New Document dialog. Same in both modes; on
-   // Create the dialog's handler closes the binder if it was open.
+   // Create the dialog's handler leaves the Main menu if it was shown.
    const handleHeaderNew = useCallback(() => handleOpenNewDocument(null), [handleOpenNewDocument])
 
-   // Close the binder back to the workspace: the active tab, or the start surface when none is open.
-   const handleCloseBinder = useCallback(() => {
-      setBinderOpen(false)
-   }, [])
+   // Ctrl+O, Ctrl+, and the Main menu button: that section, or back to the documents when it already shows.
+   function toggleMainMenuSection(section: MainMenuSection): void {
+      const next = toggleSection(viewState, section, nothingOpen)
+      if (next.view.kind === 'workspace') setViewState(next)
+      else void enterMainMenu(section)
+   }
 
-   // Standalone Open/Close Binder affordance in the header.
-   const handleToggleBinder = useCallback(() => {
-      if (binderOpen) handleCloseBinder()
-      else void handleOpenBinder()
-   }, [binderOpen, handleCloseBinder, handleOpenBinder])
-
-   // Ctrl+O and the start surface's Open from the Binder: the Binder view, never a toggle.
-   const handleShowBinder = useCallback(() => {
-      if (!binderOpen) void handleOpenBinder()
-   }, [binderOpen, handleOpenBinder])
+   // The start surface's Open from the Binder: the Binder section, never a toggle.
+   function showBinderSection(): void {
+      if (shown.kind !== 'mainMenu' || shown.section !== 'binder') void enterMainMenu('binder')
+   }
 
    // A workspace pane toggle (View menu, Ctrl+Shift+D/K/T/E): there is no pane to show with no document open.
    const handleTogglePane = (paneId: PaneId) => {
@@ -1889,7 +1898,7 @@ export default function App() {
 
    // The page zoom of a Typst tab, from the View menu and the zoom shortcuts while the page is shown; a step starts
    // from the percent the page shows, a fit mode included.
-   const canZoom = hasDocument && kind === 'typst' && !binderOpen && isPaneVisible(paneLayout, 'typst-canvas')
+   const canZoom = hasDocument && kind === 'typst' && !mainMenuShown && isPaneVisible(paneLayout, 'typst-canvas')
    function runZoomCommand(command: ZoomCommand): void {
       canvasZoom.setZoom(zoomAfter(command, canvasZoom.zoom, typstEditingState.canvasFacts?.zoomPercent ?? 100))
    }
@@ -1900,7 +1909,7 @@ export default function App() {
 
    useAppShortcuts({
       hasDocument,
-      binderOpen,
+      mainMenuShown,
       kind,
       zoom:        canZoom ? runZoomCommand : null,
       toggleRulers,
@@ -1912,8 +1921,14 @@ export default function App() {
       save:        handleManualSave,
       openExport:  handleOpenExport,
       newDocument: handleHeaderNew,
-      openBinder:  handleShowBinder,
+      toggleBinder:   () => toggleMainMenuSection('binder'),
+      // Until the Settings page exists, its section shows the Binder's stand-in.
+      toggleSettings: () => toggleMainMenuSection('settings'),
+      leaveMainMenu:  mainMenuShown && hasDocument ? leaveMainMenu : null,
    })
+
+   // Each tab's pane scroll, put back on a tab switch and when the workspace returns from the Main menu.
+   useTabScrollMemory(activeTabKey, openDocuments.map(document => document.tabKey), !mainMenuShown)
 
    // Mutations, extracted into focused hooks
    const sectionMutations   = useSectionMutations(setActiveSections, t)
@@ -2079,7 +2094,7 @@ export default function App() {
       commitActiveEdit,
       openDocument:     handleOpenDocument,
       saveAs:           () => { void handleSaveAs() },
-      leaveBinderView:  handleCloseBinder,
+      leaveMainMenu,
       switchBinder:     nativeBinder?.switchBinder ?? null,
    })
 
@@ -2087,7 +2102,7 @@ export default function App() {
    // card says where the work stands and offers Save now, undo and the Typst source.
    const surfaceRecovery: SurfaceRecovery = {
       resetKey:     activeTabKey ?? NO_TAB_RESET_KEY,
-      errorContext: { documentKind: kind, documentTitle: meta.title, tabCount: openDocuments.length, binderOpen },
+      errorContext: { documentKind: kind, documentTitle: meta.title, tabCount: openDocuments.length, binderOpen: mainMenuShown },
       page: {
          saveStatus,
          neverSaved:   activeNeverSaved,
@@ -2108,7 +2123,7 @@ export default function App() {
             rowOne={
          <HeaderBoundary saveStatus={saveStatus} neverSaved={activeNeverSaved}>
          <HeaderMenuBar
-            mode={binderOpen ? 'binder' : 'document'}
+            mode={mainMenuShown ? 'binder' : 'document'}
             document={activeDocument === undefined ? null : mintBodyOf(activeDocument)}
             kind={kind}
             theme={theme}
@@ -2135,7 +2150,7 @@ export default function App() {
             canRedo={canRedoActive}
             onNew={handleHeaderNew}
             onAddSection={sectionMutations.addSection}
-            onToggleBinder={handleToggleBinder}
+            onToggleMainMenu={() => toggleMainMenuSection(viewState.lastSection)}
             onImportMarkdownFile={handleImportMarkdown}
             onDocumentImported={handleDocumentImported}
             onSaveTin={handleSaveBinderTin}
@@ -2155,7 +2170,12 @@ export default function App() {
          />
          </HeaderBoundary>
             }
-            rowTwo={binderOpen ? null : (
+            rowTwo={shown.kind === 'mainMenu' ? (
+               <MainMenuRowTwo
+                  section={shown.section}
+                  back={hasDocument ? { tabTitle: meta.title || t.untitledDoc, tabCount: openDocuments.length, onBack: leaveMainMenu } : null}
+               />
+            ) : (
                <TabStripBoundary>
                <DocumentTitleBar
                   openDocuments={openDocuments}
@@ -2172,7 +2192,7 @@ export default function App() {
          />
 
          <EditingAreaBoundary>
-         {binderOpen ? (
+         {showsBinderStandIn ? (
             <BinderBoundary>
             <Binder
                key={binderRemountKey}
@@ -2241,7 +2261,7 @@ export default function App() {
                            binderName={binderName || t.areaBinder}
                            refreshToken={binderRefreshToken}
                            onNewDocument={documentKind => handleOpenNewDocument(null, documentKind)}
-                           onOpenBinder={handleShowBinder}
+                           onOpenBinder={showBinderSection}
                            onOpenDocument={id => void handleOpenDocument(id)}
                         />
                      ) : <div className="flex-1 bg-start" />

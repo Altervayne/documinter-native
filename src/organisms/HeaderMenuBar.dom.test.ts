@@ -58,7 +58,7 @@ const WYSIWYG_ONLY: PaneNode = { kind: 'leaf', paneId: 'wysiwyg' }
 
 function render(props: BarProps = {}, lang: Lang = 'en', recoveryCount = 0): Record<string, ReturnType<typeof vi.fn>> {
    const calls = {
-      onToggleBinder: vi.fn(), onOpenExport: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onSetMode: vi.fn(),
+      onToggleMainMenu: vi.fn(), onOpenExport: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onSetMode: vi.fn(),
    }
    const bar = createElement(HeaderMenuBar, {
       mode: 'document', document: {} as unknown as MintBody, kind: 'documint', theme: 'dark', docTheme: 'light',
@@ -176,10 +176,10 @@ describe('the band rules', () => {
 // ==== The verbs ====
 
 describe('Main menu and Export', () => {
-   it('open today\'s Binder view from the Main menu entry, titled with the shortcut', () => {
+   it('open the Main menu from its entry, titled with the shortcut', () => {
       const calls = render()
       act(() => { button('Main menu').click() })
-      expect(calls.onToggleBinder).toHaveBeenCalledTimes(1)
+      expect(calls.onToggleMainMenu).toHaveBeenCalledTimes(1)
       expect(button('Main menu').title).toBe('Main menu: Home, Binder, Templates, Settings (Ctrl+O opens the Binder)')
    })
 

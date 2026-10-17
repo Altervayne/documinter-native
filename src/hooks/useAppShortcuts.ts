@@ -1,7 +1,9 @@
 /*
  * The app's document-level keyboard shortcuts, in one listener:
  *   Ctrl+N          the New document dialog
- *   Ctrl+O          the Binder view
+ *   Ctrl+O          the Binder section of the Main menu, and back
+ *   Ctrl+,          the Settings section of the Main menu, and back
+ *   Esc             back to the documents from the Main menu, once nothing nearer is open
  *   Ctrl+S          save the active document
  *   Ctrl+E          the Export dialog
  *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo
@@ -10,8 +12,8 @@
  *   Ctrl+R          the rulers of a Typst page; taken even with no page shown, since the webview would reload
  *   Ctrl+;          the guides of a Typst page
  *   Ctrl+D          kept from the webview while a Typst page is shown; the page duplicates its selected node
- * With no document open the document shortcuts do nothing, and a bound key never reaches the webview's own
- * handling (a browser save or a new window). Ctrl+N and Ctrl+O wait while a dialog is open.
+ * With no document open, or on the Main menu, the document shortcuts do nothing, and a bound key never reaches the
+ * webview's own handling (a browser save or a new window). Ctrl+N, Ctrl+O and Ctrl+, wait while a dialog is open.
  */
 
 // -- React Imports --
@@ -26,8 +28,8 @@ import { zoomShortcutOf } from '../lib/typst/canvasZoom'
 
 export interface AppShortcutActions {
    hasDocument: boolean
-   /** The Binder view replaces the document: saving, exporting and undo stand down. */
-   binderOpen:  boolean
+   /** The Main menu replaces the documents: saving, exporting, undo and the panes stand down. */
+   mainMenuShown: boolean
    /** The kind whose panes Ctrl+Shift+T toggles: the preview of a Documint document, the source of a Typst one. */
    kind:        DocumentKind
    togglePane:  (paneId: PaneId) => void
@@ -36,7 +38,10 @@ export interface AppShortcutActions {
    save:        () => void
    openExport:  () => void
    newDocument: () => void
-   openBinder:  () => void
+   toggleBinder:   () => void
+   toggleSettings: () => void
+   /** Esc on the Main menu: back to the documents. Null while the workspace shows or nothing is open to go back to. */
+   leaveMainMenu?: (() => void) | null
    /** Runs a page zoom; null or absent while no Typst page is shown, which leaves the zoom keys alone. */
    zoom?:       ((command: ZoomCommand) => void) | null
    /** Shows or hides the rulers; null or absent while no Typst page is shown. */
@@ -74,6 +79,24 @@ function isDialogOpen(): boolean {
    return document.querySelector('[aria-modal="true"]') !== null
 }
 
+// Everything an Esc closes before it leaves the Main menu: a modal, a menu or list that is open, a menu trigger
+// whose menu is out, a floating window.
+const NEARER_LAYER_SELECTOR = [
+   '[aria-modal="true"]', '[role="dialog"]', '[role="menu"]', '[role="listbox"]',
+   '[aria-haspopup][aria-expanded="true"]', '.paw-window',
+].join(', ')
+
+/** Whether an Esc belongs to something nearer than the Main menu: an open layer, or a focused field that still
+ *  holds text to clear (a search box clears first, a second Esc leaves). Read before any handler runs, since the
+ *  handler that closes the layer can take it off the page before the Esc reaches the window. */
+function isNearerEscapeTarget(): boolean {
+   if (document.querySelector(NEARER_LAYER_SELECTOR) !== null) return true
+   const active = document.activeElement
+   if (active === null || !isEditable(active)) return false
+   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return active.value !== ''
+   return (active.textContent ?? '') !== ''
+}
+
 /** A block or the title commits only on blur, so a focused field is blurred first and the save runs on the next
  *  tick, once that write has landed. */
 function saveAfterBlur(save: () => void): void {
@@ -90,7 +113,8 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
    const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
-      const { hasDocument, binderOpen } = actions
+      // A document is on screen: the document shortcuts act. Otherwise they only keep the key from the webview.
+      const documentShown = actions.hasDocument && !actions.mainMenuShown
 
       // Before the Shift branch: Ctrl++ is Ctrl+Shift+= on many keyboards, and an AZERTY digit is typed with Shift.
       const zoomCommand = actions.zoom ? zoomShortcutOf(event) : null
@@ -125,41 +149,67 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
             : null
          if (pane !== null) {
             event.preventDefault()
-            if (hasDocument) actions.togglePane(pane)
+            if (documentShown) actions.togglePane(pane)
             return
          }
-         if (key === 'z' && !binderOpen && !isEditable(document.activeElement)) {
+         if (key === 'z' && !isEditable(document.activeElement)) {
             event.preventDefault()
-            if (hasDocument) actions.redo()
+            if (documentShown) actions.redo()
          }
          return
       }
 
-      if (key === 'n' || key === 'o') {
+      if (key === 'n' || key === 'o' || key === ',') {
          event.preventDefault()
          if (isDialogOpen()) return
          if (key === 'n') actions.newDocument()
-         else actions.openBinder()
+         else if (key === 'o') actions.toggleBinder()
+         else actions.toggleSettings()
          return
       }
-      if (binderOpen) return
       if (key === 's') {
          event.preventDefault()
-         if (hasDocument) saveAfterBlur(actions.save)
+         if (documentShown) saveAfterBlur(actions.save)
       } else if (key === 'e') {
          event.preventDefault()
-         if (hasDocument) actions.openExport()
+         if (documentShown) actions.openExport()
       } else if ((key === 'z' || key === 'y') && !isEditable(document.activeElement)) {
          event.preventDefault()
-         if (!hasDocument) return
+         if (!documentShown) return
          if (key === 'y') actions.redo()
          else actions.undo()
       }
    })
 
+   const handleEscape = useEffectEvent((event: KeyboardEvent, nearerTarget: boolean) => {
+      if (event.key !== 'Escape' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return
+      if (event.defaultPrevented || nearerTarget) return
+      const leave = actions.leaveMainMenu
+      if (leave === null || leave === undefined) return
+      event.preventDefault()
+      leave()
+   })
+
    useEffect(() => {
       function listener(event: KeyboardEvent): void { handleKeyDown(event) }
+      // Esc is judged twice: what is open is read in the capture phase, before any handler can close it, and the
+      // way back runs in the bubble phase, after every nearer handler has had its turn.
+      let nearerTarget = false
+      function captureEscape(event: KeyboardEvent): void {
+         if (event.key === 'Escape') nearerTarget = isNearerEscapeTarget()
+      }
+      function bubbleEscape(event: KeyboardEvent): void {
+         if (event.key !== 'Escape') return
+         handleEscape(event, nearerTarget)
+         nearerTarget = false
+      }
       document.addEventListener('keydown', listener)
-      return () => document.removeEventListener('keydown', listener)
+      window.addEventListener('keydown', captureEscape, true)
+      window.addEventListener('keydown', bubbleEscape)
+      return () => {
+         document.removeEventListener('keydown', listener)
+         window.removeEventListener('keydown', captureEscape, true)
+         window.removeEventListener('keydown', bubbleEscape)
+      }
    }, [])
 }

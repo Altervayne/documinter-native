@@ -43,6 +43,7 @@ export function BandMenuTrigger({ open, onClick, label, title, disabled = false,
          onClick={onClick}
          title={title ?? label}
          aria-label={iconOnly ? label : undefined}
+         aria-haspopup="true"
          aria-expanded={open}
          disabled={disabled}
          data-on={open ? '' : undefined}

@@ -41,7 +41,7 @@ interface RecoveryLevers {
    commitActiveEdit: (kind: string, produceNext: (document: OpenDocument) => OpenDocument, options?: RecordOptions) => void
    openDocument:     (documentId: string) => Promise<void>
    saveAs:           () => void
-   leaveBinderView:  () => void
+   leaveMainMenu:    () => void
    switchBinder:     ((path: string) => Promise<void>) | null
 }
 
@@ -166,7 +166,7 @@ export function useRecoveryActions(levers: RecoveryLevers): RecoveryControls {
          if (kept.copy.binderPath !== null && levers.switchBinder !== null) void levers.switchBinder(kept.copy.binderPath)
          return
       }
-      levers.leaveBinderView()
+      levers.leaveMainMenu()
       recovery.resumeOffer(name)
       if (holdsCopyItself(kept)) {
          const reopened = openDocumentsRef.current.find(document => recovery.reopenedFrom[document.tabKey] === name)

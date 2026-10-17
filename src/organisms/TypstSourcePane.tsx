@@ -139,7 +139,7 @@ export function TypstSourcePane({ title }: TypstSourcePaneProps) {
             </span>
          </div>
 
-         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+         <div ref={scrollRef} data-scroll-memory="typst-source" className="min-h-0 flex-1 overflow-auto">
             <div className="flex min-w-max font-mono text-xs leading-[18px]">
                <pre aria-hidden="true" className="sticky left-0 shrink-0 select-none border-r border-border bg-sheet px-2 py-2 text-right text-faint">
                   {lineNumbers}

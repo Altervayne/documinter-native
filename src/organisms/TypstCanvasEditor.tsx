@@ -619,6 +619,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   ref={scrollRef}
                   // Found by the Blocks panel while a card is dragged over the page.
                   data-typst-canvas=""
+                  // Its scroll is kept per tab (useTabScrollMemory).
+                  data-scroll-memory="typst-page"
                   tabIndex={-1}
                   className="min-h-0 flex-1 overflow-auto bg-canvas px-6 py-8 outline-none"
                   // In the lines mode a click off the table clears the range; only Done, Escape or another selection leave.

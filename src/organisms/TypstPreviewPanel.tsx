@@ -185,7 +185,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
             )}
          </div>
 
-         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
+         <div ref={scrollRef} data-scroll-memory="typst-preview" className="flex-1 min-h-0 overflow-y-auto px-6 py-8 bg-canvas">
             {isDesktopOnly ? (
                <div className="mt-1 flex flex-col items-center gap-2 py-6 px-3 rounded-lg border border-dashed border-border text-center">
                   <ScanEye size={20} className="text-muted" />

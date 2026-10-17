@@ -156,6 +156,8 @@ export function BinderControls({
                   type="text"
                   value={search}
                   onChange={event => onSearchChange(event.target.value)}
+                  // Esc clears the search first; a second one leaves the Main menu.
+                  onKeyDown={event => { if (event.key === 'Escape' && search !== '') onSearchChange('') }}
                   placeholder={t.binderSearchPlaceholder}
                   className="w-full bg-control border border-border rounded-md pl-8 pr-8 py-1.5 text-sm text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
                />

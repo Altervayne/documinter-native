@@ -14,8 +14,9 @@ let root: Root
 
 function actions(overrides: Partial<AppShortcutActions> = {}): AppShortcutActions {
    return {
-      hasDocument: true, binderOpen: false, kind: 'documint',
-      togglePane: vi.fn(), undo: vi.fn(), redo: vi.fn(), save: vi.fn(), openExport: vi.fn(), newDocument: vi.fn(), openBinder: vi.fn(),
+      hasDocument: true, mainMenuShown: false, kind: 'documint',
+      togglePane: vi.fn(), undo: vi.fn(), redo: vi.fn(), save: vi.fn(), openExport: vi.fn(), newDocument: vi.fn(),
+      toggleBinder: vi.fn(), toggleSettings: vi.fn(),
       ...overrides,
    }
 }
@@ -96,39 +97,55 @@ describe('with no document open', () => {
       expect(value.togglePane).not.toHaveBeenCalled()
    })
 
-   it('opens the New document dialog on Ctrl+N and the Binder on Ctrl+O', () => {
+   it('opens the New document dialog on Ctrl+N, the Binder on Ctrl+O and Settings on Ctrl+,', () => {
       const value = mount(actions({ hasDocument: false }))
       expect(press('n').defaultPrevented).toBe(true)
       expect(press('o').defaultPrevented).toBe(true)
+      expect(press(',', { code: 'Comma' }).defaultPrevented).toBe(true)
       expect(value.newDocument).toHaveBeenCalledOnce()
-      expect(value.openBinder).toHaveBeenCalledOnce()
+      expect(value.toggleBinder).toHaveBeenCalledOnce()
+      expect(value.toggleSettings).toHaveBeenCalledOnce()
    })
 })
 
 describe('around them', () => {
-   it('Ctrl+N and Ctrl+O wait while a dialog is open', () => {
+   it('Ctrl+N, Ctrl+O and Ctrl+, wait while a dialog is open', () => {
       const value = mount(actions())
       const dialog = document.createElement('div')
       dialog.setAttribute('aria-modal', 'true')
       document.body.appendChild(dialog)
       press('n')
       press('o')
+      press(',')
       expect(value.newDocument).not.toHaveBeenCalled()
-      expect(value.openBinder).not.toHaveBeenCalled()
+      expect(value.toggleBinder).not.toHaveBeenCalled()
+      expect(value.toggleSettings).not.toHaveBeenCalled()
    })
 
-   it('the Binder view stands save, export and undo down, but not Ctrl+N and Ctrl+O', () => {
-      const value = mount(actions({ binderOpen: true }))
-      press('s')
-      press('e')
-      press('z')
+   it('the Main menu stands every document shortcut down, keeping the keys from the webview, but not Ctrl+N, Ctrl+O and Ctrl+,', () => {
+      const value = mount(actions({ mainMenuShown: true }))
+      for (const [key, shiftKey] of [['s', false], ['e', false], ['z', false], ['y', false], ['z', true], ['d', true], ['k', true], ['t', true], ['e', true]] as const) {
+         expect(press(key, { shiftKey }).defaultPrevented).toBe(true)
+      }
       press('n')
       press('o')
+      press(',')
       expect(value.save).not.toHaveBeenCalled()
       expect(value.openExport).not.toHaveBeenCalled()
       expect(value.undo).not.toHaveBeenCalled()
+      expect(value.redo).not.toHaveBeenCalled()
+      expect(value.togglePane).not.toHaveBeenCalled()
       expect(value.newDocument).toHaveBeenCalledOnce()
-      expect(value.openBinder).toHaveBeenCalledOnce()
+      expect(value.toggleBinder).toHaveBeenCalledOnce()
+      expect(value.toggleSettings).toHaveBeenCalledOnce()
+   })
+
+   it('the Main menu leaves undo to a focused field, as the documents do', () => {
+      mount(actions({ mainMenuShown: true }))
+      const field = document.createElement('input')
+      document.body.appendChild(field)
+      field.focus()
+      expect(press('z').defaultPrevented).toBe(false)
    })
 
    it('ignores a key without Ctrl or with Alt', () => {
@@ -190,7 +207,7 @@ describe('the rulers of a Typst page', () => {
    })
 
    it('still take Ctrl+R from the reload with no page shown, or in the Binder', () => {
-      mount(actions({ kind: 'typst', toggleRulers: null, binderOpen: true }))
+      mount(actions({ kind: 'typst', toggleRulers: null, mainMenuShown: true }))
       expect(press('r', { code: 'KeyR' }).defaultPrevented).toBe(true)
    })
 
@@ -263,5 +280,94 @@ describe('the guides of a Typst page', () => {
    it('do nothing with no page shown', () => {
       mount(actions({ kind: 'typst', toggleGuides: null }))
       expect(() => press(';', { code: 'Semicolon' })).not.toThrow()
+   })
+})
+
+describe('Esc on the Main menu', () => {
+   function escape(target: EventTarget = document): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      act(() => { target.dispatchEvent(event) })
+      return event
+   }
+
+   it('goes back to the documents when nothing nearer is open', () => {
+      const leaveMainMenu = vi.fn()
+      mount(actions({ mainMenuShown: true, leaveMainMenu }))
+      expect(escape().defaultPrevented).toBe(true)
+      expect(leaveMainMenu).toHaveBeenCalledOnce()
+   })
+
+   it('does nothing in the workspace or with nothing open to go back to', () => {
+      mount(actions({ leaveMainMenu: null }))
+      expect(escape().defaultPrevented).toBe(false)
+   })
+
+   it('closes a modal, a menu, a list, the menu of an open trigger and a floating window first', () => {
+      const leaveMainMenu = vi.fn()
+      mount(actions({ mainMenuShown: true, leaveMainMenu }))
+      const layers: [string, string][] = [['aria-modal', 'true'], ['role', 'menu'], ['role', 'listbox'], ['role', 'dialog']]
+      for (const [name, value] of layers) {
+         const layer = document.createElement('div')
+         layer.setAttribute(name, value)
+         document.body.appendChild(layer)
+         escape()
+         layer.remove()
+      }
+      const trigger = document.createElement('button')
+      trigger.setAttribute('aria-haspopup', 'true')
+      trigger.setAttribute('aria-expanded', 'true')
+      document.body.appendChild(trigger)
+      escape()
+      trigger.remove()
+      const floating = document.createElement('div')
+      floating.className = 'paw-window'
+      document.body.appendChild(floating)
+      escape()
+      floating.remove()
+      expect(leaveMainMenu).not.toHaveBeenCalled()
+      escape()
+      expect(leaveMainMenu).toHaveBeenCalledOnce()
+   })
+
+   it('lets the layer that closes on Esc go first, even when it leaves the page before the Esc reaches the window', () => {
+      const leaveMainMenu = vi.fn()
+      mount(actions({ mainMenuShown: true, leaveMainMenu }))
+      const menu = document.createElement('div')
+      menu.setAttribute('role', 'menu')
+      document.body.appendChild(menu)
+      function closeMenu(event: KeyboardEvent): void { if (event.key === 'Escape') menu.remove() }
+      document.addEventListener('keydown', closeMenu)
+      escape()
+      document.removeEventListener('keydown', closeMenu)
+      expect(menu.isConnected).toBe(false)
+      expect(leaveMainMenu).not.toHaveBeenCalled()
+      escape()
+      expect(leaveMainMenu).toHaveBeenCalledOnce()
+   })
+
+   it('clears a search field first, and the second Esc leaves', () => {
+      const leaveMainMenu = vi.fn()
+      mount(actions({ mainMenuShown: true, leaveMainMenu }))
+      const search = document.createElement('input')
+      search.value = 'report'
+      search.addEventListener('keydown', event => { if (event.key === 'Escape') search.value = '' })
+      document.body.appendChild(search)
+      search.focus()
+      escape(search)
+      expect(search.value).toBe('')
+      expect(leaveMainMenu).not.toHaveBeenCalled()
+      escape(search)
+      expect(leaveMainMenu).toHaveBeenCalledOnce()
+   })
+
+   it('stands aside for a handler that took the Esc, and for Esc with a modifier', () => {
+      const leaveMainMenu = vi.fn()
+      mount(actions({ mainMenuShown: true, leaveMainMenu }))
+      function take(event: KeyboardEvent): void { event.preventDefault() }
+      document.addEventListener('keydown', take)
+      escape()
+      document.removeEventListener('keydown', take)
+      act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', shiftKey: true, bubbles: true, cancelable: true })) })
+      expect(leaveMainMenu).not.toHaveBeenCalled()
    })
 })

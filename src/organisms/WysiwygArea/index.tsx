@@ -1185,6 +1185,8 @@ export function WysiwygArea({
          {!readOnly && <FormatToolbar sections={sections} />}
          <div className="flex-1 min-h-0 w-full flex relative">
          <div
+            // Its scroll is kept per tab (useTabScrollMemory).
+            data-scroll-memory="documint-page"
             className="relative flex-1 h-full overflow-y-auto px-6"
             style={{ background: 'var(--color-canvas)' }}
             onContextMenu={handleBackgroundContextMenu}
