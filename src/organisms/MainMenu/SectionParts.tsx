@@ -5,7 +5,7 @@
  */
 
 // -- React Imports --
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 // -- Library Imports --
 import { Info, Search, Trash2, X } from 'lucide-react'
@@ -36,13 +36,24 @@ export function StripNote({ text }: { text: string }) {
    )
 }
 
+interface StripSearchProps {
+   value:         string
+   onChange:      (value: string) => void
+   placeholder:   string
+   /** For a page that focuses its search from a shortcut. */
+   inputRef?:     Ref<HTMLInputElement>
+   /** The shortcut that focuses the field, drawn at its right end while it is empty. */
+   shortcutHint?: string
+}
+
 /** The search field of a strip. Esc clears it first, and a second Esc leaves the Main menu (the shortcuts treat a field
  *  that still holds text as the nearer target). */
-export function StripSearch({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+export function StripSearch({ value, onChange, placeholder, inputRef, shortcutHint }: StripSearchProps) {
    return (
       <div className="relative w-[220px] min-w-[120px] shrink">
          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
          <input
+            ref={inputRef}
             type="text"
             value={value}
             onChange={event => onChange(event.target.value)}
@@ -51,6 +62,9 @@ export function StripSearch({ value, onChange, placeholder }: { value: string; o
             aria-label={placeholder}
             className="h-7 w-full bg-control border border-border rounded-md pl-8 pr-8 text-[13px] text-text outline-none focus:border-accent-fill transition-colors placeholder:text-faint"
          />
+         {!value && shortcutHint !== undefined && (
+            <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10.5px] text-faint pointer-events-none">{shortcutHint}</kbd>
+         )}
          {value && (
             <button
                type="button"

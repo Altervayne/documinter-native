@@ -8,13 +8,12 @@ import { Home, type HomeOpenTab } from './index'
 import { LangProvider } from '../../../contexts/LangContext'
 import { BinderBackendProvider } from '../../../contexts/BinderBackendContext'
 import { NoDocumentPanel } from '../../../molecules/NoDocumentPanel'
-import { PreferencesMenu } from '../../../molecules/PreferencesMenu'
-import { translations, type Lang } from '../../../lib/i18n'
+import type { Lang } from '../../../lib/i18n'
 import type { BinderBackend } from '../../../lib/binderBackend'
 import type { BinderDocumentRecord, BinderFolderRecord } from '../../../types'
 
 // Home (its actions, the open documents, this Binder's recent documents, the shortcuts, a Binder with no document),
-// the panel line shown with no document open, and the "Tabs at launch" setting in Preferences.
+// and the panel line shown with no document open.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -181,30 +180,5 @@ describe('NoDocumentPanel', () => {
    it('says no document is open', () => {
       act(() => root.render(createElement(LangProvider, { lang: 'fr', setLang: () => {}, children: createElement(NoDocumentPanel) })))
       expect(container.textContent).toBe('Aucun document ouvert.')
-   })
-})
-
-describe('Tabs at launch in Preferences', () => {
-   function openPreferences(): void {
-      act(() => root.render(createElement(PreferencesMenu, { theme: 'dark', onToggleTheme: () => {}, lang: 'en', onLangChange: () => {}, t: translations.en })))
-      act(() => { button('Preferences').click() })
-   }
-
-   it('offers Restore, None and New document, Restore by default, and keeps a choice', () => {
-      openPreferences()
-      const group = container.querySelector('[role="radiogroup"][aria-label="Tabs at launch"]')
-      const options = [...(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])]
-      expect(options.map(option => option.textContent)).toEqual(['Restore', 'None', 'New document'])
-      expect(options[0].getAttribute('aria-checked')).toBe('true')
-      act(() => { options[1].click() })
-      expect(localStorage.getItem('documinter-launch-tabs')).toBe('"none"')
-      expect(options[1].getAttribute('aria-checked')).toBe('true')
-   })
-
-   it('opens on the stored choice', () => {
-      localStorage.setItem('documinter-launch-tabs', '"new"')
-      openPreferences()
-      const checked = container.querySelector('[role="radiogroup"][aria-label="Tabs at launch"] [aria-checked="true"]')
-      expect(checked?.textContent).toBe('New document')
    })
 })

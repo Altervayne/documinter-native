@@ -127,6 +127,7 @@ import { WysiwygArea } from './organisms/WysiwygArea'
 import { MarkdownPanel } from './organisms/MarkdownPanel'
 import { WorkspaceLayout } from './organisms/WorkspaceLayout'
 import { MainMenu } from './organisms/MainMenu'
+import type { SettingsCategoryId } from './organisms/MainMenu/Settings/settingsIndex'
 import { MainMenuActions } from './organisms/MainMenu/MainMenuActions'
 import { MainMenuRowTwo } from './organisms/MainMenu/MainMenuRowTwo'
 import { TemplatesSection } from './organisms/MainMenu/Templates'
@@ -142,7 +143,6 @@ import { PromptDialog } from './molecules/PromptDialog'
 import { NewDocumentDialog } from './molecules/NewDocumentDialog'
 import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
-import { AppColorsWindow } from './organisms/AppColorsWindow'
 import { RecoveryBar } from './molecules/recovery/RecoveryBar'
 import { SurfaceBoundary } from './organisms/errors/SurfaceBoundary'
 import { HeaderBoundary } from './organisms/errors/HeaderBoundary'
@@ -545,16 +545,16 @@ export default function App() {
       document.documentElement.dataset.theme = theme
       localStorage.setItem('documinter-theme', theme)
    }, [theme])
-   const toggleTheme = useCallback(() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark'), [])
 
-   // Preferences > Units: how every length shows, app-wide. Display only, so no document changes with it.
+   // Settings > General > Units: how every length shows, app-wide. Display only, so no document changes with it.
    const [lengthUnit, setLengthUnit] = useState(readLengthUnit)
    function changeLengthUnit(unit: LengthUnit): void {
       setLengthUnit(unit)
       writeLengthUnit(unit)
    }
 
-   // View > Page view > Rulers (Ctrl+R): the rulers on a Typst page's edges, per install, shown by default.
+   // View > Page view > Rulers (Ctrl+R), and Settings > Editing: the rulers on a Typst page's edges, per install, shown
+   // by default. The menu item and the Settings switch are two views of this one state.
    const [showRulers, setShowRulers] = useState(readShowRulers)
    function changeShowRulers(shown: boolean): void {
       setShowRulers(shown)
@@ -568,14 +568,14 @@ export default function App() {
       writeShowGuides(shown)
    }
 
-   // View > Highlight data fields: the dotted underline under values that come from the data, per install.
+   // View > Highlight data fields, and Settings > Editing: the dotted underline under values that come from the data,
+   // per install.
    const [highlightDataFields, setHighlightDataFields] = useState(readHighlightDataFields)
-   const toggleHighlightDataFields = useCallback(() => {
-      setHighlightDataFields(current => {
-         writeHighlightDataFields(!current)
-         return !current
-      })
-   }, [])
+   function changeHighlightDataFields(shown: boolean): void {
+      setHighlightDataFields(shown)
+      writeHighlightDataFields(shown)
+   }
+   const toggleHighlightDataFields = () => changeHighlightDataFields(!highlightDataFields)
 
    const [lang, setLang] = useState<Lang>(
       () => (localStorage.getItem('documinter-lang') as Lang) ?? 'en'
@@ -1128,6 +1128,8 @@ export default function App() {
    // A Ctrl+Shift+O pressed on the workspace: the Binder switcher only stands on the Main menu's rail, so go to Home
    // and have it open once it is there.
    const [switcherRequested, setSwitcherRequested] = useState(false)
+   // The category Settings shows: General until another is chosen, or until the Binder switcher's Manage Binders asks for Binders.
+   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('general')
    // What row 2's Binder and Templates verbs do, registered by whichever of the two pages is on screen.
    const sectionVerbsRef = useRef<Partial<SectionVerbs>>({})
    // The folder the binder should open into, the current document's folder, resolved before the
@@ -2175,7 +2177,6 @@ export default function App() {
             mode={mainMenuShown ? 'binder' : 'document'}
             document={activeDocument === undefined ? null : mintBodyOf(activeDocument)}
             kind={kind}
-            theme={theme}
             docTheme={docTheme}
             docAccent={docAccent}
             previewMode={mode}
@@ -2183,7 +2184,6 @@ export default function App() {
             saveStatus={saveStatus}
             neverSaved={activeNeverSaved}
             onLoad={handleLoad}
-            onToggleTheme={toggleTheme}
             onSetMode={handleSetMode}
             onTogglePanel={handleTogglePane}
             dockPanels={dockPanels}
@@ -2256,6 +2256,19 @@ export default function App() {
                onActivateTab={activateTabAndLeave}
                switcherRequested={switcherRequested}
                onSwitcherRequestHandled={() => setSwitcherRequested(false)}
+               onManageBinders={() => { setSettingsCategory('binders'); selectSection('settings') }}
+               settings={{
+                  category:                    settingsCategory,
+                  onCategoryChange:            setSettingsCategory,
+                  theme,
+                  onThemeChange:               setTheme,
+                  showRulers,
+                  onShowRulersChange:          changeShowRulers,
+                  showGuides,
+                  onShowGuidesChange:          changeShowGuides,
+                  highlightDataFields,
+                  onHighlightDataFieldsChange: changeHighlightDataFields,
+               }}
                binderPage={
                   <BinderBoundary>
                   <Binder
@@ -2522,8 +2535,6 @@ export default function App() {
                </DialogBoundary>
             )}
          </EditingAreaBoundary>
-
-            <AppColorsWindow theme={theme} />
 
             {/* A failing toast shows nothing and never feeds the toasts again: its surface keeps it out. */}
             <SurfaceBoundary operation="render.toasts" context={{ surface: 'toast' }} fallback={() => null}>

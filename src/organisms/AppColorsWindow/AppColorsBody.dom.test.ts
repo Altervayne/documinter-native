@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import { AppColorsWindow } from '.'
+import { AppColorsBody } from './AppColorsBody'
 import { LangProvider } from '../../contexts/LangContext'
-import { PreferencesMenu } from '../../molecules/PreferencesMenu'
-import { translations } from '../../lib/i18n'
-import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, closeAppColors, getAppPalette, openAppColors, setAppPalette } from '../../lib/palette'
+import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette } from '../../lib/palette'
+import { SHOW_ALL, type SettingsFilter } from '../MainMenu/Settings/settingsFilter'
 
-// App colors: where it opens from, and every control of the window acting on the live palette.
+// App colors, inline in the Appearance page: every control acting on the live palette, and a search drawing only the
+// rows it matched.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -19,19 +19,16 @@ declare global {
 let container: HTMLDivElement
 let root: Root
 
-function renderWindow(): void {
-   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(AppColorsWindow, { theme: 'dark' }) })))
+function renderBody(filter: SettingsFilter = SHOW_ALL): void {
+   act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(AppColorsBody, { theme: 'dark', filter }) })))
 }
 
 function openWindow(): void {
-   renderWindow()
-   act(() => openAppColors())
+   renderBody()
 }
 
 function windowElement(): HTMLElement {
-   const element = document.querySelector<HTMLElement>('.paw-window')
-   if (element === null) throw new Error('App colors is not open')
-   return element
+   return container
 }
 
 function button(label: string): HTMLButtonElement {
@@ -84,32 +81,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-   act(() => closeAppColors())
    act(() => root.unmount())
    container.remove()
    document.getElementById(PALETTE_STYLE_ID)?.remove()
    delete document.documentElement.dataset.band
 })
 
-describe('Preferences', () => {
-   it('opens App colors and holds no Mono control of its own', () => {
-      act(() => root.render(createElement(PreferencesMenu, { theme: 'dark', onToggleTheme: () => {}, lang: 'en', onLangChange: () => {}, t: translations.en })))
-      const trigger = [...container.querySelectorAll('button')].find(element => element.textContent?.includes('Preferences'))
-      click(trigger!)
-      expect(container.querySelector('[role="radiogroup"][aria-label="Title bar and tabs"]')).toBeNull()
-      const entry = container.querySelector<HTMLButtonElement>('[data-open-app-colors]')
-      expect(entry?.textContent).toContain('App colors...')
-      click(entry!)
-      expect(getAppPalette().windowOpen).toBe(true)
-      expect(container.querySelector('[data-open-app-colors]')).toBeNull()
-   })
-})
-
-describe('the App colors window', () => {
-   it('is closed until opened, then shows the presets first with Mint selected and every text passing', () => {
-      renderWindow()
-      expect(document.querySelector('.paw-window')).toBeNull()
-      act(() => openAppColors())
+describe('App colors in the page', () => {
+   it('shows the presets first with Mint selected and every text passing', () => {
+      renderBody()
       expect(windowElement().textContent).toContain('App colors')
       const presets = [...windowElement().querySelectorAll<HTMLButtonElement>('[data-palette-preset]')]
       expect(presets.map(preset => preset.textContent)).toEqual(['Mint', 'Sage', 'Graphite', 'Rose', 'Forest', 'High contrast'])
@@ -215,7 +195,7 @@ describe('the App colors window', () => {
       expect(windowElement().textContent).not.toContain('Not a palette string.')
    })
 
-   it('goes back to Mint keeping Mono, and Done closes the window', () => {
+   it('goes back to Mint keeping Mono', () => {
       openWindow()
       click(radio('Title bar and tabs', 'Mono'))
       click(windowElement().querySelector<HTMLButtonElement>('[data-palette-preset="forest"]')!)
@@ -223,8 +203,27 @@ describe('the App colors window', () => {
       expect(getAppPalette().inputs).toEqual({ ...DEFAULT_INPUTS, mono: true })
       expect(document.getElementById(PALETTE_STYLE_ID)).toBeNull()
       expect(button('Back to Mint').disabled).toBe(true)
-      click(button('Done'))
-      expect(getAppPalette().windowOpen).toBe(false)
-      expect(document.querySelector('.paw-window')).toBeNull()
+      expect(windowElement().textContent).not.toContain('Done')
+   })
+
+   it('keeps the page and the live palette in step across both themes', () => {
+      openWindow()
+      expect(windowElement().querySelectorAll('.palette-mini-shell').length).toBe(6 + 2)
+      click(windowElement().querySelector<HTMLButtonElement>('[data-palette-preset="forest"]')!)
+      expect(document.getElementById(PALETTE_STYLE_ID)).not.toBeNull()
+      expect(windowElement().querySelector('[data-palette-preset="forest"]')?.getAttribute('aria-pressed')).toBe('true')
+   })
+
+   it('draws only the rows a search matched, without the group title or the scope line', () => {
+      renderBody({ ids: new Set(['colorsBandMode']), query: 'tabs' })
+      expect([...windowElement().querySelectorAll('[data-setting-id]')].map(row => row.getAttribute('data-setting-id'))).toEqual(['colorsBandMode'])
+      expect(windowElement().querySelector('mark')?.textContent).toBe('tabs')
+      expect(windowElement().textContent).not.toContain('Changes the app only')
+      expect(windowElement().textContent).not.toContain('Presets')
+   })
+
+   it('draws nothing when no App colors row matched', () => {
+      renderBody({ ids: new Set(['launchTabs']), query: 'x' })
+      expect(windowElement().innerHTML).toBe('')
    })
 })

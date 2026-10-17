@@ -15,7 +15,6 @@ import { DialogBoundary } from './errors/DialogBoundary'
 // -- Molecule Imports --
 import { FileMenu } from '../molecules/FileMenu'
 import { ViewMenu, type DockPanelToggle } from '../molecules/ViewMenu'
-import { PreferencesMenu } from '../molecules/PreferencesMenu'
 import { DocumentMenu } from '../molecules/DocumentMenu'
 import { ErrorStatusItem } from '../molecules/errors/ErrorStatusItem'
 import { RecoveryStatusItem } from '../molecules/recovery/RecoveryStatusItem'
@@ -59,7 +58,6 @@ interface HeaderMenuBarProps {
     *  panes it offers, and the Document menu drops what a Typst document does not carry (sections,
     *  presentation, navigation, page setup). */
    kind:             DocumentKind
-   theme:            'dark' | 'light'
    docTheme:         'light' | 'dark'
    docAccent:        string
    /** The editor preview toggle (wysiwyg/preview), distinct from the binder/document mode above. */
@@ -70,7 +68,6 @@ interface HeaderMenuBarProps {
     *  persistent red "Never saved" indicator instead of the ordinary save-status pill. */
    neverSaved:       boolean
    onLoad:           (state: DocState, presentation: DocPresentation) => void
-   onToggleTheme:    () => void
    onSetMode:        (mode: Mode) => void
    onTogglePanel:    (id: PaneId) => void
    /** The dockable side panels applicable to the active document, shown as toggles in the View menu. */
@@ -192,15 +189,15 @@ function Cluster({ children }: { children: ReactNode }) {
 // #############
 
 export function HeaderMenuBar({
-   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
-   onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
+   mode, document: activeDocument, kind, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
+   onLoad, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
    onPromoteToTypst, canPromoteToTypst,
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleMainMenu,
    onImportMarkdownFile, onDocumentImported, onSaveTin, onOpenTin, onDocThemeChange, onDocAccentChange,
    exportOpen, onOpenExport, onCloseExport, onOpenPresentation, onOpenNav,
    onOpenFormat, onGoToTypstError, onShowInSample, typstOverflowSlots, typstMenus = null,
 }: HeaderMenuBarProps) {
-   const { t, lang, setLang }              = useLang()
+   const { t, lang }                       = useLang()
    const { showToast }                     = useToast()
    const importIntoBinder                  = useImportIntoBinder(onDocumentImported)
 
@@ -347,16 +344,6 @@ export function HeaderMenuBar({
                      })}
                   />
                )}
-               {/* Stand-in: Preferences (the Settings page replaces it). It folds to its icon before the row runs out
-                   of room, since it is not part of the drawn row. */}
-               <PreferencesMenu
-                  theme={theme}
-                  onToggleTheme={onToggleTheme}
-                  lang={lang}
-                  onLangChange={setLang}
-                  t={t}
-                  folded={facts.verbsFolded}
-               />
             </Cluster>
             </div>
 

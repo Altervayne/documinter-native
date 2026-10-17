@@ -26,9 +26,10 @@ type Role =
 /** Every file allowed to use the accent, its exact number of uses and why. */
 const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'atoms/Button.tsx':                                       { uses: 2,  roles: ['primary'] },
+   'atoms/Switch.tsx':                                       { uses: 2,  roles: ['active', 'focus'] },
    'atoms/TextInput.tsx':                                    { uses: 2,  roles: ['focus'] },
    'atoms/Toast.tsx':                                        { uses: 1,  roles: ['link'] },
-   'molecules/BinderList/BinderRow.tsx':                     { uses: 1,  roles: ['active'] },
+   'molecules/BinderList/BinderRow.tsx':                     { uses: 3,  roles: ['active'] },
    'molecules/BinderList/BinderSearchField.tsx':             { uses: 1,  roles: ['focus'] },
    'molecules/BinderList/HighlightedMatch.tsx':              { uses: 1,  roles: ['selection'] },
    'molecules/BinderSwitcher.tsx':                           { uses: 1,  roles: ['active'] },
@@ -42,7 +43,6 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/NewDocumentDialog/DocumintBranch.tsx':         { uses: 1,  roles: ['selection'] },
    'molecules/NewDocumentDialog/NewDocumentTypeCards.tsx':   { uses: 6,  roles: ['focus', 'selection'] },
    'molecules/NewDocumentDialog/TypstLibraryList.tsx':       { uses: 4,  roles: ['selection'] },
-   'molecules/PreferencesMenu.tsx':                          { uses: 1,  roles: ['active'] },
    'molecules/PromptDialog.tsx':                             { uses: 1,  roles: ['focus'] },
    'molecules/SampleSetSwitcher.tsx':                        { uses: 1,  roles: ['active'] },
    'molecules/SelectMenu.tsx':                               { uses: 2,  roles: ['focus', 'active'] },
@@ -79,6 +79,8 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/MainMenu/Home/index.tsx':                      { uses: 1,  roles: ['link'] },
    'organisms/MainMenu/MainMenuRail.tsx':                    { uses: 1,  roles: ['active'] },
    'organisms/MainMenu/SectionParts.tsx':                    { uses: 1,  roles: ['focus'] },
+   'organisms/MainMenu/Settings/SettingsParts.tsx':          { uses: 1,  roles: ['selection'] },
+   'organisms/MainMenu/Settings/index.tsx':                  { uses: 2,  roles: ['active'] },
    'organisms/SampleDataWindow/ColorCell.tsx':               { uses: 2,  roles: ['active', 'focus'] },
    'organisms/SampleDataWindow/ImageCell.tsx':               { uses: 3,  roles: ['active', 'selection', 'focus'] },
    'organisms/SampleDataWindow/SampleOutline.tsx':           { uses: 2,  roles: ['selection', 'focus'] },

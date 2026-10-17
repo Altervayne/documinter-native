@@ -4,8 +4,7 @@
  * Four levels, each one dropping a little more than the last:
  *   0  everything drawn in full
  *   1  the save state loses its words (the icon stays, the tooltip keeps the word)
- *   2  Main menu, Preview and Export become icons; so do the stand-ins that will leave the bar (Preferences, About
- *      and the Binder name)
+ *   2  Main menu, Preview and Export become icons
  *   3  the error and recovery count buttons tighten, and the gaps between clusters drop from 12 to 8 px
  * The wordmark, the drag space and the window controls never give way.
  */

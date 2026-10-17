@@ -1,6 +1,6 @@
 /*
  * The app palette as app state: the inputs, stored as their share string under one localStorage key and applied
- * to the document on every change, and whether the App colors window is open. Module-level, so the boot can
+ * to the document on every change. Module-level, so the boot can
  * apply the palette before React renders and any surface can read it through `useAppPalette`.
  */
 
@@ -17,8 +17,7 @@ import { decodePalette, encodePalette } from './shareString'
 // #########
 
 export interface AppPaletteSnapshot {
-   inputs:     PaletteInputs
-   windowOpen: boolean
+   inputs: PaletteInputs
 }
 
 // ###########
@@ -36,7 +35,7 @@ export const APP_PALETTE_CHOICE: StoredChoice<PaletteInputs> = {
 // # STORE #
 // #########
 
-let snapshot: AppPaletteSnapshot = { inputs: DEFAULT_INPUTS, windowOpen: false }
+let snapshot: AppPaletteSnapshot = { inputs: DEFAULT_INPUTS }
 const listeners = new Set<() => void>()
 
 function publish(next: AppPaletteSnapshot): void {
@@ -58,7 +57,7 @@ export function subscribeToAppPalette(listener: () => void): () => void {
 export function bootAppPalette(): void {
    const inputs = readStoredChoice(APP_PALETTE_CHOICE)
    applyPalette(inputs)
-   publish({ inputs, windowOpen: false })
+   publish({ inputs })
 }
 
 /** Applies, stores and publishes new inputs. */
@@ -66,12 +65,4 @@ export function setAppPalette(inputs: PaletteInputs): void {
    applyPalette(inputs)
    writeStoredChoice(APP_PALETTE_CHOICE, inputs)
    publish({ ...snapshot, inputs })
-}
-
-export function openAppColors(): void {
-   if (!snapshot.windowOpen) publish({ ...snapshot, windowOpen: true })
-}
-
-export function closeAppColors(): void {
-   if (snapshot.windowOpen) publish({ ...snapshot, windowOpen: false })
 }

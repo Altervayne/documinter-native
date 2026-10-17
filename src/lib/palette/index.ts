@@ -12,6 +12,6 @@ export type { CheckId, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheck
 export { decodePalette, encodePalette } from './shareString'
 export { PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 export {
-   APP_PALETTE_CHOICE, bootAppPalette, closeAppColors, getAppPalette, openAppColors, setAppPalette, subscribeToAppPalette,
+   APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette,
 } from './store'
 export type { AppPaletteSnapshot } from './store'

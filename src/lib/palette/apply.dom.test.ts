@@ -6,7 +6,7 @@ import { PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 import { DEFAULT_INPUTS, type PaletteInputs } from './inputs'
 import { ROLES, roleVariable } from './roles'
 import { solvePalette } from './solver'
-import { APP_PALETTE_CHOICE, bootAppPalette, closeAppColors, getAppPalette, openAppColors, setAppPalette, subscribeToAppPalette } from './store'
+import { APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette } from './store'
 import MAIN_SOURCE from '../../main.tsx?raw'
 
 const ROSE: PaletteInputs = { accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 25, contrast: 0, mono: false }
@@ -125,13 +125,5 @@ describe('the stored palette', () => {
       expect(paletteStyle()).not.toBeNull()
       expect(listener).toHaveBeenCalledTimes(1)
       unsubscribe()
-   })
-
-   it('opens and closes the window', () => {
-      bootAppPalette()
-      openAppColors()
-      expect(getAppPalette().windowOpen).toBe(true)
-      closeAppColors()
-      expect(getAppPalette().windowOpen).toBe(false)
    })
 })

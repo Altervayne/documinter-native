@@ -2,7 +2,7 @@
  * The Main menu's rail: the Binder switcher at its head, the places of the open Binder (Home, Binder, Templates,
  * Settings), a rule, then what needs attention (the Error log with its red count of failures not yet seen, the
  * Recovery copies with the copies waiting), and About with the version at the foot. 240 px; at the narrow window it
- * folds to a 56 px column of icons, the names kept as tooltips. Settings stands disabled until its page exists.
+ * folds to a 56 px column of icons, the names kept as tooltips.
  * A section added later (Schemas is planned) is one more RailItem in the places group, above the rule.
  */
 
@@ -43,6 +43,8 @@ interface MainMenuRailProps {
    /** A Ctrl+Shift+O pressed on the workspace, waiting for the switcher to open. */
    switcherRequested:       boolean
    onSwitcherRequestHandled: () => void
+   /** The switcher's Manage Binders...: App opens Settings on its Binders category. */
+   onManageBinders:         () => void
 }
 
 // #############
@@ -59,11 +61,9 @@ interface RailItemProps {
    /** A count at the end of the row; red for what needs attention. Absent or zero draws none. */
    count?:    number
    countTone?: 'red' | 'plain'
-   /** Disabled with the Later tag: the page does not exist yet. */
-   later?:    string
 }
 
-function RailItem({ section, current, label, icon, folded, onSelect, count = 0, countTone = 'plain', later }: RailItemProps) {
+function RailItem({ section, current, label, icon, folded, onSelect, count = 0, countTone = 'plain' }: RailItemProps) {
    const on = section === current
    return (
       <button
@@ -72,16 +72,14 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
          title={label}
          aria-label={folded ? label : undefined}
          aria-current={on ? 'page' : undefined}
-         disabled={later !== undefined}
          onClick={() => onSelect(section)}
          className={clsx(
             'mx-2 my-px flex h-[34px] items-center gap-2.5 rounded-[7px] text-left text-[13px] leading-none whitespace-nowrap cursor-pointer transition-colors',
             folded ? 'justify-center px-0' : 'px-2.5',
-            on ? 'bg-hover font-semibold text-text' : 'font-medium text-text enabled:hover:bg-hover',
-            later !== undefined && 'cursor-default text-faint',
+            on ? 'bg-hover font-semibold text-text' : 'font-medium text-text hover:bg-hover',
          )}
       >
-         <span className={clsx('flex shrink-0', on ? 'text-accent-fill' : later !== undefined ? 'text-faint' : 'text-muted')}>{icon}</span>
+         <span className={clsx('flex shrink-0', on ? 'text-accent-fill' : 'text-muted')}>{icon}</span>
          {!folded && <span className="min-w-0 truncate">{label}</span>}
          {!folded && count > 0 && (
             <span
@@ -94,9 +92,6 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
                {count}
             </span>
          )}
-         {!folded && later !== undefined && (
-            <span className="ml-auto rounded border border-border px-1.5 py-[3px] text-[10.5px] leading-none font-medium text-muted">{later}</span>
-         )}
       </button>
    )
 }
@@ -105,7 +100,7 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
 // # COMPONENT #
 // #############
 
-export function MainMenuRail({ section, onSelect, tabCount, switcherRequested, onSwitcherRequestHandled }: MainMenuRailProps) {
+export function MainMenuRail({ section, onSelect, tabCount, switcherRequested, onSwitcherRequestHandled, onManageBinders }: MainMenuRailProps) {
    const { t } = useLang()
    const folded = useNarrowWindow()
    const native = useNativeBinderControls() !== null
@@ -126,13 +121,14 @@ export function MainMenuRail({ section, onSelect, tabCount, switcherRequested, o
             folded={folded}
             openRequested={switcherRequested}
             onOpenRequestHandled={onSwitcherRequestHandled}
+            onManage={onManageBinders}
          />
          {native && <div className="mx-3 my-1.5 h-px bg-border" />}
 
          <RailItem {...item} section="home" label={t.home} icon={<House size={16} />} />
          <RailItem {...item} section="binder" label={t.areaBinder} icon={<Library size={16} />} />
          <RailItem {...item} section="templates" label={t.binderTemplates} icon={<LayoutTemplate size={16} />} />
-         <RailItem {...item} section="settings" label={t.settings} icon={<Settings size={16} />} later={t.later} />
+         <RailItem {...item} section="settings" label={t.settings} icon={<Settings size={16} />} />
 
          <div className="mx-3 my-1.5 h-px bg-border" />
 

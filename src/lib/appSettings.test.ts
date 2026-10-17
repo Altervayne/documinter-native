@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
    BINDER_LAUNCH_CHOICE, BINDER_VIEW_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, SHOW_GUIDES_CHOICE, SHOW_RULERS_CHOICE, applyBandMode,
+   NEW_DOCUMENT_KIND_PREFERENCE_CHOICE, NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE, TYPST_EXPORT_FILES_PREFERENCE_CHOICE,
+   readNewDocumentKindPreference, readNewDocumentPaperPreference, readTypstExportFilesPreference,
+   writeNewDocumentKindPreference, writeNewDocumentPaperPreference, writeTypstExportFilesPreference,
    readBinderLaunch, readLastDocumentKind, readLaunchTabs, readLengthUnit, readShowGuides, readShowRulers, writeBinderLaunch, writeLastDocumentKind,
    writeLaunchTabs, writeLengthUnit, writeShowGuides, writeShowRulers,
 } from './appSettings'
@@ -161,5 +164,44 @@ describe('the Binder view', () => {
       expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('cards')
       stored.set(BINDER_VIEW_CHOICE.key, '{')
       expect(readStoredChoice(BINDER_VIEW_CHOICE)).toBe('cards')
+   })
+})
+
+// The three starting choices of Settings, New documents and export: "last used" until one is fixed.
+describe('the starting choices', () => {
+   it('are last used until one is picked, under keys of their own', () => {
+      expect(readNewDocumentKindPreference()).toBe('last')
+      expect(readNewDocumentPaperPreference()).toBe('last')
+      expect(readTypstExportFilesPreference()).toBe('last')
+      expect(new Set([NEW_DOCUMENT_KIND_PREFERENCE_CHOICE.key, NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE.key, TYPST_EXPORT_FILES_PREFERENCE_CHOICE.key]).size).toBe(3)
+      // None of them is a key that already holds the remembered last-used value.
+      for (const key of [NEW_DOCUMENT_KIND_PREFERENCE_CHOICE.key, NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE.key, TYPST_EXPORT_FILES_PREFERENCE_CHOICE.key]) {
+         expect(['documinter-new-document-kind', 'documinter-new-typst-paper', 'documinter-typst-export-files']).not.toContain(key)
+      }
+   })
+
+   it('keep each choice, a fixed one or last used again', () => {
+      for (const value of ['documint', 'typst', 'last'] as const) {
+         writeNewDocumentKindPreference(value)
+         expect(readNewDocumentKindPreference()).toBe(value)
+      }
+      for (const value of ['a4', 'us-letter', 'last'] as const) {
+         writeNewDocumentPaperPreference(value)
+         expect(readNewDocumentPaperPreference()).toBe(value)
+      }
+      for (const value of ['single', 'folder', 'last'] as const) {
+         writeTypstExportFilesPreference(value)
+         expect(readTypstExportFilesPreference()).toBe(value)
+      }
+      expect(stored.get(TYPST_EXPORT_FILES_PREFERENCE_CHOICE.key)).toBe('"last"')
+   })
+
+   it('read a value they do not know, or a malformed one, as last used', () => {
+      stored.set(NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE.key, '"a0"')
+      expect(readNewDocumentPaperPreference()).toBe('last')
+      stored.set(NEW_DOCUMENT_KIND_PREFERENCE_CHOICE.key, '{')
+      expect(readNewDocumentKindPreference()).toBe('last')
+      stored.set(TYPST_EXPORT_FILES_PREFERENCE_CHOICE.key, '"zip"')
+      expect(readTypstExportFilesPreference()).toBe('last')
    })
 })

@@ -1,8 +1,12 @@
 /*
  * What the New document dialog opens on, remembered per install: the document type made last, and the paper of the
- * last Typst document made from Blank. First run: Documint, A4 portrait. Storage can be missing or refuse a write;
+ * last Typst document made from Blank. First run: Documint, A4 portrait. Settings can fix either one instead
+ * (lib/appSettings); the last one made keeps being remembered meanwhile. Storage can be missing or refuse a write;
  * the dialog then opens on the first-run choices and nothing breaks.
  */
+
+// -- Utils Imports --
+import { readNewDocumentKindPreference, readNewDocumentPaperPreference } from './appSettings'
 
 // -- Utils Imports --
 import { isCustomSide, isNamedPaper } from './typst/paperCatalog'
@@ -43,6 +47,10 @@ export function readNewDocumentDefaults(): NewDocumentDefaults {
    } catch {
       // Unreadable storage or a malformed page: the first-run choices.
    }
+   const kindPreference = readNewDocumentKindPreference()
+   if (kindPreference !== 'last') kind = kindPreference
+   const paperPreference = readNewDocumentPaperPreference()
+   if (paperPreference !== 'last') blankTypstPage = { paper: paperPreference, landscape: false }
    return { kind, blankTypstPage }
 }
 

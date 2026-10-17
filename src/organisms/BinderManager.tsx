@@ -1,7 +1,8 @@
 /*
  * The full Binders screen: the list of every known Binder with its search (from a long enough list), opening an
  * existing Binder, creating a new one, what a Binder is, and what opens at launch. Welcome shows it once a Binder
- * is known; the Manage Binders window shows it while one is open.
+ * is known; Settings, Binders shows the list and the two ways to add one while a Binder is open (what opens at launch
+ * is its own setting there).
  */
 
 // -- React Imports --
@@ -32,11 +33,14 @@ import type { KnownBinder } from '../lib/native/binderRegistry'
 interface BinderManagerProps {
    controls:     BinderListControls
    pickFolder:   () => Promise<string | null>
-   /** The "Binders" heading; a window titled with it leaves it out. */
+   /** The "Binders" heading; a page titled with it leaves it out. */
    showHeading?: boolean
+   /** `settings` is the Settings page: the buttons stand under the list, and the explanation and the launch choice,
+    *  which have their own place there, are left out. */
+   look?:        'screen' | 'settings'
 }
 
-export function BinderManager({ controls, pickFolder, showHeading = true }: BinderManagerProps) {
+export function BinderManager({ controls, pickFolder, showHeading = true, look = 'screen' }: BinderManagerProps) {
    const { t } = useLang()
    const [creating, setCreating] = useState(false)
    const [query, setQuery] = useState('')
@@ -74,6 +78,7 @@ export function BinderManager({ controls, pickFolder, showHeading = true }: Bind
    }
 
    const error = controls.error === null ? null : binderErrorText(controls.error, t)
+   const inSettings = look === 'settings'
 
    if (creating) {
       return (
@@ -94,18 +99,20 @@ export function BinderManager({ controls, pickFolder, showHeading = true }: Bind
 
    return (
       <div className="flex flex-col gap-4" data-binder-manager="list">
-         <div className="flex items-center gap-2.5">
-            {showHeading && <h2 className="flex-1 text-base font-semibold text-text">{t.welcomeBinders}</h2>}
-            {!showHeading && <span className="flex-1" />}
-            <Button size="sm" onClick={() => void controls.openBinder()} disabled={controls.busy}>
-               <FolderOpen size={13} />
-               {t.welcomeOpenShort}
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => setCreating(true)} disabled={controls.busy}>
-               <Plus size={13} />
-               {t.welcomeNew}
-            </Button>
-         </div>
+         {!inSettings && (
+            <div className="flex items-center gap-2.5">
+               {showHeading && <h2 className="flex-1 text-base font-semibold text-text">{t.welcomeBinders}</h2>}
+               {!showHeading && <span className="flex-1" />}
+               <Button size="sm" onClick={() => void controls.openBinder()} disabled={controls.busy}>
+                  <FolderOpen size={13} />
+                  {t.welcomeOpenShort}
+               </Button>
+               <Button size="sm" variant="primary" onClick={() => setCreating(true)} disabled={controls.busy}>
+                  <Plus size={13} />
+                  {t.welcomeNew}
+               </Button>
+            </div>
+         )}
 
          {searchable && (
             <BinderSearchField
@@ -121,36 +128,52 @@ export function BinderManager({ controls, pickFolder, showHeading = true }: Bind
             entries={entries}
             query={activeQuery}
             highlightedPath={highlightIndex >= 0 ? entries[highlightIndex].path : null}
+            look={inSettings ? 'settings' : 'list'}
          />
 
          {error !== null && <p role="alert" className="text-sm text-red">{error}</p>}
 
-         <div className="flex flex-wrap items-center gap-3">
-            <button
-               type="button"
-               onClick={() => setExplained(shown => !shown)}
-               aria-expanded={explained}
-               className="flex items-center gap-1.5 text-[12.5px] text-accent-text hover:underline cursor-pointer"
-            >
-               <CircleHelp size={13} />
-               {t.welcomeWhatIs}
-            </button>
-            <span className="flex-1" />
-            <span className="flex items-center gap-2.5 text-xs text-muted" data-binder-launch="">
-               {t.welcomeAtLaunch}
-               <SegmentedIconToggle<BinderLaunch>
-                  ariaLabel={t.welcomeAtLaunch}
-                  value={launch}
-                  onChange={handleLaunchChange}
-                  options={[
-                     { value: 'last', label: t.welcomeReopenLast },
-                     { value: 'list', label: t.welcomeShowList },
-                  ]}
-               />
-            </span>
-         </div>
+         {inSettings && (
+            <div className="flex gap-2">
+               <Button size="sm" onClick={() => setCreating(true)} disabled={controls.busy}>
+                  <Plus size={13} />
+                  {t.binderMenuCreate}
+               </Button>
+               <Button size="sm" onClick={() => void controls.openBinder()} disabled={controls.busy}>
+                  <FolderOpen size={13} />
+                  {t.binderMenuOpen}
+               </Button>
+            </div>
+         )}
 
-         {explained && (
+         {!inSettings && (
+            <div className="flex flex-wrap items-center gap-3">
+               <button
+                  type="button"
+                  onClick={() => setExplained(shown => !shown)}
+                  aria-expanded={explained}
+                  className="flex items-center gap-1.5 text-[12.5px] text-accent-text hover:underline cursor-pointer"
+               >
+                  <CircleHelp size={13} />
+                  {t.welcomeWhatIs}
+               </button>
+               <span className="flex-1" />
+               <span className="flex items-center gap-2.5 text-xs text-muted" data-binder-launch="">
+                  {t.welcomeAtLaunch}
+                  <SegmentedIconToggle<BinderLaunch>
+                     ariaLabel={t.welcomeAtLaunch}
+                     value={launch}
+                     onChange={handleLaunchChange}
+                     options={[
+                        { value: 'last', label: t.welcomeReopenLast },
+                        { value: 'list', label: t.welcomeShowList },
+                     ]}
+                  />
+               </span>
+            </div>
+         )}
+
+         {!inSettings && explained && (
             <div className="rounded-lg border border-border bg-raised px-4 py-3.5 text-[12.5px] leading-relaxed text-muted shadow-lg" data-binder-explained="">
                <b className="mb-1 block text-[13px] text-text">{t.welcomeFirstTitle}</b>
                {t.welcomeFirstBody}

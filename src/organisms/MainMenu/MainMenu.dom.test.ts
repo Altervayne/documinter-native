@@ -6,9 +6,11 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { MainMenu } from './index'
 import { MainMenuActions } from './MainMenuActions'
+import { MainMenuRail } from './MainMenuRail'
 import { MainMenuRowTwo, type MainMenuBack } from './MainMenuRowTwo'
 import { LangProvider } from '../../contexts/LangContext'
 import { BinderBackendProvider } from '../../contexts/BinderBackendContext'
+import { NativeBinderProvider, type NativeBinderControls } from '../../contexts/NativeBinderContext'
 import { RecoveryContext, type RecoveryControls } from '../../contexts/RecoveryContext'
 import { APP_VERSION } from '../../lib/appVersion'
 import { clearErrorLog, getErrorAttention, getErrorSnapshot, reportError } from '../../lib/errors'
@@ -73,7 +75,12 @@ function Harness({ initial, back, spies }: HarnessProps) {
          asking, onAsk: setAsking,
          onNewDocument: () => {}, onOpenBinder: () => setSection('binder'), onOpenDocument: () => {}, onActivateTab: spies.onActivateTab,
          binderPage: createElement('div', { 'data-binder-page-stub': '' }), templatesPage: createElement('div', { 'data-templates-page-stub': '' }),
-         switcherRequested: false, onSwitcherRequestHandled: () => {},
+         switcherRequested: false, onSwitcherRequestHandled: () => {}, onManageBinders: () => {},
+         settings: {
+            category: 'general', onCategoryChange: () => {}, theme: 'dark', onThemeChange: () => {},
+            showRulers: true, onShowRulersChange: () => {}, showGuides: true, onShowGuidesChange: () => {},
+            highlightDataFields: true, onHighlightDataFieldsChange: () => {},
+         },
       }))
 }
 
@@ -171,13 +178,14 @@ describe('the rail', () => {
       expect(container.querySelector('[data-start-surface]')).not.toBeNull()
    })
 
-   it('leaves Settings disabled with the Later tag until its page exists', () => {
+   it('opens Settings from its rail item, which is no longer disabled or tagged Later', () => {
       render()
       const settings = railItem('settings')
-      expect(settings.disabled).toBe(true)
-      expect(settings.textContent).toBe('SettingsLater')
+      expect(settings.disabled).toBe(false)
+      expect(settings.textContent).toBe('Settings')
       act(() => { settings.click() })
-      expect(shownSection()).toBe('home')
+      expect(shownSection()).toBe('settings')
+      expect(container.querySelector('[data-settings]')).not.toBeNull()
    })
 
    it('counts the failures not yet seen in red and the copies waiting, and draws no count at zero', () => {
@@ -380,10 +388,29 @@ describe('the About page', () => {
    })
 })
 
-describe('the Settings stand-in', () => {
-   it('says Later until the page exists', () => {
+describe('the Settings section', () => {
+   it('draws the page under its joined tab, with no verbs in row 2', () => {
       render({ section: 'settings' })
-      expect(container.querySelector('[data-settings-stand-in]')?.textContent).toBe('Later')
       expect(container.querySelector('[data-main-menu-section]')?.textContent).toBe('Settings')
+      expect(container.querySelector('[data-settings]')).not.toBeNull()
+      expect(container.querySelector('[data-main-menu-actions]')).toBeNull()
+   })
+
+   it('hands Manage Binders to App, which opens Settings on Binders', () => {
+      const onManageBinders = vi.fn()
+      const controls = {
+         activePath: 'C:/Binders/A', activeName: 'Client work', busy: false, error: null, missingPaths: [],
+         known: [{ path: 'C:/Binders/A', name: 'Client work', lastOpenedAt: '2026-10-05T00:00:00Z' }],
+         switchBinder: vi.fn(), openBinder: vi.fn(), createBinder: vi.fn(), deleteBinder: vi.fn(), renameBinder: vi.fn(), removeBinder: vi.fn(),
+         locateBinder: vi.fn(), refreshBinders: vi.fn(), registerSwitchFlush: () => () => {}, pendingLaunchOpen: null, consumeLaunchOpen: vi.fn(),
+      } as unknown as NativeBinderControls
+      act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
+         createElement(RecoveryContext.Provider, { value: null, children:
+            createElement(NativeBinderProvider, { value: controls, children:
+               createElement(MainMenuRail, { section: 'home', onSelect: () => {}, tabCount: 1, switcherRequested: false, onSwitcherRequestHandled: () => {}, onManageBinders }) }) }) })))
+      act(() => { container.querySelector<HTMLElement>('[data-rail-binder]')?.click() })
+      const manage = [...document.querySelectorAll('button')].find(button => button.textContent === 'Manage Binders...')
+      act(() => { manage?.click() })
+      expect(onManageBinders).toHaveBeenCalledOnce()
    })
 })

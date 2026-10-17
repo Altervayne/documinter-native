@@ -1,7 +1,8 @@
 /*
  * The app-wide settings that are not about any one document: what opens at launch (the last Binder or the Binder
  * list) and with a Binder, the kind of the last document shown, the unit lengths show in, and whether the Typst page
- * shows its rulers and its guides. Kept in localStorage like the panel choices
+ * shows its rulers and its guides, plus the three starting choices of the Settings page (the type and paper of a new
+ * document, the Typst export files), each "last used" until one is picked. Kept in localStorage like the panel choices
  * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
  * before App mounts. The band mode (Color or Mono) is stored with the app palette (lib/palette); only its mark on
  * the root lives here.
@@ -13,6 +14,7 @@ import { readStoredChoice, writeStoredChoice, type StoredChoice } from './panelS
 // -- Type Imports --
 import type { DocumentKind } from '../types'
 import type { LengthUnit } from './lengthUnits'
+import type { TypstExportFiles } from './typst/exportFilesChoice'
 
 // #########
 // # TYPES #
@@ -31,6 +33,14 @@ export const BINDER_LAUNCH_OPTIONS: readonly BinderLaunch[] = ['last', 'list']
 
 /** How the Binder lays out a folder's documents: cards with a preview, or one row each. */
 export type BinderViewMode = 'cards' | 'list'
+
+/** What a starting choice of the Settings page holds: whatever was picked last, or one fixed choice. */
+export type OrLastUsed<Choice extends string> = 'last' | Choice
+
+/** The papers a new Typst document can be told to start on (portrait). */
+export type NewDocumentPaper = 'a4' | 'us-letter'
+
+export const NEW_DOCUMENT_PAPERS: readonly NewDocumentPaper[] = ['a4', 'us-letter']
 
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
@@ -93,6 +103,32 @@ export const SHOW_GUIDES_CHOICE: StoredChoice<boolean> = {
    serialize: value => (value ? 'on' : 'off'),
 }
 
+/** The type the New document dialog opens on: the type made last, or Documint or Typst every time. The remembered
+ *  type (lib/newDocumentDefaults) keeps being written either way. */
+export const NEW_DOCUMENT_KIND_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<DocumentKind>> = {
+   key:       'documinter-new-document-kind-preference',
+   fallback:  'last',
+   parse:     raw => raw === 'last' || raw === 'documint' || raw === 'typst' ? raw : null,
+   serialize: value => value,
+}
+
+/** The paper a Blank Typst document opens on: the paper of the last one made, or A4 or US Letter every time. */
+export const NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<NewDocumentPaper>> = {
+   key:       'documinter-new-typst-paper-preference',
+   fallback:  'last',
+   parse:     raw => raw === 'last' || raw === 'a4' || raw === 'us-letter' ? raw : null,
+   serialize: value => value,
+}
+
+/** What the Export dialog's Files choice starts on: the one picked last (a document filled from data starts on
+ *  Folder the first time), or Single or Folder every time. */
+export const TYPST_EXPORT_FILES_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<TypstExportFiles>> = {
+   key:       'documinter-typst-export-files-preference',
+   fallback:  'last',
+   parse:     raw => raw === 'last' || raw === 'single' || raw === 'folder' ? raw : null,
+   serialize: value => value,
+}
+
 // ###########
 // # STORAGE #
 // ###########
@@ -143,6 +179,30 @@ export function readShowGuides(): boolean {
 
 export function writeShowGuides(value: boolean): void {
    writeStoredChoice(SHOW_GUIDES_CHOICE, value)
+}
+
+export function readNewDocumentKindPreference(): OrLastUsed<DocumentKind> {
+   return readStoredChoice(NEW_DOCUMENT_KIND_PREFERENCE_CHOICE)
+}
+
+export function writeNewDocumentKindPreference(value: OrLastUsed<DocumentKind>): void {
+   writeStoredChoice(NEW_DOCUMENT_KIND_PREFERENCE_CHOICE, value)
+}
+
+export function readNewDocumentPaperPreference(): OrLastUsed<NewDocumentPaper> {
+   return readStoredChoice(NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE)
+}
+
+export function writeNewDocumentPaperPreference(value: OrLastUsed<NewDocumentPaper>): void {
+   writeStoredChoice(NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE, value)
+}
+
+export function readTypstExportFilesPreference(): OrLastUsed<TypstExportFiles> {
+   return readStoredChoice(TYPST_EXPORT_FILES_PREFERENCE_CHOICE)
+}
+
+export function writeTypstExportFilesPreference(value: OrLastUsed<TypstExportFiles>): void {
+   writeStoredChoice(TYPST_EXPORT_FILES_PREFERENCE_CHOICE, value)
 }
 
 /** Puts the band mode on html[data-band], where the Mono roles in index.css read it. Color clears the attribute. */

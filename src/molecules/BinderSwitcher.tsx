@@ -1,6 +1,6 @@
 /*
  * The Binder switcher: the open Binder's name, opening on a search field (also Ctrl+Shift+O), the current Binder,
- * every other Binder with its tab count, then New Binder, Open an existing Binder and Manage Binders. Reads its
+ * every other Binder with its tab count, then New Binder, Open an existing Binder and Manage Binders (which opens Settings, Binders). Reads its
  * controls from NativeBinderContext, so it renders nothing on the web (no provider). It heads the Main menu's rail
  * (the `rail` look: the name over the folder path, two chevrons); the `band` look is the band-button form it had on
  * row 1. The dropdown is portaled to the body, on the popover layer and clamped on screen: the rail clips what
@@ -19,7 +19,6 @@ import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import { BinderSearchField } from './BinderList/BinderSearchField'
 import { HighlightedMatch } from './BinderList/HighlightedMatch'
 import { CreateBinderForm } from './CreateBinderForm'
-import { ManageBindersWindow } from '../organisms/ManageBindersWindow'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -76,9 +75,11 @@ interface BinderSwitcherProps {
     *  The switcher calls `onOpenRequestHandled` when it has. */
    openRequested?:       boolean
    onOpenRequestHandled?: () => void
+   /** Manage Binders...: the full list lives in Settings, Binders; the entry is left out where nothing hands this in. */
+   onManage?:            () => void
 }
 
-export function BinderSwitcher({ openTabCount, folded = false, look = 'band', openRequested = false, onOpenRequestHandled }: BinderSwitcherProps) {
+export function BinderSwitcher({ openTabCount, folded = false, look = 'band', openRequested = false, onOpenRequestHandled, onManage }: BinderSwitcherProps) {
    const controls = useNativeBinderControls()
    const { t } = useLang()
 
@@ -87,7 +88,6 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
    const [query, setQuery]             = useState('')
    const [highlight, setHighlight]     = useState(0)
    const [anchorRect, setAnchorRect]   = useState<DOMRect | null>(null)
-   const [manageOpen, setManageOpen]   = useState(false)
    const containerRef = useRef<HTMLDivElement>(null)
    // The latest refresh, for the effect that runs it whenever the menu opens: the host hands a new one each render.
    const refreshRef = useRef<(() => void) | undefined>(undefined)
@@ -309,15 +309,15 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
                      <MenuSeparator />
                      <MenuItem icon={<FolderPlus size={13} />} label={t.binderMenuCreate} onClick={() => setCreating(true)} disabled={controls.busy} />
                      <MenuItem icon={<FolderOpen size={13} />} label={t.binderMenuOpen} onClick={() => void controls.openBinder()} disabled={controls.busy} />
-                     <MenuItem icon={<Library size={13} />} label={t.binderManage} onClick={() => { setManageOpen(true); closeMenu() }} />
+                     {onManage !== undefined && (
+                        <MenuItem icon={<Library size={13} />} label={t.binderManage} onClick={() => { closeMenu(); onManage() }} />
+                     )}
 
                      {error !== null && <p role="alert" className="px-3 py-2 text-[11px] text-red">{error}</p>}
                   </>
                )}
             </SwitcherPopover>
          )}
-
-         {manageOpen && <ManageBindersWindow controls={controls} onClose={() => setManageOpen(false)} />}
       </div>
    )
 }

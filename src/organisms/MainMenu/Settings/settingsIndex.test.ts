@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+
+import { translations } from '../../../lib/i18n'
+import {
+   SETTINGS_CATEGORIES, SETTINGS_INDEX, foldForSearch, hitsByCategory, searchSettings, settingsMatchRange,
+} from './settingsIndex'
+
+// The Settings search: a pure function over the static index, in both languages, blind to accents and letter case.
+// The test that every row of the page is in the index is Settings.dom.test.ts.
+
+const ids = (query: string, native = true): string[] => searchSettings(query, { native }).map(match => match.entry.id)
+
+describe('the index', () => {
+   it('names each row once, in a category that exists, under a label both languages have', () => {
+      expect(new Set(SETTINGS_INDEX.map(entry => entry.id)).size).toBe(SETTINGS_INDEX.length)
+      const categories = SETTINGS_CATEGORIES.map(category => category.id)
+      for (const entry of SETTINGS_INDEX) {
+         expect(categories, entry.id).toContain(entry.category)
+         expect(translations.en[entry.labelKey], entry.id).not.toBe('')
+         expect(translations.fr[entry.labelKey], entry.id).not.toBe('')
+      }
+      for (const category of SETTINGS_CATEGORIES) {
+         expect(SETTINGS_INDEX.some(entry => entry.category === category.id), category.id).toBe(true)
+      }
+   })
+})
+
+describe('the folding', () => {
+   it('drops letter case and accents one character for one', () => {
+      expect(foldForSearch('Préférences Général')).toBe('preferences general')
+      expect(foldForSearch('Édition')).toHaveLength('Édition'.length)
+   })
+
+   it('finds the range of a query in the original text, accents and case ignored', () => {
+      expect(settingsMatchRange('Barre de titre et onglets', 'ONGLETS')).toEqual({ start: 18, end: 25 })
+      expect(settingsMatchRange('Thème de l\'application', 'theme')).toEqual({ start: 0, end: 5 })
+      expect(settingsMatchRange('Tabs at launch', 'xyz')).toBeNull()
+      expect(settingsMatchRange('Tabs at launch', '  ')).toBeNull()
+   })
+})
+
+describe('searchSettings', () => {
+   it('finds the two rows the mockup finds for "tabs" and for "onglets", in both languages at once', () => {
+      expect(ids('tabs').sort()).toEqual(['colorsBandMode', 'launchTabs'])
+      expect(ids('onglets').sort()).toEqual(['colorsBandMode', 'launchTabs'])
+   })
+
+   it('finds a row by its other language, and without accents or case', () => {
+      expect(ids('langue')).toContain('language')
+      expect(ids('LANGUAGE')).toContain('language')
+      expect(ids('theme')).toContain('appTheme')
+      expect(ids('thème')).toContain('appTheme')
+      expect(ids('regles')).toContain('rulers')
+      expect(ids('reperes')).toContain('guides')
+   })
+
+   it('ranks a label above a keyword, and a keyword above nothing', () => {
+      const results = searchSettings('tint', { native: true })
+      expect(results.map(match => match.entry.id).slice(0, 2)).toEqual(['colorsTint', 'colorsStrength'])
+      expect(results[0].score).toBeGreaterThan(results[1].score)
+   })
+
+   it('lists the best first and keeps the page order on a tie', () => {
+      const results = searchSettings('launch', { native: true })
+      expect(results.map(match => match.entry.id).slice(0, 2)).toEqual(['binderLaunch', 'launchTabs'])
+      const scores = results.map(match => match.score)
+      expect(scores).toEqual([...scores].sort((first, second) => second - first))
+   })
+
+   it('needs every word of the query', () => {
+      expect(ids('app theme')).toContain('appTheme')
+      expect(ids('app theme zzz')).toEqual([])
+      expect(ids('title tabs')).toEqual(['colorsBandMode'])
+   })
+
+   it('finds the App colors rows by the group name', () => {
+      const found = ids('app colors')
+      for (const id of ['colorsPresets', 'colorsAccent', 'colorsBandMode', 'colorsTint', 'colorsStrength', 'colorsContrast', 'colorsPreview', 'colorsShare', 'colorsReset']) {
+         expect(found, id).toContain(id)
+      }
+   })
+
+   it('matches nothing for a blank query or a word nobody uses', () => {
+      expect(ids('')).toEqual([])
+      expect(ids('   ')).toEqual([])
+      expect(ids('qqqqqq')).toEqual([])
+   })
+
+   it('leaves out the rows only the desktop app has when it is not the desktop app', () => {
+      expect(ids('binder', true)).toContain('binders')
+      expect(ids('binder', false)).not.toContain('binders')
+      expect(ids('binder', false)).not.toContain('binderLaunch')
+   })
+
+   it('counts the hits of each category', () => {
+      const hits = hitsByCategory(searchSettings('tabs', { native: true }))
+      expect(hits).toEqual({ general: 0, appearance: 1, editing: 0, newExport: 0, launch: 1, binders: 0 })
+   })
+})

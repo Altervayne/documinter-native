@@ -1,5 +1,5 @@
 /*
- * The Binder list: one row per known Binder, on Welcome and in the Manage Binders window. A row opens its Binder;
+ * The Binder list: one row per known Binder, on Welcome and in Settings, Binders. A row opens its Binder;
  * its menu renames it, removes it from the list (the folder stays on disk) or deletes it, apart and behind the
  * typed confirmation. A Binder whose folder is gone stays listed with Locate... until it is found or removed.
  * Every change goes through the controls: the host owns the list.
@@ -30,9 +30,11 @@ interface BinderListProps {
    entries:         KnownBinder[]
    query:           string
    highlightedPath: string | null
+   /** The Settings page's rows (see BinderRow). */
+   look?:           'list' | 'settings'
 }
 
-export function BinderList({ controls, entries, query, highlightedPath }: BinderListProps) {
+export function BinderList({ controls, entries, query, highlightedPath, look = 'list' }: BinderListProps) {
    const { t } = useLang()
    const [menu, setMenu] = useState<{ path: string; position: { x: number; y: number } } | null>(null)
    const [renamingPath, setRenamingPath] = useState<string | null>(null)
@@ -100,6 +102,8 @@ export function BinderList({ controls, entries, query, highlightedPath }: Binder
                   isHighlighted={entry.path === highlightedPath}
                   busy={controls.busy}
                   menuOpen={menu?.path === entry.path}
+                  look={look}
+                  onRename={() => setRenamingPath(entry.path)}
                   onOpen={() => { void controls.switchBinder(entry.path) }}
                   onLocate={() => { void controls.locateBinder(entry.path) }}
                   onMenu={position => setMenu({ path: entry.path, position })}

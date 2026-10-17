@@ -11,7 +11,7 @@ import { BINDER_TABS_KEY } from '../lib/recovery/restoredTabs'
 
 // The header switcher: Ctrl+Shift+O opens it on its search field, it lists the current Binder and every other one
 // with its tab count, the search filters names and paths, the arrow keys and Enter switch, and Manage Binders opens
-// the full list in a window.
+// Settings, Binders.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -36,9 +36,9 @@ function makeControls(overrides: Partial<NativeBinderControls> = {}): NativeBind
    }
 }
 
-function render(controls: NativeBinderControls, openTabCount = 3): void {
+function render(controls: NativeBinderControls, openTabCount = 3, onManage?: () => void): void {
    act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
-      createElement(NativeBinderProvider, { value: controls, children: createElement(BinderSwitcher, { openTabCount }) }) })))
+      createElement(NativeBinderProvider, { value: controls, children: createElement(BinderSwitcher, { openTabCount, onManage }) }) })))
 }
 
 function press(key = 'O', modifiers: KeyboardEventInit = { ctrlKey: true, shiftKey: true }): KeyboardEvent {
@@ -142,7 +142,7 @@ describe('the list', () => {
    })
 
    it('offers New Binder, Open an existing Binder and Manage Binders, and no delete', () => {
-      render(makeControls())
+      render(makeControls(), 3, () => {})
       press()
       const text = document.querySelector('[data-binder-switcher]')?.textContent ?? ''
       expect(text).toContain('New Binder...')
@@ -201,16 +201,21 @@ describe('search and keyboard', () => {
 })
 
 describe('Manage Binders', () => {
-   it('opens the full Binder list in a window, the current Binder marked and kept listed', () => {
-      render(makeControls())
+   it('closes the list and hands over to Settings, Binders, where the full list lives', () => {
+      const onManage = vi.fn()
+      render(makeControls(), 3, onManage)
       press()
       const manage = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Manage Binders...')
       act(() => manage?.click())
       expect(document.querySelector('[data-binder-switcher]')).toBeNull()
-      const window = document.querySelector('[data-manage-binders]')
-      expect(window).not.toBeNull()
-      expect(Array.from(window?.querySelectorAll('[data-binder-row]') ?? []).map(row => row.getAttribute('data-binder-row')))
-         .toEqual(['C:\\Binders\\A', 'C:\\Binders\\B', 'D:\\Thesis', 'F:\\USB\\Drafts'])
+      expect(onManage).toHaveBeenCalledOnce()
+      expect(document.querySelector('[data-manage-binders]')).toBeNull()
+   })
+
+   it('is left out where nothing handles it', () => {
+      render(makeControls())
+      press()
+      expect(Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Manage Binders...')).toBe(false)
    })
 })
 
