@@ -2,18 +2,18 @@
 import { FileText, Library, Trash2 } from 'lucide-react'
 
 // -- Util Imports --
-import { clsx } from '../../lib/clsx'
-import { copyStandingText, discardConfirmText } from '../../lib/recovery/recoveryText'
-import { shortWhen } from '../../lib/shortDate'
+import { clsx } from '../../../lib/clsx'
+import { copyStandingText, discardConfirmText } from '../../../lib/recovery/recoveryText'
+import { shortWhen } from '../../../lib/shortDate'
 
 // -- Context Imports --
-import { useLang } from '../../contexts/LangContext'
+import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
-import { Button } from '../../atoms/Button'
+import { Button } from '../../../atoms/Button'
 
 // -- Type Imports --
-import type { CopyRow } from '../../lib/recovery/recoveryView'
+import type { CopyRow } from '../../../lib/recovery/recoveryView'
 
 // #########
 // # TYPES #
@@ -41,7 +41,7 @@ export function RecoveryCopyRow({ row, now, confirming, onOpen, onOpenBinder, on
    const { t, lang } = useLang()
    const binder = row.binder
    return (
-      <div className="border-t border-border last:border-b">
+      <div className="border-t border-border first:border-t-0">
          <div className="grid grid-cols-[14px_1fr_auto] items-start gap-x-2 gap-y-0.5 px-3 py-[9px]">
             <FileText size={13} className="mt-0.5 text-muted" />
             <span className="flex min-w-0 flex-col gap-0.5">

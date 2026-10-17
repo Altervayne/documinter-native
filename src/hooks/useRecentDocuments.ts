@@ -1,5 +1,5 @@
 /*
- * The Binder's recent documents for the start surface, read on mount, whenever `refreshToken` changes and on every
+ * The Binder's recent documents for Home, read on mount, whenever `refreshToken` changes and on every
  * external change to the Binder. A list that cannot be read leaves the last one shown and is logged.
  */
 

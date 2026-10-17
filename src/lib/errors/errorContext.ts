@@ -19,6 +19,7 @@ export type ErrorSurface =
    | 'header'
    | 'tab-strip'
    | 'binder'
+   | 'main-menu'
    | 'welcome'
    | 'workspace-pane'
    | 'dock-panel'
@@ -60,7 +61,7 @@ export interface ErrorContext {
 const MAX_TITLE_LENGTH = 200
 
 const SURFACES: readonly ErrorSurface[] = [
-   'app', 'header', 'tab-strip', 'binder', 'welcome', 'workspace-pane', 'dock-panel', 'block-window',
+   'app', 'header', 'tab-strip', 'binder', 'main-menu', 'welcome', 'workspace-pane', 'dock-panel', 'block-window',
    'panel-window', 'dialog', 'export-dialog', 'typst-press', 'toast',
 ]
 const TARGETS: readonly ErrorTarget[] = ['pdf', 'html', 'markdown', 'mint', 'typ', 'folder', 'tin', 'template', 'json', 'png']

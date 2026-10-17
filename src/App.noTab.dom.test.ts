@@ -10,16 +10,17 @@ import { BinderBackendProvider } from './contexts/BinderBackendContext'
 import { NativeBinderProvider, type NativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
 import { mkSection } from './lib/document'
 import { writeLaunchTabs, type LaunchTabs } from './lib/appSettings'
+import { clearErrorLog, getErrorAttention, openErrorLog, reportError } from './lib/errors'
 import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import type { BinderBackend } from './lib/binderBackend'
 import type { LoadedDocument } from './lib/documentRecord'
 import type { TinFile } from './lib/tinFile'
 
-// App with no tab open: every path that empties the tab list lands on the start surface (closing the last tab, a
-// Tin replace, a launch with nothing to open, a Binder switch), the "Tabs at launch" setting at launch and on a
-// switch, the hydration flag that keeps the start surface from showing before the restored tabs land, and the
-// shortcuts with no document. Nothing open is the Main menu on Home (the start surface stands in for Home until it
-// has its page), so the Main menu's entries and its way back are tested here too.
+// App with no tab open: every path that empties the tab list lands on Home (closing the last tab, a Tin replace, a
+// launch with nothing to open, a Binder switch), the "Tabs at launch" setting at launch and on a switch, the
+// hydration flag that keeps Home from showing before the restored tabs land, and the shortcuts with no document.
+// Nothing open is the Main menu on Home, so the Main menu's entries, its way back and the sections a store opens
+// (the error log) are tested here too.
 
 vi.mock('./lib/native/launchFile', async importOriginal => ({
    ...await importOriginal<typeof import('./lib/native/launchFile')>(),
@@ -118,6 +119,7 @@ function setLaunch(setting: LaunchTabs): void {
 }
 
 const startSurface = () => container.querySelector('[data-start-surface]')
+const sectionPage = () => container.querySelector('[data-main-menu-page]')?.getAttribute('data-main-menu-page') ?? null
 const tabTitles = () => [...container.querySelectorAll('[aria-label="Close tab"]')].map(button => button.parentElement?.textContent ?? '')
 
 function press(key: string, options: KeyboardEventInit = {}): KeyboardEvent {
@@ -150,7 +152,7 @@ afterEach(() => {
 })
 
 describe('launch', () => {
-   it('lands on the start surface when the Binder has no tabs to restore', async () => {
+   it('lands on Home when the Binder has no tabs to restore', async () => {
       await renderApp(fakeBinder({}))
       expect(startSurface()).not.toBeNull()
       expect(tabTitles()).toEqual([])
@@ -204,7 +206,7 @@ describe('launch', () => {
 })
 
 describe('closing tabs', () => {
-   it('closing the last tab lands on the start surface, the docks saying so, and keeps an empty set', async () => {
+   it('closing the last tab lands on Home, with no workspace under it, and keeps an empty set', async () => {
       storeTabs(BINDER_A, ['doc-1'])
       await renderApp(fakeBinder({ 'doc-1': loadedDocument('Report') }))
       const close = container.querySelector<HTMLButtonElement>('[aria-label="Close tab"]')
@@ -212,7 +214,8 @@ describe('closing tabs', () => {
       await settle()
       expect(tabTitles()).toEqual([])
       expect(startSurface()).not.toBeNull()
-      expect(container.querySelectorAll('[data-no-document-panel]').length).toBeGreaterThan(0)
+      expect(sectionPage()).toBe('home')
+      expect(container.querySelector('[data-no-document-panel]')).toBeNull()
       expect(storedTabs(BINDER_A)).toEqual([])
    })
 })
@@ -366,5 +369,112 @@ describe('the Main menu', () => {
       await settle()
       expect(document.querySelector('[aria-modal="true"]')).toBeNull()
       expect(sectionShown()).toBe('binder')
+   })
+})
+
+describe('the Main menu sections', () => {
+   it('the first press of the Main menu button lands on Home, which lists the open documents', async () => {
+      await renderTwoTabs()
+      act(() => { buttonByText('Main menu').click() })
+      await settle()
+      expect(sectionShown()).toBe('home')
+      expect(container.textContent).toContain('2 documents open')
+      expect(container.querySelectorAll('[data-open-tab]')).toHaveLength(2)
+   })
+
+   it('a Home row makes that tab the active one and returns to the workspace', async () => {
+      await renderTwoTabs()
+      act(() => { buttonByText('Main menu').click() })
+      await settle()
+      act(() => { container.querySelectorAll<HTMLElement>('[data-open-tab]')[1].click() })
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+      // The tab left is the one clicked: Back names it.
+      act(() => { buttonByText('Main menu').click() })
+      await settle()
+      expect(backButton()?.title).toBe('Back to "Minutes" (Esc)')
+   })
+
+   it('the rail moves between sections without touching the tabs, and Back returns to the tab left', async () => {
+      await renderTwoTabs()
+      press('o')
+      await settle()
+      expect(sectionShown()).toBe('binder')
+      for (const section of ['home', 'errorLog', 'recovery', 'about']) {
+         act(() => { container.querySelector<HTMLElement>(`[data-rail-section="${section}"]`)?.click() })
+         await settle()
+         expect(sectionPage()).toBe(section)
+      }
+      act(() => { backButton()?.click() })
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+   })
+
+   it('Templates opens the Binder on its Templates tab', async () => {
+      await renderTwoTabs()
+      press('o')
+      await settle()
+      act(() => { container.querySelector<HTMLElement>('[data-rail-section="templates"]')?.click() })
+      await settle()
+      expect(sectionPage()).toBe('templates')
+      expect(sectionShown()).toBe('templates')
+   })
+})
+
+describe('openErrorLog() reaches the Error log section', () => {
+   afterEach(() => { clearErrorLog() })
+
+   it('shows the section whatever was on screen, marks the failures seen, and closes the log when Back leaves it', async () => {
+      await renderTwoTabs()
+      act(() => { reportError('document.save.autosave', 'busy', undefined, { shown: 'Couldn\'t save.' }) })
+      expect(getErrorAttention()).toMatchObject({ unseen: 1, logOpen: false })
+      act(() => { openErrorLog() })
+      await settle()
+      expect(sectionPage()).toBe('errorLog')
+      expect(sectionShown()).toBe('errorLog')
+      expect(getErrorAttention()).toMatchObject({ unseen: 0, logOpen: true })
+      expect(tabTitles()).toEqual([])
+      act(() => { backButton()?.click() })
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(getErrorAttention().logOpen).toBe(false)
+      expect(tabTitles()).toEqual(['Report', 'Minutes'])
+   })
+
+   it('opens from the band\'s count of failures, and Esc leaves', async () => {
+      await renderTwoTabs()
+      act(() => { reportError('document.save.autosave', 'busy', undefined, { shown: 'Couldn\'t save.' }) })
+      const count = [...document.querySelectorAll<HTMLButtonElement>('button[title]')].find(element => element.title.includes('not seen yet') || element.title.includes('error'))
+      act(() => { count?.click() })
+      await settle()
+      expect(sectionPage()).toBe('errorLog')
+      expect(escape().defaultPrevented).toBe(true)
+      await settle()
+      expect(sectionShown()).toBeNull()
+      expect(getErrorAttention().logOpen).toBe(false)
+   })
+
+   it('opens on the Error log with nothing open too, and a rail click away closes the log', async () => {
+      await renderApp(fakeBinder({}))
+      act(() => { openErrorLog() })
+      await settle()
+      expect(sectionPage()).toBe('errorLog')
+      act(() => { container.querySelector<HTMLElement>('[data-rail-section="home"]')?.click() })
+      await settle()
+      expect(sectionPage()).toBe('home')
+      expect(getErrorAttention().logOpen).toBe(false)
+   })
+
+   it('opens from the rail without the store being called first, and still marks the failures seen', async () => {
+      await renderTwoTabs()
+      press('o')
+      await settle()
+      act(() => { reportError('document.save.autosave', 'busy', undefined, { shown: 'Couldn\'t save.' }) })
+      expect(getErrorAttention().unseen).toBe(1)
+      act(() => { container.querySelector<HTMLElement>('[data-rail-section="errorLog"]')?.click() })
+      await settle()
+      expect(getErrorAttention()).toMatchObject({ unseen: 0, logOpen: true })
    })
 })

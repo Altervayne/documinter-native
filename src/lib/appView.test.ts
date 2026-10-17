@@ -18,8 +18,8 @@ describe('shownView', () => {
 })
 
 describe('opening and leaving', () => {
-   it('starts on the workspace, the Main menu button aimed at the Binder', () => {
-      expect(INITIAL_VIEW_STATE).toEqual({ view: WORKSPACE_VIEW, lastSection: 'binder' })
+   it('starts on the workspace, the Main menu button aimed at Home', () => {
+      expect(INITIAL_VIEW_STATE).toEqual({ view: WORKSPACE_VIEW, lastSection: 'home' })
    })
 
    it('remembers the section opened, and keeps it on the way back', () => {

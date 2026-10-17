@@ -1,6 +1,6 @@
 /*
  * What the writer has not looked at yet: the failures reported since the error log was last open, and
- * whether it is open now. The menu-bar status item and the About menu's count read it. A failure counts
+ * whether it is open now. The menu-bar status item and the rail's count read it. A failure counts
  * once however often it repeats; a degraded entry (the app fell back and the writer lost nothing) never
  * counts. While the log is open every failure lands in it in view, so none counts.
  *

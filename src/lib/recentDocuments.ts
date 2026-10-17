@@ -1,5 +1,5 @@
 /*
- * The recent documents of the start surface: the Binder's documents by the last time each was opened or saved,
+ * The recent documents of Home: the Binder's documents by the last time each was opened or saved,
  * newest first, each with the folder it sits in.
  */
 

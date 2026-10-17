@@ -1,7 +1,7 @@
 /*
  * The recovery offer's actions, wired to App's tab levers: Restore as one ordinary edit of the file's tab, Show
  * the copy in a read-only tab beside it, Use this version, Discard (a copy's own tab closes with it), Decide
- * later, Save to the Binder, and Open from the Recovery copies window. Also reads the recovery state into what
+ * later, Save to the Binder, and Open from the Recovery copies section. Also reads the recovery state into what
  * the screens show for the active tab.
  */
 
@@ -42,6 +42,8 @@ interface RecoveryLevers {
    openDocument:     (documentId: string) => Promise<void>
    saveAs:           () => void
    leaveMainMenu:    () => void
+   /** Shows the Recovery copies section of the Main menu. */
+   showCopies:       () => void
    switchBinder:     ((path: string) => Promise<void>) | null
 }
 
@@ -202,9 +204,7 @@ export function useRecoveryActions(levers: RecoveryLevers): RecoveryControls {
       tabMarks:        tabsHoldingCopy(openDocuments, recovery),
       copyTabTitles,
       rows:            copyRows(recovery.kept, levers.knownBinders, levers.ignoreCase),
-      windowOpen:      recovery.windowOpen,
-      openWindow:      () => recovery.setWindowOpen(true),
-      closeWindow:     () => recovery.setWindowOpen(false),
+      openCopies:      levers.showCopies,
       restore,
       showCopy,
       takeCopy,

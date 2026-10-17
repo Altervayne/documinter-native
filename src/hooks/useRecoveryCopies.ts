@@ -33,7 +33,6 @@ const NO_TABS: ReadonlySet<string> = new Set()
 // ####################
 
 export interface RecoveryCopies extends RecoveryViewState {
-   windowOpen:      boolean
    /** The read-only tabs, current at once (not after a render), for the commit and save guards. */
    readOnlyTabsRef: RefObject<ReadonlySet<string>>
    adoptLaunch:     (launch: RecoveryLaunch) => void
@@ -46,7 +45,6 @@ export interface RecoveryCopies extends RecoveryViewState {
    decideLater:     (name: string) => void
    resumeOffer:     (name: string) => void
    dismissRestored: (tabKey: string) => void
-   setWindowOpen:   (open: boolean) => void
 }
 
 function without<Value>(record: Readonly<Record<string, Value>>, keys: readonly string[]): Record<string, Value> {
@@ -67,7 +65,6 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
    const [restoredBars, setRestoredBars] = useState<Readonly<Record<string, RestoredBar>>>({})
    const [confirming, setConfirming]     = useState<string | null>(null)
    const [later, setLater]               = useState<ReadonlySet<string>>(() => new Set(decidedLater))
-   const [windowOpen, setWindowOpen]     = useState(false)
    // Copies whose work is safe (a restore saved, a draft filed), waiting for their file to be deleted.
    const [settled, setSettled]           = useState<readonly string[]>([])
    const [settledFor, setSettledFor]     = useState(openDocuments)
@@ -171,7 +168,6 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
       restoredBars,
       confirming,
       later,
-      windowOpen,
       readOnlyTabsRef,
       adoptLaunch,
       discard,
@@ -185,6 +181,5 @@ export function useRecoveryCopies(store: RecoveryCopyStore | null, openDocuments
       decideLater,
       resumeOffer,
       dismissRestored: tabKey => setRestoredBars(current => without(current, [tabKey])),
-      setWindowOpen,
    }
 }

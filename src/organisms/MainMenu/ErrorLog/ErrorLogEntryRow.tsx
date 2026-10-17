@@ -2,19 +2,19 @@
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 
 // -- Util Imports --
-import { clsx } from '../../lib/clsx'
-import { errorArea, formatReport, logHeadline, logRowTime, messageText } from '../../lib/errors'
+import { clsx } from '../../../lib/clsx'
+import { errorArea, formatReport, logHeadline, logRowTime, messageText } from '../../../lib/errors'
 
 // -- Context Imports --
-import { useLang } from '../../contexts/LangContext'
+import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
-import { CopyDetailsButton } from '../../molecules/errors/CopyDetailsButton'
-import { ErrorMessageBox } from '../../molecules/errors/ErrorMessageBox'
+import { CopyDetailsButton } from '../../../molecules/errors/CopyDetailsButton'
+import { ErrorMessageBox } from '../../../molecules/errors/ErrorMessageBox'
 
 // -- Type Imports --
-import type { ErrorArea, ErrorEntry } from '../../lib/errors'
-import type { T } from '../../lib/i18n'
+import type { ErrorArea, ErrorEntry } from '../../../lib/errors'
+import type { T } from '../../../lib/i18n'
 
 // #########
 // # TYPES #
@@ -45,7 +45,7 @@ export function ErrorLogEntryRow({ entry, earlierSession, open, onToggle }: Erro
    const area = errorArea(entry)
    const message = messageText(entry)
    return (
-      <div className="border-t border-border last:border-b">
+      <div className="border-t border-border first:border-t-0">
          <button
             type="button"
             onClick={onToggle}

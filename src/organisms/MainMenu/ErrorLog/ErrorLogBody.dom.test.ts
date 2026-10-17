@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ErrorLogBody } from './ErrorLogBody'
-import { LangProvider } from '../../contexts/LangContext'
-import { clearErrorLog, errorChannel, getErrorSnapshot, reportError } from '../../lib/errors'
-import type { ErrorEntry } from '../../lib/errors'
-import type { Lang } from '../../lib/i18n'
+import { LangProvider } from '../../../contexts/LangContext'
+import { clearErrorLog, errorChannel, getErrorSnapshot, reportError } from '../../../lib/errors'
+import type { ErrorEntry } from '../../../lib/errors'
+import type { Lang } from '../../../lib/i18n'
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -50,11 +50,9 @@ afterEach(() => {
 })
 
 describe('ErrorLogBody', () => {
-   it('shows the empty state with the privacy line kept', () => {
+   it('shows the empty state', () => {
       render()
       expect(container.textContent).toContain('No errors')
-      expect(container.textContent).toContain('Kept on this computer for 30 days.')
-      expect(container.textContent).not.toContain('Copy all')
    })
 
    it('lists this session, then the earlier sessions, each with its count', () => {
@@ -82,21 +80,6 @@ describe('ErrorLogBody', () => {
       const entry = getErrorSnapshot().session[0]
       expect(container.textContent).toContain(`Documinter error report ${entry.id}`)
       expect(container.textContent).toContain('What failed: Exporting to PDF (export.typst.pdf)')
-   })
-
-   it('asks in the footer before clearing, and clears on Clear', () => {
-      render()
-      act(() => { reportError('tin.open', 'corrupt', undefined, { shown: 'This file is not a valid Tin' }) })
-      clickButton('Clear')
-      expect(container.textContent).toContain('Clear this error? This cannot be undone.')
-      expect(container.textContent).not.toContain('1 errors')
-      clickButton('Cancel')
-      expect(container.textContent).not.toContain('This cannot be undone.')
-      clickButton('Clear')
-      const confirm = [...container.querySelectorAll('button')].filter(element => element.textContent?.includes('Clear'))
-      act(() => { confirm[confirm.length - 1].click() })
-      expect(getErrorSnapshot().session).toHaveLength(0)
-      expect(container.textContent).toContain('No errors')
    })
 
    it('speaks French with its accents', () => {

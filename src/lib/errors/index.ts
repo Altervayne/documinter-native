@@ -102,7 +102,7 @@ export function subscribeToErrorAttention(listener: () => void): () => void {
    return errorAttention.subscribe(listener)
 }
 
-/** Opens the error log window (wherever the app renders it) and marks every failure so far as seen. */
+/** Opens the Error log (App shows its Main menu section when this store opens) and marks every failure so far as seen. */
 export function openErrorLog(): void {
    errorAttention.openLog()
 }

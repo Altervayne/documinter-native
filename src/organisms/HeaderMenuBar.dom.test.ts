@@ -63,7 +63,7 @@ function render(props: BarProps = {}, lang: Lang = 'en', recoveryCount = 0): Rec
    const bar = createElement(HeaderMenuBar, {
       mode: 'document', document: {} as unknown as MintBody, kind: 'documint', theme: 'dark', docTheme: 'light',
       docAccent: '#2dcea8', previewMode: 'wysiwyg', paneLayout: WYSIWYG_ONLY, saveStatus: 'saved', neverSaved: false,
-      openTabCount: 2, onLoad: () => {}, onToggleTheme: () => {}, onTogglePanel: () => {}, dockPanels: [],
+      onLoad: () => {}, onToggleTheme: () => {}, onTogglePanel: () => {}, dockPanels: [],
       onManualSave: () => {}, onSaveAs: () => {}, onSaveAsTemplate: () => {}, onPromoteToTypst: () => {},
       canPromoteToTypst: true, canUndo: true, canRedo: false, onNew: () => {}, onAddSection: () => {},
       onImportMarkdownFile: async () => {}, onDocumentImported: () => {}, onSaveTin: () => {}, onOpenTin: () => {},
@@ -99,7 +99,7 @@ function button(name: string): HTMLButtonElement {
 describe('row one, in order', () => {
    it('runs Main menu, the menus, history, then Preview and Export on a Documint document', () => {
       render()
-      expect(controlNames()).toEqual(['Main menu', 'File', 'View', 'Document', 'Preferences', 'About', 'Undo', 'Redo', 'Preview', 'Export'])
+      expect(controlNames()).toEqual(['Main menu', 'File', 'View', 'Document', 'Preferences', 'Undo', 'Redo', 'Preview', 'Export'])
    })
 
    it('has no Preview on a Typst document, and keeps Export', () => {
@@ -123,13 +123,13 @@ describe('row one, in order', () => {
 
    it('on the Main menu keeps the entry, File and the stand-ins, and drops the document controls', () => {
       render({ mode: 'binder' })
-      expect(controlNames()).toEqual(['Main menu', 'File', 'Preferences', 'About'])
+      expect(controlNames()).toEqual(['Main menu', 'File', 'Preferences'])
       expect(bar().querySelector('[data-save-state]')).toBeNull()
    })
 
    it('speaks French', () => {
       render({}, 'fr')
-      expect(controlNames()).toEqual(['Menu principal', 'Fichier', 'Vue', 'Document', 'Préférences', 'À propos', 'Annuler', 'Rétablir', 'Aperçu', 'Exporter'])
+      expect(controlNames()).toEqual(['Menu principal', 'Fichier', 'Vue', 'Document', 'Préférences', 'Annuler', 'Rétablir', 'Aperçu', 'Exporter'])
    })
 })
 
@@ -326,11 +326,11 @@ describe('the give-way', () => {
       expect(button('Export').textContent).toBe('Export')
    })
 
-   it('then turns Main menu, Preview, Export and the stand-ins into icons', () => {
+   it('then turns Main menu, Preview, Export and the Preferences stand-in into icons', () => {
       available = 600
       render()
       expect(level()).toBe(2)
-      for (const name of ['Main menu', 'Preview', 'Export', 'Preferences', 'About']) expect(button(name).textContent).toBe('')
+      for (const name of ['Main menu', 'Preview', 'Export', 'Preferences']) expect(button(name).textContent).toBe('')
       // File, View and Document keep their words: the drawn row never folds them.
       for (const name of ['File', 'View', 'Document']) expect(button(name).textContent).toBe(name)
    })

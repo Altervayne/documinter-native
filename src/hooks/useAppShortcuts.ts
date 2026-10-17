@@ -7,6 +7,8 @@
  *   Ctrl+S          save the active document
  *   Ctrl+E          the Export dialog
  *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo
+ *   Ctrl+Shift+O    the Binder switcher: the one on the Main menu's rail answers itself; from the workspace this
+ *                   goes to Home and has the switcher open (native only)
  *   Ctrl+Shift+D / K / T / E       the workspace panes
  *   Ctrl+= / Ctrl++, Ctrl+-, Ctrl+0, Ctrl+1   the page zoom of a Typst document (in, out, fit width, actual size)
  *   Ctrl+R          the rulers of a Typst page; taken even with no page shown, since the webview would reload
@@ -42,6 +44,9 @@ export interface AppShortcutActions {
    toggleSettings: () => void
    /** Esc on the Main menu: back to the documents. Null while the workspace shows or nothing is open to go back to. */
    leaveMainMenu?: (() => void) | null
+   /** Ctrl+Shift+O on the workspace: shows the Binder switcher, which only stands on the Main menu's rail. Null or
+    *  absent off native, where there is no switcher. */
+   openBinderSwitcher?: (() => void) | null
    /** Runs a page zoom; null or absent while no Typst page is shown, which leaves the zoom keys alone. */
    zoom?:       ((command: ZoomCommand) => void) | null
    /** Shows or hides the rulers; null or absent while no Typst page is shown. */
@@ -150,6 +155,15 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
          if (pane !== null) {
             event.preventDefault()
             if (documentShown) actions.togglePane(pane)
+            return
+         }
+         if (key === 'o') {
+            // On the Main menu the rail's switcher answers this key itself.
+            const openSwitcher = actions.openBinderSwitcher
+            if (openSwitcher != null && !actions.mainMenuShown) {
+               event.preventDefault()
+               if (!isDialogOpen()) openSwitcher()
+            }
             return
          }
          if (key === 'z' && !isEditable(document.activeElement)) {

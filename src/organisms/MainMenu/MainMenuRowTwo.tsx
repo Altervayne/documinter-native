@@ -5,11 +5,17 @@ import type { ReactNode } from 'react'
 import { ArrowLeft, FileX, History, House, Info, LayoutTemplate, Library, ScrollText, Settings } from 'lucide-react'
 
 // -- Context Imports --
-import { useLang } from '../contexts/LangContext'
+import { useLang } from '../../contexts/LangContext'
+
+// -- Hook Imports --
+import { useNarrowWindow } from '../../hooks/useNarrowWindow'
+
+// -- Utils Imports --
+import { clsx } from '../../lib/clsx'
 
 // -- Type Imports --
-import type { MainMenuSection } from '../lib/appView'
-import type { T } from '../lib/i18n'
+import type { MainMenuSection } from '../../lib/appView'
+import type { T } from '../../lib/i18n'
 
 // #########
 // # PROPS #
@@ -26,6 +32,8 @@ interface MainMenuRowTwoProps {
    section: MainMenuSection
    /** Null with nothing open: there is nothing to go back to. */
    back:    MainMenuBack | null
+   /** The section's verbs at the right end of the row (MainMenuActions draws them, with their own wrapper). */
+   actions?: ReactNode
 }
 
 // ############
@@ -59,16 +67,22 @@ function sectionLabel(section: MainMenuSection, t: T): string {
 // #############
 
 /** Row 2 of the band on the Main menu: the way back to the documents in a cell as wide as the rail, then the section
- *  as a tab joined to its page. With nothing open, the quiet "No document open" stands where Back would be. */
-export function MainMenuRowTwo({ section, back }: MainMenuRowTwoProps) {
+ *  as a tab joined to its page, then the section's verbs. With nothing open, the quiet "No document open" stands
+ *  where Back would be. At the narrow window the cell is as wide as the folded rail and Back is its arrow. */
+export function MainMenuRowTwo({ section, back, actions = null }: MainMenuRowTwoProps) {
    const { t } = useLang()
+   const folded = useNarrowWindow()
    return (
       <>
-         <div data-tauri-drag-region className="w-60 shrink-0 self-stretch flex items-center px-2">
+         <div data-tauri-drag-region className={clsx('shrink-0 self-stretch flex items-center px-2', folded ? 'w-14' : 'w-60')}>
             {back === null ? (
-               <span data-main-menu-no-document="" className="flex items-center gap-2 px-2.5 text-[12.5px] leading-none text-band-muted whitespace-nowrap select-none">
-                  <FileX size={15} />
-                  {t.startNoDocument}
+               <span
+                  data-main-menu-no-document=""
+                  title={t.startNoDocument}
+                  className="flex min-w-0 items-center gap-2 px-2.5 text-[12.5px] leading-none text-band-muted whitespace-nowrap select-none"
+               >
+                  <FileX size={15} className="shrink-0" />
+                  {!folded && t.startNoDocument}
                </span>
             ) : (
                <button
@@ -76,13 +90,19 @@ export function MainMenuRowTwo({ section, back }: MainMenuRowTwoProps) {
                   data-main-menu-back=""
                   onClick={back.onBack}
                   title={t.backTitle.replace('{title}', back.tabTitle)}
-                  className="h-7 min-w-0 inline-flex items-center gap-2 pl-2.5 pr-1.5 rounded-md border-0 bg-band-text/16 hover:bg-band-text/26 text-band-text text-[13px] leading-none font-semibold whitespace-nowrap cursor-pointer transition-colors duration-120"
+                  aria-label={folded ? t.backToDocuments : undefined}
+                  className={clsx(
+                     'h-7 min-w-0 inline-flex items-center rounded-md border-0 bg-band-text/16 hover:bg-band-text/26 text-band-text text-[13px] leading-none font-semibold whitespace-nowrap cursor-pointer transition-colors duration-120',
+                     folded ? 'w-7 justify-center' : 'gap-2 pl-2.5 pr-1.5',
+                  )}
                >
                   <ArrowLeft size={16} className="shrink-0" />
-                  <span className="truncate">{t.backToDocuments}</span>
-                  <span className="shrink-0 min-w-4.5 h-4.5 px-1.25 rounded-full inline-grid place-items-center bg-band-text/22 text-[11.5px] leading-none font-semibold">
-                     {back.tabCount}
-                  </span>
+                  {!folded && <span className="truncate">{t.backToDocuments}</span>}
+                  {!folded && (
+                     <span className="shrink-0 min-w-4.5 h-4.5 px-1.25 rounded-full inline-grid place-items-center bg-band-text/22 text-[11.5px] leading-none font-semibold">
+                        {back.tabCount}
+                     </span>
+                  )}
                </button>
             )}
          </div>
@@ -91,6 +111,7 @@ export function MainMenuRowTwo({ section, back }: MainMenuRowTwoProps) {
             {sectionLabel(section, t)}
          </div>
          <div data-tauri-drag-region className="flex-1 min-w-6 self-stretch" />
+         {actions}
       </>
    )
 }

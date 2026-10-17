@@ -1,5 +1,5 @@
 /*
- * The words of the Recovery copies window's rows, in the app language: where a copy stands, and what deleting
+ * The words of the Recovery copies section's rows, in the app language: where a copy stands, and what deleting
  * it loses. Every count has its one form.
  */
 

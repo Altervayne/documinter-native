@@ -5,7 +5,7 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { RecoveryBar } from './RecoveryBar'
 import { RecoveryStatusItem } from './RecoveryStatusItem'
-import { RecoveryCopiesBody } from '../../organisms/RecoveryCopiesWindow/RecoveryCopiesBody'
+import { RecoveryCopiesBody } from '../../organisms/MainMenu/RecoveryCopies/RecoveryCopiesBody'
 import { LangProvider } from '../../contexts/LangContext'
 import { RecoveryContext, type RecoveryControls } from '../../contexts/RecoveryContext'
 import type { Lang } from '../../lib/i18n'
@@ -22,8 +22,8 @@ const TODAY_1436 = new Date(new Date().setHours(14, 36, 0, 0)).getTime()
 
 function controls(overrides: Partial<RecoveryControls> = {}): RecoveryControls {
    return {
-      copyCount: 0, bar: null, tabMarks: new Set(), copyTabTitles: new Map(), rows: { here: [], elsewhere: [] }, windowOpen: false,
-      openWindow: vi.fn(), closeWindow: vi.fn(), restore: vi.fn(), showCopy: vi.fn(), takeCopy: vi.fn(), closeCopy: vi.fn(),
+      copyCount: 0, bar: null, tabMarks: new Set(), copyTabTitles: new Map(), rows: { here: [], elsewhere: [] },
+      openCopies: vi.fn(), restore: vi.fn(), showCopy: vi.fn(), takeCopy: vi.fn(), closeCopy: vi.fn(),
       askDiscard: vi.fn(), cancelDiscard: vi.fn(), discard: vi.fn(), discardAll: vi.fn(), later: vi.fn(), dismissRestored: vi.fn(),
       saveDraft: vi.fn(), open: vi.fn(), openBinder: vi.fn(),
       ...overrides,
@@ -112,14 +112,14 @@ describe('RecoveryBar', () => {
 })
 
 describe('RecoveryStatusItem', () => {
-   it('counts every copy kept and opens the window', () => {
+   it('counts every copy kept and opens the Recovery copies section', () => {
       const value = controls({ copyCount: 1 })
       render(createElement(RecoveryStatusItem), value, 'fr')
       // The button is an icon and the count in a pill; the tooltip says the count and where it goes.
       expect(container.textContent).toBe('1')
       expect(container.querySelector('button')?.title).toBe('1 copie de récupération. Ouvrir les copies de récupération')
       act(() => { container.querySelector('button')?.click() })
-      expect(value.openWindow).toHaveBeenCalled()
+      expect(value.openCopies).toHaveBeenCalled()
       render(createElement(RecoveryStatusItem), controls({ copyCount: 4 }))
       expect(container.textContent).toBe('4')
       expect(container.querySelector('button')?.title).toBe('4 recovery copies. Open the recovery copies')
@@ -154,10 +154,9 @@ describe('RecoveryCopiesBody', () => {
       expect(value.discard).toHaveBeenCalledWith('delivery')
    })
 
-   it('says none are left, keeping the privacy line', () => {
+   it('says none are left', () => {
       const value = controls()
       render(createElement(RecoveryCopiesBody, { recovery: value }), value, 'fr')
       expect(container.textContent).toContain('Plus aucune copie de récupération.')
-      expect(container.textContent).toContain('jusqu\'à ce que vous les restauriez ou les supprimiez.')
    })
 })

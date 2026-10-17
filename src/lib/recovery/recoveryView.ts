@@ -1,6 +1,6 @@
 /*
  * What the recovery screens show, read from the recovery state: the bar under the tab strip for the active
- * tab, the mark on each tab holding a copy, and the rows of the Recovery copies window. Pure, so the bar's
+ * tab, the mark on each tab holding a copy, and the rows of the Recovery copies section. Pure, so the bar's
  * choice between offering, asking and saying it is done is tested without the app.
  */
 

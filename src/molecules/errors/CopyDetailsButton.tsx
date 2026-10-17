@@ -1,21 +1,14 @@
-// -- React Imports --
-import { useEffect, useRef, useState } from 'react'
-
 // -- Icon Imports --
 import { Check, Copy } from 'lucide-react'
 
 // -- Util Imports --
 import { clsx } from '../../lib/clsx'
 
+// -- Hook Imports --
+import { useCopyFeedback } from '../../hooks/useCopyFeedback'
+
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
-
-// #############
-// # CONSTANTS #
-// #############
-
-/** How long the button reads Copied before it turns back. */
-const COPIED_FEEDBACK_MS = 1500
 
 // #########
 // # TYPES #
@@ -62,32 +55,13 @@ const COPIED_CLASSES: Record<CopyButtonLook, string> = {
  *  beside it moves; no second toast. A refused clipboard leaves the label as it was. */
 export function CopyDetailsButton({ text, label, look }: CopyDetailsButtonProps) {
    const { t } = useLang()
-   const [copied, setCopied] = useState(false)
-   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-   useEffect(() => () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current)
-   }, [])
-
-   function handleCopy(): void {
-      if (navigator.clipboard === undefined) {
-         console.error('No clipboard to copy the error report to')
-         return
-      }
-      void navigator.clipboard.writeText(text()).then(() => {
-         if (timerRef.current !== null) clearTimeout(timerRef.current)
-         setCopied(true)
-         timerRef.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
-      }, (failure: unknown) => {
-         console.error('Could not copy the error report', failure)
-      })
-   }
+   const { copied, copy } = useCopyFeedback(text, 'the error report')
 
    const iconSize = look === 'md' ? 14 : 12
    return (
       <button
          type="button"
-         onClick={handleCopy}
+         onClick={copy}
          className={clsx(
             'inline-flex shrink-0 items-center justify-center min-w-[108px] border whitespace-nowrap cursor-pointer transition-colors',
             SHAPE_CLASSES[look],

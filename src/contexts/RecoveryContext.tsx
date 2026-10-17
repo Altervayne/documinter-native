@@ -1,6 +1,6 @@
 /*
  * The recovery offer as the screens use it: the bar of the active tab, the tab marks, the status item's count,
- * the Recovery copies window's rows, and every action they take. App provides it; outside App (the Welcome
+ * the Recovery copies section's rows, and every action they take. App provides it; outside App (the Welcome
  * screen, the tests of a single surface) there is none and the recovery screens draw nothing.
  */
 
@@ -20,9 +20,8 @@ export interface RecoveryControls {
    /** The read-only tabs showing a copy, with the title of the document copied. */
    copyTabTitles:   ReadonlyMap<string, string>
    rows:            { here: CopyRow[]; elsewhere: CopyRow[] }
-   windowOpen:    boolean
-   openWindow:    () => void
-   closeWindow:   () => void
+   /** Opens the Recovery copies section of the Main menu. */
+   openCopies:    () => void
    restore:       (name: string) => void
    showCopy:      (name: string) => void
    takeCopy:      () => void

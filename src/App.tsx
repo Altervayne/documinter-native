@@ -85,6 +85,8 @@ import { INITIAL_VIEW_STATE, backToWorkspace, openSection, shownView, toggleSect
 import { useTypstAssetRetention } from './hooks/useTypstAssetRetention'
 import { useTypstTemplateSaving } from './hooks/useTypstTemplateSaving'
 import { useRecoveryCopies } from './hooks/useRecoveryCopies'
+import { useErrorAttention } from './hooks/useErrorAttention'
+import { isPressDocument } from './lib/typst/press/isPressDocument'
 import { useRecoveryActions } from './hooks/useRecoveryActions'
 import { RecoveryContext } from './contexts/RecoveryContext'
 
@@ -124,9 +126,11 @@ import type { PanelId } from './lib/dockLayout'
 import { WysiwygArea } from './organisms/WysiwygArea'
 import { MarkdownPanel } from './organisms/MarkdownPanel'
 import { WorkspaceLayout } from './organisms/WorkspaceLayout'
-import { StartSurface } from './organisms/StartSurface'
+import { MainMenu } from './organisms/MainMenu'
+import { MainMenuActions } from './organisms/MainMenu/MainMenuActions'
+import { MainMenuRowTwo } from './organisms/MainMenu/MainMenuRowTwo'
+import type { HomeOpenTab } from './organisms/MainMenu/Home'
 import { NoDocumentPanel } from './molecules/NoDocumentPanel'
-import { MainMenuRowTwo } from './molecules/MainMenuRowTwo'
 import { Binder } from './organisms/Binder'
 import { ConfirmDialog } from './molecules/ConfirmDialog'
 import { DiskConflictDialog } from './molecules/DiskConflictDialog'
@@ -136,8 +140,6 @@ import { PromptDialog } from './molecules/PromptDialog'
 import { NewDocumentDialog } from './molecules/NewDocumentDialog'
 import { PromoteToTypstDialog } from './organisms/PromoteToTypstDialog'
 import { ToastContainer } from './atoms/ToastContainer'
-import { ErrorLogWindow } from './organisms/ErrorLogWindow'
-import { RecoveryCopiesWindow } from './organisms/RecoveryCopiesWindow'
 import { AppColorsWindow } from './organisms/AppColorsWindow'
 import { RecoveryBar } from './molecules/recovery/RecoveryBar'
 import { SurfaceBoundary } from './organisms/errors/SurfaceBoundary'
@@ -300,7 +302,7 @@ export default function App() {
 
    // The open tabs, in strip order, and the active one. The list may be empty: the workspace then shows the start
    // surface. It is filled by the hydration effect, which also sets `hydrated` once the launch tabs are settled, so
-   // the start surface never shows for a moment before the restored tabs land.
+   // Home never shows for a moment before the restored tabs land.
    const [openDocuments, setOpenDocuments] = useState<OpenDocument[]>([])
    const [activeTabKey, setActiveTabKey] = useState<string | null>(null)
    const [hydrated, setHydrated] = useState(false)
@@ -645,7 +647,7 @@ export default function App() {
 
    // One-time async hydration, on launch and on every Binder switch (App remounts per Binder): the tabs the
    // "Tabs at launch" setting asks for (this Binder's tabs from last time, each loaded in full; none; or one new
-   // document), or a legacy localStorage autosave migrated. Nothing open lands on the start surface, shown only
+   // document), or a legacy localStorage autosave migrated. Nothing open lands on Home, shown only
    // once this settles. A document that exists but cannot be read is reported, and the stored tab set is then
    // left as it is for this session, so the next start offers it again instead of the set losing it.
    //
@@ -732,7 +734,7 @@ export default function App() {
 
    // Persist this Binder's open-tab set + active tab, only after a hydration that read every document, so
    // neither the empty list before it nor a partial restore overwrites the stored set. No tab open keeps an empty
-   // set, so the next launch lands on the start surface. Tabs without a binder id aren't listed; a scratch tab
+   // set, so the next launch lands on Home. Tabs without a binder id aren't listed; a scratch tab
    // earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery copy instead).
    useEffect(() => {
       if (!hasHydratedRef.current) return
@@ -1074,7 +1076,7 @@ export default function App() {
    }, [])
 
    // Remove a tab (after any unsaved-changes guard). If active, activate a neighbor (right, else left). The last
-   // tab leaves the list empty: the start surface shows.
+   // tab leaves the list empty: Home shows.
    const performCloseTab = useCallback((tabKey: string) => {
       const next = closeTabIn(openDocumentsRef.current, activeTabKeyRef.current, tabKey)
       if (next === null) return
@@ -1099,11 +1101,30 @@ export default function App() {
    const nothingOpen   = !hasDocument && hydrated
    const shown         = shownView(viewState.view, nothingOpen)
    const mainMenuShown = shown.kind === 'mainMenu'
-   // Until the Main menu has its pages, they stand in: Home with nothing open is the start surface in the empty
-   // workspace, every other section today's Binder. The workspace of a document never stays mounted under it.
-   const showsBinderStandIn = shown.kind === 'mainMenu' && (shown.section !== 'home' || hasDocument)
-   // Leaving a view never changes the active tab, so this returns to the tab that was left.
+   // Leaving a view never changes the active tab, so this returns to the tab that was left. The workspace of a
+   // document never stays mounted under the Main menu.
    const leaveMainMenu = () => setViewState(backToWorkspace)
+
+   // Clear (Error log) and Discard all (Recovery copies) are verbs of row 2 whose question stands in the page's
+   // strip, so the two share one flag. It belongs to the section on screen and is dropped when another shows.
+   const shownSection = shown.kind === 'mainMenu' ? shown.section : null
+   const [askState, setAskState] = useState<{ section: MainMenuSection | null; asking: boolean }>({ section: shownSection, asking: false })
+   if (askState.section !== shownSection) setAskState({ section: shownSection, asking: false })
+   const setAsking = (asking: boolean) => setAskState({ section: shownSection, asking })
+
+   // The error log's open state is a store (lib/errors) that the toast, the crash bars, the band's count and the
+   // recovery card all call; the log is a Main menu section now, so App shows it whenever the store opens. The
+   // section itself marks the failures seen while it is on screen, and closes the store when it leaves.
+   const { logOpen } = useErrorAttention()
+   const [seenLogOpen, setSeenLogOpen] = useState(false)
+   if (logOpen !== seenLogOpen) {
+      setSeenLogOpen(logOpen)
+      if (logOpen) setViewState(openSection('errorLog'))
+   }
+
+   // A Ctrl+Shift+O pressed on the workspace: the Binder switcher only stands on the Main menu's rail, so go to Home
+   // and have it open once it is there.
+   const [switcherRequested, setSwitcherRequested] = useState(false)
    // The folder the binder should open into, the current document's folder, resolved before the
    // binder mounts so it lands there directly (no root-then-folder flash). null = root.
    const [binderInitialFolder, setBinderInitialFolder] = useState<BinderFolderRecord | null>(null)
@@ -1413,7 +1434,7 @@ export default function App() {
    }, [hydrated, nativeBinder, backend, handleOpenDocument, openLooseFile, openLaunchedTin, openLaunchedTemplate, t])
 
    // The one New-document entry point: a dialog offering Blank or a template with accent / theme / format
-   // overrides. Opened from the header, File menu, the tab strip, Ctrl+N, the start surface (on a given type) and
+   // overrides. Opened from the header, File menu, the tab strip, Ctrl+N, Home (on a given type) and
    // the binder's empty-state CTA (which seeds its folder). The stored folder becomes the new tab's pending-save
    // folder. null = root.
    const [newDocumentDialog, setNewDocumentDialog] = useState<{ folderId: string | null; kind?: DocumentKind } | null>(null)
@@ -1886,10 +1907,28 @@ export default function App() {
       else void enterMainMenu(section)
    }
 
-   // The start surface's Open from the Binder: the Binder section, never a toggle.
+   // Home's Open from the Binder: the Binder section, never a toggle.
    function showBinderSection(): void {
       if (shown.kind !== 'mainMenu' || shown.section !== 'binder') void enterMainMenu('binder')
    }
+
+   // A click on the rail: that section, unless it is the one showing.
+   function selectSection(section: MainMenuSection): void {
+      if (shown.kind !== 'mainMenu' || shown.section !== section) void enterMainMenu(section)
+   }
+
+   // Home's open-document rows: that tab, then the workspace.
+   function activateTabAndLeave(tabKey: string): void {
+      void activateTab(tabKey).then(leaveMainMenu)
+   }
+
+   const homeOpenTabs: HomeOpenTab[] = openDocuments.map(document => ({
+      tabKey: document.tabKey,
+      title:  document.meta.title || t.untitledDoc,
+      kind:   document.kind,
+      press:  document.kind === 'typst' && isPressDocument(document.typst),
+      active: document.tabKey === activeTabKey,
+   }))
 
    // A workspace pane toggle (View menu, Ctrl+Shift+D/K/T/E): there is no pane to show with no document open.
    const handleTogglePane = (paneId: PaneId) => {
@@ -1922,9 +1961,12 @@ export default function App() {
       openExport:  handleOpenExport,
       newDocument: handleHeaderNew,
       toggleBinder:   () => toggleMainMenuSection('binder'),
-      // Until the Settings page exists, its section shows the Binder's stand-in.
       toggleSettings: () => toggleMainMenuSection('settings'),
       leaveMainMenu:  mainMenuShown && hasDocument ? leaveMainMenu : null,
+      openBinderSwitcher: nativeBinder === null ? null : () => {
+         setSwitcherRequested(true)
+         void enterMainMenu('home')
+      },
    })
 
    // Each tab's pane scroll, put back on a tab switch and when the workspace returns from the Main menu.
@@ -2079,7 +2121,7 @@ export default function App() {
       onToggle: () => dock.togglePanelVisibility(panelId),
    }))
 
-   // The recovery offer as the bar, the tab strip, the status item and the Recovery copies window use it.
+   // The recovery offer as the bar, the tab strip, the status item and the Recovery copies section use it.
    const recoveryControls = useRecoveryActions({
       recovery,
       openDocuments,
@@ -2095,6 +2137,7 @@ export default function App() {
       openDocument:     handleOpenDocument,
       saveAs:           () => { void handleSaveAs() },
       leaveMainMenu,
+      showCopies:       () => setViewState(openSection('recovery')),
       switchBinder:     nativeBinder?.switchBinder ?? null,
    })
 
@@ -2133,7 +2176,6 @@ export default function App() {
             paneLayout={paneLayout}
             saveStatus={saveStatus}
             neverSaved={activeNeverSaved}
-            openTabCount={openDocuments.length}
             onLoad={handleLoad}
             onToggleTheme={toggleTheme}
             onSetMode={handleSetMode}
@@ -2174,6 +2216,7 @@ export default function App() {
                <MainMenuRowTwo
                   section={shown.section}
                   back={hasDocument ? { tabTitle: meta.title || t.untitledDoc, tabCount: openDocuments.length, onBack: leaveMainMenu } : null}
+                  actions={<MainMenuActions section={shown.section} asking={askState.asking} onAsk={setAsking} onNewDocument={handleHeaderNew} />}
                />
             ) : (
                <TabStripBoundary>
@@ -2192,23 +2235,43 @@ export default function App() {
          />
 
          <EditingAreaBoundary>
-         {showsBinderStandIn ? (
-            <BinderBoundary>
-            <Binder
-               key={binderRemountKey}
-               openDocumentIds={openDocumentIds}
-               activeDocumentId={documentId}
-               initialFolder={binderInitialFolder}
+         {shown.kind === 'mainMenu' ? (
+            <MainMenu
+               section={shown.section}
+               onSelectSection={selectSection}
+               binderName={binderName || t.areaBinder}
                refreshToken={binderRefreshToken}
-               onOpenDocument={handleOpenDocument}
-               onNewDocument={folderId => handleOpenNewDocument(folderId ?? null)}
-               onNewFromTemplate={handleNewFromTemplate}
-               onApplyTemplate={handleApplyTemplate}
-               onDocumentDeleted={handleDocumentDeleted}
-               onCurrentFolderChange={handleBinderFolderChange}
-               onTinDropped={handleTinDropped}
+               openTabs={homeOpenTabs}
+               asking={askState.asking}
+               onAsk={setAsking}
+               onNewDocument={documentKind => handleOpenNewDocument(null, documentKind)}
+               onOpenBinder={showBinderSection}
+               onOpenDocument={id => void handleOpenDocument(id)}
+               onActivateTab={activateTabAndLeave}
+               switcherRequested={switcherRequested}
+               onSwitcherRequestHandled={() => setSwitcherRequested(false)}
+               // Until the Binder and Templates pages are built, both are the Binder view; the Templates entry opens
+               // it on its Templates tab.
+               binderStandIn={
+                  <BinderBoundary>
+                  <Binder
+                     key={`${binderRemountKey}-${shown.section}`}
+                     openDocumentIds={openDocumentIds}
+                     activeDocumentId={documentId}
+                     initialFolder={binderInitialFolder}
+                     initialView={shown.section === 'templates' ? 'templates' : 'documents'}
+                     refreshToken={binderRefreshToken}
+                     onOpenDocument={handleOpenDocument}
+                     onNewDocument={folderId => handleOpenNewDocument(folderId ?? null)}
+                     onNewFromTemplate={handleNewFromTemplate}
+                     onApplyTemplate={handleApplyTemplate}
+                     onDocumentDeleted={handleDocumentDeleted}
+                     onCurrentFolderChange={handleBinderFolderChange}
+                     onTinDropped={handleTinDropped}
+                  />
+                  </BinderBoundary>
+               }
             />
-            </BinderBoundary>
          ) : (
           <>
             {/* The active tab's recovery copy: offered here, under the tabs, while the document shows. */}
@@ -2256,15 +2319,9 @@ export default function App() {
                <TypstWorkspace editing={typstEditing}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
                   {!hasDocument ? (
-                     hydrated ? (
-                        <StartSurface
-                           binderName={binderName || t.areaBinder}
-                           refreshToken={binderRefreshToken}
-                           onNewDocument={documentKind => handleOpenNewDocument(null, documentKind)}
-                           onOpenBinder={showBinderSection}
-                           onOpenDocument={id => void handleOpenDocument(id)}
-                        />
-                     ) : <div className="flex-1 bg-start" />
+                     // Before the tabs are restored: the empty ground, so Home does not flash. Once they are, nothing
+                     // open is the Main menu on Home, never this branch.
+                     <div className="flex-1 bg-start" />
                   ) : (
                      <WorkspaceLayout
                         paneLayout={paneLayout}
@@ -2451,8 +2508,6 @@ export default function App() {
             )}
          </EditingAreaBoundary>
 
-            <ErrorLogWindow />
-            <RecoveryCopiesWindow />
             <AppColorsWindow theme={theme} />
 
             {/* A failing toast shows nothing and never feeds the toasts again: its surface keeps it out. */}

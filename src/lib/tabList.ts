@@ -1,7 +1,7 @@
 /*
  * The open-tab list as App changes it, as pure steps: closing a tab, and the set a Binder opens with. The list may
  * be empty: closing the last tab, a Tin replace and a Binder with nothing to open all leave no tab, and the
- * workspace shows its start surface.
+ * workspace shows Home.
  */
 
 // -- Type Imports --

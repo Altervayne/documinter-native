@@ -213,3 +213,40 @@ describe('Manage Binders', () => {
          .toEqual(['C:\\Binders\\A', 'C:\\Binders\\B', 'D:\\Thesis', 'F:\\USB\\Drafts'])
    })
 })
+
+describe('on the Main menu\'s rail', () => {
+   function renderRail(controls: NativeBinderControls, props: { folded?: boolean; openRequested?: boolean; onOpenRequestHandled?: () => void } = {}): void {
+      act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children:
+         createElement(NativeBinderProvider, { value: controls, children: createElement(BinderSwitcher, { openTabCount: 2, look: 'rail', ...props }) }) })))
+   }
+
+   it('shows the name over the folder path, and opens the list on a click', () => {
+      renderRail(makeControls())
+      const trigger = container.querySelector<HTMLElement>('[data-rail-binder]')
+      expect(trigger?.textContent).toBe('Client workC:\\Binders\\A')
+      expect(trigger?.title).toBe('Client work. Switch Binder')
+      act(() => { trigger?.click() })
+      expect(container.querySelector('[data-switcher-current]')?.textContent).toContain('Client work')
+      expect(rowNames()).toEqual(['C:\\Binders\\B', 'D:\\Thesis', 'F:\\USB\\Drafts'])
+   })
+
+   it('folds to the icon alone, the name kept as its label', () => {
+      renderRail(makeControls(), { folded: true })
+      const trigger = container.querySelector<HTMLElement>('[data-rail-binder]')
+      expect(trigger?.textContent).toBe('')
+      expect(trigger?.getAttribute('aria-label')).toBe('Client work')
+   })
+
+   it('opens once on a request, and says it did', () => {
+      const handled = vi.fn()
+      renderRail(makeControls(), { openRequested: true, onOpenRequestHandled: handled })
+      expect(container.querySelector('[data-binder-switcher]')).not.toBeNull()
+      expect(document.activeElement).toBe(searchField())
+      expect(handled).toHaveBeenCalledOnce()
+   })
+
+   it('draws nothing without a native Binder', () => {
+      act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: createElement(BinderSwitcher, { openTabCount: 2, look: 'rail' }) })))
+      expect(container.querySelector('[data-rail-binder]')).toBeNull()
+   })
+})

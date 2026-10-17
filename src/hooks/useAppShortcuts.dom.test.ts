@@ -371,3 +371,31 @@ describe('Esc on the Main menu', () => {
       expect(leaveMainMenu).not.toHaveBeenCalled()
    })
 })
+
+describe('Ctrl+Shift+O', () => {
+   it('asks for the Binder switcher from the workspace, and keeps the key from the webview', () => {
+      const openBinderSwitcher = vi.fn()
+      mount(actions({ openBinderSwitcher }))
+      expect(press('O', { shiftKey: true }).defaultPrevented).toBe(true)
+      expect(openBinderSwitcher).toHaveBeenCalledOnce()
+   })
+
+   it('leaves it to the rail\'s switcher on the Main menu, and does nothing off native', () => {
+      const openBinderSwitcher = vi.fn()
+      mount(actions({ mainMenuShown: true, openBinderSwitcher }))
+      expect(press('O', { shiftKey: true }).defaultPrevented).toBe(false)
+      mount(actions({ openBinderSwitcher: null }))
+      expect(press('O', { shiftKey: true }).defaultPrevented).toBe(false)
+      expect(openBinderSwitcher).not.toHaveBeenCalled()
+   })
+
+   it('waits while a dialog is open', () => {
+      const openBinderSwitcher = vi.fn()
+      mount(actions({ openBinderSwitcher }))
+      const dialog = document.createElement('div')
+      dialog.setAttribute('aria-modal', 'true')
+      document.body.appendChild(dialog)
+      press('O', { shiftKey: true })
+      expect(openBinderSwitcher).not.toHaveBeenCalled()
+   })
+})

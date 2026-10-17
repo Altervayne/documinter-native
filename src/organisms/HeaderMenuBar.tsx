@@ -17,8 +17,6 @@ import { FileMenu } from '../molecules/FileMenu'
 import { ViewMenu, type DockPanelToggle } from '../molecules/ViewMenu'
 import { PreferencesMenu } from '../molecules/PreferencesMenu'
 import { DocumentMenu } from '../molecules/DocumentMenu'
-import { AboutMenu } from '../molecules/AboutMenu'
-import { BinderSwitcher } from '../molecules/BinderSwitcher'
 import { ErrorStatusItem } from '../molecules/errors/ErrorStatusItem'
 import { RecoveryStatusItem } from '../molecules/recovery/RecoveryStatusItem'
 import { SaveStatusIndicator } from '../molecules/SaveStatusIndicator'
@@ -95,8 +93,6 @@ interface HeaderMenuBarProps {
    /** Active tab is a scratch document with real content, never saved to the binder. Shows the
     *  persistent red "Never saved" indicator instead of the ordinary save-status pill. */
    neverSaved:       boolean
-   /** How many tabs are open, for the Binder switcher's line saying they stay with this Binder. */
-   openTabCount:     number
    onLoad:           (state: DocState, presentation: DocPresentation) => void
    onToggleTheme:    () => void
    onSetMode:        (mode: Mode) => void
@@ -220,7 +216,7 @@ function Cluster({ children }: { children: ReactNode }) {
 // #############
 
 export function HeaderMenuBar({
-   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved, openTabCount,
+   mode, document: activeDocument, kind, theme, docTheme, docAccent, previewMode, paneLayout, saveStatus, neverSaved,
    onLoad, onToggleTheme, onSetMode, onTogglePanel, dockPanels, onManualSave, onSaveAs, onSaveAsTemplate,
    onPromoteToTypst, canPromoteToTypst,
    onUndo, onRedo, canUndo, canRedo, onNew, onAddSection, onToggleMainMenu,
@@ -333,8 +329,7 @@ export function HeaderMenuBar({
             <div ref={leftRef} data-tauri-drag-region className={`flex items-center shrink-0 min-w-0 ${gapClass}`}>
 
             {/* The Main menu entry: opens the last section visited and reads as on while the Main menu shows; again
-                goes back to the documents. Native only: the open Binder's name beside it, a switcher that moves to
-                the Main menu's rail later. */}
+                goes back to the documents. The Binder switcher heads the Main menu's rail. */}
             <Cluster>
                <BandButton
                   icon={<LayoutGrid size={16} />}
@@ -344,7 +339,6 @@ export function HeaderMenuBar({
                   onClick={onToggleMainMenu}
                   on={!isDocumentMode}
                />
-               <BinderSwitcher openTabCount={openTabCount} folded={facts.verbsFolded} />
             </Cluster>
 
             <Cluster>
@@ -409,8 +403,8 @@ export function HeaderMenuBar({
                      })}
                   />
                )}
-               {/* Stand-ins: Preferences (the Settings page replaces it, AS8) and About (its page, AS6). They fold
-                   to icons before the row runs out of room, since they are not part of the drawn row. */}
+               {/* Stand-in: Preferences (the Settings page replaces it). It folds to its icon before the row runs out
+                   of room, since it is not part of the drawn row. */}
                <PreferencesMenu
                   theme={theme}
                   onToggleTheme={onToggleTheme}
@@ -419,7 +413,6 @@ export function HeaderMenuBar({
                   t={t}
                   folded={facts.verbsFolded}
                />
-               <AboutMenu theme={theme} t={t} folded={facts.verbsFolded} />
             </Cluster>
             </div>
 
@@ -432,7 +425,7 @@ export function HeaderMenuBar({
             <div ref={rightRef} data-tauri-drag-region className={`flex items-center shrink-0 ${gapClass}`}>
 
             {/* Failures not yet seen in the error log, and the recovery copies waiting for a decision; each opens
-                its window until the Main menu has the sections. */}
+                its Main menu section. */}
             {(unseenErrors > 0 || recoveryCount > 0) && (
                <Cluster>
                   <ErrorStatusItem tight={facts.countsTight} />

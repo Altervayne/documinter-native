@@ -8,6 +8,7 @@ import { TabStripBoundary } from './TabStripBoundary'
 import { EditingAreaBoundary } from './EditingAreaBoundary'
 import { DialogBoundary } from './DialogBoundary'
 import { BinderBoundary } from './BinderBoundary'
+import { MainMenuBoundary } from './MainMenuBoundary'
 import { LangProvider } from '../../contexts/LangContext'
 import { clearErrorLog, getErrorSnapshot, rootErrorCaptureOptions } from '../../lib/errors'
 import type { Lang } from '../../lib/i18n'
@@ -97,6 +98,27 @@ describe('the editing area fallback', () => {
       expect(text()).toContain('The editing area stopped working')
       expect(text()).toContain('Your open documents and their changes are kept. The menus and Save still work.')
       expect(buttons()).toEqual(['Reload the editing area', 'Copy details', 'Error log'])
+   })
+})
+
+describe('the Main menu page card', () => {
+   it('says the documents stay open, offers Reload the page and files the failure under the Main menu', () => {
+      render(createElement(MainMenuBoundary, { resetKey: 'home', children: createElement(Surface) }))
+      expect(text()).toContain('This page of the Main menu stopped working')
+      expect(text()).toContain('Your open documents stay open')
+      expect(buttons()).toEqual(['Reload the page', 'Copy details', 'Error log'])
+      expect(getErrorSnapshot().session[0]).toMatchObject({ operation: 'render.main-menu', context: { surface: 'main-menu' } })
+      fuse.lit = false
+      act(() => { [...document.body.querySelectorAll('button')][0].click() })
+      expect(text()).toContain('surface body')
+   })
+
+   it('starts afresh when another section shows, and speaks French', () => {
+      render(createElement(MainMenuBoundary, { resetKey: 'about', children: createElement(Surface) }), 'fr')
+      expect(text()).toContain('Cette page du menu principal a cessé de fonctionner')
+      fuse.lit = false
+      render(createElement(MainMenuBoundary, { resetKey: 'home', children: createElement(Surface) }), 'fr')
+      expect(text()).toContain('surface body')
    })
 })
 

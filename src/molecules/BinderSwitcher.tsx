@@ -1,15 +1,16 @@
 /*
- * The header Binder switcher: the open Binder's name next to the logo, opening on a search field (also
- * Ctrl+Shift+O), the current Binder, every other Binder with its tab count, then New Binder, Open an existing
- * Binder and Manage Binders. Reads its controls from NativeBinderContext, so it renders nothing on the web (no
- * provider). Dropdown mirrors FileMenu's in-flow absolute pattern for visual parity.
+ * The Binder switcher: the open Binder's name, opening on a search field (also Ctrl+Shift+O), the current Binder,
+ * every other Binder with its tab count, then New Binder, Open an existing Binder and Manage Binders. Reads its
+ * controls from NativeBinderContext, so it renders nothing on the web (no provider). It heads the Main menu's rail
+ * (the `rail` look: the name over the folder path, two chevrons); the `band` look is the band-button form it had on
+ * row 1. Dropdown mirrors FileMenu's in-flow absolute pattern for visual parity.
  */
 
 // -- React Imports --
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 // -- Icon Imports --
-import { ArrowLeft, Check, FolderOpen, FolderPlus, Library } from 'lucide-react'
+import { ArrowLeft, Check, ChevronsUpDown, FolderOpen, FolderPlus, Library } from 'lucide-react'
 
 // -- Component Imports --
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
@@ -65,9 +66,15 @@ interface BinderSwitcherProps {
    openTabCount: number
    /** The narrow-window give-way level that turns the trigger into its icon (the name stays its tooltip). */
    folded?:      boolean
+   /** `rail` heads the Main menu's rail; `band` is a button of the band's first row. */
+   look?:        'band' | 'rail'
+   /** Opens the menu on its search field once: the Ctrl+Shift+O pressed on the workspace, where no switcher stands.
+    *  The switcher calls `onOpenRequestHandled` when it has. */
+   openRequested?:       boolean
+   onOpenRequestHandled?: () => void
 }
 
-export function BinderSwitcher({ openTabCount, folded = false }: BinderSwitcherProps) {
+export function BinderSwitcher({ openTabCount, folded = false, look = 'band', openRequested = false, onOpenRequestHandled }: BinderSwitcherProps) {
    const controls = useNativeBinderControls()
    const { t } = useLang()
 
@@ -117,6 +124,17 @@ export function BinderSwitcher({ openTabCount, folded = false }: BinderSwitcherP
       return () => document.removeEventListener('keydown', handleKeyDown)
    }, [hasControls])
 
+   useEffect(() => {
+      if (!openRequested || !hasControls) return
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setOpen(true)
+      setCreating(false)
+      setQuery('')
+      setHighlight(0)
+      /* eslint-enable react-hooks/set-state-in-effect */
+      onOpenRequestHandled?.()
+   }, [openRequested, hasControls, onOpenRequestHandled])
+
    // No provider off native (web): nothing to render. After the hooks, so hook order stays stable.
    if (controls === null) return null
 
@@ -163,22 +181,51 @@ export function BinderSwitcher({ openTabCount, folded = false }: BinderSwitcherP
       }
    }
 
+   const switchTitle = `${controls.activeName}. ${t.binderMenuSwitch}`
    return (
-      <div ref={containerRef} className="relative shrink-0">
-         <BandMenuTrigger
-            open={open}
-            onClick={toggleMenu}
-            title={`${controls.activeName}. ${t.binderMenuSwitch}`}
-            icon={<Library size={16} />}
-            label={controls.activeName}
-            folded={folded}
-            keepIcon
-         />
+      <div ref={containerRef} className={look === 'rail' ? 'relative' : 'relative shrink-0'}>
+         {look === 'rail' ? (
+            <button
+               type="button"
+               data-rail-binder=""
+               onClick={toggleMenu}
+               title={switchTitle}
+               aria-label={folded ? controls.activeName : undefined}
+               aria-haspopup="true"
+               aria-expanded={open}
+               className={clsx(
+                  'mx-2 mt-2 mb-1.5 flex items-center gap-[9px] rounded-lg py-[7px] text-left cursor-pointer transition-colors hover:bg-hover',
+                  folded ? 'w-10 justify-center px-0' : 'w-[calc(100%-1rem)] px-2',
+                  open && 'bg-hover',
+               )}
+            >
+               <Library size={18} className="shrink-0 text-muted" />
+               {!folded && (
+                  <>
+                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-[13px] leading-[1.2] font-semibold text-text">{controls.activeName}</span>
+                        <span className="truncate font-mono text-[10.5px] leading-[1.2] text-muted">{controls.activePath}</span>
+                     </span>
+                     <ChevronsUpDown size={14} className="shrink-0 text-muted" />
+                  </>
+               )}
+            </button>
+         ) : (
+            <BandMenuTrigger
+               open={open}
+               onClick={toggleMenu}
+               title={switchTitle}
+               icon={<Library size={16} />}
+               label={controls.activeName}
+               folded={folded}
+               keepIcon
+            />
+         )}
 
          {open && (
             <div
                data-binder-switcher=""
-               className={`absolute top-full mt-1.5 w-80 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`}
+               className={`absolute top-full mt-1.5 w-80 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : look === 'rail' ? 'left-2' : 'left-0'}`}
                style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}
             >
                {creating ? (

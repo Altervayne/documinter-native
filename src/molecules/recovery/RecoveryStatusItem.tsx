@@ -12,7 +12,7 @@ import { useLang } from '../../contexts/LangContext'
 import { useRecovery } from '../../contexts/RecoveryContext'
 
 /** The menu-bar status item: the recovery copies kept, in any Binder, until each is restored or discarded.
- *  Opens the Recovery copies window. An icon and the count in a pill; its tooltip says the count and where it goes.
+ *  Opens the Recovery copies section of the Main menu. An icon and the count in a pill; its tooltip says the count and where it goes.
  *  `tight` is the narrow-window form. */
 export function RecoveryStatusItem({ tight = false }: { tight?: boolean }) {
    const { t } = useLang()
@@ -23,7 +23,7 @@ export function RecoveryStatusItem({ tight = false }: { tight?: boolean }) {
          icon={<History size={16} />}
          count={recovery.copyCount}
          title={`${fillCounted(recovery.copyCount, t.recoveryChipOne, t.recoveryChipMany)}. ${t.recoveryChipTitle}`}
-         onClick={recovery.openWindow}
+         onClick={recovery.openCopies}
          tight={tight}
       />
    )

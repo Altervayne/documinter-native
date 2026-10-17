@@ -1,5 +1,5 @@
 /*
- * How an entry reads in the error toast and the error log window: the headline the writer saw, the area of
+ * How an entry reads in the error toast and the Error log section: the headline the writer saw, the area of
  * the app it came from, its times, and the name of its operation in the app language.
  * Pure, so the toast and the log show the same words.
  */
@@ -121,6 +121,7 @@ export type OperationLabelKey =
    | 'opShowMenuBar'
    | 'opShowTabs'
    | 'opShowBinder'
+   | 'opShowMainMenu'
    | 'opShowPage'
    | 'opShowPanel'
    | 'opShowWindow'
@@ -278,6 +279,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'render.header':               'opShowMenuBar',
    'render.tab-strip':            'opShowTabs',
    'render.binder':               'opShowBinder',
+   'render.main-menu':            'opShowMainMenu',
    'render.workspace-pane':       'opShowPage',
    'render.dock-panel':           'opShowPanel',
    'render.window':               'opShowWindow',

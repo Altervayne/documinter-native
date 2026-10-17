@@ -26,6 +26,7 @@ const SURFACE_LABELS: Record<ErrorSurface, string> = {
    'header':         'Menu bar',
    'tab-strip':      'Tab strip',
    'binder':         'Binder',
+   'main-menu':      'Main menu',
    'welcome':        'Welcome screen',
    'workspace-pane': 'Page view',
    'dock-panel':     'Panel',

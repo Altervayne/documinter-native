@@ -134,6 +134,7 @@ const OPERATION_DESCRIPTIONS = {
    'render.header':                 'Showing the menu bar',
    'render.tab-strip':              'Showing the tabs',
    'render.binder':                 'Showing the Binder',
+   'render.main-menu':              'Showing the Main menu',
    'render.workspace-pane':         'Showing the page',
    'render.dock-panel':             'Showing a panel',
    'render.window':                 'Showing a window',

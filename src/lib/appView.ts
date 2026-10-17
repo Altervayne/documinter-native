@@ -21,8 +21,8 @@ export interface ViewState {
 
 export const WORKSPACE_VIEW: AppView = { kind: 'workspace' }
 
-// Until the Main menu has its Home page, its button opens the Binder, as it did before the view list.
-export const INITIAL_VIEW_STATE: ViewState = { view: WORKSPACE_VIEW, lastSection: 'binder' }
+// The first press of the Main menu button lands on Home.
+export const INITIAL_VIEW_STATE: ViewState = { view: WORKSPACE_VIEW, lastSection: 'home' }
 
 export function openSection(section: MainMenuSection): ViewState {
    return { view: { kind: 'mainMenu', section }, lastSection: section }

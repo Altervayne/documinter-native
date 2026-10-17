@@ -6,7 +6,7 @@
  *
  * Also the way a crash screen starts the next launch with no document open, when a reopened document is what
  * crashes the app. Starting with no document open holds back the recovery offer too (no recovery tab reopens,
- * no tab is activated for a copy): the copies wait in the Recovery copies window.
+ * no tab is activated for a copy): the copies wait in the Recovery copies section.
  */
 
 // -- Utils Imports --

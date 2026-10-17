@@ -4,17 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import { StartSurface } from './StartSurface'
-import { LangProvider } from '../contexts/LangContext'
-import { BinderBackendProvider } from '../contexts/BinderBackendContext'
-import { NoDocumentPanel } from '../molecules/NoDocumentPanel'
-import { PreferencesMenu } from '../molecules/PreferencesMenu'
-import { translations, type Lang } from '../lib/i18n'
-import type { BinderBackend } from '../lib/binderBackend'
-import type { BinderDocumentRecord, BinderFolderRecord } from '../types'
+import { Home, type HomeOpenTab } from './index'
+import { LangProvider } from '../../../contexts/LangContext'
+import { BinderBackendProvider } from '../../../contexts/BinderBackendContext'
+import { NoDocumentPanel } from '../../../molecules/NoDocumentPanel'
+import { PreferencesMenu } from '../../../molecules/PreferencesMenu'
+import { translations, type Lang } from '../../../lib/i18n'
+import type { BinderBackend } from '../../../lib/binderBackend'
+import type { BinderDocumentRecord, BinderFolderRecord } from '../../../types'
 
-// The start surface (its actions, this Binder's recent documents, the shortcuts, a Binder with no document), the
-// panel line shown with no document open, and the "Tabs at launch" setting in Preferences.
+// Home (its actions, the open documents, this Binder's recent documents, the shortcuts, a Binder with no document),
+// the panel line shown with no document open, and the "Tabs at launch" setting in Preferences.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -40,17 +40,22 @@ interface Handlers {
    onNewDocument:  ReturnType<typeof vi.fn>
    onOpenBinder:   ReturnType<typeof vi.fn>
    onOpenDocument: ReturnType<typeof vi.fn>
+   onActivateTab:  ReturnType<typeof vi.fn>
 }
 
-async function renderSurface(records: BinderDocumentRecord[], lang: Lang = 'en'): Promise<Handlers> {
-   const handlers = { onNewDocument: vi.fn(), onOpenBinder: vi.fn(), onOpenDocument: vi.fn() }
+async function renderSurface(records: BinderDocumentRecord[], lang: Lang = 'en', openTabs: HomeOpenTab[] = []): Promise<Handlers> {
+   const handlers = { onNewDocument: vi.fn(), onOpenBinder: vi.fn(), onOpenDocument: vi.fn(), onActivateTab: vi.fn() }
    await act(async () => {
       root.render(createElement(BinderBackendProvider, { backend: backend(records), children:
          createElement(LangProvider, { lang, setLang: () => {}, children:
-            createElement(StartSurface, { binderName: 'Client work', refreshToken: 0, ...handlers }) }) }))
+            createElement(Home, { binderName: 'Client work', refreshToken: 0, openTabs, ...handlers }) }) }))
    })
    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
    return handlers
+}
+
+function tab(tabKey: string, title: string, overrides: Partial<HomeOpenTab> = {}): HomeOpenTab {
+   return { tabKey, title, kind: 'documint', press: false, active: false, ...overrides }
 }
 
 function button(text: string): HTMLButtonElement {
@@ -72,7 +77,7 @@ afterEach(() => {
    localStorage.clear()
 })
 
-describe('StartSurface', () => {
+describe('Home', () => {
    it('offers three equal actions, none of them primary', async () => {
       const handlers = await renderSurface([])
       act(() => { button('New Documint document').click() })
@@ -123,10 +128,37 @@ describe('StartSurface', () => {
       expect([...container.querySelectorAll('button')].some(element => element.textContent === 'Show all')).toBe(false)
    })
 
-   it('shows the three shortcuts', async () => {
+   it('shows the three shortcuts, and Esc only while documents are open', async () => {
       await renderSurface([])
-      const keys = [...container.querySelectorAll('kbd')].map(element => element.textContent)
-      expect(keys).toEqual(['Ctrl+O', 'Ctrl+N', 'Ctrl+O', 'Ctrl+Shift+O'])
+      expect([...container.querySelectorAll('kbd')].map(element => element.textContent)).toEqual(['Ctrl+O', 'Ctrl+N', 'Ctrl+O', 'Ctrl+Shift+O'])
+      await renderSurface([], 'en', [tab('a', 'Report')])
+      expect([...container.querySelectorAll('kbd')].map(element => element.textContent).at(-1)).toBe('Esc')
+   })
+
+   it('says no document is open, and lists no open row, when nothing is', async () => {
+      await renderSurface([])
+      expect(container.querySelector('[data-start-surface]')?.textContent).toContain('No document open')
+      expect(container.querySelector('[data-open-documents]')).toBeNull()
+   })
+
+   it('counts the open documents and lists one row each, the active one marked, a click activating it', async () => {
+      const handlers = await renderSurface([], 'en', [tab('a', 'Report'), tab('b', 'Minutes', { active: true }), tab('c', 'Invoice', { kind: 'typst', press: true })])
+      expect(container.textContent).toContain('3 documents open')
+      const rows = [...container.querySelectorAll<HTMLElement>('[data-open-tab]')]
+      expect(rows.map(row => row.dataset.openTab)).toEqual(['a', 'b', 'c'])
+      expect(rows[1].getAttribute('aria-current')).toBe('true')
+      expect(rows[1].textContent).toContain('Currently editing')
+      expect(rows[0].textContent).not.toContain('Currently editing')
+      expect(rows[2].querySelector('[data-kind-mark="press"]')).not.toBeNull()
+      act(() => { rows[0].click() })
+      expect(handlers.onActivateTab).toHaveBeenCalledWith('a')
+   })
+
+   it('says one document is open in the singular, and in French', async () => {
+      await renderSurface([], 'en', [tab('a', 'Report')])
+      expect(container.textContent).toContain('1 document open')
+      await renderSurface([], 'fr', [tab('a', 'Report'), tab('b', 'Minutes')])
+      expect(container.textContent).toContain('2 documents ouverts')
    })
 
    it('speaks French, Classeur capitalized', async () => {
