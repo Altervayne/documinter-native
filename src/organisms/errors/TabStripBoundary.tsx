@@ -12,8 +12,9 @@ import { SurfaceBoundary } from './SurfaceBoundary'
 // # COMPONENT #
 // #############
 
-/** The tab strip: its fallback is a one-line bar at the strip's height, so the page below stays where it was
- *  and stays editable; only switching tabs waits for Reload the tabs. */
+/** The tab strip, row two of the band: its fallback is a one-line stand-in filling the same row, so the band keeps
+ *  its height and the page below stays where it was and stays editable; only switching tabs waits for Reload the
+ *  tabs. */
 export function TabStripBoundary({ children }: { children: ReactNode }) {
    const { t } = useLang()
    return (

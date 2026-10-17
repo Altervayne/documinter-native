@@ -1,16 +1,12 @@
 // -- React Imports --
 import type { ReactNode } from 'react'
 
-// -- Util Imports --
-import { isTauri } from '../../lib/platform'
-
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
 import { CrashBar } from '../../molecules/errors/CrashBar'
 import { SaveStatusIndicator } from '../../molecules/SaveStatusIndicator'
-import { WindowControls } from '../../molecules/WindowControls'
 import { SurfaceBoundary, type SurfaceCrash } from './SurfaceBoundary'
 
 // -- Type Imports --
@@ -31,9 +27,9 @@ interface HeaderBoundaryProps {
 // # COMPONENT #
 // #############
 
-/** The menu bar. It is also the window's title bar (the window is frameless), so its fallback is a bar of
- *  the same height that still drags the window and keeps the window controls, and the save status: with the
- *  menus gone, whether the work is saved is the one fact the writer needs. Ctrl+S lives in App, above it. */
+/** The menu bar, row one of the band. Its fallback fills the same row, so the band keeps the wordmark, the drag
+ *  space and the window controls (they belong to the band, outside this boundary), and shows the save status:
+ *  with the menus gone, whether the work is saved is the one fact the writer needs. Ctrl+S lives in App, above it. */
 export function HeaderBoundary({ saveStatus, neverSaved, children }: HeaderBoundaryProps) {
    const { t } = useLang()
    return (
@@ -64,7 +60,6 @@ function HeaderRecoveryBar({ crash, saveStatus, neverSaved }: { crash: SurfaceCr
                <div className="shrink-0 flex items-center pointer-events-none">
                   <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} />
                </div>
-               {isTauri() && <WindowControls />}
             </>
          }
       />

@@ -8,7 +8,6 @@ import { useLang } from '../../contexts/LangContext'
 import { Button } from '../../atoms/Button'
 import { LogoColor } from '../../atoms/Logo'
 import { CreateBinderForm } from '../../molecules/CreateBinderForm'
-import { LanguageSelector } from './LanguageSelector'
 import { WelcomeNotices } from './WelcomeNotices'
 
 // -- Utils Imports --
@@ -28,10 +27,6 @@ export function FirstLaunch({ binder, pickFolder }: FirstLaunchProps) {
    const { t } = useLang()
    return (
       <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-6 pb-10 pt-7" data-welcome="first">
-         <div className="flex justify-end">
-            <LanguageSelector />
-         </div>
-
          <div className="flex flex-col items-center gap-2.5 text-center">
             <LogoColor className="h-14 w-auto" />
             <h1 className="text-[26px] font-semibold leading-8 tracking-tight">Documinter</h1>

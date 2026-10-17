@@ -87,6 +87,7 @@ import { useRecoveryActions } from './hooks/useRecoveryActions'
 import { RecoveryContext } from './contexts/RecoveryContext'
 
 // -- Component Imports --
+import { AppBand } from './organisms/AppBand'
 import { HeaderMenuBar } from './organisms/HeaderMenuBar'
 import { DocumentTitleBar } from './organisms/DocumentTitleBar'
 import { DockedWorkspace } from './organisms/DockedWorkspace'
@@ -2103,6 +2104,8 @@ export default function App() {
        <LengthUnitContext.Provider value={{ unit: lengthUnit, setUnit: changeLengthUnit }}>
        <SurfaceRecoveryContext.Provider value={surfaceRecovery}>
         <RecoveryContext.Provider value={recoveryControls}>
+         <AppBand
+            rowOne={
          <HeaderBoundary saveStatus={saveStatus} neverSaved={activeNeverSaved}>
          <HeaderMenuBar
             mode={binderOpen ? 'binder' : 'document'}
@@ -2151,6 +2154,22 @@ export default function App() {
             typstMenus={typstMenus}
          />
          </HeaderBoundary>
+            }
+            rowTwo={binderOpen ? null : (
+               <TabStripBoundary>
+               <DocumentTitleBar
+                  openDocuments={openDocuments}
+                  activeTabKey={activeTabKey}
+                  onActivateTab={activateTab}
+                  onCloseTab={closeTab}
+                  onReorderTabs={reorderTabs}
+                  onDuplicateTab={handleDuplicateTab}
+                  onMetaChange={handleMetaChange}
+                  onNewDocument={handleHeaderNew}
+               />
+               </TabStripBoundary>
+            )}
+         />
 
          <EditingAreaBoundary>
          {binderOpen ? (
@@ -2172,19 +2191,6 @@ export default function App() {
             </BinderBoundary>
          ) : (
           <>
-            <TabStripBoundary>
-            <DocumentTitleBar
-               openDocuments={openDocuments}
-               activeTabKey={activeTabKey}
-               onActivateTab={activateTab}
-               onCloseTab={closeTab}
-               onReorderTabs={reorderTabs}
-               onDuplicateTab={handleDuplicateTab}
-               onMetaChange={handleMetaChange}
-               onNewDocument={handleHeaderNew}
-            />
-            </TabStripBoundary>
-
             {/* The active tab's recovery copy: offered here, under the tabs, while the document shows. */}
             <RecoveryBar />
 

@@ -1,6 +1,6 @@
 /*
- * The pre-Binder surface, outside App with its own title bar, since decorations are off and HeaderMenuBar (the
- * real title bar) only mounts once a Binder is open. Two states: the first launch explains what a Binder is and
+ * The pre-Binder surface, outside App with its own band, since decorations are off and the app's band only mounts
+ * once a Binder is open. Same two rows as everywhere: the wordmark, then a plain title and the language choice. Two states: the first launch explains what a Binder is and
  * offers to create or open one; once a Binder is known, Welcome opens on the Binder list.
  */
 
@@ -8,11 +8,11 @@
 import { useEffect, useState } from 'react'
 
 // -- Context Imports --
-import { LangProvider } from '../../contexts/LangContext'
+import { LangProvider, useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
 import { LogoColor } from '../../atoms/Logo'
-import { WindowControls } from '../../molecules/WindowControls'
+import { AppBand, BandTitle } from '../AppBand'
 import { BinderManager } from '../BinderManager'
 import { FirstLaunch } from './FirstLaunch'
 import { LanguageSelector } from './LanguageSelector'
@@ -40,7 +40,7 @@ export function WelcomeFrame({ binder, pickFolder = pickNativeFolder }: WelcomeF
    return (
       <LangProvider lang={lang} setLang={setLang}>
          <div className="flex min-h-screen flex-col bg-canvas text-text">
-            <WelcomeTitleBar />
+            <WelcomeBand />
             <div className="flex-1 overflow-y-auto">
                {binder.phase === 'welcome' && (
                   binder.known.length === 0
@@ -53,16 +53,21 @@ export function WelcomeFrame({ binder, pickFolder = pickNativeFolder }: WelcomeF
    )
 }
 
-/** Drag region + window controls only, on the band like every title bar. The language switch lives in the
- *  Welcome body, where a lost non-English user actually looks. */
-function WelcomeTitleBar() {
+/** The same band as the app: row one is the wordmark and the window controls (nothing to put between them, there
+ *  is no Binder yet), row two a plain title and the language choice. It renders in the loading phase too, so the
+ *  window stays draggable and closable during a slow restore. */
+function WelcomeBand() {
+   const { t } = useLang()
    return (
-      // min-h matches the main HeaderMenuBar's height (its logo h-7 + p-1 padding); with nothing else in it the
-      // bar would otherwise collapse thin.
-      <div className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
-         <div data-tauri-drag-region className="flex-1 self-stretch" />
-         <WindowControls />
-      </div>
+      <AppBand
+         rowTwo={
+            <>
+               <BandTitle>{t.welcomeBand}</BandTitle>
+               <div data-tauri-drag-region className="flex-1 self-stretch" />
+               <LanguageSelector />
+            </>
+         }
+      />
    )
 }
 
@@ -73,8 +78,6 @@ function LaterVisit({ binder, pickFolder }: { binder: NativeBinder; pickFolder: 
          <div className="flex items-center gap-2.5">
             <LogoColor className="h-[26px] w-auto" />
             <b className="text-[17px] font-semibold">Documinter</b>
-            <span className="flex-1" />
-            <LanguageSelector />
          </div>
          <WelcomeNotices binder={binder} />
          <BinderManager controls={binder} pickFolder={pickFolder} />

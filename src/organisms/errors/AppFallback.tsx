@@ -1,7 +1,7 @@
 /*
  * The whole-app fallback: what the window shows when the app itself crashed. It lives above every provider,
- * so it brings its own language (the stored preference) and its own bar with the window controls: the
- * window is frameless and the menu bar that held them is gone. It lists each open document and where its
+ * so it brings its own language (the stored preference) and draws the shared band on it (wordmark, window
+ * controls, a plain title in row two): the window is frameless and the menu bar that held them is gone. It lists each open document and where its
  * work stands, said honestly: unsaved changes are "kept in a recovery copy" only when that copy was written.
  */
 
@@ -31,10 +31,9 @@ import { LangProvider, useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
-import { LogoMono } from '../../atoms/Logo'
 import { CopyDetailsButton } from '../../molecules/errors/CopyDetailsButton'
 import { ErrorMessageBox } from '../../molecules/errors/ErrorMessageBox'
-import { WindowControls } from '../../molecules/WindowControls'
+import { AppBand, BandTitle } from '../AppBand'
 
 // #########
 // # TYPES #
@@ -108,21 +107,10 @@ function FallbackScreen({ entry, documents, kept }: AppFallbackProps) {
 
    return (
       <div className="flex h-full min-h-0 flex-col bg-canvas text-text">
-         <div data-tauri-drag-region className="shrink-0 flex items-center gap-1 p-1 px-3 min-h-[2.25rem] bg-band">
-            <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
-               <LogoMono className="h-6 w-auto text-band-text" />
-               <span className="font-mono text-lg font-bold text-band-text tracking-tight">Documinter</span>
-            </div>
-            <div data-tauri-drag-region className="flex-1 self-stretch" />
-            {isTauri() && <WindowControls />}
-         </div>
+         <AppBand rowTwo={<BandTitle icon={<TriangleAlert size={16} />}>{t.appCrashTitle}</BandTitle>} />
 
          <div className="flex-1 min-h-0 overflow-auto flex items-start justify-center px-6 pt-[72px] pb-8">
             <div role="alert" className="w-[600px] max-w-full flex flex-col gap-4 px-7 py-[26px] rounded-xl border border-border bg-raised shadow-xl">
-               <div className="flex items-center gap-2.5 text-lg leading-[26px] font-semibold text-text">
-                  <TriangleAlert size={22} className="shrink-0 text-red" />
-                  <span>{t.appCrashTitle}</span>
-               </div>
                <p className="text-[13px] leading-[1.6] text-text/85">{t.appCrashBody}</p>
 
                {kept !== null && lines.length > 0 && (

@@ -7,7 +7,6 @@ import { isPanelVisible } from '../lib/paneTree'
 
 // -- Atom Imports --
 import { Button } from '../atoms/Button'
-import { LogoMono } from '../atoms/Logo'
 
 // -- Organism Imports --
 import { ExportModal } from './ExportModal'
@@ -20,13 +19,11 @@ import { PreferencesMenu } from '../molecules/PreferencesMenu'
 import { DocumentMenu } from '../molecules/DocumentMenu'
 import { AboutMenu } from '../molecules/AboutMenu'
 import { BinderSwitcher } from '../molecules/BinderSwitcher'
-import { WindowControls } from '../molecules/WindowControls'
 import { ErrorStatusItem } from '../molecules/errors/ErrorStatusItem'
 import { RecoveryStatusItem } from '../molecules/recovery/RecoveryStatusItem'
 import { SaveStatusIndicator } from '../molecules/SaveStatusIndicator'
 
 // -- Lib Imports --
-import { isTauri } from '../lib/platform'
 import { readDocumentFile } from '../lib/documentBackupFile'
 import type { DocPresentation } from '../lib/documentRecord'
 import type { MintBody } from '../lib/filesystem/mintFile'
@@ -175,7 +172,6 @@ function useHeaderCompaction(resetKey: string) {
    // Only the setter is used: a window resize bumps it purely to trigger the measuring layout effect.
    const [, setSizeTick] = useState(0)
    const barRef         = useRef<HTMLDivElement>(null)
-   const collapsibleRef = useRef<HTMLDivElement>(null)
    const leftRef        = useRef<HTMLDivElement>(null)
    const rightRef       = useRef<HTMLDivElement>(null)
    const naturalWidthRef = useRef(0)
@@ -191,15 +187,15 @@ function useHeaderCompaction(resetKey: string) {
    }, [])
 
    // Measured every commit (no deps), so it converges: each setCompact re-measures until the flag settles,
-   // a same-value setCompact bails without a re-render. Available width is the COLLAPSIBLE region (the
-   // flex-1 box excluding the window controls), so the controls are never part of the budget. A content
+   // a same-value setCompact bails without a re-render. Available width is the row-one slot (the flex-1 box
+   // between the band's wordmark and its window controls), so neither is part of the budget. A content
    // change (mode / language) while compact drops to expanded first, since compact widths can't tell us
    // the true full-label width.
    // eslint-disable-next-line react-hooks/exhaustive-deps
    useLayoutEffect(() => {
-      const collapsible = collapsibleRef.current, left = leftRef.current, right = rightRef.current
-      if (!collapsible || !left || !right) return
-      const available = collapsible.clientWidth
+      const bar = barRef.current, left = leftRef.current, right = rightRef.current
+      if (!bar || !left || !right) return
+      const available = bar.clientWidth
       const contentChanged = resetKey !== prevKeyRef.current
       prevKeyRef.current = resetKey
       setCompact(wasCompact => {
@@ -212,7 +208,7 @@ function useHeaderCompaction(resetKey: string) {
       })
    })
 
-   return { compact, barRef, collapsibleRef, leftRef, rightRef }
+   return { compact, barRef, leftRef, rightRef }
 }
 
 // #############
@@ -240,7 +236,7 @@ export function HeaderMenuBar({
    // Title-bar responsive collapse, keyed on mode + lang (both resize the labels) and on the error status
    // item showing (it widens the right group), so it re-measures.
    const hasUnseenErrors = useErrorAttention().unseen > 0
-   const { compact, barRef, collapsibleRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}-${hasUnseenErrors}`)
+   const { compact, barRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}-${hasUnseenErrors}`)
 
    // =============
    //  File actions
@@ -317,28 +313,14 @@ export function HeaderMenuBar({
 
    return (
       <>
-         {/* data-tauri-drag-region turns the bar's empty areas into the native window drag handle
-             (inert in the browser; in Tauri only the region itself drags, so menus stay clickable).
-             The OS title bar is off in the shell, so this bar plus WindowControls IS the title bar. It wears
-             the band, which the tab strip below continues without a hairline. */}
-         <div ref={barRef} data-tauri-drag-region className={`shrink-0 flex items-center gap-1 p-1 px-3 bg-band z-200 ${compact ? 'hdr-compact' : ''}`}>
+         {/* Row one of the band (AppBand), between its wordmark and its window controls. data-tauri-drag-region
+             turns the empty areas into the native window drag handle (inert in the browser; in Tauri only the
+             region itself drags, so menus stay clickable). flex-1 min-w-0 so it yields width to the controls
+             first; when low the labels fold, and overflow stays WITHIN this box. */}
+         <div ref={barRef} data-tauri-drag-region className={`flex-1 min-w-0 self-stretch flex items-center gap-1 ${compact ? 'hdr-compact' : ''}`}>
 
-            {/* Collapsible region: everything EXCEPT the window controls. flex-1 min-w-0 so it yields
-                width to the controls first; when low the labels fold, and overflow stays WITHIN this box. */}
-            <div ref={collapsibleRef} className="flex-1 min-w-0 flex items-center gap-1">
-
-            {/* Left group: identity + menus. shrink-0 so useHeaderCompaction reads its true content width;
-                a drag region so the decorative logo (pointer-events-none) still drags the window. */}
+            {/* Left group: the menus. shrink-0 so useHeaderCompaction reads its true content width. */}
             <div ref={leftRef} data-tauri-drag-region className="flex items-center gap-1 shrink-0 min-w-0">
-
-            {/* Logo + wordmark are decorative: pointer-events-none lets a click fall through to the drag
-                region, so grabbing the logo drags the window. The wordmark folds away first (hdr-collapse). */}
-            <div className="flex items-center gap-2 mr-3 shrink-0 select-none pointer-events-none">
-               {/* The band takes the palette's color, so the mark is drawn in the band's own text color to stay
-                   readable on every band (Color, Mono, a custom palette). */}
-               <LogoMono className="h-6 w-auto text-band-text" />
-               <span className="hdr-collapse font-mono text-lg font-bold text-band-text tracking-tight">Documinter</span>
-            </div>
 
             {/* Native only: the open Binder's name + switch / open / create. Renders nothing on the web
                 or before a Binder is open. */}
@@ -420,7 +402,7 @@ export function HeaderMenuBar({
                 the left / right groups never shrink. */}
             <div data-tauri-drag-region className="flex-1 self-stretch" />
 
-            {/* Right group: status + document actions (window controls are a separate sibling below).
+            {/* Right group: status + document actions (the window controls belong to the band).
                 shrink-0 so its width measures true; a drag region so the save pill drags through. Folds
                 to icons under pressure, only after the spacer. */}
             <div ref={rightRef} data-tauri-drag-region className="flex items-center gap-1 shrink-0">
@@ -487,12 +469,6 @@ export function HeaderMenuBar({
             )}
             </div>
 
-            </div>
-
-            {/* Native caption buttons, OUTSIDE the collapsible region and never shrunk, so they own the
-                right edge and can never be pushed off screen; only the menus to their left fold. Tauri
-                shell only (isTauri() is false in the browser, so nothing renders). */}
-            {isTauri() && <WindowControls />}
          </div>
 
          {exportOpen && activeDocument !== null && (

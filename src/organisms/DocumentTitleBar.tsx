@@ -340,10 +340,11 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
 
    return (
       <>
-      {/* The strip continues the band, so its empty background drags the window and a double-click on it
-          maximizes, like the title bar. The bare attribute only acts on a press that lands on the element
-          itself: the tabs, their close buttons, the arrows and New tab keep their own clicks and drags. */}
-      <div data-tauri-drag-region className="shrink-0 flex items-end h-9 pt-1 px-2 gap-1 bg-band z-100">
+      {/* The strip is row two of the band (AppBand), which wears the band color and the 36 px height. Its empty
+          background drags the window and a double-click on it maximizes, like the title bar. The bare attribute
+          only acts on a press that lands on the element itself: the tabs, their close buttons, the arrows and
+          New tab keep their own clicks and drags. */}
+      <div data-tauri-drag-region className="flex-1 min-w-0 self-stretch flex items-end pt-1 px-2 gap-1">
          {/* Both arrow slots render together once the strip overflows, so disabling one (opacity-0)
              never shifts the tabs; no slots at all when there's room. */}
          {hasOverflow && (

@@ -283,3 +283,29 @@ describe('in French', () => {
       expect(container.textContent).not.toMatch(/\bclasseur/)
    })
 })
+
+describe('the band', () => {
+   it('wears the shared two-row band: the wordmark in row one, a plain title and the language choice in row two', async () => {
+      await render(makeBinder())
+      const rowOne = container.querySelector('[data-band-row="one"]')
+      const rowTwo = container.querySelector<HTMLElement>('[data-band-row="two"]')
+      expect(rowOne?.textContent).toContain('Documinter')
+      expect(rowTwo?.textContent).toContain('Welcome')
+      const group = rowTwo?.querySelector('[role="group"]')
+      expect(group?.getAttribute('aria-label')).toBe('Language')
+      expect(container.querySelector('[data-welcome="first"] [role="group"]')).toBeNull()
+   })
+
+   it('switches the language from row two, and the title follows', async () => {
+      await render(makeBinder())
+      act(() => button('FR', container.querySelector('[data-band-row="two"]') ?? document).click())
+      expect(container.querySelector('[data-band-row="two"]')?.textContent).toContain('Bienvenue')
+      expect(localStorage.getItem('documinter-lang')).toBe('fr')
+   })
+
+   it('keeps the same band on a later visit', async () => {
+      await render(makeBinder({ known: SIX.slice(0, 2) }))
+      expect(container.querySelector('[data-band-row="one"]')?.textContent).toContain('Documinter')
+      expect(container.querySelector('[data-band-row="two"]')?.textContent).toContain('Welcome')
+   })
+})

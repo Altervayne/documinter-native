@@ -103,7 +103,6 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstRules/RuleWindow.tsx':                    { uses: 1,  roles: ['focus'] },
    'organisms/TypstSourcePane.tsx':                          { uses: 3,  roles: ['active', 'selection'] },
    'organisms/TypstStructurePanel.tsx':                      { uses: 2,  roles: ['selection'] },
-   'organisms/Welcome/LanguageSelector.tsx':                 { uses: 1,  roles: ['active'] },
    'organisms/WorkspaceLayout.tsx':                          { uses: 3,  roles: ['active'] },
    'organisms/WysiwygArea/index.tsx':                        { uses: 3,  roles: ['active'] },
 }

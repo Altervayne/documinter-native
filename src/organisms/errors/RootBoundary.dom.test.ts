@@ -87,6 +87,13 @@ describe('RootBoundary', () => {
       expect(container.textContent).toContain('Reload Documinter')
    })
 
+   it('draws the shared band: the wordmark in row one, the plain title in row two, no title repeated in the card', async () => {
+      await crash()
+      expect(container.querySelector('[data-band-row="one"]')?.textContent).toContain('Documinter')
+      expect(container.querySelector('[data-band-row="two"]')?.textContent).toContain('Documinter stopped working')
+      expect(container.querySelector('[role="alert"]')?.textContent).not.toContain('Documinter stopped working')
+   })
+
    it('never promises safety it does not have when no copy could be written', async () => {
       openThreeDocuments()
       await crash()

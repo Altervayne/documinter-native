@@ -1295,6 +1295,7 @@ export const translations = {
       welcomeTemplatePending: 'A template is ready to import. Open or create a Binder to import it into.',
       welcomeImportDismiss:   'Ignore this file',
       // Welcome and the Binder list (native)
+      welcomeBand:            'Welcome',
       welcomeFirstLead:       'Write documentation, reports and print-ready pages. Export them to HTML, PDF and Typst.',
       welcomeFirstTitle:      'Your documents live in a Binder',
       welcomeFirstBody:       'A Binder is a folder on your computer. Documinter saves every document, template and image into it as plain files, so you can back it up, sync it or carry it anywhere.',
@@ -3885,6 +3886,7 @@ export const translations = {
       welcomeTemplatePending: 'Un modèle est prêt à être importé. Ouvrez ou créez un Classeur pour l\'y importer.',
       welcomeImportDismiss:   'Ignorer ce fichier',
       // Welcome and the Binder list (native)
+      welcomeBand:            'Bienvenue',
       welcomeFirstLead:       'Rédigez de la documentation, des rapports et des pages prêtes à imprimer. Exportez-les en HTML, PDF et Typst.',
       welcomeFirstTitle:      'Vos documents vivent dans un Classeur',
       welcomeFirstBody:       'Un Classeur est un dossier de votre ordinateur. Documinter y enregistre chaque document, modèle et image sous forme de fichiers ordinaires : vous pouvez le sauvegarder, le synchroniser ou l\'emporter partout.',

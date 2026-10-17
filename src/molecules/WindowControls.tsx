@@ -1,8 +1,8 @@
 /*
  * Native window caption buttons (Windows layout: minimize / maximize-restore / close). Rendered
- * only inside the Tauri shell, where the OS title bar is off and HeaderMenuBar stands in. The
+ * only inside the Tauri shell, where the OS title bar is off and the band stands in. The
  * maximize glyph tracks the real window state, flipping to a restore glyph while maximized. They
- * sit on the band, as every title bar that holds them does.
+ * sit on the band, as every title bar that holds them does. AppBand mounts them.
  */
 
 // -- React Imports --
@@ -54,10 +54,10 @@ export function WindowControls() {
       getCurrentWindow().close()
    }
 
-   // Negative margins cancel the header padding so the row reaches the window edge like real caption
-   // buttons. Not a drag region, these are interactive controls.
+   // Stretches to the band's first row (40 px) and sits flush on the window edge like real caption buttons.
+   // Not a drag region, these are interactive controls.
    return (
-      <div className="flex items-stretch self-stretch -my-1 -mr-3 ml-1">
+      <div className="shrink-0 flex items-stretch self-stretch ml-2">
          <button
             type="button"
             onClick={handleMinimize}

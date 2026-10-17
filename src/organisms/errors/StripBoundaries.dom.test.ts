@@ -63,6 +63,8 @@ describe('the menu bar fallback', () => {
       expect(text()).not.toContain('This panel stopped working')
       expect(buttons()).toEqual(['Reload the menu bar', 'Copy details', 'Error log'])
       expect(getErrorSnapshot().session[0]).toMatchObject({ operation: 'render.header', shown: 'The menu bar stopped working' })
+      // The wordmark and the window controls are the band's, outside the boundary: the fallback fills only row one.
+      expect(document.body.querySelector('[role="alert"]')?.className).toContain('h-full')
 
       fuse.lit = false
       act(() => { [...document.body.querySelectorAll('button')][0].click() })
@@ -78,12 +80,14 @@ describe('the menu bar fallback', () => {
 })
 
 describe('the tab strip fallback', () => {
-   it('is one line at the strip\'s height, not the panel card', () => {
+   it('is one line filling row two of the band, not the panel card', () => {
       render(createElement(TabStripBoundary, { children: createElement(Surface) }))
       expect(text()).toContain('The tabs stopped working')
       expect(text()).toContain('Your documents are still open.')
       expect(buttons()[0]).toBe('Reload the tabs')
-      expect(document.body.querySelector('[role="alert"]')?.className).toContain('h-9')
+      const alert = document.body.querySelector('[role="alert"]')
+      expect(alert?.className).toContain('h-full')
+      expect(alert?.hasAttribute('data-tauri-drag-region')).toBe(true)
    })
 })
 

@@ -8,7 +8,7 @@ import { DocumentTitleBar } from './DocumentTitleBar'
 import { LangProvider } from '../contexts/LangContext'
 import type { OpenDocument } from '../types'
 
-// The tab strip continues the band: its empty background drags the window, its controls never do.
+// The tab strip fills row two of the band: its empty background drags the window, its controls never do.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -61,7 +61,9 @@ describe('the tab strip', () => {
       const regions = [...host.querySelectorAll<HTMLElement>('[data-tauri-drag-region]')]
       expect(regions).toHaveLength(2)
       const [strip, scroller] = regions
-      expect(strip.classList.contains('bg-band')).toBe(true)
+      // Row two of the band (AppBand) paints the band and sets the 36 px height; the strip only fills it.
+      expect(strip.classList.contains('bg-band')).toBe(false)
+      expect(strip.classList.contains('flex-1')).toBe(true)
       expect(strip.contains(scroller)).toBe(true)
       // Bare ("true", never "deep"), so only a press on the element itself drags, never one on a tab inside it.
       for (const region of regions) expect(region.getAttribute('data-tauri-drag-region')).toBe('true')
