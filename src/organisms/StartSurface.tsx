@@ -9,9 +9,10 @@ import { useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { FilePlus, FileText, FileType, Library } from 'lucide-react'
+import { FilePlus, FileType, Library } from 'lucide-react'
 
 // -- Component Imports --
+import { KindMark } from '../atoms/KindMark'
 import { LogoMono } from '../atoms/Logo'
 
 // -- Context Imports --
@@ -161,11 +162,7 @@ function RecentDocumentList({ documents, onOpen }: RecentDocumentListProps) {
                onKeyDown={event => handleKeyDown(event, index)}
                className={`${CARD} flex h-10 w-full items-center gap-2.5 px-3 text-[13px] text-text`}
             >
-               <span className="flex w-[58px] shrink-0">
-                  {recent.kind === 'typst'
-                     ? <span className="inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted">{t.newDocKindTypst}</span>
-                     : <FileText size={14} className="text-muted" />}
-               </span>
+               <KindMark kind={recent.kind} tone="list" />
                <span className="max-w-[260px] shrink-0 truncate">{recent.title || t.untitledDoc}</span>
                <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">{recent.folderPath}</span>
                <span className="shrink-0 text-[11.5px] text-muted">{formatRelativeTime(recent.touchedAt, lang)}</span>

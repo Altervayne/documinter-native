@@ -7,7 +7,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities'
 
 // -- Icon Imports --
-import { X, ChevronLeft, ChevronRight, Database, History, Plus } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, History, Plus } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta, OpenDocument } from '../types'
@@ -16,6 +16,11 @@ import type { DocMeta, OpenDocument } from '../types'
 import { isEmptyDocument } from '../lib/document'
 import { fillShown } from '../lib/errors'
 import { valueFieldCount } from '../lib/typst/press/dataPanelRows'
+import { sameTabModes, scrollToReveal, tabWidthMode, TAB_ACTIVE_MIN_PX, TAB_IDLE_MIN_PX, TAB_MAX_PX, type TabWidthMode } from '../lib/tabStripLayout'
+
+// -- Atom Imports --
+import { BandButton } from '../atoms/BandButton'
+import { KindMark } from '../atoms/KindMark'
 
 // -- Molecule Imports --
 import { TabContextMenu } from '../molecules/TabContextMenu'
@@ -32,9 +37,14 @@ const RAIL_MODIFIERS: Modifier[] = [({ transform }) => ({ ...transform, y: 0 })]
 // The join is the indicator: no accent line, which would merge with a colored band.
 function tabChipClassName(isActive: boolean): string {
    return [
-      'flex items-center pl-3 pr-1.5 gap-1.5 shrink-0 max-w-[14rem] rounded-t-md cursor-pointer transition-colors touch-none',
+      'group/tab flex items-center pl-2.5 pr-[5px] gap-1.5 shrink min-w-0 rounded-t-md cursor-pointer transition-colors touch-none',
       isActive ? 'h-8 bg-tab-active' : 'h-7 mb-px bg-tab-idle hover:bg-tab-idle-hover',
    ].join(' ')
+}
+
+/** The width limits of a tab: it grows to 320 px, then shrinks to 96 px (160 px active) before the strip scrolls. */
+function tabChipStyle(isActive: boolean): React.CSSProperties {
+   return { minWidth: isActive ? TAB_ACTIVE_MIN_PX : TAB_IDLE_MIN_PX, maxWidth: TAB_MAX_PX }
 }
 
 // #########################
@@ -50,6 +60,8 @@ interface TabChipContentProps {
    editAriaLabel:  string
    closeAriaLabel: string
    inputRef:       React.RefObject<HTMLInputElement | null>
+   /** How much of an idle tab fits; the active tab and the drag clone are always 'full'. */
+   mode:           TabWidthMode
    onClose:        () => void
    onDraftChange:  (value: string) => void
    onTitleBlur:    () => void
@@ -60,11 +72,16 @@ interface TabChipContentProps {
    copyOf?:        string
 }
 
-/** The inner chip visual (title / edit input, dirty dot, close x). Shared by the sortable row and the
+/** How many data fields a tab's document is filled from: above zero, a Typst document is Press. */
+function pressFieldCount(openDocument: OpenDocument): number {
+   return openDocument.kind === 'typst' ? valueFieldCount(openDocument.typst.press?.fields ?? []) : 0
+}
+
+/** The inner chip visual (kind mark, title / edit input, state-and-close slot). Shared by the sortable row and the
  *  drag-overlay clone so the dragged tab looks identical without duplicating markup. */
 function TabChipContent({
    openDocument, isActive, isEditing, titleDraft, placeholder, editAriaLabel, closeAriaLabel,
-   inputRef, onClose, onDraftChange, onTitleBlur, onTitleKeyDown, holdsCopy = false, copyOf,
+   inputRef, mode, onClose, onDraftChange, onTitleBlur, onTitleKeyDown, holdsCopy = false, copyOf,
 }: TabChipContentProps) {
    const { t } = useLang()
    const isCopy  = copyOf !== undefined
@@ -74,24 +91,18 @@ function TabChipContent({
    // showing a recovery copy is never saved by design and shows none.
    const neverSaved = !isCopy && openDocument.documentId === null && !isEmptyDocument(openDocument)
    const title      = isCopy ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder
-   // A Typst document filled from data says so on its tab: the pill gains the data glyph.
-   const dataFieldCount = openDocument.kind === 'typst' ? valueFieldCount(openDocument.typst.press?.fields ?? []) : 0
+   // The state (unsaved, never saved, a recovery copy waiting) lives in the close slot and gives way to the x on hover.
+   const hasState   = neverSaved || isDirty || holdsCopy
+   // A narrow idle tab shows its x only on hover, unless the slot carries a state.
+   const hidesClose = mode !== 'full' && !hasState
 
    return (
       <>
-         {/* A Typst identity pill; Documint tabs stay unbadged to keep the strip quiet (Typst is the
-             distinguishing case). Reuses the new-document dialog's kind label. */}
-         {openDocument.kind === 'typst' && (
-            <span
-               title={dataFieldCount > 0 ? t.typstPillDataTitle.replace('{count}', String(dataFieldCount)) : undefined}
-               className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border ${isActive
-                  ? 'border-border bg-control text-muted'
-                  : 'border-[color-mix(in_srgb,var(--color-tab-idle-text)_35%,transparent)] bg-transparent text-tab-idle-text'}`}
-            >
-               {t.newDocKindTypst}
-               {dataFieldCount > 0 && <Database size={10} className="shrink-0" />}
-            </span>
-         )}
+         {/* The mark takes its hue on the active tab; an idle tab keeps the quiet text color. The Press fact is
+             derived live from the document. */}
+         <span className="shrink-0 size-4 grid place-items-center">
+            <KindMark kind={openDocument.kind} press={pressFieldCount(openDocument) > 0} tone={isActive ? 'active' : 'idle'} size={14} />
+         </span>
 
          {isEditing ? (
             <input
@@ -104,21 +115,11 @@ function TabChipContent({
                onKeyDown={onTitleKeyDown}
                onClick={event => event.stopPropagation()}
                onPointerDown={event => event.stopPropagation()}   // don't start a drag from the input
-               className="font-mono text-sm bg-transparent border-0 border-b border-accent-fill outline-none w-40 text-text"
+               className="font-sans text-[13px] leading-none bg-transparent border-0 border-b border-accent-fill outline-none w-40 min-w-0 flex-1 text-text"
             />
-         ) : (
-            <span className={`font-mono text-sm truncate select-none transition-colors ${isActive ? 'text-text font-semibold' : 'text-tab-idle-text'}`}>
+         ) : mode !== 'mark' && (
+            <span className={`font-sans text-[13px] leading-none truncate select-none flex-1 min-w-0 transition-colors ${isActive ? 'text-text font-semibold' : 'text-tab-idle-text'}`}>
                {title}
-            </span>
-         )}
-
-         {neverSaved
-            ? <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-red" />
-            : isDirty && <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-yellow" />}
-
-         {holdsCopy && (
-            <span title={t.recoveryTabMark} className={`shrink-0 inline-flex ${isActive ? 'text-muted' : 'text-tab-idle-text'}`}>
-               <History size={12} />
             </span>
          )}
 
@@ -127,9 +128,21 @@ function TabChipContent({
             aria-label={closeAriaLabel}
             onClick={event => { event.stopPropagation(); onClose() }}
             onPointerDown={event => event.stopPropagation()}   // don't start a drag from the close button
-            className={`shrink-0 grid place-items-center w-4 h-4 rounded transition-colors hover:text-text ${isActive ? 'text-faint hover:bg-hover' : 'text-tab-idle-text'}`}
+            className={`group/close shrink-0 relative grid place-items-center size-[18px] rounded transition-colors hover:bg-hover hover:text-text ${isActive ? 'text-faint' : 'text-tab-idle-text'} ${hidesClose ? 'invisible group-hover/tab:visible' : ''}`}
          >
-            <X size={12} />
+            {neverSaved || isDirty ? (
+               <>
+                  <span className={`size-[7px] rounded-full group-hover/close:hidden ${neverSaved ? 'bg-red' : 'bg-yellow'}`} />
+                  <X size={12} className="hidden group-hover/close:block" />
+               </>
+            ) : holdsCopy ? (
+               <>
+                  <span title={t.recoveryTabMark} className="flex group-hover/close:hidden"><History size={12} /></span>
+                  <X size={12} className="hidden group-hover/close:block" />
+               </>
+            ) : (
+               <X size={12} />
+            )}
          </button>
       </>
    )
@@ -147,14 +160,23 @@ interface TabChipProps extends TabChipContentProps {
 
 function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...contentProps }: TabChipProps) {
    const { t } = useLang()
-   const { openDocument, isActive, placeholder, copyOf } = contentProps
+   const { openDocument, isActive, placeholder, copyOf, holdsCopy } = contentProps
    // A 5px drag threshold (the shared PointerSensor) keeps a plain click landing as activate.
    const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: openDocument.tabKey })
+
+   // The tooltip: the title, then what the mark and the dot cannot say in words.
+   const baseTitle    = copyOf !== undefined ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder
+   const dataFields   = pressFieldCount(openDocument)
+   const tooltipParts = [baseTitle]
+   if (dataFields > 0) tooltipParts.push(fillShown(t.typstPillDataTitle, { count: String(dataFields) }))
+   if (holdsCopy) tooltipParts.push(t.recoveryTabMark)
 
    return (
       <div
          ref={setNodeRef}
+         data-tab-key={openDocument.tabKey}
          style={{
+            ...tabChipStyle(isActive),
             // While dragging, the overlay clone represents this tab: hide the original and drop its
             // pointer-following transform (the strategy still shifts the OTHER chips to open the gap),
             // keeping the dragged tab out of the strip's clip and the bar at a fixed size.
@@ -167,7 +189,7 @@ function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...content
          onClick={onChipClick}
          onDoubleClick={onChipDoubleClick}
          onContextMenu={onChipContextMenu}
-         title={copyOf !== undefined ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder}
+         title={tooltipParts.join(' - ')}
          className={tabChipClassName(isActive)}
       >
          <TabChipContent {...contentProps} />
@@ -215,6 +237,8 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
    const scrollContainerRef = useRef<HTMLDivElement>(null)
    const [canScrollLeft,  setCanScrollLeft]  = useState(false)
    const [canScrollRight, setCanScrollRight] = useState(false)
+   // How much of each idle tab fits, by tabKey; measured after layout (the active tab is always full).
+   const [tabModes, setTabModes] = useState<Record<string, TabWidthMode>>({})
 
    const activeDocument = openDocuments.find(document => document.tabKey === activeTabKey)
    const activeTitle    = activeDocument?.meta.title ?? ''
@@ -234,8 +258,14 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
       function recompute() {
          const element = scrollContainerRef.current
          if (!element) return
-         setCanScrollLeft(element.scrollLeft > 0)
+         setCanScrollLeft(element.scrollLeft > 1)
          setCanScrollRight(element.scrollLeft < element.scrollWidth - element.clientWidth - 1)
+         const next: Record<string, TabWidthMode> = {}
+         for (const tabElement of element.querySelectorAll<HTMLElement>('[data-tab-key]')) {
+            const tabKey = tabElement.dataset.tabKey ?? ''
+            next[tabKey] = tabWidthMode(tabElement.offsetWidth, tabKey === activeTabKey)
+         }
+         setTabModes(previous => sameTabModes(previous, next) ? previous : next)
       }
       recompute()
       container.addEventListener('scroll', recompute, { passive: true })
@@ -245,7 +275,22 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
          container.removeEventListener('scroll', recompute)
          resizeObserver.disconnect()
       }
-   }, [openDocuments])
+   }, [openDocuments, activeTabKey])
+
+   // Bring the active tab into view when it changes or a tab opens, leaving room so it never sits under a fade.
+   useEffect(() => {
+      const container = scrollContainerRef.current
+      if (!container || activeTabKey === null) return
+      const activeElement = [...container.querySelectorAll<HTMLElement>('[data-tab-key]')].find(element => element.dataset.tabKey === activeTabKey)
+      if (!activeElement) return
+      container.scrollLeft = scrollToReveal({
+         tabLeft:       activeElement.offsetLeft,
+         tabWidth:      activeElement.offsetWidth,
+         scrollLeft:    container.scrollLeft,
+         viewportWidth: container.clientWidth,
+         contentWidth:  container.scrollWidth,
+      })
+   }, [activeTabKey, openDocuments.length])
 
    // A vertical wheel scrolls the strip horizontally when it overflows. Attached non-passive (React's
    // onWheel is passive, so preventDefault would be ignored) and only hijacked on overflow.
@@ -267,8 +312,6 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
       if (!container) return
       container.scrollBy({ left: direction * container.clientWidth * 0.8, behavior: 'smooth' })
    }
-
-   const hasOverflow = canScrollLeft || canScrollRight
 
    // Single click: activate an inactive tab; the active tab is a no-op (renaming is double-click).
    function handleTabClick(tabKey: string) {
@@ -341,110 +384,116 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
    return (
       <>
       {/* The strip is row two of the band (AppBand), which wears the band color and the 36 px height. Its empty
-          background drags the window and a double-click on it maximizes, like the title bar. The bare attribute
-          only acts on a press that lands on the element itself: the tabs, their close buttons, the arrows and
-          New tab keep their own clicks and drags. */}
-      <div data-tauri-drag-region className="flex-1 min-w-0 self-stretch flex items-end pt-1 px-2 gap-1">
-         {/* Both arrow slots render together once the strip overflows, so disabling one (opacity-0)
-             never shifts the tabs; no slots at all when there's room. */}
-         {hasOverflow && (
-            <button
-               type="button"
-               aria-label={t.scrollTabsLeft}
-               disabled={!canScrollLeft}
-               onClick={() => scrollByChunk(-1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-band-muted hover:text-band-text bg-linear-to-r from-band to-transparent hover:bg-band-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
+          background drags the window and a double-click on it maximizes, like the title bar; that includes the
+          48 px kept after New tab. The bare attribute only acts on a press that lands on the element itself: the
+          tabs, their close buttons, the arrows and New tab keep their own clicks and drags. */}
+      <div data-tauri-drag-region className="relative flex-1 min-w-0 self-stretch flex items-end pl-2 pr-12">
+         {/* The holder is the scroller's own size, so the arrows and fades (positioned against it) sit on its edges. */}
+         <div className="relative min-w-0 h-9 flex">
+            <div
+               ref={scrollContainerRef}
+               data-tauri-drag-region
+               className="relative flex items-end gap-1 flex-auto min-w-0 h-9 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-               <ChevronLeft size={16} />
-            </button>
-         )}
+               <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  modifiers={RAIL_MODIFIERS}
+                  onDragStart={handleDragStart}
+                  onDragEnd={handleDragEnd}
+                  onDragCancel={handleDragCancel}
+               >
+                  <SortableContext items={openDocuments.map(openDocument => openDocument.tabKey)} strategy={horizontalListSortingStrategy}>
+                  {openDocuments.map(openDocument => {
+                     const isActive = openDocument.tabKey === activeTabKey
+                     return (
+                        <TabChip
+                           key={openDocument.tabKey}
+                           openDocument={openDocument}
+                           isActive={isActive}
+                           isEditing={editingTabKey === openDocument.tabKey && isActive}
+                           titleDraft={titleDraft}
+                           placeholder={t.untitledDoc}
+                           editAriaLabel={t.docTitle}
+                           closeAriaLabel={t.closeTab}
+                           inputRef={titleInputRef}
+                           mode={isActive ? 'full' : tabModes[openDocument.tabKey] ?? 'full'}
+                           onChipClick={() => handleTabClick(openDocument.tabKey)}
+                           onChipDoubleClick={() => startEditing(openDocument.tabKey)}
+                           onChipContextMenu={event => handleChipContextMenu(openDocument.tabKey, event)}
+                           onClose={() => onCloseTab(openDocument.tabKey)}
+                           onDraftChange={setTitleDraft}
+                           onTitleBlur={handleTitleBlur}
+                           onTitleKeyDown={handleTitleKeyDown}
+                           holdsCopy={recovery?.tabMarks.has(openDocument.tabKey) ?? false}
+                           copyOf={recovery?.copyTabTitles.get(openDocument.tabKey)}
+                        />
+                     )
+                  })}
+                  </SortableContext>
 
-         <div
-            ref={scrollContainerRef}
-            data-tauri-drag-region
-            className="flex items-end gap-1 flex-1 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-         >
-            <DndContext
-               sensors={sensors}
-               collisionDetection={closestCenter}
-               modifiers={RAIL_MODIFIERS}
-               onDragStart={handleDragStart}
-               onDragEnd={handleDragEnd}
-               onDragCancel={handleDragCancel}
-            >
-               <SortableContext items={openDocuments.map(openDocument => openDocument.tabKey)} strategy={horizontalListSortingStrategy}>
-               {openDocuments.map(openDocument => (
-                  <TabChip
-                     key={openDocument.tabKey}
-                     openDocument={openDocument}
-                     isActive={openDocument.tabKey === activeTabKey}
-                     isEditing={editingTabKey === openDocument.tabKey && openDocument.tabKey === activeTabKey}
-                     titleDraft={titleDraft}
-                     placeholder={t.untitledDoc}
-                     editAriaLabel={t.docTitle}
-                     closeAriaLabel={t.closeTab}
-                     inputRef={titleInputRef}
-                     onChipClick={() => handleTabClick(openDocument.tabKey)}
-                     onChipDoubleClick={() => startEditing(openDocument.tabKey)}
-                     onChipContextMenu={event => handleChipContextMenu(openDocument.tabKey, event)}
-                     onClose={() => onCloseTab(openDocument.tabKey)}
-                     onDraftChange={setTitleDraft}
-                     onTitleBlur={handleTitleBlur}
-                     onTitleKeyDown={handleTitleKeyDown}
-                     holdsCopy={recovery?.tabMarks.has(openDocument.tabKey) ?? false}
-                     copyOf={recovery?.copyTabTitles.get(openDocument.tabKey)}
-                  />
-               ))}
-            </SortableContext>
+                  {/* The dragged tab in dnd-kit's own fixed overlay layer, so it escapes the strip's clip, rides
+                      above the fades and follows the cursor without resizing the bar. Static + inert. */}
+                  <DragOverlay>
+                     {draggedTab && (
+                        <div
+                           className={tabChipClassName(true)}
+                           style={{ ...tabChipStyle(true), width: dragWidth ?? undefined, minWidth: dragWidth ?? TAB_ACTIVE_MIN_PX, pointerEvents: 'none' }}
+                        >
+                           <TabChipContent
+                              openDocument={draggedTab}
+                              isActive
+                              isEditing={false}
+                              titleDraft=""
+                              placeholder={t.untitledDoc}
+                              editAriaLabel={t.docTitle}
+                              closeAriaLabel={t.closeTab}
+                              inputRef={titleInputRef}
+                              mode="full"
+                              onClose={() => {}}
+                              onDraftChange={() => {}}
+                              onTitleBlur={() => {}}
+                              onTitleKeyDown={() => {}}
+                              holdsCopy={recovery?.tabMarks.has(draggedTab.tabKey) ?? false}
+                              copyOf={recovery?.copyTabTitles.get(draggedTab.tabKey)}
+                           />
+                        </div>
+                     )}
+                  </DragOverlay>
+               </DndContext>
+            </div>
 
-            {/* The dragged tab in dnd-kit's own fixed overlay layer, so it escapes the strip's clip and
-                follows the cursor without resizing the bar. Static + inert. */}
-            <DragOverlay>
-               {draggedTab && (
-                  <div className={tabChipClassName(true)} style={{ width: dragWidth ?? undefined, pointerEvents: 'none' }}>
-                     <TabChipContent
-                        openDocument={draggedTab}
-                        isActive
-                        isEditing={false}
-                        titleDraft=""
-                        placeholder={t.untitledDoc}
-                        editAriaLabel={t.docTitle}
-                        closeAriaLabel={t.closeTab}
-                        inputRef={titleInputRef}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onTitleBlur={() => {}}
-                        onTitleKeyDown={() => {}}
-                        holdsCopy={recovery?.tabMarks.has(draggedTab.tabKey) ?? false}
-                        copyOf={recovery?.copyTabTitles.get(draggedTab.tabKey)}
-                     />
-                  </div>
-               )}
-            </DragOverlay>
-            </DndContext>
+            {/* The fades take no press; each side draws only while tabs are hidden there. */}
+            <div aria-hidden="true" data-side="left" data-shown={canScrollLeft ? '' : undefined} className="tab-strip-fade" />
+            <div aria-hidden="true" data-side="right" data-shown={canScrollRight ? '' : undefined} className="tab-strip-fade" />
+
+            {canScrollLeft && (
+               <button
+                  type="button"
+                  aria-label={t.scrollTabsLeft}
+                  title={t.scrollTabsLeft}
+                  onClick={() => scrollByChunk(-1)}
+                  className="absolute left-1 top-1.5 z-3 grid place-items-center size-6 rounded-md text-band-text hover:bg-band-hover transition-colors cursor-pointer"
+               >
+                  <ChevronLeft size={16} />
+               </button>
+            )}
+            {canScrollRight && (
+               <button
+                  type="button"
+                  aria-label={t.scrollTabsRight}
+                  title={t.scrollTabsRight}
+                  onClick={() => scrollByChunk(1)}
+                  className="absolute right-1 top-1.5 z-3 grid place-items-center size-6 rounded-md text-band-text hover:bg-band-hover transition-colors cursor-pointer"
+               >
+                  <ChevronRight size={16} />
+               </button>
+            )}
          </div>
 
-         {hasOverflow && (
-            <button
-               type="button"
-               aria-label={t.scrollTabsRight}
-               disabled={!canScrollRight}
-               onClick={() => scrollByChunk(1)}
-               className="shrink-0 self-end grid place-items-center w-6 h-7 rounded text-band-muted hover:text-band-text bg-linear-to-l from-band to-transparent hover:bg-band-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
-            >
-               <ChevronRight size={16} />
-            </button>
-         )}
-
-         <button
-            type="button"
-            aria-label={t.newDocumentTab}
-            title={t.newDocumentTab}
-            onClick={onNewDocument}
-            className="shrink-0 self-center grid place-items-center w-7 h-7 rounded text-band-muted hover:text-band-text hover:bg-band-hover transition-colors cursor-pointer"
-         >
-            <Plus size={15} />
-         </button>
+         <span className="shrink-0 self-center ml-2 flex">
+            <BandButton icon={<Plus size={16} />} label={null} name={t.newDocumentTab} onClick={onNewDocument} />
+         </span>
       </div>
 
       {contextMenu && (

@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import type { DocumentTemplate } from '../../lib/documentTemplate'
 import type { LibraryTemplate } from '../../lib/libraryTemplate'
 import type { TypstTemplate } from '../../lib/typst/templateLibrary/typstTemplate'
+import type { DocumentKind } from '../../types'
+import { KindMark } from '../../atoms/KindMark'
 import { useLang } from '../../contexts/LangContext'
 import { TemplateCard } from './TemplateCard'
 import { TypstTemplateCard } from './TypstTemplateCard'
@@ -52,7 +54,7 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
                <div className="text-muted text-sm">…</div>
             ) : (
                <div className="flex flex-col gap-6">
-                  <TemplatesSection title={t.newDocKindDocumint}>
+                  <TemplatesSection kind="documint" title={t.newDocKindDocumint}>
                      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
                         {templates.map(template => (
                            <TemplateCard
@@ -68,7 +70,7 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
                         ))}
                      </div>
                   </TemplatesSection>
-                  <TemplatesSection title={t.newDocKindTypst}>
+                  <TemplatesSection kind="typst" title={t.newDocKindTypst}>
                      {typstTemplates.length > 0 ? (
                         <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
                            {typstTemplates.map(template => (
@@ -97,10 +99,13 @@ export function TemplatesPane({ templates, typstTemplates, isLoading, onUse, onA
    )
 }
 
-function TemplatesSection({ title, children }: { title: string; children: ReactNode }) {
+function TemplatesSection({ kind, title, children }: { kind: DocumentKind; title: string; children: ReactNode }) {
    return (
       <section className="flex flex-col gap-3">
-         <h3 className="text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted">{title}</h3>
+         <h3 className="flex items-center gap-2 text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted">
+            <KindMark kind={kind} tone="list" />
+            {title}
+         </h3>
          {children}
       </section>
    )

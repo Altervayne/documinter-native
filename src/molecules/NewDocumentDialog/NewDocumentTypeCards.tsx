@@ -3,7 +3,10 @@ import { useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Blocks, Check, FileType } from 'lucide-react'
+import { Check } from 'lucide-react'
+
+// -- Atom Imports --
+import { KindMark } from '../../atoms/KindMark'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -37,8 +40,8 @@ export function NewDocumentTypeCards({ value, onChange }: NewDocumentTypeCardsPr
    const cardRefs = useRef(new Map<DocumentKind, HTMLButtonElement>())
 
    const cards: TypeCard[] = [
-      { kind: 'documint', icon: <Blocks size={18} />, name: t.newDocKindDocumint, line: t.newDocKindDocumintLine },
-      { kind: 'typst', icon: <FileType size={18} />, name: t.newDocKindTypst, line: t.newDocKindTypstLine },
+      { kind: 'documint', icon: <KindMark kind="documint" tone="list" size={20} />, name: t.newDocKindDocumint, line: t.newDocKindDocumintLine },
+      { kind: 'typst', icon: <KindMark kind="typst" tone="list" size={20} />, name: t.newDocKindTypst, line: t.newDocKindTypstLine },
    ]
 
    function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, kind: DocumentKind): void {

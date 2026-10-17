@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 
 // -- Library Imports --
-import { ArrowRight, Check, FileText, FileType, Info, Minus } from 'lucide-react'
+import { ArrowRight, Check, FileType, Info, Minus } from 'lucide-react'
 
 // -- Type Imports --
 import type { T } from '../../lib/i18n'
@@ -18,6 +18,7 @@ import { useLang } from '../../contexts/LangContext'
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { Checkbox } from '../../atoms/Checkbox'
+import { KindMark } from '../../atoms/KindMark'
 import { ModalFrame } from '../../molecules/ModalFrame'
 import { ModalHeader } from '../../molecules/ModalHeader'
 import { DocumintPageThumbnail } from './DocumintPageThumbnail'
@@ -136,7 +137,7 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
                <div className="flex flex-col items-center gap-2">
                   <DocumintPageThumbnail source={source} width={thumbnailWidth} height={thumbnailHeight} />
                   <span className="flex items-center gap-1.5 text-xs text-muted">
-                     <FileText size={13} className="shrink-0" />
+                     <KindMark kind="documint" tone="list" size={14} />
                      <span className="truncate max-w-[180px]">{title}</span>
                   </span>
                </div>
@@ -144,9 +145,7 @@ export function PromoteToTypstDialog({ source, isSourceSaved, onPromote, onCance
                <div className="flex flex-col items-center gap-2">
                   <TypstPageThumbnail page={firstPage} docTheme={source.docTheme} width={thumbnailWidth} height={thumbnailHeight} />
                   <span className="flex items-center gap-1.5 text-xs text-muted">
-                     <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[0.6rem] font-semibold leading-none border border-border bg-control text-muted">
-                        {t.newDocKindTypst}
-                     </span>
+                     <KindMark kind="typst" tone="list" size={14} />
                      <span className="truncate max-w-[180px]">{promotedCopyTitle(title)}</span>
                   </span>
                </div>
