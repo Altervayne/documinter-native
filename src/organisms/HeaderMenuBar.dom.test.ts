@@ -259,6 +259,19 @@ describe('the drag regions', () => {
       }
    })
 
+   it('reach every spot an indicator is hidden: nothing empty or faded takes a press', () => {
+      render({ saveStatus: 'clean' })
+      const rightGroup = [...bar().children].filter(child => child.hasAttribute('data-tauri-drag-region')).at(-1)!
+      // No counts: no cluster box, no button, nothing but the save state, Undo / Redo and the verbs.
+      expect(rightGroup.querySelector('[data-band-count]')).toBeNull()
+      for (const child of rightGroup.children) expect(child.childElementCount, child.outerHTML.slice(0, 80)).toBeGreaterThan(0)
+      // The faded save state sits straight under the group (whose own attribute drags) and lets the press through.
+      const save = bar().querySelector<HTMLElement>('[data-save-state]')!
+      expect(save.parentElement).toBe(rightGroup)
+      expect(save.className).toContain('opacity-0')
+      expect(save.className).toContain('pointer-events-none')
+   })
+
    it('add no padding of its own, so the budget is the band\'s slot', () => {
       render()
       expect(bar().className).not.toMatch(/\b(p|px|pl|pr)-/)
@@ -314,6 +327,18 @@ describe('the give-way', () => {
       expect(level()).toBe(0)
       expect(controlNames()).toContain('Export')
       expect(bar().querySelector('[data-save-state]')!.textContent).toBe('Saved')
+   })
+
+   it('keeps a folded save state from taking presses once it has faded, and takes them while it shows', () => {
+      available = 650
+      render({ saveStatus: 'clean' })
+      expect(level()).toBe(1)
+      const faded = bar().querySelector<HTMLElement>('[data-save-state]')!
+      expect(faded.className).toContain('opacity-0')
+      expect(faded.className).toContain('pointer-events-none')
+      render({ saveStatus: 'dirty' })
+      expect(level()).toBe(1)
+      expect(bar().querySelector<HTMLElement>('[data-save-state]')!.className).not.toContain('pointer-events-none')
    })
 
    it('folds the save label first', () => {

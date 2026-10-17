@@ -46,7 +46,7 @@ interface TemplatesSectionProps {
    verbsRef:     SectionVerbsRef
 }
 
-const GRID_STYLE = { gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' }
+const GRID_STYLE = { gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))' }
 
 export function TemplatesSection({ onUse, onApply, refreshToken, verbsRef }: TemplatesSectionProps) {
    const { t } = useLang()

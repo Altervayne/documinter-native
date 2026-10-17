@@ -110,6 +110,13 @@ afterEach(() => {
 })
 
 describe('the Templates section', () => {
+   it('lays its cards out at 232 px or wider, with a 176 px page area', async () => {
+      await render()
+      const grid = cards()[0].parentElement as HTMLElement
+      expect(grid.style.gridTemplateColumns).toContain('minmax(232px')
+      expect(cards()[0].firstElementChild?.className).toContain('h-44')
+   })
+
    it('groups the library by kind, the built-in layout first among the Documint ones', async () => {
       await render()
       const groups = [...container.querySelectorAll('h3')].map(heading => heading.textContent)

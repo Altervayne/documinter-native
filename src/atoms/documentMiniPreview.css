@@ -8,7 +8,7 @@
    the scaled page filling any container width.                        */
 
 .doc-mini-preview {
-   --mini-scale: 0.34;
+   --mini-scale: 0.46;
    width: 100%;
    height: 100%;
    overflow: hidden;

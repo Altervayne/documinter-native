@@ -88,6 +88,14 @@ describe('Home', () => {
       expect(container.textContent).toContain('Every document in Client work.')
    })
 
+   it('draws the colour logo in the Documinter mint, not a muted mark', async () => {
+      await renderSurface([])
+      const fills = [...container.querySelectorAll('[data-start-surface] svg')]
+         .flatMap(svg => [...svg.querySelectorAll('path, polygon')].map(shape => shape.getAttribute('fill')))
+      expect(fills).toContain('#47aeaa')
+      expect(container.querySelector('[data-start-surface] svg[class*="opacity-50"]')).toBeNull()
+   })
+
    it('lists the recent documents of this Binder, each on its own card, and opens one', async () => {
       const handlers = await renderSurface([record('a', 'Invoice 2026-031', 'typst', 'invoices'), record('b', 'Board minutes', 'documint')])
       const cards = container.querySelectorAll('[data-recent-documents] > button')

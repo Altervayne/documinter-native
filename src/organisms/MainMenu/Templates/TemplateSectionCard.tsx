@@ -37,8 +37,8 @@ import type { DocumentTemplate } from '../../../lib/documentTemplate'
 import type { TypstTemplate } from '../../../lib/typst/templateLibrary/typstTemplate'
 
 // The page of a Typst template is fitted in this box, in its paper's shape.
-const THUMBNAIL_BOX_WIDTH_PX  = 84
-const THUMBNAIL_BOX_HEIGHT_PX = 96
+const THUMBNAIL_BOX_WIDTH_PX  = 132
+const THUMBNAIL_BOX_HEIGHT_PX = 160
 // The menu opens under the ... button, its right edge on the button's.
 const MENU_WIDTH_PX = 180
 
@@ -98,7 +98,7 @@ export function TemplateSectionCard({ template, onUse, onApply, onDuplicate, onE
                menuPosition === null ? 'border-border' : 'border-faint',
             )}
          >
-            <div className="flex h-28 shrink-0 items-start justify-center overflow-hidden border-b border-border bg-canvas pt-3">
+            <div className="flex h-44 shrink-0 items-start justify-center overflow-hidden border-b border-border bg-canvas pt-3">
                {typst ? <TypstPreview template={template} /> : <DocumintPreview template={template} />}
             </div>
             <div className="flex min-w-0 flex-col gap-[5px] px-[11px] pt-[9px] pb-2.5">
@@ -134,20 +134,21 @@ export function TemplateSectionCard({ template, onUse, onApply, onDuplicate, onE
 // # PARTS  #
 // ##########
 
-/** A Documint template carries no content to draw, so its page is a stand-in: the document's paper under its accent. */
+/** A Documint template carries no content to draw, so its page is a stand-in: the document's paper under its accent,
+ *  running past the band's bottom edge like a Binder card's page. */
 function DocumintPreview({ template }: { template: DocumentTemplate }) {
    const dark = template.docTheme === 'dark'
    return (
       <span
          aria-hidden="true"
-         className="block h-[120px] w-[84px] shrink-0 shadow-sm"
-         style={{ background: dark ? '#1f2328' : '#ffffff', borderTop: `3px solid ${template.docAccent}`, padding: '8px 9px' }}
+         className="block h-[200px] w-[148px] shrink-0 shadow-sm"
+         style={{ background: dark ? '#1f2328' : '#ffffff', borderTop: `3px solid ${template.docAccent}`, padding: '11px 12px' }}
       >
-         {[70, 100, 100, 100, 55].map((width, index) => (
+         {[70, 100, 100, 100, 55, 100, 100, 100, 60].map((width, index) => (
             <span
                key={index}
-               className="mb-[5px] block rounded-[1px]"
-               style={{ width: `${width}%`, height: index === 0 ? 7 : 4, background: dark ? '#3a4048' : index === 0 ? '#b9bcc3' : '#d9dbe0' }}
+               className="mb-[7px] block rounded-[1px]"
+               style={{ width: `${width}%`, height: index === 0 ? 9 : 5, background: dark ? '#3a4048' : index === 0 ? '#b9bcc3' : '#d9dbe0' }}
             />
          ))}
       </span>

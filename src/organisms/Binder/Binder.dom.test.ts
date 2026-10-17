@@ -116,6 +116,20 @@ describe('the Binder section', () => {
       expect(radio('List').getAttribute('aria-checked')).toBe('false')
    })
 
+   it('lays the cards out at 232 px or wider, with a 176 px preview band', async () => {
+      await render()
+      const grid = container.querySelector<HTMLElement>('[data-binder-layout]')!
+      expect(grid.style.gridTemplateColumns).toContain('minmax(232px')
+      expect(grid.firstElementChild?.firstElementChild?.className).toContain('h-44')
+   })
+
+   it('runs the preview page past the band bottom, so it reads as the top of a page', async () => {
+      await render()
+      const band = container.querySelector<HTMLElement>('[data-binder-layout]')!.firstElementChild!.firstElementChild!
+      expect(band.className).toContain('overflow-hidden')
+      expect(band.firstElementChild?.className).toContain('h-[188px]')
+   })
+
    it('lists the folders at the side under their label, All Documents with every document counted', async () => {
       await render()
       const side = container.querySelector('[data-binder-page] > div:nth-of-type(2) > div') as HTMLElement

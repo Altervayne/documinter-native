@@ -428,7 +428,7 @@ export function Binder({ openDocumentIds, activeDocumentId, initialFolder, refre
                         <div
                            data-binder-layout={viewMode}
                            className={isCards ? 'grid gap-3' : 'flex flex-col overflow-hidden rounded-lg border border-border bg-raised'}
-                           style={isCards ? { gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' } : undefined}
+                           style={isCards ? { gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))' } : undefined}
                         >
                            {docs.documents.map(record => (
                               <DocumentCard

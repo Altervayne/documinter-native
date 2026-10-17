@@ -89,7 +89,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstBlocksPanel/BlockCard.tsx':               { uses: 4,  roles: ['selection', 'active'] },
    'organisms/TypstBlocksPanel/CatalogDragOverlay.tsx':      { uses: 5,  roles: ['active'] },
    'organisms/TypstBlocksPanel/index.tsx':                   { uses: 1,  roles: ['focus'] },
-   'organisms/TypstCanvasEditor.tsx':                        { uses: 3,  roles: ['active'] },
+   'organisms/TypstCanvasBar.tsx':                           { uses: 3,  roles: ['active'] },
    'organisms/TypstDataPanel/FieldDragOverlay.tsx':          { uses: 1,  roles: ['active'] },
    'organisms/TypstDataPanel/FieldDropMarks.tsx':            { uses: 2,  roles: ['active'] },
    'organisms/TypstDataPanel/FieldEditor.tsx':               { uses: 3,  roles: ['focus', 'link'] },

@@ -48,7 +48,7 @@ function press(key = 'O', modifiers: KeyboardEventInit = { ctrlKey: true, shiftK
 }
 
 function searchField(): HTMLInputElement {
-   const input = container.querySelector<HTMLInputElement>('[data-binder-switcher] input')
+   const input = document.querySelector<HTMLInputElement>('[data-binder-switcher] input')
    if (input === null) throw new Error('no search field')
    return input
 }
@@ -62,11 +62,11 @@ function typeInto(input: HTMLInputElement, value: string): void {
 }
 
 function rowNames(): string[] {
-   return Array.from(container.querySelectorAll('[data-switcher-row]')).map(row => row.getAttribute('data-switcher-row') ?? '')
+   return Array.from(document.querySelectorAll('[data-switcher-row]')).map(row => row.getAttribute('data-switcher-row') ?? '')
 }
 
 function highlightedRow(): string | null {
-   return container.querySelector('[data-switcher-row].bg-hover')?.getAttribute('data-switcher-row') ?? null
+   return document.querySelector('[data-switcher-row].bg-hover')?.getAttribute('data-switcher-row') ?? null
 }
 
 beforeEach(() => {
@@ -88,12 +88,12 @@ describe('Ctrl+Shift+O', () => {
    it('opens the switcher on its focused search field, and closes it again', () => {
       const controls = makeControls()
       render(controls)
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
       expect(press().defaultPrevented).toBe(true)
       expect(document.activeElement).toBe(searchField())
       expect(controls.refreshBinders).toHaveBeenCalledTimes(1)
       act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })) })
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
    })
 
    it('waits while a dialog is open', () => {
@@ -102,7 +102,7 @@ describe('Ctrl+Shift+O', () => {
       dialog.setAttribute('aria-modal', 'true')
       document.body.appendChild(dialog)
       press()
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
    })
 })
 
@@ -114,9 +114,9 @@ describe('the list', () => {
       }))
       render(makeControls({ missingPaths: ['F:\\USB\\Drafts'] }))
       press()
-      expect(container.querySelector('[data-switcher-current]')?.textContent).toContain('Client work')
+      expect(document.querySelector('[data-switcher-current]')?.textContent).toContain('Client work')
       expect(rowNames()).toEqual(['C:\\Binders\\B', 'D:\\Thesis'])
-      const rows = container.querySelectorAll('[data-switcher-row]')
+      const rows = document.querySelectorAll('[data-switcher-row]')
       expect(rows[0].textContent).toContain('1 tab')
       expect(rows[1].textContent).toContain('4 tabs')
    })
@@ -124,27 +124,27 @@ describe('the list', () => {
    it('says a Binder with no kept tabs has none', () => {
       render(makeControls())
       press()
-      expect(container.querySelector('[data-switcher-row]')?.textContent).toContain('No tabs')
+      expect(document.querySelector('[data-switcher-row]')?.textContent).toContain('No tabs')
    })
 
    it('says the current tabs stay with the Binder, in the singular for one, and nothing with none', () => {
       render(makeControls(), 3)
       press()
-      expect(container.querySelector('[data-switcher-keep]')?.textContent).toBe('Its 3 tabs stay with it and come back when you return.')
+      expect(document.querySelector('[data-switcher-keep]')?.textContent).toBe('Its 3 tabs stay with it and come back when you return.')
       press()
       render(makeControls(), 1)
       press()
-      expect(container.querySelector('[data-switcher-keep]')?.textContent).toBe('Its tab stays with it and comes back when you return.')
+      expect(document.querySelector('[data-switcher-keep]')?.textContent).toBe('Its tab stays with it and comes back when you return.')
       press()
       render(makeControls(), 0)
       press()
-      expect(container.querySelector('[data-switcher-keep]')).toBeNull()
+      expect(document.querySelector('[data-switcher-keep]')).toBeNull()
    })
 
    it('offers New Binder, Open an existing Binder and Manage Binders, and no delete', () => {
       render(makeControls())
       press()
-      const text = container.querySelector('[data-binder-switcher]')?.textContent ?? ''
+      const text = document.querySelector('[data-binder-switcher]')?.textContent ?? ''
       expect(text).toContain('New Binder...')
       expect(text).toContain('Open an existing Binder...')
       expect(text).toContain('Manage Binders...')
@@ -162,7 +162,7 @@ describe('search and keyboard', () => {
       expect(rowNames()).toEqual(['C:\\Binders\\B'])
       typeInto(searchField(), 'zzz')
       expect(rowNames()).toEqual([])
-      expect(container.textContent).toContain('No Binder matches "zzz".')
+      expect(document.body.textContent).toContain('No Binder matches "zzz".')
    })
 
    it('moves the highlight with the arrow keys, wrapping, and switches to it with Enter', () => {
@@ -180,7 +180,7 @@ describe('search and keyboard', () => {
       expect(highlightedRow()).toBe('F:\\USB\\Drafts')
       press('Enter', {})
       expect(controls.switchBinder).toHaveBeenCalledWith('F:\\USB\\Drafts')
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
    })
 
    it('switches to the first match on Enter while searching', () => {
@@ -196,7 +196,7 @@ describe('search and keyboard', () => {
       render(makeControls())
       press()
       press('Escape', {})
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
    })
 })
 
@@ -204,9 +204,9 @@ describe('Manage Binders', () => {
    it('opens the full Binder list in a window, the current Binder marked and kept listed', () => {
       render(makeControls())
       press()
-      const manage = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Manage Binders...')
+      const manage = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Manage Binders...')
       act(() => manage?.click())
-      expect(container.querySelector('[data-binder-switcher]')).toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
       const window = document.querySelector('[data-manage-binders]')
       expect(window).not.toBeNull()
       expect(Array.from(window?.querySelectorAll('[data-binder-row]') ?? []).map(row => row.getAttribute('data-binder-row')))
@@ -226,7 +226,7 @@ describe('on the Main menu\'s rail', () => {
       expect(trigger?.textContent).toBe('Client workC:\\Binders\\A')
       expect(trigger?.title).toBe('Client work. Switch Binder')
       act(() => { trigger?.click() })
-      expect(container.querySelector('[data-switcher-current]')?.textContent).toContain('Client work')
+      expect(document.querySelector('[data-switcher-current]')?.textContent).toContain('Client work')
       expect(rowNames()).toEqual(['C:\\Binders\\B', 'D:\\Thesis', 'F:\\USB\\Drafts'])
    })
 
@@ -240,9 +240,49 @@ describe('on the Main menu\'s rail', () => {
    it('opens once on a request, and says it did', () => {
       const handled = vi.fn()
       renderRail(makeControls(), { openRequested: true, onOpenRequestHandled: handled })
-      expect(container.querySelector('[data-binder-switcher]')).not.toBeNull()
+      expect(document.querySelector('[data-binder-switcher]')).not.toBeNull()
       expect(document.activeElement).toBe(searchField())
       expect(handled).toHaveBeenCalledOnce()
+   })
+
+   it('paints its list above the page: portaled to the body, fixed, on the popover layer', () => {
+      renderRail(makeControls())
+      act(() => { container.querySelector<HTMLElement>('[data-rail-binder]')?.click() })
+      const list = document.querySelector<HTMLElement>('[data-binder-switcher]')!
+      expect(container.contains(list)).toBe(false)
+      expect(list.parentElement).toBe(document.body)
+      expect(list.className).toContain('fixed')
+      expect(list.className).toContain('z-[9999]')
+   })
+
+   it('keeps the 320 px list on screen when the rail head sits near the right edge', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+         return this.hasAttribute('data-binder-switcher') ? 320 : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+         return this.hasAttribute('data-binder-switcher') ? 400 : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+         return (this.contains(document.querySelector('[data-rail-binder]')) && this !== document.body
+            ? new DOMRect(window.innerWidth - 100, 20, 240, 40)
+            : new DOMRect(0, 0, 0, 0))
+      })
+      renderRail(makeControls())
+      act(() => { container.querySelector<HTMLElement>('[data-rail-binder]')?.click() })
+      const list = document.querySelector<HTMLElement>('[data-binder-switcher]')!
+      expect(parseFloat(list.style.left) + 320).toBeLessThanOrEqual(window.innerWidth - 12)
+      expect(parseFloat(list.style.left)).toBeGreaterThanOrEqual(12)
+      vi.restoreAllMocks()
+   })
+
+   it('stays open on a press inside the list, and closes on a press outside', () => {
+      renderRail(makeControls())
+      act(() => { container.querySelector<HTMLElement>('[data-rail-binder]')?.click() })
+      const list = document.querySelector<HTMLElement>('[data-binder-switcher]')!
+      act(() => { list.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+      expect(document.querySelector('[data-binder-switcher]')).not.toBeNull()
+      act(() => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+      expect(document.querySelector('[data-binder-switcher]')).toBeNull()
    })
 
    it('draws nothing without a native Binder', () => {

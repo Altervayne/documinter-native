@@ -1,85 +1,45 @@
-// -- Type Imports --
-import type { TypstPreviewResult } from '../lib/typst/compilePreview'
-
 // -- Lib Imports --
-import { blockCountLabel, quarantineCounts } from '../lib/typst/blockDiagnostics'
+import { compileStatusView, type CompileStatusInput } from '../lib/typst/compileStatusView'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 
 // #############
+// # CONSTANTS #
+// #############
+
+const DOT_CLASS = { green: 'bg-green', yellow: 'bg-yellow', red: 'bg-red' } as const
+
+// #############
 // # COMPONENT #
 // #############
 
-interface TypstCompileStatusProps {
-   /** The newest settled compile, or null before the first one settles. */
-   result:            TypstPreviewResult | null
-   hasLastGoodResult: boolean
-   isCompileSlow:     boolean
-   /** A gesture drawn on the page image and compiled on release, which the status names while it runs. */
-   activity?:         string | null
+interface TypstCompileStatusProps extends CompileStatusInput {
+   /** The dot alone, its words kept for the tooltip and screen readers: a toolbar short of room. */
+   isCompact?: boolean
 }
 
 /** The compile status at the right of a Typst pane toolbar: what a gesture on the page is doing while it runs,
  *  "Up to date", "Compiling..." once a compile runs long enough to notice, how many blocks a good compile
  *  quarantined (red) or holds as pending (waiting), or a failure that says whether the last good version is still
  *  on screen. Renders nothing before the first compile settles, unless that compile is already slow. */
-export function TypstCompileStatus({ result, hasLastGoodResult, isCompileSlow, activity = null }: TypstCompileStatusProps) {
+export function TypstCompileStatus({ isCompact = false, ...input }: TypstCompileStatusProps) {
    const { t } = useLang()
+   const view = compileStatusView(input, t)
+   if (view === null) return null
 
-   if (activity !== null) {
+   const dot = <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_CLASS[view.dot]}`} />
+   if (isCompact) {
       return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
-            {activity}
+         <span role="status" title={view.text} aria-label={view.text} className="flex shrink-0 items-center px-1">
+            {dot}
          </span>
       )
    }
-
-   if (isCompileSlow) {
-      return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
-            {t.typstPreviewCompiling}
-         </span>
-      )
-   }
-
-   if (result === null) return null
-
-   if (!result.ok) {
-      return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-red">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red" />
-            {hasLastGoodResult ? t.typstPreviewShowingLastGood : t.typstPreviewErrors}
-         </span>
-      )
-   }
-
-   const counts = quarantineCounts(result)
-
-   if (counts.error > 0) {
-      return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-red">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red" />
-            {blockCountLabel(counts.error, t.typstBlocksQuarantinedOne, t.typstBlocksQuarantinedMany)}
-         </span>
-      )
-   }
-
-   if (counts.pending > 0) {
-      return (
-         <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow" />
-            {blockCountLabel(counts.pending, t.typstBlocksPendingOne, t.typstBlocksPendingMany)}
-         </span>
-      )
-   }
-
    return (
-      <span role="status" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green" />
-         {t.typstPreviewUpToDate}
+      <span role="status" className={`flex items-center gap-1.5 whitespace-nowrap text-xs ${view.isError ? 'text-red' : 'text-muted'}`}>
+         {dot}
+         {view.text}
       </span>
    )
 }

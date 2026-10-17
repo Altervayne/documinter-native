@@ -3,11 +3,13 @@
  * every other Binder with its tab count, then New Binder, Open an existing Binder and Manage Binders. Reads its
  * controls from NativeBinderContext, so it renders nothing on the web (no provider). It heads the Main menu's rail
  * (the `rail` look: the name over the folder path, two chevrons); the `band` look is the band-button form it had on
- * row 1. Dropdown mirrors FileMenu's in-flow absolute pattern for visual parity.
+ * row 1. The dropdown is portaled to the body, on the popover layer and clamped on screen: the rail clips what
+ * overflows it, and the section page beside it would otherwise paint over a 320 px list.
  */
 
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 // -- Icon Imports --
 import { ArrowLeft, Check, ChevronsUpDown, FolderOpen, FolderPlus, Library } from 'lucide-react'
@@ -22,6 +24,7 @@ import { ManageBindersWindow } from '../organisms/ManageBindersWindow'
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 import { useNativeBinderControls } from '../contexts/NativeBinderContext'
+import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
 // -- Utils Imports --
 import { clsx } from '../lib/clsx'
@@ -39,9 +42,10 @@ import type { T } from '../lib/i18n'
 // # CONSTANTS #
 // #############
 
-// Sized to the dropdown's own width, for the right-edge guard (same approach as FileMenu).
-const DROPDOWN_WIDTH = 320
-const EDGE_MARGIN    = 8
+// The gap between the trigger and its dropdown (mt-1.5), and the rail look's inset (the trigger is inset 8 px from
+// the rail's edge, so the list hangs from the trigger, not from the rail).
+const DROPDOWN_GAP_PX   = 6
+const RAIL_INSET_PX     = 8
 
 // ###########
 // # HELPERS #
@@ -82,7 +86,7 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
    const [creating, setCreating]       = useState(false)
    const [query, setQuery]             = useState('')
    const [highlight, setHighlight]     = useState(0)
-   const [alignRight, setAlignRight]   = useState(false)
+   const [anchorRect, setAnchorRect]   = useState<DOMRect | null>(null)
    const [manageOpen, setManageOpen]   = useState(false)
    const containerRef = useRef<HTMLDivElement>(null)
    // The latest refresh, for the effect that runs it whenever the menu opens: the host hands a new one each render.
@@ -93,19 +97,23 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
       if (!open) return
       refreshRef.current?.()
       function handleOutsideMouseDown(event: MouseEvent) {
-         if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
+         const target = event.target as Element
+         if (containerRef.current?.contains(target) || target.closest('[data-binder-switcher]') !== null) return
+         setOpen(false)
       }
       document.addEventListener('mousedown', handleOutsideMouseDown)
       return () => document.removeEventListener('mousedown', handleOutsideMouseDown)
    }, [open])
 
-   // On a narrow window a left-aligned dropdown could overflow the right edge; flip when there is no room.
+   // The list hangs under the trigger; its place is measured when it opens, and the popover clamps it on screen.
    useLayoutEffect(() => {
       if (!open) return
-      const containerRect = containerRef.current?.getBoundingClientRect()
+      const rect = containerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const inset = look === 'rail' ? RAIL_INSET_PX : 0
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (containerRect) setAlignRight(containerRect.left + DROPDOWN_WIDTH > window.innerWidth - EDGE_MARGIN)
-   }, [open])
+      setAnchorRect(new DOMRect(rect.left + inset, rect.top, rect.width - inset, rect.height + DROPDOWN_GAP_PX))
+   }, [open, look])
 
    // Ctrl+Shift+O opens the menu on its search field, and closes it again. It waits while a dialog is open.
    const hasControls = controls !== null
@@ -222,12 +230,8 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
             />
          )}
 
-         {open && (
-            <div
-               data-binder-switcher=""
-               className={`absolute top-full mt-1.5 w-80 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : look === 'rail' ? 'left-2' : 'left-0'}`}
-               style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}
-            >
+         {open && anchorRect !== null && (
+            <SwitcherPopover anchorRect={anchorRect}>
                {creating ? (
                   // ==== Create view ====
                   <div className="flex flex-col gap-2 p-3">
@@ -310,11 +314,32 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
                      {error !== null && <p role="alert" className="px-3 py-2 text-[11px] text-red">{error}</p>}
                   </>
                )}
-            </div>
+            </SwitcherPopover>
          )}
 
          {manageOpen && <ManageBindersWindow controls={controls} onClose={() => setManageOpen(false)} />}
       </div>
+   )
+}
+
+// ###########
+// # POPOVER #
+// ###########
+
+/** The dropdown's shell: portaled to the body, fixed on the popover layer (z-[9999], like the app's menus) and
+ *  clamped to the window by the shared hook, so neither the rail's clip nor the page beside it can cover it. */
+function SwitcherPopover({ anchorRect, children }: { anchorRect: DOMRect; children: ReactNode }) {
+   const { ref, top, left } = useViewportClampedPosition<HTMLDivElement>({ type: 'rect', rect: anchorRect })
+   return createPortal(
+      <div
+         ref={ref}
+         data-binder-switcher=""
+         className="fixed z-[9999] w-80 rounded-lg border border-border bg-raised shadow-xl overflow-hidden"
+         style={{ top, left, animation: 'menu-in 120ms ease-out both', transformOrigin: '0% 0%' }}
+      >
+         {children}
+      </div>,
+      document.body,
    )
 }
 

@@ -34,9 +34,11 @@ interface SampleSetSwitcherProps {
    onShow:        (sampleId: string) => void
    onEdit:        () => void
    onNewFromJson: () => void
+   /** The name cut shorter, the full name kept for the tooltip: a toolbar short of room. */
+   isCompact?:    boolean
 }
 
-export function SampleSetSwitcher({ samples, activeId, onShow, onEdit, onNewFromJson }: SampleSetSwitcherProps) {
+export function SampleSetSwitcher({ samples, activeId, onShow, onEdit, onNewFromJson, isCompact = false }: SampleSetSwitcherProps) {
    const { t } = useLang()
    const [anchor, setAnchor] = useState<DOMRect | null>(null)
    const buttonRef = useRef<HTMLButtonElement>(null)
@@ -50,7 +52,7 @@ export function SampleSetSwitcher({ samples, activeId, onShow, onEdit, onNewFrom
             type="button"
             title={active === null ? undefined : t.typstDataSetTitle.replace('{name}', () => active.name)}
             onClick={() => setAnchor(isOpen ? null : buttonRef.current?.getBoundingClientRect() ?? null)}
-            className={`inline-flex max-w-[200px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-data/45 py-[3px] pl-2 pr-1.5 text-xs font-medium leading-4 text-data transition-colors hover:bg-data/18 ${
+            className={`inline-flex ${isCompact ? 'max-w-[96px]' : 'max-w-[200px]'} shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-data/45 py-[3px] pl-2 pr-1.5 text-xs font-medium leading-4 text-data transition-colors hover:bg-data/18 ${
                isOpen ? 'bg-data/18' : 'bg-data/10'
             }`}
          >

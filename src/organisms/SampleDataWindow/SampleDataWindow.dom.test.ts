@@ -347,3 +347,68 @@ describe('the window', () => {
       expect(window!.style.left).toBe('8px')
    })
 })
+
+describe('the JSON tab', () => {
+   function openJson(): HTMLTextAreaElement {
+      show(sheet())
+      const toggle = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(button => button.title === en.typstDataJson)
+      click(toggle)
+      const area = document.body.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${en.typstDataJson}"]`)
+      if (area === null) throw new Error('no JSON area')
+      return area
+   }
+
+   it('fills the window body in both directions, and leaves the footer in its place', () => {
+      const area = openJson()
+      const box = area.parentElement!
+      // The body is a column and the editor takes what the notice leaves of it, wide as the body; the textarea and
+      // its highlighted layer fill the box, so they follow the floating window's resizes.
+      const body = box.parentElement!
+      expect(body.className).toContain('flex-col')
+      expect(body.className).toContain('flex-1')
+      expect(box.className).toContain('flex-1')
+      expect(box.className).not.toMatch(/(^|\s)(max-)?w-/)
+      expect(area.className).toContain('absolute')
+      expect(area.className).toContain('inset-0')
+      expect(area.className).toContain('w-full')
+      expect(area.className).toContain('h-full')
+      expect(box.querySelector('.tok-backdrop')!.className).toContain('inset-0')
+      // The footer (the validity line and Import / Export) stays under the body, outside it.
+      const footer = body.nextElementSibling!.nextElementSibling!
+      expect(footer.className).toContain('border-t')
+      expect(footer.textContent).toContain(en.typstDataValid)
+   })
+
+   it('highlights the JSON with the app\'s tokens under the text', () => {
+      const area = openJson()
+      const backdrop = area.parentElement!.querySelector('.tok-backdrop')!
+      expect(backdrop.getAttribute('aria-hidden')).toBe('true')
+      // The backdrop is the same text as the area, tokenized: keys, strings, numbers and punctuation get a class.
+      expect(backdrop.textContent!.startsWith(area.value)).toBe(true)
+      expect(backdrop.querySelector('.tok-fn')).not.toBeNull()
+      expect(backdrop.querySelector('.tok-str')).not.toBeNull()
+      expect(backdrop.querySelector('.tok-op')).not.toBeNull()
+      expect(backdrop.querySelector('.tok-fn')!.textContent).toBe('"fair"')
+   })
+
+   it('keeps editing as it was: a draft is validated, and only valid JSON object text is applied on blur', () => {
+      const area = openJson()
+      const setValue = (text: string): void => {
+         act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text)
+            area.dispatchEvent(new Event('input', { bubbles: true }))
+         })
+      }
+      setValue('{ "fair": ')
+      expect(footerText()).toContain(en.typstDataJsonInvalid.replace('{line}', '1'))
+      // The highlighted layer follows the draft as it is typed.
+      expect(area.parentElement!.querySelector('.tok-backdrop')!.textContent!.startsWith('{ "fair": ')).toBe(true)
+      act(() => area.blur())
+      expect(commits).toEqual([])
+      setValue('{ "fair": { "accent": "#123456" }, "exhibitors": [] }')
+      act(() => { area.focus() })
+      act(() => area.blur())
+      expect(commits).toHaveLength(1)
+      expect(sampleData().fair.accent).toBe('#123456')
+   })
+})

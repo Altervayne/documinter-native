@@ -33,7 +33,9 @@ interface SaveStatusIndicatorProps {
 /** Whether the active document's work is saved, in the menu bar (and in its fallback, which keeps it). Text on the
  *  band, not a button: it sits on the band, where the green and yellow of the surfaces would not read, so the glyph
  *  tells the states apart and the label takes band text. With its words it lets a press fall through, so the row
- *  drags the window; folded to a glyph it takes the press, so its tooltip can show. */
+ *  drags the window; folded to a glyph it takes the press only
+ *  while it shows (for its tooltip). Faded out it keeps its room, so the row does not jump, but never takes a press: the
+ *  band behind it is the window's drag handle. */
 export function SaveStatusIndicator({ status, neverSaved, folded = false }: SaveStatusIndicatorProps) {
    const { t } = useLang()
    // Remember the last non-clean status so the pill keeps showing that label while it fades out after
@@ -57,7 +59,7 @@ export function SaveStatusIndicator({ status, neverSaved, folded = false }: Save
          title={folded ? label : undefined}
          className={clsx(
             'shrink-0 h-7 px-1.5 inline-flex items-center gap-1.5 font-sans text-xs leading-none whitespace-nowrap select-none',
-            folded ? '' : 'pointer-events-none',
+            folded && isVisible ? '' : 'pointer-events-none',
             !neverSaved && 'transition-opacity duration-500',
             isVisible ? 'opacity-100' : 'opacity-0',
             !neverSaved && displayed === 'saving' ? 'text-band-muted' : 'text-band-text',

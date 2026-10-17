@@ -44,6 +44,7 @@ import { useSampleTreeEdits } from '../../hooks/useSampleTreeEdits'
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
+import { HighlightedTextarea } from '../../atoms/HighlightedTextarea'
 import { WindowTitleIcon } from '../../molecules/WindowTitleIcon'
 import { SampleForm } from './SampleForm'
 import { cellKey } from './cellTools'
@@ -67,6 +68,11 @@ const TOP = 84
 // The window floats over the left dock, so the page's right column and the copy being edited stay in view.
 const MARGIN = 8
 const INITIAL_POSITION = { top: TOP, left: MARGIN }
+
+// The JSON view fills what the window body leaves below the notice, in both directions, and follows the window's
+// resizes. The box carries the border and the fill; the two highlighted layers sit inside it and share the metrics.
+const JSON_BOX = 'mt-2.5 min-h-[160px] flex-1 rounded-md border border-border bg-control focus-within:border-accent-fill/60'
+const JSON_METRICS = 'font-mono text-[11.5px] leading-[1.6] px-3 py-2.5 whitespace-pre [tab-size:2]'
 
 // #############
 // # COMPONENT #
@@ -221,7 +227,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
             <span className="font-mono text-[11px] text-muted">{`${slugify(sample.name) || 'sample'}.json`}</span>
          </div>
 
-         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3.5 pt-1">
+         <div className={`min-h-0 flex-1 overflow-y-auto px-3.5 pb-3.5 pt-1 ${mode === 'json' ? 'flex flex-col' : ''}`}>
             {unknown.length > 0 && (
                <div className="mb-0.5 mt-2.5 flex flex-col gap-1.5 rounded-md border border-data/40 bg-data/9 px-2.5 py-2 text-xs leading-[17px] text-text">
                   <div className="flex items-start gap-2">
@@ -252,10 +258,12 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                   reveal={reveal}
                />
             ) : (
-               <textarea
+               <HighlightedTextarea
                   value={jsonDraft ?? sample.json}
-                  spellCheck={false}
-                  aria-label={t.typstDataJson}
+                  language="json"
+                  ariaLabel={t.typstDataJson}
+                  metrics={JSON_METRICS}
+                  className={JSON_BOX}
                   onChange={event => setJsonDraft(event.target.value)}
                   onBlur={() => {
                      if (jsonDraft !== null && draftRead?.ok === true && draftRead.value !== null && typeof draftRead.value === 'object' && !Array.isArray(draftRead.value)) {
@@ -263,8 +271,6 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                         setJsonDraft(null)
                      }
                   }}
-                  className="mt-2.5 block min-h-[420px] w-full resize-none whitespace-pre rounded-md border border-border bg-control px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text outline-none focus:border-accent-fill/60"
-                  style={{ tabSize: 2 }}
                />
             )}
          </div>

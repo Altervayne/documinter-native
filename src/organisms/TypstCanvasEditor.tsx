@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
-import { Magnet, RefreshCw, ScanEye } from 'lucide-react'
+import { ScanEye } from 'lucide-react'
 
 // -- Type Imports --
 import type { DocMeta } from '../types'
@@ -84,12 +84,10 @@ import { useTypstTreeCell } from '../hooks/useTypstTreeCell'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
-import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
 import { TypstDiagnosticsStrip } from '../molecules/TypstDiagnosticsStrip'
 import {
    TypstFloatingToolbar, type ToolbarEditAction, type ToolbarFitFrameAction, type ToolbarLockAction, type ToolbarPositionAction,
 } from '../molecules/TypstFloatingToolbar'
-import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstDataMarks } from '../molecules/TypstDataMarks'
 import { TypstMenuTargetMarks } from '../molecules/TypstMenuTargetMarks'
 import { TypstRuleChrome } from '../molecules/TypstRuleChrome'
@@ -97,7 +95,6 @@ import { TypstEmptyNodeMarks } from '../molecules/TypstEmptyNodeMarks'
 import { TypstCellOutline } from '../molecules/TypstCellOutline'
 import { TypstPlacedChrome } from '../molecules/TypstPlacedChrome'
 import { TypstColumnDividers } from '../molecules/TypstColumnDividers'
-import { TypstModeIndicator } from '../molecules/TypstModeIndicator'
 import { TypstTemplateBanner } from '../molecules/TypstTemplateBanner'
 import { TypstLinesBanner } from '../molecules/TypstLinesBanner'
 import { TypstTableLinesChrome } from '../molecules/TypstTableLinesChrome'
@@ -105,10 +102,10 @@ import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
 import { TypstPageMark } from '../molecules/TypstPageMark'
 import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
-import { TypstZoomControl } from '../molecules/TypstZoomControl'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { TypstGuideDragLabels } from '../molecules/TypstGuideDragLabels'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
+import { TypstCanvasBar } from './TypstCanvasBar'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
@@ -163,6 +160,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const sampleWindow = useSampleWindow()
    const { showToast } = useToast()
    const press = typst.press
+   const activeSampleId = press?.activeSample
    const chips = useFieldChips()
    const atomBoxes = lastGoodResult?.atomBoxes ?? []
 
@@ -549,50 +547,28 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    return (
       <div className="flex h-full overflow-hidden">
          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border bg-frame px-2 py-1.5">
-               <div className="flex min-w-0 items-center gap-2">
-                  <button
-                     type="button"
-                     onClick={recompile}
-                     className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-text cursor-pointer"
-                  >
-                     <RefreshCw size={13} />
-                     {t.typstPreviewCompile}
-                  </button>
-                  <TypstModeIndicator isTemplate={mode === 'template'} />
-               </div>
-               <div className="flex min-w-0 items-center gap-2">
-                  {press !== undefined && press.fields.length > 0 && (
-                     <SampleSetSwitcher
-                        samples={press.samples.map(sample => ({
-                           id:        sample.id,
-                           name:      sample.name,
-                           countText: sampleCountLabel(press, sample.json, t),
-                        }))}
-                        activeId={press.activeSample ?? null}
-                        onShow={pressActions.showSample}
-                        onEdit={() => { if (press.activeSample !== undefined) sampleWindow.open(press.activeSample) }}
-                        onNewFromJson={() => void importSample()}
-                     />
-                  )}
-                  <button
-                     type="button"
-                     aria-pressed={snapping}
-                     title={t.typstCanvasSnapTitle}
-                     onClick={() => setSnapping(current => !current)}
-                     className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        snapping ? 'border-accent-fill/50 bg-accent-fill/14 text-accent-text' : 'border-border text-muted hover:bg-hover hover:text-text'
-                     }`}
-                  >
-                     <Magnet size={13} />
-                     {t.typstCanvasSnap}
-                  </button>
-                  {!isDesktopOnly && <TypstZoomControl zoom={editing.zoom} shownPercent={zoom.shownPercent} onCommand={zoom.run} />}
-                  {!isDesktopOnly && (
-                     <TypstCompileStatus result={result} hasLastGoodResult={lastGoodResult !== null} isCompileSlow={isCompileSlow} activity={placed.activity ?? columns.activity ?? linesActivity} />
-                  )}
-               </div>
-            </div>
+            <TypstCanvasBar
+               documentKey={documentKey}
+               isTemplate={mode === 'template'}
+               onCompile={recompile}
+               samples={press !== undefined && press.fields.length > 0
+                  ? {
+                     entries: press.samples.map(sample => ({
+                        id:        sample.id,
+                        name:      sample.name,
+                        countText: sampleCountLabel(press, sample.json, t),
+                     })),
+                     activeId:      activeSampleId ?? null,
+                     onShow:        pressActions.showSample,
+                     onEdit:        activeSampleId === undefined ? null : () => sampleWindow.open(activeSampleId),
+                     onNewFromJson: () => void importSample(),
+                  }
+                  : null}
+               isSnapping={snapping}
+               onToggleSnap={() => setSnapping(current => !current)}
+               zoom={isDesktopOnly ? null : { zoom: editing.zoom, shownPercent: zoom.shownPercent, onCommand: zoom.run }}
+               status={isDesktopOnly ? null : { result, hasLastGoodResult: lastGoodResult !== null, isCompileSlow, activity: placed.activity ?? columns.activity ?? linesActivity }}
+            />
 
             {mode === 'template' && <TypstTemplateBanner onDone={editing.leaveTemplate} />}
             {isLinesMode && <TypstLinesBanner mode={lines} paintOf={paintOf} />}

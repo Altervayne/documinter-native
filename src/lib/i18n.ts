@@ -915,6 +915,9 @@ export const translations = {
       typstCanvasEditSource:      'Edit source',
       typstCanvasSnap:            'Snap',
       typstCanvasSnapTitle:       'Snap to margins, guides and block edges (hold Alt to move freely)',
+      // The canvas bar's More menu, where its trailing items go on a narrow pane
+      typstBarMore:               'More',
+      typstBarMoreSamples:        'Sample data',
       // A placed item on the page and in the Block panel
       typstPlacedAnchor:          'Anchor',
       typstPlacedAnchorChip:      'Anchor: {name}',
@@ -3540,6 +3543,9 @@ export const translations = {
       typstCanvasEditSource:      'Modifier la source',
       typstCanvasSnap:            'Magnétisme',
       typstCanvasSnapTitle:       'Aligner sur les marges, les repères et les bords des blocs (maintenez Alt pour déplacer librement)',
+      // The canvas bar's More menu, where its trailing items go on a narrow pane
+      typstBarMore:               'Plus',
+      typstBarMoreSamples:        'Données d\'exemple',
       // A placed item on the page and in the Block panel
       typstPlacedAnchor:          'Ancre',
       typstPlacedAnchorChip:      'Ancre : {name}',

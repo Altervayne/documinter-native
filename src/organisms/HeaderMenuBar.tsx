@@ -378,10 +378,10 @@ export function HeaderMenuBar({
             )}
 
             {/* The save state is text, not a button; the document's own, so the workspace only. */}
+            {/* No Cluster around it: a lone item needs no group, and a box of its own would sit between a press and
+                the group's drag region while the indicator is faded out. */}
             {isDocumentMode && hasDocument && (
-               <Cluster>
-                  <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} folded={facts.saveFolded} />
-               </Cluster>
+               <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} folded={facts.saveFolded} />
             )}
 
             {/* Document history: Undo / Redo, disabled at the ends of the stack. Ctrl+Z / Ctrl+Y live in

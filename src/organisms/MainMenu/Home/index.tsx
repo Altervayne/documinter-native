@@ -14,7 +14,7 @@ import { FilePlus, FileType, Library } from 'lucide-react'
 
 // -- Component Imports --
 import { KindMark } from '../../../atoms/KindMark'
-import { LogoMono } from '../../../atoms/Logo'
+import { LogoColor } from '../../../atoms/Logo'
 import { SectionStrip } from '../SectionParts'
 
 // -- Context Imports --
@@ -75,7 +75,7 @@ export function Home({ binderName, refreshToken, openTabs, onNewDocument, onOpen
          <div data-start-surface="" className="flex-1 min-h-0 overflow-y-auto flex justify-center bg-start">
             <div className="w-full max-w-[640px] px-6 pt-[34px] pb-[30px] flex flex-col gap-[22px]">
                <div className="flex items-center gap-3">
-                  <LogoMono className="h-8 w-auto shrink-0 text-muted opacity-50" />
+                  <LogoColor className="h-8 w-auto shrink-0" />
                   <div className="min-w-0 text-[13px] text-muted">
                      <div className="text-[17px] leading-6 font-semibold text-text">
                         {hasOpen
