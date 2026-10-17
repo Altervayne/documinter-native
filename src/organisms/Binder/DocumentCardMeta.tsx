@@ -25,7 +25,7 @@ export function DocumentCardMeta({ record }: DocumentCardMetaProps) {
    return (
       <div className="flex flex-col gap-2.5 min-w-0 flex-1 p-3.5">
          <div className="flex items-center gap-2 min-w-0">
-            <KindMark kind={record.kind} tone="list" />
+            <KindMark kind={record.kind} press={record.press === true} tone="list" />
             <span className="text-sm font-semibold text-text truncate min-w-0">
                {meta.title || t.untitledDoc}
             </span>

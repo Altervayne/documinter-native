@@ -252,6 +252,9 @@ export interface BinderDocumentRecord {
    sectionTitles:   string[]           // all section titles (cheap; count = .length)
    contentText:     string             // flattened plain text of every block (for full-text search)
    previewSections: PreviewSection[]   // first N blocks, section-grouped, image src stripped, no base64
+   /** A Typst document filled from data (isPressDocument), derived from the content on every record build, never set
+    *  by hand. Absent on a record written before the fact existed: unknown, shown as not Press until the record is rebuilt. */
+   press?:          boolean
    docTheme:        'light' | 'dark'
    docAccent:       string
    schemaVersion:   number

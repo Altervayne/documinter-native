@@ -14,6 +14,15 @@ function folder(id: string, name: string, parentId = '0'): BinderFolderRecord {
 }
 
 describe('recentDocuments', () => {
+   it('carries the Press fact, and reads a record that never stated it as not Press', () => {
+      const recents = recentDocuments([
+         { ...record('press', '2026-10-03T00:00:00Z'), kind: 'typst', press: true },
+         { ...record('plain', '2026-10-02T00:00:00Z'), kind: 'typst', press: false },
+         { ...record('unknown', '2026-10-01T00:00:00Z'), kind: 'typst' },
+      ], [])
+      expect(recents.map(recent => [recent.id, recent.press])).toEqual([['press', true], ['plain', false], ['unknown', false]])
+   })
+
    it('orders by the later of the last open and the last save, newest first', () => {
       const recents = recentDocuments([
          record('saved-late', '2026-10-05T00:00:00Z'),

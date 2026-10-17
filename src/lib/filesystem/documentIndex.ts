@@ -36,7 +36,7 @@ import {
  *  returned object keys are deterministic and match DocumentRow). rowid is deliberately absent, the
  *  mappers never need it. */
 const DOCUMENT_COLUMNS =
-   'id, kind, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
+   'id, kind, press, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt, title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json'
 
 /** The `folders` columns, same rationale as DOCUMENT_COLUMNS. */
 const FOLDER_COLUMNS = 'path, parentId, name, sortOrder, createdAt, updatedAt'
@@ -88,6 +88,11 @@ export class DocumentIndex {
       if (!(await DocumentIndex.columnExists(database, 'documents', 'kind'))) {
          await database.execute(`ALTER TABLE documents ADD COLUMN kind TEXT`)
       }
+      // v3: documents.press (absent on a v2 cache). Existing rows read back as unknown (NULL); the reconcile that
+      // follows every open rebuilds each readable file's record, so the column is filled before the lists read it.
+      if (!(await DocumentIndex.columnExists(database, 'documents', 'press'))) {
+         await database.execute(`ALTER TABLE documents ADD COLUMN press INTEGER`)
+      }
       await database.execute(
          `INSERT INTO meta (key, value) VALUES ($1, $2)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -126,11 +131,12 @@ export class DocumentIndex {
       const row = documentRecordToRow(record, path)
       await this.database.execute(
          `INSERT INTO documents (
-            id, kind, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt,
+            id, kind, press, path, folderId, sortOrder, createdAt, updatedAt, lastOpenedAt,
             title, docTheme, docAccent, schemaVersion, meta_json, sectionTitles_json, preview_json
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT(id) DO UPDATE SET
             kind = excluded.kind,
+            press = excluded.press,
             path = excluded.path,
             folderId = excluded.folderId,
             sortOrder = excluded.sortOrder,
@@ -145,7 +151,7 @@ export class DocumentIndex {
             sectionTitles_json = excluded.sectionTitles_json,
             preview_json = excluded.preview_json`,
          [
-            row.id, row.kind, row.path, row.folderId, row.sortOrder, row.createdAt, row.updatedAt, row.lastOpenedAt,
+            row.id, row.kind, row.press, row.path, row.folderId, row.sortOrder, row.createdAt, row.updatedAt, row.lastOpenedAt,
             row.title, row.docTheme, row.docAccent, row.schemaVersion, row.meta_json, row.sectionTitles_json, row.preview_json,
          ],
       )

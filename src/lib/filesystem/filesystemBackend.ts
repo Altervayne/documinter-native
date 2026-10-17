@@ -580,6 +580,22 @@ export async function createFilesystemBackend(binderRoot: string): Promise<Binde
       if (options?.touch !== false) await index.touchLastOpened(id, new Date().toISOString())
       // The file's own updatedAt is the truth; a legacy `.mint` carrying none falls back to the index row's.
       const record = await index.getDocumentById(id)
+      // A row whose Press fact was never stated (written before the column, or held unread by a reconcile) is
+      // rebuilt from the file just read, so no list shows a guess about a document that is now open.
+      if (record !== null && record.kind === 'typst' && record.press === undefined) {
+         await index.upsertDocument(buildDocumentRecord({
+            id,
+            content:      parsed.loaded,
+            meta:         migrateMeta(parsed.loaded.meta),
+            docTheme:     parsed.loaded.docTheme,
+            docAccent:    parsed.loaded.docAccent,
+            createdAt:    record.createdAt,
+            updatedAt:    record.updatedAt,
+            lastOpenedAt: record.lastOpenedAt,
+            folderId:     record.folderId,
+            sortOrder:    record.sortOrder,
+         }), path)
+      }
       return { ...parsed.loaded, updatedAt: parsed.updatedAt ?? record?.updatedAt ?? parsed.loaded.updatedAt }
    }
 

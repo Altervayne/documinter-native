@@ -16,6 +16,7 @@ import type { DocMeta, OpenDocument } from '../types'
 import { isEmptyDocument } from '../lib/document'
 import { fillShown } from '../lib/errors'
 import { valueFieldCount } from '../lib/typst/press/dataPanelRows'
+import { isPressDocument } from '../lib/typst/press/isPressDocument'
 import { sameTabModes, scrollToReveal, tabWidthMode, TAB_ACTIVE_MIN_PX, TAB_IDLE_MIN_PX, TAB_MAX_PX, type TabWidthMode } from '../lib/tabStripLayout'
 
 // -- Atom Imports --
@@ -72,7 +73,7 @@ interface TabChipContentProps {
    copyOf?:        string
 }
 
-/** How many data fields a tab's document is filled from: above zero, a Typst document is Press. */
+/** How many data fields a Typst tab's document is filled from, for its tooltip; Press itself is `isPressDocument`. */
 function pressFieldCount(openDocument: OpenDocument): number {
    return openDocument.kind === 'typst' ? valueFieldCount(openDocument.typst.press?.fields ?? []) : 0
 }
@@ -101,7 +102,7 @@ function TabChipContent({
          {/* The mark takes its hue on the active tab; an idle tab keeps the quiet text color. The Press fact is
              derived live from the document. */}
          <span className="shrink-0 size-4 grid place-items-center">
-            <KindMark kind={openDocument.kind} press={pressFieldCount(openDocument) > 0} tone={isActive ? 'active' : 'idle'} size={14} />
+            <KindMark kind={openDocument.kind} press={openDocument.kind === 'typst' && isPressDocument(openDocument.typst)} tone={isActive ? 'active' : 'idle'} size={14} />
          </span>
 
          {isEditing ? (

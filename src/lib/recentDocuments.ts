@@ -15,6 +15,8 @@ export interface RecentDocument {
    id:    string
    title: string
    kind:  DocumentKind
+   /** A Typst document filled from data, as the record last stored it; unknown reads as not Press. */
+   press: boolean
    /** The folders from the root down, joined with " / "; empty at the root. */
    folderPath: string
    /** ISO 8601: the later of the last open and the last save. */
@@ -49,6 +51,7 @@ export function recentDocuments(records: readonly BinderDocumentRecord[], folder
          id:         record.id,
          title:      record.meta.title,
          kind:       record.kind,
+         press:      record.press === true,
          folderPath: record.folderId === ROOT_FOLDER_ID ? '' : folderPathOf(record.folderId, folderById),
          touchedAt,
       }))

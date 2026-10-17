@@ -94,6 +94,19 @@ describe('StartSurface', () => {
       expect(handlers.onOpenBinder).toHaveBeenCalledOnce()
    })
 
+   it('marks a Press recent as Press and a Typst one with no stated fact as plain Typst', async () => {
+      await renderSurface([
+         { ...record('a', 'Invoice', 'typst'), press: true },
+         { ...record('b', 'Letter', 'typst'), press: false },
+         record('c', 'Old row', 'typst'),
+         record('d', 'Minutes', 'documint'),
+      ])
+      const marks = [...container.querySelectorAll<HTMLElement>('[data-recent-documents] [data-kind-mark]')]
+      expect(marks.map(mark => mark.dataset.kindMark).sort()).toEqual(['documint', 'press', 'typst', 'typst'])
+      const press = container.querySelector('[data-kind-mark="press"]')!
+      expect(press.closest('button')?.textContent).toContain('Invoice')
+   })
+
    it('moves between the cards with the arrow keys', async () => {
       await renderSurface([record('a', 'First', 'documint'), record('b', 'Second', 'documint')])
       const cards = [...container.querySelectorAll<HTMLButtonElement>('[data-recent-documents] > button')]

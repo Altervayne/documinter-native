@@ -12,7 +12,7 @@ import type { BinderDocumentRecord, BinderFolderRecord } from '../../types'
 
 /** Bumped when the on-disk index shape changes; stored in the `meta` table so a future rebuild can
  *  detect a stale cache and regenerate from the files (the files are the truth, this is a cache). */
-export const INDEX_SCHEMA_VERSION = 2
+export const INDEX_SCHEMA_VERSION = 3
 
 /** The `meta` key holding INDEX_SCHEMA_VERSION. */
 export const INDEX_SCHEMA_VERSION_KEY = 'indexSchemaVersion'
@@ -39,6 +39,7 @@ export const SCHEMA_STATEMENTS: string[] = [
    `CREATE TABLE IF NOT EXISTS documents (
       id TEXT PRIMARY KEY,
       kind TEXT,
+      press INTEGER,
       path TEXT UNIQUE,
       folderId TEXT,
       sortOrder INTEGER,
@@ -78,6 +79,8 @@ export const SCHEMA_STATEMENTS: string[] = [
 export interface DocumentRow {
    id:                 string
    kind:               string
+   /** 1 = Press, 0 = not, NULL = unknown (a row written before the column). */
+   press:              number | null
    path:               string
    folderId:           string
    sortOrder:          number
@@ -101,6 +104,7 @@ export function documentRecordToRow(record: BinderDocumentRecord, path: string):
    return {
       id:                 record.id,
       kind:               record.kind,
+      press:              record.press === undefined ? null : record.press ? 1 : 0,
       path,
       folderId:           record.folderId,
       sortOrder:          record.sortOrder,
@@ -127,6 +131,8 @@ export function rowToDocumentRecord(row: DocumentRow): BinderDocumentRecord {
       id:              row.id,
       // A row from before the kind column (NULL / absent) maps to the block-document default.
       kind:            row.kind === 'typst' ? 'typst' : 'documint',
+      // NULL (a row from before the column) stays unknown: the next rebuild of the record states it.
+      press:           row.press === null || row.press === undefined ? undefined : row.press === 1,
       meta:            JSON.parse(row.meta_json),
       createdAt:       row.createdAt,
       updatedAt:       row.updatedAt,

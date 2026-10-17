@@ -4,7 +4,7 @@ import {
    buildDocumentRecord, cloneSectionsWithFreshIds,
    assembleLoadedDocument, migrateListRecord, splitLoadedDocument,
 } from './documentRecord'
-import { buildTypstFixture } from './typst/model/fixtures'
+import { buildPressFixture, buildTypstFixture } from './typst/model/fixtures'
 import type { BinderDocumentRecord, DocMeta, Section } from '../types'
 
 const meta: DocMeta = { title: 'Doc', fields: [] }
@@ -74,6 +74,38 @@ describe('buildDocumentRecord', () => {
       expect(record.previewSections[0].blocks.map(block => block.id)).toContain('paragraph')
       // Image bytes never reach a card.
       expect(record.previewSections[0].blocks.find(block => block.id === 'cell-image')?.src).toBe('')
+   })
+})
+
+describe('buildDocumentRecord press', () => {
+   function recordOf(content: Parameters<typeof buildDocumentRecord>[0]['content']) {
+      return buildDocumentRecord({
+         id: 'doc', content, meta, docTheme: 'light', docAccent: '#2dcea8', createdAt: '', updatedAt: '', lastOpenedAt: undefined, folderId: '0', sortOrder: 0,
+      })
+   }
+
+   it('is true for a Typst document with a field that holds a value', () => {
+      expect(recordOf({ kind: 'typst', typst: buildPressFixture() }).press).toBe(true)
+   })
+
+   it('is false for a Typst document whose data layer holds only groups', () => {
+      const typst = buildPressFixture()
+      typst.press!.fields = [{ key: 'client', type: 'object', fields: [{ key: 'address', type: 'object', fields: [] }] }, { key: 'items', type: 'array', itemType: 'object', fields: [] }]
+      expect(recordOf({ kind: 'typst', typst }).press).toBe(false)
+   })
+
+   it('is false for a Typst document with no data layer, and for a Documint document', () => {
+      expect(recordOf({ kind: 'typst', typst: buildTypstFixture() }).press).toBe(false)
+      expect(recordOf({ kind: 'documint', sections }).press).toBe(false)
+   })
+
+   it('follows the content: adding the first field flips it on, removing the last flips it off', () => {
+      const typst = buildTypstFixture()
+      expect(recordOf({ kind: 'typst', typst }).press).toBe(false)
+      const filled = { ...typst, press: { fields: [{ key: 'total', type: 'number' as const }], samples: [] } }
+      expect(recordOf({ kind: 'typst', typst: filled }).press).toBe(true)
+      const emptied = { ...filled, press: { fields: [], samples: [] } }
+      expect(recordOf({ kind: 'typst', typst: emptied }).press).toBe(false)
    })
 })
 

@@ -41,11 +41,15 @@ describe('SCHEMA_STATEMENTS', () => {
       expect(joined).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(search_text)')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS folders')
       expect(joined).toContain('CREATE TABLE IF NOT EXISTS meta')
-      expect(INDEX_SCHEMA_VERSION).toBe(2)
+      expect(INDEX_SCHEMA_VERSION).toBe(3)
    })
 
    it('declares the kind column on the documents table', () => {
       expect(SCHEMA_STATEMENTS.join('\n')).toContain('kind TEXT')
+   })
+
+   it('declares the press column on the documents table', () => {
+      expect(SCHEMA_STATEMENTS.join('\n')).toContain('press INTEGER')
    })
 })
 
@@ -93,6 +97,24 @@ describe('document row round-trip', () => {
       // A row from before the kind column carries a NULL / absent value, which must read as documint.
       const legacyRow = { ...documentRecordToRow(record, 'b.mint'), kind: null as unknown as string }
       expect(rowToDocumentRecord(legacyRow).kind).toBe('documint')
+   })
+
+   it('round-trips the Press fact and reads a row with no fact as unknown', () => {
+      const pressRow = documentRecordToRow({ ...record, kind: 'typst', press: true }, 'a.mint')
+      expect(pressRow.press).toBe(1)
+      expect(rowToDocumentRecord(pressRow).press).toBe(true)
+
+      const plainRow = documentRecordToRow({ ...record, kind: 'typst', press: false }, 'b.mint')
+      expect(plainRow.press).toBe(0)
+      expect(rowToDocumentRecord(plainRow).press).toBe(false)
+
+      // A record that never stated the fact binds NULL, and a NULL or missing column reads back unknown, not false.
+      const unstated = documentRecordToRow({ ...record, kind: 'typst' }, 'c.mint')
+      expect(unstated.press).toBeNull()
+      expect(rowToDocumentRecord(unstated).press).toBeUndefined()
+      const beforeColumn = { ...unstated } as Partial<typeof unstated>
+      delete beforeColumn.press
+      expect(rowToDocumentRecord(beforeColumn as typeof unstated).press).toBeUndefined()
    })
 
    it('coerces a never-opened document lastOpenedAt through null and back to undefined', () => {

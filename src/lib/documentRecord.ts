@@ -10,6 +10,7 @@ import { normalizePresentation, type DocPresentationExtras } from './presentatio
 import { normalizeFormat, type DocFormat } from './format'
 import { cloneBlock } from './document'
 import { typstHeadingTitles, typstPreviewSections, typstSearchText } from './typst/model/text'
+import { isPressDocument } from './typst/press/isPressDocument'
 import type {
    DocMeta, DocState, Section, DocumentChrome, DocumentContent,
    BinderDocumentRecord, PreviewSection,
@@ -42,7 +43,7 @@ export interface DocPresentation {
 // ####################
 
 /** The caller-supplied identity + placement + presentation fields. Everything derived (sectionTitles,
- *  contentText, previewSections, schemaVersion) comes from `content`, so save and duplicate can never
+ *  contentText, previewSections, press, schemaVersion) comes from `content`, so save and duplicate can never
  *  drift there. `meta` is taken verbatim; the caller chooses live-state vs migrated. */
 export interface DocumentRecordParams {
    id:           string
@@ -58,19 +59,22 @@ export interface DocumentRecordParams {
 }
 
 /** The derived card fields: a Documint document reads its sections, a Typst document its level-1
- *  headings and every text leaf. */
-function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[] } {
+ *  headings and every text leaf. `press` is the one list fact a card shows beyond the kind: a Documint document is
+ *  never Press, a Typst document is when it is filled from data. */
+function derivedRecordFields(content: DocumentContent): { sectionTitles: string[]; contentText: string; previewSections: PreviewSection[]; press: boolean } {
    if (content.kind === 'typst') {
       return {
          sectionTitles:   typstHeadingTitles(content.typst),
          contentText:     typstSearchText(content.typst),
          previewSections: typstPreviewSections(content.typst),
+         press:           isPressDocument(content.typst),
       }
    }
    return {
       sectionTitles:   content.sections.map(section => section.title),
       contentText:     extractDocumentText(content.sections),
       previewSections: buildPreviewSections(content.sections),
+      press:           false,
    }
 }
 

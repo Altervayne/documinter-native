@@ -162,7 +162,7 @@ function RecentDocumentList({ documents, onOpen }: RecentDocumentListProps) {
                onKeyDown={event => handleKeyDown(event, index)}
                className={`${CARD} flex h-10 w-full items-center gap-2.5 px-3 text-[13px] text-text`}
             >
-               <KindMark kind={recent.kind} tone="list" />
+               <KindMark kind={recent.kind} press={recent.press} tone="list" />
                <span className="max-w-[260px] shrink-0 truncate">{recent.title || t.untitledDoc}</span>
                <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">{recent.folderPath}</span>
                <span className="shrink-0 text-[11.5px] text-muted">{formatRelativeTime(recent.touchedAt, lang)}</span>
