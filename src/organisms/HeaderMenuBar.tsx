@@ -1,12 +1,12 @@
 // -- React Imports --
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 // -- Type Imports --
 import type { DocState, DocumentKind, Mode, PaneId, PaneNode, SaveStatus } from '../types'
 import { isPanelVisible } from '../lib/paneTree'
 
 // -- Atom Imports --
-import { Button } from '../atoms/Button'
+import { BandButton } from '../atoms/BandButton'
 
 // -- Organism Imports --
 import { ExportModal } from './ExportModal'
@@ -34,9 +34,10 @@ import { pageViewGroup } from '../lib/typst/pageViewMenu'
 import type { TypstShellMenus } from '../contexts/typstShell'
 import { openTextFile } from '../lib/platform/fileTransfer'
 import { fileExtensionOf, fillShown, reportError } from '../lib/errors'
+import { giveWayFacts, MIN_DRAG_SPACE_PX, nextGiveWayLevel } from '../lib/bandGiveWay'
 
 // -- Icon Imports --
-import { Eye, Library, PanelLeftClose, Undo2, Redo2, Database } from 'lucide-react'
+import { Download, Eye, LayoutGrid, Undo2, Redo2, Database } from 'lucide-react'
 
 // -- Hook Imports --
 import { useErrorAttention } from '../hooks/useErrorAttention'
@@ -45,6 +46,7 @@ import { useErrorAttention } from '../hooks/useErrorAttention'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useBinderBackend } from '../contexts/BinderBackendContext'
+import { useRecovery } from '../contexts/RecoveryContext'
 
 // ====================
 //  Open format sniffing
@@ -152,30 +154,28 @@ interface HeaderMenuBarProps {
    typstMenus?: TypstShellMenus | null
 }
 
-// ####################
-// # RESPONSIVE COLLAPSE
-// ####################
-
-// Draggable slack kept between the left menus and right controls; when the bar can't hold the full
-// labels plus this gap, it collapses to icons (see index.css .hdr-compact).
-const MIN_DRAG_GAP = 32
+// #############
+// # GIVE WAY  #
+// #############
 
 /**
- * Measures the title bar and returns whether it must run compact (icon-only). The left and right groups
- * are shrink-0, so their measured widths are the real content widths; when they plus MIN_DRAG_GAP exceed
- * the bar, compact. The natural width is cached so it expands again only once the FULL content fits (no
- * oscillation). Measured before paint so the bar never flashes an overflow. resetKey (mode + language)
- * re-expands to re-measure the fresh label widths.
+ * Measures row one and returns the give-way level it must draw at (see lib/bandGiveWay). The left and right groups
+ * are shrink-0, so their measured widths are the real content widths; with the drag space they are what the row
+ * needs. The width needed at each level is cached when the row is drawn at it, so the row steps back up only once
+ * the level above is known to fit (no oscillation). Measured before paint so the bar never flashes an overflow.
+ * resetKey (anything that changes a label or adds a control) clears the cache and starts again from the full
+ * form, since the cached widths no longer describe the content. French gives way by itself: it is the measuring
+ * that decides, never a pixel constant.
  */
-function useHeaderCompaction(resetKey: string) {
-   const [compact, setCompact] = useState(false)
+function useHeaderGiveWay(resetKey: string) {
+   const [level, setLevel] = useState(0)
    // Only the setter is used: a window resize bumps it purely to trigger the measuring layout effect.
    const [, setSizeTick] = useState(0)
-   const barRef         = useRef<HTMLDivElement>(null)
-   const leftRef        = useRef<HTMLDivElement>(null)
-   const rightRef       = useRef<HTMLDivElement>(null)
-   const naturalWidthRef = useRef(0)
-   const prevKeyRef      = useRef(resetKey)
+   const barRef     = useRef<HTMLDivElement>(null)
+   const leftRef    = useRef<HTMLDivElement>(null)
+   const rightRef   = useRef<HTMLDivElement>(null)
+   const widthsRef  = useRef<(number | undefined)[]>([])
+   const prevKeyRef = useRef(resetKey)
 
    // A window resize bumps sizeTick so the measuring layout effect re-renders and re-measures.
    useEffect(() => {
@@ -186,11 +186,10 @@ function useHeaderCompaction(resetKey: string) {
       return () => observer.disconnect()
    }, [])
 
-   // Measured every commit (no deps), so it converges: each setCompact re-measures until the flag settles,
-   // a same-value setCompact bails without a re-render. Available width is the row-one slot (the flex-1 box
-   // between the band's wordmark and its window controls), so neither is part of the budget. A content
-   // change (mode / language) while compact drops to expanded first, since compact widths can't tell us
-   // the true full-label width.
+   // Measured every commit (no deps), so it converges: each setLevel re-measures until the level settles, a
+   // same-value setLevel bails without a re-render. Available width is the row-one slot (the flex-1 box between
+   // the band's wordmark and its window controls), so neither is part of the budget. A bar with no width (not laid
+   // out) keeps the full form.
    // eslint-disable-next-line react-hooks/exhaustive-deps
    useLayoutEffect(() => {
       const bar = barRef.current, left = leftRef.current, right = rightRef.current
@@ -198,17 +197,21 @@ function useHeaderCompaction(resetKey: string) {
       const available = bar.clientWidth
       const contentChanged = resetKey !== prevKeyRef.current
       prevKeyRef.current = resetKey
-      setCompact(wasCompact => {
-         if (contentChanged && wasCompact) return false
-         if (!wasCompact) {
-            naturalWidthRef.current = left.offsetWidth + right.offsetWidth + MIN_DRAG_GAP
-            return naturalWidthRef.current > available
-         }
-         return available < naturalWidthRef.current
-      })
+      if (contentChanged) {
+         widthsRef.current = []
+         if (level !== 0) { setLevel(0); return }
+      }
+      if (available <= 0) return
+      widthsRef.current[level] = left.offsetWidth + right.offsetWidth + MIN_DRAG_SPACE_PX
+      setLevel(nextGiveWayLevel(level, available, widthsRef.current))
    })
 
-   return { compact, barRef, leftRef, rightRef }
+   return { level, barRef, leftRef, rightRef }
+}
+
+// One group of controls on row one: 4 px between its members.
+function Cluster({ children }: { children: ReactNode }) {
+   return <div className="shrink-0 flex items-center gap-1">{children}</div>
 }
 
 // #############
@@ -233,10 +236,14 @@ export function HeaderMenuBar({
    const isTypst        = kind === 'typst'
    const isMarkdownOnly = !isPanelVisible(paneLayout, 'wysiwyg')
 
-   // Title-bar responsive collapse, keyed on mode + lang (both resize the labels) and on the error status
-   // item showing (it widens the right group), so it re-measures.
-   const hasUnseenErrors = useErrorAttention().unseen > 0
-   const { compact, barRef, leftRef, rightRef } = useHeaderCompaction(`${mode}-${lang}-${hasUnseenErrors}`)
+   // Row-one give-way, keyed on what changes a label or adds a control: the mode and language (they resize the
+   // labels), the document and its kind (Preview, the save state) and the two counts (they widen the right group),
+   // so a change re-measures from the full form.
+   const unseenErrors  = useErrorAttention().unseen
+   const recoveryCount = useRecovery()?.copyCount ?? 0
+   const { level, barRef, leftRef, rightRef } = useHeaderGiveWay(`${mode}-${lang}-${hasDocument}-${kind}-${unseenErrors}-${recoveryCount}`)
+   const facts    = giveWayFacts(level)
+   const gapClass = facts.countsTight ? 'gap-2' : 'gap-3'
 
    // =============
    //  File actions
@@ -315,157 +322,175 @@ export function HeaderMenuBar({
       <>
          {/* Row one of the band (AppBand), between its wordmark and its window controls. data-tauri-drag-region
              turns the empty areas into the native window drag handle (inert in the browser; in Tauri only the
-             region itself drags, so menus stay clickable). flex-1 min-w-0 so it yields width to the controls
-             first; when low the labels fold, and overflow stays WITHIN this box. */}
-         <div ref={barRef} data-tauri-drag-region className={`flex-1 min-w-0 self-stretch flex items-center gap-1 ${compact ? 'hdr-compact' : ''}`}>
+             region itself drags, so no button carries it). flex-1 min-w-0 so it yields width to the controls
+             first; when low the labels fold, and overflow stays WITHIN this box. No padding of its own: the band
+             owns the wordmark and the window controls, and the budget excludes both. */}
+         <div ref={barRef} data-tauri-drag-region data-give-way-level={level} className="flex-1 min-w-0 self-stretch flex items-center">
 
-            {/* Left group: the menus. shrink-0 so useHeaderCompaction reads its true content width. */}
-            <div ref={leftRef} data-tauri-drag-region className="flex items-center gap-1 shrink-0 min-w-0">
+            {/* Left group: the places and the menus. shrink-0 so useHeaderGiveWay reads its true content width.
+                12 px between clusters, 8 at the last level. */}
+            <div ref={leftRef} data-tauri-drag-region className={`flex items-center shrink-0 min-w-0 ${gapClass}`}>
 
-            {/* Native only: the open Binder's name + switch / open / create. Renders nothing on the web
-                or before a Binder is open. */}
-            <BinderSwitcher openTabCount={openTabCount} />
+            {/* The Main menu entry. For now it opens today's Binder view (what Ctrl+O does) and reads as on while
+                that view shows; AS5 and AS6 give it the view list and the sections. Native only: the open
+                Binder's name beside it, a switcher that moves to the Main menu's rail later. */}
+            <Cluster>
+               <BandButton
+                  icon={<LayoutGrid size={16} />}
+                  label={facts.verbsFolded ? null : t.mainMenu}
+                  name={t.mainMenu}
+                  title={t.mainMenuTitle}
+                  onClick={onToggleBinder}
+                  on={!isDocumentMode}
+               />
+               <BinderSwitcher openTabCount={openTabCount} folded={facts.verbsFolded} />
+            </Cluster>
 
-            <FileMenu
-               mode={mode}
-               hasDocument={hasDocument}
-               onNewDocument={onNew}
-               onOpen={handleOpen}
-               onSave={onManualSave}
-               onSaveAs={onSaveAs}
-               onSaveAsTemplate={onSaveAsTemplate}
-               onExport={onOpenExport}
-               onImport={handleImport}
-               onSaveTin={onSaveTin}
-               onOpenTin={onOpenTin}
-               t={t}
-            />
-            {isDocumentMode && (
-               <ViewMenu
-                  kind={kind}
-                  paneLayout={paneLayout}
-                  onTogglePanel={onTogglePanel}
-                  panesDisabled={!hasDocument}
-                  dockPanels={dockPanels}
-                  viewOptions={isTypst && typstMenus !== null ? [{
-                     id:       'highlight-data-fields',
-                     label:    t.viewHighlightDataFields,
-                     icon:     <Database size={14} />,
-                     visible:  typstMenus.highlightDataFields.isOn,
-                     onToggle: typstMenus.highlightDataFields.onToggle,
-                  }] : []}
-                  pageView={typstMenus?.pageView == null ? null : pageViewGroup(typstMenus.pageView, t)}
+            <Cluster>
+               <FileMenu
+                  mode={mode}
+                  hasDocument={hasDocument}
+                  onNewDocument={onNew}
+                  onOpen={handleOpen}
+                  onSave={onManualSave}
+                  onSaveAs={onSaveAs}
+                  onSaveAsTemplate={onSaveAsTemplate}
+                  onExport={onOpenExport}
+                  onImport={handleImport}
+                  onSaveTin={onSaveTin}
+                  onOpenTin={onOpenTin}
                   t={t}
                />
-            )}
-            {/* Preferences = app-wide settings (chrome theme + language). */}
-            <PreferencesMenu
-               theme={theme}
-               onToggleTheme={onToggleTheme}
-               lang={lang}
-               onLangChange={setLang}
-               t={t}
-            />
-            {/* Document = the per-document customization set, sharing its entries with the document-background
-                context menu via buildDocumentMenuEntries. Document mode only; in preview readOnly just
-                disables "Add section". A Typst document prints light in the default accent: no theme or accent.
-                Greyed out with no document open. */}
-            {isDocumentMode && (
-               <DocumentMenu
+               {isDocumentMode && (
+                  <ViewMenu
+                     kind={kind}
+                     paneLayout={paneLayout}
+                     onTogglePanel={onTogglePanel}
+                     panesDisabled={!hasDocument}
+                     dockPanels={dockPanels}
+                     viewOptions={isTypst && typstMenus !== null ? [{
+                        id:       'highlight-data-fields',
+                        label:    t.viewHighlightDataFields,
+                        icon:     <Database size={14} />,
+                        visible:  typstMenus.highlightDataFields.isOn,
+                        onToggle: typstMenus.highlightDataFields.onToggle,
+                     }] : []}
+                     pageView={typstMenus?.pageView == null ? null : pageViewGroup(typstMenus.pageView, t)}
+                     t={t}
+                  />
+               )}
+               {/* Document = the per-document customization set, sharing its entries with the document-background
+                   context menu via buildDocumentMenuEntries. Document mode only; in preview readOnly just
+                   disables "Add section". A Typst document prints light in the default accent: no theme or accent.
+                   Greyed out with no document open. */}
+               {isDocumentMode && (
+                  <DocumentMenu
+                     t={t}
+                     disabled={!hasDocument}
+                     docTheme={docTheme}
+                     docAccent={docAccent}
+                     previewMode={previewMode}
+                     readOnly={previewMode === 'preview'}
+                     onPromoteToTypst={onPromoteToTypst}
+                     canPromoteToTypst={canPromoteToTypst}
+                     // A Typst document's entries are the very object its page background's menu reads.
+                     {...(isTypst ? typstMenus?.documentMenu : {
+                        onAddSection,
+                        onDocThemeChange,
+                        onDocAccentChange,
+                        onOpenPresentation,
+                        onOpenNavigation: onOpenNav,
+                        onOpenFormat,
+                        onOpenExport,
+                        onManualSave,
+                        onSaveAs,
+                        onTogglePreview: () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview'),
+                     })}
+                  />
+               )}
+               {/* Stand-ins: Preferences (the Settings page replaces it, AS8) and About (its page, AS6). They fold
+                   to icons before the row runs out of room, since they are not part of the drawn row. */}
+               <PreferencesMenu
+                  theme={theme}
+                  onToggleTheme={onToggleTheme}
+                  lang={lang}
+                  onLangChange={setLang}
                   t={t}
-                  disabled={!hasDocument}
-                  docTheme={docTheme}
-                  docAccent={docAccent}
-                  previewMode={previewMode}
-                  readOnly={previewMode === 'preview'}
-                  onPromoteToTypst={onPromoteToTypst}
-                  canPromoteToTypst={canPromoteToTypst}
-                  // A Typst document's entries are the very object its page background's menu reads.
-                  {...(isTypst ? typstMenus?.documentMenu : {
-                     onAddSection,
-                     onDocThemeChange,
-                     onDocAccentChange,
-                     onOpenPresentation,
-                     onOpenNavigation: onOpenNav,
-                     onOpenFormat,
-                     onOpenExport,
-                     onManualSave,
-                     onSaveAs,
-                     onTogglePreview: () => onSetMode(previewMode === 'preview' ? 'wysiwyg' : 'preview'),
-                  })}
+                  folded={facts.verbsFolded}
                />
-            )}
-            <AboutMenu theme={theme} t={t} />
+               <AboutMenu theme={theme} t={t} folded={facts.verbsFolded} />
+            </Cluster>
             </div>
 
-            {/* Spacer: the widest empty band and main drag handle. Flex-grows, so it gives up width first;
-                the left / right groups never shrink. */}
-            <div data-tauri-drag-region className="flex-1 self-stretch" />
+            {/* Spacer: the widest empty band and main drag handle, 48 px at least. Flex-grows, so it gives up
+                width first; the left / right groups never shrink. */}
+            <div data-tauri-drag-region className="flex-1 self-stretch min-w-12" />
 
-            {/* Right group: status + document actions (the window controls belong to the band).
-                shrink-0 so its width measures true; a drag region so the save pill drags through. Folds
-                to icons under pressure, only after the spacer. */}
-            <div ref={rightRef} data-tauri-drag-region className="flex items-center gap-1 shrink-0">
+            {/* Right group: status + document actions (the window controls belong to the band). shrink-0 so its
+                width measures true. */}
+            <div ref={rightRef} data-tauri-drag-region className={`flex items-center shrink-0 ${gapClass}`}>
 
-            {/* Failures not yet seen in the error log; opens it. */}
-            <ErrorStatusItem />
+            {/* Failures not yet seen in the error log, and the recovery copies waiting for a decision; each opens
+                its window until the Main menu has the sections. */}
+            {(unseenErrors > 0 || recoveryCount > 0) && (
+               <Cluster>
+                  <ErrorStatusItem tight={facts.countsTight} />
+                  <RecoveryStatusItem tight={facts.countsTight} />
+               </Cluster>
+            )}
 
-            {/* Recovery copies waiting for a decision, in any Binder; opens the Recovery copies window. */}
-            <RecoveryStatusItem />
-
-            {/* The save-status pill is display-only. pointer-events-none here so its band drags the window;
-                its label folds away (hdr-collapse) when compact so it stops reserving width. */}
-            {hasDocument && (
-               <div className="shrink-0 flex items-center pointer-events-none">
-                  <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} />
-               </div>
+            {/* The save state is text, not a button; the document's own, so the workspace only. */}
+            {isDocumentMode && hasDocument && (
+               <Cluster>
+                  <SaveStatusIndicator status={saveStatus} neverSaved={neverSaved} folded={facts.saveFolded} />
+               </Cluster>
             )}
 
             {/* Document history: Undo / Redo, disabled at the ends of the stack. Ctrl+Z / Ctrl+Y live in
                 App and keep working regardless of these buttons. */}
             {isDocumentMode && (
-               <>
-                  <Button
-                     variant="band"
-                     size="icon"
+               <Cluster>
+                  <BandButton
+                     icon={<Undo2 size={16} />}
+                     label={null}
+                     name={t.undoAction}
+                     title={`${t.undoAction} (Ctrl+Z)`}
                      onClick={onUndo}
                      disabled={!canUndo}
-                     title={`${t.undoAction} (Ctrl+Z)`}
-                     aria-label={t.undoAction}
-                  >
-                     <Undo2 size={14} />
-                  </Button>
-                  <Button
-                     variant="band"
-                     size="icon"
+                  />
+                  <BandButton
+                     icon={<Redo2 size={16} />}
+                     label={null}
+                     name={t.redoAction}
+                     title={`${t.redoAction} (Ctrl+Y)`}
                      onClick={onRedo}
                      disabled={!canRedo}
-                     title={`${t.redoAction} (Ctrl+Y)`}
-                     aria-label={t.redoAction}
-                  >
-                     <Redo2 size={14} />
-                  </Button>
-               </>
+                  />
+               </Cluster>
             )}
 
-            {/* Binder toggle, always visible; label reflects mode, and it reads as on while the Binder shows. */}
-            <Button
-               variant={isDocumentMode ? 'band' : 'band-active'}
-               onClick={onToggleBinder}
-            >
-               {isDocumentMode ? <Library size={14} /> : <PanelLeftClose size={14} />}
-               <span className="hdr-collapse">{isDocumentMode ? t.openBinder : t.closeBinder}</span>
-            </Button>
-
-            {/* Document-only quick actions; Export lives in File -> Export... (Ctrl+E). */}
-            {isDocumentMode && hasDocument && !isTypst && (
-               <Button
-                  variant={previewMode === 'preview' && !isMarkdownOnly ? 'band-active' : 'band'}
-                  onClick={handlePreviewClick}
-                  disabled={isMarkdownOnly}
-               >
-                  <Eye size={14} /><span className="hdr-collapse">{t.previewMode}</span>
-               </Button>
+            {/* Document verbs: Preview (a Documint document only) and Export, which is also in File and Ctrl+E. */}
+            {isDocumentMode && (
+               <Cluster>
+                  {hasDocument && !isTypst && (
+                     <BandButton
+                        icon={<Eye size={16} />}
+                        label={facts.verbsFolded ? null : t.previewMode}
+                        name={t.previewMode}
+                        onClick={handlePreviewClick}
+                        on={previewMode === 'preview' && !isMarkdownOnly}
+                        disabled={isMarkdownOnly}
+                     />
+                  )}
+                  <BandButton
+                     icon={<Download size={16} />}
+                     label={facts.verbsFolded ? null : t.exportButton}
+                     name={t.exportButton}
+                     title={`${t.exportButton} (Ctrl+E)`}
+                     onClick={onOpenExport}
+                     disabled={!hasDocument}
+                  />
+               </Cluster>
             )}
             </div>
 

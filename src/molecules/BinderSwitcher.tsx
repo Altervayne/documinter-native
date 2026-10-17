@@ -63,9 +63,11 @@ function keptTabCount(path: string): number {
 interface BinderSwitcherProps {
    /** The open Binder's tab count, for the line saying they stay with it. */
    openTabCount: number
+   /** The narrow-window give-way level that turns the trigger into its icon (the name stays its tooltip). */
+   folded?:      boolean
 }
 
-export function BinderSwitcher({ openTabCount }: BinderSwitcherProps) {
+export function BinderSwitcher({ openTabCount, folded = false }: BinderSwitcherProps) {
    const controls = useNativeBinderControls()
    const { t } = useLang()
 
@@ -166,10 +168,11 @@ export function BinderSwitcher({ openTabCount }: BinderSwitcherProps) {
          <BandMenuTrigger
             open={open}
             onClick={toggleMenu}
-            title={t.binderMenuSwitch}
-            icon={<Library size={14} />}
+            title={`${controls.activeName}. ${t.binderMenuSwitch}`}
+            icon={<Library size={16} />}
             label={controls.activeName}
-            outlined
+            folded={folded}
+            keepIcon
          />
 
          {open && (

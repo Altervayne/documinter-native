@@ -35,13 +35,15 @@ const EDGE_MARGIN     = 8
 interface AboutMenuProps {
    theme: 'dark' | 'light'
    t:     T
+   /** The narrow-window give-way level that turns the trigger into its icon. */
+   folded?: boolean
 }
 
 // #############
 // # COMPONENT #
 // #############
 
-export function AboutMenu({ theme, t }: AboutMenuProps) {
+export function AboutMenu({ theme, t, folded = false }: AboutMenuProps) {
    const [open, setOpen] = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const containerRef     = useRef<HTMLDivElement>(null)
@@ -71,7 +73,7 @@ export function AboutMenu({ theme, t }: AboutMenuProps) {
 
    return (
       <div ref={containerRef} className="relative">
-         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Info size={14} />} label={t.menuAbout} />
+         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Info size={16} />} folded={folded} label={t.menuAbout} />
 
          {open && (
             <div

@@ -7,6 +7,9 @@ import { CircleCheck, CircleDot, Loader2, TriangleAlert } from 'lucide-react'
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
 
+// -- Library Imports --
+import { clsx } from '../lib/clsx'
+
 // -- Type Imports --
 import type { SaveStatus } from '../types'
 
@@ -19,16 +22,19 @@ interface SaveStatusIndicatorProps {
    /** The active tab is a scratch document with real content that has never been saved to the binder.
     *  Takes precedence over `status` and shows a persistent warning that never fades. */
    neverSaved: boolean
+   /** The first give-way level: the words go, the glyph stays and the tooltip keeps the word. */
+   folded?:    boolean
 }
 
 // #############
 // # COMPONENT #
 // #############
 
-/** Whether the active document's work is saved, in the menu bar (and in its fallback, which keeps it). It sits on
- *  the band, where the green and yellow of the surfaces would not read: the glyph tells the states apart and the
- *  label takes band text. */
-export function SaveStatusIndicator({ status, neverSaved }: SaveStatusIndicatorProps) {
+/** Whether the active document's work is saved, in the menu bar (and in its fallback, which keeps it). Text on the
+ *  band, not a button: it sits on the band, where the green and yellow of the surfaces would not read, so the glyph
+ *  tells the states apart and the label takes band text. With its words it lets a press fall through, so the row
+ *  drags the window; folded to a glyph it takes the press, so its tooltip can show. */
+export function SaveStatusIndicator({ status, neverSaved, folded = false }: SaveStatusIndicatorProps) {
    const { t } = useLang()
    // Remember the last non-clean status so the pill keeps showing that label while it fades out after
    // the status returns to 'clean' (React's adjust-state-during-render pattern).
@@ -36,33 +42,32 @@ export function SaveStatusIndicator({ status, neverSaved }: SaveStatusIndicatorP
 
    if (status !== 'clean' && status !== displayed) setDisplayed(status)
 
+   const label = neverSaved ? t.neverSaved :
+      displayed === 'dirty'  ? t.unsavedChanges :
+      displayed === 'saving' ? t.autosaving     :
+      t.saved
+
    // A never-saved scratch tab is a standing risk, so its warning bypasses the fade state machine:
    // always rendered, full opacity, until the doc is saved.
-   if (neverSaved) {
-      return (
-         <div className="flex items-center gap-1.5 font-mono text-xs select-none pointer-events-none text-band-text">
-            <TriangleAlert size={12} />
-            <span className="hdr-collapse">{t.neverSaved}</span>
-         </div>
-      )
-   }
-
-   const isVisible = status !== 'clean'
+   const isVisible = neverSaved || status !== 'clean'
 
    return (
-      <div className={`flex items-center gap-1.5 font-mono text-xs select-none pointer-events-none transition-opacity duration-500 ${
-         isVisible ? 'opacity-100' : 'opacity-0'
-      } ${
-         displayed === 'saving' ? 'text-band-muted' : 'text-band-text'
-      }`}>
-         {displayed === 'dirty'  && <CircleDot   size={12} />}
-         {displayed === 'saving' && <Loader2     size={12} className="animate-spin" />}
-         {displayed === 'saved'  && <CircleCheck size={12} />}
-         <span className="hdr-collapse">
-            {displayed === 'dirty'  ? t.unsavedChanges :
-             displayed === 'saving' ? t.autosaving     :
-             t.saved}
-         </span>
+      <div
+         data-save-state={neverSaved ? 'never-saved' : displayed}
+         title={folded ? label : undefined}
+         className={clsx(
+            'shrink-0 h-7 px-1.5 inline-flex items-center gap-1.5 font-sans text-xs leading-none whitespace-nowrap select-none',
+            folded ? '' : 'pointer-events-none',
+            !neverSaved && 'transition-opacity duration-500',
+            isVisible ? 'opacity-100' : 'opacity-0',
+            !neverSaved && displayed === 'saving' ? 'text-band-muted' : 'text-band-text',
+         )}
+      >
+         {neverSaved && <TriangleAlert size={14} />}
+         {!neverSaved && displayed === 'dirty'  && <CircleDot   size={14} />}
+         {!neverSaved && displayed === 'saving' && <Loader2     size={14} className="animate-spin" />}
+         {!neverSaved && displayed === 'saved'  && <CircleCheck size={14} />}
+         {folded ? <span className="sr-only">{label}</span> : <span>{label}</span>}
       </div>
    )
 }

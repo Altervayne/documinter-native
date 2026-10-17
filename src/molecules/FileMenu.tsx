@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { File, FilePlus, Archive, PackageOpen, FolderOpen, Download, Save, SaveAll, Upload, LayoutTemplate } from 'lucide-react'
+import { FilePlus, Archive, PackageOpen, FolderOpen, Download, Save, SaveAll, Upload, LayoutTemplate } from 'lucide-react'
 import type { T } from '../lib/i18n'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 
@@ -84,7 +84,7 @@ export function FileMenu({
 
    return (
       <div ref={containerRef} className="relative">
-         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<File size={14} />} label={t.menuFile} />
+         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} label={t.menuFile} />
 
          {open && (
             <div className={`absolute top-full mt-1.5 min-w-56 rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>

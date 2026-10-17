@@ -115,11 +115,14 @@ describe('RecoveryStatusItem', () => {
    it('counts every copy kept and opens the window', () => {
       const value = controls({ copyCount: 1 })
       render(createElement(RecoveryStatusItem), value, 'fr')
-      expect(container.textContent).toBe('1 copie de récupération')
-      click('1 copie de récupération')
+      // The button is an icon and the count in a pill; the tooltip says the count and where it goes.
+      expect(container.textContent).toBe('1')
+      expect(container.querySelector('button')?.title).toBe('1 copie de récupération. Ouvrir les copies de récupération')
+      act(() => { container.querySelector('button')?.click() })
       expect(value.openWindow).toHaveBeenCalled()
       render(createElement(RecoveryStatusItem), controls({ copyCount: 4 }))
-      expect(container.textContent).toBe('4 recovery copies')
+      expect(container.textContent).toBe('4')
+      expect(container.querySelector('button')?.title).toBe('4 recovery copies. Open the recovery copies')
       render(createElement(RecoveryStatusItem), controls())
       expect(container.textContent).toBe('')
    })

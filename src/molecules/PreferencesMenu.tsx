@@ -31,6 +31,8 @@ interface PreferencesMenuProps {
    lang:          Lang
    onLangChange:  (language: Lang) => void
    t: T
+   /** The narrow-window give-way level that turns the trigger into its icon. */
+   folded?:       boolean
 }
 
 // #############
@@ -42,7 +44,7 @@ interface PreferencesMenuProps {
  * language, the unit lengths show in, App colors... (the palette window, Mono included), what the app opens on at launch (native only) and
  * what a Binder opens with. Per-document appearance lives in the Document menu, deliberately separate.
  */
-export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }: PreferencesMenuProps) {
+export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t, folded = false }: PreferencesMenuProps) {
    const [open, setOpen]            = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const [launchTabs, setLaunchTabs] = useState(readLaunchTabs)
@@ -97,7 +99,7 @@ export function PreferencesMenu({ theme, onToggleTheme, lang, onLangChange, t }:
 
    return (
       <div ref={containerRef} className="relative">
-         <BandMenuTrigger open={open} onClick={toggleMenu} icon={<Settings size={14} />} label={t.menuPreferences} />
+         <BandMenuTrigger open={open} onClick={toggleMenu} icon={<Settings size={16} />} folded={folded} label={t.menuPreferences} />
 
          {open && (
             <div className={`absolute top-full mt-1.5 w-[300px] rounded-lg border border-border bg-raised shadow-xl z-200 overflow-hidden py-2 ${alignRight ? 'right-0 left-auto' : 'left-0'}`} style={{ animation: 'menu-in 120ms ease-out both', transformOrigin: alignRight ? '100% 0%' : '0% 0%' }}>

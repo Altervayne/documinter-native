@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FileText } from 'lucide-react'
 import { AccentSwatchGrid } from './AccentSwatchGrid'
 import { MenuEntryRow, MenuSegmentedRow, type ContextMenuItem } from './ContextMenu'
 import { buildDocumentMenuEntries } from '../lib/documentMenuEntries'
@@ -131,7 +130,6 @@ export function DocumentMenu({
             onClick={() => setOpen(wasOpen => !wasOpen)}
             disabled={disabled}
             title={disabled ? t.panelNoDocument : undefined}
-            icon={<FileText size={14} />}
             label={t.menuDocument}
          />
 

@@ -2,7 +2,10 @@
 import { TriangleAlert } from 'lucide-react'
 
 // -- Util Imports --
-import { errorCountText, openErrorLog } from '../../lib/errors'
+import { fillCounted, openErrorLog } from '../../lib/errors'
+
+// -- Atom Imports --
+import { BandCountButton } from '../../atoms/BandCountButton'
 
 // -- Hook Imports --
 import { useErrorAttention } from '../../hooks/useErrorAttention'
@@ -10,21 +13,19 @@ import { useErrorAttention } from '../../hooks/useErrorAttention'
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
-/** The menu-bar status item: shown while a failure has not been seen in the error log, and opens it. Red,
- *  because something the writer expected did not happen, on a raised chip so the red reads on the band. */
-export function ErrorStatusItem() {
+/** The menu-bar status item: shown while a failure has not been seen in the error log, and opens it. An icon and
+ *  the count in a pill, in the band's own tones like every control there. `tight` is the narrow-window form. */
+export function ErrorStatusItem({ tight = false }: { tight?: boolean }) {
    const { t } = useLang()
    const { unseen } = useErrorAttention()
    if (unseen === 0) return null
    return (
-      <button
-         type="button"
+      <BandCountButton
+         icon={<TriangleAlert size={16} />}
+         count={unseen}
+         title={fillCounted(unseen, t.errorsChipTitleOne, t.errorsChipTitleMany)}
          onClick={openErrorLog}
-         title={t.logChipTitle}
-         className="shrink-0 mr-1.5 inline-flex items-center gap-[5px] rounded-md border border-red/35 bg-raised px-2 py-[3px] font-mono text-xs leading-4 text-red transition-colors hover:bg-hover cursor-pointer"
-      >
-         <TriangleAlert size={12} />
-         <span>{errorCountText(unseen, t)}</span>
-      </button>
+         tight={tight}
+      />
    )
 }

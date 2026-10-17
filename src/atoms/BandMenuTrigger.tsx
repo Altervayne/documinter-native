@@ -1,11 +1,12 @@
 // -- React Imports --
 import type { ReactNode } from 'react'
 
-// -- Icon Imports --
-import { ChevronDown } from 'lucide-react'
-
 // -- Library Imports --
+import { bandControlClassName } from '../lib/bandControl'
 import { clsx } from '../lib/clsx'
+
+// -- Atom Imports --
+import { BandIcon } from './BandButton'
 
 // #########
 // # TYPES #
@@ -14,41 +15,41 @@ import { clsx } from '../lib/clsx'
 interface BandMenuTriggerProps {
    open:      boolean
    onClick:   () => void
-   icon:      ReactNode
-   /** The menu's name; folds away with the other title-bar labels when the bar runs compact. */
-   label:     ReactNode
+   /** The menu's name: the whole button, in sans 13 medium. */
+   label:     string
    title?:    string
    disabled?: boolean
-   /** The Binder trigger: an outlined chip in sans, its label always shown and truncated. */
-   outlined?: boolean
+   /** A 16 px icon, for the menus that fold to it or keep it beside the name (see `folded`, `keepIcon`). Menus
+    *  that are only words (File, View, Document) pass none. */
+   icon?:     ReactNode
+   /** The give-way level that turns this trigger into its icon alone; the label stays its accessible name. */
+   folded?:   boolean
+   /** Draw the icon beside the label while unfolded (the Binder name), and let a long label truncate. */
+   keepIcon?: boolean
 }
 
 // #############
 // # COMPONENT #
 // #############
 
-/** A menu trigger on the title bar's band: muted at rest, full band text with the band hover when hovered or
- *  open. The band is never the accent, so nothing here takes it. */
-export function BandMenuTrigger({ open, onClick, icon, label, title, disabled = false, outlined = false }: BandMenuTriggerProps) {
+/** A menu trigger on the band: a 28 px box with no outline and no chevron, band text, the hover fill while it is
+ *  hovered or its menu is open. The band is never the accent, so nothing here takes it. */
+export function BandMenuTrigger({ open, onClick, label, title, disabled = false, icon, folded = false, keepIcon = false }: BandMenuTriggerProps) {
+   const iconOnly = icon !== undefined && folded
+   const showIcon = icon !== undefined && (folded || keepIcon)
    return (
       <button
          type="button"
          onClick={onClick}
-         title={title}
-         disabled={disabled}
+         title={title ?? label}
+         aria-label={iconOnly ? label : undefined}
          aria-expanded={open}
-         className={clsx(
-            'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
-            'disabled:opacity-45 disabled:cursor-not-allowed',
-            outlined ? 'max-w-48 border-band-border text-band-text' : 'font-mono border-transparent',
-            open
-               ? 'bg-band-hover text-band-text'
-               : outlined ? 'enabled:hover:bg-band-hover' : 'text-band-muted enabled:hover:text-band-text enabled:hover:bg-band-hover',
-         )}
+         disabled={disabled}
+         data-on={open ? '' : undefined}
+         className={clsx(bandControlClassName(iconOnly), keepIcon && !iconOnly && 'max-w-44')}
       >
-         <span className="shrink-0 flex">{icon}</span>
-         {outlined ? <span className="truncate">{label}</span> : <span className="hdr-collapse">{label}</span>}
-         <ChevronDown size={11} className={`shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+         {showIcon && <BandIcon>{icon}</BandIcon>}
+         {!iconOnly && <span className={keepIcon ? 'truncate' : undefined}>{label}</span>}
       </button>
    )
 }

@@ -109,7 +109,7 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
 
    return (
       <div ref={containerRef} className="relative">
-         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} icon={<Layout size={14} />} label={t.menuView} title={t.menuView} />
+         <BandMenuTrigger open={open} onClick={() => setOpen(wasOpen => !wasOpen)} label={t.menuView} />
 
          {open && (
             <div
