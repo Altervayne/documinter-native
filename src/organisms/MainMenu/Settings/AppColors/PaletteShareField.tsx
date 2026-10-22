@@ -5,14 +5,14 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
 // -- Lib Imports --
-import { decodePalette, encodePalette, type PaletteInputs } from '../../lib/palette'
+import { decodePalette, encodePalette, type PaletteInputs } from '../../../../lib/palette'
 
 // -- Context Imports --
-import { useLang } from '../../contexts/LangContext'
+import { useLang } from '../../../../contexts/LangContext'
 
 // -- Component Imports --
-import { Button } from '../../atoms/Button'
-import { TextInput } from '../../atoms/TextInput'
+import { Button } from '../../../../atoms/Button'
+import { TextInput } from '../../../../atoms/TextInput'
 
 // #########
 // # TYPES #

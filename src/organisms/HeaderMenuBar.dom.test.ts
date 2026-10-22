@@ -19,7 +19,7 @@ vi.mock('../contexts/ToastContext', () => ({ useToast: () => ({ showToast: () =>
 vi.mock('../contexts/BinderBackendContext', () => ({ useBinderBackend: () => ({}) }))
 
 let unseenErrors = 0
-vi.mock('../hooks/useErrorAttention', () => ({ useErrorAttention: () => ({ unseen: unseenErrors, windowOpen: false }) }))
+vi.mock('../hooks/useErrorAttention', () => ({ useErrorAttention: () => ({ unseen: unseenErrors, logOpen: false }) }))
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean

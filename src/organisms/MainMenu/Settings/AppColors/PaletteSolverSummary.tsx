@@ -2,14 +2,14 @@
 import { ArrowRight, CircleCheck, TriangleAlert } from 'lucide-react'
 
 // -- Lib Imports --
-import { clsx } from '../../lib/clsx'
+import { clsx } from '../../../../lib/clsx'
 
 // -- Context Imports --
-import { useLang } from '../../contexts/LangContext'
+import { useLang } from '../../../../contexts/LangContext'
 
 // -- Type Imports --
-import type { T } from '../../lib/i18n'
-import type { PaletteTheme, Role, SolvedPalette } from '../../lib/palette'
+import type { T } from '../../../../lib/i18n'
+import type { PaletteTheme, Role, SolvedPalette } from '../../../../lib/palette'
 
 // ###########
 // # HELPERS #

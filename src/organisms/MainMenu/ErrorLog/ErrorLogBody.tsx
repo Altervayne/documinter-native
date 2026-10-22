@@ -11,7 +11,7 @@ import { useErrorLog } from '../../../hooks/useErrorLog'
 import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
-import { LogEmpty } from '../../../molecules/errors/LogWindowParts'
+import { LogEmpty } from '../../../molecules/errors/LogEmpty'
 import { LogBox, LogGroupLabel, LogPage } from '../SectionParts'
 import { ErrorLogEntryRow } from './ErrorLogEntryRow'
 

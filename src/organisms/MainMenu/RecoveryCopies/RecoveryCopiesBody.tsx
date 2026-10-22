@@ -8,7 +8,7 @@ import { fillCounted } from '../../../lib/errors'
 import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
-import { LogEmpty } from '../../../molecules/errors/LogWindowParts'
+import { LogEmpty } from '../../../molecules/errors/LogEmpty'
 import { LogBox, LogGroupLabel, LogPage } from '../SectionParts'
 import { RecoveryCopyRow } from './RecoveryCopyRow'
 

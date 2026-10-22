@@ -52,7 +52,7 @@ interface DocumentMenuProps {
  * The top-bar "Document" dropdown: the per-document customization set. Renders the SAME entry list
  * as the document-background context menu (both from buildDocumentMenuEntries) so the two can never
  * drift. This surface owns only its own `customAccentSelected` flag. The theme + accent edited here
- * are PER-DOCUMENT; the app/chrome theme + language live in the Preferences menu.
+ * are PER-DOCUMENT; the app/chrome theme + language live in the Settings page.
  */
 export function DocumentMenu({
    t, disabled = false, docTheme, docAccent, previewMode, readOnly,

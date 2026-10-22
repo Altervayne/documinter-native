@@ -5,27 +5,27 @@ import type { CSSProperties } from 'react'
 import { Contrast, Palette, RotateCcw } from 'lucide-react'
 
 // -- Lib Imports --
-import { clsx } from '../../lib/clsx'
+import { clsx } from '../../../../lib/clsx'
 import {
    DEFAULT_INPUTS, PRESETS, ROLES, hexToOklch, isDefaultPalette, oklchToHex, roleVariable, sameColors,
    setAppPalette, solvePalette,
    type ContrastStep, type PaletteInputs, type PaletteTheme, type PresetId,
-} from '../../lib/palette'
+} from '../../../../lib/palette'
 
 // -- Hook Imports --
-import { useAppPalette } from '../../hooks/useAppPalette'
+import { useAppPalette } from '../../../../hooks/useAppPalette'
 
 // -- Context Imports --
-import { useLang } from '../../contexts/LangContext'
+import { useLang } from '../../../../contexts/LangContext'
 
 // -- Component Imports --
-import { Button } from '../../atoms/Button'
-import { Checkbox } from '../../atoms/Checkbox'
-import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
-import { Slider } from '../../atoms/Slider'
-import { PaletteMiniShell } from '../../molecules/PaletteMiniShell'
-import { SettingsGroup, SettingsRow } from '../MainMenu/Settings/SettingsParts'
-import { isShown, type SettingsFilter } from '../MainMenu/Settings/settingsFilter'
+import { Button } from '../../../../atoms/Button'
+import { Checkbox } from '../../../../atoms/Checkbox'
+import { SegmentedIconToggle } from '../../../../atoms/SegmentedIconToggle'
+import { Slider } from '../../../../atoms/Slider'
+import { PaletteMiniShell } from '../../../../molecules/PaletteMiniShell'
+import { SettingsGroup, SettingsRow } from '../SettingsParts'
+import { isShown, type SettingsFilter } from '../settingsFilter'
 import { PaletteAccentField } from './PaletteAccentField'
 import { PaletteShareField } from './PaletteShareField'
 import { PaletteSolverSummary } from './PaletteSolverSummary'
@@ -34,8 +34,8 @@ import { PaletteSolverSummary } from './PaletteSolverSummary'
 import './appColors.css'
 
 // -- Type Imports --
-import type { T } from '../../lib/i18n'
-import type { SettingsRowId } from '../MainMenu/Settings/settingsIndex'
+import type { T } from '../../../../lib/i18n'
+import type { SettingsRowId } from '../settingsIndex'
 
 // #############
 // # CONSTANTS #

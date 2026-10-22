@@ -40,8 +40,6 @@ export type OrLastUsed<Choice extends string> = 'last' | Choice
 /** The papers a new Typst document can be told to start on (portrait). */
 export type NewDocumentPaper = 'a4' | 'us-letter'
 
-export const NEW_DOCUMENT_PAPERS: readonly NewDocumentPaper[] = ['a4', 'us-letter']
-
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
 

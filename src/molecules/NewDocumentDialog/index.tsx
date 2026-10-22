@@ -36,7 +36,7 @@ import type { DocumintChoice, NewDocumentRequest } from '../../lib/newDocumentCh
 import type { NewTypstChoice } from '../../lib/typst/newTypstChoice'
 
 interface NewDocumentDialogProps {
-   /** The type to open on (the start surface's two New actions); the type made last when absent. */
+   /** The type to open on (Home's two New actions); the type made last when absent. */
    initialKind?: DocumentKind
    onCreate: (request: NewDocumentRequest) => void
    onCancel: () => void

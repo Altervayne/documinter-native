@@ -8,7 +8,7 @@ import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
 import { useLang } from '../../../contexts/LangContext'
 
 // -- Component Imports --
-import { AppColorsBody } from '../../AppColorsWindow/AppColorsBody'
+import { AppColorsBody } from './AppColors/AppColorsBody'
 import { SettingsGroup, SettingsRow } from './SettingsParts'
 import { isShown, type SettingsFilter } from './settingsFilter'
 

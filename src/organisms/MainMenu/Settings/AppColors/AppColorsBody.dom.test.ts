@@ -5,9 +5,9 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { AppColorsBody } from './AppColorsBody'
-import { LangProvider } from '../../contexts/LangContext'
-import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette } from '../../lib/palette'
-import { SHOW_ALL, type SettingsFilter } from '../MainMenu/Settings/settingsFilter'
+import { LangProvider } from '../../../../contexts/LangContext'
+import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette } from '../../../../lib/palette'
+import { SHOW_ALL, type SettingsFilter } from '../settingsFilter'
 
 // App colors, inline in the Appearance page: every control acting on the live palette, and a search drawing only the
 // rows it matched.

@@ -13,9 +13,6 @@ export const TAB_ACTIVE_MIN_PX = 160
 export const TAB_NARROW_PX = 124
 /** An idle tab narrower than this shows only its mark. */
 export const TAB_MARK_ONLY_PX = 56
-/** The fade over a scrolled edge, and its solid part. */
-export const TAB_FADE_PX       = 64
-export const TAB_FADE_SOLID_PX = 30
 /** The room kept between the active tab and a fade when the strip scrolls to it. */
 export const TAB_REVEAL_MARGIN_PX = 44
 
