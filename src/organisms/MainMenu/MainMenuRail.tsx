@@ -27,6 +27,7 @@ import { BinderSwitcher } from '../../molecules/BinderSwitcher'
 // -- Utils Imports --
 import { APP_VERSION } from '../../lib/appVersion'
 import { clsx } from '../../lib/clsx'
+import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../../lib/oneLineText'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
@@ -74,7 +75,8 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
          aria-current={on ? 'page' : undefined}
          onClick={() => onSelect(section)}
          className={clsx(
-            'mx-2 my-px flex h-[34px] items-center gap-2.5 rounded-[7px] text-left text-[13px] leading-none whitespace-nowrap cursor-pointer transition-colors',
+            'mx-2 my-px flex h-[34px] items-center gap-2.5 rounded-[7px] text-left text-[13px] whitespace-nowrap cursor-pointer transition-colors',
+            ONE_LINE_LEADING,
             folded ? 'justify-center px-0' : 'px-2.5',
             on ? 'bg-hover font-semibold text-text' : 'font-medium text-text hover:bg-hover',
          )}
@@ -89,7 +91,7 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
                   countTone === 'red' ? 'bg-red/16 text-red' : on ? 'bg-border text-muted' : 'bg-hover text-muted',
                )}
             >
-               {count}
+               <span className={CENTERED_DIGITS}>{count}</span>
             </span>
          )}
       </button>

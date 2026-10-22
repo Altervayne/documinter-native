@@ -960,7 +960,11 @@ function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | un
    // A marked-up image is a self-contained SVG (base64 baked in), rendered even without a `src`.
    if (block.imageMarkup) {
       const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-      const sizing = filling ?? figureSizingIn(context.band, { align, widthPercent: block.blockWidth ?? 100 }, svgAspect(svg))
+      // The size the author set (a width, else a display height) stays on show; an unsized image fills the width.
+      const set: TypstImageOptions = block.blockWidth === undefined && block.imageHeight !== undefined
+         ? { align, heightPt: block.imageHeight * PX_TO_PT }
+         : { align, widthPercent: block.blockWidth ?? 100 }
+      const sizing = filling ?? figureSizingIn(context.band, set, svgAspect(svg))
       return { call: figureCall(svg, context, sizing), sizing }
    }
    // Filling a frame; else an explicit width wins, then a display height maps to a Typst image height, else the

@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { getAnchoredBlocks } from '../hooks/useLinkMode'
+import { SearchSelectMenu } from '../molecules/SearchSelectMenu'
 import { SelectMenu } from '../molecules/SelectMenu'
 
 // -- Lib Imports --
@@ -273,9 +274,11 @@ function NavSection({ nav, sections, onChange }: NavSectionProps) {
                   onChange={sectionId => updateEntryAt(index, { ...entry, target: { type: 'section', sectionId } })}
                />
             ) : entry.target.type === 'anchor' ? (
-               <SelectMenu
+               <SearchSelectMenu
                   className="presentation-select presentation-nav-target"
                   ariaLabel={t.presentationNavTargetAnchor}
+                  searchPlaceholder={t.presentationNavSearchAnchors}
+                  noMatch={t.presentationNavNoAnchorMatch}
                   value={entry.target.handle}
                   options={anchoredBlocks.map(({ block }) => ({ value: block.handle ?? '', label: anchorOptionLabel(block) }))}
                   onChange={handle => updateEntryAt(index, { ...entry, target: { type: 'anchor', handle } })}

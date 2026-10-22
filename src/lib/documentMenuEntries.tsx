@@ -52,8 +52,8 @@ export interface DocumentMenuOptions {
    onOpenPresentation?: () => void
    /** Open the document-level Navigation window. */
    onOpenNavigation?:   () => void
-   /** Open the document-level Page setup window (infinite-canvas width only); on a Typst document, the page
-    *  template's settings. */
+   /** Open the document-level Page setup window (infinite-canvas width only). Documint documents only: a Typst
+    *  document's page setup is its page template (`onEditPageTemplate`). */
    onOpenFormat?:       () => void
    /** A Typst document's page template, opened in template mode. */
    onEditPageTemplate?: () => void
@@ -74,12 +74,12 @@ export interface DocumentMenuOptions {
    onDocumentLanguageChange?: (language: string) => void
 }
 
-/** A Typst document's Document menu: its language, the page template (Page setup... opens it too), and the file
- *  actions; no section, theme, accent, presentation, navigation or preview. App builds it once, for the header's
+/** A Typst document's Document menu: its language, the page template (Edit page template; there is no Page
+ *  setup...), and the file actions; no section, theme, accent, presentation, navigation or preview. App builds it once, for the header's
  *  Document menu and the Typst page background's menu alike. */
 export type TypstDocumentMenuOptions = Pick<
    DocumentMenuOptions,
-   'onOpenFormat' | 'onEditPageTemplate' | 'onOpenExport' | 'onManualSave' | 'onSaveAs' | 'documentLanguage' | 'onDocumentLanguageChange'
+   'onEditPageTemplate' | 'onOpenExport' | 'onManualSave' | 'onSaveAs' | 'documentLanguage' | 'onDocumentLanguageChange'
 >
 
 // ##########################################################

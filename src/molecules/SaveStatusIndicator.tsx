@@ -9,6 +9,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Library Imports --
 import { clsx } from '../lib/clsx'
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
 
 // -- Type Imports --
 import type { SaveStatus } from '../types'
@@ -58,7 +59,8 @@ export function SaveStatusIndicator({ status, neverSaved, folded = false }: Save
          data-save-state={neverSaved ? 'never-saved' : displayed}
          title={folded ? label : undefined}
          className={clsx(
-            'shrink-0 h-7 px-1.5 inline-flex items-center gap-1.5 font-sans text-xs leading-none whitespace-nowrap select-none',
+            'shrink-0 h-7 px-1.5 inline-flex items-center gap-1.5 font-sans text-xs whitespace-nowrap select-none',
+            ONE_LINE_LEADING,
             folded && isVisible ? '' : 'pointer-events-none',
             !neverSaved && 'transition-opacity duration-500',
             isVisible ? 'opacity-100' : 'opacity-0',

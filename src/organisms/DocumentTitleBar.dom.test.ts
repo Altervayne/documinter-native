@@ -136,15 +136,15 @@ describe('a tab', () => {
       expect(tabElement('one').title).toBe('Invoice - Typst document filled from data (2 fields)')
    })
 
-   it('sets the title in sans 13, not mono, and limits the width from 96 px idle (160 px active) to 320 px', () => {
+   it('sets the title in sans 13, not mono, on a line height that holds descenders', () => {
       renderStrip([tab('one', 'Active'), tab('two', 'Idle')])
       const title = [...tabElement('one').querySelectorAll('span')].find(span => span.textContent === 'Active')!
       expect(title.classList.contains('text-[13px]')).toBe(true)
       expect(title.classList.contains('font-mono')).toBe(false)
-      expect(tabElement('one').style.minWidth).toBe('160px')
-      expect(tabElement('two').style.minWidth).toBe('96px')
-      expect(tabElement('one').style.maxWidth).toBe('320px')
-      expect(tabElement('two').style.maxWidth).toBe('320px')
+      // The title truncates, so a line box as tall as the font size would cut the descenders of g, y and p.
+      expect(title.classList.contains('truncate')).toBe(true)
+      expect(title.classList.contains('leading-[1.3]')).toBe(true)
+      expect(title.classList.contains('leading-none')).toBe(false)
    })
 
    it('is sortable: it carries the drag attributes, its close button does not start a drag', () => {
@@ -184,42 +184,38 @@ describe('the state slot', () => {
    })
 })
 
-describe('narrow tabs', () => {
-   function stubTabWidth(width: number): void {
-      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width)
-   }
-
+describe('tab widths', () => {
    afterEach(() => { vi.restoreAllMocks() })
 
-   it('hides the x of an idle tab under 124 px until hover, and never the active tab\'s', () => {
-      stubTabWidth(100)
+   it('never shrinks a tab, idle or active, and holds each at 120 px at least', () => {
       renderStrip([tab('one', 'Active'), tab('two', 'Idle')])
-      const idleClose   = tabElement('two').querySelector<HTMLElement>('button')!
-      const activeClose = tabElement('one').querySelector<HTMLElement>('button')!
-      expect(idleClose.classList.contains('invisible')).toBe(true)
-      expect(idleClose.classList.contains('group-hover/tab:visible')).toBe(true)
-      expect(activeClose.classList.contains('invisible')).toBe(false)
+      for (const key of ['one', 'two']) {
+         expect(tabElement(key).classList.contains('shrink-0')).toBe(true)
+         expect(tabElement(key).classList.contains('shrink')).toBe(false)
+         expect(tabElement(key).style.minWidth).toBe('120px')
+      }
    })
 
-   it('keeps the state dot of a narrow idle tab visible', () => {
-      stubTabWidth(100)
-      renderStrip([tab('one', 'Active'), tab('two', 'Idle', { saveStatus: 'dirty' })])
-      expect(tabElement('two').querySelector<HTMLElement>('button')!.classList.contains('invisible')).toBe(false)
+   it('caps a tab at 40% of the room the strip has for tabs once it is measured', () => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      renderStrip([tab('one', 'A very long name indeed, long enough to hit the cap'), tab('two', 'Idle')])
+      expect(tabElement('one').style.maxWidth).toBe('400px')
+      expect(tabElement('two').style.maxWidth).toBe('400px')
    })
 
-   it('shows only the mark of an idle tab under 56 px, while the active tab keeps its title and close', () => {
-      stubTabWidth(40)
+   it('caps nothing before layout reports a width', () => {
       renderStrip([tab('one', 'Active'), tab('two', 'Idle')])
-      expect(tabElement('two').textContent).toBe('')
-      expect(tabElement('two').querySelector('[data-kind-mark]')).not.toBeNull()
-      expect(tabElement('one').textContent).toBe('Active')
-      expect(tabElement('one').querySelector('button')).not.toBeNull()
+      expect(tabElement('one').style.maxWidth).toBe('')
    })
 
-   it('hides nothing before layout reports a width', () => {
+   it('always shows the title, the mark and the close button, even on a narrow idle tab', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
       renderStrip([tab('one', 'Active'), tab('two', 'Idle')])
       expect(tabElement('two').textContent).toBe('Idle')
-      expect(tabElement('two').querySelector<HTMLElement>('button')!.classList.contains('invisible')).toBe(false)
+      expect(tabElement('two').querySelector('[data-kind-mark]')).not.toBeNull()
+      const close = tabElement('two').querySelector<HTMLElement>('button[aria-label="Close tab"]')!
+      expect(close.classList.contains('invisible')).toBe(false)
+      expect(close.className).not.toContain('group-hover/tab:visible')
    })
 })
 

@@ -7,6 +7,7 @@ import type { Block } from '../types'
 // -- Lib / Util Imports --
 import { blkPreview } from '../lib/document'
 import { BLOCK_ICONS_MAP } from '../lib/constants'
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
 import { scrollAndFlash } from '../lib/treeNavigation'
 
 // -- Library Imports --
@@ -71,7 +72,7 @@ export function BlockItem({ block, secId }: BlockItemProps) {
                {TypeIcon && <TypeIcon size={12} />}
             </span>
 
-            <span className="flex-1 min-w-0 truncate text-xs leading-none">
+            <span className={`flex-1 min-w-0 truncate text-xs ${ONE_LINE_LEADING}`}>
                {blkPreview(block)}
             </span>
          </div>

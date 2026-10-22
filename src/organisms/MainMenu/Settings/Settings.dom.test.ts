@@ -182,6 +182,22 @@ describe('the page', () => {
       expect(found.sort()).toEqual(SETTINGS_INDEX.map(entry => entry.id).sort())
    })
 
+   it('lets a category row grow with its label, in English and in French: no fixed height, no truncation', () => {
+      for (const lang of ['en', 'fr'] as const) {
+         act(() => root.render(null))
+         render({ lang })
+         const full = lang === 'en' ? 'New documents and export' : 'Nouveaux documents et export'
+         const row = categoryButton('newExport')
+         expect(row.textContent).toBe(full)
+         expect(row.classList.contains('min-h-8')).toBe(true)
+         expect(row.classList.contains('h-8')).toBe(false)
+         expect(row.querySelector('.truncate')).toBeNull()
+         for (const button of container.querySelectorAll('[data-settings-category]')) {
+            expect(button.querySelector('.truncate'), button.textContent ?? '').toBeNull()
+         }
+      }
+   })
+
    it('speaks French, accents kept', () => {
       render({ lang: 'fr' })
       expect(categoryButton('general').textContent).toBe('Général')

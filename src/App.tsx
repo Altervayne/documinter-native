@@ -2017,7 +2017,6 @@ export default function App() {
    // The Typst menus the header and the Typst page background both show, built once so the two cannot drift.
    const typstMenus: TypstShellMenus | null = kind !== 'typst' ? null : {
       documentMenu: {
-         onOpenFormat:             handleEditPageTemplate,
          onEditPageTemplate:       handleEditPageTemplate,
          onOpenExport:             handleOpenExport,
          onManualSave:             handleManualSave,

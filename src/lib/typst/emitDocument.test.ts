@@ -327,6 +327,15 @@ describe('figure leaves', () => {
       expect(blockSource({ id: 'g', type: 'graph', graph: bars })).not.toContain('system-ui')
    })
 
+   it('sizes a marked-up image by the display height the author set, else by its width, else to fill', () => {
+      const markup = { width: 100, height: 60, elements: [] }
+      const height = blockSource({ id: '1', type: 'image', imageHeight: 120, imageMarkup: markup })
+      expect(height).toContain('height: 90pt')
+      expect(height).not.toContain('width: 100%')
+      expect(blockSource({ id: '2', type: 'image', imageHeight: 120, blockWidth: 50, imageMarkup: markup })).toContain('width: 50%')
+      expect(blockSource({ id: '3', type: 'image', imageMarkup: markup })).toContain('width: 100%')
+   })
+
    it('keeps a blank box for a payload-less figure', () => {
       expect(blockSource({ id: '1', type: 'graph' })).toBe('#align(center)[#block(width: 100%, height: 8em)[]]')
       expect(blockSource({ id: '3', type: 'image' })).toBe('#align(center)[#block(width: 100%, height: 8em)[]]')

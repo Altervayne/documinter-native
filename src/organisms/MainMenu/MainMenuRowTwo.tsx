@@ -12,6 +12,7 @@ import { useNarrowWindow } from '../../hooks/useNarrowWindow'
 
 // -- Utils Imports --
 import { clsx } from '../../lib/clsx'
+import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../../lib/oneLineText'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
@@ -79,7 +80,7 @@ export function MainMenuRowTwo({ section, back, actions = null }: MainMenuRowTwo
                <span
                   data-main-menu-no-document=""
                   title={t.startNoDocument}
-                  className="flex min-w-0 items-center gap-2 px-2.5 text-[12.5px] leading-none text-band-muted whitespace-nowrap select-none"
+                  className={clsx('flex min-w-0 items-center gap-2 px-2.5 text-[12.5px] text-band-muted whitespace-nowrap select-none', ONE_LINE_LEADING)}
                >
                   <FileX size={15} className="shrink-0" />
                   {!folded && t.startNoDocument}
@@ -92,7 +93,8 @@ export function MainMenuRowTwo({ section, back, actions = null }: MainMenuRowTwo
                   title={t.backTitle.replace('{title}', back.tabTitle)}
                   aria-label={folded ? t.backToDocuments : undefined}
                   className={clsx(
-                     'h-7 min-w-0 inline-flex items-center rounded-md border-0 bg-band-text/16 hover:bg-band-text/26 text-band-text text-[13px] leading-none font-semibold whitespace-nowrap cursor-pointer transition-colors duration-120',
+                     'h-7 min-w-0 inline-flex items-center rounded-md border-0 bg-band-text/16 hover:bg-band-text/26 text-band-text text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors duration-120',
+                     ONE_LINE_LEADING,
                      folded ? 'w-7 justify-center' : 'gap-2 pl-2.5 pr-1.5',
                   )}
                >
@@ -100,13 +102,13 @@ export function MainMenuRowTwo({ section, back, actions = null }: MainMenuRowTwo
                   {!folded && <span className="truncate">{t.backToDocuments}</span>}
                   {!folded && (
                      <span className="shrink-0 min-w-4.5 h-4.5 px-1.25 rounded-full inline-grid place-items-center bg-band-text/22 text-[11.5px] leading-none font-semibold">
-                        {back.tabCount}
+                        <span className={CENTERED_DIGITS}>{back.tabCount}</span>
                      </span>
                   )}
                </button>
             )}
          </div>
-         <div data-main-menu-section={section} className="shrink-0 h-8 ml-2 flex items-center gap-2 pl-3 pr-3.5 rounded-t-md bg-tab-active text-text text-[13px] leading-none font-semibold whitespace-nowrap select-none">
+         <div data-main-menu-section={section} className={clsx('shrink-0 h-8 ml-2 flex items-center gap-2 pl-3 pr-3.5 rounded-t-md bg-tab-active text-text text-[13px] font-semibold whitespace-nowrap select-none', ONE_LINE_LEADING)}>
             <span className="flex text-muted">{SECTION_ICONS[section]}</span>
             {sectionLabel(section, t)}
          </div>

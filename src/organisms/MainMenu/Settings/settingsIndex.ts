@@ -6,7 +6,10 @@
  */
 
 // -- Utils Imports --
+import { foldForSearch } from '../../../lib/foldForSearch'
 import { translations, type T } from '../../../lib/i18n'
+
+export { foldForSearch }
 
 // #########
 // # TYPES #
@@ -91,11 +94,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
 // # HELPERS #
 // ###########
 
-/** A text as the search compares it: letter case and accents removed, one character for one character so a match in
- *  the folded text sits at the same place in the original. */
-export function foldForSearch(text: string): string {
-   return Array.from(text, character => (character.normalize('NFD')[0] ?? character).toLowerCase()).join('')
-}
 
 /** Where `query` sits in `text`, accents and letter case ignored, or null. */
 export function settingsMatchRange(text: string, query: string): { start: number; end: number } | null {

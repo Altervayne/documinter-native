@@ -1,38 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { sameTabModes, scrollToReveal, tabWidthMode, TAB_MAX_PX, TAB_REVEAL_MARGIN_PX } from './tabStripLayout'
+import { scrollToReveal, tabMaxWidth, TAB_MAX_SHARE, TAB_MIN_PX, TAB_REVEAL_MARGIN_PX } from './tabStripLayout'
 
-describe('tabWidthMode', () => {
-   it('keeps everything on the active tab, whatever its width', () => {
-      expect(tabWidthMode(40, true)).toBe('full')
-      expect(tabWidthMode(160, true)).toBe('full')
+describe('tabMaxWidth', () => {
+   it('caps a tab at 40% of the room the strip has for tabs', () => {
+      expect(TAB_MAX_SHARE).toBe(0.4)
+      expect(tabMaxWidth(1000)).toBe(400)
+      expect(tabMaxWidth(1234)).toBe(493)
    })
 
-   it('hides the x of an idle tab under 124 px, until hover', () => {
-      expect(tabWidthMode(124, false)).toBe('full')
-      expect(tabWidthMode(123, false)).toBe('narrow')
-      expect(tabWidthMode(96, false)).toBe('narrow')
+   it('never caps a tab under its 120 px minimum, however narrow the strip', () => {
+      expect(TAB_MIN_PX).toBe(120)
+      expect(tabMaxWidth(200)).toBe(120)
+      expect(tabMaxWidth(1)).toBe(120)
    })
 
-   it('shows only the mark of an idle tab under 56 px', () => {
-      expect(tabWidthMode(56, false)).toBe('narrow')
-      expect(tabWidthMode(55, false)).toBe('mark')
-   })
-
-   it('hides nothing before the tab is laid out', () => {
-      expect(tabWidthMode(0, false)).toBe('full')
-   })
-
-   it('has a 320 px ceiling', () => {
-      expect(TAB_MAX_PX).toBe(320)
-   })
-})
-
-describe('sameTabModes', () => {
-   it('compares the whole map', () => {
-      expect(sameTabModes({ a: 'full', b: 'narrow' }, { b: 'narrow', a: 'full' })).toBe(true)
-      expect(sameTabModes({ a: 'full' }, { a: 'narrow' })).toBe(false)
-      expect(sameTabModes({ a: 'full' }, { a: 'full', b: 'full' })).toBe(false)
+   it('caps nothing before the strip is laid out', () => {
+      expect(tabMaxWidth(0)).toBeNull()
+      expect(tabMaxWidth(-30)).toBeNull()
    })
 })
 

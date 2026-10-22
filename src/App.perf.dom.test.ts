@@ -12,7 +12,7 @@ import { mkSection } from './lib/document'
 import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import { searchSettings } from './organisms/MainMenu/Settings/settingsIndex'
 import { nextGiveWayLevel } from './lib/bandGiveWay'
-import { scrollToReveal, tabWidthMode } from './lib/tabStripLayout'
+import { scrollToReveal, tabMaxWidth } from './lib/tabStripLayout'
 import { readJsonText } from './lib/typst/model/jsonText'
 import { PNG_DATA_URL, PNG_KEY, buildTypstFixture } from './lib/typst/model/fixtures'
 import { buildTreeInvoiceDocument, generatedInvoiceLines, invoiceSampleJson } from './lib/typst/pressGate/invoiceTreeDocument'
@@ -284,7 +284,7 @@ describe('the pure parts of the shell, per call', () => {
       const search = perCall(500, () => { searchSettings('rulers', { native: true }); searchSettings('onglets', { native: true }) }) / 2
       const giveWay = perCall(5000, () => { nextGiveWayLevel(1, 640, [520, 560, 600, undefined]) })
       const strip = perCall(5000, () => {
-         for (let tab = 0; tab < TAB_COUNT; tab += 1) tabWidthMode(96 + tab, tab === 5)
+         for (let tab = 0; tab < TAB_COUNT; tab += 1) tabMaxWidth(900 + tab)
          scrollToReveal({ tabLeft: 900, tabWidth: 160, scrollLeft: 0, viewportWidth: 1000, contentWidth: 1400 })
       })
       console.log(`app shell pure parts, ms per call: ${JSON.stringify({ settingsSearch: Number(search.toFixed(4)), bandGiveWay: Number(giveWay.toFixed(5)), tabStripPass: Number(strip.toFixed(5)) })}`)

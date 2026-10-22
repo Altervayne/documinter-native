@@ -37,7 +37,6 @@ function recorder(): { commands: PageMenuCommands; calls: Call[] } {
 }
 
 const documentMenu: TypstDocumentMenuOptions = {
-   onOpenFormat:             () => {},
    onEditPageTemplate:       () => {},
    onOpenExport:             () => {},
    onManualSave:             () => {},
@@ -128,7 +127,7 @@ const PAGE_VIEW = [
    '---', '# Page view', 'Rulers [x]', 'Guides [x]', 'Add a vertical guide here', 'Add a horizontal guide here', 'Zoom: Fit width >',
 ]
 const DOCUMENT_MENU = [
-   '---', '[Document language: en]', '---', 'Page setup…', 'Edit page template', '---', 'Save', 'Save as...', 'Export...',
+   '---', '[Document language: en]', '---', 'Edit page template', '---', 'Save', 'Save as...', 'Export...',
 ]
 
 describe('the page background menu', () => {

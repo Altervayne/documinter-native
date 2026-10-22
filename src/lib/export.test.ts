@@ -34,6 +34,19 @@ describe('generateExportHTML, marked-up image block', () => {
       expect(html).not.toContain('<figure class="doc-figure"')
    })
 
+   it('keeps the size the author set on the image: as wide as its height makes it, placed by its alignment', () => {
+      const sized: Block = {
+         id: 'markup', type: 'image', src: 'data:image/png;base64,PIX', imageHeight: 150, align: 'left',
+         imageMarkup: { width: 800, height: 600, elements: [] },
+      }
+      const unsized: Block = { id: 'free', type: 'image', src: 'data:image/png;base64,PIX', imageMarkup: { width: 800, height: 600, elements: [] } }
+      const html = generateExportHTML(meta, [{ id: 's', title: 'Screens', collapsed: false, blocks: [sized, unsized] }], { theme: 'light', accent: '#f97316' })
+      // 150 px of height at 800:600 is 200 px of width.
+      expect(html).toContain('<div class="doc-image-markup" style="width:200px;max-width:100%;margin-left:0;margin-right:auto;">')
+      // An unsized one still fills the column.
+      expect(html).toContain('<div class="doc-image-markup"><svg')
+   })
+
    it('does not take the markup path for a plain image (no overlay)', () => {
       // Note: `.doc-image-markup` CSS is always present in the stylesheet (unconditional, same as
       // `.doc-graph`/`.doc-math`), the check is about the BLOCK markup, not the shared CSS rule.

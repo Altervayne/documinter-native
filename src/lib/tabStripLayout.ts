@@ -4,15 +4,10 @@
 // # CONSTANTS #
 // #############
 
-/** The widest a tab grows (about 44 sans characters). */
-export const TAB_MAX_PX = 320
-/** Tabs shrink to these before the strip scrolls: 96 px idle, 160 px active. */
-export const TAB_IDLE_MIN_PX   = 96
-export const TAB_ACTIVE_MIN_PX = 160
-/** An idle tab narrower than this hides its close button until hover. */
-export const TAB_NARROW_PX = 124
-/** An idle tab narrower than this shows only its mark. */
-export const TAB_MARK_ONLY_PX = 56
+/** A tab is never narrower than this: its mark, about eight characters and the close button. */
+export const TAB_MIN_PX = 120
+/** A tab is never wider than this share of the width the strip has for tabs; a longer name ends in an ellipsis. */
+export const TAB_MAX_SHARE = 0.4
 /** The room kept between the active tab and a fade when the strip scrolls to it. */
 export const TAB_REVEAL_MARGIN_PX = 44
 
@@ -20,21 +15,12 @@ export const TAB_REVEAL_MARGIN_PX = 44
 // # RULES #
 // #########
 
-export type TabWidthMode = 'full' | 'narrow' | 'mark'
-
-/** How much of an idle tab fits in `width`. The active tab always keeps its mark and close, and a width of 0 (not
- *  laid out yet) never hides anything. */
-export function tabWidthMode(width: number, isActive: boolean): TabWidthMode {
-   if (isActive || width <= 0) return 'full'
-   if (width < TAB_MARK_ONLY_PX) return 'mark'
-   if (width < TAB_NARROW_PX) return 'narrow'
-   return 'full'
-}
-
-export function sameTabModes(left: Readonly<Record<string, TabWidthMode>>, right: Readonly<Record<string, TabWidthMode>>): boolean {
-   const leftKeys = Object.keys(left)
-   if (leftKeys.length !== Object.keys(right).length) return false
-   return leftKeys.every(key => left[key] === right[key])
+/** The widest a tab grows for a strip with `availableWidth` for tabs (the strip less its padding and the New tab
+ *  button). A tab holds its whole name, mark and close button whatever width that takes, up to this; the strip
+ *  scrolls instead of shrinking tabs. Null before the strip is laid out (a width of 0), so nothing is capped then. */
+export function tabMaxWidth(availableWidth: number): number | null {
+   if (availableWidth <= 0) return null
+   return Math.max(TAB_MIN_PX, Math.floor(availableWidth * TAB_MAX_SHARE))
 }
 
 interface RevealInput {

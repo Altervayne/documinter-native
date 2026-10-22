@@ -40,3 +40,39 @@ export function markupSpecToImageBlock(id: string, spec: ImageMarkupSpec): Block
    if (spec.caption !== undefined && spec.caption !== '') block.caption = spec.caption
    return block
 }
+
+// ################
+// # DISPLAY SIZE #
+// ################
+
+/** How a marked-up image sits in its column when the author set a size on it. */
+export interface ImageMarkupFrame {
+   width:       string
+   maxWidth:    string
+   marginLeft:  string
+   marginRight: string
+}
+
+/** The frame of a marked-up image that carries a display height (`imageHeight`, the size a plain image is given by
+ *  its grip or its field): as wide as that height makes the image at its own aspect, never wider than the column,
+ *  and placed by `align`. Null while the image has no height set or no known dimensions, so it fills the column.
+ *  Adding, editing or removing markup leaves `imageHeight` alone; this is what keeps the size on show. */
+export function imageMarkupFrame(block: Block): ImageMarkupFrame | null {
+   const height  = block.imageHeight
+   const overlay = block.imageMarkup
+   if (height === undefined || !(height > 0) || overlay === undefined || !(overlay.width > 0) || !(overlay.height > 0)) return null
+   const widthPixels = Math.round(height * overlay.width / overlay.height)
+   const align = block.align ?? 'center'
+   return {
+      width:       `${widthPixels}px`,
+      maxWidth:    '100%',
+      marginLeft:  align === 'left' ? '0' : 'auto',
+      marginRight: align === 'right' ? '0' : 'auto',
+   }
+}
+
+/** The frame as inline CSS declarations, for the HTML export; empty when there is none. */
+export function imageMarkupFrameCss(block: Block): string {
+   const frame = imageMarkupFrame(block)
+   return frame === null ? '' : `width:${frame.width};max-width:${frame.maxWidth};margin-left:${frame.marginLeft};margin-right:${frame.marginRight};`
+}

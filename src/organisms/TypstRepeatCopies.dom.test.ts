@@ -98,7 +98,7 @@ class WidthObserver {
 
 const menus: TypstShellMenus = {
    documentMenu: {
-      onOpenFormat: () => {}, onEditPageTemplate: () => {}, onOpenExport: () => {}, onManualSave: () => {}, onSaveAs: () => {},
+      onEditPageTemplate: () => {}, onOpenExport: () => {}, onManualSave: () => {}, onSaveAs: () => {},
       documentLanguage: 'en', onDocumentLanguageChange: () => {},
    },
    pageView: { zoom: FIT_WIDTH, onZoomCommand: () => {}, showRulers: false, onToggleRulers: () => {}, showGuides: false, onToggleGuides: () => {} },

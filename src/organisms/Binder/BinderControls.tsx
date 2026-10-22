@@ -1,6 +1,7 @@
 import { X, ArrowUp, ArrowDown, SlidersHorizontal, Square, CheckSquare, PencilLine, FolderOpen, CalendarPlus, ArrowDownAZ, GripVertical, LayoutGrid, List } from 'lucide-react'
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { DOCUMENT_DATE_FIELDS } from '../../lib/binderSearch'
+import { CENTERED_DIGITS } from '../../lib/oneLineText'
 import type { BinderViewMode } from '../../lib/appSettings'
 import type { DocumentSortBy, DocumentDateField, DateFilter } from '../../lib/binderSearch'
 import { useLang } from '../../contexts/LangContext'
@@ -92,7 +93,7 @@ export function BinderStripControls({
             {t.binderFilters}
             {activeCount > 0 && (
                <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent-fill text-on-accent text-[10px] font-semibold leading-none">
-                  {activeCount}
+                  <span className={CENTERED_DIGITS}>{activeCount}</span>
                </span>
             )}
          </button>

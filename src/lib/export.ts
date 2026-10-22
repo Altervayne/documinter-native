@@ -7,7 +7,7 @@ import { renderLatexToMathML, TEMML_STYLES } from './math'
 import { renderGraphToSvg, LIGHT_GRAPH_THEME, DARK_GRAPH_THEME } from './graph'
 import { renderDiagramToSvg, LIGHT_DIAGRAM_THEME, DARK_DIAGRAM_THEME } from './diagram'
 import { renderImageMarkupToSvg } from './imageMarkup'
-import { imageBlockToMarkupSpec } from './imageMarkupBlock'
+import { imageBlockToMarkupSpec, imageMarkupFrameCss } from './imageMarkupBlock'
 import { collectTableSources, resolveGraphSpec } from './graphTableData'
 import type { GraphTableCatalog } from './graphTableData'
 import { markerOrDefault, isOrderedMarker, markerListStyleType, markerMarkerClass } from './listMarkers'
@@ -182,7 +182,8 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
       // empty-src short-circuit so a src-less-but-annotated image still renders its ground + overlay.
       if (block.imageMarkup) {
          const svg = renderImageMarkupToSvg(imageBlockToMarkupSpec(block))
-         return withHandle(block, `<div class="doc-image-markup">${svg}</div>`)
+         const frameCss = imageMarkupFrameCss(block)
+         return withHandle(block, `<div class="doc-image-markup"${frameCss === '' ? '' : ` style="${frameCss}"`}>${svg}</div>`)
       }
       if (!block.src) {
          // Preview snapshots strip image src. imagePlaceholder renders a muted placeholder; a full

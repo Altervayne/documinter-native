@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 
 // -- Library Imports --
 import { clsx } from '../lib/clsx'
+import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../lib/oneLineText'
 
 // -- Atom Imports --
 import { BandIcon } from './BandButton'
@@ -40,7 +41,7 @@ export function BandCountButton({ icon, count, title, onClick, tight = false }: 
          aria-label={title}
          className={clsx(
             'group shrink-0 h-7 inline-flex items-center rounded-md border-0 bg-transparent text-band-text cursor-pointer transition-colors duration-120',
-            'font-sans text-[13px] leading-none font-medium whitespace-nowrap hover:bg-band-hover',
+            'font-sans text-[13px] font-medium whitespace-nowrap hover:bg-band-hover', ONE_LINE_LEADING,
             tight ? 'gap-1 pl-2 pr-[7px]' : 'gap-1.5 pl-[9px] pr-2',
          )}
       >
@@ -48,11 +49,11 @@ export function BandCountButton({ icon, count, title, onClick, tight = false }: 
          <span
             data-band-count=""
             className={clsx(
-               'grid place-items-center rounded-full bg-band-text/20 font-sans text-[11.5px] leading-none font-semibold tabular-nums',
+               'grid place-items-center rounded-full bg-band-text/20 font-sans text-[11.5px] leading-none font-semibold',
                tight ? 'min-w-4 h-4 px-1' : 'min-w-[18px] h-[18px] px-[5px]',
             )}
          >
-            {count}
+            <span className={CENTERED_DIGITS}>{count}</span>
          </span>
       </button>
    )

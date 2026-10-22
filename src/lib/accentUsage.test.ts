@@ -45,6 +45,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/NewDocumentDialog/TypstLibraryList.tsx':       { uses: 4,  roles: ['selection'] },
    'molecules/PromptDialog.tsx':                             { uses: 1,  roles: ['focus'] },
    'molecules/SampleSetSwitcher.tsx':                        { uses: 1,  roles: ['active'] },
+   'molecules/SearchSelectMenu.tsx':                         { uses: 1,  roles: ['active'] },
    'molecules/SelectMenu.tsx':                               { uses: 2,  roles: ['focus', 'active'] },
    'molecules/TypstAnchorPin.tsx':                           { uses: 7,  roles: ['selection'] },
    'molecules/TypstCanvasPage.tsx':                          { uses: 4,  roles: ['selection'] },

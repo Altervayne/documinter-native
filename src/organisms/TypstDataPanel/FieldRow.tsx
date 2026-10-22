@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight, CornerDownRight, GripVertical, ListTree } fr
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
+import { ONE_LINE_LEADING } from '../../lib/oneLineText'
 import { arrayAncestors, lastKey } from '../../lib/typst/model/dataPath'
 import { hexColorOf } from '../../lib/typst/model/dataValues'
 import { holdsFields } from '../../lib/typst/model/pressFields'
@@ -84,7 +85,7 @@ export function FieldRow({
          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onToggleExpand() } }}
          onPointerDown={onPointerDown}
          onContextMenu={onContextMenu}
-         className={`group relative flex h-7 cursor-pointer select-none items-center gap-1.5 pr-1.5 text-xs leading-none transition-colors ${look} ${
+         className={`group relative flex h-7 cursor-pointer select-none items-center gap-1.5 pr-1.5 text-xs ${ONE_LINE_LEADING} transition-colors ${look} ${
             isDragging ? 'opacity-45' : ''
          } ${landedStamp !== null ? 'field-row-landed' : ''}`}
          style={{ paddingLeft: FIELD_ROW_GUTTER_PX + row.depth * FIELD_ROW_INDENT_PX }}

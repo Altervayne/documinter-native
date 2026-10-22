@@ -155,6 +155,24 @@ describe('the rail', () => {
       expect(container.querySelector('[data-main-menu-rail]')?.textContent).toContain(APP_VERSION)
    })
 
+   it('sets each item on a line height that holds descenders, its label truncating inside it', () => {
+      render()
+      for (const section of ['home', 'binder', 'settings', 'recovery']) {
+         const item = railItem(section)
+         expect(item.classList.contains('leading-[1.3]'), section).toBe(true)
+         expect(item.classList.contains('leading-none'), section).toBe(false)
+         expect(item.querySelector('span.truncate'), section).not.toBeNull()
+      }
+   })
+
+   it('centres a count by its digits, not by the line box', () => {
+      act(() => { reportError('document.save.autosave', 'busy', undefined, { shown: 'Could not save.' }) })
+      render()
+      const digits = railItem('errorLog').querySelector('[data-rail-count] > span')
+      expect(digits?.textContent).toBe('1')
+      expect(digits?.className).toContain('text-box')
+   })
+
    it('names the sections, Classeur and Modèles in French', () => {
       render({ lang: 'fr' })
       expect(railItem('home').textContent).toBe('Accueil')
@@ -213,6 +231,19 @@ describe('row 2', () => {
       expect(back?.title).toBe('Back to "Invoice 2026-031" (Esc)')
       act(() => { back?.click() })
       expect(spies.onBack).toHaveBeenCalledOnce()
+   })
+
+   it('holds descenders in Back and the section tab, and centres the count by its digits', () => {
+      render({ section: 'settings', back: { tabTitle: 'Invoice', tabCount: 5 } })
+      const back = container.querySelector<HTMLElement>('[data-main-menu-back]')!
+      const tab = container.querySelector<HTMLElement>('[data-main-menu-section]')!
+      for (const element of [back, tab]) {
+         expect(element.classList.contains('leading-[1.3]')).toBe(true)
+         expect(element.classList.contains('leading-none')).toBe(false)
+      }
+      const digits = back.querySelector('span.rounded-full > span')
+      expect(digits?.textContent).toBe('5')
+      expect(digits?.className).toContain('text-box')
    })
 
    it('says so quietly with nothing open, and draws no Back button', () => {
@@ -375,6 +406,20 @@ describe('the About page', () => {
       const link = page?.querySelector('a')
       expect(link?.getAttribute('href')).toBe('https://www.apache.org/licenses/LICENSE-2.0')
       expect(link?.textContent).toBe('Apache License 2.0')
+   })
+
+   it('is a centred card with the logo and the name in the mint, the version and the tagline', () => {
+      render({ section: 'about' })
+      const card = container.querySelector<HTMLElement>('[data-about]')!
+      expect(card.className).toContain('items-center')
+      expect(card.className).toContain('text-center')
+      expect(card.parentElement?.className).toContain('justify-center')
+      const mint = 'var(--color-kind-documint)'
+      expect(card.querySelector<HTMLElement>('svg')?.style.color).toBe(mint)
+      expect(card.querySelector<HTMLElement>('[data-about-name]')?.style.color).toBe(mint)
+      expect(card.querySelector('[data-about-name]')?.textContent).toBe('Documinter')
+      expect(card.querySelector('[data-about-version]')?.textContent).toBe(`Version ${APP_VERSION}`)
+      expect(card.textContent).toContain('Personal documentation builder')
    })
 
    it('holds no link to the Error log: the rail is the way there', () => {

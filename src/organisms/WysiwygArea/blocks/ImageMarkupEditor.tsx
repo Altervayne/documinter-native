@@ -26,7 +26,7 @@ import {
    elementIsDegenerate,
    type GeometricTool, type MarkupDrawStyle, type NormalizedPoint, type ResizeHandle,
 } from '../../../lib/imageMarkup/edit'
-import { imageBlockToMarkupSpec } from '../../../lib/imageMarkupBlock'
+import { imageBlockToMarkupSpec, imageMarkupFrame } from '../../../lib/imageMarkupBlock'
 import { downscalePickedImage } from '../../../lib/imageDownscale'
 import { PlainEditable } from '../../../atoms/PlainEditable'
 import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
@@ -553,7 +553,7 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
       if (!spec.src && spec.elements.length === 0) return null
       const svg = renderImageMarkupToSvg(spec)
       if (!svg) return null
-      return <div className="doc-image-markup" dangerouslySetInnerHTML={{ __html: svg }} />
+      return <div className="doc-image-markup" style={imageMarkupFrame(block) ?? undefined} dangerouslySetInnerHTML={{ __html: svg }} />
    }
 
    // Hidden picker, shared by the window's replace button.
@@ -922,6 +922,7 @@ export function ImageMarkupEditor({ block, patch, readOnly, initialAnchorRect }:
          {filePicker}
          <div
             className="image-markup-output"
+            style={imageMarkupFrame(block) ?? undefined}
             onMouseEnter={() => setOutputHovered(true)}
             onMouseLeave={() => setOutputHovered(false)}
          >

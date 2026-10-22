@@ -85,7 +85,7 @@ describe('buildDocumentMenuEntries', () => {
       const typstOptions: DocumentMenuOptions = {
          ...fullOptions,
          onAddSection: undefined, onDocThemeChange: undefined, onDocAccentChange: undefined,
-         onOpenPresentation: undefined, onOpenNavigation: undefined, onTogglePreview: undefined,
+         onOpenPresentation: undefined, onOpenNavigation: undefined, onOpenFormat: undefined, onTogglePreview: undefined,
          onEditPageTemplate: () => {}, documentLanguage: 'en', onDocumentLanguageChange: () => {},
       }
       const labels = project(buildDocumentMenuEntries(typstOptions))
@@ -93,7 +93,7 @@ describe('buildDocumentMenuEntries', () => {
       expect(labels).not.toContain(t.toLightMode)
       expect(labels).not.toContain(`header:${t.accent}`)
       expect(labels.some(label => label.startsWith('accent-grid'))).toBe(false)
-      expect(labels).toEqual([`header:${t.documentLanguage}`, '---', t.formatMenuPageSetup, t.typstEditPageTemplate, '---', t.fileSave, t.fileSaveAs, t.menuExport])
+      expect(labels).toEqual([`header:${t.documentLanguage}`, '---', t.typstEditPageTemplate, '---', t.fileSave, t.fileSaveAs, t.menuExport])
    })
 
    it('places Navigation immediately after Presentation', () => {

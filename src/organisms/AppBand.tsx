@@ -17,6 +17,7 @@
 import type { ReactNode } from 'react'
 
 // -- Util Imports --
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
 import { isTauri } from '../lib/platform'
 
 // -- Component Imports --
@@ -81,7 +82,7 @@ export function AppBand({ rowOne = null, rowTwo = null }: AppBandProps) {
  *  title, in the band's own tones. It is not a drag carrier; the row beside it is. */
 export function BandTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
    return (
-      <span className="shrink-0 inline-flex items-center gap-2 h-full px-3 text-[13px] leading-none font-semibold text-band-text whitespace-nowrap select-none pointer-events-none">
+      <span className={`shrink-0 inline-flex items-center gap-2 h-full px-3 text-[13px] ${ONE_LINE_LEADING} font-semibold text-band-text whitespace-nowrap select-none pointer-events-none`}>
          {icon !== undefined && <span className="flex text-band-muted">{icon}</span>}
          {children}
       </span>

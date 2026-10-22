@@ -27,6 +27,7 @@ import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
 // -- Utils Imports --
 import { clsx } from '../lib/clsx'
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
 import { isTauri } from '../lib/platform'
 import { filterBinders, stepHighlight } from '../lib/native/binderSearch'
 import { binderErrorText } from '../lib/native/binderFlowError'
@@ -210,9 +211,9 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
                <Library size={18} className="shrink-0 text-muted" />
                {!folded && (
                   <>
-                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-[13px] leading-[1.2] font-semibold text-text">{controls.activeName}</span>
-                        <span className="truncate font-mono text-[10.5px] leading-[1.2] text-muted">{controls.activePath}</span>
+                     <span className="flex min-w-0 flex-1 flex-col">
+                        <span className={`truncate text-[13px] ${ONE_LINE_LEADING} font-semibold text-text`}>{controls.activeName}</span>
+                        <span className={`truncate font-mono text-[10.5px] ${ONE_LINE_LEADING} text-muted`}>{controls.activePath}</span>
                      </span>
                      <ChevronsUpDown size={14} className="shrink-0 text-muted" />
                   </>

@@ -159,7 +159,7 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
 
 const menus: TypstShellMenus = {
    documentMenu: {
-      onOpenFormat: () => {}, onEditPageTemplate: () => {}, onOpenExport: () => {}, onManualSave: () => {}, onSaveAs: () => {},
+      onEditPageTemplate: () => {}, onOpenExport: () => {}, onManualSave: () => {}, onSaveAs: () => {},
       documentLanguage: 'en', onDocumentLanguageChange: () => {},
    },
    pageView: {

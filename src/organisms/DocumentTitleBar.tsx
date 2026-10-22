@@ -17,7 +17,8 @@ import { isEmptyDocument } from '../lib/document'
 import { fillShown } from '../lib/errors'
 import { valueFieldCount } from '../lib/typst/press/dataPanelRows'
 import { isPressDocument } from '../lib/typst/press/isPressDocument'
-import { sameTabModes, scrollToReveal, tabWidthMode, TAB_ACTIVE_MIN_PX, TAB_IDLE_MIN_PX, TAB_MAX_PX, type TabWidthMode } from '../lib/tabStripLayout'
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
+import { scrollToReveal, tabMaxWidth, TAB_MIN_PX } from '../lib/tabStripLayout'
 
 // -- Atom Imports --
 import { BandButton } from '../atoms/BandButton'
@@ -38,14 +39,15 @@ const RAIL_MODIFIERS: Modifier[] = [({ transform }) => ({ ...transform, y: 0 })]
 // The join is the indicator: no accent line, which would merge with a colored band.
 function tabChipClassName(isActive: boolean): string {
    return [
-      'group/tab flex items-center pl-2.5 pr-[5px] gap-1.5 shrink min-w-0 rounded-t-md cursor-pointer transition-colors touch-none',
+      'group/tab flex items-center pl-2.5 pr-[5px] gap-1.5 shrink-0 rounded-t-md cursor-pointer transition-colors touch-none',
       isActive ? 'h-8 bg-tab-active' : 'h-7 mb-px bg-tab-idle hover:bg-tab-idle-hover',
    ].join(' ')
 }
 
-/** The width limits of a tab: it grows to 320 px, then shrinks to 96 px (160 px active) before the strip scrolls. */
-function tabChipStyle(isActive: boolean): React.CSSProperties {
-   return { minWidth: isActive ? TAB_ACTIVE_MIN_PX : TAB_IDLE_MIN_PX, maxWidth: TAB_MAX_PX }
+/** The width limits of a tab: never under 120 px, never over `maxWidth` (40% of the room for tabs, once measured).
+ *  Between them a tab is as wide as its whole name; tabs never shrink, the strip scrolls. */
+function tabChipStyle(maxWidth: number | null): React.CSSProperties {
+   return { minWidth: TAB_MIN_PX, maxWidth: maxWidth ?? undefined }
 }
 
 // #########################
@@ -61,8 +63,6 @@ interface TabChipContentProps {
    editAriaLabel:  string
    closeAriaLabel: string
    inputRef:       React.RefObject<HTMLInputElement | null>
-   /** How much of an idle tab fits; the active tab and the drag clone are always 'full'. */
-   mode:           TabWidthMode
    onClose:        () => void
    onDraftChange:  (value: string) => void
    onTitleBlur:    () => void
@@ -82,7 +82,7 @@ function pressFieldCount(openDocument: OpenDocument): number {
  *  drag-overlay clone so the dragged tab looks identical without duplicating markup. */
 function TabChipContent({
    openDocument, isActive, isEditing, titleDraft, placeholder, editAriaLabel, closeAriaLabel,
-   inputRef, mode, onClose, onDraftChange, onTitleBlur, onTitleKeyDown, holdsCopy = false, copyOf,
+   inputRef, onClose, onDraftChange, onTitleBlur, onTitleKeyDown, holdsCopy = false, copyOf,
 }: TabChipContentProps) {
    const { t } = useLang()
    const isCopy  = copyOf !== undefined
@@ -92,10 +92,6 @@ function TabChipContent({
    // showing a recovery copy is never saved by design and shows none.
    const neverSaved = !isCopy && openDocument.documentId === null && !isEmptyDocument(openDocument)
    const title      = isCopy ? fillShown(t.recoveryCopyTabTitle, { title: copyOf || placeholder }) : openDocument.meta.title || placeholder
-   // The state (unsaved, never saved, a recovery copy waiting) lives in the close slot and gives way to the x on hover.
-   const hasState   = neverSaved || isDirty || holdsCopy
-   // A narrow idle tab shows its x only on hover, unless the slot carries a state.
-   const hidesClose = mode !== 'full' && !hasState
 
    return (
       <>
@@ -116,10 +112,10 @@ function TabChipContent({
                onKeyDown={onTitleKeyDown}
                onClick={event => event.stopPropagation()}
                onPointerDown={event => event.stopPropagation()}   // don't start a drag from the input
-               className="font-sans text-[13px] leading-none bg-transparent border-0 border-b border-accent-fill outline-none w-40 min-w-0 flex-1 text-text"
+               className={`font-sans text-[13px] ${ONE_LINE_LEADING} bg-transparent border-0 border-b border-accent-fill outline-none w-40 min-w-0 flex-1 text-text`}
             />
-         ) : mode !== 'mark' && (
-            <span className={`font-sans text-[13px] leading-none truncate select-none flex-1 min-w-0 transition-colors ${isActive ? 'text-text font-semibold' : 'text-tab-idle-text'}`}>
+         ) : (
+            <span className={`font-sans text-[13px] ${ONE_LINE_LEADING} truncate select-none flex-1 min-w-0 transition-colors ${isActive ? 'text-text font-semibold' : 'text-tab-idle-text'}`}>
                {title}
             </span>
          )}
@@ -129,7 +125,7 @@ function TabChipContent({
             aria-label={closeAriaLabel}
             onClick={event => { event.stopPropagation(); onClose() }}
             onPointerDown={event => event.stopPropagation()}   // don't start a drag from the close button
-            className={`group/close shrink-0 relative grid place-items-center size-[18px] rounded transition-colors hover:bg-hover hover:text-text ${isActive ? 'text-faint' : 'text-tab-idle-text'} ${hidesClose ? 'invisible group-hover/tab:visible' : ''}`}
+            className={`group/close shrink-0 relative grid place-items-center size-[18px] rounded transition-colors hover:bg-hover hover:text-text ${isActive ? 'text-faint' : 'text-tab-idle-text'}`}
          >
             {neverSaved || isDirty ? (
                <>
@@ -154,12 +150,14 @@ function TabChipContent({
 // #########################
 
 interface TabChipProps extends TabChipContentProps {
+   /** The widest the tab grows; null before the strip is measured. */
+   maxWidth:          number | null
    onChipClick:       () => void
    onChipDoubleClick: () => void
    onChipContextMenu: (event: React.MouseEvent) => void
 }
 
-function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...contentProps }: TabChipProps) {
+function TabChip({ maxWidth, onChipClick, onChipDoubleClick, onChipContextMenu, ...contentProps }: TabChipProps) {
    const { t } = useLang()
    const { openDocument, isActive, placeholder, copyOf, holdsCopy } = contentProps
    // A 5px drag threshold (the shared PointerSensor) keeps a plain click landing as activate.
@@ -177,7 +175,7 @@ function TabChip({ onChipClick, onChipDoubleClick, onChipContextMenu, ...content
          ref={setNodeRef}
          data-tab-key={openDocument.tabKey}
          style={{
-            ...tabChipStyle(isActive),
+            ...tabChipStyle(maxWidth),
             // While dragging, the overlay clone represents this tab: hide the original and drop its
             // pointer-following transform (the strategy still shifts the OTHER chips to open the gap),
             // keeping the dragged tab out of the strip's clip and the bar at a fixed size.
@@ -238,8 +236,10 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
    const scrollContainerRef = useRef<HTMLDivElement>(null)
    const [canScrollLeft,  setCanScrollLeft]  = useState(false)
    const [canScrollRight, setCanScrollRight] = useState(false)
-   // How much of each idle tab fits, by tabKey; measured after layout (the active tab is always full).
-   const [tabModes, setTabModes] = useState<Record<string, TabWidthMode>>({})
+   // The widest a tab grows (40% of the room the strip has for tabs), measured after layout.
+   const [maxTabPx, setMaxTabPx] = useState<number | null>(null)
+   const stripRef   = useRef<HTMLDivElement>(null)
+   const newTabRef  = useRef<HTMLSpanElement>(null)
 
    const activeDocument = openDocuments.find(document => document.tabKey === activeTabKey)
    const activeTitle    = activeDocument?.meta.title ?? ''
@@ -261,12 +261,6 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
          if (!element) return
          setCanScrollLeft(element.scrollLeft > 1)
          setCanScrollRight(element.scrollLeft < element.scrollWidth - element.clientWidth - 1)
-         const next: Record<string, TabWidthMode> = {}
-         for (const tabElement of element.querySelectorAll<HTMLElement>('[data-tab-key]')) {
-            const tabKey = tabElement.dataset.tabKey ?? ''
-            next[tabKey] = tabWidthMode(tabElement.offsetWidth, tabKey === activeTabKey)
-         }
-         setTabModes(previous => sameTabModes(previous, next) ? previous : next)
       }
       recompute()
       container.addEventListener('scroll', recompute, { passive: true })
@@ -276,7 +270,27 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
          container.removeEventListener('scroll', recompute)
          resizeObserver.disconnect()
       }
-   }, [openDocuments, activeTabKey])
+   }, [openDocuments])
+
+   // The room for tabs is the strip less its own padding and the New tab button; the cap follows it as the window resizes.
+   useEffect(() => {
+      const strip  = stripRef.current
+      const newTab = newTabRef.current
+      if (!strip || !newTab) return
+      function measure() {
+         if (!strip || !newTab) return
+         const stripStyle  = getComputedStyle(strip)
+         const newTabStyle = getComputedStyle(newTab)
+         const room = strip.clientWidth
+            - (parseFloat(stripStyle.paddingLeft) || 0) - (parseFloat(stripStyle.paddingRight) || 0)
+            - newTab.offsetWidth - (parseFloat(newTabStyle.marginLeft) || 0)
+         setMaxTabPx(tabMaxWidth(room))
+      }
+      measure()
+      const resizeObserver = new ResizeObserver(measure)
+      resizeObserver.observe(strip)
+      return () => resizeObserver.disconnect()
+   }, [])
 
    // Bring the active tab into view when it changes or a tab opens, leaving room so it never sits under a fade.
    useEffect(() => {
@@ -388,7 +402,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
           background drags the window and a double-click on it maximizes, like the title bar; that includes the
           48 px kept after New tab. The bare attribute only acts on a press that lands on the element itself: the
           tabs, their close buttons, the arrows and New tab keep their own clicks and drags. */}
-      <div data-tauri-drag-region className="relative flex-1 min-w-0 self-stretch flex items-end pl-2 pr-12">
+      <div ref={stripRef} data-tauri-drag-region className="relative flex-1 min-w-0 self-stretch flex items-end pl-2 pr-12">
          {/* The holder is the scroller's own size, so the arrows and fades (positioned against it) sit on its edges. */}
          <div className="relative min-w-0 h-9 flex">
             <div
@@ -418,7 +432,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                            editAriaLabel={t.docTitle}
                            closeAriaLabel={t.closeTab}
                            inputRef={titleInputRef}
-                           mode={isActive ? 'full' : tabModes[openDocument.tabKey] ?? 'full'}
+                           maxWidth={maxTabPx}
                            onChipClick={() => handleTabClick(openDocument.tabKey)}
                            onChipDoubleClick={() => startEditing(openDocument.tabKey)}
                            onChipContextMenu={event => handleChipContextMenu(openDocument.tabKey, event)}
@@ -439,7 +453,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                      {draggedTab && (
                         <div
                            className={tabChipClassName(true)}
-                           style={{ ...tabChipStyle(true), width: dragWidth ?? undefined, minWidth: dragWidth ?? TAB_ACTIVE_MIN_PX, pointerEvents: 'none' }}
+                           style={{ ...tabChipStyle(maxTabPx), width: dragWidth ?? undefined, minWidth: dragWidth ?? TAB_MIN_PX, pointerEvents: 'none' }}
                         >
                            <TabChipContent
                               openDocument={draggedTab}
@@ -450,7 +464,6 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
                               editAriaLabel={t.docTitle}
                               closeAriaLabel={t.closeTab}
                               inputRef={titleInputRef}
-                              mode="full"
                               onClose={() => {}}
                               onDraftChange={() => {}}
                               onTitleBlur={() => {}}
@@ -492,7 +505,7 @@ export function DocumentTitleBar({ openDocuments, activeTabKey, onActivateTab, o
             )}
          </div>
 
-         <span className="shrink-0 self-center ml-2 flex">
+         <span ref={newTabRef} className="shrink-0 self-center ml-2 flex">
             <BandButton icon={<Plus size={16} />} label={null} name={t.newDocumentTab} onClick={onNewDocument} />
          </span>
       </div>
