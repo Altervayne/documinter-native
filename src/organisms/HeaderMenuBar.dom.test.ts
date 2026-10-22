@@ -129,7 +129,7 @@ describe('row one, in order', () => {
 
    it('speaks French', () => {
       render({}, 'fr')
-      expect(controlNames()).toEqual(['Menu principal', 'Fichier', 'Vue', 'Document', 'Annuler', 'Rétablir', 'Aperçu', 'Exporter'])
+      expect(controlNames()).toEqual(['Menu principal', 'Fichier', 'Affichage', 'Document', 'Annuler', 'Rétablir', 'Aperçu', 'Exporter'])
    })
 })
 

@@ -275,6 +275,16 @@ export function buildPapersDocument(language: ExhibitorLanguage = 'en', mark = f
    ], undefined)
 }
 
+/** The papers row with no row gap of its own, as the catalog inserts a grid: its copies keep the flow's block spacing
+ *  between them. */
+export function buildPapersWithoutRowGapDocument(): TypstDocument {
+   const { rowGap: _rowGap, ...row } = papersRow()
+   return exhibitorDocumentOf('en', [
+      { kind: 'title', id: 'title', richText: [{ text: LABELS.en.paperList }] },
+      row,
+   ], undefined)
+}
+
 /** The papers with the name cell left empty, in the repeated row and in a static grid of the same columns above it:
  *  an empty cell of an `auto` column takes one hidden glyph's width, so every other column keeps its place. */
 export function buildEmptyCellDocument(): TypstDocument {

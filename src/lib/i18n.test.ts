@@ -38,7 +38,7 @@ describe('translations', () => {
       expect(translations.fr.settingsNoMatch).toBe('Aucun résultat')
       expect(translations.fr.newDocType).toBe("Type d'un nouveau document")
       expect(translations.fr.lastUsed).toBe('Dernier utilisé')
-      expect(translations.fr.rulersHint).toBe('Documents Typst. Le même réglage que Vue, Règles (Ctrl+R).')
+      expect(translations.fr.rulersHint).toBe('Documents Typst. Le même réglage que dans Affichage, Règles (Ctrl+R).')
       expect(translations.fr.bindersHint).toBe('Renommer change le nom affiché par Documinter, pas le dossier.')
       expect(translations.fr.catBinders).toBe('Classeurs')
    })

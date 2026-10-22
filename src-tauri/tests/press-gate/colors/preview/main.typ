@@ -30,6 +30,7 @@
   if printed-rows.len() > 0 [#grid(
   columns: (12mm, 1fr, 12mm),
   column-gutter: 3mm,
+  row-gutter: 1.2em,
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-paper-row-" + str(row-index))
     (
@@ -45,6 +46,7 @@
   let printed-rows = rows("tiles").enumerate()
   if printed-rows.len() > 0 [#grid(
   columns: (10mm, 1fr),
+  row-gutter: 1.2em,
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-tiles-row-" + str(row-index))
     (

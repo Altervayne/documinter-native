@@ -1,0 +1,45 @@
+[
+  {
+    "id": "title",
+    "file": "/main.typ",
+    "start": 342,
+    "end": 407
+  },
+  {
+    "id": "papers-row",
+    "file": "/main.typ",
+    "start": 409,
+    "end": 1283,
+    "repeat": true
+  },
+  {
+    "id": "paper-number-text",
+    "file": "/main.typ",
+    "start": 838,
+    "end": 854
+  },
+  {
+    "id": "paper-name-text",
+    "file": "/main.typ",
+    "start": 936,
+    "end": 961
+  },
+  {
+    "id": "paper-maker-text",
+    "file": "/main.typ",
+    "start": 963,
+    "end": 989
+  },
+  {
+    "id": "paper-weights-text",
+    "file": "/main.typ",
+    "start": 1071,
+    "end": 1099
+  },
+  {
+    "id": "paper-price-text",
+    "file": "/main.typ",
+    "start": 1195,
+    "end": 1255
+  }
+]

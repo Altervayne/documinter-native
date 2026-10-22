@@ -219,10 +219,10 @@
 }
 
 /* ============================================================
-   Overflow assist ribbon. Editor-only, ephemeral, never exported: it is
+   Overflow ribbon. Editor-only, ephemeral, never exported: it is
    pinned (inline top/left/right from WysiwygArea) to a paged sheet's bottom-margin line, the A4
    boundary the spilling content crosses. A dashed rule draws the boundary; a pill straddling it
-   carries the message + the one-click "Split here" (or a too-tall note when no split can help).
+   carries the too-tall note.
    Absolutely positioned, so it never alters the sheet's flow height (no measurement feedback loop).
    Amber signals the overflow without reading as an error.
    ============================================================ */
@@ -294,36 +294,6 @@
   color: color-mix(in srgb, var(--doc-overflow-accent) 85%, #000);
   font-weight: 600;
 }
-.doc-page-overflow-msg {
-  color: color-mix(in srgb, var(--doc-overflow-accent) 85%, #000);
-  font-weight: 600;
-}
-/* "Split here" button, the app-chrome pill grammar, tinted with the overflow amber. */
-.doc-page-overflow-split {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.26rem 0.55rem;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--doc-overflow-accent);
-  border: 1px solid var(--doc-overflow-accent);
-  color: #fff;
-  font-family: var(--font-sans);
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-}
-.doc-page-overflow-split:hover {
-  background: color-mix(in srgb, var(--doc-overflow-accent) 85%, #000);
-  border-color: color-mix(in srgb, var(--doc-overflow-accent) 85%, #000);
-}
-.doc-page-overflow-split:focus-visible {
-  outline: 2px solid var(--doc-overflow-accent);
-  outline-offset: 2px;
-}
 .doc-dark .doc-page-overflow {
   --doc-overflow-accent: #f59e0b;
 }
@@ -331,12 +301,8 @@
   background: #1c2128;
   border-color: color-mix(in srgb, var(--doc-overflow-accent) 45%, transparent);
 }
-.doc-dark .doc-page-overflow-pill-note,
-.doc-dark .doc-page-overflow-msg {
+.doc-dark .doc-page-overflow-pill-note {
   color: color-mix(in srgb, var(--doc-overflow-accent) 80%, #fff);
-}
-.doc-dark .doc-page-overflow-split {
-  color: #161b22;
 }
 
 /* ############################################################
@@ -563,7 +529,6 @@
 
 /* Page header */
 .doc-render .page-header   { margin-bottom: 3rem; padding-bottom: 1.5rem; border-bottom: 1px solid #e5e7eb; }
-.doc-render .page-module   { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--doc-accent, var(--color-accent-fill)); margin-bottom: 0.4rem; }
 .doc-render h1             { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.6rem; color: #111827; word-break: break-word; overflow-wrap: break-word; }
 .doc-render .page-meta     { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #6b7280; display: flex; gap: 1.5rem; flex-wrap: wrap; }
 /* Above / below placement rows in read-only mode, small offsets around the title. */
@@ -706,11 +671,6 @@
 .doc-render .image-markup-output { position: relative; }
 .doc-render .image-markup-canvas { max-width: 100%; border-radius: 4px; }
 .doc-render .image-markup-canvas img { border-radius: 4px; }
-
-/* Empty-state drop-zone: reuse the shared .image-dropzone shell, only add the icon+text stacking. */
-.doc-render .image-markup-dropzone {
-  display: flex; flex-direction: column; align-items: center; gap: 0.5rem; color: #6b7280;
-}
 
 /* Hover "Edit" pill, identical grammar to the graph block's edit button. */
 .doc-render .image-markup-edit-btn {
@@ -2136,46 +2096,6 @@
   color: #7d8490; /* 4.6:1 contrast */
 }
 
-/* Sub-list control buttons (hover-reveal per list item) */
-.list-sub-btn {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem; padding: 0.1rem 0.4rem;
-  border-radius: 4px; border: 1px solid #e5e7eb;
-  background: #f9fafb; color: #6b7280; cursor: pointer;
-  transition: background 0.1s, color 0.1s;
-}
-.list-sub-btn:hover { background: #f3f4f6; color: #374151; }
-.list-sub-btn.danger { color: #e11d48; border-color: #fecdd3; background: #fff1f2; }
-.list-sub-btn.danger:hover { background: #ffe4e6; }
-
-/* Lang picker pills */
-.lang-picker { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
-.lang-picker span { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: #6b7280; margin-right: 4px; }
-.lang-picker button {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem; padding: 0.08rem 0.35rem;
-  border-radius: 3px; cursor: pointer;
-  border: 1px solid transparent; background: transparent;
-  color: #6b7280; transition: color 0.1s, border-color 0.1s;
-}
-.lang-picker button:hover  { color: #111827; }
-.lang-picker button.active { color: var(--doc-accent, var(--color-accent-fill)); border-color: var(--doc-accent, var(--color-accent-fill)); font-weight: 700; }
-
-/* Inline add-block row, always visible */
-.inline-add-row {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;
-  padding: 0.5rem 0 0.1rem;
-}
-
-.wysiwyg-add-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 1.75rem; height: 1.75rem;
-  border-radius: 8px; cursor: pointer;
-  border: 1px solid #e5e7eb; background: #f9fafb; color: #6b7280;
-  transition: background 0.1s, color 0.1s, border-color 0.1s;
-}
-.wysiwyg-add-btn:hover { background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 10%, #fff); color: var(--doc-accent, var(--color-accent-fill)); border-color: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 30%, #fff); }
-
 /* Doc-canvas editor UI
    These classes are used by React components rendered ON the canvas.
    They respond to the document theme (.doc-dark), not the app theme.       */
@@ -2274,10 +2194,6 @@
 }
 .wysiwyg-empty strong {
   display: block; font-size: 1.1rem; color: #6b7280; margin-bottom: 0.5rem;
-}
-.section-empty {
-  font-size: 0.8rem; color: #767676; font-style: italic;
-  padding: 0.4rem 0 0.2rem; margin: 0;
 }
 
 /* Image alignment */
@@ -2416,20 +2332,12 @@
 .doc-dark .doc-render [contenteditable]:focus  { background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 12%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 36%, transparent); }
 
 /* Wysiwyg buttons inside dark doc */
-.doc-dark .wysiwyg-add-btn        { border-color: #30363d; background: #1c2128; color: #8b949e; }
-.doc-dark .wysiwyg-add-btn:hover  { background: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 15%, #1c2128); color: var(--doc-accent, var(--color-accent-fill)); border-color: color-mix(in srgb, var(--doc-accent, var(--color-accent-fill)) 40%, #30363d); }
-.doc-dark .lang-picker button     { color: #8b949e; }
-.doc-dark .lang-picker button:hover { color: #e6edf3; }
-.doc-dark .lang-picker button.active { color: var(--doc-accent, var(--color-accent-fill)); border-color: var(--doc-accent, var(--color-accent-fill)); }
 .doc-dark .sec-drag-handle        { color: #7d8490; } /* 4.6:1 contrast */
 .doc-dark .sec-drag-handle:hover  { color: #8b949e; }
 .doc-dark .sec-delete             { color: #7d8490; }
 .doc-dark .wysiwyg-util-row button { background: #1c2128; border-color: #30363d; color: #c9d1d9; }
 .doc-dark .wysiwyg-util-row button:hover { background: #21262d; }
 /* .wysiwyg-util-row button.danger now uses var(--callout-danger-accent), no .doc-dark override needed */
-.doc-dark .list-sub-btn { background: #21262d; border-color: #30363d; color: #8b949e; }
-.doc-dark .list-sub-btn:hover { background: #30363d; color: #c9d1d9; }
-.doc-dark .section-empty          { color: #7d8490; }
 
 /* Container dark overrides */
 .doc-dark .container-divider              { color: #30363d; }

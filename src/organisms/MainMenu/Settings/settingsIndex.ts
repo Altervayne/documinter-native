@@ -73,9 +73,9 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'colorsShare',    category: 'appearance', labelKey: 'paletteShare', keywords: ['App colors', 'copy', 'paste', 'code', 'copier', 'coller', 'dmp1', 'palette string'] },
    { id: 'colorsReset',    category: 'appearance', labelKey: 'paletteReset', keywords: ['App colors', 'default', 'reset', 'défaut', 'réinitialiser', 'restore', 'Mint'] },
 
-   { id: 'rulers',              category: 'editing', labelKey: 'typstViewRulers', keywords: ['page', 'ruler', 'règle', 'Typst', 'Ctrl+R', 'view', 'vue'] },
-   { id: 'guides',              category: 'editing', labelKey: 'typstViewGuides', keywords: ['page', 'guide', 'repère', 'Typst', 'view', 'vue'] },
-   { id: 'highlightDataFields', category: 'editing', labelKey: 'viewHighlightDataFields', keywords: ['data', 'données', 'underline', 'souligner', 'Typst', 'field', 'champ', 'view', 'vue'] },
+   { id: 'rulers',              category: 'editing', labelKey: 'typstViewRulers', keywords: ['page', 'ruler', 'règle', 'Typst', 'Ctrl+R', 'view', 'vue', 'affichage'] },
+   { id: 'guides',              category: 'editing', labelKey: 'typstViewGuides', keywords: ['page', 'guide', 'repère', 'Typst', 'view', 'vue', 'affichage'] },
+   { id: 'highlightDataFields', category: 'editing', labelKey: 'viewHighlightDataFields', keywords: ['data', 'données', 'underline', 'souligner', 'Typst', 'field', 'champ', 'view', 'vue', 'affichage'] },
 
    { id: 'newDocumentKind',  category: 'newExport', labelKey: 'newDocType', keywords: ['Documint', 'Typst', 'last used', 'dernier utilisé', 'default', 'défaut', 'New document', 'Nouveau document', 'Ctrl+N'] },
    { id: 'newDocumentPaper', category: 'newExport', labelKey: 'newDocPaper', keywords: ['A4', 'Letter', 'US Letter', 'page', 'format', 'size', 'taille', 'last used', 'dernier utilisé', 'default', 'défaut'] },

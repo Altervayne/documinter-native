@@ -27,6 +27,7 @@
   let printed-rows = rows("photos").enumerate()
   if printed-rows.len() > 0 [#grid(
   columns: (30mm,),
+  row-gutter: 1.2em,
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-photos-row-" + str(row-index))
     (

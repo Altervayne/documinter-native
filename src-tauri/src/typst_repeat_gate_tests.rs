@@ -165,7 +165,7 @@ fn compiles_each_folder_from_its_default_data_and_from_each_sample_with_no_warni
 
 #[test]
 fn compiles_each_single_typ_alone_and_the_one_without_its_sample_only_from_an_input() {
-  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french", "repeat-placed", "repeat-placed-behind"] {
+  for case in ["repeat-cards", "repeat-stacked", "repeat-filter", "repeat-empty", "repeat-no-array", "repeat-french", "repeat-placed", "repeat-placed-behind", "repeat-grid-no-row-gap"] {
     let root = part(case, "single");
     let source = std::fs::read_dir(&root).expect("the folder is readable").next().expect("one source").expect("an entry").file_name();
     compiled(&root, &source.to_string_lossy(), &[]);

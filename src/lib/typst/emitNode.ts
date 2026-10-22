@@ -56,7 +56,8 @@ import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 const PATH_SAFE_ID = /^[A-Za-z0-9-]+$/
 
 // Typst's default space between two blocks, which no document setting changes: the space between the copies of a
-// Repeat with no gap of its own, as between the blocks of the flow.
+// Repeat with no gap of its own and between the rows of a repeated grid row with no row gap, as between the blocks
+// of the flow.
 const FLOW_BLOCK_SPACING = '1.2em'
 
 // The width of a border read from the data on a frame that stores none: the Frame style section's default.
@@ -372,16 +373,28 @@ function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode
    writer.syntax(']')
 }
 
+/** How a grid is written: as it is, or as a repeated row, which can print as a band (its items can take a
+ *  background). */
+interface GridForm {
+   repeated: boolean
+   band:     boolean
+}
+
+const PLAIN_GRID: GridForm = { repeated: false, band: false }
+
 /** A grid's own arguments: its tracks, gaps and alignment. In the preview a grid with an `auto` column strokes its
- *  cells with lines nothing sees, so the page reports where that column was laid out. A `band` grid (a repeated row
- *  whose items can take a background) moves its column gap into the cells, half on each side, so a tinted row prints
- *  as one band: text keeps the gap between columns, the outer edges move in by half of it. */
-function gridSettings(grid: GridNode, context: FlowEmitContext, band = false): string[] {
+ *  cells with lines nothing sees, so the page reports where that column was laid out. A band grid moves its column
+ *  gap into the cells, half on each side, so a tinted row prints as one band: text keeps the gap between columns, the
+ *  outer edges move in by half of it. A repeated row with no row gap of its own keeps the flow's block spacing between
+ *  its copies, as a Repeat does: a cell ends at its last baseline and starts at its first cap height, so with no
+ *  gutter one copy's descenders run into the next copy's capitals. */
+function gridSettings(grid: GridNode, context: FlowEmitContext, form: GridForm = PLAIN_GRID): string[] {
    const settings = [`columns: ${typstTrackList(grid.columns)}`]
    if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
-   if (grid.columnGap !== undefined && band && grid.columnGap.value > 0) settings.push('column-gutter: 0pt', `inset: (x: ${typstLength(grid.columnGap)} / 2)`)
+   if (grid.columnGap !== undefined && form.band && grid.columnGap.value > 0) settings.push('column-gutter: 0pt', `inset: (x: ${typstLength(grid.columnGap)} / 2)`)
    else if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
    if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
+   else if (form.repeated) settings.push(`row-gutter: ${FLOW_BLOCK_SPACING}`)
    if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
    if (context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')) settings.push(`stroke: ${PROBE_STROKE}`)
    return settings
@@ -497,7 +510,7 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
    const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null }
    const template: FlowEmitContext = labeled ? { ...loop.template, copyLabel: loop.scope.copy } : loop.template
    writeGuarded(writer, loop, () => framed(writer, fills, () => {
-      writer.syntax(`#grid(\n  ${gridSettings(grid, context, loop.fills.length > 0).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
+      writer.syntax(`#grid(\n  ${gridSettings(grid, context, { repeated: true, band: loop.fills.length > 0 }).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
       if (labeled) writer.syntax(`    let ${loop.scope.copy} = ${copyLabel(grid.id, loop.scope.depth)}\n`)
       writer.syntax('    (')
       const autoColumns = autoColumnCells(grid)

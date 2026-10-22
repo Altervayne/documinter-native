@@ -699,6 +699,100 @@ fn boxes_a_mark_behind_the_text_in_a_repeated_row_once_per_item() {
   assert_eq!(papers, trails(0..8), "eight papers, keyed 0 to 7");
 }
 
+/// Per page, each copy of a repeat with its rect (the bounds of its groups) and its ink (the bounds of its glyphs,
+/// from each font's ascender to its descender), the copies in the order they print down the page.
+fn copies_with_ink(document: &PagedDocument, repeat: &str) -> Vec<Vec<(Vec<u32>, Rect, Rect)>> {
+  fn ink(frame: &Frame, ts: Transform, found: &mut Option<Rect>) {
+    for (position, item) in frame.items() {
+      match item {
+        FrameItem::Group(group) => ink(&group.frame, ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(group.transform), found),
+        FrameItem::Text(text) => {
+          let metrics = text.font.metrics();
+          let corners = [
+            Point::new(position.x, position.y - metrics.ascender.at(text.size)),
+            Point::new(position.x + text.width(), position.y - metrics.descender.at(text.size)),
+          ]
+          .map(|corner| corner.transform(ts));
+          let rect = Rect { x0: corners[0].x.to_pt(), y0: corners[0].y.to_pt(), x1: corners[1].x.to_pt(), y1: corners[1].y.to_pt() };
+          *found = Some(found.map_or(rect, |existing| existing.union(rect)));
+        }
+        _ => {}
+      }
+    }
+  }
+  fn walk(frame: &Frame, ts: Transform, prefix: &str, found: &mut BTreeMap<Vec<u32>, (Rect, Option<Rect>)>) {
+    for (position, item) in frame.items() {
+      if let FrameItem::Group(group) = item {
+        let group_ts = ts.pre_concat(Transform::translate(position.x, position.y)).pre_concat(group.transform);
+        let trail: Option<Vec<u32>> = group.label.and_then(|label| label.resolve().as_str().strip_prefix(prefix).map(|trail| trail.split('.').map(|index| index.parse().expect("a trail index")).collect()));
+        if let Some(trail) = trail {
+          let size = group.frame.size();
+          let corners = [Point::zero(), Point::new(size.x, size.y)].map(|corner| corner.transform(group_ts));
+          let rect = Rect { x0: corners[0].x.to_pt(), y0: corners[0].y.to_pt(), x1: corners[1].x.to_pt(), y1: corners[1].y.to_pt() };
+          let mut glyphs = None;
+          ink(&group.frame, group_ts, &mut glyphs);
+          let entry = found.entry(trail).or_insert((rect, None));
+          entry.0 = entry.0.union(rect);
+          entry.1 = match (entry.1, glyphs) {
+            (Some(existing), Some(more)) => Some(existing.union(more)),
+            (existing, more) => existing.or(more),
+          };
+        }
+        walk(&group.frame, group_ts, prefix, found);
+      }
+    }
+  }
+  let prefix = format!("rep-{repeat}-");
+  document
+    .pages()
+    .iter()
+    .map(|page| {
+      let mut found = BTreeMap::new();
+      walk(&page.frame, Transform::identity(), &prefix, &mut found);
+      let mut copies: Vec<(Vec<u32>, Rect, Rect)> = found.into_iter().map(|(trail, (rect, glyphs))| (trail, rect, glyphs.expect("every copy prints text"))).collect();
+      copies.sort_by(|first, second| first.1.y0.total_cmp(&second.1.y0));
+      copies
+    })
+    .collect()
+}
+
+/// The pairs of copies one under the other on a page whose ink overlaps: one copy's descenders reaching below the
+/// next copy's ascenders.
+fn inked_into_the_next(document: &PagedDocument, repeat: &str) -> Vec<(Vec<u32>, Vec<u32>, f64)> {
+  let mut overlaps = Vec::new();
+  for copies in copies_with_ink(document, repeat) {
+    for pair in copies.windows(2) {
+      let ((above, above_rect, above_ink), (below, below_rect, below_ink)) = (&pair[0], &pair[1]);
+      assert!(below_rect.y0 >= above_rect.y1 - 0.01, "copy {below:?} starts below copy {above:?}: {above_rect:?} {below_rect:?}");
+      if above_ink.y1 > below_ink.y0 + 0.01 {
+        overlaps.push((above.clone(), below.clone(), above_ink.y1 - below_ink.y0));
+      }
+    }
+  }
+  overlaps
+}
+
+// A repeated grid row with no row gap of its own (as the catalog inserts a grid) keeps the flow's block spacing between
+// its copies: a cell ends at its last baseline and starts at its first cap height, so with no gutter the name's second
+// line ran into the next paper's name. Every copy prints below the one above it, ink included, from every sample and
+// with a mark behind the text; without the gutter the same bundle overlaps, which is what the Overseer saw.
+#[test]
+fn the_copies_of_a_repeated_grid_row_never_run_into_each_other() {
+  for case in ["repeat-grid-no-row-gap", "repeat-grid-row", "repeat-grid-behind"] {
+    for sample in [None, Some("long-texts.json")] {
+      let (document, _) = golden_preview(case, sample);
+      assert_eq!(inked_into_the_next(&document, "papers-row"), Vec::new(), "{case} {sample:?}: no copy inks into the next");
+    }
+  }
+  let mut files = source_files(&gate_folder("repeat-grid-no-row-gap").join("preview"));
+  let main = files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source");
+  assert_eq!(main.text.matches("  row-gutter: 1.2em,\n").count(), 1, "the gutter is written once");
+  main.text = main.text.replace("  row-gutter: 1.2em,\n", "");
+  let (gapless, _) = compiled(&files);
+  let overlaps = inked_into_the_next(&gapless, "papers-row");
+  assert_eq!(overlaps.len(), 7, "without the gutter each of the eight papers inks into the next: {overlaps:?}");
+}
+
 /// A golden preview with one piece of its main source replaced by another of as many bytes, so the node table's
 /// ranges still hold, read from `sample` when given.
 fn edited_preview(case: &str, sample: Option<&str>, from: &str, to: &str) -> (PagedDocument, HashMap<FileId, Source>) {

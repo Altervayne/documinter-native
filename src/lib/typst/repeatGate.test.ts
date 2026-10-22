@@ -5,7 +5,7 @@ import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exp
 import { typstExportSlug } from './exportHeader'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
-   BADGE_ID, buildEmptyCellDocument, buildExhibitorDocument, buildPapersDocument, CARDS_ID, EMPTY_SAMPLE_JSON, EXHIBITOR_SAMPLES, exhibitorEnvelope, LONG_SAMPLE_JSON,
+   BADGE_ID, buildEmptyCellDocument, buildExhibitorDocument, buildPapersDocument, buildPapersWithoutRowGapDocument, CARDS_ID, EMPTY_SAMPLE_JSON, EXHIBITOR_SAMPLES, exhibitorEnvelope, LONG_SAMPLE_JSON,
    PAPERS_ID, papersTitle, SPRING_SAMPLE_JSON,
 } from './pressGate/exhibitorDocument'
 import { nodeTable } from './sourceMap'
@@ -54,6 +54,7 @@ const CASES: RepeatCase[] = [
    { folder: 'repeat-placed', document: buildExhibitorDocument({ badge: true }), envelope: exhibitorEnvelope(), folderForm: true, nodes: true },
    { folder: 'repeat-placed-behind', document: buildExhibitorDocument({ badge: true, badgeLayer: 'background' }), envelope: exhibitorEnvelope(), folderForm: true, nodes: true },
    { folder: 'repeat-grid-behind', document: buildPapersDocument('en', true), envelope: exhibitorEnvelope('en', papersTitle()), folderForm: true, nodes: true },
+   { folder: 'repeat-grid-no-row-gap', document: buildPapersWithoutRowGapDocument(), envelope: exhibitorEnvelope('en', papersTitle()), nodes: true },
 ]
 
 // ###########
@@ -131,6 +132,24 @@ describe('the repeat golden folders', () => {
       const source = emitTypstDocument(untinted, CASES[5].envelope, previewEmitOptions(() => null)).main
       expect(source).toContain('column-gutter: 4mm')
       expect(source).not.toContain('inset: (x:')
+   })
+
+   it('keep the flow\'s block spacing between the copies of a repeated grid row with no row gap, and leave a plain grid as it is', async () => {
+      const gapless = CASES[11]
+      for (const source of [previewBundle(gapless).main, ...await exportedSources(gapless)]) {
+         expect(source).toContain('  column-gutter: 0pt,\n  inset: (x: 4mm / 2),\n  row-gutter: 1.2em,')
+      }
+      const papers = previewBundle(CASES[5]).main
+      expect(papers).toContain('row-gutter: 2mm,')
+      expect(papers).not.toContain('row-gutter: 1.2em')
+      const document = buildPapersWithoutRowGapDocument()
+      const grid = document.flow[1]
+      if (grid.kind !== 'grid') throw new Error('the papers row is a grid')
+      const { repeat: _repeat, ...plainGrid } = grid
+      const untinted: TypstDocument = { ...document, flow: [document.flow[0], { ...grid, repeat: { array: 'papers' } }] }
+      expect(emitTypstDocument(untinted, gapless.envelope, previewEmitOptions(() => null)).main).toContain('  column-gutter: 4mm,\n  row-gutter: 1.2em,')
+      const plain: TypstDocument = { ...document, flow: [document.flow[0], plainGrid] }
+      expect(emitTypstDocument(plain, gapless.envelope, previewEmitOptions(() => null)).main).not.toContain('row-gutter')
    })
 
    it('wrap a flow item of the template in a box carrying its copy label in the preview, and write it bare in an export', async () => {

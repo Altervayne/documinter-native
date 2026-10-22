@@ -136,6 +136,7 @@
   if printed-rows.len() > 0 [#grid(
   columns: (12mm, 1fr, 12mm),
   column-gutter: 3mm,
+  row-gutter: 1.2em,
   ..for row in printed-rows {
     (
       grid.cell(fill: color-at("color", from: row))[#block[#hide[#block(width: 100%)[X]]]],
@@ -150,6 +151,7 @@
   let printed-rows = rows("tiles")
   if printed-rows.len() > 0 [#grid(
   columns: (10mm, 1fr),
+  row-gutter: 1.2em,
   ..for row in printed-rows {
     (
       grid.cell(fill: color-at(none, from: row))[#block[#hide[#block(width: 100%)[X]]]],
