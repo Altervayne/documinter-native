@@ -7,12 +7,17 @@ import 'react-pop-a-window/styles.css'
 import './index.css'
 import { NativeBinderHost } from './organisms/NativeBinderHost'
 import { RootBoundary } from './organisms/errors/RootBoundary'
+import { installExternalLinkGuard } from './lib/externalLinks'
 import { installGlobalErrorCapture, rootErrorCaptureOptions, startErrorLogPersistence } from './lib/errors'
 import { bootAppPalette } from './lib/palette'
 
 // The error channel listens before anything renders, so a failure during startup is still logged.
 installGlobalErrorCapture()
 void startErrorLogPersistence()
+
+// A link, window.open or form submit must never navigate the webview away from the app: external URLs go to the
+// default browser, everything else is stopped (lib/externalLinks.ts).
+installExternalLinkGuard()
 
 // The app palette and its band mode go on before the first paint (after index.css, imported above), so Welcome,
 // the app and the crash screens never flash the default colors.

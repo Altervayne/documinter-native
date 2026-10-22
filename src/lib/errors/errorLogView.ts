@@ -113,6 +113,7 @@ export type OperationLabelKey =
    | 'opImportSample'
    | 'opExportSample'
    | 'opLoadPickedImage'
+   | 'opOpenLink'
    | 'opLoadMathRenderer'
    | 'opShowApp'
    | 'opShowPartOfApp'
@@ -271,6 +272,7 @@ const OPERATION_LABELS: Record<ErrorOperation, OperationLabelKey> = {
    'typst.sample.import':         'opImportSample',
    'typst.sample.export':         'opExportSample',
    'image.pick':                  'opLoadPickedImage',
+   'link.open':                   'opOpenLink',
    'math.temml-load':             'opLoadMathRenderer',
    'render.uncaught':             'opShowApp',
    'render.root':                 'opShowApp',

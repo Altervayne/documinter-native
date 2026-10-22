@@ -123,6 +123,7 @@ const OPERATION_DESCRIPTIONS = {
 
    // ==== Other content ====
    'image.pick':                    'Loading a picked image',
+   'link.open':                     'Opening a link',
    'math.temml-load':               'Loading the equation renderer',
 
    // ==== Rendering (React roots and surface boundaries) ====

@@ -238,8 +238,8 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                <Button
                   variant="ghost"
                   size="sm"
-                  disabled={isDefaultPalette(inputs)}
-                  onClick={() => setAppPalette({ ...DEFAULT_INPUTS, mono: inputs.mono })}
+                  disabled={isDefaultPalette(inputs) && !inputs.mono}
+                  onClick={() => setAppPalette(DEFAULT_INPUTS)}
                >
                   <RotateCcw size={13} />
                   {t.paletteReset}

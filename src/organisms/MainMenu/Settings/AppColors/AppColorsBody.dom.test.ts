@@ -195,15 +195,24 @@ describe('App colors in the page', () => {
       expect(windowElement().textContent).not.toContain('Not a palette string.')
    })
 
-   it('goes back to Mint keeping Mono', () => {
+   it('goes back to Mint, the default Documinter identity: the mint band, Mono included', () => {
       openWindow()
       click(radio('Title bar and tabs', 'Mono'))
       click(windowElement().querySelector<HTMLButtonElement>('[data-palette-preset="forest"]')!)
       click(button('Back to Mint'))
-      expect(getAppPalette().inputs).toEqual({ ...DEFAULT_INPUTS, mono: true })
+      expect(getAppPalette().inputs).toEqual(DEFAULT_INPUTS)
+      expect(document.documentElement.dataset.band).not.toBe('mono')
       expect(document.getElementById(PALETTE_STYLE_ID)).toBeNull()
       expect(button('Back to Mint').disabled).toBe(true)
       expect(windowElement().textContent).not.toContain('Done')
+   })
+
+   it('offers Back to Mint on the default colors when only the band is Mono', () => {
+      openWindow()
+      click(radio('Title bar and tabs', 'Mono'))
+      expect(button('Back to Mint').disabled).toBe(false)
+      click(button('Back to Mint'))
+      expect(getAppPalette().inputs).toEqual(DEFAULT_INPUTS)
    })
 
    it('keeps the page and the live palette in step across both themes', () => {
