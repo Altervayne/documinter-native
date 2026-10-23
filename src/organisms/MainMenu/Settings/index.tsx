@@ -23,6 +23,7 @@ import { useNativeBinderControls } from '../../../contexts/NativeBinderContext'
 
 // -- Utils Imports --
 import { clsx } from '../../../lib/clsx'
+import { selectedIconClassName, selectedRowClassName } from '../../../lib/selectedRow'
 
 // -- Component Imports --
 import { SectionContent, SectionStrip, StripSearch } from '../SectionParts'
@@ -164,11 +165,12 @@ export function SettingsSection(props: SettingsSectionProps) {
                         onClick={() => chooseCategory(category.id)}
                         className={clsx(
                            'mx-2 my-px flex min-h-8 w-[calc(100%-16px)] items-center gap-[9px] rounded-md px-2.5 py-[7px] text-left text-[13px] leading-[1.3] cursor-pointer transition-colors',
-                           on ? 'bg-accent-fill/14 font-semibold text-text' : 'font-medium hover:bg-hover',
+                           on ? undefined : 'font-medium',
+                           selectedRowClassName(on, { bar: true }),
                            empty ? 'text-faint' : 'text-text',
                         )}
                      >
-                        <span className={clsx('flex shrink-0', empty ? 'text-faint' : 'text-muted')}>{CATEGORY_ICONS[category.id]}</span>
+                        <span className={clsx('flex shrink-0', selectedIconClassName(on, empty ? 'text-faint' : 'text-muted'))}>{CATEGORY_ICONS[category.id]}</span>
                         <span className="min-w-0">{t[category.labelKey]}</span>
                         {searching && hits[category.id] > 0 && (
                            <span data-settings-hits={category.id} className="ml-auto shrink-0 text-[11px] leading-none font-semibold text-accent-text">{hits[category.id]}</span>

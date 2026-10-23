@@ -30,6 +30,7 @@ import { BinderSwitcher } from '../../molecules/BinderSwitcher'
 // -- Utils Imports --
 import { APP_VERSION } from '../../lib/appVersion'
 import { clsx } from '../../lib/clsx'
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { ONE_LINE_LEADING } from '../../lib/oneLineText'
 
 // -- Type Imports --
@@ -81,10 +82,11 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
             'mx-2 my-px flex h-[34px] items-center gap-2.5 rounded-[7px] text-left text-[13px] whitespace-nowrap cursor-pointer transition-colors',
             ONE_LINE_LEADING,
             folded ? 'justify-center px-0' : 'px-2.5',
-            on ? 'bg-hover font-semibold text-text' : 'font-medium text-text hover:bg-hover',
+            on ? undefined : 'font-medium text-text',
+            selectedRowClassName(on, { bar: true }),
          )}
       >
-         <span className={clsx('flex shrink-0', on ? 'text-accent-fill' : 'text-muted')}>{icon}</span>
+         <span className={clsx('flex shrink-0', selectedIconClassName(on, 'text-muted'))}>{icon}</span>
          {!folded && <span className="min-w-0 truncate">{label}</span>}
          {!folded && count > 0 && (
             <span

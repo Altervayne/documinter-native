@@ -4,6 +4,9 @@ import { Database, Pencil } from 'lucide-react'
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
+// -- Lib Imports --
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
+
 // -- Type Imports --
 import type { MouseEvent } from 'react'
 
@@ -33,11 +36,11 @@ export function SampleRow({ name, countText, isActive, missing, problems, warnin
          onDoubleClick={onOpen}
          onContextMenu={onContextMenu}
          onKeyDown={event => { if (event.key === 'Enter') onShow() }}
-         className={`group flex h-7 cursor-pointer select-none items-center gap-1.5 rounded-md px-1 text-xs text-muted transition-colors hover:bg-hover hover:text-text ${
-            isActive ? 'bg-accent-fill/14' : ''
-         }`}
+         className={`group flex h-7 cursor-pointer select-none items-center gap-1.5 rounded-md px-1 text-xs transition-colors ${
+            isActive ? '' : 'text-muted hover:text-text'
+         } ${selectedRowClassName(isActive)}`}
       >
-         <Database size={13} className={`shrink-0 ${isActive ? 'text-text' : 'text-faint'}`} />
+         <Database size={13} className={`shrink-0 ${selectedIconClassName(isActive, 'text-faint')}`} />
          <span className="min-w-0 flex-1 truncate text-text">{name}</span>
          <span className="shrink-0 text-muted">{countText}</span>
          {isActive && (

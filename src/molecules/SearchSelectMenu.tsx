@@ -19,6 +19,7 @@ import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewport
 
 // -- Lib Imports --
 import { clsx } from '../lib/clsx'
+import { selectedOptionClassName } from '../lib/selectedRow'
 import { filterSearchOptions } from '../lib/foldForSearch'
 
 // #########
@@ -261,7 +262,7 @@ function SearchSelectPopover<Value extends string>({
                   aria-selected={option.value === selectedValue}
                   className={clsx(
                      'flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs leading-4 transition-colors',
-                     index === active ? 'bg-hover text-text' : 'text-text/75',
+                     selectedOptionClassName(option.value === selectedValue, index === active),
                   )}
                   onMouseDown={event => event.preventDefault()}
                   onPointerEnter={() => setActiveIndex(index)}

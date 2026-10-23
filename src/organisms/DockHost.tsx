@@ -8,6 +8,7 @@ import { PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen } from '
 // -- Organism / Lib / Hook / Context Imports --
 import { DockGroupHeader } from './DockGroupHeader'
 import { PANEL_REGISTRY } from '../lib/panelRegistry'
+import { SELECTED_FILL_CLASS, selectedIconClassName } from '../lib/selectedRow'
 import type { DockColumnView, DockGroupView, DockView } from '../lib/dockView'
 import type { DockGroup, DockSide, PanelId } from '../lib/dockLayout'
 import type { DockStateResult } from '../hooks/useDockState'
@@ -201,7 +202,8 @@ function DockRail({ side, columnView, actions, drag }: { side: DockSide; columnV
                            onPointerDown={(event) => drag.onTabPointerDown(panelId, groupView.group.id, event)}
                            className={[
                               'w-7 h-7 flex items-center justify-center rounded-md cursor-grab border-0 transition-colors touch-none select-none shrink-0',
-                              isActive ? `text-text bg-hover relative after:absolute after:inset-y-1.5 ${activeBarSide} after:w-0.5 after:rounded-full after:bg-accent-fill after:content-['']` : 'text-muted hover:text-text hover:bg-hover bg-transparent',
+                              isActive ? `${SELECTED_FILL_CLASS} relative after:absolute after:inset-y-1.5 ${activeBarSide} after:w-0.5 after:rounded-full after:bg-accent-fill after:content-['']` : 'hover:text-text hover:bg-hover bg-transparent',
+                              selectedIconClassName(isActive, 'text-muted'),
                            ].join(' ')}
                         >
                            {descriptor.icon}

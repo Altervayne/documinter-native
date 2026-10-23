@@ -14,6 +14,7 @@ import type { T } from '../lib/i18n'
 import type { NodeMenuRequest } from './TypstNodeMenu'
 
 // -- Lib / Context Imports --
+import { selectedIconClassName, selectedRowClassName } from '../lib/selectedRow'
 import { blockKindLabel } from '../lib/typst/blockKinds'
 import { buildStructureTree } from '../lib/typst/structureTree'
 import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
@@ -213,11 +214,11 @@ export function TypstStructurePanel() {
                      onClick={() => openTemplate(template.masterId)}
                      title={t.typstStructureOpenTemplate}
                      className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pl-1 pr-1 text-left text-xs transition-colors cursor-pointer ${
-                        isOpen && editing.selectedId === null ? 'bg-accent-fill/14 text-text' : 'text-text hover:bg-hover'
-                     }`}
+                        isOpen && editing.selectedId === null ? '' : 'font-medium text-text'
+                     } ${selectedRowClassName(isOpen && editing.selectedId === null, { bar: true })}`}
                   >
                      <LayoutTemplate size={13} className={`shrink-0 ${isOpen ? 'text-template' : 'text-faint'}`} />
-                     <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
+                     <span className="min-w-0 flex-1 truncate">{template.name}</span>
                      <span className="mr-1 shrink-0 rounded bg-control px-1.5 py-px font-mono text-[0.6rem] font-semibold text-muted">{paperTag(template.paper, template.landscape, t, lengthFormat)}</span>
                   </button>
                   <div className="mb-1.5 ml-[18px] flex flex-col">
@@ -304,11 +305,11 @@ function StructureRowButton({ row, isHidden, tag, rules, isSelected, onSelect, o
          onContextMenu={onContextMenu}
          title={blockKindLabel(row.kind, t)}
          className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
-            isSelected ? 'bg-accent-fill/14 text-text' : 'text-muted hover:bg-hover hover:text-text'
-         }`}
+            isSelected ? '' : 'text-muted hover:text-text'
+         } ${selectedRowClassName(isSelected, { bar: true })}`}
          style={{ paddingLeft: 4 + row.depth * INDENT_PX }}
       >
-         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${isSelected ? 'text-text' : 'text-faint'} ${isHidden ? 'opacity-50' : ''}`} />
+         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${selectedIconClassName(isSelected, 'text-faint')} ${isHidden ? 'opacity-50' : ''}`} />
          <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''} ${isHidden ? 'opacity-50' : ''}`}>{label}</span>
          <RuleIndicator entries={rules} />
          {isHidden ? (

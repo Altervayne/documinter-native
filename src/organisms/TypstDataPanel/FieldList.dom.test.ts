@@ -147,6 +147,21 @@ function keysOf(parentPath: string): string[] {
 // ########
 
 describe('dragging a field row in the Data panel', () => {
+   it('marks the expanded field with the selected tint and the accent icon, no bar', () => {
+      mount(document => createElement(Panel, { document }))
+      act(() => row('client.vatNumber').click())
+      const on = row('client.vatNumber')
+      expect(on.classList.contains('bg-selected')).toBe(true)
+      expect(on.classList.contains('bg-hover')).toBe(false)
+      expect(on.className).not.toContain('before:')
+      expect(on.className).not.toContain('bg-data')
+      expect(on.querySelector('svg.text-accent-fill')).not.toBeNull()
+      const off = row('client.name')
+      expect(off.classList.contains('bg-selected')).toBe(false)
+      expect(off.classList.contains('hover:bg-hover')).toBe(true)
+   })
+
+
    it('reorders among its siblings in one step, with no pill and no toast', () => {
       mount(document => createElement(Panel, { document }))
       press('client.vatNumber', 150, rowMiddle(7))

@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { BinderDocumentRecord } from '../../types'
 import type { BinderViewMode } from '../../lib/appSettings'
 import { useLang } from '../../contexts/LangContext'
+import { selectedCardClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { DocumentCardMeta } from './DocumentCardMeta'
 import { DocumentCardPreview } from './DocumentCardPreview'
 import { DocumentRowBody } from './DocumentRowBody'
@@ -63,7 +64,8 @@ export function DocumentCard({
          : isOpen
             ? 'border-faint/70 ring-1 ring-faint/30'
             : 'border-border hover:border-faint'
-   const rowStateClass = isSelected ? 'bg-accent-fill/14' : isActive ? 'bg-hover' : 'hover:bg-hover'
+   // The open document (current) reads like the selected one; its badge tells them apart.
+   const rowStateClass = selectedRowClassName(isSelected || isActive)
 
    const moreButton = (
       <button
@@ -88,7 +90,7 @@ export function DocumentCard({
                onClick={onSelect}
                onDoubleClick={onOpen}
                onContextMenu={openMenu}
-               className={`group relative flex flex-col rounded-lg border bg-raised overflow-hidden cursor-grab active:cursor-grabbing transition-colors select-none ${cardOutlineClass}`}
+               className={`group relative flex flex-col rounded-lg border bg-raised overflow-hidden cursor-grab active:cursor-grabbing transition-colors select-none ${cardOutlineClass} ${selectedCardClassName(isSelected)}`}
             >
                <DocumentCardPreview
                   meta={record.meta}

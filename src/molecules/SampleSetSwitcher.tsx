@@ -17,6 +17,7 @@ import { Check, ChevronDown, Database, FileJson, Pencil } from 'lucide-react'
 // -- Context / Hook Imports --
 import { useLang } from '../contexts/LangContext'
 import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
+import { selectedIconClassName, selectedRowClassName } from '../lib/selectedRow'
 
 // -- Type Imports --
 import type { ReactNode } from 'react'
@@ -116,9 +117,9 @@ function MenuRow({ icon, label, count, isChecked, onSelect }: MenuRowProps) {
          role="menuitemradio"
          aria-checked={isChecked}
          onClick={onSelect}
-         className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-hover ${isChecked ? 'text-text' : 'text-muted'}`}
+         className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${isChecked ? '' : 'text-muted'} ${selectedRowClassName(isChecked === true)}`}
       >
-         <span className="shrink-0 text-muted">{icon}</span>
+         <span className={`shrink-0 ${selectedIconClassName(isChecked === true, 'text-muted')}`}>{icon}</span>
          <span className="min-w-0 flex-1 truncate">{label}</span>
          {count !== undefined && count !== '' && <span className={`shrink-0 text-[11px] tabular-nums ${isChecked ? 'opacity-80' : 'text-muted'}`}>{count}</span>}
          <span className="flex w-[13px] shrink-0 items-center justify-center">{isChecked && <Check size={13} className="text-accent-text" />}</span>

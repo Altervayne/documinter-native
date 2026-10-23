@@ -27,6 +27,7 @@ import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
 // -- Utils Imports --
 import { clsx } from '../lib/clsx'
+import { selectedIconClassName } from '../lib/selectedRow'
 import { ONE_LINE_LEADING } from '../lib/oneLineText'
 import { isTauri } from '../lib/platform'
 import { filterBinders, stepHighlight } from '../lib/native/binderSearch'
@@ -261,8 +262,8 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
                      </div>
 
                      <MenuHeader label={t.binderMenuCurrent} />
-                     <div className="flex items-center gap-2.5 px-3 py-1.5" data-switcher-current="">
-                        <Library size={15} className="shrink-0 text-muted" />
+                     <div className="flex items-center gap-2.5 bg-selected px-3 py-1.5" data-switcher-current="">
+                        <Library size={15} className={`shrink-0 ${selectedIconClassName(true, 'text-muted')}`} />
                         <div className="flex min-w-0 flex-1 flex-col">
                            <span className="truncate text-[13px] font-semibold text-text">{controls.activeName}</span>
                            <span className="truncate font-mono text-[11px] text-muted" title={controls.activePath}>{controls.activePath}</span>

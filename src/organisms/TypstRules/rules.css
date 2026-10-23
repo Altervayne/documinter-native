@@ -219,6 +219,9 @@
 .menu-button-list { width: 208px; max-height: 330px; overflow-y: auto; padding: 4px 0; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-raised); box-shadow: var(--shadow-xl, 0 12px 32px #0000004d); outline: none; }
 .menu-button-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13px; line-height: 18px; text-align: left; color: var(--color-text); cursor: pointer; }
 .menu-button-item.is-active { background: color-mix(in srgb, var(--color-border) 50%, transparent); }
+/* The current value takes the selected tint (the shared rule: see lib/selectedRow.ts); the highlighted row stays the hover grey. */
+.menu-button-item[aria-selected='true'] { background: var(--color-selected); font-weight: 600; }
+.menu-button-item[aria-selected='true'].is-active { background: var(--color-selected-hover); }
 .menu-button-prefix { flex: none; width: 20px; font: 700 12px/18px var(--font-mono); color: var(--color-muted); }
 .menu-button-label { flex: 1; min-width: 0; }
 .menu-button-check { flex: none; color: var(--color-accent-text); }

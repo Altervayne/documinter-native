@@ -16,6 +16,7 @@ import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
 // -- Lib Imports --
 import { LANG_LABELS } from '../lib/highlight'
+import { selectedRowClassName } from '../lib/selectedRow'
 import type { CodeLang } from '../types'
 
 // #############
@@ -143,7 +144,7 @@ function CodeLangMenu({ anchorRect, value, onPick, onClose }: CodeLangMenuProps)
                key={lang}
                type="button"
                onClick={() => onPick(lang)}
-               className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors cursor-pointer hover:bg-border/50"
+               className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors cursor-pointer ${selectedRowClassName(lang === value)}`}
             >
                <LangBadge lang={lang} />
                <span className="flex-1 text-text">{LANG_LABELS[lang]}</span>

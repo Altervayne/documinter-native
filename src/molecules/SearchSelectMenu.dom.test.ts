@@ -100,8 +100,10 @@ describe('SearchSelectMenu', () => {
       render('resume')
       open()
       expect(document.activeElement).toBe(searchInput())
-      expect(rows().findIndex(row => row.classList.contains('bg-hover'))).toBe(1)
+      // The chosen option is both lit and selected: the selected tint, deeper while lit.
+      expect(rows().findIndex(row => row.classList.contains('bg-selected-hover'))).toBe(1)
       expect(rows()[1].getAttribute('aria-selected')).toBe('true')
+      expect(rows()[1].classList.contains('bg-hover')).toBe(false)
    })
 
    it('filters as it is typed, so a search without accents finds the accented name', () => {

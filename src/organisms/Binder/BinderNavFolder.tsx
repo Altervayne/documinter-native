@@ -4,6 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { BinderFolderRecord } from '../../types'
 import { useLang } from '../../contexts/LangContext'
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 
 interface BinderNavFolderProps {
    folder:             BinderFolderRecord
@@ -77,7 +78,7 @@ export function BinderNavFolder({
          onDoubleClick={onEnter}
          onContextMenu={onContextMenu}
          className={`group relative flex h-[30px] items-center gap-1 px-2 rounded-md cursor-pointer transition-colors select-none
-            ${dropHighlight ? 'bg-accent-fill/14 ring-1 ring-accent-fill' : isSelected ? 'bg-accent-fill/14' : 'hover:bg-hover'}`}
+            ${dropHighlight ? 'bg-accent-fill/14 ring-1 ring-accent-fill' : selectedRowClassName(isSelected)}`}
       >
          {reorderEdge && (
             <div
@@ -93,7 +94,7 @@ export function BinderNavFolder({
          >
             <GripVertical size={12} />
          </span>
-         <Folder size={14} className={`shrink-0 ${dropHighlight ? 'text-accent-text' : 'text-muted'}`} />
+         <Folder size={14} className={`shrink-0 ${dropHighlight ? 'text-accent-text' : selectedIconClassName(isSelected, 'text-muted')}`} />
          <span className="flex-1 truncate text-[13px] text-text">{folder.name}</span>
          {dropHighlight ? (
             <span className="shrink-0 flex items-center gap-1 text-[0.6rem] font-semibold text-accent-text">

@@ -339,7 +339,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
                         <Fragment key={line.key}>
                            <tr
                               data-trail={line.key}
-                              className={`group ${isSelected ? 'bg-accent-fill/8' : ''} ${flash?.key === line.key ? 'sample-row-flash' : ''}`}
+                              className={`group ${isSelected ? 'bg-selected' : ''} ${flash?.key === line.key ? 'sample-row-flash' : ''}`}
                               onFocusCapture={() => setSelected(line.key)}
                            >
                               <Cell className={isDeep || isRinged ? 'shadow-[inset_2px_0_0_var(--color-yellow)]' : ''}>

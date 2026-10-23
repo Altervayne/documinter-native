@@ -23,6 +23,7 @@ import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { handGuideKeysToPage } from '../hooks/useTypstGuideKeys'
 import { clsx } from '../lib/clsx'
+import { selectedRowClassName } from '../lib/selectedRow'
 import { enteredMillimetres } from '../lib/lengthUnits'
 import {
    addGuide, clearGuides, guideLyingAt, guideMillimetres, guidesInListOrder, guidesOf, moveGuide, removeGuide, setGuidesLocked,
@@ -138,7 +139,7 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
                }}
                className={clsx(
                   '-mx-1.5 flex min-h-[38px] cursor-pointer items-center gap-2 rounded-md py-0.5 pr-0.5 pl-1.5',
-                  selectedId === guide.id ? 'bg-accent-fill/14' : 'hover:bg-hover',
+                  selectedRowClassName(selectedId === guide.id),
                )}
             >
                <Icon size={14} className="shrink-0 text-template" />

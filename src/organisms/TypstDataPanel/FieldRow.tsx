@@ -9,6 +9,7 @@ import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
 import { ONE_LINE_LEADING } from '../../lib/oneLineText'
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { arrayAncestors, lastKey } from '../../lib/typst/model/dataPath'
 import { hexColorOf } from '../../lib/typst/model/dataValues'
 import { holdsFields } from '../../lib/typst/model/pressFields'
@@ -62,7 +63,7 @@ export function FieldRow({
    const sameAs = row.field.recursive === true ? arrayAncestors(row.path).at(-1) : undefined
    const swatch = row.field.type === 'color' ? hexColorOf(value) : null
    const shown = row.field.type === 'image' ? value.slice(value.lastIndexOf('/') + 1) : value
-   let look = isExpanded ? 'rounded-t-md bg-data/12 text-text' : 'rounded-md text-muted hover:bg-hover hover:text-text'
+   let look = isExpanded ? `rounded-t-md ${selectedRowClassName(true)}` : `rounded-md text-muted hover:text-text ${selectedRowClassName(false)}`
    if (dropInto !== null) {
       look = dropInto.isRefused
          ? 'rounded-md bg-red/10 text-text shadow-[inset_0_0_0_1px_var(--color-red)]'
@@ -109,7 +110,7 @@ export function FieldRow({
                {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
             </button>
          )}
-         <DataTypeIcon type={row.field.type} className={`shrink-0 ${isExpanded ? 'text-data' : 'text-faint'}`} />
+         <DataTypeIcon type={row.field.type} className={`shrink-0 ${selectedIconClassName(isExpanded, 'text-faint')}`} />
          <span className="max-w-[62%] shrink-0 truncate font-mono text-[11.5px] text-text">{row.field.key}</span>
          {sameAs !== undefined && (
             <span data-same-as="" className="inline-flex shrink-0 items-center gap-[3px] rounded bg-data/14 px-[5px] py-px font-mono text-[0.6rem] font-semibold leading-[1.4] text-data">

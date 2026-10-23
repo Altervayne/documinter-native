@@ -155,6 +155,22 @@ describe('the rail', () => {
       expect(container.querySelector('[data-main-menu-rail]')?.textContent).toContain(APP_VERSION)
    })
 
+   it('marks the section showing with the selected tint, the accent icon and the bar, hover staying the grey', () => {
+      render({ section: 'binder' })
+      const on = railItem('binder')
+      expect(on.classList.contains('bg-selected')).toBe(true)
+      expect(on.classList.contains('hover:bg-selected-hover')).toBe(true)
+      expect(on.classList.contains('font-semibold')).toBe(true)
+      expect(on.classList.contains('before:bg-accent-fill')).toBe(true)
+      expect(on.classList.contains('bg-hover')).toBe(false)
+      expect(on.firstElementChild?.classList.contains('text-accent-fill')).toBe(true)
+      const off = railItem('home')
+      expect(off.classList.contains('hover:bg-hover')).toBe(true)
+      expect(off.classList.contains('bg-selected')).toBe(false)
+      expect(off.classList.contains('before:bg-accent-fill')).toBe(false)
+      expect(off.firstElementChild?.classList.contains('text-accent-fill')).toBe(false)
+   })
+
    it('sets each item on a line height that holds descenders, its label truncating inside it', () => {
       render()
       for (const section of ['home', 'binder', 'settings', 'recovery']) {

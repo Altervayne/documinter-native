@@ -2,6 +2,7 @@
 import { Heading } from 'lucide-react'
 
 // -- Lib / Context Imports --
+import { selectedIconClassName, selectedRowClassName } from '../lib/selectedRow'
 import { buildOutline } from '../lib/typst/structureTree'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
@@ -36,11 +37,11 @@ export function TypstOutlinePanel() {
                   type="button"
                   onClick={() => editing.reveal(entry.nodeId)}
                   className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
-                     isSelected ? 'bg-accent-fill/14 text-text' : 'text-muted hover:bg-hover hover:text-text'
-                  }`}
+                     isSelected ? '' : 'text-muted hover:text-text'
+                  } ${selectedRowClassName(isSelected)}`}
                   style={{ paddingLeft: 4 + (entry.level - 1) * OUTLINE_INDENT_PX }}
                >
-                  <Heading size={13} className={`shrink-0 ${isSelected ? 'text-text' : 'text-faint'}`} />
+                  <Heading size={13} className={`shrink-0 ${selectedIconClassName(isSelected, 'text-faint')}`} />
                   <span className={`min-w-0 flex-1 truncate ${entry.text === '' ? 'italic opacity-60' : ''}`}>
                      {entry.text === '' ? t.typstCatalogHeading : entry.text}
                   </span>

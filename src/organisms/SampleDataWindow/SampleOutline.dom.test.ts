@@ -530,7 +530,7 @@ describe('the warnings', () => {
     click(shows[1])
     expect(labelsShown()).toHaveLength(18)
     expect(rowOf('0.1').className).toContain('sample-row-flash')
-    expect(rowOf('0.1').className).toContain('bg-accent-fill/8')
+    expect(rowOf('0.1').className).toContain('bg-selected')
     expect(commits).toHaveLength(1)
   })
 

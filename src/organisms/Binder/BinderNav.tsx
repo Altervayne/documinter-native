@@ -2,6 +2,7 @@ import { FolderPlus, ChevronLeft, X, Library } from 'lucide-react'
 import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable'
 import type { BinderFolderRecord } from '../../types'
 import { useLang } from '../../contexts/LangContext'
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { BinderNavFolder } from './BinderNavFolder'
 
 /** Folders don't shift during a drag, zone detection drives the nest highlight / reorder line. */
@@ -60,10 +61,10 @@ export function BinderNav({
                type="button"
                onClick={onNavigateRoot}
                className={`flex h-[30px] w-full items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors cursor-pointer ${
-                  atRoot ? 'bg-accent-fill/14 font-semibold text-text' : 'text-text hover:bg-hover'
-               }`}
+                  atRoot ? '' : 'text-text'
+               } ${selectedRowClassName(atRoot)}`}
             >
-               <Library size={15} className="shrink-0 text-muted" />
+               <Library size={15} className={`shrink-0 ${selectedIconClassName(atRoot, 'text-muted')}`} />
                <span className="flex-1 truncate text-left">{t.binderAllDocuments}</span>
                <span className="shrink-0 text-[11.5px] font-normal text-muted">{totalDocumentCount}</span>
             </button>

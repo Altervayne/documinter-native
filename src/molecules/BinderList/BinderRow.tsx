@@ -13,6 +13,7 @@ import { HighlightedMatch } from './HighlightedMatch'
 
 // -- Utils Imports --
 import { clsx } from '../../lib/clsx'
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { formatRelativeTime } from '../../lib/relativeTime'
 
 // -- Type Imports --
@@ -53,8 +54,9 @@ export function BinderRow({ entry, query, isActive, isMissing, isHighlighted, bu
          data-missing={isMissing ? '' : undefined}
          onContextMenu={event => { event.preventDefault(); onMenu({ x: event.clientX, y: event.clientY }) }}
          className={clsx(
-            'flex items-center gap-3 border-t border-border py-2.5 pl-3.5 pr-2.5 first:border-t-0 transition-colors hover:bg-hover',
-            (isHighlighted || menuOpen) && 'bg-hover',
+            'flex items-center gap-3 border-t border-border py-2.5 pl-3.5 pr-2.5 first:border-t-0 transition-colors',
+            selectedRowClassName(isActive),
+            (isHighlighted || menuOpen) && (isActive ? 'bg-selected-hover' : 'bg-hover'),
          )}
       >
          <button
@@ -63,7 +65,7 @@ export function BinderRow({ entry, query, isActive, isMissing, isHighlighted, bu
             disabled={busy || isMissing || isActive}
             className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer disabled:cursor-default"
          >
-            <Library size={15} className="shrink-0 text-muted" />
+            <Library size={15} className={clsx('shrink-0', selectedIconClassName(isActive, 'text-muted'))} />
             <span className="flex min-w-0 flex-1 flex-col">
                <span className={clsx('flex items-center gap-1.5 truncate text-[13.5px] font-semibold', isMissing ? 'text-muted' : 'text-text')}>
                   <span className="truncate"><HighlightedMatch text={entry.name} query={query} /></span>

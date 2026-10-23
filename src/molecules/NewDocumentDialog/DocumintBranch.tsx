@@ -8,6 +8,7 @@ import { FilePlus, Infinity as InfinityIcon, LayoutTemplate, Moon, RectangleHori
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
+import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { DOCUMINT_BLANK_ID, documintChoiceFor } from '../../lib/newDocumentChoice'
 
 // -- Component Imports --
@@ -66,7 +67,7 @@ export function DocumintBranch({ templates, isLoading, value, onChange }: Documi
          <div className="w-56 shrink-0 border-r border-border bg-dialog-side overflow-y-auto p-2 flex flex-col gap-1">
             <TemplateRow
                label={t.newDocumentBlank}
-               icon={<FilePlus size={14} className="shrink-0 text-muted" />}
+               icon={<FilePlus size={14} className={`shrink-0 ${selectedIconClassName(selectedId === DOCUMINT_BLANK_ID, 'text-muted')}`} />}
                selected={selectedId === DOCUMINT_BLANK_ID}
                onSelect={() => selectEntry(null)}
             />
@@ -157,8 +158,8 @@ function TemplateRow({ label, icon, badge, selected, onSelect }: TemplateRowProp
          type="button"
          onClick={onSelect}
          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-sm text-left transition-colors cursor-pointer ${
-            selected ? 'bg-accent-fill/14 text-text' : 'text-text/80 hover:text-text hover:bg-hover'
-         }`}
+            selected ? '' : 'text-text/80 hover:text-text'
+         } ${selectedRowClassName(selected)}`}
       >
          {icon}
          <span className="min-w-0 flex-1 truncate">{label}</span>

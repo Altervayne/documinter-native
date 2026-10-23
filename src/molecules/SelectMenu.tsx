@@ -19,6 +19,7 @@ import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewport
 
 // -- Lib Imports --
 import { clsx } from '../lib/clsx'
+import { selectedOptionClassName } from '../lib/selectedRow'
 
 // #########
 // # TYPES #
@@ -328,7 +329,7 @@ function SelectMenuList<Value extends string>({
                   className={clsx(
                      'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
                      option.disabled ? 'cursor-default opacity-30' : 'cursor-pointer',
-                     isActive && !option.disabled ? 'bg-hover text-text' : 'text-text/75',
+                     selectedOptionClassName(isSelected, isActive && !option.disabled),
                   )}
                   onPointerEnter={() => { if (!option.disabled) onActivate(index) }}
                   onClick={() => { if (!option.disabled) onChoose(index) }}

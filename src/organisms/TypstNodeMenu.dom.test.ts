@@ -258,6 +258,21 @@ describe('the Block panel menu', () => {
 })
 
 describe('a Structure row\'s right-click', () => {
+   it('marks the selected row with the selected tint, the accent icon and the bar', () => {
+      render(guide())
+      select('para')
+      const on = structureRow('para')
+      expect(on.classList.contains('bg-selected')).toBe(true)
+      expect(on.classList.contains('bg-hover')).toBe(false)
+      expect(on.classList.contains('before:bg-accent-fill')).toBe(true)
+      expect(on.querySelector('svg')?.classList.contains('text-accent-fill')).toBe(true)
+      const off = structureRow('second')
+      expect(off.classList.contains('bg-selected')).toBe(false)
+      expect(off.classList.contains('hover:bg-hover')).toBe(true)
+      expect(off.className).not.toContain('before:')
+   })
+
+
    it('selects the row, then opens its menu', () => {
       render(guide())
       select('para')

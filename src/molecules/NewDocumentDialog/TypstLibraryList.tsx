@@ -10,6 +10,7 @@ import { useLengthFormat } from '../../hooks/useLengthFormat'
 
 // -- Lib Imports --
 import { clsx } from '../../lib/clsx'
+import { selectedRowClassName } from '../../lib/selectedRow'
 import { pageSizeMm } from '../../lib/typst/paperCatalog'
 import { paperTag } from '../../lib/typst/templateWords'
 
@@ -123,7 +124,7 @@ function LibraryRow({ name, meta, thumbnail, isSelected, onSelect, onDoubleClick
          onDoubleClick={onDoubleClick}
          className={clsx(
             'shrink-0 w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-left cursor-pointer transition-colors',
-            isSelected ? 'bg-accent-fill/14 shadow-[inset_0_0_0_1px_var(--color-accent-fill)]' : 'hover:bg-hover',
+            selectedRowClassName(isSelected),
          )}
       >
          <span className="shrink-0 w-[38px] h-[46px] inline-flex items-center justify-center">{thumbnail}</span>
