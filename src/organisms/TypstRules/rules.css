@@ -121,7 +121,8 @@
 .rule-section-label { font-size: .68rem; line-height: 1rem; font-weight: 500; text-transform: uppercase; letter-spacing: .025em; color: var(--color-muted); }
 .cond-list { display: flex; flex-direction: column; gap: 4px; }
 
-.cond-row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+/* A crowded row wraps its value under the field and operator rather than squeezing it below one token's width. */
+.cond-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; }
 .cond-mark { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--color-muted); }
 .cond-mark.is-true { color: var(--color-data); background: color-mix(in srgb, var(--color-data) 14%, transparent); }
 .cond-mark.is-incomplete i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-yellow); }
@@ -150,8 +151,8 @@
 .cond-field.is-compare { flex: 1; width: auto; min-width: 0; }
 .cond-was { flex: none; font: 11px/14px var(--font-mono); color: var(--color-muted); white-space: nowrap; }
 .cond-op-empty { flex: none; width: 116px; }
-.cond-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.cond-value .token-field { flex: 1; min-width: 0; }
+.cond-value { flex: 1 1 10rem; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.cond-value .token-field { flex: 1; min-width: 7rem; }
 .cond-text-input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-control); font: 11.5px var(--font-mono); color: var(--color-text); outline: none; }
 .cond-text-input:focus { border-color: color-mix(in srgb, var(--color-accent-fill) 60%, transparent); }
 .cond-sample { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--color-muted); }

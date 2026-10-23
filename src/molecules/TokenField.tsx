@@ -72,8 +72,9 @@ export function TokenField({ tokens, onChange, placeholder, ariaLabel, removeLab
             <span
                key={refusal?.token === token ? `${token}:${refusal.serial}` : token}
                className={clsx('token-field-token', refusal?.token === token && 'is-refused')}
+               title={token}
             >
-               {token}
+               <span className="token-field-label">{token}</span>
                <button
                   type="button"
                   tabIndex={-1}

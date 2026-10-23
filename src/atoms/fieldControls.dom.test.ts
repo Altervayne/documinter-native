@@ -153,6 +153,14 @@ describe('TokenField', () => {
       key(input(), 'Backspace')
       expect(onChange).toHaveBeenCalledWith(['BE'])
    })
+
+   it('puts each token text in a truncating label, its full text as the title, the remove button beside it', () => {
+      render(createElement(TokenField, { tokens: ['a-very-long-value-that-would-not-fit'], onChange: vi.fn(), ariaLabel: 'Values', removeLabel: 'Remove' }))
+      const token = document.querySelector<HTMLElement>('.token-field-token')!
+      expect(token.title).toBe('a-very-long-value-that-would-not-fit')
+      expect(token.querySelector('.token-field-label')?.textContent).toBe('a-very-long-value-that-would-not-fit')
+      expect(token.querySelector('.token-field-remove')).not.toBeNull()
+   })
 })
 
 describe('Checkbox and Slider', () => {
