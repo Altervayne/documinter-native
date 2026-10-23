@@ -10,9 +10,12 @@ import { useLang } from '../../contexts/LangContext'
 // -- Hook Imports --
 import { useNarrowWindow } from '../../hooks/useNarrowWindow'
 
+// -- Atom Imports --
+import { CountDigits } from '../../atoms/CountDigits'
+
 // -- Utils Imports --
 import { clsx } from '../../lib/clsx'
-import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../../lib/oneLineText'
+import { ONE_LINE_LEADING } from '../../lib/oneLineText'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
@@ -102,7 +105,7 @@ export function MainMenuRowTwo({ section, back, actions = null }: MainMenuRowTwo
                   {!folded && <span className="truncate">{t.backToDocuments}</span>}
                   {!folded && (
                      <span className="shrink-0 min-w-4.5 h-4.5 px-1.25 rounded-full inline-grid place-items-center bg-band-text/22 text-[11.5px] leading-none font-semibold">
-                        <span className={CENTERED_DIGITS}>{back.tabCount}</span>
+                        <CountDigits value={back.tabCount} fontSize={11.5} />
                      </span>
                   )}
                </button>

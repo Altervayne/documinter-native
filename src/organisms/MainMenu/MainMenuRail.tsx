@@ -21,13 +21,16 @@ import { useRecovery } from '../../contexts/RecoveryContext'
 import { useErrorAttention } from '../../hooks/useErrorAttention'
 import { useNarrowWindow } from '../../hooks/useNarrowWindow'
 
+// -- Atom Imports --
+import { CountDigits } from '../../atoms/CountDigits'
+
 // -- Molecule Imports --
 import { BinderSwitcher } from '../../molecules/BinderSwitcher'
 
 // -- Utils Imports --
 import { APP_VERSION } from '../../lib/appVersion'
 import { clsx } from '../../lib/clsx'
-import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../../lib/oneLineText'
+import { ONE_LINE_LEADING } from '../../lib/oneLineText'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
@@ -91,7 +94,7 @@ function RailItem({ section, current, label, icon, folded, onSelect, count = 0, 
                   countTone === 'red' ? 'bg-red/16 text-red' : on ? 'bg-border text-muted' : 'bg-hover text-muted',
                )}
             >
-               <span className={CENTERED_DIGITS}>{count}</span>
+               <CountDigits value={count} fontSize={11} />
             </span>
          )}
       </button>

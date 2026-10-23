@@ -10,10 +10,11 @@ import type { ReactNode } from 'react'
 
 // -- Library Imports --
 import { clsx } from '../lib/clsx'
-import { CENTERED_DIGITS, ONE_LINE_LEADING } from '../lib/oneLineText'
+import { ONE_LINE_LEADING } from '../lib/oneLineText'
 
 // -- Atom Imports --
 import { BandIcon } from './BandButton'
+import { CountDigits } from './CountDigits'
 
 // #########
 // # TYPES #
@@ -53,7 +54,7 @@ export function BandCountButton({ icon, count, title, onClick, tight = false }: 
                tight ? 'min-w-4 h-4 px-1' : 'min-w-[18px] h-[18px] px-[5px]',
             )}
          >
-            <span className={CENTERED_DIGITS}>{count}</span>
+            <CountDigits value={count} fontSize={11.5} />
          </span>
       </button>
    )

@@ -165,12 +165,12 @@ describe('the rail', () => {
       }
    })
 
-   it('centres a count by its digits, not by the line box', () => {
+   it('draws a count as SVG digits, so it sits at the middle of its pill at any display scaling', () => {
       act(() => { reportError('document.save.autosave', 'busy', undefined, { shown: 'Could not save.' }) })
       render()
-      const digits = railItem('errorLog').querySelector('[data-rail-count] > span')
+      const digits = railItem('errorLog').querySelector('[data-rail-count] > svg')
       expect(digits?.textContent).toBe('1')
-      expect(digits?.className).toContain('text-box')
+      expect(digits?.querySelector('text')).not.toBeNull()
    })
 
    it('names the sections, Classeur and Modèles in French', () => {
@@ -241,9 +241,9 @@ describe('row 2', () => {
          expect(element.classList.contains('leading-[1.3]')).toBe(true)
          expect(element.classList.contains('leading-none')).toBe(false)
       }
-      const digits = back.querySelector('span.rounded-full > span')
+      const digits = back.querySelector('span.rounded-full > svg')
       expect(digits?.textContent).toBe('5')
-      expect(digits?.className).toContain('text-box')
+      expect(digits?.querySelector('text')).not.toBeNull()
    })
 
    it('says so quietly with nothing open, and draws no Back button', () => {
