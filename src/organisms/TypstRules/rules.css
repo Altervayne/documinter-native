@@ -106,7 +106,9 @@
 /* # RULE WINDOW     # */
 /* ################### */
 
-.rule-window-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* A body class given to PopAWindow replaces the package's own, so it restores the fill: without flex 1 the body is as
+   tall as its content and the footer floats up under the last rule instead of holding the window's bottom. */
+.rule-window-body { flex: 1 1 auto; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .rule-window { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rule-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
 .rule-target { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--color-muted); }
