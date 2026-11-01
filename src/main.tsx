@@ -19,8 +19,8 @@ void startErrorLogPersistence()
 // default browser, everything else is stopped (lib/externalLinks.ts).
 installExternalLinkGuard()
 
-// The app palette and its band mode go on before the first paint (after index.css, imported above), so Welcome,
-// the app and the crash screens never flash the default colors.
+// The app palette, its band mode and the surface tone go on before the first paint (after index.css, imported
+// above), so Welcome, the app and the crash screens never flash the default colors.
 bootAppPalette()
 
 // Native-only: NativeBinderHost owns the active-Binder state and provides the filesystem backend itself

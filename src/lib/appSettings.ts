@@ -5,7 +5,7 @@
  * document, the Typst export files), each "last used" until one is picked. Kept in localStorage like the panel choices
  * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
  * before App mounts. The band mode (Color or Mono) is stored with the app palette (lib/palette); only its mark on
- * the root lives here.
+ * the root lives here. The surface tone is stored here, apart from the palette inputs, and marks the root the same way.
  */
 
 // -- Utils Imports --
@@ -42,6 +42,10 @@ export type NewDocumentPaper = 'a4' | 'us-letter'
 
 /** The band in the accent's deep shade, or Mono: the darkest neutral of the theme. */
 export type BandMode = 'color' | 'mono'
+
+/** The chrome's grays as they are (Neutral gray), or with bars, fields, hover and hairlines leaned to the accent
+ *  (Accent tint). One choice for both themes. */
+export type SurfaceTone = 'neutral' | 'accent'
 
 // ###########
 // # CHOICES #
@@ -127,6 +131,14 @@ export const TYPST_EXPORT_FILES_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<Typst
    serialize: value => value,
 }
 
+/** The surface tone. Not a palette input: the share string, the presets and Back to Mint leave it alone. */
+export const SURFACE_TONE_CHOICE: StoredChoice<SurfaceTone> = {
+   key:       'documinter-surface-tone',
+   fallback:  'neutral',
+   parse:     raw => raw === 'neutral' || raw === 'accent' ? raw : null,
+   serialize: value => value,
+}
+
 // ###########
 // # STORAGE #
 // ###########
@@ -207,4 +219,11 @@ export function writeTypstExportFilesPreference(value: OrLastUsed<TypstExportFil
 export function applyBandMode(value: BandMode, root: HTMLElement = document.documentElement): void {
    if (value === 'mono') root.dataset.band = 'mono'
    else delete root.dataset.band
+}
+
+/** Puts the surface tone on html[data-tone], where the Accent tint rules in index.css read it. Neutral clears the
+ *  attribute. */
+export function applySurfaceTone(value: SurfaceTone, root: HTMLElement = document.documentElement): void {
+   if (value === 'accent') root.dataset.tone = 'accent'
+   else delete root.dataset.tone
 }

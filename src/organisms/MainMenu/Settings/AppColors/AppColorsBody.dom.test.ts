@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { AppColorsBody } from './AppColorsBody'
 import { LangProvider } from '../../../../contexts/LangContext'
-import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette } from '../../../../lib/palette'
+import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette, setSurfaceTone, solvePalette } from '../../../../lib/palette'
 import { SHOW_ALL, type SettingsFilter } from '../settingsFilter'
 
 // App colors, inline in the Appearance page: every control acting on the live palette, and a search drawing only the
@@ -85,7 +85,15 @@ afterEach(() => {
    container.remove()
    document.getElementById(PALETTE_STYLE_ID)?.remove()
    delete document.documentElement.dataset.band
+   delete document.documentElement.dataset.tone
 })
+
+/** A color as the DOM reports it back from a style, so a hex compares with a rendered background. */
+function rendered(color: string): string {
+   const probe = document.createElement('i')
+   probe.style.background = color
+   return probe.style.background
+}
 
 describe('App colors in the page', () => {
    it('shows the presets first with Mint selected and every text passing', () => {
@@ -176,7 +184,7 @@ describe('App colors in the page', () => {
    })
 
    it('names a surface step the solver moved, and draws a card in each mini shell', () => {
-      act(() => setAppPalette({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: -1 }))
+      act(() => setAppPalette({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: 1 }))
       openWindow()
       const adjusted = [...windowElement().querySelectorAll('[data-palette-adjustment]')].map(row => row.textContent)
       expect(adjusted.some(row => row?.includes('Surfaces ('))).toBe(true)
@@ -213,6 +221,19 @@ describe('App colors in the page', () => {
       expect(button('Back to Mint').disabled).toBe(false)
       click(button('Back to Mint'))
       expect(getAppPalette().inputs).toEqual(DEFAULT_INPUTS)
+   })
+
+   it('draws the mini shells in the current surface tone, and Back to Mint leaves the tone alone', () => {
+      openWindow()
+      const frameOfFirstPreview = (): string => windowElement().querySelectorAll<HTMLElement>('.palette-mini-shell')[6].style.background
+      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'neutral').table.frame))
+      act(() => setSurfaceTone('accent'))
+      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'accent').table.frame))
+      expect(frameOfFirstPreview()).not.toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'neutral').table.frame))
+      click(radio('Title bar and tabs', 'Mono'))
+      click(button('Back to Mint'))
+      expect(getAppPalette().tone).toBe('accent')
+      expect(document.documentElement.dataset.tone).toBe('accent')
    })
 
    it('keeps the page and the live palette in step across both themes', () => {

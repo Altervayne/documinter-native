@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import { ACCENT_TONE_SELECTORS } from './apply'
 import { contrast, hexToOklch, normalizeHex, oklchToHex } from './color'
 import { DEFAULT_INPUTS, isDefaultPalette, sameColors, type PaletteInputs } from './inputs'
 import { PRESETS } from './presets'
 import { PROTECTED_HUES, nearestSafeAccent, protectedHueClash } from './protectedHues'
-import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, roleVariable } from './roles'
+import { BAND_ROLES, DEFAULT_TABLES, MONO_BANDS, ROLES, TONE_ROLES, roleVariable } from './roles'
 import { decodePalette, encodePalette } from './shareString'
+import { SELECTED_HOVER, SELECTED_SHARE } from './solver'
 
 // The test runner hands a stylesheet back empty, so index.css is read from disk, from the project root.
 const FILE_SYSTEM = 'node:fs'
@@ -57,12 +59,27 @@ describe('the color math', () => {
 // #########
 
 describe('the default tables', () => {
-   it('are index.css, role for role, in both themes', () => {
+   it('are index.css, role for role, in both themes and both tones', () => {
       const dark = ruleValues('@theme static')
       const light = ruleValues('html[data-theme="light"]')
+      const darkAccent = { ...dark, ...ruleValues(ACCENT_TONE_SELECTORS.dark) }
+      const lightAccent = { ...light, ...ruleValues(ACCENT_TONE_SELECTORS.light) }
       for (const role of ROLES) {
-         expect(DEFAULT_TABLES.dark[role], role).toBe(dark[roleVariable(role)])
-         expect(DEFAULT_TABLES.light[role], role).toBe(light[roleVariable(role)])
+         expect(DEFAULT_TABLES.dark.neutral[role], role).toBe(dark[roleVariable(role)])
+         expect(DEFAULT_TABLES.light.neutral[role], role).toBe(light[roleVariable(role)])
+         expect(DEFAULT_TABLES.dark.accent[role], role).toBe(darkAccent[roleVariable(role)])
+         expect(DEFAULT_TABLES.light.accent[role], role).toBe(lightAccent[roleVariable(role)])
+      }
+   })
+
+   it('give the Accent tint rules only the roles the tone changes, and the selected tints the checks\' shares', () => {
+      expect(Object.keys(ruleValues(ACCENT_TONE_SELECTORS.dark)).sort()).toEqual(TONE_ROLES.dark.map(roleVariable).sort())
+      expect(Object.keys(ruleValues(ACCENT_TONE_SELECTORS.light)).sort()).toEqual(TONE_ROLES.light.map(roleVariable).sort())
+      expect(ruleValues('@theme static')['--color-selected']).toContain(`${SELECTED_SHARE.dark * 100}%`)
+      expect(ruleValues('html[data-theme="light"]')['--color-selected']).toContain(`${SELECTED_SHARE.light * 100}%`)
+      for (const [theme, selector] of [['dark', '@theme static'], ['light', 'html[data-theme="light"]']] as const) {
+         const { share, over } = SELECTED_HOVER[theme]
+         expect(ruleValues(selector)['--color-selected-hover'], theme).toBe(`color-mix(in srgb, var(--color-accent-fill) ${share * 100}%, var(${roleVariable(over)}))`)
       }
    })
 
@@ -73,7 +90,7 @@ describe('the default tables', () => {
    })
 
    it('give the paper marks the light template blue', () => {
-      expect(INDEX_CSS.match(/--paper-template:\s*(#[0-9a-f]{6})/)?.[1]).toBe(DEFAULT_TABLES.light.template)
+      expect(INDEX_CSS.match(/--paper-template:\s*(#[0-9a-f]{6})/)?.[1]).toBe(DEFAULT_TABLES.light.neutral.template)
    })
 
    it('name their custom properties in kebab case', () => {

@@ -1,0 +1,414 @@
+/* A Sample data table: fixed columns, hairlines between cells, no banding. Idle cells sit on the window surface; the
+   hovered text cell takes the field fill, and the one being edited lifts with the focus ring. Hover rules use child
+   combinators so a table opened under an item never lights up the rows around it. Pinned columns and the row number
+   stick to the left; the separate-border model keeps their borders while they stick. */
+
+.sample-grid-scroll {
+   max-height: 330px;
+   overflow: auto;
+   border: 1px solid var(--color-border);
+   border-radius: 6px;
+   background: var(--color-window);
+}
+
+.sample-grid {
+   table-layout: fixed;
+   border-collapse: separate;
+   border-spacing: 0;
+   font-size: 11.5px;
+   line-height: 17px;
+}
+
+/* ======== */
+/*  Header */
+/* ======== */
+
+.sample-grid > thead > tr > th {
+   position: sticky;
+   top: 0;
+   z-index: 4;
+   height: 30px;
+   padding: 0 8px;
+   border-bottom: 1px solid var(--color-border);
+   border-right: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+   background: var(--color-panel-head);
+   color: var(--color-muted);
+   font: 500 10.5px/1 var(--font-mono);
+   text-align: left;
+   white-space: nowrap;
+}
+
+.sample-grid > thead > tr > th:first-child,
+.sample-grid > thead > tr > th:last-child {
+   padding: 0;
+}
+
+/* The column being resized or just fitted paints over its neighbours, so its readout is never covered. */
+.sample-grid > thead > tr > th:has(> .sample-grid-handle.is-dragging),
+.sample-grid > thead > tr > th:has(> .sample-grid-handle.is-fitted) {
+   z-index: 6;
+}
+
+.sample-grid-head {
+   display: flex;
+   align-items: center;
+   gap: 2px;
+   height: 100%;
+}
+
+.sample-grid-head-key {
+   display: flex;
+   flex: 1;
+   min-width: 0;
+   align-items: center;
+   gap: 5px;
+   overflow: hidden;
+}
+
+.sample-grid-head-key > span {
+   overflow: hidden;
+   text-overflow: ellipsis;
+}
+
+.sample-grid-head-key > svg {
+   flex: none;
+   color: var(--color-faint);
+}
+
+.sample-grid > thead > tr > th.is-number .sample-grid-head-key {
+   justify-content: flex-end;
+}
+
+/* ======= */
+/*  Pins */
+/* ======= */
+
+.sample-grid-pin {
+   position: relative;
+   display: grid;
+   flex: none;
+   width: 18px;
+   height: 18px;
+   place-items: center;
+   border-radius: 4px;
+   color: var(--color-faint);
+   cursor: pointer;
+   opacity: 0;
+}
+
+.sample-grid-pin > .sample-grid-pin-off {
+   display: none;
+}
+
+.sample-grid > thead > tr > th:hover .sample-grid-pin,
+.sample-grid > thead > tr > th:focus-within .sample-grid-pin,
+.sample-grid-pin.is-on {
+   opacity: 1;
+}
+
+.sample-grid-pin:hover {
+   background: var(--color-hover);
+   color: var(--color-text);
+}
+
+.sample-grid-pin:focus-visible {
+   outline: 2px solid var(--color-accent-fill);
+   outline-offset: 0;
+   opacity: 1;
+}
+
+.sample-grid-pin.is-on {
+   color: var(--color-accent-text);
+}
+
+.sample-grid-pin.is-on > .sample-grid-pin-on path {
+   fill: color-mix(in srgb, var(--color-accent-fill) 30%, transparent);
+}
+
+/* A pinned column's button offers the unpin glyph under the pointer or the keyboard focus. */
+.sample-grid-pin.is-on:hover,
+.sample-grid-pin.is-on:focus-visible {
+   color: var(--color-text);
+}
+
+.sample-grid-pin.is-on:hover > .sample-grid-pin-on,
+.sample-grid-pin.is-on:focus-visible > .sample-grid-pin-on {
+   display: none;
+}
+
+.sample-grid-pin.is-on:hover > .sample-grid-pin-off,
+.sample-grid-pin.is-on:focus-visible > .sample-grid-pin-off {
+   display: block;
+}
+
+/* No room to pin: the button stays in the tab order and says why. */
+.sample-grid-pin[aria-disabled='true'] {
+   cursor: not-allowed;
+}
+
+.sample-grid > thead > tr > th:hover .sample-grid-pin[aria-disabled='true'],
+.sample-grid > thead > tr > th:focus-within .sample-grid-pin[aria-disabled='true'] {
+   opacity: 0.5;
+}
+
+.sample-grid-pin[aria-disabled='true']:hover,
+.sample-grid-pin[aria-disabled='true']:focus-visible {
+   background: none;
+   color: var(--color-faint);
+   opacity: 0.85;
+}
+
+.sample-grid-pin::after {
+   content: attr(data-tip);
+   position: absolute;
+   top: 24px;
+   right: -4px;
+   z-index: 12;
+   display: none;
+   padding: 2px 7px;
+   border-radius: 5px;
+   background: var(--color-text);
+   color: var(--color-frame);
+   font: 500 11px/16px var(--font-sans);
+   white-space: nowrap;
+   pointer-events: none;
+}
+
+.sample-grid-pin:hover::after,
+.sample-grid-pin:focus-visible::after {
+   display: block;
+}
+
+/* ================= */
+/*  Pinned columns */
+/* ================= */
+
+.sample-grid > thead > tr > th.sample-grid-grip {
+   left: 0;
+   z-index: 5;
+}
+
+.sample-grid > thead > tr > th.is-pinned {
+   z-index: 5;
+   background: color-mix(in srgb, var(--color-accent-fill) 7%, var(--color-panel-head));
+}
+
+.sample-grid > tbody > tr > td.sample-grid-grip,
+.sample-grid > tbody > tr > td.is-pinned {
+   position: sticky;
+   z-index: 3;
+}
+
+.sample-grid > tbody > tr > td.sample-grid-grip {
+   left: 0;
+}
+
+.sample-grid > tbody > tr > td.is-pinned {
+   background: color-mix(in srgb, var(--color-panel-head) 45%, var(--color-window));
+}
+
+/* An open cell in a pinned column keeps its ring above the cells under it. */
+.sample-grid > tbody > tr > td.is-pinned:has(> .sample-grid-text.is-editing) {
+   z-index: 4;
+}
+
+/* The edge of the sticky block: a firm divider, plus a soft shadow once the body has scrolled under it. */
+.sample-grid > thead > tr > th.is-edge:not(.sample-grid-grip),
+.sample-grid > tbody > tr > td.is-edge:not(.sample-grid-grip) {
+   border-right: 2px solid color-mix(in srgb, var(--color-faint) 55%, var(--color-border));
+}
+
+.sample-grid-scroll.is-scrolled > .sample-grid > thead > tr > .is-edge,
+.sample-grid-scroll.is-scrolled > .sample-grid > tbody > tr > .is-edge {
+   box-shadow: 7px 0 8px -6px color-mix(in srgb, #000 28%, transparent);
+}
+
+/* A column whose pin just changed lights once as it takes its new place. */
+.sample-grid > thead > tr > th.is-moved,
+.sample-grid > tbody > tr > td.is-moved {
+   animation: sample-grid-moved 1200ms ease-out;
+}
+
+@keyframes sample-grid-moved {
+   from { background-color: color-mix(in srgb, var(--color-accent-fill) 26%, var(--color-window)); }
+}
+
+/* =============== */
+/*  Resize handle */
+/* =============== */
+
+.sample-grid-handle {
+   position: absolute;
+   top: 0;
+   right: 0;
+   z-index: 1;
+   width: 8px;
+   height: 100%;
+   cursor: col-resize;
+   touch-action: none;
+}
+
+.sample-grid-handle::after {
+   content: '';
+   position: absolute;
+   top: 6px;
+   bottom: 6px;
+   right: 0;
+   width: 2px;
+   border-radius: 1px;
+   background: var(--color-accent-fill);
+   opacity: 0;
+   transition: opacity 120ms;
+}
+
+.sample-grid > thead > tr > th:hover > .sample-grid-handle::after {
+   opacity: 0.3;
+}
+
+.sample-grid > thead > tr > th > .sample-grid-handle:hover::after,
+.sample-grid-handle.is-dragging::after {
+   opacity: 1;
+}
+
+.sample-grid-handle-flash {
+   position: absolute;
+   top: 6px;
+   bottom: 6px;
+   right: -1px;
+   width: 4px;
+   border-radius: 1px;
+   background: var(--color-accent-fill);
+   animation: sample-grid-fit-flash 900ms ease-out both;
+}
+
+@keyframes sample-grid-fit-flash {
+   from { opacity: 1; }
+   to   { opacity: 0; }
+}
+
+.sample-grid-guide {
+   position: absolute;
+   top: 0;
+   right: 0;
+   width: 0;
+   border-left: 1.5px dashed var(--color-accent-fill);
+   pointer-events: none;
+}
+
+.sample-grid-readout {
+   position: absolute;
+   top: 36px;
+   left: calc(100% + 8px);
+   padding: 2px 7px;
+   border-radius: 5px;
+   background: var(--color-text);
+   color: var(--color-frame);
+   font: 600 11px/16px var(--font-mono);
+   white-space: nowrap;
+   pointer-events: none;
+}
+
+/* ====== */
+/*  Body */
+/* ====== */
+
+.sample-grid > tbody > tr > td {
+   padding: 0;
+   vertical-align: top;
+   background: var(--color-window);
+   border-bottom: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent);
+   border-right: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);
+}
+
+.sample-grid > tbody > tr > td.sample-grid-grip {
+   padding-top: 6px;
+   color: var(--color-faint);
+   font: 10.5px/17px var(--font-mono);
+   text-align: center;
+}
+
+.sample-grid-grip > span {
+   display: block;
+   cursor: grab;
+}
+
+.sample-grid > tbody > tr:hover > td.sample-grid-grip {
+   color: var(--color-muted);
+}
+
+.sample-grid > tbody > tr > td.sample-grid-remove {
+   padding-top: 4px;
+   text-align: center;
+}
+
+.sample-grid > tbody > tr > td.sample-grid-drill {
+   padding: 6px 8px 6px 24px;
+   background: color-mix(in srgb, var(--color-control) 30%, var(--color-window));
+}
+
+/* A cell holding an input of its own: the input's box carries the rest of the inset. */
+.sample-grid-control {
+   padding: 3px 2px;
+}
+
+/* ============ */
+/*  Text cells */
+/* ============ */
+
+.sample-grid-text {
+   position: relative;
+   min-height: 28px;
+}
+
+.sample-grid-text.is-problem {
+   background: color-mix(in srgb, var(--color-yellow) 8%, transparent);
+   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-yellow) 75%, transparent);
+}
+
+.sample-grid > tbody > tr > td:hover > .sample-grid-text:not(.is-editing) {
+   background: var(--color-control);
+}
+
+.sample-grid-text.is-editing {
+   z-index: 2;
+   border-radius: 3px;
+   background: var(--color-raised);
+   box-shadow:
+      inset 0 0 0 1.5px var(--color-accent-fill),
+      0 0 0 3px color-mix(in srgb, var(--color-accent-fill) 22%, transparent),
+      0 6px 16px rgba(0, 0, 0, 0.16);
+}
+
+.sample-grid-text-view {
+   min-height: 28px;
+   padding: 5px 8px;
+   color: var(--color-text);
+   cursor: text;
+   outline: none;
+}
+
+.sample-grid-text-clamp {
+   display: -webkit-box;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 3;
+   line-clamp: 3;
+   overflow: hidden;
+   overflow-wrap: anywhere;
+   white-space: pre-wrap;
+}
+
+.sample-grid-text > textarea {
+   display: block;
+   width: 100%;
+   margin: 0;
+   padding: 5px 8px;
+   border: 0;
+   outline: none;
+   background: none;
+   color: var(--color-text);
+   font: inherit;
+   resize: none;
+   overflow: hidden;
+   overflow-wrap: anywhere;
+   white-space: pre-wrap;
+}

@@ -2,11 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
+import { ACCENT_TONE_SELECTORS, PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 import { DEFAULT_INPUTS, type PaletteInputs } from './inputs'
-import { ROLES, roleVariable } from './roles'
+import { BAND_ROLES, ROLES, roleVariable } from './roles'
 import { solvePalette } from './solver'
-import { APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette } from './store'
+import { APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, setSurfaceTone, subscribeToAppPalette } from './store'
+import { applySurfaceTone } from '../appSettings'
 import MAIN_SOURCE from '../../main.tsx?raw'
 
 const ROSE: PaletteInputs = { accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 25, contrast: 0, mono: false }
@@ -32,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
    paletteStyle()?.remove()
    delete document.documentElement.dataset.band
+   delete document.documentElement.dataset.tone
    vi.restoreAllMocks()
 })
 
@@ -52,6 +54,33 @@ describe('the generated style', () => {
       }
       expect(generatedRule('html[data-band="mono"]')['--color-band']).toBe(darkMono.band)
       expect(Object.keys(generatedRule('html[data-theme="light"][data-band="mono"]'))).toHaveLength(5)
+   })
+
+   it('writes the Accent tint of both themes under the index.css tone selectors, leaving the band to the Mono rules', () => {
+      applyPalette(ROSE)
+      for (const theme of ['dark', 'light'] as const) {
+         const leaned = solvePalette(ROSE, theme, 'accent').table
+         const declared = generatedRule(ACCENT_TONE_SELECTORS[theme])
+         for (const role of ROLES) {
+            if ((BAND_ROLES as readonly string[]).includes(role)) expect(declared[roleVariable(role)], `${theme} ${role}`).toBeUndefined()
+            else expect(declared[roleVariable(role)], `${theme} ${role}`).toBe(leaned[role])
+         }
+      }
+      // The tone rules come before the Mono rules, so at equal specificity the Mono band still wins.
+      const text = paletteStyle()!.textContent!
+      expect(text.indexOf(ACCENT_TONE_SELECTORS.light)).toBeLessThan(text.indexOf('html[data-theme="light"][data-band="mono"]'))
+   })
+
+   it('leaves the tone mark alone: the tone is an app setting, not a palette input', () => {
+      document.documentElement.dataset.tone = 'accent'
+      applyPalette(ROSE)
+      applyPalette(DEFAULT_INPUTS)
+      expect(document.documentElement.dataset.tone).toBe('accent')
+      applySurfaceTone('neutral')
+      expect(document.documentElement.dataset.tone).toBeUndefined()
+      applySurfaceTone('accent')
+      expect(document.documentElement.dataset.tone).toBe('accent')
+      applySurfaceTone('neutral')
    })
 
    it('touches only the app roles: no document variable, no page selector', () => {
@@ -102,6 +131,38 @@ describe('the stored palette', () => {
       expect(indexCss).toBeGreaterThan(-1)
       expect(boot).toBeGreaterThan(indexCss)
       expect(render).toBeGreaterThan(boot)
+   })
+
+   it('boots the stored surface tone onto the root, and Neutral gray when nothing or something unreadable is stored', () => {
+      bootAppPalette()
+      expect(getAppPalette().tone).toBe('neutral')
+      expect(document.documentElement.dataset.tone).toBeUndefined()
+      localStorage.setItem('documinter-surface-tone', JSON.stringify('accent'))
+      bootAppPalette()
+      expect(getAppPalette().tone).toBe('accent')
+      expect(document.documentElement.dataset.tone).toBe('accent')
+      localStorage.setItem('documinter-surface-tone', JSON.stringify('lilac'))
+      bootAppPalette()
+      expect(getAppPalette().tone).toBe('neutral')
+      expect(document.documentElement.dataset.tone).toBeUndefined()
+   })
+
+   it('stores, marks and publishes a tone change without touching the palette', () => {
+      localStorage.setItem(APP_PALETTE_CHOICE.key, JSON.stringify('dmp1.d9468f.-.350.25.0'))
+      bootAppPalette()
+      const before = paletteStyle()!.textContent
+      const listener = vi.fn()
+      const unsubscribe = subscribeToAppPalette(listener)
+      setSurfaceTone('accent')
+      expect(localStorage.getItem('documinter-surface-tone')).toBe(JSON.stringify('accent'))
+      expect(document.documentElement.dataset.tone).toBe('accent')
+      expect(getAppPalette()).toEqual({ inputs: ROSE, tone: 'accent' })
+      expect(paletteStyle()!.textContent).toBe(before)
+      expect(localStorage.getItem(APP_PALETTE_CHOICE.key)).toBe(JSON.stringify('dmp1.d9468f.-.350.25.0'))
+      expect(listener).toHaveBeenCalledTimes(1)
+      setAppPalette(DEFAULT_INPUTS)
+      expect(getAppPalette().tone).toBe('accent')
+      unsubscribe()
    })
 
    it('boots on the default when nothing, or something unreadable, is stored', () => {

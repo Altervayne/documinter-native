@@ -5,13 +5,15 @@ export { PRESETS } from './presets'
 export type { PalettePreset, PresetId } from './presets'
 export { PROTECTED_HUES, nearestSafeAccent, protectedHueClash } from './protectedHues'
 export type { ProtectedHue, ProtectedHueId } from './protectedHues'
-export { DEFAULT_TABLES, MONO_BANDS, ROLES, defaultTable, roleVariable } from './roles'
+export { DEFAULT_TABLES, MONO_BANDS, ROLES, TONE_ROLES, defaultTable, roleVariable } from './roles'
 export type { PaletteTheme, Role, RoleTable } from './roles'
-export { CHECK_RULES, STEP_FLOORS, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
-export type { CheckId, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheckId, StepName } from './solver'
+export { CHECK_RULES, SELECTED_HOVER, SELECTED_SHARE, STEP_FLOORS, STEP_GROUPS, TINT_CHROMA_CAP, checkPalette, solvePalette } from './solver'
+export type {
+   CheckId, DarkStepName, LightStepName, PaletteAdjustment, PaletteCheck, SolvedPalette, StepCheckId, StepName,
+} from './solver'
 export { decodePalette, encodePalette } from './shareString'
-export { PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
+export { ACCENT_TONE_SELECTORS, PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 export {
-   APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette,
+   APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, setSurfaceTone, subscribeToAppPalette,
 } from './store'
 export type { AppPaletteSnapshot } from './store'

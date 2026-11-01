@@ -1,43 +1,57 @@
 /*
- * The palette solver: from the inputs to a full role table for one theme, every text role SOLVED for contrast,
- * not just checked. Each neutral keeps the lightness the default table gives its role, takes the chosen tint
- * (an OKLCH chroma capped at a hint) and widens or narrows around the theme's anchor for the contrast step; then
- * every color that carries text or a signal moves in lightness only (hue and chroma kept) until it reaches its
- * goal on every surface it sits on. Before the text, the four surface steps (front, light grey, grey, canvas) are
- * moved apart until each stands its floor off the next, a group of roles at a time and only away from its back. When a goal cannot be reached anywhere, the color takes the lightness that
+ * The palette solver: from the inputs to a full role table for one theme and surface tone, every text role SOLVED
+ * for contrast, not just checked. Each neutral keeps the lightness the default table gives its role, takes the
+ * chosen tint (an OKLCH chroma capped at a hint) and widens or narrows around the theme's anchor for the contrast
+ * step; under Accent tint the roles the tone changes also lean to the accent's hue. Then every color that carries
+ * text or a signal moves in lightness only (hue and chroma kept) until it reaches its goal on every surface it sits
+ * on. Before the text, the surface steps are moved apart until each stands its floor off the next, a group of roles
+ * at a time and only away from its back. When a goal cannot be reached anywhere, the color takes the lightness that
  * comes closest, and the checks at the end say honestly which minimum, if any, is still unmet.
  */
 
 // -- Lib Imports --
-import { contrast, hexToOklch, luminance, oklchToHex } from './color'
-import { isDefaultPalette, type PaletteInputs } from './inputs'
-import { defaultTable, type PaletteTheme, type Role, type RoleTable } from './roles'
+import { contrast, hexToOklch, luminance, mixHex, oklchToHex } from './color'
+import { DEFAULT_ACCENT, isDefaultPalette, type PaletteInputs } from './inputs'
+import { TONE_ROLES, defaultTable, type PaletteTheme, type Role, type RoleTable } from './roles'
+
+// -- Type Imports --
+import type { SurfaceTone } from '../appSettings'
 
 // #########
 // # TYPES #
 // #########
 
-export type StepCheckId = 'stepFrontSide' | 'stepSideContents' | 'stepContentsCanvas' | 'stepFieldContents' | 'stepHover'
+export type StepCheckId =
+   | 'stepBarSurface' | 'stepFieldSurface' | 'stepHoverField' | 'stepCanvasSurface'
+   | 'stepFrontSide' | 'stepSideContents' | 'stepContentsCanvas' | 'stepFieldContents' | 'stepHover'
 
 export type CheckId =
-   | 'text' | 'muted' | 'faint' | 'accentText' | 'accentRing' | 'onAccent'
+   | 'text' | 'muted' | 'mutedSelected' | 'mutedSelectedHover' | 'faint' | 'accentText' | 'accentRing' | 'onAccent'
    | 'bandText' | 'bandMuted' | 'tabActiveText' | 'tabIdleText' | 'tabDistinction' | 'unsavedDot' | 'neverSavedDot'
    | 'data' | 'template' | 'onTemplate' | 'red' | 'yellow' | 'green'
    | StepCheckId
 
-export type StepName = 'front' | 'lightGrey' | 'grey' | 'canvas'
+export type LightStepName = 'surface' | 'bar' | 'field' | 'canvas'
+
+export type DarkStepName = 'front' | 'lightGrey' | 'grey' | 'canvas'
+
+export type StepName = LightStepName | DarkStepName
 
 interface CheckRule {
    id:         CheckId
    foreground: Role
    on:         readonly Role[]
+   /** The color sits on a selected row over each `on` surface, not on the surface itself: the selected tint, or
+    *  the hovered selected row (opaque, so the same on every surface). */
+   tint?:      'selected' | 'selectedHover'
    /** WCAG 2: 4.5 for text, 3 for a non-text mark; 1.2 is the floor kept between two tab fills. */
    minimum:    number
 }
 
 /**
  * Two fills, not a text pair: every role of `fronts` must stand at least `minimum` off every role of `backs` AND
- * be lighter, so a palette that inverts a step fails even at a high ratio.
+ * be lighter, so a palette that inverts a step fails even at a high ratio. In light the white surfaces are the
+ * fronts: every step sits darker behind them.
  */
 interface StepRule {
    id:      StepCheckId
@@ -65,6 +79,7 @@ export interface PaletteAdjustment {
 
 export interface SolvedPalette {
    theme:       PaletteTheme
+   tone:        SurfaceTone
    table:       RoleTable
    adjustments: PaletteAdjustment[]
    checks:      PaletteCheck[]
@@ -97,11 +112,24 @@ const RING_SURFACES: readonly Role[] = ['canvas', 'panel', 'panelHead', 'raised'
 const SEMANTIC_SURFACES: readonly Role[] = ['panel', 'panelHead', 'window', 'dialog', 'dialogSide', 'raised']
 const BAND_SURFACES: readonly Role[] = ['band', 'bandHover']
 const TAB_IDLE_SURFACES: readonly Role[] = ['tabIdle', 'tabIdleHover']
+// A selected row in a panel or window list, or in a dialog's side list.
+const SELECTED_SURFACES: readonly Role[] = ['panel', 'window', 'dialogSide']
+
+/** The accent's share in `--color-selected` (src/index.css), over the row's surface. */
+export const SELECTED_SHARE: Record<PaletteTheme, number> = { light: 0.12, dark: 0.18 }
+
+/** `--color-selected-hover` (src/index.css): the accent's share over one fixed role per theme. */
+export const SELECTED_HOVER: Record<PaletteTheme, { share: number, over: Role }> = {
+   light: { share: 0.24, over: 'panel' },
+   dark:  { share: 0.26, over: 'canvas' },
+}
 
 /** Every pair the app paints, with its minimum. The solver's result is judged by these alone. */
 export const CHECK_RULES: readonly CheckRule[] = [
    { id: 'text',           foreground: 'text',        on: TEXT_SURFACES,                minimum: 4.5 },
    { id: 'muted',          foreground: 'muted',       on: TEXT_SURFACES,                minimum: 4.5 },
+   { id: 'mutedSelected',  foreground: 'muted',       on: SELECTED_SURFACES, tint: 'selected', minimum: 4.5 },
+   { id: 'mutedSelectedHover', foreground: 'muted',   on: SELECTED_SURFACES, tint: 'selectedHover', minimum: 4.5 },
    { id: 'faint',          foreground: 'faint',       on: FAINT_SURFACES,               minimum: 3 },
    { id: 'accentText',     foreground: 'accentText',  on: ACCENT_TEXT_SURFACES,         minimum: 4.5 },
    { id: 'accentRing',     foreground: 'accentFill',  on: RING_SURFACES,                minimum: 3 },
@@ -122,16 +150,17 @@ export const CHECK_RULES: readonly CheckRule[] = [
 ]
 
 /**
- * The surface steps, lightest first, the same order in both themes. Every role of a group carries one value in the
- * default tables and moves as one. Dark keeps `control` out of the front (a field a shade lighter than a card) and
- * puts the content sheet on the panel grey; light makes the sheet and every field white.
+ * The surface steps of each theme. Every role of a group carries one value in the Neutral tables and moves as one
+ * (Accent tint leans part of a dark group, which then carries two values that move together). Light steps down
+ * from white surfaces: the bars on them, the fields, the canvas. Dark steps up from the grey contents: the dialog
+ * grey, then the front; its fields stay out of the front (a field a shade lighter than a card).
  */
-export const STEP_GROUPS: Record<PaletteTheme, Record<StepName, readonly Role[]>> = {
+export const STEP_GROUPS: { light: Record<LightStepName, readonly Role[]>, dark: Record<DarkStepName, readonly Role[]> } = {
    light: {
-      front:     ['frame', 'panelHead', 'tabActive', 'strip', 'footer', 'raised', 'control', 'sheet'],
-      lightGrey: ['dialog', 'dialogSide', 'start'],
-      grey:      ['panel', 'window'],
-      canvas:    ['canvas'],
+      surface: ['frame', 'panel', 'window', 'dialog', 'sheet', 'raised', 'tabActive'],
+      bar:     ['panelHead', 'strip', 'footer', 'dialogSide'],
+      field:   ['control'],
+      canvas:  ['canvas'],
    },
    dark: {
       front:     ['frame', 'panelHead', 'tabActive', 'strip', 'footer', 'raised'],
@@ -141,7 +170,14 @@ export const STEP_GROUPS: Record<PaletteTheme, Record<StepName, readonly Role[]>
    },
 }
 
-interface StepFloors {
+interface LightStepFloors {
+   barOffSurface:    number
+   fieldOffSurface:  number
+   hoverOffField:    number
+   canvasOffSurface: number
+}
+
+interface DarkStepFloors {
    frontOffSide:      number
    sideOffContents:   number
    contentsOffCanvas: number
@@ -150,28 +186,36 @@ interface StepFloors {
 }
 
 /**
- * How far each step stands off the next. No WCAG minimum applies between two fills: light asks 1.06 per step
- * (Windows 11 lays its cards about 1.05 off their page) and 1.12 for a field or a card on the grey; dark steps read
- * larger at the same ratio, so 1.04 from the front to the contents, 1.06 for the contents off the canvas.
+ * How far each step stands off the next. No WCAG minimum applies between two fills: light asks 1.06 for a bar, the
+ * canvas and the hover off a field (Windows 11 lays its cards about 1.05 off their page) and 1.12 for a field on a
+ * surface; dark steps read larger at the same ratio, so 1.04 from the front to the contents, 1.06 for the contents
+ * off the canvas.
  */
-export const STEP_FLOORS: Record<PaletteTheme, StepFloors> = {
-   light: { frontOffSide: 1.06, sideOffContents: 1.06, contentsOffCanvas: 1.06, fieldOffContents: 1.12, hover: 1.06 },
+export const STEP_FLOORS: { light: LightStepFloors, dark: DarkStepFloors } = {
+   light: { barOffSurface: 1.06, fieldOffSurface: 1.12, hoverOffField: 1.06, canvasOffSurface: 1.06 },
    dark:  { frontOffSide: 1.04, sideOffContents: 1.04, contentsOffCanvas: 1.06, fieldOffContents: 1.1, hover: 1.06 },
 }
 
-/** The step checks of a theme. The hover sits under the grey in light and over the front in dark. */
+/** The step checks of a theme. The hover sits under the field in light and over the front in dark. */
 function stepRules(theme: PaletteTheme): StepRule[] {
-   const groups = STEP_GROUPS[theme]
-   const floors = STEP_FLOORS[theme]
-   const fronts: readonly Role[] = groups.front.includes('control') ? groups.front : [...groups.front, 'control']
+   if (theme === 'light') {
+      const groups = STEP_GROUPS.light
+      const floors = STEP_FLOORS.light
+      return [
+         { id: 'stepBarSurface',    fronts: groups.surface, backs: groups.bar,    minimum: floors.barOffSurface },
+         { id: 'stepFieldSurface',  fronts: groups.surface, backs: groups.field,  minimum: floors.fieldOffSurface },
+         { id: 'stepHoverField',    fronts: groups.field,   backs: ['hover'],     minimum: floors.hoverOffField },
+         { id: 'stepCanvasSurface', fronts: groups.surface, backs: groups.canvas, minimum: floors.canvasOffSurface },
+      ]
+   }
+   const groups = STEP_GROUPS.dark
+   const floors = STEP_FLOORS.dark
    return [
-      { id: 'stepFrontSide',      fronts,                        backs: groups.lightGrey, minimum: floors.frontOffSide },
-      { id: 'stepSideContents',   fronts: groups.lightGrey,      backs: groups.grey,      minimum: floors.sideOffContents },
-      { id: 'stepContentsCanvas', fronts: groups.grey,           backs: groups.canvas,    minimum: floors.contentsOffCanvas },
-      { id: 'stepFieldContents',  fronts: ['control', 'raised'], backs: groups.grey,      minimum: floors.fieldOffContents },
-      theme === 'light'
-         ? { id: 'stepHover', fronts: groups.grey, backs: ['hover'],    minimum: floors.hover }
-         : { id: 'stepHover', fronts: ['hover'],   backs: groups.front, minimum: floors.hover },
+      { id: 'stepFrontSide',      fronts: [...groups.front, 'control'], backs: groups.lightGrey, minimum: floors.frontOffSide },
+      { id: 'stepSideContents',   fronts: groups.lightGrey,             backs: groups.grey,      minimum: floors.sideOffContents },
+      { id: 'stepContentsCanvas', fronts: groups.grey,                  backs: groups.canvas,    minimum: floors.contentsOffCanvas },
+      { id: 'stepFieldContents',  fronts: ['control', 'raised'],        backs: groups.grey,      minimum: floors.fieldOffContents },
+      { id: 'stepHover',          fronts: ['hover'],                    backs: groups.front,     minimum: floors.hover },
    ]
 }
 
@@ -251,6 +295,16 @@ function moveLightness(hex: string, constraints: readonly Constraint[], preferDa
    return best
 }
 
+/** The selected tint over a surface, as `--color-selected` paints it. */
+function selectedOver(table: RoleTable, surface: Role, theme: PaletteTheme): string {
+   return mixHex(table[surface], table.accentFill, SELECTED_SHARE[theme])
+}
+
+/** A hovered selected row, as `--color-selected-hover` paints it. */
+function selectedHover(table: RoleTable, theme: PaletteTheme): string {
+   return mixHex(table[SELECTED_HOVER[theme].over], table.accentFill, SELECTED_HOVER[theme].share)
+}
+
 /** True when `hex` stands `ratio` off every back, on the given side of each (darker or lighter). */
 function standsOff(hex: string, backs: readonly string[], ratio: number, darker: boolean): boolean {
    const own = luminance(hex)
@@ -258,26 +312,54 @@ function standsOff(hex: string, backs: readonly string[], ratio: number, darker:
 }
 
 /**
- * Moves a surface's lightness one way only, away from its backs, until it stands its floor off each. Unlike
- * `moveLightness` it never turns back, so a step it cannot reach stays honest (the check reports it) instead of
- * landing on the wrong side of its back.
+ * Moves a step's colors one way only, away from their backs, by one shared lightness offset (each keeps its hue and
+ * chroma), until every one stands its floor off each back. Unlike `moveLightness` it never turns back, so a step it
+ * cannot reach stays honest (the check reports it) instead of landing on the wrong side of its back.
  */
-function moveStep(hex: string, requirements: ReadonlyArray<{ backs: readonly string[], ratio: number }>, darker: boolean): string {
-   const meets = (candidate: string): boolean => requirements.every(({ backs, ratio }) => standsOff(candidate, backs, ratio, darker))
-   if (meets(hex)) return hex
-   const start = hexToOklch(hex)
-   let candidate = hex
-   for (const lightness of lightnessesToward(start.l, darker ? -1 : 1)) {
-      candidate = oklchToHex(lightness, start.c, start.h)
-      if (meets(candidate)) return candidate
+function moveStep(hexes: readonly string[], requirements: ReadonlyArray<{ backs: readonly string[], ratio: number }>, darker: boolean): string[] {
+   const meets = (candidates: readonly string[]): boolean => candidates.every(candidate =>
+      requirements.every(({ backs, ratio }) => standsOff(candidate, backs, ratio, darker)))
+   if (meets(hexes)) return [...hexes]
+   const starts = hexes.map(hexToOklch)
+   let candidates = [...hexes]
+   for (const lightness of lightnessesToward(starts[0].l, darker ? -1 : 1)) {
+      const offset = lightness - starts[0].l
+      candidates = starts.map(start => oklchToHex(start.l + offset, start.c, start.h))
+      if (meets(candidates)) return candidates
    }
-   return candidate
+   return candidates
 }
 
 /** The neutral re-tinted: the role's lightness spread around the anchor, the chosen hue and chroma. */
 function retint(hex: string, hue: number, chroma: number, spread: number, anchor: number): string {
    const lightness = Math.max(0, Math.min(1, anchor + (hexToOklch(hex).l - anchor) * spread))
    return oklchToHex(lightness, chroma, hue)
+}
+
+interface Lean {
+   /** 0 gives the Neutral value, 1 the lightness and chroma of the default Accent tint value. */
+   share:      number
+   accentHue:  number
+   tintHue:    number
+   tintChroma: number
+}
+
+/**
+ * A role Accent tint changes, re-tinted: its lightness taken between the Neutral and the Accent tint value by the
+ * share, its lean (the Accent tint value's chroma times the share) turned to the accent's hue and added to the
+ * neutral tint, then spread around the anchor like `retint`.
+ */
+function leanToAccent(neutral: string, leaned: string, lean: Lean, spread: number, anchor: number): string {
+   const from = hexToOklch(neutral)
+   const to = hexToOklch(leaned)
+   const base = from.l + (to.l - from.l) * lean.share
+   const lightness = Math.max(0, Math.min(1, anchor + (base - anchor) * spread))
+   const leanChroma = to.c * lean.share
+   const toRadians = Math.PI / 180
+   const greenRed = lean.tintChroma * Math.cos(lean.tintHue * toRadians) + leanChroma * Math.cos(lean.accentHue * toRadians)
+   const blueYellow = lean.tintChroma * Math.sin(lean.tintHue * toRadians) + leanChroma * Math.sin(lean.accentHue * toRadians)
+   const hue = (Math.atan2(blueYellow, greenRed) / toRadians + 360) % 360
+   return oklchToHex(lightness, Math.hypot(greenRed, blueYellow), hue)
 }
 
 // ##########
@@ -311,7 +393,10 @@ export function checkPalette(table: RoleTable, theme: PaletteTheme): PaletteChec
       let ratio = Infinity
       let lowestOn = rule.on[0]
       for (const surface of rule.on) {
-         const pairRatio = contrast(table[rule.foreground], table[surface])
+         const back = rule.tint === 'selected' ? selectedOver(table, surface, theme)
+            : rule.tint === 'selectedHover' ? selectedHover(table, theme)
+            : table[surface]
+         const pairRatio = contrast(table[rule.foreground], back)
          if (pairRatio < ratio) {
             ratio = pairRatio
             lowestOn = surface
@@ -322,20 +407,20 @@ export function checkPalette(table: RoleTable, theme: PaletteTheme): PaletteChec
    return [...pairs, ...stepRules(theme).map(rule => checkStep(table, rule))]
 }
 
-function finish(theme: PaletteTheme, table: RoleTable, adjustments: PaletteAdjustment[]): SolvedPalette {
+function finish(theme: PaletteTheme, tone: SurfaceTone, table: RoleTable, adjustments: PaletteAdjustment[]): SolvedPalette {
    const checks = checkPalette(table, theme)
-   return { theme, table, adjustments, checks, unmet: checks.filter(check => !check.pass) }
+   return { theme, tone, table, adjustments, checks, unmet: checks.filter(check => !check.pass) }
 }
 
 // ##########
 // # SOLVER #
 // ##########
 
-/** The full role table of one theme for these inputs, what the solver moved, and what it could not solve. */
-export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): SolvedPalette {
-   const ladder = defaultTable(theme, inputs.mono)
+/** The full role table of one theme and tone for these inputs, what the solver moved, and what it could not solve. */
+export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceTone = 'neutral'): SolvedPalette {
+   const ladder = defaultTable(theme, tone, inputs.mono)
    // The default inputs give the hand-checked tables themselves.
-   if (isDefaultPalette(inputs)) return finish(theme, ladder, [])
+   if (isDefaultPalette(inputs)) return finish(theme, tone, ladder, [])
 
    const table: RoleTable = { ...ladder }
    const adjustments: PaletteAdjustment[] = []
@@ -344,6 +429,8 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
    const isHigh = inputs.contrast > 0
    const surfaceAnchor = theme === 'dark' ? 0.18 : 0.95
    const textAnchor = theme === 'dark' ? 0.9 : 0.25
+
+   const accentInput = theme === 'dark' && inputs.darkAccent !== null ? inputs.darkAccent : inputs.accent
 
    const surfacesOf = (roles: readonly Role[]): string[] => roles.map(role => table[role])
 
@@ -362,39 +449,49 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
 
    // A step group (or a single role) moves as one and is listed under its first role.
    function solveStep(roles: readonly Role[], requirements: ReadonlyArray<{ backs: readonly Role[], ratio: number }>, darker: boolean): void {
-      const start = table[roles[0]]
+      const starts = surfacesOf(roles)
       const resolved = requirements.map(({ backs, ratio }) => ({ backs: surfacesOf(backs), ratio }))
-      const solved = moveStep(start, resolved, darker)
-      if (solved === start) return
-      record(roles[0], start, solved, Math.min(...resolved.map(({ backs }) => lowestRatio(solved, backs))))
-      for (const role of roles) table[role] = solved
+      const solved = moveStep(starts, resolved, darker)
+      if (solved.every((hex, index) => hex === starts[index])) return
+      record(roles[0], starts[0], solved[0], Math.min(...resolved.map(({ backs }) => lowestRatio(solved[0], backs))))
+      roles.forEach((role, index) => { table[role] = solved[index] })
    }
 
    // ==== Neutrals: the default lightness per role, the chosen tint, the contrast spread ====
-   const groups = STEP_GROUPS[theme]
+   // Under Accent tint the tone's roles lean to the accent as far as its chroma goes against Mint's: a gray or black
+   // accent leans nothing and gives Neutral gray.
+   const neutralLadder = defaultTable(theme, 'neutral', inputs.mono)
+   const leanedRoles = tone === 'accent' ? TONE_ROLES[theme] : []
+   const accentColor = hexToOklch(accentInput)
+   const lean: Lean = {
+      share: Math.min(1, accentColor.c / hexToOklch(DEFAULT_ACCENT).c),
+      accentHue: accentColor.h, tintHue: inputs.tintHue, tintChroma: chroma,
+   }
    const neutralRoles = inputs.mono ? [...NEUTRAL_ROLES, ...MONO_NEUTRAL_ROLES] : NEUTRAL_ROLES
    for (const role of neutralRoles) {
-      // In light the white front keeps its ceiling under every contrast step (Soft would pull it to about #fcfcfc
-      // and every step behind it darker).
-      const spread = theme === 'light' && groups.front.includes(role) ? 1 : 1 + 0.18 * inputs.contrast
-      table[role] = retint(ladder[role], inputs.tintHue, chroma, spread, surfaceAnchor)
+      // In light the white surfaces keep their ceiling under every contrast step (Soft would pull them to about
+      // #fcfcfc and every step behind them darker).
+      const spread = theme === 'light' && STEP_GROUPS.light.surface.includes(role) ? 1 : 1 + 0.18 * inputs.contrast
+      table[role] = leanedRoles.includes(role)
+         ? leanToAccent(neutralLadder[role], ladder[role], lean, spread, surfaceAnchor)
+         : retint(ladder[role], inputs.tintHue, chroma, spread, surfaceAnchor)
    }
    for (const role of ['text', 'muted', 'faint'] as const) {
       table[role] = retint(ladder[role], inputs.tintHue, chroma / 2, 1 + 0.12 * inputs.contrast, textAnchor)
    }
 
    // ==== Steps: each surface stands its floor off the next, moved away from its back only ====
-   const floors = STEP_FLOORS[theme]
    if (theme === 'light') {
-      // The white front holds; every step behind it moves darker.
-      solveStep(groups.lightGrey, [{ backs: groups.front, ratio: floors.frontOffSide }], true)
-      solveStep(groups.grey, [
-         { backs: groups.lightGrey, ratio: floors.sideOffContents },
-         { backs: ['control', 'raised'], ratio: floors.fieldOffContents },
-      ], true)
-      solveStep(groups.canvas, [{ backs: groups.grey, ratio: floors.contentsOffCanvas }], true)
-      solveStep(['hover'], [{ backs: groups.grey, ratio: floors.hover }], true)
+      const groups = STEP_GROUPS.light
+      const floors = STEP_FLOORS.light
+      // The white surfaces hold; every step behind them moves darker.
+      solveStep(groups.bar, [{ backs: groups.surface, ratio: floors.barOffSurface }], true)
+      solveStep(groups.field, [{ backs: groups.surface, ratio: floors.fieldOffSurface }], true)
+      solveStep(['hover'], [{ backs: groups.field, ratio: floors.hoverOffField }], true)
+      solveStep(groups.canvas, [{ backs: groups.surface, ratio: floors.canvasOffSurface }], true)
    } else {
+      const groups = STEP_GROUPS.dark
+      const floors = STEP_FLOORS.dark
       // The grey contents hold; the canvas moves darker, every step in front of them lighter.
       solveStep(groups.canvas, [{ backs: groups.grey, ratio: floors.contentsOffCanvas }], true)
       solveStep(groups.lightGrey, [{ backs: groups.grey, ratio: floors.sideOffContents }], false)
@@ -411,17 +508,21 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
 
    // ==== Text: a comfortable goal per contrast step, never under AA ====
    solve('text', table.text, [{ on: surfacesOf(TEXT_SURFACES), goal: isHigh ? 14 : 10, minimum: 4.5 }])
-   solve('muted', table.muted, [{ on: surfacesOf(TEXT_SURFACES), goal: isHigh ? 7 : 4.6, minimum: 4.5 }])
    solve('faint', table.faint, [{ on: surfacesOf(FAINT_SURFACES), goal: 3, minimum: 3 }])
 
    // ==== Accent: the fill under its label and as a ring; the text tone on every surface ====
-   const accentInput = theme === 'dark' && inputs.darkAccent !== null ? inputs.darkAccent : inputs.accent
    table.onAccent = ON_ACCENT[theme]
    solve('accentFill', accentInput, [
       { on: [table.onAccent], goal: 4.6, minimum: 4.5 },
       { on: surfacesOf(RING_SURFACES), goal: 3, minimum: 3 },
    ])
    solve('accentText', accentInput, [{ on: surfacesOf(ACCENT_TEXT_SURFACES), goal: 4.6, minimum: 4.5 }])
+
+   // ==== Muted: on every surface, and on a selected row and its hover, which the accent fill tints ====
+   solve('muted', table.muted, [
+      { on: surfacesOf(TEXT_SURFACES), goal: isHigh ? 7 : 4.6, minimum: 4.5 },
+      { on: [...SELECTED_SURFACES.map(role => selectedOver(table, role, theme)), selectedHover(table, theme)], goal: 4.6, minimum: 4.5 },
+   ])
 
    // ==== Tabs: the inactive chip kept apart from the active tab, its label readable on it ====
    // Away from the active tab on the chip's own side (darker in both themes today).
@@ -455,5 +556,5 @@ export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): Solved
       solve(role, table[role], constraints)
    }
 
-   return finish(theme, table, adjustments)
+   return finish(theme, tone, table, adjustments)
 }

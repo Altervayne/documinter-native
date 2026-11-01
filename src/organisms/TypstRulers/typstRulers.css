@@ -2,7 +2,9 @@
    Rulers on the Typst page's top and left edges
    ############################################################
    Three tones, darkest off the paper, then the margins, lightest
-   over the text area (the paper's own order). Ticks and labels in
+   over the text area (the paper's own order). In light the panel
+   and the raised surface are both white, so the margins take the
+   field tone, a step under the text area. Ticks and labels in
    the muted tone, the pointer mark in the text color, the selection
    a band in the selection color. Neutral roles only, so the band
    mode (Color or Mono) never reaches them.                          */
@@ -11,11 +13,13 @@
    --ruler-off:    var(--color-canvas);
    --ruler-margin: var(--color-raised);
    --ruler-body:   color-mix(in srgb, var(--color-text) 15%, var(--color-panel));
+   --ruler-corner: var(--color-panel);
 }
 html[data-theme="light"] .typst-ruled {
    --ruler-off:    var(--color-canvas);
-   --ruler-margin: var(--color-panel);
+   --ruler-margin: var(--color-control);
    --ruler-body:   var(--color-raised);
+   --ruler-corner: var(--color-control);
 }
 
 /* ==== The corner box: the unit, and the ruler menu ==== */
@@ -27,7 +31,7 @@ html[data-theme="light"] .typst-ruled {
    border: 0;
    font: 600 9.5px/1 var(--font-mono);
    color: var(--color-muted);
-   background: var(--color-panel);
+   background: var(--ruler-corner);
    box-shadow: inset -1px -1px 0 var(--color-border);
    cursor: pointer;
 }

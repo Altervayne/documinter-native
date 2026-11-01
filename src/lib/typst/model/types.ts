@@ -57,6 +57,17 @@ export interface PressLayer {
    activeSample?: SampleId
    /** The images the samples name, shared by every sample, in the list's order (sampleImages.ts). Never stored empty. */
    images?:       SampleImage[]
+   /** How the Sample data window lays out each table of the samples, by the path of the array field (`exhibitors`,
+    *  `exhibitors[].stands`). A view choice saved with the document, never printed; never stored empty. */
+   sampleTables?: Record<DataPath, SampleTableLayout>
+}
+
+/** One table's remembered layout: the widths the writer set and the columns pinned to the left. */
+export interface SampleTableLayout {
+   /** Only widths set by hand (a drag or a fit), by column key. An absent key sizes itself from its content. */
+   widths?: Record<string, number>
+   /** The pinned columns, in field order. Absent = the default (the first column); `[]` = none. */
+   pinned?: string[]
 }
 
 /** One sample image: a document asset exported at `path`, the path an Image value names to print it. */

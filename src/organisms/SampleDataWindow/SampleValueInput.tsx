@@ -16,6 +16,7 @@ import { DateField } from '../../molecules/DateField'
 import { TokenField } from '../../molecules/TokenField'
 import { ColorCell } from './ColorCell'
 import { ImageCell } from './ImageCell'
+import { WrappedTextCell } from './WrappedTextCell'
 
 // -- Type Imports --
 import type { JsonStep, JsonValue } from '../../lib/typst/model/jsonText'
@@ -41,6 +42,8 @@ export interface ValueInputProps {
    onWrite:   WriteValue
    /** Inside a grid: a borderless input that shows its box on hover and focus. */
    compact?:  boolean
+   /** In a table that wraps its text: a text value shows three lines idle and all of them while edited. */
+   wraps?:    boolean
    /** Enter in a text value: the typed text is committed, then this runs (the outline adds an item below). */
    onEnter?:  () => void
    /** Text that is not a number goes back to the committed value when the field is left, instead of staying flagged. */
@@ -60,7 +63,7 @@ const GRID_INPUT_CLASS = 'w-full rounded border border-transparent bg-transparen
 
 /** One value, by its field's type: text, a number with its formatted value, an ISO date with the date written
  *  out, true or false, a color or an image with its picker, or the items of an array of plain values as tokens. */
-export function ValueInput({ field, value, steps, id, isProblem, locale, tools, onWrite, compact, onEnter, revertsInvalid }: ValueInputProps) {
+export function ValueInput({ field, value, steps, id, isProblem, locale, tools, onWrite, compact, wraps, onEnter, revertsInvalid }: ValueInputProps) {
    const { t } = useLang()
    const itemType = plainItemType(field)
    if (itemType !== null) {
@@ -123,6 +126,9 @@ export function ValueInput({ field, value, steps, id, isProblem, locale, tools, 
       case 'image':
          return <ImageCell id={id} fieldKey={field.key} value={value} steps={steps} isProblem={isProblem} tools={tools} onWrite={onWrite} />
       default:
+         if (wraps === true) {
+            return <WrappedTextCell id={id} value={value} isProblem={isProblem} ariaLabel={field.key} onCommit={text => onWrite(steps, JSON.stringify(text))} onEnter={onEnter} />
+         }
          return <TextValueInput id={id} value={value} isProblem={isProblem} compact={compact} ariaLabel={field.key} onCommit={text => onWrite(steps, JSON.stringify(text))} onEnter={onEnter} />
    }
 }

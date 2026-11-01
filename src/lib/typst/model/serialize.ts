@@ -21,13 +21,14 @@ import { EMPTY_PRESS } from './pressLayer'
 import { CELL_PROPERTIES, LEAF_PROPERTIES, nodeBindings, orderedFrom, PLACED_PROPERTIES } from './propertyFrom'
 import { canonicalCellRules, canonicalTargetRules, canonicalTextRange, canonicalVisibility } from './ruleCanonical'
 import { referencedRanges } from './ruleSites'
+import { tidiedLayout } from './sampleTables'
 import { hasTreeKeys } from './treeBinding'
 import { mapEveryNode } from './treeUpdate'
 
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { TypstParseOptions, TypstParseResult } from './parse'
-import type { AssetHash, DataField, DataSample, FlowNode, PressLayer, SampleImage, TableRowBinding, TypstAsset, TypstDocument } from './types'
+import type { AssetHash, DataField, DataPath, DataSample, FlowNode, PressLayer, SampleImage, SampleTableLayout, TableRowBinding, TypstAsset, TypstDocument } from './types'
 
 /** How the content of a stored file with kind 'typst' reads. */
 export type StoredTypstContent =
@@ -76,7 +77,24 @@ function serializePress(press: PressLayer): PressLayer {
    }
    if (press.activeSample !== undefined) written.activeSample = press.activeSample
    if (press.images !== undefined && press.images.length > 0) written.images = press.images.map(serializeSampleImage)
+   const tables = serializeSampleTables(press.sampleTables)
+   if (tables !== undefined) written.sampleTables = tables
    return written
+}
+
+/** The table layouts in the order their paths sort, each with `widths` before `pinned` and its widths by key, so one
+ *  set of choices always saves to the same bytes. */
+function serializeSampleTables(tables: PressLayer['sampleTables']): Record<DataPath, SampleTableLayout> | undefined {
+   const written: Record<DataPath, SampleTableLayout> = {}
+   for (const path of Object.keys(tables ?? {}).sort()) {
+      const layout = tidiedLayout(tables?.[path] ?? {})
+      if (layout === null) continue
+      const stored: SampleTableLayout = {}
+      if (layout.widths !== undefined) stored.widths = Object.fromEntries(Object.entries(layout.widths).sort(([first], [second]) => first < second ? -1 : 1))
+      if (layout.pinned !== undefined) stored.pinned = [...layout.pinned]
+      written[path] = stored
+   }
+   return Object.keys(written).length === 0 ? undefined : written
 }
 
 /** A title as it is stored: its text as a plain `text` string when no run carries a mark or a chip (the

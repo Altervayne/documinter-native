@@ -598,9 +598,16 @@ describe('an array of objects that is not the tree', () => {
     const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[aria-label="items"]'))
     expect(buttons.map(button => button.textContent)).toEqual(['2 items', '0 items'])
     click(buttons[0])
-    const skus = Array.from(document.body.querySelectorAll<HTMLInputElement>('input[aria-label="sku"]')).map(input => input.value)
+    // The drill is a Sample data table: its text cells show their text idle and edit it in a textarea when focused.
+    const skus = Array.from(document.body.querySelectorAll<HTMLElement>('[data-sample-text][aria-label="sku"]')).map(cell => cell.textContent)
     expect(skus).toEqual(['A', 'B'])
-    typeInto(document.body.querySelectorAll<HTMLInputElement>('input[aria-label="sku"]')[1], 'C')
+    act(() => document.body.querySelectorAll<HTMLElement>('[data-sample-text][aria-label="sku"]')[1].focus())
+    const area = document.activeElement as HTMLTextAreaElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'C')
+      area.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => area.blur())
     expect(JSON.parse(scene.document.press!.samples[0].json).orders[0].items[1]).toEqual({ sku: 'C', qty: 2 })
   })
 })

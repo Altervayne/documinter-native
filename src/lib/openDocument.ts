@@ -5,7 +5,7 @@
  */
 
 // -- Utils Imports --
-import { keepActiveSample } from './typst/model/pressSampleOperations'
+import { keepPressView } from './typst/model/pressSampleOperations'
 import { settleImageFrames } from './typst/model/placedOperations'
 
 // -- Type Imports --
@@ -35,11 +35,11 @@ export function withSnapshot(document: OpenDocument, snapshot: DocSnapshot): Ope
    return { ...identity, ...snapshot }
 }
 
-/** The tab an undo or redo restores: the snapshot's content, the sample the tab shows kept as it is (which
- *  sample is active is a view choice, never an undo step). */
+/** The tab an undo or redo restores: the snapshot's content, the sample the tab shows and its table
+ *  layouts kept as they are (view choices, never an undo step). */
 export function withRestoredSnapshot(document: OpenDocument, snapshot: DocSnapshot): OpenDocument {
    if (document.kind === 'typst' && snapshot.kind === 'typst') {
-      return withSnapshot(document, { ...snapshot, typst: keepActiveSample(snapshot.typst, document.typst) })
+      return withSnapshot(document, { ...snapshot, typst: keepPressView(snapshot.typst, document.typst) })
    }
    return withSnapshot(document, snapshot)
 }

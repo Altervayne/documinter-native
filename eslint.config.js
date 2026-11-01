@@ -29,4 +29,17 @@ export default defineConfig([
       }],
     },
   },
+  {
+    // The Sample data table, split by job: keep each part from regrowing into one file.
+    files: [
+      'src/organisms/SampleDataWindow/SampleGrid.tsx',
+      'src/organisms/SampleDataWindow/SampleGridHeader.tsx',
+      'src/organisms/SampleDataWindow/ColumnResizeHandle.tsx',
+      'src/organisms/SampleDataWindow/WrappedTextCell.tsx',
+      'src/hooks/useSampleTableLayout.ts',
+    ],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
 ])

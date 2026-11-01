@@ -2,18 +2,21 @@
  * Pure operations on the Press samples. A sample is the developer's JSON text kept verbatim: an edit to one
  * value rewrites only that value's bytes. Every text stored must read as a JSON object.
  *
- * Which sample is active is saved with the document but is a view choice, not an edit: switching it is not
- * an undo step. setActiveSample is applied outside the history, and keepActiveSample carries the current
- * choice onto a document an undo or redo restores, so stepping through history never switches the sample.
+ * Which sample is active, and how the window lays out its tables, are saved with the document but are view
+ * choices, not edits: neither is an undo step. setActiveSample and setSampleTableLayout are applied outside the
+ * history, and keepPressView carries the current choices onto a document an undo or redo restores, so stepping
+ * through history never switches the sample or resets a table.
  */
 
 // -- Utils Imports --
 import { readJsonObject, readJsonText, setJsonValue } from './jsonText'
+import { fieldAt } from './dataPath'
 import { pressOf, unchanged, withPress } from './pressLayer'
+import { tidiedLayout, withTables } from './sampleTables'
 
 // -- Type Imports --
 import type { JsonStep } from './jsonText'
-import type { DataSample, OperationResult, PressLayer, SampleId, TypstDocument } from './types'
+import type { DataPath, DataSample, OperationResult, PressLayer, SampleId, SampleTableLayout, TypstDocument } from './types'
 
 function sampleIndex(press: PressLayer, id: SampleId): number {
    return press.samples.findIndex(sample => sample.id === id)
@@ -108,10 +111,38 @@ export function setActiveSample(document: TypstDocument, id: SampleId | null): O
    return { document: { ...document, press: { ...press, activeSample: id } }, touched: [] }
 }
 
-/** `restored` (a document an undo or redo brings back) showing the sample `current` shows, when `restored`
- *  still holds it. Returns `restored` itself when nothing needs carrying. */
-export function keepActiveSample(restored: TypstDocument, current: TypstDocument): TypstDocument {
+/** Remembers the layout of the table of the array field at `path`, or forgets it (null or an empty layout). Refused for
+ *  a path naming no field. Not an undo step: apply it without recording history. */
+export function setSampleTableLayout(document: TypstDocument, path: DataPath, layout: SampleTableLayout | null): OperationResult {
+   const press = document.press
+   if (press === undefined || fieldAt(press.fields, path) === null) return unchanged(document)
+   const tidy = layout === null ? null : tidiedLayout(layout)
+   const current = press.sampleTables?.[path]
+   if (tidy === null ? current === undefined : current !== undefined && sameLayout(current, tidy)) return unchanged(document)
+   const { [path]: _replaced, ...others } = press.sampleTables ?? {}
+   const sampleTables = tidy === null ? others : { ...others, [path]: tidy }
+   return { document: withPress(document, withTables(press, sampleTables)), touched: [] }
+}
+
+function sameLayout(first: SampleTableLayout, second: SampleTableLayout): boolean {
+   return JSON.stringify(first) === JSON.stringify(second)
+}
+
+/** `restored` (a document an undo or redo brings back) showing the sample and the table layouts `current` shows, as far
+ *  as `restored` still holds them: a sample it lacks is not carried, nor the layout of a field it lacks. Returns
+ *  `restored` itself when nothing needs carrying. */
+export function keepPressView(restored: TypstDocument, current: TypstDocument): TypstDocument {
+   if (restored.press === undefined) return restored
    const active = current.press?.activeSample
-   if (restored.press === undefined || restored.press.activeSample === active) return restored
-   return setActiveSample(restored, active === undefined ? null : active).document
+   let kept = restored
+   if (restored.press.activeSample !== active) kept = setActiveSample(kept, active === undefined ? null : active).document
+   return keepTableLayouts(kept, current.press?.sampleTables)
+}
+
+function keepTableLayouts(restored: TypstDocument, tables: PressLayer['sampleTables']): TypstDocument {
+   const press = restored.press
+   if (press === undefined) return restored
+   const carried = Object.fromEntries(Object.entries(tables ?? {}).filter(([path]) => fieldAt(press.fields, path) !== null))
+   const same = JSON.stringify(carried) === JSON.stringify(press.sampleTables ?? {})
+   return same ? restored : { ...restored, press: withTables(press, carried) }
 }

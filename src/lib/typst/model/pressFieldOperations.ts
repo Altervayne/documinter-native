@@ -2,15 +2,16 @@
  * Pure operations on the Press fields. Each returns the next document and the nodes whose content changed,
  * or the input itself when nothing changes or the edit would break a rule (a taken key, a format the type
  * cannot print). A rename rewrites the path in every chip, rule and row binding and the key in every sample, in
- * one step; a delete removes the field's chips and repeats in one step and leaves the sample data alone, since
- * it is the developer's; a change of shape takes its cascade with it (pressFieldRetype.ts). A rule reading a
- * deleted or retyped field keeps its comparison, flagged incomplete on read, which then reads as missing data.
+ * one step, and the field's remembered table layout follows; a delete removes the field's chips, repeats and table
+ * layout in one step and leaves the sample data alone, since it is the developer's; a change of shape takes its
+ * cascade with it (pressFieldRetype.ts). A rule reading a deleted or retyped field keeps its comparison, flagged
+ * incomplete on read, which then reads as missing data.
  * A path given in its long form through a recursive field is read in its canonical form; a field may only be added
  * carrying a recursive flag where the flag may stand, and a delete counts the recursive flags it takes with it.
  */
 
 // -- Utils Imports --
-import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, parentOf, replacePathPrefix } from './dataPath'
+import { canonicalPath, childPath, fieldAt, isDataKey, isPathAtOrUnder, lastKey, parentOf, replacePathPrefix } from './dataPath'
 import { readJsonObject, renameJsonKeys } from './jsonText'
 import { mapDocumentPaths, pathUsages, withStoppedNesting } from './pressCascade'
 import { clearMisplacedRecursion, isFieldShapeValid, recursivePaths, replaceSiblings, siblingsAt, updateFieldAt } from './pressFields'
@@ -18,6 +19,7 @@ import { applyRetype, fieldShape, patchedField } from './pressFieldRetype'
 import { inferFields, mergeFields } from './pressInference'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { sampleSegments } from './sampleReshape'
+import { tablesAfterRemoval, tablesAfterRename, withTables } from './sampleTables'
 
 // -- Type Imports --
 import type { JsonObject } from './jsonText'
@@ -122,7 +124,8 @@ export function renameField(document: TypstDocument, given: DataPath, key: strin
    const fields = updateFieldAt(press.fields, path, current => ({ ...current, key }))
    if (fields === null) return unchanged(document)
    const renamed = mapDocumentPaths(document, candidate => replacePathPrefix(candidate, path, newPath))
-   return { document: withPress(renamed.document, { ...press, fields, samples }), touched: renamed.touched }
+   const sampleTables = tablesAfterRename(press.sampleTables, path, newPath, field.key, key)
+   return { document: withPress(renamed.document, withTables({ ...press, fields, samples }, sampleTables)), touched: renamed.touched }
 }
 
 /** Deletes a field with the fields under it, every chip reading it or under it, and every repeat over it
@@ -135,7 +138,8 @@ export function removeField(document: TypstDocument, given: DataPath): Operation
    const fields = updateFieldAt(press.fields, path, () => null)
    if (fields === null) return unchanged(document)
    const cleared = mapDocumentPaths(document, candidate => isPathAtOrUnder(candidate, path) ? null : candidate)
-   const result: OperationResult = { document: withPress(cleared.document, { ...press, fields }), touched: cleared.touched }
+   const sampleTables = tablesAfterRemoval(press.sampleTables, path, lastKey(path))
+   const result: OperationResult = { document: withPress(cleared.document, withTables({ ...press, fields }, sampleTables)), touched: cleared.touched }
    const flagged = recursivePaths(press.fields).filter(flaggedPath => flaggedPath !== path && isPathAtOrUnder(flaggedPath, path)).length
    if (flagged > 0) result.clearedRecursive = flagged
    return withStoppedNesting(document, result)

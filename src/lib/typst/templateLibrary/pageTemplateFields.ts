@@ -64,8 +64,8 @@ export function reshapedSample(sample: DataSample, fields: readonly DataField[])
 }
 
 /** The Press a page template keeps on its own: the fields its page templates read, every sample reshaped to them,
- *  the same active sample, and the sample images those samples still name. Null when the page templates read no
- *  field. */
+ *  the same active sample, and the sample images those samples still name. The window's table layouts are not kept.
+ *  Null when the page templates read no field. */
 export function pageTemplatePress(document: TypstDocument): PressLayer | null {
    const press = document.press
    if (press === undefined) return null

@@ -56,8 +56,15 @@ describe('searchSettings', () => {
 
    it('ranks a label above a keyword, and a keyword above nothing', () => {
       const results = searchSettings('tint', { native: true })
-      expect(results.map(match => match.entry.id).slice(0, 2)).toEqual(['colorsTint', 'colorsStrength'])
+      expect(results.map(match => match.entry.id).slice(0, 3)).toEqual(['colorsTint', 'appTone', 'colorsStrength'])
       expect(results[0].score).toBeGreaterThan(results[1].score)
+   })
+
+   it('finds the Interface tone row by its label, its choices and its French names', () => {
+      expect(ids('interface tone')).toEqual(['appTone'])
+      expect(ids('tonalite')).toContain('appTone')
+      expect(ids('gris neutre')).toContain('appTone')
+      expect(ids("teinte d'accent")).toContain('appTone')
    })
 
    it('lists the best first and keeps the page order on a tie', () => {

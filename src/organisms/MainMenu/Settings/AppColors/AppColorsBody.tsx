@@ -34,6 +34,7 @@ import { PaletteSolverSummary } from './PaletteSolverSummary'
 import './appColors.css'
 
 // -- Type Imports --
+import type { SurfaceTone } from '../../../../lib/appSettings'
 import type { T } from '../../../../lib/i18n'
 import type { SettingsRowId } from '../settingsIndex'
 
@@ -74,8 +75,8 @@ function lighterAccent(hex: string): string {
 }
 
 /** The dark palette's roles as inline variables, so the dark accent field is drawn on the dark panel. */
-function darkGround(inputs: PaletteInputs): CSSProperties {
-   const table = solvePalette(inputs, 'dark').table
+function darkGround(inputs: PaletteInputs, tone: SurfaceTone): CSSProperties {
+   const table = solvePalette(inputs, 'dark', tone).table
    return Object.fromEntries(ROLES.map(role => [roleVariable(role), table[role]])) as CSSProperties
 }
 
@@ -88,10 +89,10 @@ function darkGround(inputs: PaletteInputs): CSSProperties {
  *  show the pick in both themes. A search draws only the rows it matched. */
 export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: SettingsFilter }) {
    const { t } = useLang()
-   const { inputs } = useAppPalette()
+   const { inputs, tone } = useAppPalette()
    const otherTheme: PaletteTheme = theme === 'dark' ? 'light' : 'dark'
-   const solvedHere = solvePalette(inputs, theme)
-   const solvedOther = solvePalette(inputs, otherTheme)
+   const solvedHere = solvePalette(inputs, theme, tone)
+   const solvedOther = solvePalette(inputs, otherTheme, tone)
 
    function update(patch: Partial<PaletteInputs>): void {
       setAppPalette({ ...inputs, ...patch })
@@ -118,7 +119,7 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                            data-palette-preset={preset.id}
                            onClick={() => update(preset.inputs)}
                         >
-                           <PaletteMiniShell table={solvePalette({ ...preset.inputs, mono: inputs.mono }, theme).table} />
+                           <PaletteMiniShell table={solvePalette({ ...preset.inputs, mono: inputs.mono }, theme, tone).table} />
                            <span>{presetName(preset.id, t)}</span>
                         </button>
                      )
@@ -137,7 +138,7 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                   onChange={checked => update({ darkAccent: checked ? lighterAccent(inputs.accent) : null })}
                />
                {inputs.darkAccent !== null && (
-                  <div className="palette-dark-accent" style={darkGround(inputs)} data-palette-dark-accent="">
+                  <div className="palette-dark-accent" style={darkGround(inputs, tone)} data-palette-dark-accent="">
                      <PaletteAccentField
                         label={t.paletteDarkAccentLabel}
                         value={inputs.darkAccent}

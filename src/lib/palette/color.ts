@@ -51,6 +51,14 @@ function rgbToHex(rgb: readonly number[]): string {
    }).join('')
 }
 
+/** `over` laid on `base` at `share` (0 to 1), mixed per sRGB channel: what `color-mix(in srgb, over N%,
+ *  transparent)` paints on an opaque `base`. */
+export function mixHex(base: string, over: string, share: number): string {
+   const baseRgb = hexToRgb(base)
+   const overRgb = hexToRgb(over)
+   return rgbToHex(baseRgb.map((channel, index) => channel * (1 - share) + overRgb[index] * share))
+}
+
 function toLinear(channel: number): number {
    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
 }

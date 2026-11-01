@@ -122,7 +122,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
       const prefix = sampleInputId(request.sampleId, focus)
       // The form mounts with the window, so its inputs exist a frame later.
       const frame = requestAnimationFrame(() => {
-         const input = Array.from(document.querySelectorAll<HTMLElement>('input, textarea, button'))
+         const input = Array.from(document.querySelectorAll<HTMLElement>('input, textarea, button, [data-sample-text]'))
             .find(element => element.id === prefix || element.id.startsWith(`${prefix}.`) || element.id.startsWith(`${prefix}[`))
          if (input === undefined) return
          input.scrollIntoView({ block: 'center' })

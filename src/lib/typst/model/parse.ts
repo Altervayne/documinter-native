@@ -33,6 +33,7 @@ import { CELL_PROPERTIES, LEAF_PROPERTIES, leafTakesProperty, PLACED_PROPERTIES 
 import { SLOT_LEAF_TYPES } from './slotSetting'
 import { isIsoDate } from './pressData'
 import { isSampleImagePath } from './sampleImages'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from './sampleTables'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
 import { TYPST_NODES_FORMAT, TYPST_NODES_VERSION } from './nodesPayload'
@@ -875,9 +876,49 @@ function checkSampleImages(value: unknown, path: string): void {
    })
 }
 
+/** The remembered table layouts: never an empty record or layout, each table named by a data path, each column by a data
+ *  key, widths in the range of a drag, pins taken once. Whether a path or a key names a field is read, not
+ *  refused: a layout naming a field the document lacks is ignored. */
+function checkSampleTables(value: unknown, path: string): void {
+   const tables = expectObject(value, path)
+   const tablePaths = Object.keys(tables)
+   if (tablePaths.length === 0) fail(path, 'expected at least one table')
+   for (const tablePath of tablePaths) {
+      const layoutPath = `${path}.${tablePath}`
+      if (!isDataPath(tablePath)) fail(layoutPath, 'expected a data path')
+      const layout = expectObject(tables[tablePath], layoutPath)
+      expectKeys(layout, layoutPath, ['widths', 'pinned'])
+      if (!('widths' in layout) && !('pinned' in layout)) fail(layoutPath, 'expected a layout')
+      optional(layout, 'widths', layoutPath, checkTableColumnWidths)
+      optional(layout, 'pinned', layoutPath, checkPinnedColumns)
+   }
+}
+
+function checkTableColumnWidths(value: unknown, path: string): void {
+   const widths = expectObject(value, path)
+   const keys = Object.keys(widths)
+   if (keys.length === 0) fail(path, 'expected at least one width')
+   for (const key of keys) {
+      if (!isDataKey(key)) fail(`${path}.${key}`, 'expected a data key')
+      const width = expectNumber(widths[key], `${path}.${key}`)
+      if (width < COLUMN_WIDTH_MIN || width > COLUMN_WIDTH_MAX) fail(`${path}.${key}`, `expected a width from ${COLUMN_WIDTH_MIN} to ${COLUMN_WIDTH_MAX}`)
+   }
+}
+
+function checkPinnedColumns(value: unknown, path: string): void {
+   const taken = new Set<string>()
+   expectArray(value, path).forEach((entry, index) => {
+      const pinPath = `${path}[${index}]`
+      const key = expectString(entry, pinPath)
+      if (!isDataKey(key)) fail(pinPath, 'expected a data key')
+      if (taken.has(key)) fail(pinPath, 'a column pinned twice')
+      taken.add(key)
+   })
+}
+
 function checkPress(value: unknown, path: string): void {
    const press = expectObject(value, path)
-   expectKeys(press, path, ['fields', 'samples', 'activeSample', 'images'])
+   expectKeys(press, path, ['fields', 'samples', 'activeSample', 'images', 'sampleTables'])
    checkFields(press.fields, `${path}.fields`)
    expectArray(press.samples, `${path}.samples`).forEach((entry, index) => {
       const samplePath = `${path}.samples[${index}]`
@@ -891,6 +932,7 @@ function checkPress(value: unknown, path: string): void {
    })
    optional(press, 'activeSample', path, expectId)
    optional(press, 'images', path, checkSampleImages)
+   optional(press, 'sampleTables', path, checkSampleTables)
 }
 
 // ############

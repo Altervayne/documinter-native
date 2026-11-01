@@ -18,13 +18,21 @@ function ruleValues(selector: string): Record<string, string> {
 }
 
 describe('the selected tokens', () => {
-   it('exist in both themes, at the accent shares the Overseer chose', () => {
+   it('exist in both themes, at their accent shares', () => {
       const dark = ruleValues('@theme static')
       const light = ruleValues('html[data-theme="light"]')
       expect(dark['--color-selected']).toBe('color-mix(in srgb, var(--color-accent-fill) 18%, transparent)')
-      expect(dark['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 26%, var(--color-hover))')
+      expect(dark['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 26%, var(--color-canvas))')
       expect(light['--color-selected']).toBe('color-mix(in srgb, var(--color-accent-fill) 12%, transparent)')
-      expect(light['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 18%, var(--color-hover))')
+      expect(light['--color-selected-hover']).toBe('color-mix(in srgb, var(--color-accent-fill) 24%, var(--color-panel))')
+   })
+
+   it('keep the rule in Accent tint', () => {
+      for (const selector of ['html[data-tone="accent"]:not([data-theme="light"])', 'html[data-theme="light"][data-tone="accent"]']) {
+         const tone = ruleValues(selector)
+         expect(tone['--color-selected'], selector).toBeUndefined()
+         expect(tone['--color-selected-hover'], selector).toBeUndefined()
+      }
    })
 })
 

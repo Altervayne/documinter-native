@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { buildPressFixture, buildTypstFixture, FRENCH_NOTE, LONG_SAMPLE_JSON, NARROW_NO_BREAK_SPACE, NO_BREAK_SPACE, SHORT_SAMPLE_JSON } from './fixtures'
 import { activeSampleJson } from './pressData'
 import {
-   addSample, keepActiveSample, moveSample, removeSample, renameSample, replaceSampleJson, setActiveSample, setSampleValue,
+   addSample, keepPressView, moveSample, removeSample, renameSample, replaceSampleJson, setActiveSample, setSampleValue,
 } from './pressSampleOperations'
 import { parseTypstDocument } from './parse'
 import { serializeTypstDocument } from './serialize'
@@ -101,11 +101,11 @@ describe('the active sample', () => {
       const before = buildPressFixture()
       const edited = renameSample(before, 'long', 'Deux pages').document
       const switched = setActiveSample(edited, 'short').document
-      const undone = keepActiveSample(before, switched)
+      const undone = keepPressView(before, switched)
       expect(undone.press!.samples[0].name).toBe('Two pages')
       expect(undone.press!.activeSample).toBe('short')
-      expect(keepActiveSample(before, before)).toBe(before)
+      expect(keepPressView(before, before)).toBe(before)
       const withoutShort = removeSample(before, 'short').document
-      expect(keepActiveSample(withoutShort, switched)).toBe(withoutShort)
+      expect(keepPressView(withoutShort, switched)).toBe(withoutShort)
    })
 })

@@ -19,7 +19,7 @@ export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'newExpo
 
 export type SettingsRowId =
    | 'language' | 'units'
-   | 'appTheme' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsContrast'
+   | 'appTheme' | 'appTone' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsContrast'
    | 'colorsPreview' | 'colorsShare' | 'colorsReset'
    | 'rulers' | 'guides' | 'highlightDataFields'
    | 'newDocumentKind' | 'newDocumentPaper' | 'typstExportFiles'
@@ -66,6 +66,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'units',    category: 'general', labelKey: 'typstUnits', keywords: ['mm', 'cm', 'in', 'pt', 'millimetres', 'millimètres', 'centimetres', 'inches', 'pouces', 'points', 'length', 'longueur', 'measure', 'mesure'] },
 
    { id: 'appTheme',       category: 'appearance', labelKey: 'appLabel', keywords: ['light', 'dark', 'theme', 'mode', 'clair', 'sombre', 'thème', 'night', 'nuit'] },
+   { id: 'appTone',         category: 'appearance', labelKey: 'appToneLabel', keywords: ['Neutral gray', 'Accent tint', 'Gris neutre', 'Teinte d\'accent', 'tone', 'tonalité', 'tint', 'teinte', 'gray', 'gris', 'fields', 'champs', 'bars', 'barres', 'surface', 'light', 'dark', 'clair', 'sombre'] },
    { id: 'colorsPresets',  category: 'appearance', labelKey: 'palettePresets', keywords: ['App colors', 'Couleurs de l\'application', 'palette', 'Mint', 'Sage', 'Graphite', 'Rose', 'Forest', 'High contrast', 'menthe', 'forêt', 'contraste élevé'] },
    { id: 'colorsAccent',   category: 'appearance', labelKey: 'paletteCustom', keywords: ['App colors', 'accent', 'color', 'couleur', 'hex', 'dark accent', 'accent sombre', 'swatch', 'nuancier'] },
    { id: 'colorsBandMode', category: 'appearance', labelKey: 'paletteBandMode', keywords: ['App colors', 'Mono', 'Color', 'Couleur', 'band', 'bandeau', 'title bar', 'window'] },
