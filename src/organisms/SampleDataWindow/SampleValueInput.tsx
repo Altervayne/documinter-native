@@ -107,6 +107,7 @@ export function ValueInput({ field, value, steps, id, isProblem, locale, tools, 
                ariaLabel={field.key}
                invalidHint={t.fieldNotADate}
                echo={compact ? undefined : formatPressDate(value, locale)}
+               unstyled={compact}
                onCommit={next => onWrite(steps, next === null ? 'null' : JSON.stringify(next))}
                inputClassName={`${compact ? GRID_INPUT_CLASS : ''} ${isProblem ? PROBLEM_CLASS : ''}`}
                className={compact ? 'w-full' : 'min-w-0 flex-1 [&>input]:w-[110px] [&>input]:flex-none'}

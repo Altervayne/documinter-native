@@ -21,19 +21,19 @@
     "id": "invoice-lines",
     "file": "/main.typ",
     "start": 578,
-    "end": 1874,
+    "end": 1999,
     "repeat": true
   },
   {
     "id": "large-orders-heading",
     "file": "/main.typ",
-    "start": 1876,
-    "end": 1891
+    "start": 2001,
+    "end": 2016
   },
   {
     "id": "large-orders",
     "file": "/main.typ",
-    "start": 1893,
-    "end": 2479
+    "start": 2018,
+    "end": 2604
   }
 ]

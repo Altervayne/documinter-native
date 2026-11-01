@@ -1,8 +1,8 @@
 /*
  * The Data section: everything on a node the data drives. A Repeat or a repeated grid row has its own
  * (RepeatDataFields.tsx). Any other node: a table's repeat (which row, over which array, how many items the sample
- * holds, and the way back to a static row), then Nested items and, for a tree, its indent, numbering, page breaks,
- * Items, Item style rules and Row rules (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
+ * holds, and the way back to a static row), then Nested items and, for a tree, its indent, numbering and page breaks,
+ * then the repeating range's Items, Item style rules and Row rules, tree or flat (TreeDataFields.tsx); the node's Visibility and Style rules, the rules inside it, and
  * Repeat for each item of where a repeat can start. A node of a repeat's template hidden in some of the copies says
  * in how many.
  */
@@ -33,7 +33,7 @@ import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
 import { RepeatDataFields } from './RepeatDataFields'
 import { RepeatStartField } from './RepeatStartField'
-import { NestedItemsField, TreeItemFields, TreeLayoutFields } from './TreeDataFields'
+import { NestedItemsField, RangeItemFields, TreeLayoutFields } from './TreeDataFields'
 
 // -- Type Imports --
 import type { BlockNode, FlowNode } from '../../lib/typst/model/types'
@@ -63,8 +63,8 @@ export function DataFields({ node, leaf }: { node: FlowNode; leaf: BlockNode | n
    )
 }
 
-/** A repeating table's tree: Nested items, and once it nests the layout of its levels and the range's Items, Item style rules
- *  and Row rules. */
+/** A repeating table's range: Nested items, the layout of the levels once it nests, and the range's Items, Item style
+ *  rules and Row rules, tree or flat. */
 function TableTreeFields({ table }: { table: BlockNode }) {
    const range = repeatedRangeOf(table)
    if (range === null || range.repeat === undefined) return null
@@ -73,7 +73,7 @@ function TableTreeFields({ table }: { table: BlockNode }) {
       <>
          <NestedItemsField table={table} range={range} />
          {tree !== null && <TreeLayoutFields table={table} range={tree} />}
-         {tree !== null && <TreeItemFields table={table} range={tree} />}
+         <RangeItemFields table={table} range={range} isTree={tree !== null} />
       </>
    )
 }

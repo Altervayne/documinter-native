@@ -111,7 +111,8 @@ pub fn compiled(root: &Path, source: &str, inputs: &[(&str, &str)]) -> PagedDocu
 // # PAGES AS TEXT
 // ####################
 
-/// One run of glyphs as laid out: where it starts and ends, its text and its looks.
+/// One run of glyphs as laid out: where it starts and ends, its text (without the zero-width spaces a tree outline
+/// carries between its parts, which only mark where it may wrap) and its looks.
 #[derive(Clone, Debug)]
 pub struct StyledRun {
   pub y:      f64,
@@ -132,7 +133,7 @@ fn styled_run(text: &TextItem, at: Point) -> StyledRun {
     Paint::Solid(color) => color.to_hex().to_string(),
     _ => String::new(),
   };
-  StyledRun { y: at.y.to_pt(), x: at.x.to_pt(), end: at.x.to_pt() + text.width().to_pt(), text: text.text.to_string(), fill, weight }
+  StyledRun { y: at.y.to_pt(), x: at.x.to_pt(), end: at.x.to_pt() + text.width().to_pt(), text: text.text.as_str().replace('\u{200b}', ""), fill, weight }
 }
 
 /// Each page's runs as visual lines, top to bottom, each line's runs left to right.

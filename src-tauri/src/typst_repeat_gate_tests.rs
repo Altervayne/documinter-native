@@ -1098,8 +1098,9 @@ fn prints_every_line_of_a_62_deep_chain_once_in_order() {
   }
   for case in ["tree-sweep-keep", "tree-sweep-open"] {
     let twin = twin(case);
-    // A wide page holds the 62-level outline on one line; a short one breaks the chain many times.
-    let root = sweep_source(case, "sweep-chain", &twin, [(1400.0, 300.0)].into_iter());
+    // A short page breaks the chain many times; it is tall enough for the three open rows repeated above a kept run of six,
+  // each of two lines, since an outline of more than 32 parts wraps in its column.
+    let root = sweep_source(case, "sweep-chain", &twin, [(1400.0, 480.0)].into_iter());
     std::fs::write(root.join("chain.json"), serde_json::json!({ "lines": [chain] }).to_string()).expect("the chain is written");
     let document = compiled(&root, "sweep.typ", &[("data", "chain.json")]);
     let pages = page_lines(&document);

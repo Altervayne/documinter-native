@@ -13,7 +13,7 @@
     outline: none; transition: border-color 0.12s, box-shadow 0.12s, background-color 0.12s;
   }
   .number-field-input, .number-field-bare { text-align: right; font-variant-numeric: tabular-nums; }
-  .number-field.is-invalid .number-field-bare { color: var(--color-yellow); }
+  .number-field.is-invalid .number-field-bare, .date-field.is-invalid .date-field-bare { color: var(--color-yellow); }
   .number-field-input:focus, .date-field-input:focus {
     border-color: color-mix(in srgb, var(--color-accent-fill) 60%, transparent);
   }

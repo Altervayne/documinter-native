@@ -1,11 +1,12 @@
 /*
  * The app's date input: ISO text (YYYY-MM-DD) in a mono field, the date written out muted after it, never the
- * browser's date picker. A date that does not exist turns the field yellow with a hint and is never committed.
- * Enter and blur commit, Escape puts the committed date back.
+ * browser's date picker. A date that does not exist turns the field yellow with a hint and is never committed. An
+ * `unstyled` (compact) field has no room for the hint beside it: the yellow text flags it, and the hint rides on the
+ * input as its tooltip and its accessible description. Enter and blur commit, Escape puts the committed date back.
  */
 
 // -- React Imports --
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 
 // -- Utils Imports --
@@ -34,18 +35,23 @@ interface DateFieldProps {
    disabled?:    boolean
    className?:   string
    inputClassName?: string
+   /** Drops the field's own box look, for a surface that draws its inputs its own way (`inputClassName`). */
+   unstyled?:    boolean
    style?:       CSSProperties
    id?:          string
 }
 
 export function DateField({
    value, rawText, onCommit, allowEmpty, liveCommit, echo, invalidHint, placeholder = 'YYYY-MM-DD', ariaLabel, disabled,
-   className, inputClassName, style, id,
+   className, inputClassName, unstyled, style, id,
 }: DateFieldProps) {
    const [draft, setDraft] = useState<string | null>(null)
    const shown = draft ?? rawText ?? value ?? ''
    const reading = readIsoDateText(shown)
    const isInvalid = reading.kind === 'invalid'
+   const hintId = useId()
+   const hintInline = isInvalid && invalidHint !== undefined && unstyled !== true
+   const hintOnInput = isInvalid && invalidHint !== undefined && unstyled === true
 
    function commitText(text: string): void {
       const next = readIsoDateText(text)
@@ -79,10 +85,12 @@ export function DateField({
             spellCheck={false}
             aria-label={ariaLabel}
             aria-invalid={isInvalid || undefined}
+            aria-describedby={hintOnInput ? hintId : undefined}
+            title={hintOnInput ? invalidHint : undefined}
             disabled={disabled}
             placeholder={placeholder}
             value={shown}
-            className={clsx('date-field-input', inputClassName)}
+            className={clsx(unstyled ? 'date-field-bare' : 'date-field-input', inputClassName)}
             onFocus={() => setDraft(shown)}
             onChange={event => {
                setDraft(event.target.value)
@@ -94,7 +102,8 @@ export function DateField({
                if (!isInvalid) setDraft(null)
             }}
          />
-         {isInvalid && invalidHint !== undefined && <span className="field-echo is-invalid">{invalidHint}</span>}
+         {hintInline && <span className="field-echo is-invalid">{invalidHint}</span>}
+         {hintOnInput && <span id={hintId} className="sr-only">{invalidHint}</span>}
          {!isInvalid && echo !== undefined && echo !== null && echo !== '' && <span className="field-echo">{echo}</span>}
       </span>
    )

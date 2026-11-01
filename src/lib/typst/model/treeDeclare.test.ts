@@ -11,7 +11,7 @@ import { stopNesting, tableAt, treeRangeOf } from './bindingOperations'
 import { fieldAt } from './dataPath'
 import { removeField, updateField } from './pressFieldOperations'
 import { retypeConsequences } from './pressFieldRetype'
-import { canBeRecursive, hasRecursiveField, nestableFieldsOf, otherArraysUnder } from './pressFields'
+import { canBeRecursive, hasRecursiveField, nestableFieldsOf } from './pressFields'
 import type { DataField, TypstDocument } from './types'
 
 // Declaring "Same as lines" (TR7): setting and clearing the recursive flag through updateField as one structural
@@ -142,13 +142,11 @@ describe('what a step says about the trees it touched', () => {
 // ##########
 
 describe('the lists the doors and the Data panel draw from', () => {
-   it('lists the recursive fields under the repeated items, canonical, and the arrays that cannot nest', () => {
+   it('lists the recursive fields under the repeated items, canonical', () => {
       const fields = treeDocument().press?.fields ?? []
       expect(nestableFieldsOf(fields, 'lines')).toEqual([SUB_LINES])
-      expect(otherArraysUnder(fields, 'lines')).toEqual([])
       const own = ownTypeDocument().press?.fields ?? []
       expect(nestableFieldsOf(own, 'lines')).toEqual([])
-      expect(otherArraysUnder(own, 'lines')).toEqual([SUB_LINES])
       expect(nestableFieldsOf(fields, 'nothing')).toEqual([])
       expect(hasRecursiveField(fields)).toBe(true)
       expect(hasRecursiveField(own)).toBe(false)

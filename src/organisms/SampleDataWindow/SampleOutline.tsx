@@ -1,8 +1,9 @@
 /*
  * An array whose items hold more items of their own kind, as the Sample data window draws it: an outline in the
  * columns of the page's table, one line per item with its outline number, its first cell stepped in 12 px per
- * level (the data shows its true depth, uncapped), the item's other fields, and buttons on the hovered or selected
- * line. The number cell takes the keys (Tab indents, Shift+Tab outdents, Alt+Up and Alt+Down move among siblings,
+ * level down to the depth the page stops indenting at (the outline number and the level badge show the true depth),
+ * the item's other fields, and buttons on the hovered or selected line. The number cell takes the keys (Tab indents,
+ * Shift+Tab outdents, Alt+Up and Alt+Down move among siblings,
  * Enter adds below, Delete removes) and nothing else does: in a text field Tab keeps moving between cells, and
  * Enter in the first text cell adds an item below. A chevron folds a parent's sub-items (view state, never an undo
  * step) and "+3" counts what it hides. Every edit is the sample tree's one rewrite (`useSampleTreeEdits`).
@@ -21,6 +22,7 @@ import { useToast } from '../../contexts/ToastContext'
 
 // -- Lib Imports --
 import { isJsonObject } from '../../lib/typst/model/jsonText'
+import { TREE_INDENT_DEPTH_CAP } from '../../lib/typst/model/treeBinding'
 import { itemCountLabel } from '../../lib/typst/press/dataLabels'
 import { TREE_DEEP_WARNING_LEVEL } from '../../lib/typst/press/sampleProblems'
 import { sampleTreeRows, treeItemSteps } from '../../lib/typst/press/sampleTree'
@@ -384,7 +386,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
                                  if (columnIndex > 0) return <Cell key={column.key} className={COLUMN_MIN_WIDTH[column.type] ?? 'min-w-[96px]'}>{input}</Cell>
                                  return (
                                     <Cell key={column.key} className="min-w-[150px]">
-                                       <div className="flex items-center" style={{ paddingLeft: line.row.depth * 12 }}>
+                                       <div className="flex items-center" style={{ paddingLeft: Math.min(line.row.depth, TREE_INDENT_DEPTH_CAP) * 12 }}>
                                           {line.row.childCount > 0 ? (
                                              <button
                                                 type="button"

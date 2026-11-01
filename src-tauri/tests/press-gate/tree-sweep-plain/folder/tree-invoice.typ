@@ -214,7 +214,7 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     let row-level = entry.depth + 1
     let row-outline = numbering("1.1.1", ..entry.number)
     (
-    table.cell(breakable: false)[#when(top-level(row, row-level), bold: true)[#row-outline]],
+    table.cell(breakable: false)[#when(top-level(row, row-level), bold: true)[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }]],
     table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]],
     table.cell(breakable: false)[#when(top-level(row, row-level), bold: true)[#field("total", from: row, format: "amount")]],
   )},

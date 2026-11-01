@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { gutterMenuEntries, nodeMenuEntries, type NodeMenuCommands, type NodeMenuInput } from './nodeMenuEntries'
+import { subTargetsAt, type DrawnBoxes } from './menuHitTest'
+import { treePrintedLines } from './press/repeatChrome'
 import { stopNesting } from './model/bindingOperations'
 import { tableShapeKey } from './model/tableShape'
 import { buildPressFixture } from './model/fixtures'
 import { buildTreeInvoiceDocument, TREE_TABLE_ID } from './pressGate/invoiceTreeDocument'
 import { translations, type T } from '../i18n'
+import type { AtomBox } from './atomBoxes'
+import type { ClickRegion } from './compilePreview'
 import type { RuleActions } from '../../hooks/useRuleActions'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
 import type { DataField, TypstDocument } from './model/types'
@@ -98,15 +102,12 @@ describe('Nest items from at the row gutter', () => {
       expect(calls).toEqual([{ name: 'nestTableItems', args: [TREE_TABLE_ID, 0, SUB_LINES, undefined] }])
    })
 
-   it('says why and how when no field of the array holds items of its own kind, listing the arrays it has disabled', () => {
+   it('disables the row when no field of the array holds items of its own kind, giving the reason as its note and nothing to open', () => {
       const { entries } = gutter(withoutRecursion())
-      const picker = submenu(entries, 'nest') ?? []
-      expect(lines(picker)).toEqual([
-         '# Nest items from', 'sub_lines (d)', '---',
-         'note No field of lines holds items of its own kind. Set a field\'s items to "Same as lines" in the Data panel.',
-      ])
-      const row = entryNamed(entries, 'nest')
-      expect(row).toMatchObject({ title: 'No field of lines holds items of its own kind. Set a field\'s items to "Same as lines" in the Data panel.' })
+      const reason = 'No field of lines holds items of its own kind. Set a field\'s items to "Same as lines" in the Data panel.'
+      expect(entryNamed(entries, 'nest')).toMatchObject({ type: 'submenu', disabled: true, hint: reason, title: reason, entries: [] })
+      expect(lines(entries)).toContain('Nest items from >')
+      expect(submenu(entries, 'nest')).toEqual([])
    })
 
    it('offers Stop nesting in its place once the range nests, and the command runs on the table', () => {
@@ -139,8 +140,63 @@ describe('Nest items from on the page\'s right-click', () => {
       expect(calls).toEqual([{ name: 'nestTableItems', args: [TREE_TABLE_ID, 0, SUB_LINES, 1] }])
    })
 
+   it('disables the row the same way when nothing can nest', () => {
+      const { entries } = canvas(withoutRecursion(), 1)
+      const row = submenu(entries, 'rowData') ?? entries
+      expect(entryNamed(row, 'nest')).toMatchObject({ type: 'submenu', disabled: true, entries: [] })
+   })
+
    it('offers Stop nesting once nested', () => {
       const { entries } = canvas(invoice(true), 1)
+      const row = submenu(entries, 'rowData') ?? entries
+      expect(row.some(entry => !('type' in entry) && entry.label === 'Stop nesting')).toBe(true)
+      expect(row.some(entry => 'type' in entry && entry.type === 'submenu' && entry.id === 'nest')).toBe(false)
+   })
+})
+
+// A right-click on a printed line of a nested table: the page boxes the last compile gave (the table once with its column
+// and row lines, each line as a copy, its description text indented), read through the same hit test the canvas uses.
+
+const COLUMNS = [50, 100, 380, 450, 540]
+const TABLE_TOP = 100
+const ROW_HEIGHT = 20
+
+function drawnTree(document: TypstDocument): DrawnBoxes {
+   const printed = treePrintedLines(document, TREE_TABLE_ID) ?? []
+   const whole: ClickRegion = {
+      id: TREE_TABLE_ID, page: 0, x: COLUMNS[0], y: TABLE_TOP, width: COLUMNS[4] - COLUMNS[0], height: ROW_HEIGHT * (printed.length + 1),
+      columnLines: COLUMNS, rowLines: Array.from({ length: printed.length + 2 }, (_unused, index) => TABLE_TOP + index * ROW_HEIGHT),
+   }
+   const lineRegions = printed.map((line, index): ClickRegion => ({
+      id: TREE_TABLE_ID, page: 0, x: COLUMNS[0] + 4, y: TABLE_TOP + ROW_HEIGHT * (index + 1) + 5, width: COLUMNS[4] - COLUMNS[0] - 8, height: 10, copy: [...line.trail],
+   }))
+   const atomBoxes = printed.map((line, index): AtomBox => ({
+      nodeId: TREE_TABLE_ID, field: { kind: 'cell', row: 0, column: 1, header: false }, offset: 0, page: 0,
+      x: COLUMNS[1] + 4, y: TABLE_TOP + ROW_HEIGHT * (index + 1) + 5, width: 90, height: 10, copy: [...line.trail],
+   }))
+   return { document, clickMap: [whole, ...lineRegions], atomBoxes }
+}
+
+describe('the cell under a right-click on a line of a nested table', () => {
+   const document = invoice(true)
+   const drawn = drawnTree(document)
+   const lineOne = (treePrintedLines(document, TREE_TABLE_ID) ?? [])[1]
+
+   it('is found from the lines of the whole table, the clicked line copy carried', () => {
+      const point = { x: 200, y: TABLE_TOP + ROW_HEIGHT * 2 + 10 }
+      const hit = subTargetsAt(document, drawn, TREE_TABLE_ID, 0, point, () => 18, lineOne.trail)
+      expect(hit.sub.cell).toMatchObject({ row: 0, column: 1 })
+      expect(hit.marks.map(mark => mark.look)).toContain('cell')
+   })
+
+   it('offers Stop nesting in the Data group of the row from that cell, and not Nest items from', () => {
+      const point = { x: 200, y: TABLE_TOP + ROW_HEIGHT * 2 + 10 }
+      const hit = subTargetsAt(document, drawn, TREE_TABLE_ID, 0, point, () => 18, lineOne.trail)
+      const { commands } = recorder()
+      const entries = nodeMenuEntries({
+         t, document, nodeId: TREE_TABLE_ID, mode: 'content', surface: 'canvas', sub: hit.sub,
+         hasFields: true, itemCount: () => 18, anchorRect: ANCHOR, commands, rules,
+      })
       const row = submenu(entries, 'rowData') ?? entries
       expect(row.some(entry => !('type' in entry) && entry.label === 'Stop nesting')).toBe(true)
       expect(row.some(entry => 'type' in entry && entry.type === 'submenu' && entry.id === 'nest')).toBe(false)

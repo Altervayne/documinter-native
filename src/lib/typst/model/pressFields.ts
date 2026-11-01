@@ -242,14 +242,6 @@ export function nestableFieldsOf(fields: readonly DataField[], array: DataPath):
    return (items.fields ?? []).filter(child => child.type === 'array' && child.recursive === true).map(child => childPath(array, true, child.key))
 }
 
-/** The arrays directly under the items of the array at `array` that are not recursive, which a table cannot nest
- *  (listed beside the reason), in field order. */
-export function otherArraysUnder(fields: readonly DataField[], array: DataPath): DataPath[] {
-   const items = fieldAt(fields, array)
-   if (items === null || items.type !== 'array') return []
-   return (items.fields ?? []).filter(child => child.type === 'array' && child.recursive !== true).map(child => childPath(array, true, child.key))
-}
-
 /** Whether any field of the document is declared "Same as the enclosing array". */
 export function hasRecursiveField(fields: readonly DataField[]): boolean {
    return recursivePaths(fields).length > 0

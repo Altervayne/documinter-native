@@ -14,7 +14,7 @@ import { TypstBlockPanel } from '.'
 import { emitTypstDocument, previewEmitOptions } from '../../lib/typst/emitDocument'
 import { stopNesting, tableAt } from '../../lib/typst/model/bindingOperations'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
-import { buildTreeInvoiceDocument, TREE_TABLE_ID, treeInvoiceEnvelope } from '../../lib/typst/pressGate/invoiceTreeDocument'
+import { buildTreeInvoiceDocument, LARGE_ORDERS_TABLE_ID, TREE_TABLE_ID, treeInvoiceEnvelope } from '../../lib/typst/pressGate/invoiceTreeDocument'
 import type { Lang } from '../../lib/i18n'
 import type { CopyTrail } from '../../lib/typst/copyRegions'
 import type { DataField, OperationResult, TableRowBinding, TypstDocument } from '../../lib/typst/model/types'
@@ -32,8 +32,8 @@ let container: HTMLDivElement
 let root: Root
 let commits: string[]
 // What the harness reports: the document as the last commit left it, and the toasts showing.
-const state: { current: TypstDocument; toasts: string[]; actions: (string | undefined)[]; copy: CopyTrail | null; undoable: boolean; pressUndo: () => void } = {
-   current: null as unknown as TypstDocument, toasts: [], actions: [], copy: null, undoable: true, pressUndo: () => {},
+const state: { current: TypstDocument; selected: string; toasts: string[]; actions: (string | undefined)[]; copy: CopyTrail | null; undoable: boolean; pressUndo: () => void } = {
+   current: null as unknown as TypstDocument, selected: TREE_TABLE_ID, toasts: [], actions: [], copy: null, undoable: true, pressUndo: () => {},
 }
 // The documents before each commit, newest last: what the harness's undo steps back through.
 let history: TypstDocument[] = []
@@ -89,7 +89,7 @@ function Harness() {
             offers.historyChanged()
          }),
       } : {}),
-      selectedId: TREE_TABLE_ID,
+      selectedId: state.selected,
       selectedCopy: state.copy,
       templateMode: null,
       positionNote: null,
@@ -172,6 +172,7 @@ beforeEach(() => {
    state.actions = []
    state.copy = null
    state.undoable = true
+   state.selected = TREE_TABLE_ID
 })
 
 afterEach(() => {
@@ -295,7 +296,7 @@ describe('a table that nests', () => {
 describe('a table that repeats and does not nest yet', () => {
    it('offers Nest items from..., listing the recursive field, and nests in one structural step with its toast', () => {
       show(stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document)
-      expect(labels().slice(0, 3)).toEqual(['Repeats', 'Nested items', 'Visibility'])
+      expect(labels().slice(0, 3)).toEqual(['Repeats', 'Nested items', 'Items'])
       expect(dataSection().textContent).toContain('Array fields whose items are the same as an item of lines.')
       click(buttonNamed('Nest items from...'))
       expect(menuItem('sub_lines').textContent).toContain('same as lines')
@@ -310,12 +311,37 @@ describe('a table that repeats and does not nest yet', () => {
       expect(buttonNamed('Nest items from...')).toBeDefined()
    })
 
-   it('says why nothing can nest when no field of the array holds items of its own kind', () => {
+   it('shows the range Items, Item style rules and Row rules, worded for a flat table, with no tree layout and no totals note', () => {
+      const flat = stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document
+      show(flat)
+      expect(labels().slice(0, 5)).toEqual(['Repeats', 'Nested items', 'Items', 'Item style rules', 'Row rules'])
+      expect(labels()).not.toContain('Indent per level')
+      expect(labels()).not.toContain('Numbering')
+      expect(dataSection().textContent).toContain('Tested on each item before numbering')
+      expect(dataSection().textContent).toContain('Hidden rows leave no gap: the numbers run on, as under a filter.')
+      expect(dataSection().textContent).not.toContain('sub-rows too')
+   })
+
+   it('shows the filter of a flat range under Items with no totals note, where a tree shows it', () => {
+      const large = buildTreeInvoiceDocument({ filterAndRule: true })
+      state.selected = LARGE_ORDERS_TABLE_ID
+      show(large)
+      expect(labels()).toContain('Items')
+      expect(labels()).toContain('Row rules')
+      expect(labels()).not.toContain('Indent per level')
+      expect(dataSection().querySelector('[data-totals-note]')).toBeNull()
+      state.selected = TREE_TABLE_ID
+      show(large)
+      expect(dataSection().querySelector('[data-totals-note]')).not.toBeNull()
+   })
+
+   it('disables Nest items from... and says why when no field of the array holds items of its own kind', () => {
       show(withoutRecursion(stopNesting(buildTreeInvoiceDocument(), TREE_TABLE_ID).document))
       expect(dataSection().textContent).toContain('No field of lines holds items of its own kind. Set a field\'s items to "Same as lines" in the Data panel.')
-      click(buttonNamed('Nest items from...'))
-      const disabled = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(element => element.textContent?.startsWith('sub_lines'))
-      expect(disabled?.getAttribute('aria-disabled')).toBe('true')
+      const button = buttonNamed('Nest items from...')
+      expect(button?.disabled).toBe(true)
+      click(button)
+      expect(document.body.querySelector('[role="menu"]')).toBeNull()
       expect(commits).toEqual([])
    })
 })

@@ -22,7 +22,7 @@ import type { ReactElement, ReactNode } from 'react'
 // -- Icon Imports --
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
-   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Brackets, Check, ChevronsDownUp,
+   BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Check, ChevronsDownUp,
    ChevronsUpDown, Columns3, Copy, CopyPlus, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
    Ratio, Repeat, Scissors, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
@@ -42,7 +42,7 @@ import { findNode } from './model/nodeIndex'
 import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
 import { imageFrameHolding, isImageFrame } from './model/placedOperations'
-import { nestableFieldsOf, otherArraysUnder } from './model/pressFields'
+import { nestableFieldsOf } from './model/pressFields'
 import { rowBindingAt } from './model/pressScope'
 import { chipAt, contentAt } from './model/ruleSites'
 import { canBeSlot, isSlot, isSlotEligible } from './model/slotSetting'
@@ -744,31 +744,24 @@ export function rowRepeatEntry(input: GutterMenuInput): ContextMenuEntry[] {
 }
 
 /** What the Nest items from picker lists for the items of `array`: the recursive fields under them, each tagged "same as
- *  lines" and doing it in one step when chosen; with none, the arrays they do have, disabled, and a note saying how to
- *  make one. The Block panel's button opens the same list. */
+ *  lines" and doing it in one step when chosen. Empty when nothing can nest, which both doors show as a disabled
+ *  control carrying the reason. The Block panel's button opens the same list. */
 export function nestPickerEntries(t: T, document: TypstDocument, array: DataPath, choose: (path: DataPath) => void): ContextMenuEntry[] {
-   const fields = document.press?.fields ?? []
+   const nestable = nestableFieldsOf(document.press?.fields ?? [], array)
+   if (nestable.length === 0) return []
    const arrayName = lastKey(array)
-   const nestable = nestableFieldsOf(fields, array)
    const entries: ContextMenuEntry[] = [{ type: 'header', label: t.typstTreeNestMenu }]
-   if (nestable.length > 0) {
-      for (const path of nestable) {
-         entries.push({
-            id:           `nest:${path}`,
-            label:        lastKey(path),
-            labelContent: <code className="font-mono text-[11.5px]">{lastKey(path)}</code>,
-            icon:         <ListTree size={ICON} />,
-            hint:         t.typstTreeTagSame.replace('{array}', () => arrayName),
-            onSelect:     () => choose(path),
-         })
-      }
-      entries.push({ type: 'separator' }, { type: 'note', label: t.typstTreeNestPickerHint.replace('{array}', () => arrayName) })
-      return entries
+   for (const path of nestable) {
+      entries.push({
+         id:           `nest:${path}`,
+         label:        lastKey(path),
+         labelContent: <code className="font-mono text-[11.5px]">{lastKey(path)}</code>,
+         icon:         <ListTree size={ICON} />,
+         hint:         t.typstTreeTagSame.replace('{array}', () => arrayName),
+         onSelect:     () => choose(path),
+      })
    }
-   for (const path of otherArraysUnder(fields, array)) {
-      entries.push({ id: `nest:${path}`, label: lastKey(path), labelContent: <code className="font-mono text-[11.5px]">{lastKey(path)}</code>, icon: <Brackets size={ICON} />, disabled: true, onSelect: () => {} })
-   }
-   entries.push({ type: 'separator' }, { type: 'note', label: nestNoneText(t, array) })
+   entries.push({ type: 'separator' }, { type: 'note', label: t.typstTreeNestPickerHint.replace('{array}', () => arrayName) })
    return entries
 }
 
@@ -779,7 +772,7 @@ export function nestNoneText(t: T, array: DataPath): string {
 
 /** A repeating row's Nest items from, the picker in a submenu. A range already nesting offers Stop nesting in its
  *  place (the sub-items stay in the data). Left out for a row that does not repeat, and for a table where a repeat may
- *  not stand. With nothing to nest the row says why in its tooltip and the submenu lists the reason. */
+ *  not stand. With nothing to nest the row is disabled and says why as its note. */
 export function rowNestEntry(input: GutterMenuInput): ContextMenuEntry[] {
    const { t, document, tableId, row, column, commands } = input
    const table = tableAt(document, tableId)
@@ -789,8 +782,10 @@ export function rowNestEntry(input: GutterMenuInput): ContextMenuEntry[] {
       return [{ id: 'stopNesting', label: t.typstTreeNestStop, icon: <X size={ICON} />, title: t.typstTreeNestStopHint, onSelect: () => commands.stopTableNesting(tableId) }]
    }
    const entries = nestPickerEntries(t, document, range.repeat, path => commands.nestTableItems(tableId, row, path, column))
-   const hasNone = nestableFieldsOf(document.press?.fields ?? [], range.repeat).length === 0
-   return [{ type: 'submenu', id: 'nest', label: t.typstTreeNestMenu, icon: <ListTree size={ICON} />, entries, title: hasNone ? nestNoneText(t, range.repeat) : undefined }]
+   const base = { type: 'submenu', id: 'nest', label: t.typstTreeNestMenu, icon: <ListTree size={ICON} />, entries } as const
+   if (entries.length > 0) return [base]
+   const reason = nestNoneText(t, range.repeat)
+   return [{ ...base, disabled: true, hint: reason, title: reason }]
 }
 
 /** The gutter's menu of one table body row: Row n, Insert row above and below, Delete this row, then Repeat for

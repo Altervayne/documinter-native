@@ -2,9 +2,10 @@
  * The Data section of a table whose repeated row can nest its items into a tree, after "Repeats": Nested items (the
  * Nest items from... button listing the recursive fields, or once nested the field's chip with its Stop cross and the
  * levels and counts in the sample shown), and for a tree Indent per level, Numbering (1.2.3 or 1.a.i), Page breaks (the
- * two keeps), then the range's Items with its filter, the note that totals come from the data (only while a filter is
- * set), its Item style rules and its Row rules. The range holds a filter and a visibility of its own: Items edits the
- * filter, Row rules the visibility (Show when or Hide when), and both can be set together.
+ * two keeps). Any repeating range, tree or flat, then has its Items with its filter, its Item style rules and its Row
+ * rules, and a tree adds the note that totals come from the data (only while a filter is set). The range holds a filter
+ * and a visibility of its own: Items edits the filter, Row rules the visibility (Show when or Hide when), and both can
+ * be set together.
  */
 
 // -- React Imports --
@@ -90,7 +91,7 @@ export function NestedItemsField({ table, range }: { table: BlockNode; range: Ta
    return (
       <TypstInspectorField label={t.typstTreeNestField} help={help}>
          <div>
-            <Button size="sm" data-nest-button="" onClick={event => {
+            <Button size="sm" data-nest-button="" disabled={!hasNestable} className="disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-control" onClick={event => {
                const box = event.currentTarget.getBoundingClientRect()
                setMenuAt({ x: box.left, y: box.bottom + 4 })
             }}>
@@ -171,10 +172,10 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
    )
 }
 
-/** Items with its filter (and the note that totals come from the data while a filter is set), the Item style rules, then
- *  the Row rules, all of the tree's one repeating range: Items is the range's items filter, Row rules its own
- *  visibility, and the two can be set together. */
-export function TreeItemFields({ table, range }: { table: BlockNode; range: TableRowBinding }) {
+/** Items with its filter, the Item style rules, then the Row rules, all of the repeating range's own: Items is the
+ *  range's items filter, Row rules its own visibility, and the two can be set together. A tree adds the note that
+ *  totals come from the data while a filter is set, and its Row rules help speaks of sub-rows. */
+export function RangeItemFields({ table, range, isTree }: { table: BlockNode; range: TableRowBinding; isTree: boolean }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const rows = rowTarget(editing.document, table.id, range.row)
@@ -183,9 +184,9 @@ export function TreeItemFields({ table, range }: { table: BlockNode; range: Tabl
       <>
          {/* Keyed by target: a condition removed with All items is kept to put back only while this table is selected. */}
          <VisibilityField key={`tree-filter:${table.id}`} target={filter} help={t.typstTreeItemsHint} />
-         {range.filter !== undefined && <TypstPanelNote icon={<Info size={13} />}><span data-totals-note="">{t.typstTreeFilterNote}</span></TypstPanelNote>}
+         {isTree && range.filter !== undefined && <TypstPanelNote icon={<Info size={13} />}><span data-totals-note="">{t.typstTreeFilterNote}</span></TypstPanelNote>}
          <StyleRulesField target={rows} asItems />
-         <VisibilityField key={`tree-rows:${table.id}`} target={rows} help={t.typstTreeRowRulesHelp} asRowRules />
+         <VisibilityField key={`tree-rows:${table.id}`} target={rows} help={isTree ? t.typstTreeRowRulesHelp : t.typstRepeatRowRulesHelp} asRowRules />
       </>
    )
 }

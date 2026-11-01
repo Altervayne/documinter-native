@@ -61,7 +61,9 @@ export function AppBand({ rowOne = null, rowTwo = null }: AppBandProps) {
                <span className="font-mono text-base leading-none font-bold tracking-[-0.02em] text-band-text">Documinter</span>
             </div>
 
-            {rowOne}
+            {/* With nothing between them (Welcome, the error screens), a spacer keeps the window controls on the
+                right edge and leaves the gap draggable. */}
+            {rowOne ?? <div data-tauri-drag-region className="flex-1 self-stretch" />}
 
             {/* Native only: isTauri() is false in the browser, so nothing renders. */}
             {isTauri() && <WindowControls />}

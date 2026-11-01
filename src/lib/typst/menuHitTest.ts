@@ -14,7 +14,7 @@
 // -- Utils Imports --
 import { chipPathOfBox, textFieldOf } from './atomBoxes'
 import { regionsOfCopy, sameCopy } from './copyRegions'
-import { tableAt } from './model/bindingOperations'
+import { tableAt, treeRangeOf } from './model/bindingOperations'
 import { findNode } from './model/nodeIndex'
 import { repeatedRangeOf } from './model/tableLines'
 import { tableShapeKey } from './model/tableShape'
@@ -137,9 +137,10 @@ export function tableCellUnder(
    const shape = document === null ? null : tableShapeKey(document, tableId)
    if (document === null || table === null || shape === null) return null
    const linesShape = tableLinesShapeOf(table, document.press !== undefined)
-   // A table in a Repeat's template prints once per copy: the copy under the pointer is read as a table of its own.
+   // A table in a Repeat's template prints once per copy: the copy under the pointer is read as a table of its own. A
+   // tree prints each line as a copy too, but only the table as a whole carries the column and row lines.
    const under = drawn.clickMap.find(region => region.id === tableId && region.page === page && contains(region, point))
-   const regions = regionsOfCopy(drawn.clickMap, tableId, under?.copy ?? null)
+   const regions = regionsOfCopy(drawn.clickMap, tableId, treeRangeOf(table) !== null ? null : under?.copy ?? null)
    const array = linesShape.range === null ? undefined : repeatedRangeOf(table)?.repeat
    const parts = tableLinesParts(linesShape, regions, cellTextsOf(drawn.atomBoxes, tableId), array === undefined ? 0 : itemCount(array))
    const printed = cellAt(parts, page, point.x, point.y, false)
@@ -192,7 +193,9 @@ export function subTargetsAt(
    copy:      CopyTrail | null = null,
 ): SubTargetHit {
    if (!isDrawnFresh(current, drawn.document, nodeId)) return { sub: {}, marks: [] }
-   const inCopy: DrawnBoxes = copy === null ? drawn : {
+   // A tree's cell is found from the whole table's lines and every line's text, not the clicked line's copy alone.
+   const table = tableAt(current, nodeId)
+   const inCopy: DrawnBoxes = copy === null || (table !== null && treeRangeOf(table) !== null) ? drawn : {
       document:  drawn.document,
       clickMap:  drawn.clickMap.filter(region => region.id !== nodeId || sameCopy(region.copy, copy)),
       atomBoxes: drawn.atomBoxes.filter(box => box.nodeId !== nodeId || sameCopy(box.copy, copy)),

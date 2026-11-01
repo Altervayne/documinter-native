@@ -21,19 +21,19 @@
     "id": "invoice-lines",
     "file": "/main.typ",
     "start": 578,
-    "end": 2155,
+    "end": 2280,
     "repeat": true
   },
   {
     "id": "summary-heading",
     "file": "/main.typ",
-    "start": 2157,
-    "end": 2175
+    "start": 2282,
+    "end": 2300
   },
   {
     "id": "invoice-summary",
     "file": "/main.typ",
-    "start": 2177,
-    "end": 2994
+    "start": 2302,
+    "end": 3119
   }
 ]

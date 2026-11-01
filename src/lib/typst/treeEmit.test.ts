@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { emitTypstDocument, previewEmitOptions } from './emitDocument'
 import { buildTreeInvoiceDocument, TREE_TABLE_ID, treeInvoiceEnvelope } from './pressGate/invoiceTreeDocument'
-import { chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf } from './pressEmit'
+import { breakableOutline, chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf } from './pressEmit'
 import { conditionIdentifier } from './ruleEmit'
 import { templateNumbersItems } from './model/itemNumbering'
 import { outlineText } from './model/ruleEvaluation'
@@ -91,7 +91,7 @@ describe('the loop of a tree range', () => {
       const scope = repeatScope('lines', 0, tree)
       expect(chipExpression(PRESS, 'lines[].#', scope)).toBe('str(row-number)')
       expect(chipExpression(PRESS, 'lines[].#level', scope)).toBe('str(row-level)')
-      expect(chipExpression(PRESS, 'lines[].#outline', scope)).toBe('row-outline')
+      expect(chipExpression(PRESS, 'lines[].#outline', scope)).toBe(breakableOutline('row-outline', 'row-level'))
       const flat = repeatScope('lines')
       expect(chipExpression(PRESS, 'lines[].#level', flat)).toBe('"1"')
       expect(chipExpression(PRESS, 'lines[].#outline', flat)).toBe('str(row-number)')
@@ -162,7 +162,7 @@ describe('a tree table', () => {
       const document = buildTreeInvoiceDocument()
       const exported = emitTypstDocument(document, treeInvoiceEnvelope())
       expect(exported.main).not.toContain('row-copy')
-      expect(exported.main).toContain('table.cell(breakable: false)[#row-outline]')
+      expect(exported.main).toContain('table.cell(breakable: false)[#' + breakableOutline('row-outline', 'row-level') + ']')
       expect(exported.main).toContain('table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#field("label", from: row)]]')
    })
 

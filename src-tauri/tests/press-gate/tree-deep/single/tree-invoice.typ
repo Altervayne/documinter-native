@@ -190,7 +190,7 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     let row-outline = numbering("1.1.1", ..entry.number)
     (
     ..tree-keep(entry),
-    table.cell(breakable: false)[#row-outline],
+    table.cell(breakable: false)[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }],
     table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#field("label", from: row)]],
     table.cell(breakable: false)[#field("qty", from: row, format: "number")],
     table.cell(breakable: false)[#field("total", from: row, format: "amount")],

@@ -12,6 +12,7 @@ import { outlineText, printedItems } from './model/ruleEvaluation'
 import { treeKeepsOf, withoutTree } from './model/treeBinding'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
+import { breakableOutline } from './pressEmit'
 import type { JsonValue } from './model/jsonText'
 import type { TableRowBinding, TreeNumbering, TypstDocument } from './model/types'
 
@@ -203,7 +204,7 @@ describe('the tree golden folders', () => {
          '    (',
          '    ..tree-keep(entry),',
       ].join('\n'))
-      expect(main).toContain('table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#row-outline]]#row-copy]')
+      expect(main).toContain(`table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#${breakableOutline('row-outline', 'row-level')}]]#row-copy]`)
       expect(main).toContain('[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]#row-copy]')
    })
 
@@ -219,7 +220,7 @@ describe('the tree golden folders', () => {
       const main = previewBundle(CASES[1]).main
       expect(main).toContain('shown: (item, depth) => not two-levels(item, depth + 1)')
       expect(main).toContain('..for (row-number, row) in rows("lines").filter(item => not two-levels(item, 1)).enumerate(start: 1) {(')
-      expect(main).toContain('#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#row-outline]')
+      expect(main).toContain(`#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#${breakableOutline('row-outline', 'row-level')}]`)
       expect(main).toContain('#when(second-branch(row, str(row-number)), fill: rgb("#b3261e"))[#str(row-number)]')
       expect(main).toContain('#when(first-of-its-level(row, row-number), italic: true)')
       const press = bundleFiles(previewBundle(CASES[1])).find(file => file.path === '/press.typ')?.text ?? ''
@@ -284,7 +285,7 @@ describe('the tree golden folders', () => {
          '    let row-top = if entry.close == none { (:) } else { (top: none) }',
          '    let row-cells = (',
       ].join('\n'))
-      expect(main).toContain('table.cell(breakable: false, stroke: row-top)[#block[#open-cell(entry, row-open + "/0")[#when(top-level(row, row-level), bold: true)[#row-outline]]]#row-copy]')
+      expect(main).toContain(`table.cell(breakable: false, stroke: row-top)[#block[#open-cell(entry, row-open + "/0")[#when(top-level(row, row-level), bold: true)[#${breakableOutline('row-outline', 'row-level')}]]]#row-copy]`)
       expect(main).toContain('[#block[#open-cell(entry, row-open + "/2", repeat: none)[#when(')
       expect(main).toContain([
          '    (',

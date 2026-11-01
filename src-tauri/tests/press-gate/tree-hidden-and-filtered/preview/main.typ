@@ -25,7 +25,7 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     let row-copy = label("rep-invoice-lines-" + entry.path.map(str).join("."))
     (
     ..tree-keep(entry),
-    table.cell(breakable: false)[#block[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#row-outline]]]#row-copy],
+    table.cell(breakable: false)[#block[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }]]]#row-copy],
     table.cell(breakable: false)[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("label", from: row)]]]]#row-copy],
     table.cell(breakable: false)[#block[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("qty", from: row, format: "number")]]]#row-copy],
     table.cell(breakable: false)[#block[#when(first-of-its-level(row, row-number), italic: true)[#when(second-branch(row, row-outline), fill: rgb("#b3261e"))[#field("total", from: row, format: "amount")]]]#row-copy],

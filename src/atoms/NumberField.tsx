@@ -1,12 +1,14 @@
 /*
  * The app's number input: a text field, right-aligned in tabular digits, never the browser's spinner. Arrow
  * keys step (Shift steps ten times further), Enter and blur commit, Escape puts the committed value back. Text
- * that is not a number turns the field yellow with a hint and is never committed. With `liveCommit` every
- * valid keystroke commits too, for the fields that always followed the typing.
+ * that is not a number turns the field yellow with a hint and is never committed. An `unstyled` (compact) field has
+ * no room for the hint beside it: the yellow text flags it, and the hint rides on the input as its tooltip and its
+ * accessible description. With `liveCommit` every valid keystroke commits too, for the fields that always followed
+ * the typing.
  */
 
 // -- React Imports --
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 
 // -- Utils Imports --
@@ -72,6 +74,9 @@ export function NumberField({
    const shown = draft ?? rawText ?? numberEditText(value)
    const reading = readNumberText(shown)
    const isInvalid = reading.kind === 'invalid'
+   const hintId = useId()
+   const hintInline = isInvalid && invalidHint !== undefined && unstyled !== true
+   const hintOnInput = isInvalid && invalidHint !== undefined && unstyled === true
 
    function commitText(text: string): void {
       const next = readNumberText(text)
@@ -119,6 +124,8 @@ export function NumberField({
             spellCheck={false}
             aria-label={ariaLabel}
             aria-invalid={isInvalid || undefined}
+            aria-describedby={hintOnInput ? hintId : undefined}
+            title={hintOnInput ? invalidHint : undefined}
             disabled={disabled}
             placeholder={placeholder}
             value={shown}
@@ -140,7 +147,8 @@ export function NumberField({
             }}
          />
          {unit !== undefined && <span className="number-field-unit">{unit}</span>}
-         {isInvalid && invalidHint !== undefined && <span className="field-echo is-invalid">{invalidHint}</span>}
+         {hintInline && <span className="field-echo is-invalid">{invalidHint}</span>}
+         {hintOnInput && <span id={hintId} className="sr-only">{invalidHint}</span>}
          {!isInvalid && echo !== undefined && echo !== null && echo !== '' && <span className="field-echo">{echo}</span>}
       </span>
    )

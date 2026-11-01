@@ -233,7 +233,7 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     let row-open = "tree-open-invoice-lines-" + entry.path.map(str).join(".")
     let row-top = if entry.close == none { (:) } else { (top: none) }
     let row-cells = (
-    table.cell(breakable: false, stroke: row-top)[#open-cell(entry, row-open + "/0")[#when(top-level(row, row-level), bold: true)[#row-outline]]],
+    table.cell(breakable: false, stroke: row-top)[#open-cell(entry, row-open + "/0")[#when(top-level(row, row-level), bold: true)[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }]]],
     table.cell(breakable: false, stroke: row-top)[#open-cell(entry, row-open + "/1")[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]],
     table.cell(breakable: false, stroke: row-top)[#open-cell(entry, row-open + "/2", repeat: none)[#when(top-level(row, row-level), bold: true)[#field("total", from: row, format: "amount")]]],
     )

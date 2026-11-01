@@ -216,12 +216,13 @@ describe('the outline', () => {
       expect(document.body.textContent).toContain('18 items, 3 levels')
    })
 
-   it('steps the first cell in 12 px per level, without a cap', () => {
+   it('steps the first cell in 12 px per level, stopping at the depth the page stops indenting at', () => {
       show(undefined, { sampleId: TREE_SAMPLES.deep })
       const indent = (trail: string) => (labelInput(trail).closest('div[style]') as HTMLElement).style.paddingLeft
       expect(indent('0')).toBe('0px')
       expect(indent('0.0')).toBe('12px')
-      expect(indent('0.0.0.0.0.1.0.0')).toBe('84px')
+      expect(indent('0.0.0.0.0.0')).toBe('60px')
+      expect(indent('0.0.0.0.0.1.0.0')).toBe('60px')
    })
 
    it('lists the keys of the number cell in the footer, and only for a tree', () => {

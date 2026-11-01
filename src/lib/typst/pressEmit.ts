@@ -564,6 +564,21 @@ export function outlinePattern(numbering: TreeNumbering): string {
    return numbering === 'letters' ? '1.a.i' : '1.1.1'
 }
 
+// A printed outline of more parts than this is set in a box of the width below: an auto column takes its content's
+// full width when that fits the page, which would leave the other columns of a deep tree none. Twelve parts of two
+// digits stay under the box's width at 10 pt (about 48 mm), so no number left unboxed is wider than a boxed one; the
+// deepest tree wraps onto three lines, and a run of kept rows still fits a page.
+const OUTLINE_WRAP_PARTS = 12
+const OUTLINE_WRAP_MM = 60
+
+/** The outline written where it prints, `level` being the Typst name of its number of parts: a zero-width space after
+ *  each dot gives a deep number places to wrap, and a number of more than `OUTLINE_WRAP_PARTS` parts is set in a box
+ *  of `OUTLINE_WRAP_MM`. Conditions compare the outline as the plain string. */
+export function breakableOutline(outline: string, level: string): string {
+   const text = 'outline-text'
+   return `{ let ${text} = ${outline}.replace(".", ".\\u{200b}"); if ${level} > ${OUTLINE_WRAP_PARTS} { box(width: ${OUTLINE_WRAP_MM}mm, ${text}) } else { ${text} } }`
+}
+
 /** The argument of `filter` keeping the items a visibility shows, its test written on `item`: a condition's own
  *  name when it is shown by it and the items are not indexed, else a function of the item (of the index and the
  *  item when they are). */
@@ -698,7 +713,7 @@ export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatS
    if (reserved !== null) {
       if (scope?.array !== reserved.array) return null
       if (reserved.key === LEVEL_KEY) return scope.tree === undefined ? '"1"' : `str(${scope.level})`
-      if (reserved.key === OUTLINE_KEY) return scope.tree === undefined ? `str(${scope.number})` : scope.outline
+      if (reserved.key === OUTLINE_KEY) return scope.tree === undefined ? `str(${scope.number})` : breakableOutline(scope.outline, scope.level)
       return `str(${scope.number})`
    }
    const field = printingFieldAt(press.fields, path)

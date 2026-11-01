@@ -83,6 +83,21 @@ describe('NumberField', () => {
       expect(container.textContent).toContain('Not a number')
    })
 
+   it('keeps the hint off the row of a compact field: it flags the field and rides on the input as tooltip and description', () => {
+      render(createElement(NumberField, { value: 3, onCommit: () => {}, ariaLabel: 'Total', invalidHint: 'Not a number', unstyled: true }))
+      type(input(), 'two')
+      blur(input())
+      expect(container.querySelector('.field-echo')).toBeNull()
+      expect(container.querySelector('.number-field')?.classList.contains('is-invalid')).toBe(true)
+      expect(input().getAttribute('aria-invalid')).toBe('true')
+      expect(input().title).toBe('Not a number')
+      const description = document.getElementById(input().getAttribute('aria-describedby') ?? '')
+      expect(description?.textContent).toBe('Not a number')
+      type(input(), '4')
+      expect(input().title).toBe('')
+      expect(input().hasAttribute('aria-describedby')).toBe(false)
+   })
+
    it('steps with the arrow keys, ten times with Shift, inside its bounds', () => {
       const onCommit = vi.fn()
       render(createElement(NumberField, { value: 5, onCommit, ariaLabel: 'Quantity', min: 0, max: 12 }))
@@ -119,6 +134,18 @@ describe('DateField', () => {
       type(input(), '2026-11-02')
       key(input(), 'Enter')
       expect(onCommit).toHaveBeenCalledWith('2026-11-02')
+   })
+
+   it('keeps the hint off the row of a compact field: it flags the field and rides on the input as tooltip and description', () => {
+      render(createElement(DateField, { value: '2026-10-14', onCommit: () => {}, ariaLabel: 'Due', invalidHint: 'Not a date', unstyled: true }))
+      type(input(), '2026-02-30')
+      blur(input())
+      expect(container.querySelector('.field-echo')).toBeNull()
+      expect(container.querySelector('.date-field')?.classList.contains('is-invalid')).toBe(true)
+      expect(input().classList.contains('date-field-bare')).toBe(true)
+      expect(input().title).toBe('Not a date')
+      const description = document.getElementById(input().getAttribute('aria-describedby') ?? '')
+      expect(description?.textContent).toBe('Not a date')
    })
 
    it('clears raw text that is not a date when emptied', () => {

@@ -352,7 +352,7 @@ describe('Nest items from at the row gutter', () => {
       expect(treeRangeOf(table())?.nested).toBe('lines[].sub_lines')
    })
 
-   it('says why nothing can nest, and runs nothing, when the array has no field of its own kind', () => {
+   it('disables the row, giving the reason as its note, and opens nothing when the array has no field of its own kind', () => {
       const document = treeTable(false)
       const press = document.press
       if (press === undefined) throw new Error('a Press')
@@ -362,10 +362,10 @@ describe('Nest items from at the row gutter', () => {
       })
       render({ ...document, press: { ...press, fields } })
       openGutter(0)
+      expect(row('nest').getAttribute('aria-disabled')).toBe('true')
+      expect(row('nest').textContent).toContain('No field of lines holds items of its own kind.')
       act(() => row('nest').click())
-      expect(row('nest:lines[].sub_lines').getAttribute('aria-disabled')).toBe('true')
-      expect(menuLevel(1)?.textContent).toContain('No field of lines holds items of its own kind.')
-      act(() => row('nest:lines[].sub_lines').click())
+      expect(menuLevel(1)).toBeNull()
       expect(stage.commits).toEqual([])
    })
 })

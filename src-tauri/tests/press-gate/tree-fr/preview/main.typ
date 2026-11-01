@@ -25,7 +25,7 @@
     let row-copy = label("rep-invoice-lines-" + entry.path.map(str).join("."))
     (
     ..tree-keep(entry),
-    table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#row-outline]]#row-copy],
+    table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }]]#row-copy],
     table.cell(breakable: false)[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]#row-copy],
     table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#field("qty", from: row, format: "number")]]#row-copy],
     table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#field("total", from: row, format: "amount")]]#row-copy],
