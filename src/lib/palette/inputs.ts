@@ -24,6 +24,8 @@ export interface PaletteInputs {
    contrast:     ContrastStep
    /** The title bar, tab strip and window headers neutral instead of in the accent's deep shade. */
    mono:         boolean
+   /** Fields, bars, hover and hairlines leaned to the accent's hue instead of the plain grays. */
+   accentTint:   boolean
 }
 
 // #############
@@ -34,17 +36,18 @@ export const DEFAULT_ACCENT = '#2dcea8'
 
 /** Mint: today's accent on neutral grays, the band in color. */
 export const DEFAULT_INPUTS: PaletteInputs = {
-   accent: DEFAULT_ACCENT, darkAccent: null, tintHue: 170, tintStrength: 0, contrast: 0, mono: false,
+   accent: DEFAULT_ACCENT, darkAccent: null, tintHue: 170, tintStrength: 0, contrast: 0, mono: false, accentTint: false,
 }
 
 // ###########
 // # HELPERS #
 // ###########
 
-/** True when the inputs give the hand-checked default tables (Mint, at any band mode). The tint hue does not
- *  count while the strength is zero. */
+/** True when the inputs give the hand-checked default tables (Mint on Neutral gray, at any band mode). The tint hue
+ *  does not count while the strength is zero. */
 export function isDefaultPalette(inputs: PaletteInputs): boolean {
    return inputs.accent === DEFAULT_ACCENT && inputs.darkAccent === null && inputs.tintStrength === 0 && inputs.contrast === 0
+      && !inputs.accentTint
 }
 
 /** True when two palettes give the same colors, the band mode aside. */
@@ -54,4 +57,5 @@ export function sameColors(first: Omit<PaletteInputs, 'mono'>, second: Omit<Pale
       && first.tintStrength === second.tintStrength
       && (first.tintStrength === 0 || first.tintHue === second.tintHue)
       && first.contrast === second.contrast
+      && first.accentTint === second.accentTint
 }

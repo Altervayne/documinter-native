@@ -4,13 +4,6 @@ import { Moon, Sun } from 'lucide-react'
 // -- Atom Imports --
 import { SegmentedIconToggle } from '../../../atoms/SegmentedIconToggle'
 
-// -- Lib Imports --
-import { setSurfaceTone } from '../../../lib/palette'
-import type { SurfaceTone } from '../../../lib/appSettings'
-
-// -- Hook Imports --
-import { useAppPalette } from '../../../hooks/useAppPalette'
-
 // -- Context Imports --
 import { useLang } from '../../../contexts/LangContext'
 
@@ -28,41 +21,24 @@ interface AppearanceCategoryProps {
    onThemeChange: (theme: AppTheme) => void
 }
 
-/** Appearance: the app's light or dark theme and its surface tone, then App colors with everything the floating
- *  window held. The tone is for both themes and never dims. */
+/** Appearance: the app's light or dark theme, then App colors with everything the floating window held. */
 export function AppearanceCategory({ filter, theme, onThemeChange }: AppearanceCategoryProps) {
    const { t } = useLang()
-   const { tone } = useAppPalette()
    return (
       <>
-         {(isShown(filter, 'appTheme') || isShown(filter, 'appTone')) && (
+         {isShown(filter, 'appTheme') && (
             <SettingsGroup filter={filter}>
-               {isShown(filter, 'appTheme') && (
-                  <SettingsRow id="appTheme" label={t.appLabel} filter={filter}>
-                     <SegmentedIconToggle<AppTheme>
-                        ariaLabel={t.appLabel}
-                        value={theme}
-                        onChange={onThemeChange}
-                        options={[
-                           { value: 'light', label: t.light, icon: <Sun size={13} /> },
-                           { value: 'dark',  label: t.dark,  icon: <Moon size={13} /> },
-                        ]}
-                     />
-                  </SettingsRow>
-               )}
-               {isShown(filter, 'appTone') && (
-                  <SettingsRow id="appTone" label={t.appToneLabel} hint={t.appToneHint} filter={filter}>
-                     <SegmentedIconToggle<SurfaceTone>
-                        ariaLabel={t.appToneLabel}
-                        value={tone}
-                        onChange={setSurfaceTone}
-                        options={[
-                           { value: 'neutral', label: t.appToneNeutral },
-                           { value: 'accent',  label: t.appToneAccent },
-                        ]}
-                     />
-                  </SettingsRow>
-               )}
+               <SettingsRow id="appTheme" label={t.appLabel} filter={filter}>
+                  <SegmentedIconToggle<AppTheme>
+                     ariaLabel={t.appLabel}
+                     value={theme}
+                     onChange={onThemeChange}
+                     options={[
+                        { value: 'light', label: t.light, icon: <Sun size={13} /> },
+                        { value: 'dark',  label: t.dark,  icon: <Moon size={13} /> },
+                     ]}
+                  />
+               </SettingsRow>
             </SettingsGroup>
          )}
          <AppColorsBody theme={theme} filter={filter} />

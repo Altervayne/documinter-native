@@ -112,6 +112,11 @@ describe('the inputs', () => {
       expect(isDefaultPalette({ ...DEFAULT_INPUTS, darkAccent: '#3fe0b8' })).toBe(false)
    })
 
+   it('are not the default once the accent tint is on, and the tint counts as a different color', () => {
+      expect(isDefaultPalette({ ...DEFAULT_INPUTS, accentTint: true })).toBe(false)
+      expect(sameColors(DEFAULT_INPUTS, { ...DEFAULT_INPUTS, accentTint: true })).toBe(false)
+   })
+
    it('match a preset whatever the band mode, and the hue only when there is a tint', () => {
       const sage = PRESETS.find(preset => preset.id === 'sage')!.inputs
       expect(sameColors(sage, { ...sage, mono: true } as PaletteInputs)).toBe(true)
@@ -130,19 +135,23 @@ describe('the inputs', () => {
 // ################
 
 describe('the share string', () => {
-   it('writes the drawn format, with .m for Mono', () => {
+   it('writes the drawn format, with .m for Mono and .t for the accent tint', () => {
       expect(encodePalette(DEFAULT_INPUTS)).toBe('dmp1.2dcea8.-.170.0.0')
-      expect(encodePalette({ accent: '#1f8a96', darkAccent: '#3fb8c4', tintHue: 210, tintStrength: 50, contrast: 0, mono: true }))
+      expect(encodePalette({ accent: '#1f8a96', darkAccent: '#3fb8c4', tintHue: 210, tintStrength: 50, contrast: 0, mono: true, accentTint: false }))
          .toBe('dmp1.1f8a96.3fb8c4.210.50.0.m')
+      expect(encodePalette({ ...DEFAULT_INPUTS, accentTint: true })).toBe('dmp1.2dcea8.-.170.0.0.t')
+      expect(encodePalette({ ...DEFAULT_INPUTS, mono: true, accentTint: true })).toBe('dmp1.2dcea8.-.170.0.0.m.t')
       expect(encodePalette({ ...DEFAULT_INPUTS, contrast: -1 })).toBe('dmp1.2dcea8.-.170.0.-100')
    })
 
-   it('round-trips every preset at every contrast step and band mode', () => {
+   it('round-trips every preset at every contrast step, band mode and tone', () => {
       for (const preset of PRESETS) {
          for (const contrastStep of [-1, 0, 1] as const) {
             for (const mono of [false, true]) {
-               const inputs: PaletteInputs = { ...preset.inputs, contrast: contrastStep, mono }
-               expect(decodePalette(encodePalette(inputs))).toEqual(inputs)
+               for (const accentTint of [false, true]) {
+                  const inputs: PaletteInputs = { ...preset.inputs, contrast: contrastStep, mono, accentTint }
+                  expect(decodePalette(encodePalette(inputs))).toEqual(inputs)
+               }
             }
          }
       }
@@ -150,15 +159,23 @@ describe('the share string', () => {
 
    it('reads the mockup example and upper case, and turns Mono on from .m', () => {
       expect(decodePalette('dmp1.d9468f.-.350.45.0')).toEqual({
-         accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 45, contrast: 0, mono: false,
+         accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 45, contrast: 0, mono: false, accentTint: false,
       })
       expect(decodePalette('  dmp1.1F8A96.3FB8C4.210.50.100.m ')?.mono).toBe(true)
       expect(decodePalette('dmp1.1F8A96.3FB8C4.210.50.100.m')?.accent).toBe('#1f8a96')
    })
 
+   it('reads an old string, with no tone mark, as Neutral gray, and turns the accent tint on from .t', () => {
+      expect(decodePalette('dmp1.d9468f.-.350.45.0.m')?.accentTint).toBe(false)
+      expect(decodePalette('dmp1.d9468f.-.350.45.0.t')).toEqual({
+         accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 45, contrast: 0, mono: false, accentTint: true,
+      })
+      expect(decodePalette('dmp1.d9468f.-.350.45.0.m.t')).toMatchObject({ mono: true, accentTint: true })
+   })
+
    it('rejects a malformed string', () => {
       const malformed = [
-         '', 'dmp1', 'dmp2.2dcea8.-.170.0.0', 'DMP1.2dcea8.-.170.0.0', 'dmp1.2dcea8.-.170.0', 'dmp1.2dcea8.-.170.0.0.m.m',
+         '', 'dmp1', 'dmp2.2dcea8.-.170.0.0', 'DMP1.2dcea8.-.170.0.0', 'dmp1.2dcea8.-.170.0', 'dmp1.2dcea8.-.170.0.0.m.m', 'dmp1.2dcea8.-.170.0.0.t.m', 'dmp1.2dcea8.-.170.0.0.t.t', 'dmp1.2dcea8.-.170.0.0.m.t.t',
          'dmp1.2dcea8.-.170.0.0.x', 'dmp1.2dcea.-.170.0.0', 'dmp1.#2dcea8.-.170.0.0', 'dmp1.2dcea8.none.170.0.0',
          'dmp1.2dcea8.-.360.0.0', 'dmp1.2dcea8.-.-1.0.0', 'dmp1.2dcea8.-.170.101.0', 'dmp1.2dcea8.-.170.0.50',
          'dmp1.2dcea8.-.170.0.200', 'dmp1.2dcea8.-.17.5.0.0', 'dmp1.2dcea8.-.1e2.0.0', 'dmp1.2dcea8.-.070.0.0',

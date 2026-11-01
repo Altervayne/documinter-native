@@ -4,8 +4,8 @@
  * shows its rulers and its guides, plus the three starting choices of the Settings page (the type and paper of a new
  * document, the Typst export files), each "last used" until one is picked. Kept in localStorage like the panel choices
  * (one key each, a missing or invalid value reads as the default), so the native host and the boot can read them
- * before App mounts. The band mode (Color or Mono) is stored with the app palette (lib/palette); only its mark on
- * the root lives here. The surface tone is stored here, apart from the palette inputs, and marks the root the same way.
+ * before App mounts. The band mode (Color or Mono) and the surface tone are stored with the app palette
+ * (lib/palette); only their marks on the root live here.
  */
 
 // -- Utils Imports --
@@ -44,7 +44,7 @@ export type NewDocumentPaper = 'a4' | 'us-letter'
 export type BandMode = 'color' | 'mono'
 
 /** The chrome's grays as they are (Neutral gray), or with bars, fields, hover and hairlines leaned to the accent
- *  (Accent tint). One choice for both themes. */
+ *  (Accent tint). One choice for both themes; a palette input. */
 export type SurfaceTone = 'neutral' | 'accent'
 
 // ###########
@@ -128,14 +128,6 @@ export const TYPST_EXPORT_FILES_PREFERENCE_CHOICE: StoredChoice<OrLastUsed<Typst
    key:       'documinter-typst-export-files-preference',
    fallback:  'last',
    parse:     raw => raw === 'last' || raw === 'single' || raw === 'folder' ? raw : null,
-   serialize: value => value,
-}
-
-/** The surface tone. Not a palette input: the share string, the presets and Back to Mint leave it alone. */
-export const SURFACE_TONE_CHOICE: StoredChoice<SurfaceTone> = {
-   key:       'documinter-surface-tone',
-   fallback:  'neutral',
-   parse:     raw => raw === 'neutral' || raw === 'accent' ? raw : null,
    serialize: value => value,
 }
 

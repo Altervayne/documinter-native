@@ -32,7 +32,7 @@ function accentCases(accent: string): PaletteInputs[] {
          for (const tintStrength of [0, 100]) {
             for (const contrastStep of CONTRASTS) {
                for (const mono of [false, true]) {
-                  cases.push({ accent, darkAccent, tintHue, tintStrength, contrast: contrastStep, mono })
+                  cases.push({ accent, darkAccent, tintHue, tintStrength, contrast: contrastStep, mono, accentTint: false })
                }
             }
          }
@@ -58,11 +58,16 @@ const CASE_GROUPS: readonly { name: string; tone: SurfaceTone; cases: PaletteInp
 
 const solvedCases = new Map<string, SolvedPalette>()
 
+/** Solves with the surface tone the test names: the tone is the `accentTint` input. */
+function solveInTone(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceTone): SolvedPalette {
+   return solvePalette({ ...inputs, accentTint: tone === 'accent' }, theme)
+}
+
 function solveOnce(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceTone): SolvedPalette {
    const key = describeCase(inputs, theme, tone)
    let solved = solvedCases.get(key)
    if (solved === undefined) {
-      solved = solvePalette(inputs, theme, tone)
+      solved = solveInTone(inputs, theme, tone)
       solvedCases.set(key, solved)
    }
    return solved
@@ -86,8 +91,8 @@ describe('the default palette', () => {
    it('is the hand-checked table in both themes, both tones and both band modes', () => {
       for (const theme of THEMES) {
          for (const tone of TONES) {
-            expect(solvePalette(DEFAULT_INPUTS, theme, tone).table).toEqual(DEFAULT_TABLES[theme][tone])
-            expect(solvePalette({ ...DEFAULT_INPUTS, mono: true }, theme, tone).table).toEqual({ ...DEFAULT_TABLES[theme][tone], ...MONO_BANDS[theme] })
+            expect(solveInTone(DEFAULT_INPUTS, theme, tone).table).toEqual(DEFAULT_TABLES[theme][tone])
+            expect(solveInTone({ ...DEFAULT_INPUTS, mono: true }, theme, tone).table).toEqual({ ...DEFAULT_TABLES[theme][tone], ...MONO_BANDS[theme] })
          }
       }
    })
@@ -96,7 +101,7 @@ describe('the default palette', () => {
       for (const theme of THEMES) {
          for (const tone of TONES) {
             for (const mono of [false, true]) {
-               const solved = solvePalette({ ...DEFAULT_INPUTS, mono }, theme, tone)
+               const solved = solveInTone({ ...DEFAULT_INPUTS, mono }, theme, tone)
                expect(solved.unmet, `${theme} ${tone} mono ${mono}`).toEqual([])
                expect(solved.adjustments).toEqual([])
             }
@@ -158,8 +163,8 @@ describe('Accent tint', () => {
             for (const contrastStep of CONTRASTS) {
                const inputs: PaletteInputs = { ...DEFAULT_INPUTS, accent, tintHue: 30, tintStrength, contrast: contrastStep }
                for (const theme of THEMES) {
-                  const neutral = solvePalette(inputs, theme, 'neutral').table
-                  const leaned = solvePalette(inputs, theme, 'accent')
+                  const neutral = solveInTone(inputs, theme, 'neutral').table
+                  const leaned = solveInTone(inputs, theme, 'accent')
                   expect(leaned.unmet, describeCase(inputs, theme, 'accent')).toEqual([])
                   for (const role of ROLES) {
                      expect(channelDistance(leaned.table[role], neutral[role]), `${describeCase(inputs, theme, 'accent')} ${role}`).toBeLessThanOrEqual(1)
@@ -174,8 +179,8 @@ describe('Accent tint', () => {
       const inputs: PaletteInputs = { ...DEFAULT_INPUTS, accent: '#3b82f6' }
       const accentHue = hexToOklch('#3b82f6').h
       for (const theme of THEMES) {
-         const neutral = solvePalette(inputs, theme, 'neutral').table
-         const leaned = solvePalette(inputs, theme, 'accent').table
+         const neutral = solveInTone(inputs, theme, 'neutral').table
+         const leaned = solveInTone(inputs, theme, 'accent').table
          for (const role of ['control', 'hover', 'border'] as const) {
             const color = hexToOklch(leaned[role])
             expect(color.c, `${theme} ${role}`).toBeGreaterThan(0.005)
@@ -192,7 +197,7 @@ describe('Accent tint', () => {
       const accents = [DEFAULT_INPUTS.accent, ...STRESS_ACCENTS].filter(accent => hexToOklch(accent).c >= PROTECTED_MIN_CHROMA)
       for (const accent of accents) {
          for (const theme of THEMES) {
-            const table = solvePalette({ ...DEFAULT_INPUTS, accent }, theme, 'accent').table
+            const table = solveInTone({ ...DEFAULT_INPUTS, accent }, theme, 'accent').table
             const selected = mixHex(table.panel, table.accentFill, SELECTED_SHARE[theme])
             expect(hexToOklch(table.control).c, `${theme} ${accent} ${table.control} ${selected}`).toBeLessThan(hexToOklch(selected).c / 2)
          }
@@ -262,7 +267,7 @@ describe('the solver', () => {
       const darkened = { ...DEFAULT_TABLES.dark.neutral, muted: '#a1a4a9' }
       const failing = checkPalette(darkened, 'dark').filter(check => !check.pass).map(check => check.id)
       expect(failing).toEqual(['mutedSelected', 'mutedSelectedHover'])
-      const solved = solvePalette({ ...DEFAULT_INPUTS, tintStrength: 25 }, 'dark', 'accent')
+      const solved = solveInTone({ ...DEFAULT_INPUTS, tintStrength: 25 }, 'dark', 'accent')
       for (const id of ['mutedSelected', 'mutedSelectedHover']) expect(solved.checks.find(check => check.id === id)!.ratio, id).toBeGreaterThanOrEqual(4.5)
    })
 })
@@ -313,7 +318,7 @@ describe('the surface steps', () => {
       for (const tone of TONES) {
          for (const contrastStep of CONTRASTS) {
             for (const mono of [false, true]) {
-               const table = solvePalette({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: contrastStep, mono }, 'light', tone).table
+               const table = solveInTone({ ...DEFAULT_INPUTS, accent: '#3b82f6', contrast: contrastStep, mono }, 'light', tone).table
                for (const role of STEP_GROUPS.light.surface) expect(table[role], `${tone} ${role} ${contrastStep}`).toBe('#ffffff')
             }
          }

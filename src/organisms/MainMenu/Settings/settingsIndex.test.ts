@@ -56,15 +56,15 @@ describe('searchSettings', () => {
 
    it('ranks a label above a keyword, and a keyword above nothing', () => {
       const results = searchSettings('tint', { native: true })
-      expect(results.map(match => match.entry.id).slice(0, 3)).toEqual(['colorsTint', 'appTone', 'colorsStrength'])
-      expect(results[0].score).toBeGreaterThan(results[1].score)
+      expect(results.map(match => match.entry.id).slice(0, 3)).toEqual(['colorsTint', 'colorsAccentTint', 'colorsStrength'])
+      expect(results[1].score).toBeGreaterThan(results[2].score)
    })
 
-   it('finds the Interface tone row by its label, its choices and its French names', () => {
-      expect(ids('interface tone')).toEqual(['appTone'])
-      expect(ids('tonalite')).toContain('appTone')
-      expect(ids('gris neutre')).toContain('appTone')
-      expect(ids("teinte d'accent")).toContain('appTone')
+   it('finds the accent tint row under App colors by its label and its French names', () => {
+      expect(ids('tint fields')).toEqual(['colorsAccentTint'])
+      expect(ids('tonalite')).toContain('colorsAccentTint')
+      expect(ids('teinter les champs')).toEqual(['colorsAccentTint'])
+      expect(ids("couleurs de l'application")).toContain('colorsAccentTint')
    })
 
    it('lists the best first and keeps the page order on a tie', () => {

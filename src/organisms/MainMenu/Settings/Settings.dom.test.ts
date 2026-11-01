@@ -251,34 +251,29 @@ describe('Appearance', () => {
       expect(checked('App theme')).toBe('Light')
    })
 
-   it('offers the surface tone under App theme: Neutral gray by default, stored under its own key, marked on the root', () => {
+   it('offers no separate interface tone row: the accent tint is a switch inside App colors', () => {
       render({ category: 'appearance' })
-      expect(radios('Interface tone')).toEqual(['Neutral gray', 'Accent tint'])
-      expect(checked('Interface tone')).toBe('Neutral gray')
-      click(radio('Interface tone', 'Accent tint'))
-      expect(checked('Interface tone')).toBe('Accent tint')
+      expect(container.querySelector('[role="radiogroup"][aria-label="Interface tone"]')).toBeNull()
+      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('false')
+      click(switchFor('Tint fields and bars with the accent'))
       expect(document.documentElement.dataset.tone).toBe('accent')
-      expect(localStorage.getItem('documinter-surface-tone')).toBe('"accent"')
-      expect(localStorage.getItem('documinter-app-palette')).toBeNull()
-      expect(getAppPalette().tone).toBe('accent')
-      click(radio('Interface tone', 'Neutral gray'))
-      expect(document.documentElement.dataset.tone).toBeUndefined()
+      expect(localStorage.getItem('documinter-app-palette')).toContain('.t')
+      expect(localStorage.getItem('documinter-surface-tone')).toBeNull()
+      expect(getAppPalette().inputs.accentTint).toBe(true)
    })
 
-   it('keeps the tone through a theme change and never disables the row', () => {
+   it('keeps the tint through a theme change', () => {
       render({ category: 'appearance' })
-      click(radio('Interface tone', 'Accent tint'))
+      click(switchFor('Tint fields and bars with the accent'))
       click(radio('App theme', 'Light'))
-      expect(checked('Interface tone')).toBe('Accent tint')
+      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('true')
       expect(document.documentElement.dataset.tone).toBe('accent')
-      const buttons = container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Interface tone"] [role="radio"]')
-      expect([...buttons].every(button => !button.disabled)).toBe(true)
    })
 
    it('draws App colors inline, the real palette acting on the live app, with no window and no Done', () => {
       render({ category: 'appearance' })
       expect(container.querySelector('.paw-window')).toBeNull()
-      expect(rowIds()).toEqual(['appTheme', 'appTone', 'colorsPresets', 'colorsAccent', 'colorsBandMode', 'colorsTint', 'colorsStrength', 'colorsContrast', 'colorsPreview', 'colorsShare', 'colorsReset'])
+      expect(rowIds()).toEqual(['appTheme', 'colorsPresets', 'colorsAccent', 'colorsBandMode', 'colorsTint', 'colorsStrength', 'colorsAccentTint', 'colorsContrast', 'colorsPreview', 'colorsShare', 'colorsReset'])
       expect(container.textContent).not.toContain('Done')
       click(container.querySelector('[data-palette-preset="rose"]')!)
       expect(getAppPalette().inputs.accent).toBe('#d9468f')

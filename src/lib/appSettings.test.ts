@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
    BINDER_LAUNCH_CHOICE, BINDER_VIEW_CHOICE, LAUNCH_TABS_CHOICE, LAST_DOCUMENT_KIND_CHOICE, LENGTH_UNIT_CHOICE, SHOW_GUIDES_CHOICE, SHOW_RULERS_CHOICE, applyBandMode,
-   SURFACE_TONE_CHOICE, applySurfaceTone,
+   applySurfaceTone,
    NEW_DOCUMENT_KIND_PREFERENCE_CHOICE, NEW_DOCUMENT_PAPER_PREFERENCE_CHOICE, TYPST_EXPORT_FILES_PREFERENCE_CHOICE,
    readNewDocumentKindPreference, readNewDocumentPaperPreference, readTypstExportFilesPreference,
    writeNewDocumentKindPreference, writeNewDocumentPaperPreference, writeTypstExportFilesPreference,
@@ -153,15 +153,6 @@ describe('the band mode', () => {
 })
 
 describe('the surface tone', () => {
-   it('is Neutral gray until Accent tint is chosen, and anything else reads as Neutral gray', () => {
-      expect(readStoredChoice(SURFACE_TONE_CHOICE)).toBe('neutral')
-      writeStoredChoice(SURFACE_TONE_CHOICE, 'accent')
-      expect(readStoredChoice(SURFACE_TONE_CHOICE)).toBe('accent')
-      expect(stored.get(SURFACE_TONE_CHOICE.key)).toBe('"accent"')
-      stored.set(SURFACE_TONE_CHOICE.key, '"tinted"')
-      expect(readStoredChoice(SURFACE_TONE_CHOICE)).toBe('neutral')
-   })
-
    it('marks the root for Accent tint and clears the mark for Neutral gray', () => {
       const root = { dataset: {} as DOMStringMap } as HTMLElement
       applySurfaceTone('accent', root)

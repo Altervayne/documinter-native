@@ -416,11 +416,13 @@ function finish(theme: PaletteTheme, tone: SurfaceTone, table: RoleTable, adjust
 // # SOLVER #
 // ##########
 
-/** The full role table of one theme and tone for these inputs, what the solver moved, and what it could not solve. */
-export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme, tone: SurfaceTone = 'neutral'): SolvedPalette {
+/** The full role table of one theme for these inputs (their `accentTint` picks the surface tone), what the solver
+ *  moved, and what it could not solve. */
+export function solvePalette(inputs: PaletteInputs, theme: PaletteTheme): SolvedPalette {
+   const tone: SurfaceTone = inputs.accentTint ? 'accent' : 'neutral'
    const ladder = defaultTable(theme, tone, inputs.mono)
-   // The default inputs give the hand-checked tables themselves.
-   if (isDefaultPalette(inputs)) return finish(theme, tone, ladder, [])
+   // The Mint colors give the hand-checked tables themselves, in either tone.
+   if (isDefaultPalette({ ...inputs, accentTint: false })) return finish(theme, tone, ladder, [])
 
    const table: RoleTable = { ...ladder }
    const adjustments: PaletteAdjustment[] = []

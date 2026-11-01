@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { AppColorsBody } from './AppColorsBody'
 import { LangProvider } from '../../../../contexts/LangContext'
-import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette, setSurfaceTone, solvePalette } from '../../../../lib/palette'
+import { DEFAULT_INPUTS, PALETTE_STYLE_ID, bootAppPalette, getAppPalette, setAppPalette, solvePalette } from '../../../../lib/palette'
 import { SHOW_ALL, type SettingsFilter } from '../settingsFilter'
 
 // App colors, inline in the Appearance page: every control acting on the live palette, and a search drawing only the
@@ -41,6 +41,12 @@ function radio(groupLabel: string, label: string): HTMLButtonElement {
    const group = windowElement().querySelector(`[role="radiogroup"][aria-label="${groupLabel}"]`)
    const found = [...group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []].find(element => element.textContent?.includes(label))
    if (found === undefined) throw new Error(`no ${label} in ${groupLabel}`)
+   return found
+}
+
+function switchFor(label: string): HTMLButtonElement {
+   const found = windowElement().querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)
+   if (found === null) throw new Error(`no ${label} switch`)
    return found
 }
 
@@ -110,7 +116,7 @@ describe('App colors in the page', () => {
       openWindow()
       click(radio('Title bar and tabs', 'Mono'))
       click(windowElement().querySelector<HTMLButtonElement>('[data-palette-preset="rose"]')!)
-      expect(getAppPalette().inputs).toEqual({ accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 25, contrast: 0, mono: true })
+      expect(getAppPalette().inputs).toEqual({ accent: '#d9468f', darkAccent: null, tintHue: 350, tintStrength: 25, contrast: 0, mono: true, accentTint: false })
       expect(document.getElementById(PALETTE_STYLE_ID)).not.toBeNull()
       expect(windowElement().querySelector('[data-palette-preset="rose"]')?.getAttribute('aria-pressed')).toBe('true')
       expect(shareString()).toBe('dmp1.d9468f.-.350.25.0.m')
@@ -198,7 +204,7 @@ describe('App colors in the page', () => {
       press(paste, 'Enter')
       expect(windowElement().textContent).toContain('Not a palette string.')
       typeInto(paste, 'dmp1.1f8a96.3fb8c4.210.50.0.m')
-      expect(getAppPalette().inputs).toEqual({ accent: '#1f8a96', darkAccent: '#3fb8c4', tintHue: 210, tintStrength: 50, contrast: 0, mono: true })
+      expect(getAppPalette().inputs).toEqual({ accent: '#1f8a96', darkAccent: '#3fb8c4', tintHue: 210, tintStrength: 50, contrast: 0, mono: true, accentTint: false })
       expect(document.documentElement.dataset.band).toBe('mono')
       expect(windowElement().textContent).not.toContain('Not a palette string.')
    })
@@ -223,17 +229,38 @@ describe('App colors in the page', () => {
       expect(getAppPalette().inputs).toEqual(DEFAULT_INPUTS)
    })
 
-   it('draws the mini shells in the current surface tone, and Back to Mint leaves the tone alone', () => {
+   it('offers the accent tint as a switch under the Neutral tint, off by default, and applies it at once', () => {
+      openWindow()
+      const rowIds = [...windowElement().querySelectorAll('[data-setting-id]')].map(row => row.getAttribute('data-setting-id'))
+      expect(rowIds.indexOf('colorsAccentTint')).toBe(rowIds.indexOf('colorsStrength') + 1)
+      expect(windowElement().textContent).toContain("Panels stay neutral. Follows the accent's color.")
+      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('false')
+      click(switchFor('Tint fields and bars with the accent'))
+      expect(switchFor('Tint fields and bars with the accent').getAttribute('aria-checked')).toBe('true')
+      expect(getAppPalette().inputs.accentTint).toBe(true)
+      expect(document.documentElement.dataset.tone).toBe('accent')
+      expect(shareString()).toBe('dmp1.2dcea8.-.170.0.0.t')
+      expect(button('Back to Mint').disabled).toBe(false)
+      click(switchFor('Tint fields and bars with the accent'))
+      expect(document.documentElement.dataset.tone).toBeUndefined()
+      expect(button('Back to Mint').disabled).toBe(true)
+   })
+
+   it('draws the mini shells in the current tone, and a preset or Back to Mint turns the tint off', () => {
       openWindow()
       const frameOfFirstPreview = (): string => windowElement().querySelectorAll<HTMLElement>('.palette-mini-shell')[6].style.background
-      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'neutral').table.frame))
-      act(() => setSurfaceTone('accent'))
-      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'accent').table.frame))
-      expect(frameOfFirstPreview()).not.toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark', 'neutral').table.frame))
+      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark').table.frame))
+      click(switchFor('Tint fields and bars with the accent'))
+      const tinted = { ...DEFAULT_INPUTS, accentTint: true }
+      expect(frameOfFirstPreview()).toBe(rendered(solvePalette(tinted, 'dark').table.frame))
+      expect(frameOfFirstPreview()).not.toBe(rendered(solvePalette(DEFAULT_INPUTS, 'dark').table.frame))
+      click(windowElement().querySelector<HTMLButtonElement>('[data-palette-preset="rose"]')!)
+      expect(getAppPalette().inputs.accentTint).toBe(false)
+      click(switchFor('Tint fields and bars with the accent'))
       click(radio('Title bar and tabs', 'Mono'))
       click(button('Back to Mint'))
-      expect(getAppPalette().tone).toBe('accent')
-      expect(document.documentElement.dataset.tone).toBe('accent')
+      expect(getAppPalette().inputs).toEqual(DEFAULT_INPUTS)
+      expect(document.documentElement.dataset.tone).toBeUndefined()
    })
 
    it('keeps the page and the live palette in step across both themes', () => {

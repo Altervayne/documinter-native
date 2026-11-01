@@ -19,7 +19,7 @@ export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'newExpo
 
 export type SettingsRowId =
    | 'language' | 'units'
-   | 'appTheme' | 'appTone' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsContrast'
+   | 'appTheme' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsAccentTint' | 'colorsContrast'
    | 'colorsPreview' | 'colorsShare' | 'colorsReset'
    | 'rulers' | 'guides' | 'highlightDataFields'
    | 'newDocumentKind' | 'newDocumentPaper' | 'typstExportFiles'
@@ -66,12 +66,12 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'units',    category: 'general', labelKey: 'typstUnits', keywords: ['mm', 'cm', 'in', 'pt', 'millimetres', 'millimètres', 'centimetres', 'inches', 'pouces', 'points', 'length', 'longueur', 'measure', 'mesure'] },
 
    { id: 'appTheme',       category: 'appearance', labelKey: 'appLabel', keywords: ['light', 'dark', 'theme', 'mode', 'clair', 'sombre', 'thème', 'night', 'nuit'] },
-   { id: 'appTone',         category: 'appearance', labelKey: 'appToneLabel', keywords: ['Neutral gray', 'Accent tint', 'Gris neutre', 'Teinte d\'accent', 'tone', 'tonalité', 'tint', 'teinte', 'gray', 'gris', 'fields', 'champs', 'bars', 'barres', 'surface', 'light', 'dark', 'clair', 'sombre'] },
    { id: 'colorsPresets',  category: 'appearance', labelKey: 'palettePresets', keywords: ['App colors', 'Couleurs de l\'application', 'palette', 'Mint', 'Sage', 'Graphite', 'Rose', 'Forest', 'High contrast', 'menthe', 'forêt', 'contraste élevé'] },
    { id: 'colorsAccent',   category: 'appearance', labelKey: 'paletteCustom', keywords: ['App colors', 'accent', 'color', 'couleur', 'hex', 'dark accent', 'accent sombre', 'swatch', 'nuancier'] },
    { id: 'colorsBandMode', category: 'appearance', labelKey: 'paletteBandMode', keywords: ['App colors', 'Mono', 'Color', 'Couleur', 'band', 'bandeau', 'title bar', 'window'] },
    { id: 'colorsTint',     category: 'appearance', labelKey: 'paletteTint', keywords: ['App colors', 'hue', 'teinte', 'gray', 'gris', 'neutral', 'neutre'] },
    { id: 'colorsStrength', category: 'appearance', labelKey: 'paletteStrength', keywords: ['App colors', 'force', 'intensity', 'intensité', 'tint', 'teinte'] },
+   { id: 'colorsAccentTint', category: 'appearance', labelKey: 'paletteAccentTint', keywords: ['App colors', 'Couleurs de l\'application', 'tone', 'tonalité', 'interface', 'tint', 'teinte', 'accent', 'neutral', 'neutre', 'gray', 'gris', 'fields', 'champs', 'bars', 'barres', 'surface', 'light', 'dark', 'clair', 'sombre'] },
    { id: 'colorsContrast', category: 'appearance', labelKey: 'paletteContrast', keywords: ['App colors', 'soft', 'high', 'doux', 'élevé', 'legibility', 'lisibilité', 'accessibility', 'accessibilité'] },
    { id: 'colorsPreview',  category: 'appearance', labelKey: 'palettePreview', keywords: ['App colors', 'both themes', 'AA', 'legible', 'lisible', 'solver', 'aperçu', 'preview'] },
    { id: 'colorsShare',    category: 'appearance', labelKey: 'paletteShare', keywords: ['App colors', 'copy', 'paste', 'code', 'copier', 'coller', 'dmp1', 'palette string'] },

@@ -50,8 +50,9 @@ export default defineConfig({
   },
   build: {
     // WebView2 on Windows tracks Chromium, the other platforms ship a Safari-era WebKit.
-    // No TAURI env (a plain web build) falls to the safari13 branch, which is the safe floor.
-    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+    // No TAURI env (a plain web build) falls to the safari14 branch, the floor: Safari 14 brought BigInt, which
+    // the Press number formatting uses, and every macOS the app runs on can update to it.
+    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari14',
     // Rolldown-Vite drops the bundled esbuild, its minifier is Oxc. A plain 'esbuild'
     // here fails to load (esbuild is no longer a dependency).
     minify: process.env.TAURI_ENV_DEBUG ? false : 'oxc',

@@ -23,6 +23,7 @@ import { Button } from '../../../../atoms/Button'
 import { Checkbox } from '../../../../atoms/Checkbox'
 import { SegmentedIconToggle } from '../../../../atoms/SegmentedIconToggle'
 import { Slider } from '../../../../atoms/Slider'
+import { Switch } from '../../../../atoms/Switch'
 import { PaletteMiniShell } from '../../../../molecules/PaletteMiniShell'
 import { SettingsGroup, SettingsRow } from '../SettingsParts'
 import { isShown, type SettingsFilter } from '../settingsFilter'
@@ -34,7 +35,6 @@ import { PaletteSolverSummary } from './PaletteSolverSummary'
 import './appColors.css'
 
 // -- Type Imports --
-import type { SurfaceTone } from '../../../../lib/appSettings'
 import type { T } from '../../../../lib/i18n'
 import type { SettingsRowId } from '../settingsIndex'
 
@@ -47,7 +47,7 @@ const QUICK_ACCENTS = ['#2dcea8', '#4c9a2a', '#1f8a96', '#3b82f6', '#8b5cf6', '#
 const DARK_QUICK_ACCENTS = ['#3fe0b8', '#6cc04a', '#3fb8c4', '#7cb4ff', '#f08cc0', '#ff8a65', '#ffd25c', '#a3adbd']
 
 const ROW_IDS: readonly SettingsRowId[] = [
-   'colorsPresets', 'colorsAccent', 'colorsBandMode', 'colorsTint', 'colorsStrength', 'colorsContrast', 'colorsPreview', 'colorsShare', 'colorsReset',
+   'colorsPresets', 'colorsAccent', 'colorsBandMode', 'colorsTint', 'colorsStrength', 'colorsAccentTint', 'colorsContrast', 'colorsPreview', 'colorsShare', 'colorsReset',
 ]
 
 type ContrastValue = '-1' | '0' | '1'
@@ -75,8 +75,8 @@ function lighterAccent(hex: string): string {
 }
 
 /** The dark palette's roles as inline variables, so the dark accent field is drawn on the dark panel. */
-function darkGround(inputs: PaletteInputs, tone: SurfaceTone): CSSProperties {
-   const table = solvePalette(inputs, 'dark', tone).table
+function darkGround(inputs: PaletteInputs): CSSProperties {
+   const table = solvePalette(inputs, 'dark').table
    return Object.fromEntries(ROLES.map(role => [roleVariable(role), table[role]])) as CSSProperties
 }
 
@@ -89,10 +89,10 @@ function darkGround(inputs: PaletteInputs, tone: SurfaceTone): CSSProperties {
  *  show the pick in both themes. A search draws only the rows it matched. */
 export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: SettingsFilter }) {
    const { t } = useLang()
-   const { inputs, tone } = useAppPalette()
+   const { inputs } = useAppPalette()
    const otherTheme: PaletteTheme = theme === 'dark' ? 'light' : 'dark'
-   const solvedHere = solvePalette(inputs, theme, tone)
-   const solvedOther = solvePalette(inputs, otherTheme, tone)
+   const solvedHere = solvePalette(inputs, theme)
+   const solvedOther = solvePalette(inputs, otherTheme)
 
    function update(patch: Partial<PaletteInputs>): void {
       setAppPalette({ ...inputs, ...patch })
@@ -119,7 +119,7 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                            data-palette-preset={preset.id}
                            onClick={() => update(preset.inputs)}
                         >
-                           <PaletteMiniShell table={solvePalette({ ...preset.inputs, mono: inputs.mono }, theme, tone).table} />
+                           <PaletteMiniShell table={solvePalette({ ...preset.inputs, mono: inputs.mono, accentTint: inputs.accentTint }, theme).table} />
                            <span>{presetName(preset.id, t)}</span>
                         </button>
                      )
@@ -138,7 +138,7 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                   onChange={checked => update({ darkAccent: checked ? lighterAccent(inputs.accent) : null })}
                />
                {inputs.darkAccent !== null && (
-                  <div className="palette-dark-accent" style={darkGround(inputs, tone)} data-palette-dark-accent="">
+                  <div className="palette-dark-accent" style={darkGround(inputs)} data-palette-dark-accent="">
                      <PaletteAccentField
                         label={t.paletteDarkAccentLabel}
                         value={inputs.darkAccent}
@@ -194,6 +194,12 @@ export function AppColorsBody({ theme, filter }: { theme: PaletteTheme; filter: 
                   />
                   <span className="app-colors-help">{t.paletteStrengthMax}</span>
                </div>
+            </SettingsRow>
+         )}
+
+         {shown('colorsAccentTint') && (
+            <SettingsRow id="colorsAccentTint" label={t.paletteAccentTint} hint={t.paletteAccentTintHint} filter={filter}>
+               <Switch checked={inputs.accentTint} onChange={accentTint => update({ accentTint })} ariaLabel={t.paletteAccentTint} />
             </SettingsRow>
          )}
 

@@ -2,13 +2,13 @@
  * Puts a palette on the app: one generated `<style id="app-palette">` at the end of <head>, after index.css, that
  * overrides the role variables with the same selectors index.css uses, so the later rule wins: dark on :root, light
  * on html[data-theme="light"], each theme's Accent tint under html[data-tone="accent"], and the Mono band under
- * html[data-band="mono"] for each theme. Plus the Mono mark on html[data-band]; the tone mark is the app setting's
- * (`applySurfaceTone`). The default palette removes the style, so index.css's hand-checked values apply.
+ * html[data-band="mono"] for each theme. Plus the marks on html: Mono on data-band, the accent tint on data-tone.
+ * The Mint colors remove the style, so index.css's hand-checked values apply in either tone.
  * Only `--color-*` roles change: the document page and every export read their own colors, never these.
  */
 
 // -- Lib Imports --
-import { applyBandMode } from '../appSettings'
+import { applyBandMode, applySurfaceTone } from '../appSettings'
 import { isDefaultPalette, type PaletteInputs } from './inputs'
 import { BAND_ROLES, ROLES, roleVariable, type Role, type RoleTable } from './roles'
 import { solvePalette } from './solver'
@@ -38,25 +38,27 @@ function rule(selector: string, table: RoleTable, roles: readonly Role[]): strin
    return `${selector} {\n${declarations}\n}`
 }
 
-/** The style sheet text of a palette, or null for the default one. Both band modes and both surface tones are
- *  written, so switching either is only its mark on html. */
+/** The style sheet text of a palette, or null for the Mint colors (index.css holds both tones for them). Both band
+ *  modes and both surface tones are written whatever the inputs say, so switching either is only its mark on html. */
 export function paletteStyleText(inputs: PaletteInputs): string | null {
-   if (isDefaultPalette(inputs)) return null
-   const color = { ...inputs, mono: false }
-   const mono = { ...inputs, mono: true }
+   if (isDefaultPalette({ ...inputs, accentTint: false })) return null
+   const color = { ...inputs, mono: false, accentTint: false }
+   const tinted = { ...color, accentTint: true }
+   const mono = { ...inputs, mono: true, accentTint: false }
    return [
       rule(':root', solvePalette(color, 'dark').table, ROLES),
       rule('html[data-theme="light"]', solvePalette(color, 'light').table, ROLES),
-      rule(ACCENT_TONE_SELECTORS.dark, solvePalette(color, 'dark', 'accent').table, TONE_RULE_ROLES),
-      rule(ACCENT_TONE_SELECTORS.light, solvePalette(color, 'light', 'accent').table, TONE_RULE_ROLES),
+      rule(ACCENT_TONE_SELECTORS.dark, solvePalette(tinted, 'dark').table, TONE_RULE_ROLES),
+      rule(ACCENT_TONE_SELECTORS.light, solvePalette(tinted, 'light').table, TONE_RULE_ROLES),
       rule('html[data-band="mono"]', solvePalette(mono, 'dark').table, BAND_ROLES),
       rule('html[data-theme="light"][data-band="mono"]', solvePalette(mono, 'light').table, BAND_ROLES),
    ].join('\n')
 }
 
-/** Applies a palette to a document: the generated style and the Mono mark. */
+/** Applies a palette to a document: the generated style and the Mono and tone marks. */
 export function applyPalette(inputs: PaletteInputs, target: Document = document): void {
    applyBandMode(inputs.mono ? 'mono' : 'color', target.documentElement)
+   applySurfaceTone(inputs.accentTint ? 'accent' : 'neutral', target.documentElement)
    const text = paletteStyleText(inputs)
    const existing = target.getElementById(PALETTE_STYLE_ID)
    if (text === null) {

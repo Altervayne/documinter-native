@@ -14,6 +14,6 @@ export type {
 export { decodePalette, encodePalette } from './shareString'
 export { ACCENT_TONE_SELECTORS, PALETTE_STYLE_ID, applyPalette, paletteStyleText } from './apply'
 export {
-   APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, setSurfaceTone, subscribeToAppPalette,
+   APP_PALETTE_CHOICE, bootAppPalette, getAppPalette, setAppPalette, subscribeToAppPalette,
 } from './store'
 export type { AppPaletteSnapshot } from './store'
