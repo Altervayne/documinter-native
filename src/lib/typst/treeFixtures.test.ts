@@ -8,12 +8,12 @@ import {
 import { treePrintedLines } from './press/repeatChrome'
 import type { DataField, DataSample, FlowNode, TypstDocument } from './model/types'
 
-// The Overseer's tree fixtures (docs/testing/tree-fixtures/): documents the app opens and sample files the Sample data
+// The Overseer's tree fixtures (.ai/docs/testing/tree-fixtures/): documents the app opens and sample files the Sample data
 // window imports, built from the same invoice as the golden folders (pressGate/invoiceTreeDocument.ts) so the full pass
-// (docs/testing/tree-full-pass.md) starts from the data it was written against. They are checked in; run with
+// (.ai/docs/testing/tree-full-pass.md) starts from the data it was written against. They are checked in; run with
 // UPDATE_PRESS_GATE=1 to write them again after a deliberate change.
 
-const FIXTURE_FOLDER = new URL('../../../docs/testing/tree-fixtures/', import.meta.url)
+const FIXTURE_FOLDER = new URL('../../../.ai/docs/testing/tree-fixtures/', import.meta.url)
 const encoder = new TextEncoder()
 
 const LARGE_SAMPLES: DataSample[] = [

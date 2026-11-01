@@ -427,6 +427,43 @@ fn reports_the_overflow_of_a_copy_taller_than_its_page_on_that_copy_only() {
   assert!(regions.iter().filter(|region| region.id == REPEAT && region.copy.is_none()).all(|region| region.overflow.is_none()), "the repeat's page box reports none");
 }
 
+/// The exhibitors as a Repeat prints them before any item style rule: one copy per line, no padding, each copy its
+/// name and its description, read from a sample of the exhibitor guide.
+fn unpadded_exhibitor_copies(sample: &str) -> Vec<Vec<u32>> {
+  let data = std::fs::read_to_string(gate_folder("repeat-cards").join("folder").join("samples").join(sample)).expect("the sample is readable");
+  let mut builder = Builder::default();
+  builder.push("#set page(paper: \"a4\", margin: (top: 20mm, right: 20mm, bottom: 22mm, left: 20mm))
+#set text(font: \"Inter\", size: 10pt)
+#let rows(path) = json(\"/data.json\").at(path)
+
+");
+  builder.open(REPEAT, true).push("#grid(columns: (1fr,), gutter: 1.2em,
+  ..for (row-number, (row-index, row)) in rows(\"exhibitors\").enumerate().enumerate(start: 1) {(
+    [#block(breakable: false, width: 100%)[");
+  builder.open(NAME, false).push("#row.name").close().push("
+
+");
+  builder.open(NOTE, false).push("#row.description").close();
+  builder.push(&format!("]#label(\"rep-{REPEAT}-\" + str(row-index))],
+  )}},
+)")).close();
+  let (document, sources) = compiled(&files(builder.text.clone(), data));
+  let regions = regions_of(&document, &sources, builder.rows);
+  regions.iter().filter(|region| region.id == REPEAT && region.overflow.is_some()).filter_map(|region| region.copy.clone()).collect()
+}
+
+// A copy's frame ends on its last baseline: a descender of its last line ("Papeterie du Rhône", "colors.") hangs
+// below it on a copy that fits, and flags nothing.
+#[test]
+fn a_last_line_with_descenders_flags_no_copy_as_too_tall() {
+  assert_eq!(unpadded_exhibitor_copies("spring-fair.json"), Vec::<Vec<u32>>::new(), "every card of the spring fair fits its page");
+}
+
+#[test]
+fn flags_the_long_unpadded_card_of_the_long_texts_sample_only() {
+  assert_eq!(unpadded_exhibitor_copies("long-texts.json"), vec![vec![2]], "Reliure Ferrand's card alone runs past its page");
+}
+
 // ####################
 // # THE EXHIBITOR GUIDE
 // ####################
@@ -786,11 +823,205 @@ fn the_copies_of_a_repeated_grid_row_never_run_into_each_other() {
   }
   let mut files = source_files(&gate_folder("repeat-grid-no-row-gap").join("preview"));
   let main = files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source");
-  assert_eq!(main.text.matches("  row-gutter: 1.2em,\n").count(), 1, "the gutter is written once");
-  main.text = main.text.replace("  row-gutter: 1.2em,\n", "");
+  // The band moves the gutter into the cells: without it the rows meet.
+  let gutter = "y: 1.2em / 2),\n  row-gutter: 0pt,\n";
+  assert_eq!(main.text.matches(gutter).count(), 1, "the gutter is written once");
+  main.text = main.text.replace(gutter, "y: 0em),\n  row-gutter: 0pt,\n");
   let (gapless, _) = compiled(&files);
   let overlaps = inked_into_the_next(&gapless, "papers-row");
   assert_eq!(overlaps.len(), 7, "without the gutter each of the eight papers inks into the next: {overlaps:?}");
+}
+
+// ####################
+// # KEPT ROWS AND BANDS
+// ####################
+
+/// The fill of the papers whose price is above 5, the repeated grid row's band in its golden folders.
+const PREMIUM: &str = "#eef1f0";
+
+/// A golden preview with a piece of its main source replaced by another of as many bytes (written as often as it
+/// stands), its papers' data edited by `edit`.
+fn papers_preview(case: &str, from: &str, to: &str, edit: impl Fn(&mut serde_json::Value)) -> (PagedDocument, HashMap<FileId, Source>) {
+  assert_eq!(from.len(), to.len(), "the replacement keeps the node table's ranges");
+  let mut files = source_files(&gate_folder(case).join("preview"));
+  let data = files.iter_mut().find(|file| file.path == "/data.json").expect("the bundle holds its data");
+  let mut value: serde_json::Value = serde_json::from_str(&data.text).expect("the data parses");
+  edit(&mut value);
+  data.text = value.to_string();
+  let main = files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source");
+  main.text = main.text.replace(from, to);
+  compiled(&files)
+}
+
+/// The third paper's weights, long enough to make its row taller than a page.
+fn long_third_paper(value: &mut serde_json::Value) {
+  value["papers"][2]["weights"] = serde_json::json!("Weights for every use, from the lightest to the heaviest. ".repeat(260));
+}
+
+/// The pages each copy of a repeat prints on.
+fn pages_of_each_copy(document: &PagedDocument, repeat: &str) -> BTreeMap<Vec<u32>, BTreeSet<usize>> {
+  let mut pages: BTreeMap<Vec<u32>, BTreeSet<usize>> = BTreeMap::new();
+  for (page, found) in copy_groups(document, repeat).iter().enumerate() {
+    for (trail, _) in found {
+      pages.entry(trail.clone()).or_default().insert(page);
+    }
+  }
+  pages
+}
+
+fn flagged_copies(regions: &[ClickRegion], repeat: &str) -> Vec<Vec<u32>> {
+  regions.iter().filter(|region| region.id == repeat && region.overflow.is_some()).filter_map(|region| region.copy.clone()).collect()
+}
+
+// Each repeated row is kept on one page by default: a row that does not fit moves whole to the next page, and one
+// taller than a page is cut at the page's body and flagged, alone, as a Repeat's copy is. A grid letting its rows
+// split breaks the same row over the pages and flags nothing.
+#[test]
+fn a_kept_row_taller_than_a_page_moves_whole_and_is_flagged_alone() {
+  let (document, sources) = papers_preview("repeat-grid-row", "", "", long_third_paper);
+  let regions = regions_of(&document, &sources, golden_nodes("repeat-grid-row"));
+  assert_eq!(flagged_copies(&regions, "papers-row"), vec![vec![2]], "the third paper alone runs past its page");
+  let pages = pages_of_each_copy(&document, "papers-row");
+  assert_eq!(pages[&vec![2]].len(), 1, "the long row prints on one page: {pages:?}");
+  let long_page = *pages[&vec![2]].iter().next().expect("a page");
+  assert!(pages[&vec![1]].iter().all(|&page| page < long_page), "the long row starts a page of its own: {pages:?}");
+  assert!(pages[&vec![3]].iter().all(|&page| page > long_page), "the next row follows on the next page: {pages:?}");
+
+  let (split, split_sources) = papers_preview("repeat-grid-row", "#block(breakable: false)[", "#block(                )[", long_third_paper);
+  let split_regions = regions_of(&split, &split_sources, golden_nodes("repeat-grid-row"));
+  assert_eq!(flagged_copies(&split_regions, "papers-row"), Vec::<Vec<u32>>::new(), "a split row runs past no page");
+  assert!(pages_of_each_copy(&split, "papers-row")[&vec![2]].len() > 1, "the split row breaks over the pages");
+}
+
+/// Every rect filled with `tint` on each page.
+fn filled_rects(document: &PagedDocument, tint: &str) -> Vec<Vec<Rect>> {
+  fn walk(frame: &Frame, ts: Transform, tint: &str, found: &mut Vec<Rect>) {
+    for (position, item) in frame.items() {
+      let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
+      match item {
+        FrameItem::Group(group) => walk(&group.frame, item_ts.pre_concat(group.transform), tint, found),
+        FrameItem::Shape(shape, _) => {
+          if matches!(&shape.fill, Some(Paint::Solid(color)) if color.to_hex().as_str() == tint) {
+            let bounds = shape.bbox(false);
+            let corners = [bounds.min, bounds.max].map(|corner| corner.transform(item_ts));
+            found.push(Rect { x0: corners[0].x.to_pt(), y0: corners[0].y.to_pt(), x1: corners[1].x.to_pt(), y1: corners[1].y.to_pt() });
+          }
+        }
+        _ => {}
+      }
+    }
+  }
+  document
+    .pages()
+    .iter()
+    .map(|page| {
+      let mut found = Vec::new();
+      walk(&page.frame, Transform::identity(), tint, &mut found);
+      found
+    })
+    .collect()
+}
+
+/// The rects merged into the runs of rects that touch along `axis` (0 across, 1 down), each run as its bounds.
+fn touching_runs(mut rects: Vec<Rect>, axis: usize) -> Vec<Rect> {
+  let (start, end) = (|rect: &Rect| if axis == 0 { rect.x0 } else { rect.y0 }, |rect: &Rect| if axis == 0 { rect.x1 } else { rect.y1 });
+  rects.sort_by(|first, second| start(first).total_cmp(&start(second)));
+  let mut runs: Vec<Rect> = Vec::new();
+  for rect in rects {
+    match runs.last_mut() {
+      Some(run) if start(&rect) <= end(run) + 0.01 => *run = run.union(rect),
+      _ => runs.push(rect),
+    }
+  }
+  runs
+}
+
+// A tinted row prints one band, from its first column to its last, reaching past the grid's outer edges and halfway
+// into the space between the rows, around all its ink (each font's ascender to its descender): its last line's
+// descenders and its first line's accents included, which a band ending at the cells' edges cut.
+#[test]
+fn a_tinted_row_prints_one_band_around_all_its_ink() {
+  for sample in [None, Some("long-texts.json")] {
+    let (document, _) = golden_preview("repeat-grid-row", sample);
+    let bands = filled_rects(&document, PREMIUM);
+    let mut tinted = BTreeSet::new();
+    for (page, copies) in copies_with_ink(&document, "papers-row").iter().enumerate() {
+      for (trail, rect, ink) in copies {
+        let row: Vec<Rect> = bands[page].iter().copied().filter(|band| band.y0 < rect.y1 && band.y1 > rect.y0).collect();
+        if row.is_empty() {
+          continue;
+        }
+        tinted.insert(trail.clone());
+        let band = touching_runs(row, 0);
+        assert_eq!(band.len(), 1, "{sample:?}: paper {trail:?} prints one band across its row: {band:?}");
+        let band = band[0];
+        assert!(band.x0 < rect.x0 - 1.0 && band.x1 > rect.x1 + 1.0, "{sample:?}: the band of paper {trail:?} reaches past the grid: {band:?} {rect:?}");
+        assert!(band.y0 < ink.y0 && band.y1 > ink.y1, "{sample:?}: the band of paper {trail:?} holds all its ink: {band:?} {ink:?}");
+      }
+    }
+    assert_eq!(tinted, BTreeSet::from([vec![3], vec![5]]), "{sample:?}: the two papers above 5 are tinted");
+  }
+}
+
+// Every paper tinted: the bands of rows one under the other meet halfway into the space between them, one band down
+// each page.
+#[test]
+fn the_bands_of_neighbouring_rows_meet() {
+  let (document, _) = papers_preview("repeat-grid-row", "if premium(row) {", "if true         {", |_| {});
+  for (page, bands) in filled_rects(&document, PREMIUM).into_iter().enumerate().filter(|(_, bands)| !bands.is_empty()) {
+    assert_eq!(touching_runs(bands, 1).len(), 1, "page {page}: the tinted rows print one band down the page");
+  }
+}
+
+/// The page, x and y of every run of glyphs, to a hundredth of a point.
+fn glyph_origins(document: &PagedDocument) -> Vec<(usize, i64, i64)> {
+  fn walk(frame: &Frame, ts: Transform, page: usize, found: &mut Vec<(usize, i64, i64)>) {
+    for (position, item) in frame.items() {
+      let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
+      match item {
+        FrameItem::Group(group) => walk(&group.frame, item_ts.pre_concat(group.transform), page, found),
+        FrameItem::Text(_) => {
+          let origin = Point::zero().transform(item_ts);
+          found.push((page, (origin.x.to_pt() * 100.0).round() as i64, (origin.y.to_pt() * 100.0).round() as i64));
+        }
+        _ => {}
+      }
+    }
+  }
+  let mut found = Vec::new();
+  for (page, frame) in document.pages().iter().enumerate() {
+    walk(&frame.frame, Transform::identity(), page, &mut found);
+  }
+  found
+}
+
+// The band moves no text: the same rows written with their gutter between them and no band's ends print every
+// glyph where the band form prints it, on every page, the long texts' page breaks included.
+#[test]
+fn the_band_moves_no_text() {
+  for sample in [None, Some("long-texts.json")] {
+    let (banded, _) = golden_preview("repeat-grid-row", sample);
+    let mut files = source_files(&gate_folder("repeat-grid-row").join("preview"));
+    if let Some(sample) = sample {
+      let text = std::fs::read_to_string(gate_folder("repeat-cards").join("folder").join("samples").join(sample)).expect("the sample is readable");
+      files.iter_mut().find(|file| file.path == "/data.json").expect("the bundle holds its data").text = text;
+    }
+    let main = files.iter_mut().find(|file| file.path == MAIN).expect("the bundle holds its main source");
+    for (from, to) in [
+      ("[#pad(x: -2mm, y: -2mm / 2)[#grid(", "[#grid("),
+      ("columns: (2mm, auto, auto, 1fr, auto, 2mm),", "columns: (auto, auto, 1fr, auto),"),
+      ("inset: (x: 4mm / 2, y: 2mm / 2),\n  row-gutter: 0pt,", "inset: (x: 4mm / 2),\n  row-gutter: 2mm,"),
+      ("\n      grid.cell(inset: 0pt, stroke: (left: none, top: none, bottom: none), ..if premium(row) { (fill: rgb(\"#eef1f0\")) })[],", ""),
+      ("\n      grid.cell(inset: 0pt, stroke: (right: none, top: none, bottom: none), ..if premium(row) { (fill: rgb(\"#eef1f0\")) })[],", ""),
+      (")]]\n}", ")]\n}"),
+    ] {
+      assert_eq!(main.text.matches(from).count(), 1, "{from} is written once");
+      main.text = main.text.replace(from, to);
+    }
+    let (plain, _) = compiled(&files);
+    assert_eq!(banded.pages().len(), plain.pages().len(), "{sample:?}: as many pages");
+    assert_eq!(glyph_origins(&banded), glyph_origins(&plain), "{sample:?}: every glyph where it was");
+  }
 }
 
 /// A golden preview with one piece of its main source replaced by another of as many bytes, so the node table's
@@ -1453,3 +1684,5 @@ fn the_tree_boxes_match_the_checked_in_fixture_the_chrome_is_held_to() {
   let golden: serde_json::Value = serde_json::from_str(&text).expect("the checked-in fixture parses");
   close_json(&golden, &fixture, "tree-regions");
 }
+
+

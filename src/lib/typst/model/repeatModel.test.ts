@@ -95,6 +95,15 @@ describe('a Repeat and a repeated grid row in a stored payload', () => {
       expect(malformed(cards => { cards.gap = { unit: 'mm', value: -1 } })).toBe('typst.flow[4].gap.value')
       expect(malformed((_cards, papers) => { papers.repeat = { array: 'items', extra: true } })).toBe('typst.flow[5].repeat.extra')
       expect(malformed((_cards, papers) => { papers.repeat = {} })).toBe('typst.flow[5].repeat.array')
+      expect(malformed((_cards, papers) => { papers.splitRows = false })).toBe('typst.flow[5].splitRows')
+      expect(malformed((_cards, papers) => { papers.splitRows = true })).toBeNull()
+   })
+
+   it('round-trip the space between the rows of a repeated row and its rows left free to split', () => {
+      const document = buildRepeatFixture()
+      const flow = document.flow.map(node => (node.kind === 'grid' && node.repeat !== undefined ? { ...node, rowGap: { unit: 'mm' as const, value: 3 }, splitRows: true as const } : node))
+      const edited = { ...document, flow }
+      expect(parseTypstDocument(throughJson(edited))).toEqual({ status: 'ok', document: edited, notices: [] })
    })
 
    it('refuses the array and item rules in a version 1 payload', () => {

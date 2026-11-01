@@ -44,59 +44,59 @@
     "id": "paper-row",
     "file": "/main.typ",
     "start": 1695,
-    "end": 2354,
+    "end": 2408,
     "repeat": true
   },
   {
     "id": "paper-swatch",
     "file": "/main.typ",
-    "start": 2023,
-    "end": 2086,
+    "start": 2041,
+    "end": 2104,
     "anchor": "blk-paper-swatch"
   },
   {
     "id": "paper-name-text",
     "file": "/main.typ",
-    "start": 2144,
-    "end": 2169
+    "start": 2180,
+    "end": 2205
   },
   {
     "id": "paper-accent",
     "file": "/main.typ",
-    "start": 2263,
-    "end": 2326,
+    "start": 2317,
+    "end": 2380,
     "anchor": "blk-paper-accent"
   },
   {
     "id": "tiles-row",
     "file": "/main.typ",
-    "start": 2356,
-    "end": 2792,
+    "start": 2410,
+    "end": 2882,
     "repeat": true
   },
   {
     "id": "tile-swatch",
     "file": "/main.typ",
-    "start": 2652,
-    "end": 2714,
+    "start": 2724,
+    "end": 2786,
     "anchor": "blk-tile-swatch"
   },
   {
     "id": "tile-name-text",
     "file": "/main.typ",
-    "start": 2741,
-    "end": 2764
+    "start": 2831,
+    "end": 2854
   },
   {
     "id": "paper-table",
     "file": "/main.typ",
-    "start": 2794,
-    "end": 3315
+    "start": 2884,
+    "end": 3405
   },
   {
     "id": "accent-table",
     "file": "/main.typ",
-    "start": 3317,
-    "end": 3577
+    "start": 3407,
+    "end": 3667
   }
 ]

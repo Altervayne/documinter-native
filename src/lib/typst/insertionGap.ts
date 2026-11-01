@@ -72,7 +72,8 @@ function lineAt(y: number, box: NodeBox, index: number, pages: readonly PageCont
  *
  * A run of nodes the active sample hides (`hidden`, by index) prints nothing either, but has a place of its own:
  * the space where it would print takes two lines, before the run and after it, so a node can land on either side
- * of a hidden one.
+ * of a hidden one. A page break (`breaks`, by index) is such a node: its marker has no box, so the head of the
+ * page after it lands past it, and the foot of the page before it lands before it.
  */
 export function insertionGaps(
    nodes:      readonly FlowNodeBoxes[],
@@ -80,6 +81,7 @@ export function insertionGaps(
    pages:      readonly PageContentArea[],
    emptyPage:  number = 0,
    hidden:     ReadonlySet<number> = new Set(),
+   breaks:     ReadonlySet<number> = new Set(),
 ): InsertionGap[] {
    const drawn = nodes.filter(node => node.boxes.length > 0)
    if (drawn.length === 0) {
@@ -91,7 +93,7 @@ export function insertionGaps(
       let first: number | null = null
       let last: number | null = null
       for (let index = from; index < to; index += 1) {
-         if (!hidden.has(index)) continue
+         if (!hidden.has(index) && !breaks.has(index)) continue
          first ??= index
          last = index
       }
@@ -127,6 +129,13 @@ export function insertionGaps(
       }
    })
    return gaps
+}
+
+/** The indices of the page breaks in a flow. */
+export function pageBreakIndices(flow: readonly { kind: string }[]): ReadonlySet<number> {
+   const indices = new Set<number>()
+   flow.forEach((node, index) => { if (node.kind === 'break') indices.add(index) })
+   return indices
 }
 
 /** The gap nearest a pointer height, or null when there is none. */

@@ -277,31 +277,36 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
 
          <input {...imageImport.inputProps} />
          <div className="flex shrink-0 flex-col gap-1.5 border-t border-border bg-footer px-3.5 py-2.5 text-xs leading-4">
-            {problemsOpen && draftRead === null && valueProblems.map(problem => (
-               <div key={`${problem.kind}:${problem.path}`} className="ml-[19px] flex flex-col items-start gap-1">
-                  <button
-                     type="button"
-                     onClick={() => focusProblem(problem.path)}
-                     className="flex cursor-pointer items-start gap-1.5 self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
-                  >
-                     {problem.kind === 'unknownImage' && <ImageOff size={13} className="mt-px shrink-0" />}
-                     {problemMessage(problem, t)}
-                  </button>
-                  {problem.kind === 'unknownImage' && (
-                     <div className="flex gap-1.5">
-                        <Button variant="default" size="sm" onClick={() => importMissing(problem)}><Upload size={12} />{t.typstImportIt}</Button>
-                        <Button variant="ghost" size="sm" onClick={() => pickForProblem(problem.path)}>{t.typstPickImage}</Button>
+            {problemsOpen && draftRead === null && (valueProblems.length > 0 || treeProblems.length > 0) && (
+               // Capped so a long list scrolls here and leaves the form above most of the window.
+               <div data-problem-list className="flex max-h-44 shrink-0 flex-col gap-1.5 overflow-y-auto">
+                  {valueProblems.map(problem => (
+                     <div key={`${problem.kind}:${problem.path}`} className="ml-[19px] flex flex-col items-start gap-1">
+                        <button
+                           type="button"
+                           onClick={() => focusProblem(problem.path)}
+                           className="flex cursor-pointer items-start gap-1.5 self-start text-left font-mono text-[11.5px] leading-4 text-yellow underline decoration-yellow/35 underline-offset-2 hover:decoration-yellow"
+                        >
+                           {problem.kind === 'unknownImage' && <ImageOff size={13} className="mt-px shrink-0" />}
+                           {problemMessage(problem, t)}
+                        </button>
+                        {problem.kind === 'unknownImage' && (
+                           <div className="flex gap-1.5">
+                              <Button variant="default" size="sm" onClick={() => importMissing(problem)}><Upload size={12} />{t.typstImportIt}</Button>
+                              <Button variant="ghost" size="sm" onClick={() => pickForProblem(problem.path)}>{t.typstPickImage}</Button>
+                           </div>
+                        )}
                      </div>
-                  )}
+                  ))}
+                  {treeProblems.map(problem => (
+                     <div key={`${problem.kind}:${problem.path}`} className="flex items-start gap-2 rounded-md bg-yellow/10 px-2 py-1.5 text-[11.5px] leading-[1.45] text-text">
+                        <TriangleAlert size={14} className="mt-px shrink-0 text-yellow" />
+                        <span className="min-w-0 flex-1">{treeProblemMessage(problem, t, locale)}</span>
+                        <Button variant="default" size="sm" onClick={() => revealSteps(problem.steps)}>{t.typstTreeShow}</Button>
+                     </div>
+                  ))}
                </div>
-            ))}
-            {problemsOpen && draftRead === null && treeProblems.map(problem => (
-               <div key={`${problem.kind}:${problem.path}`} className="flex items-start gap-2 rounded-md bg-yellow/10 px-2 py-1.5 text-[11.5px] leading-[1.45] text-text">
-                  <TriangleAlert size={14} className="mt-px shrink-0 text-yellow" />
-                  <span className="min-w-0 flex-1">{treeProblemMessage(problem, t, locale)}</span>
-                  <Button variant="default" size="sm" onClick={() => revealSteps(problem.steps)}>{t.typstTreeShow}</Button>
-               </div>
-            ))}
+            )}
             {hasOutline && <OutlineKeys />}
             <div className="flex items-center gap-2">
                <div className="flex min-w-0 flex-1 flex-col gap-[3px]">

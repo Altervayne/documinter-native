@@ -15,7 +15,7 @@ import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { translations } from '../lib/i18n'
 import { setActiveSample } from '../lib/typst/model/pressSampleOperations'
-import { buildExhibitorDocument, CARDS_ID, EXHIBITOR_SAMPLES } from '../lib/typst/pressGate/exhibitorDocument'
+import { buildExhibitorDocument, CARDS_ID, EXHIBITOR_SAMPLES, PAPERS_ID } from '../lib/typst/pressGate/exhibitorDocument'
 import { repeatChromeByPage, repeatChromeOn, tooTallCopies } from '../lib/typst/press/repeatChrome'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstBlockPanel } from './TypstBlockPanel'
@@ -218,6 +218,21 @@ describe('a copy taller than a page', () => {
       expect(dataSection().querySelector('[data-section-warning]')).toBeNull()
       act(() => find('button[aria-expanded]', dataSection()).click())
       expect(dataSection().querySelector('[data-section-warning]')?.getAttribute('title')).toBe(t.typstSectionWarning)
+   })
+
+   it('warns about a row of a repeated grid row kept on one page in the row\'s own words', () => {
+      const papers: ClickRegion[] = [
+         { id: PAPERS_ID, page: 1, x: 57, y: 57, width: 481, height: 728 },
+         { id: PAPERS_ID, page: 1, x: 57, y: 57, width: 481, height: 728, copy: [2], overflow: { overflowPt: 900, hiddenLines: 40 } },
+      ]
+      render(buildExhibitorDocument(), [...cardsMap(false), ...papers])
+      expect(find('[data-test-page="1"] [data-too-tall="2"]')).not.toBeNull()
+      const tag = find(`[data-test-structure] [data-structure-row="${PAPERS_ID}"] [data-structure-tag]`)
+      expect(tag.textContent).toBe(t.typstTooTallTag)
+      act(() => editing().select(PAPERS_ID))
+      expect(find('[data-too-tall-note]', dataSection()).textContent).toBe(t.typstTooTallRowNote.replace('{name}', 'Tintoretto Gesso'))
+      act(() => find('button[aria-expanded]', dataSection()).click())
+      expect(dataSection().querySelector('[data-section-warning]')).not.toBeNull()
    })
 
    it('says nothing once the page of a sample whose copies fit lands', () => {

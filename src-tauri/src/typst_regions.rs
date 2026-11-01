@@ -370,6 +370,18 @@ impl FrameOverflow {
   /// is read off the ink: a last line set on the frame's bottom edge hangs its font's descender below it, which
   /// prints nothing unless a glyph descends that far.
   fn of_group(group: &GroupItem) -> Option<Self> {
+    Self::measured(group, |line| line.ink_bottom)
+  }
+
+  /// The overflow of a copy's frame, or `None` while its lines fit. A line's bottom edge in the layout is its
+  /// baseline, so a copy fits while every baseline is inside its frame: the descenders of its last line hang below
+  /// the frame of a copy that fits, as below any block. Once a line falls past, the overflow is read off the ink.
+  fn of_copy(group: &GroupItem) -> Option<Self> {
+    Self::measured(group, |line| line.baseline)
+  }
+
+  /// The overflow of a group's sized frame, its lines fitting while `reach` of every line is inside it.
+  fn measured(group: &GroupItem, reach: fn(&TextLine) -> f64) -> Option<Self> {
     let mut frame = &group.frame;
     loop {
       let mut drawn = frame.items().filter(|(_, item)| !matches!(item, FrameItem::Tag(_) | FrameItem::Link(..)));
@@ -383,15 +395,24 @@ impl FrameOverflow {
       }
     }
     let height = frame.size().y.to_pt();
-    let mut lines: Vec<(f64, f64)> = Vec::new();
+    let mut lines: Vec<TextLine> = Vec::new();
     text_lines(frame, Transform::identity(), &mut lines);
-    let lowest = lines.iter().map(|line| line.1).fold(f64::NEG_INFINITY, f64::max);
-    let overflow_pt = lowest - height;
-    if overflow_pt <= VISIBLE_OVERFLOW_PT {
+    let lowest_reach = lines.iter().map(reach).fold(f64::NEG_INFINITY, f64::max);
+    if lowest_reach - height <= VISIBLE_OVERFLOW_PT {
       return None;
     }
-    Some(Self { overflow_pt, hidden_lines: lines.iter().filter(|line| line.0 >= height - SAME_LINE_PT).count() })
+    let lowest = lines.iter().map(|line| line.ink_bottom).fold(f64::NEG_INFINITY, f64::max);
+    Some(Self { overflow_pt: lowest - height, hidden_lines: lines.iter().filter(|line| line.top >= height - SAME_LINE_PT).count() })
   }
+}
+
+/// One inked line of text, in the coordinates of the frame holding it.
+struct TextLine {
+  /// The baseline less the cap height.
+  top: f64,
+  /// The lowest baseline of the runs set on the line.
+  baseline: f64,
+  ink_bottom: f64,
 }
 
 /// Whether a frame's one child group is the same box again: at the frame's origin and of its size, whatever its
@@ -400,9 +421,9 @@ fn is_same_box(position: Point, child: &GroupItem, size: Size) -> bool {
   position.x.approx_empty() && position.y.approx_empty() && child.frame.size().x.approx_eq(size.x) && child.frame.size().y.approx_eq(size.y)
 }
 
-/// The inked lines of text a frame holds at any depth, each as its top (the baseline less the cap height) and the
-/// bottom of its ink, in the frame's coordinates. A run printing no ink (spaces alone) adds nothing.
-fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<(f64, f64)>) {
+/// The inked lines of text a frame holds at any depth, in the frame's coordinates. A run printing no ink (spaces
+/// alone) adds nothing.
+fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<TextLine>) {
   for (position, item) in frame.items() {
     let item_ts = ts.pre_concat(Transform::translate(position.x, position.y));
     match item {
@@ -416,10 +437,13 @@ fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<(f64, f64)>) {
         let ink_below = ink.min.y.to_pt().max(ink.max.y.to_pt());
         let baseline = Point::zero().transform(item_ts).y.to_pt();
         let top = baseline - text.font.metrics().cap_height.at(text.size).to_pt();
-        let bottom = baseline + ink_below;
-        match lines.iter_mut().find(|line| (line.0 - top).abs() < SAME_TEXT_LINE_PT) {
-          Some(line) => line.1 = line.1.max(bottom),
-          None => lines.push((top, bottom)),
+        let ink_bottom = baseline + ink_below;
+        match lines.iter_mut().find(|line| (line.top - top).abs() < SAME_TEXT_LINE_PT) {
+          Some(line) => {
+            line.baseline = line.baseline.max(baseline);
+            line.ink_bottom = line.ink_bottom.max(ink_bottom);
+          }
+          None => lines.push(TextLine { top, baseline, ink_bottom }),
         }
       }
       _ => {}
@@ -807,11 +831,11 @@ impl Walk<'_> {
   }
 
   /// Gives a repeat its box of one copy, the bounds of a group of that copy (a group of no area, an empty cell's
-  /// block, left out), and the copy's overflow when its ink runs past the group (a copy that never breaks, taller
-  /// than its page, is cut at the page's body). The ink is measured only when a line's descender reaches past the
-  /// group, which no copy that fits does. A flow item of the template is drawn by its page's layer in a box carrying
-  /// the copy's label: that box is the item's alone, so the item's text running past its own frame is the item's
-  /// overflow (measured on the item), never the copy's.
+  /// block, left out), and the copy's overflow when its lines run past the group (a copy that never breaks, taller
+  /// than its page, is cut at the page's body). The lines are measured only when a line's descender reaches past
+  /// the group, which no copy ending on a block's padding does. A flow item of the template is drawn by its page's
+  /// layer in a box carrying the copy's label: that box is the item's alone, so the item's text running past its own
+  /// frame is the item's overflow (measured on the item), never the copy's.
   fn grow_copy(&mut self, boxes: &mut HashMap<Key, Bounds>, copy: OpenCopy, group: &GroupItem, bounds: Bounds) {
     let key = (copy.repeat, Some(copy.trail));
     if let Some(shown) = self.shown(bounds).filter(|shown| shown.has_area()) {
@@ -820,7 +844,7 @@ impl Walk<'_> {
     if copy.lowest_text <= bounds.max_y + VISIBLE_OVERFLOW_PT || self.is_placed_item_box(group) {
       return;
     }
-    if let Some(overflow) = FrameOverflow::of_group(group) {
+    if let Some(overflow) = FrameOverflow::of_copy(group) {
       self
         .overflows
         .entry(key)

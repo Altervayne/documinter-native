@@ -393,6 +393,7 @@ export interface GridNode extends Ruled {
    columns:    TrackSize[]
    rows?:      TrackSize[]
    columnGap?: Length
+   /** The space between the rows. Absent = none, the flow's block spacing between the rows of a repeated row. */
    rowGap?:    Length
    /** Where the cells of a row sit when the row is taller than they are. Absent = top. */
    verticalAlign?: 'horizon' | 'bottom'
@@ -401,6 +402,8 @@ export interface GridNode extends Ruled {
    /** The grid's one row printed once per item, its columns shared by every item. A grid with spans or more than
     *  one row never repeats. */
    repeat?:    ItemRepeat
+   /** A repeated row may split across pages. Absent = each repeated row is kept on one page. */
+   splitRows?: true
 }
 
 export interface GridCell {

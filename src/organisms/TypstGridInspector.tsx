@@ -1,7 +1,9 @@
 /*
  * The Columns section of a grid row: how many columns it has (lowering the count hands the removed cells' content
  * to the last cell kept in each row, never deleting it), the Column widths list tables share, the gap between the
- * columns (none by default), and where the cells sit in a row taller than they are (the top by default).
+ * columns (none by default), and where the cells sit in a row taller than they are (the top by default). A row
+ * repeated for each item adds the space between its rows (the flow's block spacing by default) and whether each row
+ * is kept on one page (by default).
  */
 
 // -- Context Imports --
@@ -19,6 +21,7 @@ import { storedLengthOf } from '../lib/typst/panelLengths'
 import { CUSTOM_PAPER_MAX_MM } from '../lib/typst/paperCatalog'
 
 // -- Component Imports --
+import { Checkbox } from '../atoms/Checkbox'
 import { LengthField } from '../atoms/LengthField'
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { TypstInspectorField } from '../molecules/TypstInspectorField'
@@ -50,6 +53,7 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
    const { t } = useLang()
    const editing = useTypstEditing()
    const lengthFormat = useLengthFormat()
+   const auto = t.typstCanvasImageHeightAuto
    const count = grid.columns.length
    const counts = Array.from({ length: Math.max(MAX_OFFERED_COLUMNS, count) }, (_unused, index) => String(index + 1))
 
@@ -90,6 +94,22 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
                className="w-full"
             />
          </TypstInspectorField>
+         {grid.repeat !== undefined && (
+            <TypstInspectorField
+               label={t.typstGridRowGap}
+               reset={grid.rowGap === undefined ? null : { to: auto, onReset: () => operations.patchNode('grid', { rowGap: undefined }, 'rowGap') }}
+            >
+               <LengthField
+                  value={storedLengthOf(grid.rowGap)}
+                  range={GAP_RANGE}
+                  allowEmpty
+                  placeholder={auto}
+                  ariaLabel={t.typstGridRowGap}
+                  onCommit={next => operations.patchNode('grid', { rowGap: next === null ? undefined : enteredLength(next) }, 'rowGap')}
+                  className="w-full"
+               />
+            </TypstInspectorField>
+         )}
          <TypstInspectorField
             label={t.typstGridVerticalAlign}
             reset={grid.verticalAlign === undefined ? null : { to: t.typstGridAlignTop, onReset: () => operations.patchNode('grid', { verticalAlign: undefined }, 'verticalAlign') }}
@@ -105,6 +125,15 @@ export function TypstGridInspector({ grid, operations }: { grid: GridNode; opera
                ariaLabel={t.typstGridVerticalAlign}
             />
          </TypstInspectorField>
+         {grid.repeat !== undefined && (
+            <TypstInspectorField label={t.typstGridRowBreaks} help={t.typstGridKeepRowsHint}>
+               <Checkbox
+                  checked={grid.splitRows !== true}
+                  onChange={checked => operations.patchNode('grid', { splitRows: checked ? undefined : true }, 'splitRows')}
+                  label={t.typstGridKeepRows}
+               />
+            </TypstInspectorField>
+         )}
       </>
    )
 }

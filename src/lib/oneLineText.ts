@@ -1,4 +1,4 @@
-// The line height and digit centring every clipped or fixed-height one-line piece of text wears.
+// The line height every clipped or fixed-height one-line piece of text wears (count digits: `lib/countDigits.ts`).
 
 /** The line height of one line of text in a box that clips it (`truncate`, `overflow-hidden`) or fixes its height.
  *  A line box as tall as the font size (`leading-none`) ends above the descenders of g, y, p, q and j, and a clipping

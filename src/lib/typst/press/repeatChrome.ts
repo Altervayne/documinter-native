@@ -6,9 +6,10 @@
  * page, each copy has a faint outline, and the selected node of the template carries the selection ring in the copy
  * it was picked in and a linked ring in every other copy drawn. A repeated grid row selected is its own template: its
  * rows take the rings, not the outlines. The Block panel's line names the picked copy, and the selection leaves a
- * copy that no longer prints for the repeat itself. A copy of a Repeat never splits, so one taller than a page runs
- * past the paper's bottom edge, which Typst does silently: the click map reports its overflow, and the page, the
- * Structure panel and the Block panel say so. Read from the compile's boxes, matched to the document as it is.
+ * copy that no longer prints for the repeat itself. A copy of a Repeat never splits, nor does a repeated row kept on
+ * one page, so one taller than a page runs past the paper's bottom edge, which Typst does silently: the click map
+ * reports its overflow, and the page, the Structure panel and the Block panel say so. Read from the compile's boxes,
+ * matched to the document as it is.
  *
  * A table printing a tree is its own template, as a repeated grid row is: each printed line is a copy, boxed as the
  * union of its cells, and a click in one keeps its trail as the selected copy. What the panel says about the lines
@@ -63,8 +64,8 @@ export interface PageRepeatChrome {
    linkedRings:  ClickRegion[]
 }
 
-/** A copy of a Repeat taller than a page in the compile shown: its box on the page it prints on, cut at the page's
- *  body while its ink runs on past the paper's bottom edge. */
+/** A copy of a Repeat or a kept repeated row taller than a page in the compile shown: its box on the page it prints
+ *  on, cut at the page's body while its ink runs on past the paper's bottom edge. */
 export interface TooTallCopy {
    holderId: NodeId
    copy:     CopyTrail
@@ -297,13 +298,15 @@ export function repeatChromeOn(chrome: ReadonlyMap<number, PageRepeatChrome>, pa
 // # TOO TALL #
 // ############
 
-/** The copies of the Repeats taller than a page in a compile's click map, in the map's order, each once (a copy never
- *  splits, so it prints on one page). A repeated grid row's copies are rows, which break across pages: never here. */
+/** The copies of the Repeats and repeated grid rows taller than a page in a compile's click map, in the map's order,
+ *  each once (a copy never splits, so it prints on one page). Only a kept row runs past its page: a row free to
+ *  split breaks across the pages instead. */
 export function tooTallCopies(document: TypstDocument, clickMap: readonly ClickRegion[]): TooTallCopy[] {
    const found: TooTallCopy[] = []
    for (const region of clickMap) {
       if (region.copy === undefined || region.overflow === undefined) continue
-      if (findNode(document, region.id)?.node.kind !== 'repeat') continue
+      const kind = findNode(document, region.id)?.node.kind
+      if (kind !== 'repeat' && kind !== 'grid') continue
       if (found.some(entry => entry.holderId === region.id && sameCopy(entry.copy, region.copy))) continue
       found.push({ holderId: region.id, copy: region.copy, page: region.page, region })
    }

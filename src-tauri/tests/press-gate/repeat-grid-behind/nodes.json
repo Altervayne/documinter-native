@@ -9,45 +9,45 @@
     "id": "papers-row",
     "file": "/main.typ",
     "start": 409,
-    "end": 1476,
+    "end": 1847,
     "repeat": true
   },
   {
     "id": "paper-mark",
     "file": "/main.typ",
-    "start": 836,
-    "end": 1029,
+    "start": 1027,
+    "end": 1220,
     "anchor": "place-paper-mark",
     "measuresOverflow": true
   },
   {
     "id": "paper-number-text",
     "file": "/main.typ",
-    "start": 1031,
-    "end": 1047
+    "start": 1222,
+    "end": 1238
   },
   {
     "id": "paper-name-text",
     "file": "/main.typ",
-    "start": 1129,
-    "end": 1154
+    "start": 1338,
+    "end": 1363
   },
   {
     "id": "paper-maker-text",
     "file": "/main.typ",
-    "start": 1156,
-    "end": 1182
+    "start": 1365,
+    "end": 1391
   },
   {
     "id": "paper-weights-text",
     "file": "/main.typ",
-    "start": 1264,
-    "end": 1292
+    "start": 1491,
+    "end": 1519
   },
   {
     "id": "paper-price-text",
     "file": "/main.typ",
-    "start": 1388,
-    "end": 1448
+    "start": 1633,
+    "end": 1693
   }
 ]

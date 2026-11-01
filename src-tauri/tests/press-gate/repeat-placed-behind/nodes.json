@@ -78,37 +78,37 @@
     "id": "papers-row",
     "file": "/main.typ",
     "start": 1537,
-    "end": 2409,
+    "end": 2780,
     "repeat": true
   },
   {
     "id": "paper-number-text",
     "file": "/main.typ",
-    "start": 1964,
-    "end": 1980
+    "start": 2155,
+    "end": 2171
   },
   {
     "id": "paper-name-text",
     "file": "/main.typ",
-    "start": 2062,
-    "end": 2087
+    "start": 2271,
+    "end": 2296
   },
   {
     "id": "paper-maker-text",
     "file": "/main.typ",
-    "start": 2089,
-    "end": 2115
+    "start": 2298,
+    "end": 2324
   },
   {
     "id": "paper-weights-text",
     "file": "/main.typ",
-    "start": 2197,
-    "end": 2225
+    "start": 2424,
+    "end": 2452
   },
   {
     "id": "paper-price-text",
     "file": "/main.typ",
-    "start": 2321,
-    "end": 2381
+    "start": 2566,
+    "end": 2626
   }
 ]

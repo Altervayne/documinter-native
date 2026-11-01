@@ -154,15 +154,21 @@ describe('the hairline of a node hidden in every copy', () => {
 describe('a copy taller than a page', () => {
    const overflow = { overflowPt: 400, hiddenLines: 0 }
 
-   it('is a copy of a Repeat whose box reports an overflow, once, never a repeated grid row or a box of no copy', () => {
+   it('is a copy of a Repeat whose box reports an overflow, once, never a box of no copy', () => {
       const document = buildExhibitorDocument({ activeSample: EXHIBITOR_SAMPLES.long })
       const map: ClickRegion[] = CLICK_MAP.map(region => {
          if (region.id === CARDS_ID && region.copy?.[0] === 2) return { ...region, overflow }
-         if (region.id === PAPERS_ID || (region.id === CARDS_ID && region.copy === undefined)) return { ...region, overflow }
+         if ((region.id === PAPERS_ID || region.id === CARDS_ID) && region.copy === undefined) return { ...region, overflow }
          return region
       })
       expect(tooTallCopies(document, [...map, { ...card(2)[0], overflow }]).map(entry => [entry.holderId, entry.copy, entry.page])).toEqual([[CARDS_ID, [2], 0]])
       expect(tooTallCopies(document, CLICK_MAP)).toEqual([])
+   })
+
+   it('is a row of a repeated grid row kept on one page whose box reports an overflow', () => {
+      const document = buildExhibitorDocument()
+      const map: ClickRegion[] = CLICK_MAP.map(region => (region.id === PAPERS_ID && region.copy?.[0] === 1 ? { ...region, overflow } : region))
+      expect(tooTallCopies(document, map).map(entry => [entry.holderId, entry.copy, entry.page])).toEqual([[PAPERS_ID, [1], 1]])
    })
 
    it('names the item its copy prints in the sample shown', () => {

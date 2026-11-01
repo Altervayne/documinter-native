@@ -139,9 +139,9 @@
   row-gutter: 1.2em,
   ..for row in printed-rows {
     (
-      grid.cell(fill: color-at("color", from: row))[#block[#hide[#block(width: 100%)[X]]]],
-      grid.cell(fill: rgb("#fafafa"))[#block[#field("name", from: row)]],
-      grid.cell(fill: color-at("sheet.accent", fallback: rgb("#f4f4f4")))[#block[#hide[#block(width: 100%)[X]]]],
+      grid.cell(fill: color-at("color", from: row))[#block(breakable: false)[#hide[#block(width: 100%)[X]]]],
+      grid.cell(fill: rgb("#fafafa"))[#block(breakable: false)[#field("name", from: row)]],
+      grid.cell(fill: color-at("sheet.accent", fallback: rgb("#f4f4f4")))[#block(breakable: false)[#hide[#block(width: 100%)[X]]]],
     )
   },
 )]
@@ -154,8 +154,8 @@
   row-gutter: 1.2em,
   ..for row in printed-rows {
     (
-      grid.cell(fill: color-at(none, from: row))[#block[#hide[#block(width: 100%)[X]]]],
-      [#block[#field(none, from: row)]],
+      grid.cell(fill: color-at(none, from: row))[#block(breakable: false)[#hide[#block(width: 100%)[X]]]],
+      [#block(breakable: false)[#field(none, from: row)]],
     )
   },
 )]

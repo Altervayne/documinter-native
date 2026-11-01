@@ -158,7 +158,9 @@ function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | n
 }
 
 function columnsChanged(node: FlowNode, leaf: BlockNode | null): boolean {
-   if (node.kind === 'grid') return node.columnGap !== undefined || node.verticalAlign !== undefined
+   if (node.kind === 'grid') {
+      return node.columnGap !== undefined || node.verticalAlign !== undefined || (node.repeat !== undefined && (node.rowGap !== undefined || node.splitRows === true))
+   }
    if (node.kind === 'repeat') return node.columns !== undefined || node.gap !== undefined
    if (leaf === null) return false
    return (leaf.columnAlign ?? []).some(align => align !== 'left') || leaf.columnWidths !== undefined

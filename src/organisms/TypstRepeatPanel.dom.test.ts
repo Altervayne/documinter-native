@@ -335,6 +335,37 @@ describe('the Repeat\'s Block panel', () => {
       expect(editing().selectedId).toBe(PAPERS_ID)
    })
 
+   it('sets the space between a repeated grid row\'s rows and keeps each row on one page by default, one step each', () => {
+      render(buildExhibitorDocument())
+      select(PAPERS_ID)
+      const columns = section('columns')
+      const rowGap = find(`input[aria-label="${t.typstGridRowGap}"]`, columns) as HTMLInputElement
+      expect(rowGap.value).toBe('2')
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      act(() => { rowGap.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+      act(() => {
+         setter?.call(rowGap, '5')
+         rowGap.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => { rowGap.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+      expect(stage.commits).toEqual([typstPropertyUndoKind(PAPERS_ID, 'rowGap')])
+      expect(findNode(stage.current, PAPERS_ID)?.node).toMatchObject({ rowGap: { unit: 'mm', value: 5 } })
+
+      const keep = find('[role="checkbox"]', section('columns'))
+      expect([keep.textContent, keep.getAttribute('aria-checked')]).toEqual([t.typstGridKeepRows, 'true'])
+      expect(section('columns').textContent).toContain(t.typstGridKeepRowsHint)
+      click(keep)
+      expect(stage.commits).toEqual([typstPropertyUndoKind(PAPERS_ID, 'rowGap'), typstPropertyUndoKind(PAPERS_ID, 'splitRows')])
+      expect(findNode(stage.current, PAPERS_ID)?.node).toMatchObject({ splitRows: true })
+      expect(find('[role="checkbox"]', section('columns')).getAttribute('aria-checked')).toBe('false')
+      click(find('[role="checkbox"]', section('columns')))
+      expect(findNode(stage.current, PAPERS_ID)?.node).toMatchObject({ splitRows: undefined })
+
+      select(CARDS_ID)
+      expect(section('columns').textContent).not.toContain(t.typstGridRowGap)
+      expect(section('columns').querySelector('[role="checkbox"]')).toBeNull()
+   })
+
    it('says in how many copies a node of the template is hidden, in its Data', () => {
       render(buildExhibitorDocument())
       select('card-offer')

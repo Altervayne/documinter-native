@@ -122,26 +122,53 @@ describe('the repeat golden folders', () => {
       expect(previewBundle(CASES[2]).main).toContain('let printed-rows = rows("exhibitors").enumerate().filter(((_, item)) => hall-a(item))\n')
    })
 
-   it('print a repeated grid row whose items take a background as one band: the gap moved into the cells', () => {
+   it('print a repeated grid row whose items take a background as one band: the gaps moved into the cells, its ends past the grid', () => {
       const papers = previewBundle(CASES[5]).main
-      expect(papers).toContain('  column-gutter: 0pt,\n  inset: (x: 4mm / 2),\n  row-gutter: 2mm,')
+      expect(papers).toContain('[#pad(x: -2mm, y: -2mm / 2)[#grid(\n  columns: (2mm, auto, auto, 1fr, auto, 2mm),\n  column-gutter: 0pt,\n  inset: (x: 4mm / 2, y: 2mm / 2),\n  row-gutter: 0pt,')
+      expect(papers).toContain('grid.cell(inset: 0pt, stroke: (left: none, top: none, bottom: none), ..if premium(row) { (fill: rgb("#eef1f0")) })[],')
+      expect(papers).toContain('grid.cell(inset: 0pt, stroke: (right: none, top: none, bottom: none), ..if premium(row) { (fill: rgb("#eef1f0")) })[],\n    )\n  },\n)]]')
       expect(papers).not.toContain('column-gutter: 4mm')
       const plain = buildPapersDocument()
       const grid = plain.flow[1]
       const untinted: TypstDocument = { ...plain, flow: [plain.flow[0], grid.kind === 'grid' && grid.repeat !== undefined ? { ...grid, repeat: { array: grid.repeat.array } } : grid] }
       const source = emitTypstDocument(untinted, CASES[5].envelope, previewEmitOptions(() => null)).main
       expect(source).toContain('column-gutter: 4mm')
-      expect(source).not.toContain('inset: (x:')
+      expect(source).toContain('columns: (auto, auto, 1fr, auto),')
+      expect(source).not.toContain('inset: (')
+      expect(source).not.toContain('#pad(')
+   })
+
+   it('count the band\'s ends out of a share of the grid\'s width', () => {
+      const document = buildPapersDocument()
+      const grid = document.flow[1]
+      if (grid.kind !== 'grid') throw new Error('the papers row is a grid')
+      const shared: TypstDocument = { ...document, flow: [document.flow[0], { ...grid, columns: [{ kind: 'percent', value: 20 }, { kind: 'length', length: { unit: 'mm', value: 30 } }, { kind: 'fr', value: 1 }, { kind: 'auto' }] }] }
+      const source = emitTypstDocument(shared, CASES[5].envelope, previewEmitOptions(() => null)).main
+      expect(source).toContain('columns: (2mm, 20% - 20% * 2 * 2mm, 30mm, 1fr, auto, 2mm),')
+   })
+
+   it('keep each repeated row on one page unless the grid lets its rows split', () => {
+      const papers = previewBundle(CASES[5]).main
+      expect(papers.match(/#block\(breakable: false\)\[/g)).toHaveLength(4)
+      expect(papers).not.toContain('#block[')
+      const document = buildPapersDocument()
+      const grid = document.flow[1]
+      if (grid.kind !== 'grid') throw new Error('the papers row is a grid')
+      const split: TypstDocument = { ...document, flow: [document.flow[0], { ...grid, splitRows: true }] }
+      const source = emitTypstDocument(split, CASES[5].envelope, previewEmitOptions(() => null)).main
+      expect(source).not.toContain('breakable: false')
+      expect(source.match(/#block\[/g)).toHaveLength(4)
    })
 
    it('keep the flow\'s block spacing between the copies of a repeated grid row with no row gap, and leave a plain grid as it is', async () => {
       const gapless = CASES[11]
       for (const source of [previewBundle(gapless).main, ...await exportedSources(gapless)]) {
-         expect(source).toContain('  column-gutter: 0pt,\n  inset: (x: 4mm / 2),\n  row-gutter: 1.2em,')
+         expect(source).toContain('[#pad(x: -2mm, y: -1.2em / 2)[#grid(')
+         expect(source).toContain('  column-gutter: 0pt,\n  inset: (x: 4mm / 2, y: 1.2em / 2),\n  row-gutter: 0pt,')
       }
       const papers = previewBundle(CASES[5]).main
-      expect(papers).toContain('row-gutter: 2mm,')
-      expect(papers).not.toContain('row-gutter: 1.2em')
+      expect(papers).toContain('inset: (x: 4mm / 2, y: 2mm / 2),')
+      expect(papers).not.toContain('1.2em')
       const document = buildPapersWithoutRowGapDocument()
       const grid = document.flow[1]
       if (grid.kind !== 'grid') throw new Error('the papers row is a grid')

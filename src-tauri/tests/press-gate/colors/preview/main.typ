@@ -34,9 +34,9 @@
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-paper-row-" + str(row-index))
     (
-      grid.cell(fill: color-at("color", from: row))[#block[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-swatch>]]#row-copy],
-      grid.cell(fill: rgb("#fafafa"))[#block[#field("name", from: row)]#row-copy],
-      grid.cell(fill: color-at("sheet.accent", fallback: rgb("#f4f4f4")))[#block[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-accent>]]#row-copy],
+      grid.cell(fill: color-at("color", from: row))[#block(breakable: false)[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-swatch>]]#row-copy],
+      grid.cell(fill: rgb("#fafafa"))[#block(breakable: false)[#field("name", from: row)]#row-copy],
+      grid.cell(fill: color-at("sheet.accent", fallback: rgb("#f4f4f4")))[#block(breakable: false)[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-accent>]]#row-copy],
     )
   },
 )]
@@ -50,8 +50,8 @@
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-tiles-row-" + str(row-index))
     (
-      grid.cell(fill: color-at(none, from: row))[#block[#hide[#block(width: 100%)[X#metadata(none)] <blk-tile-swatch>]]#row-copy],
-      [#block[#field(none, from: row)]#row-copy],
+      grid.cell(fill: color-at(none, from: row))[#block(breakable: false)[#hide[#block(width: 100%)[X#metadata(none)] <blk-tile-swatch>]]#row-copy],
+      [#block(breakable: false)[#field(none, from: row)]#row-copy],
     )
   },
 )]

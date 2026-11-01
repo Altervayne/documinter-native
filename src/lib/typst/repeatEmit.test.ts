@@ -170,13 +170,13 @@ describe('a Repeat', () => {
 describe('a repeated grid row', () => {
    const fixture = buildRepeatFixture()
 
-   it('binds the copy label once per item and sets it on a plain block in every cell', () => {
+   it('binds the copy label once per item and sets it on an unbreakable block in every cell', () => {
       expect(preview(fixture)).toContain([
          '  ..for (row-number, (row-index, row)) in printed-rows.enumerate(start: 1) {',
          '    let row-copy = label("rep-papers-" + str(row-index))',
          '    (',
-         '      [#block[#str(row-number)]#row-copy],',
-         '      [#block[#field("description", from: row)]#row-copy],',
+         '      [#block(breakable: false)[#str(row-number)]#row-copy],',
+         '      [#block(breakable: false)[#field("description", from: row)]#row-copy],',
          '    )',
          '  },',
       ].join('\n'))
@@ -184,7 +184,7 @@ describe('a repeated grid row', () => {
 
    it('writes each cell in its block without a label in an export', () => {
       const source = exported(fixture)
-      expect(source).toContain('  ..for (row-number, row) in printed-rows.enumerate(start: 1) {\n    (\n      [#block[#str(row-number)]],\n')
+      expect(source).toContain('  ..for (row-number, row) in printed-rows.enumerate(start: 1) {\n    (\n      [#block(breakable: false)[#str(row-number)]],\n')
       expect(source).not.toContain('row-copy')
    })
 
@@ -193,8 +193,8 @@ describe('a repeated grid row', () => {
       if (grid?.kind !== 'grid') throw new Error('the fixture holds the papers grid')
       const emptied = { ...grid, cells: grid.cells.map(cell => ({ ...cell, body: [] })) }
       const source = preview(withRepeat(emptied))
-      expect(source).toContain('[#block[#hide[#block[X#metadata(none)] <blk-paper-number>]]#row-copy]')
-      expect(source).toContain('[#block[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-name>]]#row-copy]')
+      expect(source).toContain('[#block(breakable: false)[#hide[#block[X#metadata(none)] <blk-paper-number>]]#row-copy]')
+      expect(source).toContain('[#block(breakable: false)[#hide[#block(width: 100%)[X#metadata(none)] <blk-paper-name>]]#row-copy]')
    })
 
    it('fills each cell with the item background after the cell\'s own fill', () => {
@@ -205,7 +205,7 @@ describe('a repeated grid row', () => {
          cells: grid.cells.map((cell, index) => (index === 0 ? { ...cell, fill: '#ffffff', align: 'right' as const } : cell)),
          repeat: { array: 'items', itemRules: { styles: [styleRule(compare('items[].amount', 'greater', 100), { background: '#eef1f0' }, 'large')] } },
       }
-      expect(preview(withRepeat(filled))).toContain('grid.cell(fill: rgb("#ffffff"), ..if large(row) { (fill: rgb("#eef1f0")) }, align: right)[#block[')
+      expect(preview(withRepeat(filled))).toContain('grid.cell(fill: rgb("#ffffff"), ..if large(row) { (fill: rgb("#eef1f0")) }, align: right)[#block(breakable: false)[')
    })
 })
 

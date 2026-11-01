@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { insertionAfterLastInView, insertionGaps, nearestInsertionGap, type NodeBox, type PageContentArea } from './insertionGap'
+import { insertionAfterLastInView, insertionGaps, nearestInsertionGap, pageBreakIndices, type NodeBox, type PageContentArea } from './insertionGap'
 
 function box(page: number, top: number, bottom: number, left = 100, right = 500): NodeBox {
    return { page, top, bottom, left, right }
@@ -64,6 +64,46 @@ describe('insertion gaps from node boxes', () => {
       expect(gaps.find(gap => gap.index === 1)?.y).toBe(1310)
    })
 
+   it('lands the head of the next page after a page break and keeps the foot before it', () => {
+      const nodes = [
+         { index: 0, boxes: [box(0, 100, 900)] },
+         { index: 1, boxes: [] },
+         { index: 2, boxes: [box(1, 1100, 1200)] },
+      ]
+      const gaps = insertionGaps(nodes, 3, [], 0, new Set(), new Set([1]))
+      expect(gaps.map(gap => [gap.index, gap.page, gap.y])).toEqual([[0, 0, 95], [1, 0, 905], [2, 1, 1095], [3, 1, 1205]])
+   })
+
+   it('offers a place on each side of a page break that starts no page', () => {
+      const nodes = [
+         { index: 0, boxes: [box(0, 100, 140)] },
+         { index: 1, boxes: [] },
+         { index: 2, boxes: [box(0, 170, 200)] },
+      ]
+      const gaps = insertionGaps(nodes, 3, [], 0, new Set(), new Set([1]))
+      expect(gaps.map(gap => [gap.index, gap.y])).toEqual([[0, 95], [1, 150], [2, 160], [3, 205]])
+   })
+
+   it('offers the place after a trailing page break', () => {
+      const nodes = [
+         { index: 0, boxes: [box(0, 100, 140)] },
+         { index: 1, boxes: [] },
+      ]
+      const gaps = insertionGaps(nodes, 2, [], 0, new Set(), new Set([1]))
+      expect(gaps.map(gap => gap.index)).toEqual([0, 1, 2])
+   })
+
+   it('names a page break once when the sample also hides blocks around it', () => {
+      const nodes = [
+         { index: 0, boxes: [box(0, 100, 900)] },
+         { index: 1, boxes: [] },
+         { index: 2, boxes: [] },
+         { index: 3, boxes: [box(1, 1100, 1200)] },
+      ]
+      const gaps = insertionGaps(nodes, 4, [], 0, new Set([1]), new Set([2]))
+      expect(gaps.filter(gap => gap.page === 1).map(gap => gap.index)).toEqual([3, 4])
+   })
+
    it('falls back to the top of the first page when nothing is drawn', () => {
       expect(insertionGaps([{ index: 0, boxes: [] }], 2, [{ top: 80, left: 60, right: 540 }]))
          .toEqual([{ index: 2, page: 0, y: 80, left: 60, right: 540 }])
@@ -94,6 +134,13 @@ describe('insertion gaps from node boxes', () => {
       expect(nearestInsertionGap(gaps, 20)?.index).toBe(0)
       expect(nearestInsertionGap(gaps, 900)?.index).toBe(2)
       expect(nearestInsertionGap([], 100)).toBeNull()
+   })
+})
+
+describe('page break indices', () => {
+   it('lists the breaks of a flow by index', () => {
+      expect([...pageBreakIndices([{ kind: 'paragraph' }, { kind: 'break' }, { kind: 'grid' }, { kind: 'break' }])]).toEqual([1, 3])
+      expect(pageBreakIndices([]).size).toBe(0)
    })
 })
 

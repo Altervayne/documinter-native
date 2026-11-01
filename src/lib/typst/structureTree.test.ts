@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { buildOutline, buildStructureTree } from './structureTree'
+import { buildOutline, buildStructureTree, visibleStructureLines, type StructureRow } from './structureTree'
 import { buildTypstFixture, FRENCH_TITLE, sequentialIds } from './model/fixtures'
 import { blankTypstDocument } from './model/blank'
 import { nodeHome } from './nodeHome'
@@ -123,5 +123,50 @@ describe('where a node lives', () => {
       expect(nodeHome(document, 'header-text')).toEqual({ kind: 'template', masterName: 'Main' })
       expect(nodeHome(document, 'wide-first-header')).toEqual({ kind: 'template', masterName: 'Wide' })
       expect(nodeHome(document, 'missing')).toBeNull()
+   })
+})
+
+describe('the lines Structure shows under folded rows', () => {
+   function row(nodeId: string, kind: StructureRow['kind'], depth: number, tag: StructureRow['tag'] = null): StructureRow {
+      return { nodeId, kind, depth, preview: '', name: '', isEmpty: false, tag, hasEditorWindow: false, tableSize: null, repeatArray: null }
+   }
+   const rows = [
+      row('intro', 'paragraph', 0),
+      row('cards', 'repeat', 0, 'repeats'),
+      row('card-name', 'paragraph', 1),
+      row('inner', 'repeat', 1, 'repeats'),
+      row('inner-text', 'paragraph', 2),
+      row('card-offer', 'paragraph', 1),
+      row('papers', 'grid-row', 0, 'repeats'),
+      row('paper-text', 'paragraph', 1),
+      row('plain-grid', 'grid-row', 0, 'grid'),
+      row('plain-text', 'paragraph', 1),
+      row('empty-repeat', 'repeat', 0, 'noArray'),
+   ]
+
+   it('marks only a Repeat or a repeated grid row that holds something as foldable', () => {
+      const lines = visibleStructureLines(rows, new Set())
+      expect(lines.map(line => line.row.nodeId)).toEqual(rows.map(entry => entry.nodeId))
+      expect(lines.filter(line => line.isFoldable).map(line => line.row.nodeId)).toEqual(['cards', 'inner', 'papers'])
+      expect(lines.some(line => line.isFolded)).toBe(false)
+   })
+
+   it('hides everything under a folded row up to the next row at its level', () => {
+      const lines = visibleStructureLines(rows, new Set(['cards']))
+      expect(lines.map(line => line.row.nodeId)).toEqual(['intro', 'cards', 'papers', 'paper-text', 'plain-grid', 'plain-text', 'empty-repeat'])
+      expect(lines.find(line => line.row.nodeId === 'cards')?.isFolded).toBe(true)
+   })
+
+   it('keeps a fold inside a folded row for when it opens', () => {
+      const lines = visibleStructureLines(rows, new Set(['cards', 'inner']))
+      expect(lines.map(line => line.row.nodeId)).toContain('papers')
+      const reopened = visibleStructureLines(rows, new Set(['inner']))
+      expect(reopened.map(line => line.row.nodeId)).not.toContain('inner-text')
+      expect(reopened.map(line => line.row.nodeId)).toContain('card-offer')
+   })
+
+   it('ignores the fold of a row that cannot fold', () => {
+      const lines = visibleStructureLines(rows, new Set(['plain-grid', 'intro']))
+      expect(lines).toHaveLength(rows.length)
    })
 })

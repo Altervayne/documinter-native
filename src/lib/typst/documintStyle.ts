@@ -93,7 +93,7 @@ export function typstLength(length: Length): string {
    return `${length.value}${length.unit}`
 }
 
-function typstTrack(track: TrackSize): string {
+export function typstTrack(track: TrackSize): string {
    switch (track.kind) {
       case 'auto':    return 'auto'
       case 'fr':      return `${track.value}fr`

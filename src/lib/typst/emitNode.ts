@@ -20,7 +20,7 @@ import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
    AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
-   PlacedNode, RepeatNode, SlotOverflow, TypstAsset, TypstStyles,
+   PlacedNode, RepeatNode, SlotOverflow, TrackSize, TypstAsset, TypstStyles,
 } from './model/types'
 import type { BoundProperty } from './model/propertyFrom'
 import type { RepeatSource } from './model/pressScope'
@@ -36,7 +36,7 @@ import { blankHeightIn, nestedBandFit } from './bandFit'
 import { isBlankText, isEmptyNode } from './emptyNodes'
 import { FALLBACK_IMAGE_ASPECT } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'
-import { typstLength, typstRgb, typstTrackList } from './documintStyle'
+import { typstLength, typstRgb, typstTrack, typstTrackList } from './documintStyle'
 import { leafAsBlock, leafBindings } from './model/leafBlock'
 import { contentAlignReach } from './model/placedContentAlign'
 import { isImageFrame } from './model/placedOperations'
@@ -67,6 +67,9 @@ const BOUND_BORDER_WIDTH = '1pt'
 // with the others', and the rounding of its corners, a node background's.
 const COPY_INSET = '2.5mm'
 const COPY_RADIUS = '2pt'
+
+// How far the band of a tinted repeated row reaches past the grid's outer edges, into the space around the grid.
+const BAND_OUTSET = '2mm'
 
 const PLACE_ALIGNMENTS: Record<PlaceAlign, string> = {
    'top-left':     'top + left',
@@ -308,10 +311,12 @@ function cellAlignment(cell: GridCell, rowVertical: GridNode['verticalAlign']): 
 }
 
 /** What a cell of a repeated grid row adds for its item: the fills of the item style rules, after the cell's own
- *  so they win, and the name the copy label is bound to (null when the copy carries none). */
+ *  so they win, the name the copy label is bound to (null when the copy carries none), and whether its content
+ *  is kept whole on one page. */
 interface CellCopy {
    fills: readonly string[]
    label: string | null
+   kept:  boolean
 }
 
 /** Whether each cell of a grid, in row-major order, spans an `auto` column, its place found past the cells that
@@ -351,7 +356,8 @@ function cellContext(context: FlowEmitContext, autoColumn: boolean): FlowEmitCon
  *  hidden line under its own anchor, recorded under the cell's id, so the page boxes the cell, draws its placeholder
  *  and takes a drop into it; nothing prints. A cell of a repeated row holds its content in a plain block, the box its
  *  copy label goes on (a label on a grid cell never reaches the page; a full-width block would widen an `auto`
- *  column). */
+ *  column). A kept row's blocks never break: one that does not fit moves its whole row to the next page, and one
+ *  taller than a page is cut at the page's body, as a Repeat's copy is. */
 function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode['verticalAlign'], context: FlowEmitContext, copy?: CellCopy): void {
    const settings: string[] = []
    if (cell.colSpan !== undefined && cell.colSpan > 1) settings.push(`colspan: ${cell.colSpan}`)
@@ -362,7 +368,7 @@ function writeCell(writer: SourceWriter, cell: GridCell, verticalAlign: GridNode
    const alignment = cellAlignment(cell, verticalAlign)
    if (alignment !== null) settings.push(`align: ${alignment}`)
    writer.syntax(settings.length > 0 ? `grid.cell(${settings.join(', ')})[` : '[')
-   if (copy !== undefined) writer.syntax('#block[')
+   if (copy !== undefined) writer.syntax(copy.kept ? '#block(breakable: false)[' : '#block[')
    if (cell.body.length === 0) {
       const anchor = blankAnchor(context, cell.id)
       writer.node(cell.id, 'cell', target => target.syntax(`#hide[${blankLine(context, anchor)}]`), anchor === null ? {} : { anchor })
@@ -383,21 +389,50 @@ interface GridForm {
 const PLAIN_GRID: GridForm = { repeated: false, band: false }
 
 /** A grid's own arguments: its tracks, gaps and alignment. In the preview a grid with an `auto` column strokes its
- *  cells with lines nothing sees, so the page reports where that column was laid out. A band grid moves its column
- *  gap into the cells, half on each side, so a tinted row prints as one band: text keeps the gap between columns, the
- *  outer edges move in by half of it. A repeated row with no row gap of its own keeps the flow's block spacing between
- *  its copies, as a Repeat does: a cell ends at its last baseline and starts at its first cap height, so with no
- *  gutter one copy's descenders run into the next copy's capitals. */
+ *  cells with lines nothing sees, so the page reports where that column was laid out. A repeated row with no row gap
+ *  of its own keeps the flow's block spacing between its copies, as a Repeat does: a cell ends at its last baseline
+ *  and starts at its first cap height, so with no gutter one copy's descenders run into the next copy's capitals.
+ *  A band grid moves its gaps into the cells, half on each side, so a tinted row prints as one band reaching halfway
+ *  into the space around it: text keeps the gap between columns, the outer edges move in by half of it. Its outer
+ *  columns are the band's ends, laid out in the grid's negative padding (`writeRepeatedGrid`). */
 function gridSettings(grid: GridNode, context: FlowEmitContext, form: GridForm = PLAIN_GRID): string[] {
-   const settings = [`columns: ${typstTrackList(grid.columns)}`]
+   const settings = [`columns: ${form.band ? bandTrackList(grid.columns) : typstTrackList(grid.columns)}`]
    if (grid.rows !== undefined && grid.rows.length > 0) settings.push(`rows: ${typstTrackList(grid.rows)}`)
-   if (grid.columnGap !== undefined && form.band && grid.columnGap.value > 0) settings.push('column-gutter: 0pt', `inset: (x: ${typstLength(grid.columnGap)} / 2)`)
-   else if (grid.columnGap !== undefined) settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
-   if (grid.rowGap !== undefined) settings.push(`row-gutter: ${typstLength(grid.rowGap)}`)
-   else if (form.repeated) settings.push(`row-gutter: ${FLOW_BLOCK_SPACING}`)
+   const insets: string[] = []
+   if (grid.columnGap !== undefined && form.band && grid.columnGap.value > 0) {
+      settings.push('column-gutter: 0pt')
+      insets.push(`x: ${typstLength(grid.columnGap)} / 2`)
+   } else if (grid.columnGap !== undefined) {
+      settings.push(`column-gutter: ${typstLength(grid.columnGap)}`)
+   }
+   if (form.band) settings.push(`inset: (${[...insets, `y: ${rowGapOf(grid)} / 2`].join(', ')})`, 'row-gutter: 0pt')
+   else if (grid.rowGap !== undefined || form.repeated) settings.push(`row-gutter: ${rowGapOf(grid)}`)
    if (grid.verticalAlign !== undefined) settings.push(`align: ${grid.verticalAlign}`)
-   if (context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')) settings.push(`stroke: ${PROBE_STROKE}`)
+   if (drawsLineProbes(grid, context)) settings.push(`stroke: ${PROBE_STROKE}`)
    return settings
+}
+
+/** The space between the rows of a grid: its own, else the flow's block spacing. */
+function rowGapOf(grid: GridNode): string {
+   return grid.rowGap === undefined ? FLOW_BLOCK_SPACING : typstLength(grid.rowGap)
+}
+
+function drawsLineProbes(grid: GridNode, context: FlowEmitContext): boolean {
+   return context.lineProbes === true && grid.columns.some(track => track.kind === 'auto')
+}
+
+/** A band grid's tracks: the grid's own between the band's two ends. The grid is laid out wider by both ends, so a
+ *  share of its width counts the ends out and every column keeps the width it has without them. */
+function bandTrackList(tracks: readonly TrackSize[]): string {
+   const shares = tracks.map(track => (track.kind === 'percent' ? `${track.value}% - ${track.value}% * 2 * ${BAND_OUTSET}` : typstTrack(track)))
+   return `(${[BAND_OUTSET, ...shares, BAND_OUTSET].join(', ')})`
+}
+
+/** One end of a tinted row's band: an empty cell past the grid's outer edge taking the item's background. It draws
+ *  no probe line of its own, so the page reports the grid's columns alone. */
+function bandEndCell(side: 'left' | 'right', fills: readonly string[], probed: boolean): string {
+   const settings = ['inset: 0pt', ...(probed ? [`stroke: (${side}: none, top: none, bottom: none)`] : []), ...fills]
+   return `grid.cell(${settings.join(', ')})[]`
 }
 
 /** A grid, or the blank line a grid with no cell keeps under its anchor. */
@@ -498,8 +533,11 @@ function writeRepeat(writer: SourceWriter, repeat: RepeatNode, source: RepeatSou
 }
 
 /** A grid whose one row prints once per printed item, its columns shared by every item. In the preview the copy
- *  label is bound once per item and set on every cell; each cell takes the item's background as its fill, the
- *  cells of a row meeting as one band. */
+ *  label is bound once per item and set on every cell. Each row is kept on one page unless the grid lets its rows
+ *  split. Each cell takes the item's background as its fill, the cells of a row meeting as one band; the band
+ *  reaches halfway into the space between the rows, so neighbouring tinted rows meet, and past the grid's outer
+ *  edges by an end cell on each side. The grid is laid out in a negative padding as large as that reach, which
+ *  moves no text: every line sits where it sits with no band. */
 function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatSource, context: FlowEmitContext, fills: readonly string[], anchor: string | null): void {
    const loop = grid.cells.length === 0 ? null : itemLoop(grid, source, context)
    if (loop === null) {
@@ -507,19 +545,25 @@ function writeRepeatedGrid(writer: SourceWriter, grid: GridNode, source: RepeatS
       return
    }
    const labeled = context.copyLabels === true
-   const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null }
+   const band = loop.fills.length > 0
+   const probed = drawsLineProbes(grid, context)
+   const copy: CellCopy = { fills: loop.fills, label: labeled ? loop.scope.copy : null, kept: grid.splitRows !== true }
    const template: FlowEmitContext = labeled ? { ...loop.template, copyLabel: loop.scope.copy } : loop.template
    writeGuarded(writer, loop, () => framed(writer, fills, () => {
-      writer.syntax(`#grid(\n  ${gridSettings(grid, context, { repeated: true, band: loop.fills.length > 0 }).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
+      if (band) writer.syntax(`#pad(x: -${BAND_OUTSET}, y: -${rowGapOf(grid)} / 2)[`)
+      writer.syntax(`#grid(\n  ${gridSettings(grid, context, { repeated: true, band }).join(',\n  ')},\n  ${loopOpening(loop)}\n`)
       if (labeled) writer.syntax(`    let ${loop.scope.copy} = ${copyLabel(grid.id, loop.scope.depth)}\n`)
       writer.syntax('    (')
+      if (band) writer.syntax(`\n      ${bandEndCell('left', loop.fills, probed)},`)
       const autoColumns = autoColumnCells(grid)
       grid.cells.forEach((cell, index) => {
          writer.syntax('\n      ')
          writeCell(writer, cell, grid.verticalAlign, cellContext(template, autoColumns[index]), copy)
          writer.syntax(',')
       })
+      if (band) writer.syntax(`\n      ${bandEndCell('right', loop.fills, probed)},`)
       writer.syntax('\n    )\n  },\n)')
+      if (band) writer.syntax(']')
    }))
 }
 

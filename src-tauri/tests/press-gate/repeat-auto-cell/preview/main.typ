@@ -20,20 +20,22 @@
 
 #{
   let printed-rows = rows("papers").enumerate()
-  if printed-rows.len() > 0 [#grid(
-  columns: (auto, auto, 1fr, auto),
+  if printed-rows.len() > 0 [#pad(x: -2mm, y: -2mm / 2)[#grid(
+  columns: (2mm, auto, auto, 1fr, auto, 2mm),
   column-gutter: 0pt,
-  inset: (x: 4mm / 2),
-  row-gutter: 2mm,
+  inset: (x: 4mm / 2, y: 2mm / 2),
+  row-gutter: 0pt,
   stroke: rgb(0, 0, 0, 0),
   ..for (row-number, (row-index, row)) in printed-rows.enumerate(start: 1) {
     let row-copy = label("rep-papers-row-" + str(row-index))
     (
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#str(row-number)]#row-copy],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#hide[#block[X#metadata(none)] <blk-paper-name>]]#row-copy],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#field("weights", from: row)]#row-copy],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) }, align: right)[#block[#field("price", from: row, format: "money", currency: "EUR")]#row-copy],
+      grid.cell(inset: 0pt, stroke: (left: none, top: none, bottom: none), ..if premium(row) { (fill: rgb("#eef1f0")) })[],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#str(row-number)]#row-copy],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#hide[#block[X#metadata(none)] <blk-paper-name>]]#row-copy],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#field("weights", from: row)]#row-copy],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) }, align: right)[#block(breakable: false)[#field("price", from: row, format: "money", currency: "EUR")]#row-copy],
+      grid.cell(inset: 0pt, stroke: (right: none, top: none, bottom: none), ..if premium(row) { (fill: rgb("#eef1f0")) })[],
     )
   },
-)]
+)]]
 }

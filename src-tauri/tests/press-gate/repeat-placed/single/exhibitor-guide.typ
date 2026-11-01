@@ -160,20 +160,22 @@ Stand #field("stand", from: row), Hall #field("hall", from: row)
 
 #{
   let printed-rows = rows("papers")
-  if printed-rows.len() > 0 [#grid(
-  columns: (auto, auto, 1fr, auto),
+  if printed-rows.len() > 0 [#pad(x: -2mm, y: -2mm / 2)[#grid(
+  columns: (2mm, auto, auto, 1fr, auto, 2mm),
   column-gutter: 0pt,
-  inset: (x: 4mm / 2),
-  row-gutter: 2mm,
+  inset: (x: 4mm / 2, y: 2mm / 2),
+  row-gutter: 0pt,
   ..for (row-number, row) in printed-rows.enumerate(start: 1) {
     (
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#str(row-number)]],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#field("name", from: row)
+      grid.cell(inset: 0pt, ..if premium(row) { (fill: rgb("#eef1f0")) })[],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#str(row-number)]],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#field("name", from: row)
 
 #field("maker", from: row)]],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block[#field("weights", from: row)]],
-      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) }, align: right)[#block[#field("price", from: row, format: "money", currency: "EUR")]],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) })[#block(breakable: false)[#field("weights", from: row)]],
+      grid.cell(..if premium(row) { (fill: rgb("#eef1f0")) }, align: right)[#block(breakable: false)[#field("price", from: row, format: "money", currency: "EUR")]],
+      grid.cell(inset: 0pt, ..if premium(row) { (fill: rgb("#eef1f0")) })[],
     )
   },
-)]
+)]]
 }

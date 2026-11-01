@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { ColorPicker } from 'react-piqua-color'
 
 // -- Hook Imports --
-import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
+import { DEFAULT_MARGIN, useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
 
 // #########
 // # TYPES #
@@ -131,8 +131,9 @@ export function ColorSwatchPopover({ anchorRect, value, title, resetLabel, onPic
       // open picker is always the topmost transient interaction.
       <div
          ref={ref}
-         className="fixed z-[10001] w-62 rounded-lg border border-border bg-raised shadow-xl overflow-hidden"
-         style={{ top, left, animation: 'menu-in 120ms ease-out both', transformOrigin: '0% 0%' }}
+         className="fixed z-[10001] w-62 rounded-lg border border-border bg-raised shadow-xl overflow-x-hidden overflow-y-auto"
+         // Capped to the viewport minus the clamp's edge margins, so a picker taller than the room scrolls inside.
+         style={{ top, left, maxHeight: `calc(100vh - ${2 * DEFAULT_MARGIN}px)`, animation: 'menu-in 120ms ease-out both', transformOrigin: '0% 0%' }}
          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}
       >
          <div className="px-2 pt-2 pb-1.5">

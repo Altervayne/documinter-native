@@ -25,7 +25,7 @@ import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 // -- Utils Imports --
 import { isPastDragActivation } from '../lib/dragActivation'
 import { pageAtY } from '../lib/typst/canvasPages'
-import { insertionGaps, nearestInsertionGap } from '../lib/typst/insertionGap'
+import { insertionGaps, nearestInsertionGap, pageBreakIndices } from '../lib/typst/insertionGap'
 import { isStayingMove, moveDestination, resolveMoveDrop } from '../lib/typst/moveDropTarget'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { hiddenFlowIndices } from '../lib/typst/press/hiddenNodes'
@@ -83,7 +83,7 @@ function asDrop(target: MoveDropTarget): ListOrBodyDrop {
  *  mode (on the page under the pointer). */
 function listGapAt(document: TypstDocument, canvas: Element, nodeId: NodeId, mode: CanvasMode, pointerY: number): ListGap | null {
    if (mode === 'content') {
-      const gaps = insertionGaps(readFlowBoxes(document, canvas, true), document.flow.length, readPageAreas(document, canvas), 0, hiddenFlowIndices(document))
+      const gaps = insertionGaps(readFlowBoxes(document, canvas, true), document.flow.length, readPageAreas(document, canvas), 0, hiddenFlowIndices(document), pageBreakIndices(document.flow))
       const gap = nearestInsertionGap(gaps, pointerY)
       return gap === null ? null : { parent: { kind: 'flow' }, gap }
    }

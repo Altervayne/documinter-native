@@ -4,7 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 
 // -- Utils Imports --
 import { isPastDragActivation } from '../../lib/dragActivation'
-import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
+import { insertionGaps, nearestInsertionGap, pageBreakIndices } from '../../lib/typst/insertionGap'
 import { canAnchor } from '../../lib/typst/model/placedAnchors'
 import { hiddenFlowIndices } from '../../lib/typst/press/hiddenNodes'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
@@ -79,7 +79,7 @@ export function catalogDropAt(
       const drop = readPlacedDrop(typstDocument, canvas, pointerX, pointerY, altKey)
       return drop === null ? null : { kind: 'placed', drop }
    }
-   const gaps = insertionGaps(readFlowBoxes(typstDocument, canvas), typstDocument.flow.length, readPageAreas(typstDocument, canvas), 0, hiddenFlowIndices(typstDocument))
+   const gaps = insertionGaps(readFlowBoxes(typstDocument, canvas), typstDocument.flow.length, readPageAreas(typstDocument, canvas), 0, hiddenFlowIndices(typstDocument), pageBreakIndices(typstDocument.flow))
    return resolveCatalogDrop(kind, pointerX, pointerY, nearestInsertionGap(gaps, pointerY), readDropBodies(typstDocument, canvas))
 }
 

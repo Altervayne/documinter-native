@@ -152,7 +152,7 @@
   row-gutter: 1.2em,
   ..for row in printed-rows {
     (
-      [#block[#align(center)[#data-image(none, from: row, fallback: image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 3 3\"><image href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEUlEQVR42mOYNXMaBDFgYQEA8UEQEuMpBl8AAAAASUVORK5CYII=\" x=\"0\" y=\"0\" width=\"3\" height=\"3\" preserveAspectRatio=\"none\"/></svg>"), format: "svg", width: 50%), width: 50%)]]],
+      [#block(breakable: false)[#align(center)[#data-image(none, from: row, fallback: image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 3 3\"><image href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEUlEQVR42mOYNXMaBDFgYQEA8UEQEuMpBl8AAAAASUVORK5CYII=\" x=\"0\" y=\"0\" width=\"3\" height=\"3\" preserveAspectRatio=\"none\"/></svg>"), format: "svg", width: 50%), width: 50%)]]],
     )
   },
 )]

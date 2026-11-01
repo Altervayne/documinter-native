@@ -135,6 +135,35 @@ export function buildOutline(document: TypstDocument): OutlineEntry[] {
    return entries
 }
 
+/** A row as the panel draws it: whether it can fold the blocks under it, and whether it has. */
+export interface StructureLine {
+   row:        StructureRow
+   isFoldable: boolean
+   isFolded:   boolean
+}
+
+/**
+ * The rows of a list that show, each with its fold state. Only a Repeat and a grid repeating its row fold, and only
+ * when something sits under them; a folded row hides every row deeper than it, up to the next row at its level or
+ * above. A fold on a row inside a folded row is kept, so it comes back as it was.
+ */
+export function visibleStructureLines(rows: readonly StructureRow[], folded: ReadonlySet<NodeId>): StructureLine[] {
+   const lines: StructureLine[] = []
+   let hiddenBelow: number | null = null
+   rows.forEach((row, index) => {
+      if (hiddenBelow !== null) {
+         if (row.depth > hiddenBelow) return
+         hiddenBelow = null
+      }
+      const hasChildren = (rows[index + 1]?.depth ?? 0) > row.depth
+      const isFoldable = hasChildren && (row.kind === 'repeat' || (row.kind === 'grid-row' && row.tag === 'repeats'))
+      const isFolded = isFoldable && folded.has(row.nodeId)
+      lines.push({ row, isFoldable, isFolded })
+      if (isFolded) hiddenBelow = row.depth
+   })
+   return lines
+}
+
 export function buildStructureTree(document: TypstDocument): StructureTree {
    const templates = document.masters.map(master => {
       const sections: StructureTemplateSection[] = MASTER_SCOPES.map(pages => ({ showsOn: pages ?? 'every', rows: [] }))

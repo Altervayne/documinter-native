@@ -340,6 +340,24 @@ describe('the window', () => {
       expect(requested).toEqual([null])
    })
 
+   it('lists the problems in a capped scrolling area and keeps the count and the file buttons outside it', () => {
+      show(sheet({ logo: 'samples/encres-delorme.png' }), { problemsOpen: true })
+      const list = document.body.querySelector<HTMLElement>('[data-problem-list]')
+      expect(list).not.toBeNull()
+      expect(list!.className).toContain('overflow-y-auto')
+      expect(list!.className).toMatch(/max-h-/)
+      expect(list!.textContent).toContain('exhibitors[1].logo: no image samples/encres-delorme.png in this document.')
+      expect(list!.textContent).not.toContain(en.typstDataProblemsOne)
+      expect(list!.textContent).not.toContain(en.typstDataImport)
+      expect(list!.parentElement!.textContent).toContain(en.typstDataProblemsOne)
+      expect(list!.parentElement!.textContent).toContain(en.typstDataExport)
+   })
+
+   it('draws no problem area when the problems are folded away', () => {
+      show(sheet({ logo: 'samples/encres-delorme.png' }), { problemsOpen: false })
+      expect(document.body.querySelector('[data-problem-list]')).toBeNull()
+   })
+
    it('floats over the left dock', () => {
       show(sheet())
       const window = document.body.querySelector<HTMLElement>('.paw-window')

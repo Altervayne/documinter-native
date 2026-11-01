@@ -218,8 +218,9 @@ export function TypstBlockPanel() {
    }
 
    const anchoredCount = anchoredRunOf(editing.document, node.id).length
-   // A Repeat with a copy taller than a page warns in its Data section, marked on the header while it is collapsed.
-   const isTooTall = node.kind === 'repeat' && (editing.canvasFacts?.tooTallCopies ?? []).some(fact => fact.holderId === node.id)
+   // A Repeat or a repeated row with a copy taller than a page warns in its Data section, marked on the header while
+   // it is collapsed.
+   const isTooTall = (node.kind === 'repeat' || node.kind === 'grid') && (editing.canvasFacts?.tooTallCopies ?? []).some(fact => fact.holderId === node.id)
    return (
       <div className="flex min-h-0 flex-1 flex-col">
          <PanelHeader

@@ -609,7 +609,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkLeaf(node, path, version)
          return
       case 'grid':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'verticalAlign', 'cells'], version, false, ['repeat']))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'columns', 'rows', 'columnGap', 'rowGap', 'verticalAlign', 'cells'], version, false, ['repeat', 'splitRows']))
          expectArray(node.columns, `${path}.columns`).forEach((track, index) => checkTrackSize(track, `${path}.columns[${index}]`))
          optional(node, 'rows', path, (rows, rowsPath) => expectArray(rows, rowsPath).forEach((track, index) => checkTrackSize(track, `${rowsPath}[${index}]`)))
          optional(node, 'columnGap', path, checkLength)
@@ -629,6 +629,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
             optional(cell, 'from', cellPath, (from, fromPath) => checkFrom(from, fromPath, CELL_PROPERTIES))
          })
          optional(node, 'repeat', path, checkItemRepeat)
+         optional(node, 'splitRows', path, expectTrue)
          return
       case 'columns':
          expectKeys(node, path, nodeKeys(['kind', 'id', 'count', 'gutter', 'body'], version))

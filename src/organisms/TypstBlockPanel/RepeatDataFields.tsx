@@ -3,9 +3,9 @@
  * an array.... With one: the array's chip with Change..., how many items the sample holds (and how many print once
  * the Items filter leaves some out), the hint for what comes next, the Items filter, the Item style rules, the
  * group's visibility, the rules inside its template, and Stop repeating. A Repeat whose array holds no item in the
- * sample shown says why no copy prints, with a sample to preview; one with a copy taller than a page in the page's
- * last compile opens with the warning, Show it (the page scrolls to the copy) and Edit the sample (the Sample data
- * window opens at the item).
+ * sample shown says why no copy prints, with a sample to preview; one with a copy (a row) taller than a page in the
+ * page's last compile opens with the warning, Show it (the page scrolls to the copy) and Edit the sample (the Sample
+ * data window opens at the item).
  */
 
 // -- React Imports --
@@ -56,7 +56,7 @@ export function RepeatDataFields({ holder }: { holder: RepeatHolder }) {
    const ownStyles = holder.kind === 'grid' || (holder.rules?.styles ?? []).length > 0
    return (
       <>
-         {holder.kind === 'repeat' && <TooTallNote holderId={holder.id} array={array} />}
+         <TooTallNote holder={holder} array={array} />
          <RepeatArrayField holder={holder} array={array} />
          {/* Keyed by target: a condition removed with All items or Always is kept to put back only here. */}
          <VisibilityField key={`items:${holder.id}`} target={itemsTarget} help={t.typstItemsHint} />
@@ -137,15 +137,16 @@ function RepeatArrayField({ holder, array }: { holder: RepeatHolder; array: Data
    )
 }
 
-/** The warning for the first copy of a Repeat the page found taller than a page: it never splits, so its end is cut
- *  off. Show it scrolls the page to the copy; Edit the sample opens the active sample at the item. */
-function TooTallNote({ holderId, array }: { holderId: NodeId; array: DataPath }) {
+/** The warning for the first copy of a Repeat (or row of a kept repeated row) the page found taller than a page: it
+ *  never splits, so its end is cut off. Show it scrolls the page to the copy; Edit the sample opens the active
+ *  sample at the item. */
+function TooTallNote({ holder, array }: { holder: RepeatHolder; array: DataPath }) {
    const editing = useTypstEditing()
-   const fact = editing.canvasFacts?.tooTallCopies?.find(entry => entry.holderId === holderId)
-   return fact === undefined ? null : <TooTallWarning holderId={holderId} array={array} copy={fact.copy} />
+   const fact = editing.canvasFacts?.tooTallCopies?.find(entry => entry.holderId === holder.id)
+   return fact === undefined ? null : <TooTallWarning holderId={holder.id} isRow={holder.kind === 'grid'} array={array} copy={fact.copy} />
 }
 
-function TooTallWarning({ holderId, array, copy }: { holderId: NodeId; array: DataPath; copy: CopyTrail }) {
+function TooTallWarning({ holderId, isRow, array, copy }: { holderId: NodeId; isRow: boolean; array: DataPath; copy: CopyTrail }) {
    const { t } = useLang()
    const editing = useTypstEditing()
    const sampleWindow = useSampleWindow()
@@ -153,7 +154,7 @@ function TooTallWarning({ holderId, array, copy }: { holderId: NodeId; array: Da
    const name = copyItemName(editing.document, holderId, copy) ?? array
    return (
       <TypstPanelNote icon={<TriangleAlert size={13} />} tone="warning">
-         <span data-too-tall-note="">{t.typstTooTallNote.replace('{name}', () => name)}</span>
+         <span data-too-tall-note="">{(isRow ? t.typstTooTallRowNote : t.typstTooTallNote).replace('{name}', () => name)}</span>
          <span className="mt-1.5 flex gap-1.5">
             <Button size="sm" onClick={() => editing.reveal(holderId, copy)}>{t.typstShowIt}</Button>
             {sample !== null && (

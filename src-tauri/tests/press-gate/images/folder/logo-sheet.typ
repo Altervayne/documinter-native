@@ -153,7 +153,7 @@
   row-gutter: 1.2em,
   ..for row in printed-rows {
     (
-      [#block[#align(center)[#data-image(none, from: row, fallback: image("assets/7d53cd57942aca5095c678b02269b0e7.png", width: 50%), width: 50%)]]],
+      [#block(breakable: false)[#align(center)[#data-image(none, from: row, fallback: image("assets/7d53cd57942aca5095c678b02269b0e7.png", width: 50%), width: 50%)]]],
     )
   },
 )]

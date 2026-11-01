@@ -9,37 +9,37 @@
     "id": "papers-row",
     "file": "/main.typ",
     "start": 409,
-    "end": 1283,
+    "end": 1656,
     "repeat": true
   },
   {
     "id": "paper-number-text",
     "file": "/main.typ",
-    "start": 838,
-    "end": 854
+    "start": 1031,
+    "end": 1047
   },
   {
     "id": "paper-name-text",
     "file": "/main.typ",
-    "start": 936,
-    "end": 961
+    "start": 1147,
+    "end": 1172
   },
   {
     "id": "paper-maker-text",
     "file": "/main.typ",
-    "start": 963,
-    "end": 989
+    "start": 1174,
+    "end": 1200
   },
   {
     "id": "paper-weights-text",
     "file": "/main.typ",
-    "start": 1071,
-    "end": 1099
+    "start": 1300,
+    "end": 1328
   },
   {
     "id": "paper-price-text",
     "file": "/main.typ",
-    "start": 1195,
-    "end": 1255
+    "start": 1442,
+    "end": 1502
   }
 ]

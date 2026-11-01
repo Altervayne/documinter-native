@@ -16,7 +16,7 @@ import type { NodeMenuRequest } from './TypstNodeMenu'
 // -- Lib / Context Imports --
 import { selectedIconClassName, selectedRowClassName } from '../lib/selectedRow'
 import { blockKindLabel } from '../lib/typst/blockKinds'
-import { buildStructureTree } from '../lib/typst/structureTree'
+import { buildStructureTree, visibleStructureLines } from '../lib/typst/structureTree'
 import { paperTag, showsOnLabel } from '../lib/typst/templateWords'
 import { nodesHiddenInActiveSample, nodesHiddenInSomeItems } from '../lib/typst/press/hiddenNodes'
 import { repeatCountsOf, treeLinesOf } from '../lib/typst/press/repeatChrome'
@@ -30,6 +30,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstClipboardKeys } from '../hooks/useTypstClipboardKeys'
 import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { useStoredChoice } from '../hooks/useStoredChoice'
+import { useStructureFolds } from '../hooks/useStructureFolds'
 import { STRUCTURE_FOLDS_CHOICE } from '../lib/panelSettings'
 
 // -- Component Imports --
@@ -100,7 +101,8 @@ function rowTagOf(row: StructureRow, hiddenSome: ItemsHidden | undefined, isTooT
  *  nothing yet, an empty paragraph, is reachable here), leaving template mode; a click on a template's name opens
  *  it in template mode with nothing selected (its settings), on a template row with that node selected. A
  *  double-click opens a leaf's editor window, a right-click the node's menu; Delete removes the selected node where
- *  its mode allows. A section's chevron folds it. */
+ *  its mode allows. A section's chevron folds it; a Repeat's or a repeated grid row's folds the blocks of its
+ *  template under it (open by default, kept for the session). */
 export function TypstStructurePanel() {
    const { t } = useLang()
    const lengthFormat = useLengthFormat()
@@ -118,6 +120,7 @@ export function TypstStructurePanel() {
       return node === undefined ? [] : nodeRuleEntries(editing.document, node)
    }
    const [collapsedSections, setCollapsedSections] = useStoredChoice(STRUCTURE_FOLDS_CHOICE)
+   const folds = useStructureFolds()
    const scrollRef = useRef<HTMLDivElement>(null)
    const [menu, setMenu] = useState<NodeMenuRequest | null>(null)
 
@@ -175,7 +178,7 @@ export function TypstStructurePanel() {
             </div>
          )
       }
-      return section.rows.map(row => (
+      return visibleStructureLines(section.rows, folds.folded).map(({ row, isFoldable, isFolded }) => (
          <StructureRowButton
             key={row.nodeId}
             row={row}
@@ -183,6 +186,9 @@ export function TypstStructurePanel() {
             tag={tagOfRow(row)}
             rules={rulesOf(row.nodeId)}
             isSelected={editing.selectedId === row.nodeId}
+            isFoldable={isFoldable}
+            isFolded={isFolded}
+            onToggleFold={() => folds.toggle(row.nodeId)}
             onSelect={() => selectTemplateRow(template.masterId, row.nodeId)}
             onOpen={anchor => openEditor(row, anchor)}
             onContextMenu={event => openMenu(row.nodeId, () => selectTemplateRow(template.masterId, row.nodeId), event)}
@@ -251,7 +257,7 @@ export function TypstStructurePanel() {
          })}
 
          <GroupLabel text={t.typstStructureFlow} />
-         {tree.flow.map(row => (
+         {visibleStructureLines(tree.flow, folds.folded).map(({ row, isFoldable, isFolded }) => (
             <StructureRowButton
                key={row.nodeId}
                row={row}
@@ -259,6 +265,9 @@ export function TypstStructurePanel() {
                tag={tagOfRow(row)}
                rules={rulesOf(row.nodeId)}
                isSelected={editing.selectedId === row.nodeId}
+               isFoldable={isFoldable}
+               isFolded={isFolded}
+               onToggleFold={() => folds.toggle(row.nodeId)}
                onSelect={() => selectRow(row.nodeId)}
                onOpen={anchor => openEditor(row, anchor)}
                onContextMenu={event => openMenu(row.nodeId, () => selectRow(row.nodeId), event)}
@@ -286,43 +295,64 @@ interface StructureRowButtonProps {
    /** The rules on the node and inside it, shown as its indicator chip. */
    rules:          readonly RuleEntry[]
    isSelected:     boolean
+   /** A Repeat or repeated grid row with blocks under it: it carries the fold arrow. */
+   isFoldable:     boolean
+   isFolded:       boolean
+   onToggleFold:   () => void
    onSelect:       () => void
    onOpen?:        (anchor: HTMLElement) => void
    onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void
 }
 
-function StructureRowButton({ row, isHidden, tag, rules, isSelected, onSelect, onOpen, onContextMenu }: StructureRowButtonProps) {
+function StructureRowButton({ row, isHidden, tag, rules, isSelected, isFoldable, isFolded, onToggleFold, onSelect, onOpen, onContextMenu }: StructureRowButtonProps) {
    const { t } = useLang()
    const unnamed = row.tableSize === null ? blockKindLabel(row.kind, t) : tableSizeLabel(row.tableSize, t)
    const repeatName = row.kind === 'repeat' && row.repeatArray !== null ? t.typstRepeatBracket.replace('{array}', () => row.repeatArray ?? '') : null
    const label = repeatName ?? (row.preview !== '' ? row.preview : row.name !== '' ? row.name : unnamed)
+   const foldLabel = isFolded ? t.typstStructureUnfoldRepeated : t.typstStructureFoldRepeated
    return (
-      <button
-         type="button"
-         data-structure-row={row.nodeId}
-         onClick={onSelect}
-         onDoubleClick={event => onOpen?.(event.currentTarget)}
-         onContextMenu={onContextMenu}
-         title={blockKindLabel(row.kind, t)}
-         className={`flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-1 text-left text-xs transition-colors cursor-pointer ${
-            isSelected ? '' : 'text-muted hover:text-text'
-         } ${selectedRowClassName(isSelected, { bar: true })}`}
-         style={{ paddingLeft: 4 + row.depth * INDENT_PX }}
-      >
-         <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${selectedIconClassName(isSelected, 'text-faint')} ${isHidden ? 'opacity-50' : ''}`} />
-         <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''} ${isHidden ? 'opacity-50' : ''}`}>{label}</span>
-         <RuleIndicator entries={rules} />
-         {isHidden ? (
-            <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
-         ) : tag !== null && (
-            <span
-               data-structure-tag={tag.isWarning === true ? 'warning' : ''}
-               className={`mr-1 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${tag.isData ? 'bg-data/14 text-data' : tag.isWarning === true ? 'bg-control text-yellow' : 'bg-control text-muted'}`}
+      // The arrow sits over the row's right end rather than inside the row button: a button never holds a button.
+      <div className="relative shrink-0">
+         <button
+            type="button"
+            data-structure-row={row.nodeId}
+            onClick={onSelect}
+            onDoubleClick={event => onOpen?.(event.currentTarget)}
+            onContextMenu={onContextMenu}
+            title={blockKindLabel(row.kind, t)}
+            className={`flex h-7 w-full items-center gap-1.5 rounded-md text-left text-xs transition-colors cursor-pointer ${isFoldable ? 'pr-6' : 'pr-1'} ${
+               isSelected ? '' : 'text-muted hover:text-text'
+            } ${selectedRowClassName(isSelected, { bar: true })}`}
+            style={{ paddingLeft: 4 + row.depth * INDENT_PX }}
+         >
+            <TypstBlockIcon kind={row.kind} size={13} className={`shrink-0 ${selectedIconClassName(isSelected, 'text-faint')} ${isHidden ? 'opacity-50' : ''}`} />
+            <span className={`min-w-0 flex-1 truncate ${row.isEmpty ? 'italic opacity-60' : ''} ${isHidden ? 'opacity-50' : ''}`}>{label}</span>
+            <RuleIndicator entries={rules} />
+            {isHidden ? (
+               <span className="mr-1 shrink-0 rounded bg-data/14 px-1.5 py-px font-mono text-[0.6rem] font-semibold text-data">{t.typstShowHiddenTag}</span>
+            ) : tag !== null && (
+               <span
+                  data-structure-tag={tag.isWarning === true ? 'warning' : ''}
+                  className={`mr-1 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-px font-mono text-[0.6rem] font-semibold ${tag.isData ? 'bg-data/14 text-data' : tag.isWarning === true ? 'bg-control text-yellow' : 'bg-control text-muted'}`}
+               >
+                  {tag.isWarning === true && <TriangleAlert size={11} className="shrink-0" />}
+                  {tag.text}
+               </span>
+            )}
+         </button>
+         {isFoldable && (
+            <button
+               type="button"
+               data-structure-fold={row.nodeId}
+               title={foldLabel}
+               aria-label={foldLabel}
+               aria-expanded={!isFolded}
+               onClick={onToggleFold}
+               className="absolute right-0.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-faint transition-colors hover:bg-hover hover:text-text"
             >
-               {tag.isWarning === true && <TriangleAlert size={11} className="shrink-0" />}
-               {tag.text}
-            </span>
+               {isFolded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+            </button>
          )}
-      </button>
+      </div>
    )
 }

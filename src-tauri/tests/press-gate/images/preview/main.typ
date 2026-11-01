@@ -31,7 +31,7 @@
   ..for (row-index, row) in printed-rows {
     let row-copy = label("rep-photos-row-" + str(row-index))
     (
-      [#block[#align(center)[#data-image(none, from: row, fallback: image("/assets/7d53cd57942aca5095c678b02269b0e7.png", width: 50%), width: 50%)]]#row-copy],
+      [#block(breakable: false)[#align(center)[#data-image(none, from: row, fallback: image("/assets/7d53cd57942aca5095c678b02269b0e7.png", width: 50%), width: 50%)]]#row-copy],
     )
   },
 )]
