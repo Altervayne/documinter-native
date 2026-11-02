@@ -36,7 +36,7 @@ const GUIDE_STEPS = { mm: 0.5 }
 
 const PERCENT_BOUNDS = { min: 0, max: 100 }
 
-const CHOOSER_CLASS = 'h-7 -ml-px rounded-r-md rounded-l-none border border-border bg-control pl-1.5 pr-5 font-mono text-[0.72rem] text-muted outline-none hover:bg-hover hover:text-text focus-visible:border-accent-fill disabled:opacity-50'
+const CHOOSER_CLASS = 'h-7 -ml-px shrink-0 rounded-r-md rounded-l-none border border-border bg-control pl-1.5 pr-6 font-mono text-[0.72rem] text-muted outline-none hover:bg-hover hover:text-text focus-visible:border-accent-fill disabled:opacity-50'
 
 // #########
 // # TYPES #
