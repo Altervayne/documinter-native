@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Icon Imports --
-import { FilePlus, Globe, Library, Palette, PencilRuler, Power } from 'lucide-react'
+import { FilePlus, Globe, Keyboard, Library, Palette, PencilRuler, Power } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../../contexts/LangContext'
@@ -33,6 +33,7 @@ import { EditingCategory } from './EditingCategory'
 import { GeneralCategory } from './GeneralCategory'
 import { LaunchCategory } from './LaunchCategory'
 import { NewDocumentsCategory } from './NewDocumentsCategory'
+import { ShortcutsCategory } from './ShortcutsCategory'
 import { SHOW_ALL, type SettingsFilter } from './settingsFilter'
 import { SETTINGS_CATEGORIES, hitsByCategory, searchSettings, type SettingsCategoryId, type SettingsRowId } from './settingsIndex'
 
@@ -68,6 +69,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, ReactNode> = {
    general:    <Globe size={15} />,
    appearance: <Palette size={15} />,
    editing:    <PencilRuler size={15} />,
+   shortcuts:  <Keyboard size={15} />,
    newExport:  <FilePlus size={15} />,
    launch:     <Power size={15} />,
    binders:    <Library size={15} />,
@@ -112,6 +114,8 @@ export function SettingsSection(props: SettingsSectionProps) {
    const searching = query.trim() !== ''
    const matches = searchSettings(query, { native })
    const hits = hitsByCategory(matches)
+   // The shortcut cards stand in two columns, which need more than the usual column.
+   const wide = !searching && current.id === 'shortcuts'
 
    function chooseCategory(category: SettingsCategoryId): void {
       setQuery('')
@@ -134,6 +138,7 @@ export function SettingsSection(props: SettingsSectionProps) {
                   onHighlightDataFieldsChange={props.onHighlightDataFieldsChange}
                />
             )
+         case 'shortcuts':  return <ShortcutsCategory filter={filter} />
          case 'newExport':  return <NewDocumentsCategory filter={filter} />
          case 'launch':     return <LaunchCategory filter={filter} />
          case 'binders':    return <BindersCategory filter={filter} />
@@ -180,7 +185,7 @@ export function SettingsSection(props: SettingsSectionProps) {
                })}
             </nav>
             <SectionContent>
-               <div className="flex max-w-[760px] flex-col gap-3.5">
+               <div className={clsx('flex flex-col gap-3.5', wide ? 'max-w-none' : 'max-w-[760px]')}>
                   {searching ? (
                      matches.length === 0 ? (
                         <p data-settings-no-match="" className="text-[13px] text-muted">{t.settingsNoMatch}</p>

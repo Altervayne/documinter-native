@@ -10,6 +10,7 @@ import type { CanvasZoom, ZoomCommand } from './canvasZoom'
 import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 
 // -- Utils Imports --
+import { shortcutText } from '../shortcuts/shortcutText'
 import { FIT_WIDTH, percentZoom, ZOOM_PRESETS, zoomPercentText } from './canvasZoom'
 
 // #########
@@ -31,20 +32,20 @@ export interface ZoomMenuItem {
 /** Zoom in and zoom out. */
 export function zoomStepItems(t: T): ZoomMenuItem[] {
    return [
-      { id: 'zoom-in', label: t.typstZoomIn, shortcut: t.shortcutZoomIn, checked: false, command: { kind: 'step', direction: 1 } },
-      { id: 'zoom-out', label: t.typstZoomOut, shortcut: t.shortcutZoomOut, checked: false, command: { kind: 'step', direction: -1 } },
+      { id: 'zoom-in', label: t.typstZoomIn, shortcut: shortcutText('zoomIn', t), checked: false, command: { kind: 'step', direction: 1 } },
+      { id: 'zoom-out', label: t.typstZoomOut, shortcut: shortcutText('zoomOut', t), checked: false, command: { kind: 'step', direction: -1 } },
    ]
 }
 
 /** Fit width, Fit page and Actual size, the current one checked. */
 export function zoomFitItems(zoom: CanvasZoom, t: T): ZoomMenuItem[] {
    return [
-      { id: 'zoom-fit-width', label: t.typstZoomFitWidth, shortcut: t.shortcutZoomFitWidth, checked: zoom.kind === 'fitWidth', command: { kind: 'set', zoom: FIT_WIDTH } },
+      { id: 'zoom-fit-width', label: t.typstZoomFitWidth, shortcut: shortcutText('zoomFitWidth', t), checked: zoom.kind === 'fitWidth', command: { kind: 'set', zoom: FIT_WIDTH } },
       { id: 'zoom-fit-page', label: t.typstZoomFitPage, checked: zoom.kind === 'fitPage', command: { kind: 'set', zoom: { kind: 'fitPage' } } },
       {
          id:       'zoom-actual',
          label:    `${t.typstZoomActual} (${zoomPercentText(100, t.typstZoomPercent)})`,
-         shortcut: t.shortcutZoomActual,
+         shortcut: shortcutText('zoomActual', t),
          checked:  isPercentAt(zoom, 100),
          command:  { kind: 'set', zoom: percentZoom(100) },
       },

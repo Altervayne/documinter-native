@@ -27,6 +27,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 
 // -- Lib Imports --
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { slugify } from '../../lib/text'
 import { readJsonText } from '../../lib/typst/model/jsonText'
 import { unknownSampleKeys, validateSample } from '../../lib/typst/model/pressData'
@@ -362,8 +363,8 @@ function OutlineKeys() {
    const key = (text: string) => <kbd className="rounded border border-border bg-control px-[5px] font-mono text-[10.5px] leading-[15px] text-text">{text}</kbd>
    return (
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-muted">
-         {t.typstTreeKeysHint} {key('Tab')}{t.typstTreeKeyIndent} {key('Shift+Tab')}{t.typstTreeKeyOutdent} {key(t.shortcutMoveUp)}{key(t.shortcutMoveDown)}{t.typstTreeKeyMove}
-         {' '}{key('Enter')}{t.typstTreeKeyAdd} {key(t.shortcutDeleteKey)}{t.typstTreeKeyDelete}
+         {t.typstTreeKeysHint} {key(shortcutText('sampleIndent', t))}{t.typstTreeKeyIndent} {key(shortcutText('sampleOutdent', t))}{t.typstTreeKeyOutdent} {key(shortcutText('sampleMoveUp', t))}{key(shortcutText('sampleMoveDown', t))}{t.typstTreeKeyMove}
+         {' '}{key(shortcutText('sampleAddBelow', t))}{t.typstTreeKeyAdd} {key(shortcutText('sampleDelete', t))}{t.typstTreeKeyDelete}
       </div>
    )
 }

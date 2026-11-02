@@ -18,6 +18,7 @@ import { ContextMenu, type ContextMenuEntry } from '../molecules/ContextMenu'
 
 // -- Lib Imports --
 import { PANE_SHORTCUT_KEYS } from '../lib/workspacePanes'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
 import type { T } from '../lib/i18n'
 
 // -- Context Imports --
@@ -64,7 +65,7 @@ interface MenuAnchor {
 export function WorkspacePaneHeader({ paneId, label, panes, onTogglePane, onSplit, onPointerDown, onPointerMove, onPointerUp }: WorkspacePaneHeaderProps) {
    const { t } = useLang()
    const [menu, setMenu] = useState<MenuAnchor | null>(null)
-   const shortcut = t[PANE_SHORTCUT_KEYS[paneId]]
+   const shortcut = shortcutText(PANE_SHORTCUT_KEYS[paneId], t)
 
    function openFromMore(event: ReactMouseEvent<HTMLButtonElement>) {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -133,7 +134,7 @@ function buildPaneMenuEntries(
 ): ContextMenuEntry[] {
    return [
       { type: 'title', label },
-      { label: t.closePane, icon: <X size={13} />, shortcut: t[PANE_SHORTCUT_KEYS[paneId]], onSelect: () => onTogglePane(paneId) },
+      { label: t.closePane, icon: <X size={13} />, shortcut: shortcutText(PANE_SHORTCUT_KEYS[paneId], t), onSelect: () => onTogglePane(paneId) },
       { type: 'separator' },
       { label: t.splitPaneRight, icon: <Columns2 size={13} />, onSelect: () => onSplit('right') },
       { label: t.splitPaneDown,  icon: <Rows2 size={13} />,    onSelect: () => onSplit('down') },
@@ -141,7 +142,7 @@ function buildPaneMenuEntries(
       { type: 'header', label: t.viewPanes },
       ...panes.map((pane): ContextMenuEntry => ({
          label:    pane.label,
-         shortcut: t[PANE_SHORTCUT_KEYS[pane.id]],
+         shortcut: shortcutText(PANE_SHORTCUT_KEYS[pane.id], t),
          checked:  pane.visible,
          onSelect: () => onTogglePane(pane.id),
       })),

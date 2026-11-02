@@ -18,6 +18,7 @@ import { useLang } from '../contexts/LangContext'
 
 // -- Utils Imports --
 import { zoomPercentText } from '../lib/typst/canvasZoom'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
 import { zoomLevelText, zoomMenuEntries } from '../lib/typst/zoomMenu'
 
 // -- Component Imports --
@@ -76,7 +77,7 @@ export function TypstZoomControl({ zoom, shownPercent, onCommand }: TypstZoomCon
       <div ref={controlRef} data-zoom-control="" className="inline-flex h-7 shrink-0 items-center gap-px rounded-[7px] border border-border bg-control px-0.5">
          <button
             type="button"
-            title={`${t.typstZoomOut} (${t.shortcutZoomOut})`}
+            title={`${t.typstZoomOut} (${shortcutText('zoomOut', t)})`}
             aria-label={t.typstZoomOut}
             onClick={() => onCommand({ kind: 'step', direction: -1 })}
             className={stepClasses}
@@ -100,7 +101,7 @@ export function TypstZoomControl({ zoom, shownPercent, onCommand }: TypstZoomCon
          </button>
          <button
             type="button"
-            title={`${t.typstZoomIn} (${t.shortcutZoomIn})`}
+            title={`${t.typstZoomIn} (${shortcutText('zoomIn', t)})`}
             aria-label={t.typstZoomIn}
             onClick={() => onCommand({ kind: 'step', direction: 1 })}
             className={stepClasses}

@@ -25,6 +25,7 @@ import { readDocumentFile } from '../lib/documentBackupFile'
 import type { DocPresentation } from '../lib/documentRecord'
 import type { MintBody } from '../lib/filesystem/mintFile'
 import { refusalMessage } from '../lib/refusalMessage'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
 import { pageViewGroup } from '../lib/typst/pageViewMenu'
 import type { TypstShellMenus } from '../contexts/typstShell'
 import { openTextFile } from '../lib/platform/fileTransfer'
@@ -379,7 +380,7 @@ export function HeaderMenuBar({
                      icon={<Undo2 size={16} />}
                      label={null}
                      name={t.undoAction}
-                     title={`${t.undoAction} (Ctrl+Z)`}
+                     title={`${t.undoAction} (${shortcutText('undo', t)})`}
                      onClick={onUndo}
                      disabled={!canUndo}
                   />
@@ -387,7 +388,7 @@ export function HeaderMenuBar({
                      icon={<Redo2 size={16} />}
                      label={null}
                      name={t.redoAction}
-                     title={`${t.redoAction} (Ctrl+Y)`}
+                     title={`${t.redoAction} (${shortcutText('redo', t)})`}
                      onClick={onRedo}
                      disabled={!canRedo}
                   />
@@ -411,7 +412,7 @@ export function HeaderMenuBar({
                      icon={<Download size={16} />}
                      label={facts.verbsFolded ? null : t.exportButton}
                      name={t.exportButton}
-                     title={`${t.exportButton} (Ctrl+E)`}
+                     title={`${t.exportButton} (${shortcutText('export', t)})`}
                      onClick={onOpenExport}
                      disabled={!hasDocument}
                   />

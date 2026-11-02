@@ -30,6 +30,7 @@ import { clsx } from '../lib/clsx'
 import { selectedIconClassName } from '../lib/selectedRow'
 import { ONE_LINE_LEADING } from '../lib/oneLineText'
 import { isTauri } from '../lib/platform'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
 import { filterBinders, stepHighlight } from '../lib/native/binderSearch'
 import { binderErrorText } from '../lib/native/binderFlowError'
 import { pickFolder } from '../lib/native/pickFolder'
@@ -256,7 +257,7 @@ export function BinderSwitcher({ openTabCount, folded = false, look = 'band', op
                            onChange={value => { setQuery(value); setHighlight(0) }}
                            onKeyDown={handleSearchKey}
                            placeholder={t.binderSearchSwitch}
-                           shortcut="Ctrl+Shift+O"
+                           shortcut={shortcutText('switchBinder', t)}
                            autoFocus
                         />
                      </div>

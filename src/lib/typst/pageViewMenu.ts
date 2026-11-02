@@ -9,6 +9,7 @@ import type { CanvasZoom, ZoomCommand } from './canvasZoom'
 import type { ViewMenuAction, ViewMenuGroup } from '../../molecules/ViewMenu'
 
 // -- Utils Imports --
+import { shortcutText } from '../shortcuts/shortcutText'
 import { zoomFitItems, zoomStepItems } from './zoomMenu'
 
 // #########
@@ -36,7 +37,7 @@ export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers,
    const rulers: ViewMenuAction = {
       id:       'rulers',
       label:    t.typstViewRulers,
-      shortcut: t.shortcutRulers,
+      shortcut: shortcutText('rulers', t),
       checked:  showRulers,
       disabled: onToggleRulers === null,
       onSelect: () => onToggleRulers?.(),
@@ -44,7 +45,7 @@ export function pageViewGroup({ zoom, onZoomCommand, showRulers, onToggleRulers,
    const guides: ViewMenuAction = {
       id:       'guides',
       label:    t.typstViewGuides,
-      shortcut: t.shortcutGuides,
+      shortcut: shortcutText('guides', t),
       checked:  showGuides,
       disabled: onToggleGuides === null,
       onSelect: () => onToggleGuides?.(),

@@ -25,6 +25,7 @@ import { useErrorLog } from '../../hooks/useErrorLog'
 
 // -- Utils Imports --
 import { formatReportLog } from '../../lib/errors'
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 
 // -- Type Imports --
 import type { MainMenuSection } from '../../lib/appView'
@@ -55,14 +56,14 @@ function Verbs({ children }: { children: ReactNode }) {
 
 function NewDocument({ onNewDocument }: { onNewDocument: () => void }) {
    const { t } = useLang()
-   return <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (Ctrl+N)`} onClick={onNewDocument} />
+   return <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (${shortcutText('newDocument', t)})`} onClick={onNewDocument} />
 }
 
 function BinderVerbs({ verbsRef }: { verbsRef: SectionVerbsRef }) {
    const { t } = useLang()
    return (
       <Verbs>
-         <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (Ctrl+N)`} onClick={() => verbsRef.current.newDocument?.()} />
+         <BandButton icon={<FilePlus size={16} />} label={t.newDocument} name={t.newDocument} title={`${t.newDocument} (${shortcutText('newDocument', t)})`} onClick={() => verbsRef.current.newDocument?.()} />
          <BandButton icon={<FolderPlus size={16} />} label={t.binderNewFolder} name={t.binderNewFolder} onClick={() => verbsRef.current.newFolder?.()} />
          <BandButton icon={<Upload size={16} />} label={t.fileImport} name={t.fileImport} onClick={() => verbsRef.current.importFile?.()} />
       </Verbs>

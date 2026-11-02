@@ -21,6 +21,7 @@ import { useLang } from '../../contexts/LangContext'
 import { useToast } from '../../contexts/ToastContext'
 
 // -- Lib Imports --
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { isJsonObject } from '../../lib/typst/model/jsonText'
 import { TREE_INDENT_DEPTH_CAP } from '../../lib/typst/model/treeBinding'
 import { itemCountLabel } from '../../lib/typst/press/dataLabels'
@@ -275,19 +276,19 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
          return refusal === null ? { disabled: false } : { disabled: true, hint: refusalText(refusal) }
       }
       return [
-         { label: t.typstTreeAddBelow, icon: <Plus size={13} />, shortcut: 'Enter', onSelect: () => addBelow(line) },
+         { label: t.typstTreeAddBelow, icon: <Plus size={13} />, shortcut: shortcutText('sampleAddBelow', t), onSelect: () => addBelow(line) },
          { label: t.typstTreeAddSub, icon: <CornerDownRight size={13} />, onSelect: () => addSub(line) },
          { type: 'separator' },
-         { label: t.typstTreeIndentAction, icon: <IndentIncrease size={13} />, shortcut: 'Tab', ...verb('indent'), onSelect: () => relocate('indent', line, false) },
-         { label: t.typstTreeOutdentAction, icon: <IndentDecrease size={13} />, shortcut: 'Shift+Tab', ...verb('outdent'), onSelect: () => relocate('outdent', line, false) },
-         { label: t.typstTreeMoveUp, icon: <ArrowUp size={13} />, shortcut: t.shortcutMoveUp, ...verb('up'), onSelect: () => move(line, -1, false) },
-         { label: t.typstTreeMoveDown, icon: <ArrowDown size={13} />, shortcut: t.shortcutMoveDown, ...verb('down'), onSelect: () => move(line, 1, false) },
+         { label: t.typstTreeIndentAction, icon: <IndentIncrease size={13} />, shortcut: shortcutText('sampleIndent', t), ...verb('indent'), onSelect: () => relocate('indent', line, false) },
+         { label: t.typstTreeOutdentAction, icon: <IndentDecrease size={13} />, shortcut: shortcutText('sampleOutdent', t), ...verb('outdent'), onSelect: () => relocate('outdent', line, false) },
+         { label: t.typstTreeMoveUp, icon: <ArrowUp size={13} />, shortcut: shortcutText('sampleMoveUp', t), ...verb('up'), onSelect: () => move(line, -1, false) },
+         { label: t.typstTreeMoveDown, icon: <ArrowDown size={13} />, shortcut: shortcutText('sampleMoveDown', t), ...verb('down'), onSelect: () => move(line, 1, false) },
          { type: 'separator' },
          {
             label: line.descendants === 0 ? t.typstTreeDeleteOne : t.typstTreeDeleteMany.replace('{count}', String(line.descendants)),
             icon: <Trash2 size={13} />,
             danger: true,
-            shortcut: t.shortcutDeleteKey,
+            shortcut: shortcutText('sampleDelete', t),
             onSelect: () => remove(line),
          },
       ]

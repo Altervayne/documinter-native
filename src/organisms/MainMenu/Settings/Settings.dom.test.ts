@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { SettingsSection } from '.'
 import { SETTINGS_INDEX, type SettingsCategoryId } from './settingsIndex'
+import { SHORTCUTS } from '../../../lib/shortcuts/shortcutRegistry'
 import { LangProvider } from '../../../contexts/LangContext'
 import { LengthUnitContext } from '../../../contexts/LengthUnitContext'
 import { NativeBinderProvider, type NativeBinderControls } from '../../../contexts/NativeBinderContext'
@@ -153,7 +154,7 @@ describe('the page', () => {
    it('opens on General with the categories in a list, Binders only in the desktop app', () => {
       render()
       expect([...container.querySelectorAll('[data-settings-category]')].map(button => button.getAttribute('data-settings-category')))
-         .toEqual(['general', 'appearance', 'editing', 'newExport', 'launch'])
+         .toEqual(['general', 'appearance', 'editing', 'shortcuts', 'newExport', 'launch'])
       expect(categoryButton('general').getAttribute('aria-current')).toBe('page')
       const on = categoryButton('general')
       expect(on.classList.contains('bg-selected')).toBe(true)
@@ -212,6 +213,7 @@ describe('the page', () => {
       expect(categoryButton('general').textContent).toBe('Général')
       expect(categoryButton('appearance').textContent).toBe('Apparence')
       expect(categoryButton('editing').textContent).toBe('Édition')
+      expect(categoryButton('shortcuts').textContent).toBe('Raccourcis clavier')
       expect(categoryButton('newExport').textContent).toBe('Nouveaux documents et export')
       expect(categoryButton('launch').textContent).toBe('Lancement')
       expect(searchField().placeholder).toBe('Rechercher un paramètre')
@@ -311,6 +313,71 @@ describe('Editing', () => {
       click(switchFor('Rulers'))
       expect(probe().rulers).toBe(true)
       expect(switchFor('Rulers').getAttribute('aria-checked')).toBe('true')
+   })
+})
+
+// ==== Keyboard shortcuts ====
+
+describe('Keyboard shortcuts', () => {
+   const caps = (id: string): string[] =>
+      [...container.querySelectorAll(`[data-setting-id="shortcut:${id}"] kbd`)].map(cap => cap.textContent ?? '')
+   const groups = (): string[] => [...container.querySelectorAll('[data-shortcut-group]')].map(group => group.getAttribute('data-shortcut-group')!)
+
+   it('lists every shortcut in seven cards, read-only, and leaves out the desktop-only row on the web', () => {
+      render({ category: 'shortcuts' })
+      expect(container.querySelector('h2')?.textContent).toBe('Keyboard shortcuts')
+      expect(groups().sort()).toEqual(['app', 'binder', 'clipboard', 'guides', 'page', 'sample', 'zoom'])
+      expect(rowIds()).toHaveLength(SHORTCUTS.length - 1)
+      expect(rowIds()).not.toContain('shortcut:switchBinder')
+      expect(container.querySelector('[data-shortcut-group] button, [data-shortcut-group] input')).toBeNull()
+      act(() => root.render(null))
+      render({ category: 'shortcuts', controls: makeControls() })
+      expect(rowIds()).toHaveLength(SHORTCUTS.length)
+      expect(caps('switchBinder')).toEqual(['Ctrl', 'Shift', 'O'])
+   })
+
+   it('draws a binding as key caps and several bindings joined by "or"', () => {
+      render({ category: 'shortcuts' })
+      expect(caps('redo')).toEqual(['Ctrl', 'Shift', 'Z', 'Ctrl', 'Y'])
+      expect(container.querySelector('[data-setting-id="shortcut:redo"]')?.textContent).toContain('or')
+      expect(caps('guideNudge')).toEqual(['Arrows'])
+      expect(caps('moveUp')).toEqual(['Alt', '\u2191'])
+      expect(caps('backToDocuments')).toEqual(['Esc'])
+      expect(container.querySelector('[data-setting-id="shortcut:backToDocuments"]')?.textContent).toContain('From the Main menu')
+   })
+
+   it('speaks French with the French key names and keeps Ctrl and Alt', () => {
+      render({ category: 'shortcuts', lang: 'fr' })
+      expect(container.querySelector('h2')?.textContent).toBe('Raccourcis clavier')
+      expect(caps('redo')).toEqual(['Ctrl', 'Maj', 'Z', 'Ctrl', 'Y'])
+      expect(caps('delete')).toEqual(['Suppr'])
+      expect(caps('editInWindow')).toEqual(['Entr\u00e9e'])
+      expect(caps('guideLetGo')).toEqual(['\u00c9chap'])
+      expect(caps('guideNudgeTen')).toEqual(['Maj', 'Fl\u00e8ches'])
+      expect(container.querySelector('[data-setting-id="shortcut:redo"]')?.textContent).toContain('ou')
+   })
+
+   it('finds the five guide rows for "guide" and for "rep\u00e8re", under their category with the card title kept', () => {
+      render({ controls: makeControls() })
+      for (const query of ['guide', 'rep\u00e8re']) {
+         typeInto(searchField(), query)
+         expect(container.querySelector('[data-settings-hits="shortcuts"]')?.textContent).toBe('5')
+         expect(container.querySelector('[data-settings-hits="editing"]')?.textContent).toBe('1')
+         expect(rowIds().filter(id => id.startsWith('shortcut:')).sort())
+            .toEqual(['shortcut:guideDelete', 'shortcut:guideLetGo', 'shortcut:guideNudge', 'shortcut:guideNudgeTen', 'shortcut:guides'])
+         expect(groups()).toEqual(['guides'])
+         expect(container.querySelector('[data-settings-result="shortcuts"]')?.textContent).toContain('Guides')
+      }
+   })
+
+   it('finds a row by its keys in either language, and by where it applies', () => {
+      render({ controls: makeControls() })
+      typeInto(searchField(), 'Suppr')
+      expect(rowIds()).toContain('shortcut:delete')
+      typeInto(searchField(), 'Ctrl+;')
+      expect(rowIds()).toContain('shortcut:guides')
+      typeInto(searchField(), 'desktop app')
+      expect(rowIds()).toEqual(['shortcut:switchBinder'])
    })
 })
 
@@ -480,8 +547,8 @@ describe('the search', () => {
       typeInto(searchField(), 'THEME')
       expect(rowIds()).toContain('appTheme')
       typeInto(searchField(), 'repères')
-      expect(rowIds()).toEqual(['guides'])
-      expect(container.querySelector('[data-settings-results]')?.textContent).toBe('1 setting matches "repères"')
+      expect(rowIds()).toEqual(['guides', 'shortcut:guides'])
+      expect(container.querySelector('[data-settings-results]')?.textContent).toBe('2 settings match "repères"')
    })
 
    it('dims a category without a match but keeps it clickable, and leaves the search when one is chosen', () => {
@@ -498,7 +565,7 @@ describe('the search', () => {
       render()
       typeInto(searchField(), 'qqqqqq')
       expect(container.querySelector('[data-settings-no-match]')?.textContent).toBe('No match')
-      expect(container.querySelectorAll('[data-settings-category]').length).toBe(5)
+      expect(container.querySelectorAll('[data-settings-category]').length).toBe(6)
    })
 
    it('clears on Esc, and puts the chosen category back', () => {

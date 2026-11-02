@@ -5,6 +5,7 @@ import type { DocumentKind, PaneId, PaneNode } from '../types'
 import type { T } from '../lib/i18n'
 import { isPanelVisible } from '../lib/paneTree'
 import { PANE_SHORTCUT_KEYS, panesForKind } from '../lib/workspacePanes'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
 import { BAND_DROPDOWN_ROW_CLASSES } from './MenuEntryRow'
 
@@ -131,7 +132,7 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
                      >
                         <span className="shrink-0 flex items-center">{icon}</span>
                         <span className="flex-1 min-w-0">{t[labelKey]}</span>
-                        <span className="text-[11px] font-mono text-muted shrink-0 tabular-nums">{t[PANE_SHORTCUT_KEYS[id]]}</span>
+                        <span className="text-[11px] font-mono text-muted shrink-0 tabular-nums">{shortcutText(PANE_SHORTCUT_KEYS[id], t)}</span>
                         <span className="w-[13px] shrink-0 flex items-center justify-center">
                            {isActive && <Check size={13} className="text-accent-text" />}
                         </span>

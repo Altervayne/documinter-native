@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { translations } from '../../../lib/i18n'
+import { SHORTCUTS } from '../../../lib/shortcuts/shortcutRegistry'
 import {
    SETTINGS_CATEGORIES, SETTINGS_INDEX, foldForSearch, hitsByCategory, searchSettings, settingsMatchRange,
 } from './settingsIndex'
@@ -36,6 +37,40 @@ describe('the folding', () => {
       expect(settingsMatchRange('Thème de l\'application', 'theme')).toEqual({ start: 0, end: 5 })
       expect(settingsMatchRange('Tabs at launch', 'xyz')).toBeNull()
       expect(settingsMatchRange('Tabs at launch', '  ')).toBeNull()
+   })
+})
+
+describe('the shortcut rows', () => {
+   const shortcutIds = (query: string, native = true): string[] => ids(query, native).filter(id => id.startsWith('shortcut:')).sort()
+   const guideRows = ['shortcut:guideDelete', 'shortcut:guideLetGo', 'shortcut:guideNudge', 'shortcut:guideNudgeTen', 'shortcut:guides']
+
+   it('carries one row for every registered shortcut, in the Keyboard shortcuts category', () => {
+      const rows = SETTINGS_INDEX.filter(entry => entry.category === 'shortcuts')
+      expect(rows.map(entry => entry.id)).toEqual(SHORTCUTS.map(definition => `shortcut:${definition.id}`))
+   })
+
+   it('finds the five guide rows by "guide" and by "repère", accents ignored', () => {
+      expect(shortcutIds('guide')).toEqual(guideRows)
+      expect(shortcutIds('repère')).toEqual(guideRows)
+      expect(shortcutIds('REPERE')).toEqual(guideRows)
+   })
+
+   it('finds a row by its keys, written in either language', () => {
+      expect(shortcutIds('Suppr')).toContain('shortcut:delete')
+      expect(shortcutIds('Delete')).toContain('shortcut:delete')
+      expect(shortcutIds('Ctrl+;')).toEqual(['shortcut:guides'])
+      expect(shortcutIds('Ctrl+Maj+Z')).toEqual(['shortcut:redo'])
+      expect(shortcutIds('Ctrl+Shift+Z')).toEqual(['shortcut:redo'])
+   })
+
+   it('finds a row by where it applies', () => {
+      expect(shortcutIds('main menu')).toEqual(['shortcut:backToDocuments'])
+      expect(shortcutIds('menu principal')).toEqual(['shortcut:backToDocuments'])
+   })
+
+   it('leaves out the desktop-only row when it is not the desktop app', () => {
+      expect(shortcutIds('switch binder', true)).toEqual(['shortcut:switchBinder'])
+      expect(shortcutIds('switch binder', false)).toEqual([])
    })
 })
 
@@ -101,6 +136,6 @@ describe('searchSettings', () => {
 
    it('counts the hits of each category', () => {
       const hits = hitsByCategory(searchSettings('tabs', { native: true }))
-      expect(hits).toEqual({ general: 0, appearance: 1, editing: 0, newExport: 0, launch: 1, binders: 0 })
+      expect(hits).toEqual({ general: 0, appearance: 1, editing: 0, shortcuts: 0, newExport: 0, launch: 1, binders: 0 })
    })
 })

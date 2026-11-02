@@ -7,7 +7,7 @@
 
 // -- Type Imports --
 import type { DocumentKind, PaneId } from '../types'
-import type { T } from './i18n'
+import type { ShortcutId } from './shortcuts/shortcutRegistry'
 
 const DOCUMINT_PANES: readonly PaneId[] = ['wysiwyg', 'markdown', 'typst']
 const TYPST_PANES: readonly PaneId[] = ['typst-canvas', 'typst-source']
@@ -17,10 +17,10 @@ export function panesForKind(kind: DocumentKind): readonly PaneId[] {
 }
 
 /** The shortcut that shows or hides each pane, as the View menu and the pane menus print it. */
-export const PANE_SHORTCUT_KEYS: Record<PaneId, keyof T> = {
-   'wysiwyg':      'shortcutToggleWysiwyg',
-   'markdown':     'shortcutToggleMarkdown',
-   'typst':        'shortcutToggleTypst',
-   'typst-canvas': 'shortcutToggleTypstCanvas',
-   'typst-source': 'shortcutToggleTypstSource',
+export const PANE_SHORTCUT_KEYS: Record<PaneId, ShortcutId> = {
+   'wysiwyg':      'toggleWysiwyg',
+   'markdown':     'toggleMarkdown',
+   'typst':        'toggleTypstSource',
+   'typst-canvas': 'toggleTypstCanvas',
+   'typst-source': 'toggleTypstSource',
 }

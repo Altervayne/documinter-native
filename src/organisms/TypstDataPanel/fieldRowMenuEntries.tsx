@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 
 // -- Lib Imports --
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { fieldAt } from '../../lib/typst/model/dataPath'
 import { planFieldMove } from '../../lib/typst/model/pressFieldMoves'
 import { siblingsAt } from '../../lib/typst/model/pressFields'
@@ -30,8 +31,8 @@ export function fieldRowMenuEntries({ document, row, t, onNudge, onMoveTo, onDel
    const fields = pressOf(document).fields
    const siblingCount = siblingsAt(fields, row.parentPath)?.length ?? 0
    const entries: ContextMenuEntry[] = [
-      { label: t.typstDataMoveUp, icon: <ArrowUp size={13} />, shortcut: t.shortcutMoveUp, disabled: row.index === 0, onSelect: () => onNudge(-1) },
-      { label: t.typstDataMoveDown, icon: <ArrowDown size={13} />, shortcut: t.shortcutMoveDown, disabled: row.index >= siblingCount - 1, onSelect: () => onNudge(1) },
+      { label: t.typstDataMoveUp, icon: <ArrowUp size={13} />, shortcut: shortcutText('moveUp', t), disabled: row.index === 0, onSelect: () => onNudge(-1) },
+      { label: t.typstDataMoveDown, icon: <ArrowDown size={13} />, shortcut: shortcutText('moveDown', t), disabled: row.index >= siblingCount - 1, onSelect: () => onNudge(1) },
       { type: 'separator' },
       { type: 'header', label: t.typstDataMoveTo },
    ]

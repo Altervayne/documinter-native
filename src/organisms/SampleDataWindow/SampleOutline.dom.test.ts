@@ -9,6 +9,7 @@ import { SampleWindowProvider, useSampleWindow } from '../../contexts/SampleWind
 import { ToastProvider, useToast } from '../../contexts/ToastContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { translations, type Lang } from '../../lib/i18n'
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { buildTreeInvoiceDocument, TREE_SAMPLES } from '../../lib/typst/pressGate/invoiceTreeDocument'
 import { SampleDataWindow } from '.'
@@ -229,7 +230,7 @@ describe('the outline', () => {
       show()
       expect(footerText()).toContain(en.typstTreeKeysHint)
       expect(footerText()).toContain('Shift+Tab')
-      expect(footerText()).toContain(en.shortcutMoveUp)
+      expect(footerText()).toContain(shortcutText('sampleMoveUp', en))
    })
 
    it('words everything in French with its accents', () => {
@@ -412,8 +413,8 @@ describe('the line buttons and the More menu', () => {
       expect(text).toContain(en.typstTreeFirstHere)
       expect(text).toContain('Enter')
       expect(text).toContain('Shift+Tab')
-      expect(text).toContain(en.shortcutMoveUp)
-      expect(text).toContain(en.shortcutDeleteKey)
+      expect(text).toContain(shortcutText('sampleMoveUp', en))
+      expect(text).toContain(shortcutText('sampleDelete', en))
       expect(text).toContain('Delete this item and its 5 sub-items')
    })
 

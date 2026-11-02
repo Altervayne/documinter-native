@@ -19,16 +19,23 @@ import { settingsMatchRange, type SettingsRowId } from './settingsIndex'
 
 interface SettingsGroupProps {
    /** The small-caps title; left out while a search filters the rows. */
-   title?:   string
-   filter:   SettingsFilter
-   children: ReactNode
+   title?:     string
+   /** A muted line beside the title. */
+   titleHint?: string
+   /** Keeps the title while a search filters the rows, for a group whose name says where its rows apply. */
+   keepTitle?: boolean
+   filter:     SettingsFilter
+   children:   ReactNode
 }
 
-export function SettingsGroup({ title, filter, children }: SettingsGroupProps) {
+export function SettingsGroup({ title, titleHint, keepTitle = false, filter, children }: SettingsGroupProps) {
    return (
       <div className="rounded-[9px] bg-raised ring-1 ring-border">
-         {title !== undefined && filter.ids === null && (
-            <div className="px-4 pt-3 text-[11px] leading-none font-semibold uppercase tracking-[.06em] text-muted">{title}</div>
+         {title !== undefined && (filter.ids === null || keepTitle) && (
+            <div className="px-4 pt-3 text-[11px] leading-none font-semibold uppercase tracking-[.06em] text-muted">
+               {title}
+               {titleHint !== undefined && <small className="ml-2 text-[11.5px] font-normal normal-case tracking-normal text-faint">{titleHint}</small>}
+            </div>
          )}
          <div className="divide-y divide-border">{children}</div>
       </div>

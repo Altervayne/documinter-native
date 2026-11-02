@@ -29,6 +29,7 @@ import { useTypstRulerView } from '../../hooks/useTypstRulerView'
 
 // -- Utils Imports --
 import { LENGTH_UNITS, unitName, unitSymbol } from '../../lib/lengthUnits'
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { ruledGridStyle, ruledScrollCellStyle } from '../../lib/typst/rulerLayout'
 import { RULER_SIZE_PX } from '../../lib/typst/rulerScale'
 
@@ -199,9 +200,9 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
          },
       },
       { type: 'separator' },
-      { label: t.typstViewGuides, shortcut: t.shortcutGuides, checked: showGuides, onSelect: onToggleGuides },
+      { label: t.typstViewGuides, shortcut: shortcutText('guides', t), checked: showGuides, onSelect: onToggleGuides },
       { type: 'separator' },
-      { label: t.typstHideRulers, shortcut: t.shortcutRulers, onSelect: onHide },
+      { label: t.typstHideRulers, shortcut: shortcutText('rulers', t), onSelect: onHide },
    ]
 
    return (

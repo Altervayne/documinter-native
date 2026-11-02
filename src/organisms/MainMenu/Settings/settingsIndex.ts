@@ -8,6 +8,8 @@
 // -- Utils Imports --
 import { foldForSearch } from '../../../lib/foldForSearch'
 import { translations, type T } from '../../../lib/i18n'
+import { SHORTCUTS, type ShortcutId } from '../../../lib/shortcuts/shortcutRegistry'
+import { shortcutSearchText } from '../../../lib/shortcuts/shortcutText'
 
 export { foldForSearch }
 
@@ -15,13 +17,14 @@ export { foldForSearch }
 // # TYPES #
 // #########
 
-export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'newExport' | 'launch' | 'binders'
+export type SettingsCategoryId = 'general' | 'appearance' | 'editing' | 'shortcuts' | 'newExport' | 'launch' | 'binders'
 
 export type SettingsRowId =
    | 'language' | 'units'
    | 'appTheme' | 'colorsPresets' | 'colorsAccent' | 'colorsBandMode' | 'colorsTint' | 'colorsStrength' | 'colorsAccentTint' | 'colorsContrast'
    | 'colorsPreview' | 'colorsShare' | 'colorsReset'
    | 'rulers' | 'guides' | 'highlightDataFields'
+   | `shortcut:${ShortcutId}`
    | 'newDocumentKind' | 'newDocumentPaper' | 'typstExportFiles'
    | 'binderLaunch' | 'launchTabs'
    | 'binders'
@@ -56,10 +59,20 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
    { id: 'general',    labelKey: 'catGeneral' },
    { id: 'appearance', labelKey: 'catAppearance' },
    { id: 'editing',    labelKey: 'catEditing' },
+   { id: 'shortcuts',  labelKey: 'catShortcuts' },
    { id: 'newExport',  labelKey: 'catNewExport' },
    { id: 'launch',     labelKey: 'catLaunch' },
    { id: 'binders',    labelKey: 'catBinders', nativeOnly: true },
 ]
+
+// One entry per registered shortcut, found by its action, where it applies and its keys in both languages.
+const SHORTCUT_ENTRIES: readonly SettingsIndexEntry[] = SHORTCUTS.map(definition => ({
+   id:         `shortcut:${definition.id}` as const,
+   category:   'shortcuts',
+   labelKey:   definition.actionKey,
+   keywords:   [shortcutSearchText(definition)],
+   nativeOnly: definition.nativeOnly,
+}))
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'language', category: 'general', labelKey: 'language', keywords: ['English', 'Français', 'French', 'anglais', 'langue', 'idioma'] },
@@ -80,6 +93,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
    { id: 'rulers',              category: 'editing', labelKey: 'typstViewRulers', keywords: ['page', 'ruler', 'règle', 'Typst', 'Ctrl+R', 'view', 'vue', 'affichage'] },
    { id: 'guides',              category: 'editing', labelKey: 'typstViewGuides', keywords: ['page', 'guide', 'repère', 'Typst', 'view', 'vue', 'affichage'] },
    { id: 'highlightDataFields', category: 'editing', labelKey: 'viewHighlightDataFields', keywords: ['data', 'données', 'underline', 'souligner', 'Typst', 'field', 'champ', 'view', 'vue', 'affichage'] },
+
+   ...SHORTCUT_ENTRIES,
 
    { id: 'newDocumentKind',  category: 'newExport', labelKey: 'newDocType', keywords: ['Documint', 'Typst', 'last used', 'dernier utilisé', 'default', 'défaut', 'New document', 'Nouveau document', 'Ctrl+N'] },
    { id: 'newDocumentPaper', category: 'newExport', labelKey: 'newDocPaper', keywords: ['A4', 'Letter', 'US Letter', 'page', 'format', 'size', 'taille', 'last used', 'dernier utilisé', 'default', 'défaut'] },
@@ -155,7 +170,7 @@ export function searchSettings(query: string, options: { native: boolean }): Set
 
 /** How many matches each category holds. */
 export function hitsByCategory(matches: readonly SettingsMatch[]): Record<SettingsCategoryId, number> {
-   const hits: Record<SettingsCategoryId, number> = { general: 0, appearance: 0, editing: 0, newExport: 0, launch: 0, binders: 0 }
+   const hits: Record<SettingsCategoryId, number> = { general: 0, appearance: 0, editing: 0, shortcuts: 0, newExport: 0, launch: 0, binders: 0 }
    for (const match of matches) hits[match.entry.category] += 1
    return hits
 }

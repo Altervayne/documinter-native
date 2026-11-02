@@ -53,6 +53,7 @@ import { templateHolderOf } from './press/repeatChrome'
 import { arrayChoiceEntries, copiesPerLineEntry, copyNoteEntries, forEachEntry, repeatDataEntries, repeatHolderOf, startRepeatEntries } from './repeatMenuEntries'
 import { ruleMenuEntries } from './rules/ruleMenuEntries'
 import { rowTarget } from './rules/ruleSubject'
+import { shortcutText } from '../shortcuts/shortcutText'
 import { masterOfNode } from './templateMode'
 
 // -- Component Imports --
@@ -324,8 +325,8 @@ function clipboardEntries(target: MenuTarget): ContextMenuEntry[] {
       ? { allowed: false, hint: t.typstMenuInTemplate, title: t.typstClipboardRefusedOther }
       : availability
    return [
-      { id: 'cut', label: t.typstCanvasCut, icon: <Scissors size={ICON} />, shortcut: t.shortcutCut, ...removalRefusal(target), onSelect: () => commands.cut(nodeId) },
-      { id: 'copy', label: t.typstCanvasCopy, icon: <Copy size={ICON} />, shortcut: t.shortcutCopy, onSelect: () => commands.copy(nodeId) },
+      { id: 'cut', label: t.typstCanvasCut, icon: <Scissors size={ICON} />, shortcut: shortcutText('cut', t), ...removalRefusal(target), onSelect: () => commands.cut(nodeId) },
+      { id: 'copy', label: t.typstCanvasCopy, icon: <Copy size={ICON} />, shortcut: shortcutText('copy', t), onSelect: () => commands.copy(nodeId) },
       pasteEntry(t, pasteHere, () => commands.paste({ kind: 'after', nodeId })),
       { type: 'separator' },
    ]
@@ -344,7 +345,7 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
          id:       'edit',
          label:    isRaw ? t.typstCanvasEditSource : t.typstPanelEditInWindow,
          icon:     <SquarePen size={ICON} />,
-         shortcut: t.shortcutEditInWindow,
+         shortcut: shortcutText('editInWindow', t),
          onSelect: () => commands.openEditor(nodeId, anchorRect),
       })
    }
@@ -368,7 +369,7 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
          id:       'duplicate',
          label:    t.typstCanvasDuplicate,
          icon:     <CopyPlus size={ICON} />,
-         shortcut: t.shortcutDuplicate,
+         shortcut: shortcutText('duplicate', t),
          ...isFilled ? inTemplateRefusal(t) : {},
          onSelect: () => commands.duplicate(nodeId),
       })
@@ -378,8 +379,8 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
    if (node.kind !== 'placed' && node.kind !== 'pageNumber' && !isFilled) {
       const stays = (direction: 'up' | 'down'): boolean => moveNodeStep(document, nodeId, direction).touched.length === 0
       entries.push(
-         { id: 'moveUp', label: t.typstCanvasMoveUp, icon: <ArrowUp size={ICON} />, shortcut: t.shortcutMoveUp, disabled: stays('up'), onSelect: () => commands.move(nodeId, 'up') },
-         { id: 'moveDown', label: t.typstCanvasMoveDown, icon: <ArrowDown size={ICON} />, shortcut: t.shortcutMoveDown, disabled: stays('down'), onSelect: () => commands.move(nodeId, 'down') },
+         { id: 'moveUp', label: t.typstCanvasMoveUp, icon: <ArrowUp size={ICON} />, shortcut: shortcutText('moveUp', t), disabled: stays('up'), onSelect: () => commands.move(nodeId, 'up') },
+         { id: 'moveDown', label: t.typstCanvasMoveDown, icon: <ArrowDown size={ICON} />, shortcut: shortcutText('moveDown', t), disabled: stays('down'), onSelect: () => commands.move(nodeId, 'down') },
          { type: 'submenu', id: 'insertAbove', label: t.typstMenuInsertAbove, icon: <ArrowUpFromLine size={ICON} />, entries: insertEntries(target, 'above') },
          { type: 'submenu', id: 'insertBelow', label: t.typstMenuInsertBelow, icon: <ArrowDownToLine size={ICON} />, entries: insertEntries(target, 'below') },
       )
@@ -705,7 +706,7 @@ function deleteEntries(target: MenuTarget): ContextMenuEntry[] {
    const { t, nodeId, commands } = target.input
    return [
       { type: 'separator' },
-      { id: 'delete', label: t.typstCanvasDelete, icon: <Trash2 size={ICON} />, danger: true, shortcut: t.shortcutDeleteKey, ...removalRefusal(target), onSelect: () => commands.remove(nodeId) },
+      { id: 'delete', label: t.typstCanvasDelete, icon: <Trash2 size={ICON} />, danger: true, shortcut: shortcutText('delete', t), ...removalRefusal(target), onSelect: () => commands.remove(nodeId) },
    ]
 }
 

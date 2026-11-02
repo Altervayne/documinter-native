@@ -27,6 +27,7 @@ import { useRecentDocuments } from '../../../hooks/useRecentDocuments'
 // -- Utils Imports --
 import { fillShown } from '../../../lib/errors'
 import { formatRelativeTime } from '../../../lib/relativeTime'
+import { shortcutText } from '../../../lib/shortcuts/shortcutText'
 
 // -- Type Imports --
 import type { DocumentKind } from '../../../types'
@@ -91,7 +92,7 @@ export function Home({ binderName, refreshToken, openTabs, onNewDocument, onOpen
                <div className="grid grid-cols-3 gap-2.5">
                   <StartAction icon={<FilePlus size={18} />} title={t.startNewDocumint} line={t.startDocumintLine} onClick={() => onNewDocument('documint')} />
                   <StartAction icon={<FileType size={18} />} title={t.startNewTypst} line={t.startTypstLine} onClick={() => onNewDocument('typst')} />
-                  <StartAction icon={<Library size={18} />} title={t.startOpenBinder} line={fillShown(t.startBinderLine, binder)} shortcut="Ctrl+O" onClick={onOpenBinder} />
+                  <StartAction icon={<Library size={18} />} title={t.startOpenBinder} line={fillShown(t.startBinderLine, binder)} shortcut={shortcutText('openBinder', t)} onClick={onOpenBinder} />
                </div>
 
                <section>
@@ -115,10 +116,10 @@ export function Home({ binderName, refreshToken, openTabs, onNewDocument, onOpen
                <section>
                   <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{t.startHintsTitle}</div>
                   <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-muted">
-                     <ShortcutHint keys="Ctrl+N" label={t.hintNew} />
-                     <ShortcutHint keys="Ctrl+O" label={t.hintOpen} />
-                     <ShortcutHint keys="Ctrl+Shift+O" label={t.hintSwitch} />
-                     {hasOpen && <ShortcutHint keys="Esc" label={t.hintMainMenu} />}
+                     <ShortcutHint keys={shortcutText('newDocument', t)} label={t.hintNew} />
+                     <ShortcutHint keys={shortcutText('openBinder', t)} label={t.hintOpen} />
+                     <ShortcutHint keys={shortcutText('switchBinder', t)} label={t.hintSwitch} />
+                     {hasOpen && <ShortcutHint keys={shortcutText('backToDocuments', t)} label={t.hintMainMenu} />}
                   </div>
                </section>
             </div>
