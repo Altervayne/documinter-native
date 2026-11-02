@@ -50,7 +50,7 @@ import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
 import { DEFAULT_TREE_INDENT, holdsOnlyNumbering, TREE_INDENT_DEPTH_CAP, treeIndentColumn, treeKeepsOf } from './model/treeBinding'
-import { isEmptyLeaf } from './emptyNodes'
+import { isBlankText, isEmptyLeaf } from './emptyNodes'
 import { repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeOpenKey } from './pressEmit'
 import { fillSpread, frameOpening, hideOpening, looksOpening, shownTest } from './ruleEmit'
 import { tableLinesForm } from './tableLinesEmit'
@@ -867,6 +867,10 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          writer.syntax(']')
          return
 
+      case 'quote':
+         writeQuote(writer, block, context, body)
+         return
+
       case 'code':
          writer.syntax(withLooks(context, codeRaw(block, block.code ?? '')))
          return
@@ -916,6 +920,22 @@ function writeCore(writer: SourceWriter, block: Block, context: BlockEmitContext
          writeImage(writer, block, context, bindings)
          return
    }
+}
+
+/** A quote as the stock call, its look left to the document's quote rule: the source as the attribution when it
+ *  prints anything, the passage as the body. A blank passage under a source keeps one hidden line, so the quote
+ *  still takes the height of its first line. */
+function writeQuote(writer: SourceWriter, block: Block, context: BlockEmitContext, body: () => void): void {
+   writer.syntax('#quote(block: true')
+   if (!isBlankText(block.richAttribution)) {
+      writer.syntax(', attribution: [')
+      writeLeafText(writer, context, block.id, { kind: 'attribution' }, leafRunsAt(context, templateScope(context), block.richAttribution))
+      writer.syntax(']')
+   }
+   writer.syntax(')[')
+   body()
+   if (isBlankText(block.richText)) writer.syntax(`#hide[${withLooks(context, HIDDEN_GLYPH)}]`)
+   writer.syntax(']')
 }
 
 /** A Typst equation as display math in a block, which keeps the equation's own rules (a `set page`) inside it.
@@ -1051,6 +1071,9 @@ function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitCo
          return
       case 'callout':
          writer.syntax(`#hide[${calloutOpening(block, context, undefined)}${line}]]`)
+         return
+      case 'quote':
+         writer.syntax(`#hide[#quote(block: true)[${line}]]`)
          return
       case 'list':
          writer.syntax(`#hide[${listOpening(markerOrDefault(block.listMarker))}[${line}])]`)

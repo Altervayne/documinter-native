@@ -229,7 +229,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
 
    writer.owned('template', preamble => {
       writeTemplateModule(preamble, templateModuleLines(envelope.docAccent || DEFAULT_DOC_ACCENT, templateUses(document, leaves, colors, flowItems)), layout)
-      preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors }).join('\n'))
+      preamble.syntax(documentPreamble({ title: envelope.title, styles: document.styles, colors, hasQuote: leaves.some(leaf => leaf.type === 'quote') }).join('\n'))
       preamble.syntax('\n')
       if (document.press !== undefined && emission !== null) writePressPreamble(preamble, document, document.press, emission.uses, layout, options.pressData ?? 'embedded', options.assetPathFor)
       if (document.preamble !== undefined && document.preamble.trim() !== '') {

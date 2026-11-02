@@ -2,7 +2,8 @@
  * The look of a Typst document: the document theme colors, a master's page geometry, and the preamble (body and
  * raw fonts, heading identity, level-1-only section numbering). The `documint` base mirrors the HTML / PDF export
  * (lib/export.ts getColors), which is what makes a promoted document look like the same document; the `plain`
- * base keeps stock Typst headings and adds only the theme colors and the bundled fonts.
+ * base keeps stock Typst headings and adds only the theme colors and the bundled fonts. A document holding a quote
+ * gets the quote rule in either base, and only then, so a document without one keeps its preamble byte for byte.
  */
 
 // -- Type Imports --
@@ -26,23 +27,25 @@ export const MONO_FONT = 'JetBrains Mono'
 /** The body text size: Typst's default, which the preamble keeps. An `em` in the emitted layout is this long. */
 export const BODY_TEXT_SIZE_PT = 11
 
-/** The subset of the Documint document theme the emitter needs: the page fill, body and heading text, and the
- *  four callout tints. */
+/** The subset of the Documint document theme the emitter needs: the page fill, body and heading text, a quote's
+ *  source line, and the four callout tints. */
 export interface DocumintColors {
-   pageFill:  string
-   text:      string
-   heading:   string
-   textMuted: string
-   border:    string
-   callout:   Record<CalloutStyle, { bg: string; border: string }>
+   pageFill:    string
+   text:        string
+   heading:     string
+   textMuted:   string
+   quoteSource: string
+   border:      string
+   callout:     Record<CalloutStyle, { bg: string; border: string }>
 }
 
 const LIGHT_COLORS: DocumintColors = {
-   pageFill:  '#ffffff',
-   text:      '#374151',
-   heading:   '#111827',
-   textMuted: '#6b7280',
-   border:    '#e5e7eb',
+   pageFill:    '#ffffff',
+   text:        '#374151',
+   heading:     '#111827',
+   textMuted:   '#6b7280',
+   quoteSource: '#5b6b73',
+   border:      '#e5e7eb',
    callout: {
       info:    { bg: '#eff6ff', border: '#2563eb' },
       valid:   { bg: '#f0fdf4', border: '#16a34a' },
@@ -52,11 +55,12 @@ const LIGHT_COLORS: DocumintColors = {
 }
 
 const DARK_COLORS: DocumintColors = {
-   pageFill:  '#161b22',
-   text:      '#c9d1d9',
-   heading:   '#e6edf3',
-   textMuted: '#8b949e',
-   border:    '#30363d',
+   pageFill:    '#161b22',
+   text:        '#c9d1d9',
+   heading:     '#e6edf3',
+   textMuted:   '#8b949e',
+   quoteSource: '#8b949e',
+   border:      '#30363d',
    callout: {
       info:    { bg: '#051d40', border: '#388bfd' },
       valid:   { bg: '#031a12', border: '#3fb950' },
@@ -149,6 +153,19 @@ function documintHeadingRules(colors: DocumintColors): string[] {
    ]
 }
 
+/** The block quote look: the passage padded on both sides and set in italic through `emph`, so an italic run inside
+ *  it prints upright; the source below it, end-aligned, upright, smaller and muted, after an em dash. The source
+ *  line prints only when the source measures wider than nothing, so a data field that resolves to nothing leaves no
+ *  lone dash; a cited source (a label, from raw Typst) is never measured, since a citation cannot be laid out alone.
+ *  The source's block sits inside `align` because a block of auto width shrinks to its content and could not reach
+ *  the end; its `above` sets the gap without changing the paragraph spacing inside the passage. The rule places the
+ *  fields' own content, so each keeps the spans that map it to its text. */
+function quoteRule(colors: DocumintColors): string {
+   const line = `align(end, block(above: 0.4em, text(size: 0.85em, fill: ${typstRgb(colors.quoteSource)})[---~#source]))`
+   const source = 'let cited = type(it.attribution) == label; let source = if cited { cite(it.attribution, form: "prose") } else { it.attribution }'
+   return `#show quote.where(block: true): it => pad(x: 1.5em, { emph(it.body); ${source}; if source != none { context if cited or measure(source).width > 0pt { ${line} } } })`
+}
+
 /** The body text rule: the bundled Inter face (the compiler holds no other text face) in the theme text color,
  *  with the styles' own font, size, color and language on top. */
 function textRule(styles: TypstStyles, colors: DocumintColors): string {
@@ -163,20 +180,23 @@ function textRule(styles: TypstStyles, colors: DocumintColors): string {
 }
 
 export interface PreambleOptions {
-   title:  string
-   styles: TypstStyles
-   colors: DocumintColors
+   title:    string
+   styles:   TypstStyles
+   colors:   DocumintColors
+   hasQuote: boolean
 }
 
 /** The preamble lines before the page setup, after the template module that binds the accent: body text,
- *  document title, heading numbering and identity, links in the accent, and code in the mono family. */
-export function documentPreamble({ title, styles, colors }: PreambleOptions): string[] {
+ *  document title, heading numbering and identity, the quote look when the document holds a quote, links in the
+ *  accent, and code in the mono family. */
+export function documentPreamble({ title, styles, colors, hasQuote }: PreambleOptions): string[] {
    const numbering = styles.headingNumbering === 'documint-sections' ? [LEVEL_ONE_NUMBERING] : []
    return [
       textRule(styles, colors),
       `#set document(title: ${typstStringLiteral(title)})`,
       ...numbering,
       ...(styles.base === 'documint' ? documintHeadingRules(colors) : []),
+      ...(hasQuote ? [quoteRule(colors)] : []),
       '#show link: set text(fill: accent)',
       `#show raw: set text(font: ${typstStringLiteral(MONO_FONT)})`,
    ]

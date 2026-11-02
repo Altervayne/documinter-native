@@ -1,0 +1,79 @@
+[
+  {
+    "id": "quote-typical/attribution",
+    "file": "/main.typ",
+    "start": 1544,
+    "end": 1574,
+    "atom": true
+  },
+  {
+    "id": "quote-typical/body",
+    "file": "/main.typ",
+    "start": 1577,
+    "end": 1691,
+    "atom": true
+  },
+  {
+    "id": "quote-plain/body",
+    "file": "/main.typ",
+    "start": 1714,
+    "end": 1741,
+    "atom": true
+  },
+  {
+    "id": "quote-hostile/attribution",
+    "file": "/main.typ",
+    "start": 1778,
+    "end": 1834,
+    "atom": true
+  },
+  {
+    "id": "quote-hostile/body",
+    "file": "/main.typ",
+    "start": 1837,
+    "end": 1893,
+    "atom": true
+  },
+  {
+    "id": "quote-line/body",
+    "file": "/main.typ",
+    "start": 2017,
+    "end": 2019,
+    "atom": true
+  },
+  {
+    "id": "quote-cell/attribution",
+    "file": "/main.typ",
+    "start": 2125,
+    "end": 2136,
+    "atom": true
+  },
+  {
+    "id": "quote-cell/body",
+    "file": "/main.typ",
+    "start": 2139,
+    "end": 2148,
+    "atom": true
+  },
+  {
+    "id": "quote-placed/attribution",
+    "file": "/main.typ",
+    "start": 2296,
+    "end": 2309,
+    "atom": true
+  },
+  {
+    "id": "quote-placed/body",
+    "file": "/main.typ",
+    "start": 2312,
+    "end": 2328,
+    "atom": true
+  },
+  {
+    "id": "quote-slot/body",
+    "file": "/main.typ",
+    "start": 2442,
+    "end": 2490,
+    "atom": true
+  }
+]

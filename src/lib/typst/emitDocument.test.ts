@@ -13,6 +13,8 @@ import { typstStringLiteral } from './inlineTypst'
 import { SourceWriter } from './sourceWriter'
 import { DARK_GRAPH_THEME } from '../graph'
 import { buildFixtureDocument } from '../../test/fixtures'
+import { buildPressFixture } from './model/fixtures'
+import { atomTable } from './atomBoxes'
 import {
    documintSource, flowDocument, imageLeaf, leaf, promotedDocument, testAssetKey, testMaster, TEST_ENVELOPE,
 } from './emitTestDocuments'
@@ -278,6 +280,82 @@ describe('block emission', () => {
       expect(out).toContain('// LaTeX math, not exported: its source follows as raw text')
       expect(out).toContain('#raw("\\\\int_0^\\\\infty e^{-x^2}")')
       expect(out).not.toContain('sqrt(pi)')
+   })
+})
+
+// ##########
+// # QUOTES #
+// ##########
+
+describe('quotes', () => {
+   const QUOTE_RULE = '#show quote.where(block: true): it => pad(x: 1.5em, { emph(it.body); let cited = type(it.attribution) == label; let source = if cited { cite(it.attribution, form: "prose") } else { it.attribution }; if source != none { context if cited or measure(source).width > 0pt { align(end, block(above: 0.4em, text(size: 0.85em, fill: rgb("#5b6b73"))[---~#source])) } } })'
+
+   it('writes the stock call, the source as the attribution only when it prints something', () => {
+      expect(blockSource({ id: '1', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Author' }] }))
+         .toBe('#quote(block: true, attribution: [Author])[Passage]')
+      expect(blockSource({ id: '2', type: 'quote', richText: [{ text: 'Passage' }] })).toBe('#quote(block: true)[Passage]')
+      expect(blockSource({ id: '3', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: '  ' }] })).toBe('#quote(block: true)[Passage]')
+   })
+
+   it('writes italic runs as emphasis and line breaks in both fields', () => {
+      const out = blockSource({
+         id: '1', type: 'quote',
+         richText: [{ text: 'One ' }, { text: 'inner', italic: true }, { text: '\nTwo' }],
+         richAttribution: [{ text: 'Author, ' }, { text: 'Work', italic: true }],
+      })
+      expect(out).toBe('#quote(block: true, attribution: [Author, #emph[Work]])[One #emph[inner] \\ Two]')
+   })
+
+   it('escapes hostile strings in the passage and the source as it does in a paragraph', () => {
+      const hostile = '])[#panic("x") *bold* _i_ $x$ <l> @r \\ // c'
+      const escaped = blockSource({ id: 'p', type: 'p', richText: [{ text: hostile }] })
+      expect(escaped).toContain('\\#panic')
+      expect(blockSource({ id: '1', type: 'quote', richText: [{ text: hostile }], richAttribution: [{ text: hostile }] }))
+         .toBe(`#quote(block: true, attribution: [${escaped}])[${escaped}]`)
+   })
+
+   it('keeps one hidden line for a blank passage under a source, and one hidden quote line for an empty quote', () => {
+      expect(blockSource({ id: '1', type: 'quote', richText: [], richAttribution: [{ text: 'Author' }] }))
+         .toBe('#quote(block: true, attribution: [Author])[#hide[X]]')
+      expect(blockSource({ id: '2', type: 'quote', richText: [] })).toBe('#hide[#quote(block: true)[#block(width: 100%)[X]]]')
+      expect(blockSource({ id: '3', type: 'quote' }, { layout: 'project' })).toBe('#hide[#quote(block: true)[#block(width: 100%)[X#metadata(none)] <blk-3>]]')
+   })
+
+   it('maps the passage and the source to their own leaves, a chip in each an atom of its field', () => {
+      const press = buildPressFixture()
+      const chip = (path: string) => ({ text: '\uFFFC', field: path })
+      const quote = leaf('q', 'quote', { richText: [{ text: 'Invoice ' }, chip('invoice.number')], richAttribution: [{ text: 'For ' }, chip('client.name')] })
+      const written = emitTypstDocument({ ...press, flow: [quote] }, TEST_ENVELOPE)
+      expect(written.main).toContain('#quote(block: true, attribution: [For #field("client.name")])[Invoice #field("invoice.number")]')
+      const leaves = written.sourceMap.leaves.filter(mapped => mapped.nodeId === 'q')
+      expect(leaves.map(mapped => [mapped.field.kind, mapped.modelText])).toEqual([['attribution', 'For \uFFFC'], ['body', 'Invoice \uFFFC']])
+      const atoms = atomTable(written.sourceMap).filter(row => row.id.includes('q'))
+      expect(atoms.map(row => written.main.slice(row.start, row.end))).toEqual(['#field("client.name")', '#field("invoice.number")'])
+   })
+
+   it('writes a source of chips alone as the attribution, the rule dropping the source line when it prints nothing', () => {
+      const press = buildPressFixture()
+      const chip = (path: string) => ({ text: '￼', field: path })
+      const quote = leaf('q', 'quote', { richText: [{ text: 'Passage' }], richAttribution: [{ ...chip('client.missing'), italic: true }] })
+      const written = emitTypstDocument({ ...press, flow: [quote] }, TEST_ENVELOPE)
+      expect(written.main).toContain('#quote(block: true, attribution: [#emph[#field("client.missing")]])[Passage]')
+      expect(written.main).toContain('context if cited or measure(source).width > 0pt {')
+   })
+
+   it('writes the quote rule once, in either base, only when the document holds a quote', () => {
+      const quote = leaf('q', 'quote', { richText: [{ text: 'Passage' }] })
+      expect(emit([text('a', 'A')])).not.toContain('#show quote')
+      expect(emit([text('a', 'A')], {}, {}, PLAIN)).not.toContain('#show quote')
+      for (const styles of [undefined, PLAIN]) {
+         const out = emit([quote, grid('g', [[{ ...quote, id: 'q2' }]])], {}, {}, styles)
+         expect(out.split(QUOTE_RULE)).toHaveLength(2)
+         expect(out.indexOf(QUOTE_RULE)).toBeLessThan(out.indexOf('#set page('))
+      }
+   })
+
+   it('mutes the source in the dark theme color under the dark theme', () => {
+      const out = emit([leaf('q', 'quote', { richText: [{ text: 'Passage' }] })], {}, { docTheme: 'dark' })
+      expect(out).toContain(QUOTE_RULE.replace('#5b6b73', '#8b949e'))
    })
 })
 

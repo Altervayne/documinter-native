@@ -81,6 +81,10 @@ mod typst_repeat_gate_tests;
 #[cfg(test)]
 mod typst_repeat_regions_tests;
 
+// The quote: its stock call under the document's quote rule, each text field boxed on its own.
+#[cfg(test)]
+mod typst_quote_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

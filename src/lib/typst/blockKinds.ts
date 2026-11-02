@@ -53,6 +53,7 @@ export interface CatalogFilter {
 export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'paragraph',  category: 'text',     density: 'focused' },
    { kind: 'heading',    category: 'text',     density: 'focused' },
+   { kind: 'quote',      category: 'text',     density: 'focused' },
    { kind: 'callout',    category: 'text',     density: 'focused' },
    { kind: 'list',       category: 'text',     density: 'focused' },
    { kind: 'checklist',  category: 'text',     density: 'focused' },

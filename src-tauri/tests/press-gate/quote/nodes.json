@@ -1,0 +1,108 @@
+[
+  {
+    "id": "before",
+    "file": "/main.typ",
+    "start": 1490,
+    "end": 1508
+  },
+  {
+    "id": "quote-typical",
+    "file": "/main.typ",
+    "start": 1510,
+    "end": 1692
+  },
+  {
+    "id": "quote-plain",
+    "file": "/main.typ",
+    "start": 1694,
+    "end": 1742
+  },
+  {
+    "id": "quote-hostile",
+    "file": "/main.typ",
+    "start": 1744,
+    "end": 1894
+  },
+  {
+    "id": "mark-1",
+    "file": "/main.typ",
+    "start": 1896,
+    "end": 1902
+  },
+  {
+    "id": "quote-empty",
+    "file": "/main.typ",
+    "start": 1904,
+    "end": 1987,
+    "anchor": "blk-quote-empty"
+  },
+  {
+    "id": "mark-2",
+    "file": "/main.typ",
+    "start": 1989,
+    "end": 1995
+  },
+  {
+    "id": "quote-line",
+    "file": "/main.typ",
+    "start": 1997,
+    "end": 2020
+  },
+  {
+    "id": "mark-3",
+    "file": "/main.typ",
+    "start": 2022,
+    "end": 2028
+  },
+  {
+    "id": "grid",
+    "file": "/main.typ",
+    "start": 2030,
+    "end": 2175
+  },
+  {
+    "id": "quote-cell",
+    "file": "/main.typ",
+    "start": 2091,
+    "end": 2149
+  },
+  {
+    "id": "beside",
+    "file": "/main.typ",
+    "start": 2155,
+    "end": 2171
+  },
+  {
+    "id": "after",
+    "file": "/main.typ",
+    "start": 2177,
+    "end": 2194
+  },
+  {
+    "id": "placed",
+    "file": "/main.typ",
+    "start": 2196,
+    "end": 2347,
+    "anchor": "place-placed"
+  },
+  {
+    "id": "quote-placed",
+    "file": "/main.typ",
+    "start": 2262,
+    "end": 2329
+  },
+  {
+    "id": "frame",
+    "file": "/main.typ",
+    "start": 2349,
+    "end": 2508,
+    "anchor": "place-frame",
+    "measuresOverflow": true
+  },
+  {
+    "id": "quote-slot",
+    "file": "/main.typ",
+    "start": 2422,
+    "end": 2491
+  }
+]

@@ -1,6 +1,6 @@
 [
   {
-    "id": "cleared-25",
+    "id": "cleared-26",
     "kind": "title"
   },
   {
@@ -8,7 +8,7 @@
     "kind": "paragraph"
   },
   {
-    "id": "cleared-26",
+    "id": "cleared-27",
     "kind": "heading"
   },
   {
@@ -16,7 +16,7 @@
     "kind": "paragraph"
   },
   {
-    "id": "cleared-27",
+    "id": "cleared-28",
     "kind": "heading"
   },
   {
@@ -41,7 +41,7 @@
   },
   {
     "id": "cleared-3",
-    "kind": "callout"
+    "kind": "quote"
   },
   {
     "id": "mark-6",
@@ -49,7 +49,7 @@
   },
   {
     "id": "cleared-4",
-    "kind": "list"
+    "kind": "callout"
   },
   {
     "id": "mark-7",
@@ -57,7 +57,7 @@
   },
   {
     "id": "cleared-5",
-    "kind": "checklist"
+    "kind": "list"
   },
   {
     "id": "mark-8",
@@ -65,7 +65,7 @@
   },
   {
     "id": "cleared-6",
-    "kind": "paragraph"
+    "kind": "checklist"
   },
   {
     "id": "mark-9",
@@ -73,14 +73,6 @@
   },
   {
     "id": "cleared-7",
-    "kind": "grid-row"
-  },
-  {
-    "id": "cleared-9",
-    "kind": "paragraph"
-  },
-  {
-    "id": "cleared-11",
     "kind": "paragraph"
   },
   {
@@ -88,11 +80,15 @@
     "kind": "paragraph"
   },
   {
-    "id": "cleared-12",
-    "kind": "columns"
+    "id": "cleared-8",
+    "kind": "grid-row"
   },
   {
-    "id": "cleared-13",
+    "id": "cleared-10",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-12",
     "kind": "paragraph"
   },
   {
@@ -100,11 +96,11 @@
     "kind": "paragraph"
   },
   {
-    "id": "cleared-14",
-    "kind": "placed"
+    "id": "cleared-13",
+    "kind": "columns"
   },
   {
-    "id": "cleared-15",
+    "id": "cleared-14",
     "kind": "paragraph"
   },
   {
@@ -112,8 +108,12 @@
     "kind": "paragraph"
   },
   {
+    "id": "cleared-15",
+    "kind": "placed"
+  },
+  {
     "id": "cleared-16",
-    "kind": "divider"
+    "kind": "paragraph"
   },
   {
     "id": "mark-13",
@@ -121,7 +121,7 @@
   },
   {
     "id": "cleared-17",
-    "kind": "image"
+    "kind": "divider"
   },
   {
     "id": "mark-14",
@@ -137,7 +137,7 @@
   },
   {
     "id": "cleared-19",
-    "kind": "table"
+    "kind": "image"
   },
   {
     "id": "mark-16",
@@ -145,7 +145,7 @@
   },
   {
     "id": "cleared-20",
-    "kind": "graph"
+    "kind": "table"
   },
   {
     "id": "mark-17",
@@ -153,7 +153,7 @@
   },
   {
     "id": "cleared-21",
-    "kind": "diagram"
+    "kind": "graph"
   },
   {
     "id": "mark-18",
@@ -161,7 +161,7 @@
   },
   {
     "id": "cleared-22",
-    "kind": "math"
+    "kind": "diagram"
   },
   {
     "id": "mark-19",
@@ -169,7 +169,7 @@
   },
   {
     "id": "cleared-23",
-    "kind": "code"
+    "kind": "math"
   },
   {
     "id": "mark-20",
@@ -177,31 +177,31 @@
   },
   {
     "id": "cleared-24",
-    "kind": "raw"
+    "kind": "code"
   },
   {
     "id": "mark-21",
     "kind": "paragraph"
   },
   {
-    "id": "cleared-28",
-    "kind": "grid-row"
-  },
-  {
-    "id": "cleared-29",
-    "kind": "cell"
-  },
-  {
-    "id": "cleared-31",
-    "kind": "paragraph"
+    "id": "cleared-25",
+    "kind": "raw"
   },
   {
     "id": "mark-22",
     "kind": "paragraph"
   },
   {
-    "id": "cleared-32",
+    "id": "cleared-29",
     "kind": "grid-row"
+  },
+  {
+    "id": "cleared-30",
+    "kind": "cell"
+  },
+  {
+    "id": "cleared-32",
+    "kind": "paragraph"
   },
   {
     "id": "mark-23",
@@ -209,7 +209,7 @@
   },
   {
     "id": "cleared-33",
-    "kind": "columns"
+    "kind": "grid-row"
   },
   {
     "id": "mark-24",
@@ -217,7 +217,7 @@
   },
   {
     "id": "cleared-34",
-    "kind": "placed"
+    "kind": "columns"
   },
   {
     "id": "mark-25",
@@ -228,35 +228,43 @@
     "kind": "placed"
   },
   {
-    "id": "cleared-36",
-    "kind": "paragraph"
-  },
-  {
     "id": "mark-26",
     "kind": "paragraph"
   },
   {
+    "id": "cleared-36",
+    "kind": "placed"
+  },
+  {
     "id": "cleared-37",
-    "kind": "grid-row"
-  },
-  {
-    "id": "cleared-38",
-    "kind": "cell"
-  },
-  {
-    "id": "cleared-39",
-    "kind": "cell"
+    "kind": "paragraph"
   },
   {
     "id": "mark-27",
     "kind": "paragraph"
   },
   {
+    "id": "cleared-38",
+    "kind": "grid-row"
+  },
+  {
+    "id": "cleared-39",
+    "kind": "cell"
+  },
+  {
     "id": "cleared-40",
-    "kind": "placed"
+    "kind": "cell"
   },
   {
     "id": "mark-28",
+    "kind": "paragraph"
+  },
+  {
+    "id": "cleared-41",
+    "kind": "placed"
+  },
+  {
+    "id": "mark-29",
     "kind": "paragraph"
   }
 ]

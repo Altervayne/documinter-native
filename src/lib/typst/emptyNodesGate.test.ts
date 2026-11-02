@@ -98,7 +98,8 @@ function filled(node: FlowNode): FlowNode {
             case 'h2':
             case 'h3':
             case 'h4':
-            case 'callout':   return { ...node, richText: [{ text: ONE_LINE }] }
+            case 'callout':
+            case 'quote':     return { ...node, richText: [{ text: ONE_LINE }] }
             case 'list':
             case 'checklist': return { ...node, items: [{ id: `${node.id}-item`, richText: [{ text: ONE_LINE }], children: [] }] }
             case 'code':      return { ...node, code: ONE_LINE }
@@ -179,7 +180,7 @@ describe('the empty-node pass test', () => {
       const leftEmpty: string[] = []
       walkDocument(filledDocument, ({ node }) => {
          if (isEmptyNode(node) && node.kind !== 'block' && node.kind !== 'raw') leftEmpty.push(kindOfNode(node))
-         if (node.kind === 'block' && isEmptyNode(node) && ['p', 'h2', 'h3', 'h4', 'callout', 'list', 'checklist', 'code'].includes(node.type)) leftEmpty.push(node.type)
+         if (node.kind === 'block' && isEmptyNode(node) && ['p', 'h2', 'h3', 'h4', 'callout', 'quote', 'list', 'checklist', 'code'].includes(node.type)) leftEmpty.push(node.type)
       })
       expect(leftEmpty.sort()).toEqual(['columns', 'grid-row', 'grid-row', 'placed', 'placed'])
    })
