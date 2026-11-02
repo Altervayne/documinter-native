@@ -7,14 +7,16 @@
    slot while it has the focus, over the page. */
 
 /* ==== Slots ==== */
-.typst-footer-slot { position: relative; display: inline-flex; align-items: center; gap: 4px; }
-.typst-footer-label { width: 8px; text-align: center; font: 600 10.5px/1 var(--font-mono); color: var(--color-faint); }
-.typst-footer-value { min-width: 30px; text-align: right; font: 11px var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+/* Each slot reads as one unit: its label sits next to its number, and the room a slot keeps for a longer number
+   trails after the unit, where it parts the slot from the next one. Label, number and unit share one baseline. */
+.typst-footer-slot { position: relative; display: inline-flex; align-items: baseline; gap: 4px; min-width: 74px; }
+.typst-footer-label { font: 600 10.5px/18px var(--font-mono); color: var(--color-faint); }
+.typst-footer-value { font: 11px/18px var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .typst-footer-value.is-auto { font-family: var(--font-sans); font-style: italic; color: var(--color-faint); }
-.typst-footer-unit { width: 14px; font-size: 10.5px; color: var(--color-muted); }
+.typst-footer-unit { font-size: 10.5px; line-height: 18px; color: var(--color-muted); }
 
 /* ==== The compact length field ==== */
-.typst-footer-field .number-field { gap: 4px; }
+.typst-footer-field .number-field { gap: 4px; align-items: baseline; }
 .typst-footer-field .number-field-input { width: 52px; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; }
 .typst-footer-field .number-field-unit { width: 14px; font-size: 10.5px; }
 

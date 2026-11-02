@@ -49,7 +49,7 @@ export function FooterSelectionFields({ selection, onCommit }: FooterSelectionFi
 
    if (selection.kind === 'placed') {
       return (
-         <span data-footer-selection="placed" className="flex items-center gap-2">
+         <span data-footer-selection="placed" className="flex items-center gap-3">
             <FooterLengthField
                mode="edit" label={t.typstFooterX} title={t.typstFooterXTitle} valueMm={xMm}
                range={{ minMm: 0, maxMm: paperMm.width }} disabled={!selection.canMove} onCommit={length => onCommit('x', length)}
@@ -72,7 +72,7 @@ export function FooterSelectionFields({ selection, onCommit }: FooterSelectionFi
 
    const width = selection.flowWidth
    return (
-      <span data-footer-selection="flow" className="flex items-center gap-2">
+      <span data-footer-selection="flow" className="flex items-center gap-3">
          <FooterLengthField mode="readOnly" label={t.typstFooterX} valueMm={xMm} />
          <FooterLengthField mode="readOnly" label={t.typstFooterY} valueMm={yMm} />
          {width === null || width === 'auto'
