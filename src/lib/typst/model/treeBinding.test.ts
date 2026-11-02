@@ -23,9 +23,10 @@ import { operatorsFor, builtInOptions } from './ruleOperators'
 import { documentRuleSites } from './ruleSites'
 import { serializeTypstDocument } from './serialize'
 import { insertTableColumn, removeTableColumn } from './tableShape'
+import { customFrom, PRESET_RULES } from './treeNumbering'
 import type { JsonValue } from './jsonText'
 import type { EvaluationContext } from './ruleEvaluation'
-import type { BlockNode, DataField, FlowNode, TableRowBinding, TypstDocument } from './types'
+import type { BlockNode, DataField, FlowNode, NumberingRules, TableRowBinding, TypstDocument } from './types'
 import type { ValidationNotice } from './validate'
 
 // ############
@@ -65,6 +66,13 @@ const TREE: TableRowBinding = { row: 0, repeat: 'lines', nested: 'lines[].sub_li
 /** Every tree key set away from its default. */
 const FULL_TREE: TableRowBinding = {
    ...TREE, indent: { unit: 'mm', value: 8 }, indentColumn: 1, numbering: 'letters', keeps: { withFirstChild: false, repeatOpen: true },
+}
+
+/** I. / A) / No 1., a dash join and nothing below the third level: set away from every default. */
+const CUSTOM_NUMBERING: NumberingRules = {
+   levels: [{ style: 'upperRoman', after: '.' }, { style: 'upperAlpha', parents: true, after: ')' }, { style: 'decimal', before: 'No ', after: '.' }],
+   deeper: 'none',
+   join: '-',
 }
 
 function treeTable(binding: TableRowBinding | null = TREE): BlockNode {
@@ -136,6 +144,29 @@ describe('the tree keys in the model', () => {
       expect(bindingsOf(read)).toEqual([FULL_TREE])
    })
 
+   it('round-trip custom numbering rules in their canonical form', () => {
+      const scrambled = {
+         join: '-', deeper: 'none',
+         levels: [
+            { after: '.', style: 'upperRoman', parents: false, before: '' },
+            { after: ')', parents: true, style: 'upperAlpha' },
+            { after: '.', before: 'No ', style: 'decimal' },
+         ],
+      } as NumberingRules
+      const document = treeDocument({ ...TREE, numbering: scrambled })
+      const stored = serializeTypstDocument(document) as unknown as { flow: { rowBindings: { numbering: unknown }[] }[] }
+      expect(JSON.stringify(stored.flow[0].rowBindings[0].numbering)).toBe(JSON.stringify(CUSTOM_NUMBERING))
+      const { document: read, notices } = reread(document)
+      expect(notices).toEqual([])
+      expect(bindingsOf(read)).toEqual([{ ...TREE, numbering: CUSTOM_NUMBERING }])
+      expect(JSON.stringify(serializeTypstDocument(read))).toBe(JSON.stringify(serializeTypstDocument(document)))
+   })
+
+   it('write a preset as the string it is', () => {
+      const stored = serializeTypstDocument(treeDocument({ ...TREE, numbering: 'letters' })) as unknown as { flow: { rowBindings: { numbering: unknown }[] }[] }
+      expect(stored.flow[0].rowBindings[0].numbering).toBe('letters')
+   })
+
    it('write nothing new for a document without them, nor for one whose tree stopped', () => {
       const plain = buildPressFixture()
       const text = JSON.stringify(serializeTypstDocument(plain))
@@ -150,12 +181,22 @@ describe('the tree keys in the model', () => {
       const edits: [string, unknown][] = [
          ['nested', 'lines[]..x'], ['indent', { unit: 'mm', value: -1 }], ['indent', { unit: 'px', value: 2 }], ['indentColumn', -1],
          ['indentColumn', 1.5], ['numbering', 'roman'], ['keeps', {}], ['keeps', { withFirstChild: 'yes' }], ['keeps', { closing: true }],
+         ['numbering', {}], ['numbering', { levels: [] }], ['numbering', { levels: [{ style: 'roman' }] }], ['numbering', { levels: [{ style: 'decimal', parents: true }] }],
+         ['numbering', { levels: [{ style: 'decimal', before: 3 }] }], ['numbering', { levels: [{ style: 'decimal', width: 2 }] }],
+         ['numbering', { levels: [{ style: 'decimal' }], deeper: 'same' }], ['numbering', { levels: [{ style: 'decimal' }], join: 4 }],
+         ['numbering', { levels: [{ style: 'decimal' }], extra: true }], ['numbering', null],
       ]
       for (const [key, value] of edits) {
          const raw = JSON.parse(JSON.stringify(serializeTypstDocument(treeDocument(TREE))))
          raw.flow[0].rowBindings[0][key] = value
          expect(parseTypstDocument(raw).status, `${key}: ${JSON.stringify(value)}`).toBe('malformed')
       }
+   })
+
+   it('name the path of a fault in numbering rules', () => {
+      const raw = JSON.parse(JSON.stringify(serializeTypstDocument(treeDocument(TREE))))
+      raw.flow[0].rowBindings[0].numbering = { levels: [{ style: 'decimal' }, { style: 'upperAlpha', parents: 'yes' }] }
+      expect(parseTypstDocument(raw)).toMatchObject({ status: 'malformed', path: 'typst.flow[0].rowBindings[0].numbering.levels[1].parents' })
    })
 })
 
@@ -263,6 +304,26 @@ describe('the flattened tree', () => {
          .toEqual(['1', '1.a', '1.b', '1.b.i', '1.b.ii', '2', '3', '4', '4.a'])
       expect(outlineText([3, 28, 14, 9], 'letters')).toBe('3.ab.xiv.ix')
       expect(outlineText([3, 28, 14], 'numbers')).toBe('3.28.14')
+   })
+
+   it('writes the outline in custom rules, one level per rule', () => {
+      const custom: TableRowBinding = { ...TREE, numbering: CUSTOM_NUMBERING }
+      expect(printedItems(fields, custom, root()).map(context => context.outline))
+         .toEqual(['I.', 'I-A)', 'I-B)', 'No 1.', 'No 2.', 'II.', 'III.', 'IV.', 'IV-A)'])
+      expect(printedItems(fields, custom, root(deepSample(4))).map(context => context.outline)).toEqual(['I.', 'I-A)', 'No 1.', ''])
+   })
+
+   it('tests a rule on the outline against the decimal path, whatever the numbering prints', () => {
+      for (const numbering of ['numbers', 'letters', CUSTOM_NUMBERING] as const) {
+         const label = JSON.stringify(numbering)
+         const digging = printedItems(fields, { ...TREE, numbering }, root()).find(context => labelOf(context) === 'Digging')!
+         expect(digging.outlinePath, label).toBe('1.2.1')
+         expect(evaluateComparison(fields, compare('lines[].#outline', 'equals', '1.2.1'), digging), label).toBe(true)
+         expect(evaluateComparison(fields, compare('lines[].#outline', 'oneOf', ['1.2.1', '9']), digging), label).toBe(true)
+      }
+      const lettered = printedItems(fields, { ...TREE, numbering: 'letters' }, root()).find(context => labelOf(context) === 'Digging')!
+      expect(lettered.outline).toBe('1.b.i')
+      expect(evaluateComparison(fields, compare('lines[].#outline', 'equals', '1.b.i'), lettered)).toBe(false)
    })
 
    it('drops a parent a rule hides with its whole subtree, the survivors renumbered', () => {
@@ -441,6 +502,41 @@ describe('nesting a table', () => {
       expect(bindingsOf(setTreeKeeps(kept.document, 'table', { repeatOpen: false }).document)).toEqual([TREE])
       const flat = treeDocument({ row: 0, repeat: 'lines' })
       expect(setTreeNumbering(flat, 'table', 'letters').document).toBe(flat)
+   })
+
+   it('sets custom numbering rules stored canonically, then a preset in their place', () => {
+      const document = treeDocument(TREE)
+      const messy: NumberingRules = { ...CUSTOM_NUMBERING, levels: [{ style: 'upperRoman', parents: true, before: '', after: '.' }, ...CUSTOM_NUMBERING.levels.slice(1)] }
+      const custom = setTreeNumbering(document, 'table', messy)
+      expect(JSON.stringify(bindingsOf(custom.document))).toBe(JSON.stringify([{ ...TREE, numbering: CUSTOM_NUMBERING }]))
+      expect(setTreeNumbering(custom.document, 'table', CUSTOM_NUMBERING).document).toBe(custom.document)
+      expect(bindingsOf(setTreeNumbering(custom.document, 'table', 'letters').document)).toEqual([{ ...TREE, numbering: 'letters' }])
+      expect(bindingsOf(setTreeNumbering(custom.document, 'table', 'numbers').document)).toEqual([TREE])
+      expect(reread(custom.document).notices).toEqual([])
+   })
+
+   it('stores the rules a preset stands for as an object that prints the same', () => {
+      const opened = setTreeNumbering(treeDocument(TREE), 'table', customFrom('letters'))
+      const opening = bindingsOf(opened.document)![0]
+      expect(opening.numbering).toEqual(PRESET_RULES.letters)
+      const printed = (binding: TableRowBinding) => printedItems(TREE_FIELDS, binding, root()).map(context => context.outline)
+      expect(printed(opening)).toEqual(printed({ ...TREE, numbering: 'letters' }))
+   })
+
+   it('refuses numbering rules that are not valid', () => {
+      const document = treeDocument(TREE)
+      const refused: unknown[] = [
+         { levels: [] }, { levels: [{ style: 'roman' }] }, { levels: [{ style: 'decimal', before: 3 }] }, { levels: [null] },
+         { levels: [{ style: 'decimal' }], deeper: 'same' }, { levels: [{ style: 'decimal' }], join: 2 }, 'roman',
+      ]
+      for (const numbering of refused) {
+         expect(setTreeNumbering(document, 'table', numbering as NumberingRules).document, JSON.stringify(numbering)).toBe(document)
+      }
+   })
+
+   it('ends the custom numbering with the tree', () => {
+      const document = treeDocument({ ...TREE, numbering: CUSTOM_NUMBERING })
+      expect(bindingsOf(stopNesting(document, 'table').document)).toEqual([{ row: 0, repeat: 'lines' }])
    })
 
    it('ends a tree when its range switches array or stops repeating, counted', () => {

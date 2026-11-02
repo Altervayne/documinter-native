@@ -25,6 +25,7 @@ import { canonicalCellRules, canonicalTargetRules, canonicalTextRange, canonical
 import { referencedRanges } from './ruleSites'
 import { tidiedLayout } from './sampleTables'
 import { hasTreeKeys } from './treeBinding'
+import { storedNumbering } from './treeNumbering'
 import { mapEveryNode } from './treeUpdate'
 
 // -- Type Imports --
@@ -137,7 +138,7 @@ function storedTreeBinding(binding: TableRowBinding): TableRowBinding {
    if (nested !== undefined) stored.nested = nested
    if (indent !== undefined) stored.indent = { unit: indent.unit, value: indent.value }
    if (indentColumn !== undefined) stored.indentColumn = indentColumn
-   if (numbering !== undefined) stored.numbering = numbering
+   if (numbering !== undefined) stored.numbering = storedNumbering(numbering)
    if (keeps !== undefined) {
       stored.keeps = {}
       if (keeps.withFirstChild !== undefined) stored.keeps.withFirstChild = keeps.withFirstChild

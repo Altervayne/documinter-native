@@ -27,6 +27,7 @@ import { comparisonProblem, isConditionWellFormed, isRuleComplete } from './rule
 import { negatedOperator } from './ruleOperators'
 import { documentRuleSites } from './ruleSites'
 import { nestedChildKey } from './treeBinding'
+import { numberedOutline, outlinePathText, rulesOfNumbering } from './treeNumbering'
 
 // -- Type Imports --
 import type { JsonValue } from './jsonText'
@@ -43,21 +44,24 @@ import type { DataField, DataFieldType, DataPath, ItemRepeat, TableRowBinding, T
 /** What a condition reads: the data root, and inside a repeat the array, the item and its 1-based number among
  *  the items that print (absent while the items are being filtered; in a tree, among its printed siblings). */
 export interface EvaluationContext {
-   root:        JsonValue
-   array?:      DataPath
-   item?:       JsonValue
-   itemNumber?: number
+   root:         JsonValue
+   array?:       DataPath
+   item?:        JsonValue
+   itemNumber?:  number
    /** Inside a repeat: the item's index in each array of the chain, outermost first, counted in the data before any
     *  filter (the copy label's trail); in a tree, one entry per level down to the item. One entry while repeats do not
     *  nest. */
-   trail?:      readonly number[]
+   trail?:       readonly number[]
    /** Inside a repeat: how many repeats enclose the one this item belongs to (0 for an outermost repeat); in a tree,
     *  how many levels are above the item (its level is one more). */
-   depth?:      number
-   /** In a tree, once numbered: the item's number after its parent's, written in the tree's numbering ('1.2.1'). */
-   outline?:    string
+   depth?:       number
+   /** In a tree, once numbered: the item's number after its parent's, written in the tree's numbering ('1.2.1', 'II.A)'). */
+   outline?:     string
+   /** In a tree, once numbered: the item's dotted decimal path ('1.2.1') whatever the numbering prints; what a rule on the
+    *  built-in outline tests. */
+   outlinePath?: string
    /** In a tree, once numbered: how many of the item's children print. */
-   childCount?: number
+   childCount?:  number
 }
 
 /** A repeat whose items may nest, as a table's tree range reads it; `filter` is a table range's items filter, tested
@@ -98,7 +102,7 @@ function rawValue(path: DataPath, context: EvaluationContext): JsonValue | null 
    const reserved = reservedFieldOf(path)
    if (reserved !== null) {
       if (reserved.key === LEVEL_KEY) return context.depth === undefined ? null : context.depth + 1
-      if (reserved.key === OUTLINE_KEY) return context.outline ?? (context.itemNumber === undefined ? null : String(context.itemNumber))
+      if (reserved.key === OUTLINE_KEY) return context.outlinePath ?? (context.itemNumber === undefined ? null : String(context.itemNumber))
       return context.itemNumber ?? null
    }
    if (itemValueArray(path) !== null) return context.item ?? null
@@ -275,45 +279,10 @@ function childKeyOf(repeat: TreeRepeat): string | null {
    return nestedChildKey(repeat.array, repeat.nested)
 }
 
-// Typst's own table (0.15.1): from 4000 up a numeral takes a combining overline (U+0305) per letter, and only 4000 has a
-// subtractive pair (9000 is v + iv, 40000 is four x).
-const OVERLINE = '\u0305'
-const ROMAN_NUMERALS: readonly [number, string][] = [
-   [1000000, `m${OVERLINE}`], [500000, `d${OVERLINE}`], [100000, `c${OVERLINE}`], [50000, `l${OVERLINE}`], [10000, `x${OVERLINE}`],
-   [5000, `v${OVERLINE}`], [4000, `i${OVERLINE}v${OVERLINE}`],
-   [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i'],
-]
-
-/** A positive number in letters as Typst's 'a' counts: a to z, then aa, ab... */
-function letterNumber(value: number): string {
-   let rest = value
-   let text = ''
-   while (rest > 0) {
-      rest -= 1
-      text = String.fromCharCode(97 + (rest % 26)) + text
-      rest = Math.floor(rest / 26)
-   }
-   return text
-}
-
-function romanNumber(value: number): string {
-   let rest = value
-   let text = ''
-   for (const [amount, symbol] of ROMAN_NUMERALS) {
-      while (rest >= amount) {
-         text += symbol
-         rest -= amount
-      }
-   }
-   return text
-}
-
-/** An item's outline from its number and those of its ancestors, outermost first, the way Typst's numbering
- *  patterns write it: '1.2.3' for numbers, '1.a.i' for letters (numbers on the first level, letters on the second,
- *  roman numerals below). */
+/** An item's outline from its number and those of its ancestors, outermost first, as the tree's numbering prints it
+ *  ('1.2.3' for numbers, '1.a.i' for letters, whatever a rule set says). */
 export function outlineText(numbers: readonly number[], numbering: TreeNumbering = 'numbers'): string {
-   if (numbering === 'numbers') return numbers.join('.')
-   return numbers.map((value, level) => (level === 0 ? String(value) : level === 1 ? letterNumber(value) : romanNumber(value))).join('.')
+   return numberedOutline(rulesOfNumbering(numbering), numbers)
 }
 
 /** The items of a tree as the walk meets them: `tested` every item the keep test runs on (the children of an item it
@@ -339,7 +308,7 @@ function walkTree(fields: readonly DataField[], repeat: TreeRepeat, childKey: st
          }
          number += 1
          const numbers = [...parentNumbers, number]
-         const shown: EvaluationContext = { ...context, itemNumber: number, outline: outlineText(numbers, repeat.numbering) }
+         const shown: EvaluationContext = { ...context, itemNumber: number, outline: outlineText(numbers, repeat.numbering), outlinePath: outlinePathText(numbers) }
          printed.push(shown)
          const children = isJsonObject(item) && Object.hasOwn(item, childKey) ? item[childKey] : null
          shown.childCount = visit(Array.isArray(children) ? children : [], trail, depth + 1, numbers)

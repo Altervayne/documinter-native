@@ -19,6 +19,7 @@ import { isInTemplate } from './repeatPlacement'
 import { enclosingArray, outOfScopeCounts, pruneOutOfScope, rowBindingAt } from './pressScope'
 import { isRuleComplete } from './ruleChecks'
 import { DEFAULT_TREE_INDENT, isTreePath, storedTreeKeeps, withoutTree } from './treeBinding'
+import { isValidNumbering, storedNumbering } from './treeNumbering'
 import { updateNodeById } from './treeUpdate'
 
 // -- Type Imports --
@@ -164,7 +165,7 @@ export function clearRowBinding(document: TypstDocument, nodeId: NodeId, row: nu
 
 /** The tree keys a binding keeps in their stored form (each default left out): none when it does not repeat or its
  *  `nested` names no tree under its repeat, null when a setting is out of range (a negative indent, a column past the
- *  table's last). */
+ *  table's last, numbering rules that are not valid). */
 function treeKeysOf(binding: TableRowBinding, fields: readonly DataField[], columnCount: number): Partial<TableRowBinding> | null {
    const { repeat, nested, indent, indentColumn, numbering, keeps } = binding
    if (repeat === undefined || nested === undefined || !isTreePath(fields, repeat, nested)) return {}
@@ -174,7 +175,11 @@ function treeKeysOf(binding: TableRowBinding, fields: readonly DataField[], colu
    const isDefaultIndent = indent?.unit === DEFAULT_TREE_INDENT.unit && indent.value === DEFAULT_TREE_INDENT.value
    if (indent !== undefined && !isDefaultIndent) tree.indent = { unit: indent.unit, value: indent.value }
    if (indentColumn !== undefined) tree.indentColumn = indentColumn
-   if (numbering === 'letters') tree.numbering = numbering
+   if (numbering !== undefined && numbering !== 'numbers') {
+      const storedRules = storedNumbering(numbering)
+      if (!isValidNumbering(storedRules)) return null
+      tree.numbering = storedRules
+   }
    const stored = keeps === undefined ? null : storedTreeKeeps(keeps)
    if (stored !== null) tree.keeps = stored
    return tree
@@ -228,7 +233,8 @@ export function setTreeIndent(document: TypstDocument, nodeId: NodeId, indent: L
    })
 }
 
-/** How the table's tree numbers its levels. Undo: one step per change. */
+/** How the table's tree numbers its levels, a preset or rules per level; refused for rules that are not valid. Undo: one
+ *  step per change. */
 export function setTreeNumbering(document: TypstDocument, nodeId: NodeId, numbering: TreeNumbering): OperationResult {
    return changeTree(document, nodeId, binding => ({ ...binding, numbering }))
 }

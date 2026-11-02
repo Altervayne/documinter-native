@@ -5,7 +5,7 @@ import { replaceSampleJson } from '../model/pressSampleOperations'
 import { printedItems } from '../model/ruleEvaluation'
 import { addTreeItem, addTreeSubItem, indentTreeItem, moveTreeItem, outdentTreeItem, removeTreeItem, sampleTreeRows, treeItemSteps } from './sampleTree'
 import { sampleRoot, treeStats } from './sampleValues'
-import type { DataField, TableRowBinding, TypstDocument } from '../model/types'
+import type { DataField, NumberingRules, TableRowBinding, TypstDocument } from '../model/types'
 
 // ############
 // # FIXTURES #
@@ -99,6 +99,15 @@ describe('the outline of a sample tree', () => {
       expect(rows.map(row => row.depth)).toEqual(printed.map(context => context.depth))
       const lettered = printedItems(FIELDS, { ...binding, numbering: 'letters' }, root)
       expect(sampleTreeRows(root, TREE, 'letters').map(row => row.outline)).toEqual(lettered.map(context => context.outline))
+   })
+
+   it('writes the outline in custom numbering rules as the twin does', () => {
+      const root = sampleRoot(TEXT)!
+      const numbering: NumberingRules = { levels: [{ style: 'upperRoman', after: '.' }, { style: 'upperAlpha', parents: true, after: ')' }, { style: 'decimal' }], join: '-' }
+      const rows = sampleTreeRows(root, TREE, numbering)
+      expect(rows.map(row => row.outline)).toEqual(['I.', 'I-A)', 'I-B)', '1', 'II.'])
+      const printed = printedItems(FIELDS, { row: 0, repeat: 'lines', nested: 'lines[].sub_lines', numbering }, root)
+      expect(rows.map(row => row.outline)).toEqual(printed.map(context => context.outline))
    })
 
    it('reads an empty or null child array as a leaf, and a sample without the array as no item', () => {

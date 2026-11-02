@@ -178,14 +178,37 @@ export interface TableRowBinding {
    /** A tree: the column whose cells are indented. Absent = the first column that does not hold only a numbering
     *  chip. */
    indentColumn?: number
-   /** A tree: how the outline numbers its levels. Absent = 'numbers'. */
+   /** A tree: how the outline numbers its levels, a preset or rules per level. Absent = 'numbers'. */
    numbering?:    TreeNumbering
    /** A tree: which rows stay on one page together. Absent = the defaults of `TreeKeeps`. */
    keeps?:        TreeKeeps
 }
 
-/** How a tree numbers its levels: 1.2.3, or 1.a.i (letters on the second level, roman numerals below). */
-export type TreeNumbering = 'numbers' | 'letters'
+/** The built-in forms: 1.2.3, and 1.a.i (letters on the second level, roman numerals below). */
+export type NumberingPreset = 'numbers' | 'letters'
+
+/** How one level counts its items; 'none' prints no number but still counts the rows for the levels below. */
+export type CounterStyle = 'decimal' | 'lowerAlpha' | 'upperAlpha' | 'lowerRoman' | 'upperRoman' | 'none'
+
+/** The rule of one level. `parents` prints the counters of the levels above before this one (never on the first level);
+ *  `before` and `after` wrap this level's number alone. Defaults: no parents, empty text. */
+export interface NumberingLevel {
+   style:    CounterStyle
+   parents?: boolean
+   before?:  string
+   after?:   string
+}
+
+/** A rule per level, outermost first, at least one. `deeper` set to 'none' prints no number below the last rule; absent,
+ *  the last rule repeats. `join` separates the parts of a number that prints its parents. Absent = '.'. */
+export interface NumberingRules {
+   levels:  NumberingLevel[]
+   deeper?: 'none'
+   join?:   string
+}
+
+/** How a tree numbers its levels: a preset (what the document stores when nothing was customised), or rules. */
+export type TreeNumbering = NumberingPreset | NumberingRules
 
 /** Which rows of a tree stay on one page together. Open to further keys. */
 export interface TreeKeeps {

@@ -38,6 +38,7 @@ import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from './sampleTables'
 import { ARRAY_ITEM_TYPES, DATA_FIELD_FORMATS, DATA_FIELD_TYPES, holdsFields, isFieldShapeValid } from './pressFields'
 import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } from './ruleOperators'
 import { TYPST_NODES_FORMAT, TYPST_NODES_VERSION } from './nodesPayload'
+import { numberingProblem } from './treeNumbering'
 import { mapEveryNode } from './treeUpdate'
 import { TYPST_DOCUMENT_VERSION } from './types'
 import { repairRanges, repairTable, validateTypstDocument } from './validate'
@@ -97,7 +98,6 @@ const BREAK_KINDS:     ReadonlySet<string> = new Set(['page', 'column'])
 const OVERFLOWS:       ReadonlySet<string> = new Set(['shrink', 'clip', 'warn'])
 const VERTICAL_ALIGNS: ReadonlySet<string> = new Set(['horizon', 'bottom'])
 const CONTENT_VERTICALS: ReadonlySet<string> = new Set(['top', 'horizon', 'bottom'])
-const TREE_NUMBERINGS: ReadonlySet<string> = new Set(['numbers', 'letters'])
 const TREE_KEEPS = ['withFirstChild', 'repeatOpen']
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
@@ -463,6 +463,11 @@ function checkTreeKeeps(value: unknown, path: string): void {
    })
 }
 
+function checkTreeNumbering(value: unknown, path: string): void {
+   const problem = numberingProblem(value)
+   if (problem !== null) fail(`${path}${problem.path}`, problem.reason)
+}
+
 function checkRowBindings(value: unknown, path: string): void {
    expectArray(value, path).forEach((entry, index) => {
       const bindingPath = `${path}[${index}]`
@@ -478,7 +483,7 @@ function checkRowBindings(value: unknown, path: string): void {
       optional(binding, 'nested', bindingPath, expectDataPath)
       optional(binding, 'indent', bindingPath, checkNonNegativeLength)
       optional(binding, 'indentColumn', bindingPath, expectIndex)
-      optional(binding, 'numbering', bindingPath, (value, valuePath) => expectOneOf(value, valuePath, TREE_NUMBERINGS))
+      optional(binding, 'numbering', bindingPath, checkTreeNumbering)
       optional(binding, 'keeps', bindingPath, checkTreeKeeps)
       if (!('repeat' in binding) && !('rules' in binding)) fail(bindingPath, 'a row binding repeats or carries rules')
    })

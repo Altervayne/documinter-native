@@ -41,12 +41,12 @@ import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
 
 // -- Type Imports --
-import type { BlockNode, TableRowBinding, TreeNumbering } from '../../lib/typst/model/types'
+import type { BlockNode, NumberingPreset, TableRowBinding } from '../../lib/typst/model/types'
 
 // The indent per level may be 0 to 40 mm: more would push the first cell off the page before level 6.
 const INDENT_RANGE = { minMm: 0, maxMm: 40 }
 
-const NUMBERINGS: TreeNumbering[] = ['numbers', 'letters']
+const NUMBERINGS: NumberingPreset[] = ['numbers', 'letters']
 
 // ##########
 // # NESTED #
@@ -142,9 +142,9 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
             help={t.typstTreeNumberingHelp}
             reset={numbering === 'numbers' ? null : { to: '1.2.3', onReset: () => repeat.setTreeNumbering(table.id, 'numbers') }}
          >
-            <SegmentedIconToggle<TreeNumbering>
+            <SegmentedIconToggle<NumberingPreset>
                options={NUMBERINGS.map(value => ({ value, label: value === 'numbers' ? '1.2.3' : '1.a.i' }))}
-               value={numbering}
+               value={typeof numbering === 'string' ? numbering : 'numbers'}
                onChange={next => repeat.setTreeNumbering(table.id, next)}
                ariaLabel={t.typstTreeNumbering}
             />
