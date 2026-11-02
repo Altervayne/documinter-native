@@ -25,11 +25,11 @@ function master(extra: Partial<PageMaster> = {}): PageMaster {
    return { id: 'letterhead', name: 'Letterhead', paper: 'a4', margins: { top: 42, right: 20, bottom: 24, left: 20 }, items: [], guides: GUIDES, ...extra }
 }
 
-const NOTHING = { isLocked: false, drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>() }
-
 function documentWith(extra: Partial<TypstDocument>): TypstDocument {
    return { ...flowDocument([], { masters: [testMaster()] }), ...extra }
 }
+
+const NOTHING = { document: documentWith({}), drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>() }
 
 // A threshold of 6 screen pixels at one pixel per point.
 const THRESHOLD_PT = 6
@@ -97,23 +97,52 @@ describe('the guides a page draws', () => {
       expect(pageGuideLayer({ master: master(), page: A4, isShown: false, ...NOTHING }).lines).toEqual([])
    })
 
-   it('mark the selected guide, the flashing one, the lit ones and the lock', () => {
+   it('mark the selected guide, the flashing one and the lit ones', () => {
       const layer = pageGuideLayer({
+         ...NOTHING,
          master:        master(),
          page:          A4,
          isShown:       true,
-         isLocked:      true,
          drag:          null,
          selectedGuide: { masterId: 'letterhead', guideId: 'terms' },
          flashGuide:    { masterId: 'letterhead', guideId: 'low' },
          litIds:        new Set(['totals']),
       })
-      expect(layer.isLocked).toBe(true)
       expect(layer.lines.map(line => [line.id, line.isSelected, line.isFlashing, line.isLit])).toEqual([
          ['totals', false, false, true],
          ['terms', true, false, false],
          ['low', false, true, false],
       ])
+   })
+
+   it('give each line the color of its guide, else of its category, and the lock of its category', () => {
+      const document = documentWith({
+         guideCategories:    [{ id: 'columns', name: 'Columns', color: '#be185d', locked: true }],
+         uncategorizedGuides: { color: '#0e7490' },
+      })
+      const guides: PageGuide[] = [
+         { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 }, category: 'columns' },
+         { id: 'terms', axis: 'horizontal', at: { unit: 'mm', value: 162 }, category: 'columns', color: '#4d7c0f' },
+         { id: 'low', axis: 'horizontal', at: { unit: 'mm', value: 250 } },
+      ]
+      const layer = pageGuideLayer({ ...NOTHING, document, master: master({ guides }), page: A4, isShown: true })
+      expect(layer.lines.map(line => [line.id, line.color, line.isLocked])).toEqual([
+         ['totals', '#be185d', true],
+         ['terms', '#4d7c0f', true],
+         ['low', '#0e7490', false],
+      ])
+   })
+
+   it('draw nothing for the guides of a hidden category, and keep the others', () => {
+      const document = documentWith({ guideCategories: [{ id: 'columns', name: 'Columns', color: '#be185d', hidden: true }] })
+      const guides: PageGuide[] = [
+         { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 }, category: 'columns' },
+         { id: 'terms', axis: 'horizontal', at: { unit: 'mm', value: 162 } },
+      ]
+      const layer = pageGuideLayer({ ...NOTHING, document, master: master({ guides }), page: A4, isShown: true })
+      expect(layer.lines.map(line => line.id)).toEqual(['terms'])
+      const hiddenUncategorized = documentWith({ guideCategories: [{ id: 'columns', name: 'Columns', color: '#be185d' }], uncategorizedGuides: { hidden: true } })
+      expect(pageGuideLayer({ ...NOTHING, document: hiddenUncategorized, master: master({ guides }), page: A4, isShown: true }).lines.map(line => line.id)).toEqual(['totals'])
    })
 
    it('leave another template selection alone', () => {

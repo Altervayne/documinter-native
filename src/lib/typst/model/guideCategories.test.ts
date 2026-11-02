@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { flowDocument, leaf, testMaster } from '../emitTestDocuments'
 import {
-   GUIDE_CATEGORY_PRESETS, guideCategoryNameProblem, guideCategoryOf, guideColorOf, isGuideLocked, isGuideShown, nextGuideCategoryColor,
+   GUIDE_CATEGORY_PRESETS, guideCategoryNameProblem, guideCategoryOf, guideColorOf, guideCountIn, isGuideLocked, isGuideShown, nextGuideCategoryColor,
    nextGuideCategoryName, resolvedGuideCategories, shownGuides, UNCATEGORIZED_COLOR,
 } from './guideCategories'
 import type { GuideCategory, PageGuide, TypstDocument } from './types'
@@ -54,6 +54,27 @@ describe('resolving categories', () => {
          { id: 'shown', axis: 'vertical', at: { unit: 'mm', value: 40 } },
       ]
       expect(shownGuides(document, guides).map(guide => guide.id)).toEqual(['shown'])
+   })
+})
+
+describe('counting the guides of a category', () => {
+   it('counts them across every page template, a dangling category in Uncategorized', () => {
+      const document = documentWith({
+         guideCategories: [LETTER],
+         masters: [
+            testMaster({ id: 'one', guides: [
+               { id: 'a', axis: 'vertical', at: { unit: 'mm', value: 20 }, category: 'letter' },
+               { id: 'b', axis: 'vertical', at: { unit: 'mm', value: 30 } },
+            ] }),
+            testMaster({ id: 'two', guides: [
+               { id: 'c', axis: 'vertical', at: { unit: 'mm', value: 40 }, category: 'letter' },
+               { id: 'd', axis: 'vertical', at: { unit: 'mm', value: 50 }, category: 'gone' },
+            ] }),
+         ],
+      })
+      expect(guideCountIn(document, 'letter')).toBe(2)
+      expect(guideCountIn(document, null)).toBe(2)
+      expect(guideCountIn(document, 'missing')).toBe(0)
    })
 })
 

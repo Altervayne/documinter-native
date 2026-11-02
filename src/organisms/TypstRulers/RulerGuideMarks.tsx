@@ -1,3 +1,6 @@
+// -- React Imports --
+import type { CSSProperties } from 'react'
+
 // -- Type Imports --
 import type { GuideLineView, PageGuideLayer } from '../../lib/typst/guideView'
 
@@ -33,13 +36,14 @@ interface RulerGuideMarksProps {
 // # COMPONENT #
 // #############
 
-/** The guides of a page on a ruler: a template blue triangle pointing at the page, with a faint stem, for each guide
- *  the ruler measures (the vertical ones on the top ruler). A press on a mark moves its guide. */
+/** The guides of a page on a ruler: a triangle in the guide's color pointing at the page, with a faint stem, for each
+ *  guide the ruler measures (the vertical ones on the top ruler); hollow when its category is locked. A press on a
+ *  mark moves its guide. */
 export function RulerGuideMarks({ side, layer, originPx, pxPerPt }: RulerGuideMarksProps) {
    const axis = side === 'top' ? 'vertical' : 'horizontal'
    const lines = layer.lines.filter(line => line.axis === axis && !line.isGhost)
    return (
-      <g data-ruler-guides="" data-locked={layer.isLocked ? '' : undefined}>
+      <g data-ruler-guides="">
          {lines.map(line => <Mark key={line.id} side={side} line={line} masterId={layer.masterId} at={Math.round(originPx + line.atPt * pxPerPt) + 0.5} />)}
       </g>
    )
@@ -65,7 +69,9 @@ function Mark({ side, line, masterId, at }: MarkProps) {
          data-guide-master={isPressable ? masterId : undefined}
          data-selected={line.isSelected || line.isFlashing ? '' : undefined}
          data-lit={line.isLit ? '' : undefined}
+         data-locked={line.isLocked ? '' : undefined}
          className="typst-ruler-guide"
+         style={{ '--typst-guide-color': line.color } as CSSProperties}
       >
          {isTop
             ? <line className="typst-ruler-guide-stem" x1={at} y1={0} x2={at} y2={STEM_PX} />

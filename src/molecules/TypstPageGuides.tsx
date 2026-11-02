@@ -2,11 +2,12 @@
  * The page templates' guides on one Typst page, in two layers the page stacks apart: the hit strips, under the
  * regions and over the template veil, so a click on text always picks the text and a guide is picked where nothing
  * is drawn over it; and the lines, over the regions, which never take the pointer. Lines are drawn lighter on a page
- * and at full strength in template mode, when hovered (unless locked), selected or dragged.
+ * and at full strength in template mode, when hovered (unless locked), selected or dragged. Each line takes its
+ * guide's color; a line of a locked category is dashed.
  */
 
 // -- React Imports --
-import type { MouseEvent, PointerEvent } from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 
 // -- Type Imports --
 import type { GuideLineView, PageGuideLayer } from '../lib/typst/guideView'
@@ -70,7 +71,7 @@ export function TypstGuideStrips({ layer, scale, pageWidthPt, pageHeightPt, onPr
                   data-guide-strip={line.id}
                   className="typst-guide-strip absolute"
                   data-axis={line.axis}
-                  data-locked={layer.isLocked ? '' : undefined}
+                  data-locked={line.isLocked ? '' : undefined}
                   style={isVertical
                      ? { left: at, top: 0, width: STRIP_PX, height: pageHeightPt * scale }
                      : { top: at, left: 0, height: STRIP_PX, width: pageWidthPt * scale }}
@@ -95,21 +96,23 @@ export function TypstGuideLines({ layer, isFull, scale, pageWidthPt, pageHeightP
          {layer.lines.map(line => {
             const isVertical = line.axis === 'vertical'
             const at = line.atPt * scale
+            const place: CSSProperties = isVertical
+               ? { left: at, top: 0, height: pageHeightPt * scale }
+               : { top: at, left: 0, width: pageWidthPt * scale }
             return (
                <div
                   key={line.id}
                   aria-hidden="true"
                   data-guide-line={line.id}
                   data-axis={line.axis}
-                  data-strong={isFull || (hoveredId === line.id && !layer.isLocked) || line.isSelected || line.isDragged ? '' : undefined}
+                  data-strong={isFull || (hoveredId === line.id && !line.isLocked) || line.isSelected || line.isDragged ? '' : undefined}
+                  data-locked={line.isLocked ? '' : undefined}
                   data-selected={line.isSelected ? '' : undefined}
                   data-lit={line.isLit ? '' : undefined}
                   data-flashing={line.isFlashing ? '' : undefined}
                   data-ghost={line.isGhost ? '' : undefined}
                   className="typst-guide-line"
-                  style={isVertical
-                     ? { left: at, top: 0, height: pageHeightPt * scale }
-                     : { top: at, left: 0, width: pageWidthPt * scale }}
+                  style={{ ...place, '--typst-guide-color': line.color } as CSSProperties}
                />
             )
          })}

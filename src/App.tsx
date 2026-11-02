@@ -106,6 +106,7 @@ import { TypstTemplatesPanelBody } from './organisms/TypstTemplatesPanelBody'
 import { SaveTypstTemplateDialog } from './organisms/SaveTypstTemplateDialog'
 import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
 import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
+import { TypstFooterBar } from './organisms/TypstFooterBar'
 import { TypstLeafEditor } from './organisms/TypstLeafEditor'
 import { TypstStructurePanel } from './organisms/TypstStructurePanel'
 import { TypstBlockPanel } from './organisms/TypstBlockPanel'
@@ -2343,7 +2344,7 @@ export default function App() {
                toggleSec:         sectionMutations.toggleSec,
             }}>
                <TypstShellProvider revealPanel={dock.revealPanel} menus={typstMenus}>
-               <TypstWorkspace editing={typstEditing}>
+               <TypstWorkspace editing={typstEditing} showsFooter={isPaneVisible(paneLayout, 'typst-canvas')}>
                <DockedWorkspace dock={dock} panelBodies={panelBodies}>
                   {!hasDocument ? (
                      // Before the tabs are restored: the empty ground, so Home does not flash. Once they are, nothing
@@ -2547,13 +2548,15 @@ export default function App() {
 }
 
 interface TypstWorkspaceProps {
-   editing:  TypstEditing | null
-   children: ReactNode
+   editing:     TypstEditing | null
+   /** The position footer under the workspace, shown while the page pane is. */
+   showsFooter: boolean
+   children:    ReactNode
 }
 
 /** The workspace of a Typst tab: its editing seam for the page, the Structure panel and the node editor
- *  window, which it also hosts. A Documint tab passes through untouched. */
-function TypstWorkspace({ editing, children }: TypstWorkspaceProps) {
+ *  window, which it also hosts, and the position footer under it. A Documint tab passes through untouched. */
+function TypstWorkspace({ editing, showsFooter, children }: TypstWorkspaceProps) {
    const { t } = useLang()
    if (editing === null) return <>{children}</>
    // The editor window's card is titled and placed as the editor it stands in for.
@@ -2566,7 +2569,10 @@ function TypstWorkspace({ editing, children }: TypstWorkspaceProps) {
    return (
       <TypstEditingProvider value={editing}>
          <TypstPressHost>
-            {children}
+            <div className="flex min-h-0 flex-1 flex-col">
+               {children}
+               {showsFooter && <TypstFooterBar />}
+            </div>
             <FloatingWindowBoundary
                operation="render.typst-press"
                surface="typst-press"

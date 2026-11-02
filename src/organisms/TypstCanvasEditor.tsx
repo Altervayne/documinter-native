@@ -68,13 +68,14 @@ import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
 import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
 import { rulerBodiesOf, rulerSelectionOf } from '../lib/typst/rulerLayout'
-import { isGuideLocked, shownGuides } from '../lib/typst/model/guideCategories'
+import { shownGuides } from '../lib/typst/model/guideCategories'
 import { guidesOf } from '../lib/typst/model/guideOperations'
 import { guideSnapBoxes, pageGuideLayer, splitLitGuides } from '../lib/typst/guideView'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
+import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
 import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
 import { repeatsPrintingNoCopy } from '../lib/typst/press/hiddenNodes'
 import { groupTagText, isTreeHolder, repeatChromeByPage, repeatChromeOn, tooTallCopies } from '../lib/typst/press/repeatChrome'
@@ -516,6 +517,18 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       movingFrames,
    })
    const rulerBodies = rulerBodiesOf(shownPages, pageMasters, mode === 'template' ? template.firstTop.draggedMm : null)
+   // The position footer's readout, written to the tab's store: the footer follows a drag without App rendering.
+   useTypstCanvasReadoutPublisher({
+      scrollRef,
+      drawnDocument: lastGoodDocument,
+      pages:         shownPages,
+      regions:       lastGoodResult?.clickMap ?? [],
+      pageMasters,
+      mode,
+      movingFrames,
+      zoomPercent:   shownZoomPercent,
+      isSettling:    isPageBusy || resultDocument !== typst,
+   })
 
    // The repeats' brackets, copy outlines and linked rings, and the hairline of each repeat printing no copy. The flow
    // is veiled while a page template is open: its repeats show nothing then.
@@ -534,11 +547,10 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const master = pageMasters[pageIndex] ?? typst.masters[0]
       const split = splitLitGuides(placed.viewOn(pageIndex)?.guides ?? [], shownGuides(typst, guidesOf(master)), page, editing.showGuides)
       const layer = pageGuideLayer({
+         document:      typst,
          master,
          page,
          isShown:       editing.showGuides,
-         // A new guide goes to Uncategorized.
-         isLocked:      isGuideLocked(typst, {}),
          drag:          guideDrag.drag,
          selectedGuide: editing.selectedGuide,
          flashGuide:    guideDrag.flash,

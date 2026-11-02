@@ -21,6 +21,11 @@ export function readNumberText(text: string): NumberTextReading {
    return Number.isFinite(value) ? { kind: 'number', value } : { kind: 'invalid' }
 }
 
+/** A typed percent: a number read as above, with one optional percent sign after it ("50", "50 %", "50%"). */
+export function readPercentText(text: string): NumberTextReading {
+   return readNumberText(text.trim().replace(/\s*%$/, ''))
+}
+
 /** Rounds away float noise from a step (0.1 + 0.2) without losing a real decimal. */
 export function shedFloatNoise(value: number): number {
    return Math.round(value * 1e9) / 1e9

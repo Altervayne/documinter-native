@@ -90,6 +90,17 @@ export function shownGuides(document: TypstDocument, guides: readonly PageGuide[
    return guides.filter(guide => isGuideShown(document, guide))
 }
 
+/** How many guides a category (Uncategorized for null) holds across every page template of the document. */
+export function guideCountIn(document: TypstDocument, categoryId: string | null): number {
+   let count = 0
+   for (const master of document.masters) {
+      for (const guide of master.guides ?? []) {
+         if (guideCategoryOf(document, guide).id === categoryId) count++
+      }
+   }
+   return count
+}
+
 /** What is wrong with `name` for a category other than `exceptId`: empty once trimmed, or the name of another
  *  category with accents and letter case ignored. */
 export function guideCategoryNameProblem(document: TypstDocument, name: string, exceptId: string | null): 'empty' | 'duplicate' | null {

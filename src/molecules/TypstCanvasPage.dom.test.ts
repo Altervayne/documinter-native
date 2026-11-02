@@ -236,10 +236,9 @@ describe('a zoomed page', () => {
 describe('the page template guides on the page', () => {
    const LAYER: PageGuideLayer = {
       masterId: 'master',
-      isLocked: false,
       lines:    [
-         { id: 'column', axis: 'vertical', atPt: 300, isSelected: false, isLit: false, isFlashing: false, isDragged: false, isGhost: false },
-         { id: 'terms', axis: 'horizontal', atPt: 500, isSelected: true, isLit: false, isFlashing: false, isDragged: false, isGhost: false },
+         { id: 'column', axis: 'vertical', atPt: 300, isSelected: false, isLit: false, isFlashing: false, color: '#be185d', isLocked: false, isDragged: false, isGhost: false },
+         { id: 'terms', axis: 'horizontal', atPt: 500, isSelected: true, isLit: false, isFlashing: false, color: '#1d4ed8', isLocked: false, isDragged: false, isGhost: false },
       ],
    }
 
@@ -308,8 +307,20 @@ describe('the page template guides on the page', () => {
       expect(line('column')?.dataset.strong).toBe('')
    })
 
+   it('gives each line its color and its lock, the strip of a locked guide too', () => {
+      const layer = { ...LAYER, lines: [{ ...LAYER.lines[0], isLocked: true }, LAYER.lines[1]] }
+      renderPage('shown', { guides: guideProps({ layer }) })
+      const line = (id: string) => container.querySelector<HTMLElement>(`[data-guide-line="${id}"]`)
+      expect(line('column')?.style.getPropertyValue('--typst-guide-color')).toBe('#be185d')
+      expect(line('terms')?.style.getPropertyValue('--typst-guide-color')).toBe('#1d4ed8')
+      expect(line('column')?.hasAttribute('data-locked')).toBe(true)
+      expect(line('terms')?.hasAttribute('data-locked')).toBe(false)
+      expect(container.querySelector('[data-guide-strip="column"]')?.hasAttribute('data-locked')).toBe(true)
+      expect(container.querySelector('[data-guide-strip="terms"]')?.hasAttribute('data-locked')).toBe(false)
+   })
+
    it('keeps a locked guide lighter when hovered on a page, and at full strength in template mode or selected', () => {
-      const locked = { ...LAYER, isLocked: true }
+      const locked = { ...LAYER, lines: LAYER.lines.map(line => ({ ...line, isLocked: true })) }
       renderPage('shown', { guides: guideProps({ layer: locked }) })
       const line = (id: string) => container.querySelector<HTMLElement>(`[data-guide-line="${id}"]`)
       act(() => { container.querySelector('[data-guide-strip="column"]')?.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
@@ -324,7 +335,6 @@ describe('the page template guides on the page', () => {
          guides: guideProps({
             layer: {
                masterId: 'master',
-               isLocked: true,
                lines:    [
                   { ...LAYER.lines[0], isGhost: true },
                   { ...LAYER.lines[1], id: 'new-guide', isDragged: true },

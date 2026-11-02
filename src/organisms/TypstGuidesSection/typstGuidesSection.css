@@ -1,0 +1,5 @@
+/* The Guides section's swatches: a category's, and a guide's own. Written against `.color-swatch-btn` so the size wins
+   over its default. */
+
+.color-swatch-btn.guide-category-swatch { width: 28px; height: 20px; flex: none; }
+.color-swatch-btn.guide-override-swatch { width: 18px; height: 18px; border-radius: 5px; flex: none; }

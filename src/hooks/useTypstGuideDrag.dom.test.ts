@@ -382,6 +382,72 @@ describe('moving a guide', () => {
    })
 })
 
+describe('guides by category', () => {
+   /** totals (115 mm) in the locked category "head", totals-top (130 mm) in "columns", terms (162 mm) in Uncategorized. */
+   function categorized(columns: { hidden?: true } = {}): TypstDocument {
+      return {
+         ...letterhead({ guides: [{ ...GUIDES[0], category: 'head' }, { ...GUIDES[1], category: 'columns' }, GUIDES[2]] }),
+         guideCategories: [
+            { id: 'head', name: 'Head', color: '#c2410c', locked: true },
+            { id: 'columns', name: 'Columns', color: '#be185d', ...columns },
+         ],
+      }
+   }
+
+   it('refuses a move in a locked category, and moves the guides of the others', () => {
+      mount(categorized())
+      act(() => guideDrag().beginFromGuide({ masterId: 'letterhead', guideId: 'totals' }, 'vertical', press(xOf(115), 300)))
+      windowPointer('pointermove', xOf(100), 300)
+      windowPointer('pointerup', xOf(100), 300)
+      expect(commits).toEqual([])
+      expect(refusals).toHaveLength(1)
+      expect(positionOf('totals')).toBe(115)
+      act(() => guideDrag().beginFromGuide({ masterId: 'letterhead', guideId: 'totals-top' }, 'horizontal', press(300, yOf(130))))
+      windowPointer('pointermove', 300, yOf(170.3))
+      windowPointer('pointerup', 300, yOf(170.3))
+      expect(commits).toHaveLength(1)
+      expect(positionOf('totals-top')).toBe(170)
+   })
+
+   it('catches nothing on a guide of a hidden category, which a new guide then lands beside instead of merging with', () => {
+      mount(categorized({ hidden: true }))
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(131.2))
+      expect(guideDrag().drag).toMatchObject({ snapped: false })
+      expect(guideDrag().drag?.mm).toBeCloseTo(132, 9)
+      windowPointer('pointerup', 300, yOf(131.2))
+      expect(commits).toHaveLength(1)
+      expect(guides()).toHaveLength(4)
+   })
+
+   it('catches on a guide of a shown category', () => {
+      mount(categorized())
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(131.2))
+      expect(guideDrag().drag).toMatchObject({ snapped: true })
+      expect(guideDrag().drag?.mm).toBeCloseTo(130, 9)
+   })
+
+   it('keeps a percent guide a percent when it is moved', () => {
+      mount(letterhead({ guides: [{ id: 'middle', axis: 'vertical', at: { unit: 'percent', value: 50 } }] }))
+      act(() => guideDrag().beginFromGuide({ masterId: 'letterhead', guideId: 'middle' }, 'vertical', press(xOf(105), 300)))
+      windowPointer('pointermove', xOf(63), 300)
+      const landed = guideDrag().drag?.mm ?? 0
+      windowPointer('pointerup', xOf(63), 300)
+      expect(guides()[0].at.unit).toBe('percent')
+      expect(guides()[0].at.value).toBeCloseTo(landed / 210 * 100, 3)
+   })
+
+   it('refuses a guide dragged out of a ruler while Uncategorized is locked, though another category is open', () => {
+      mount({ ...categorized(), uncategorizedGuides: { locked: true } })
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(100))
+      windowPointer('pointerup', 300, yOf(100))
+      expect(commits).toEqual([])
+      expect(refusals).toHaveLength(1)
+   })
+})
+
 function key(name: string, shiftKey = false): ReactKeyboardEvent<HTMLElement> {
    return { key: name, shiftKey, ctrlKey: false, metaKey: false, altKey: false, target: document.body, preventDefault: () => {} } as unknown as ReactKeyboardEvent<HTMLElement>
 }

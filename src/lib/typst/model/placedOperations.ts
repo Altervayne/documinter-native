@@ -137,7 +137,7 @@ function followedAspect(document: TypstDocument, node: PlacedNode): number {
 }
 
 /** A length moved by `points`, in its own unit, to the hundredth. */
-function shiftedLength(length: Length, points: number): Length {
+export function shiftedLength(length: Length, points: number): Length {
    const perUnit = length.unit === 'mm' ? PT_PER_MM : length.unit === 'em' ? BODY_TEXT_SIZE_PT : 1
    return { unit: length.unit, value: Math.round((length.value + points / perUnit) * 100) / 100 }
 }

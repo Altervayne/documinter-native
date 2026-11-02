@@ -1480,6 +1480,9 @@
   transition: box-shadow 0.12s;
 }
 .color-swatch-btn:hover { box-shadow: 0 0 0 2px var(--color-faint); }
+.color-swatch-btn:disabled { cursor: not-allowed; }
+.color-swatch-btn:disabled:hover { box-shadow: none; }
+.color-swatch-btn[data-following] { opacity: 0.45; border-style: dashed; border-color: var(--color-faint); }
 
 .image-markup-range-row { display: flex; align-items: center; gap: 0.6rem; width: 100%; }
 .image-markup-range { flex: 1 1 auto; width: 100%; min-width: 0; accent-color: var(--color-accent-fill); }

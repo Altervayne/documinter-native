@@ -5,12 +5,13 @@
  * blur commit, Escape puts the shown value back; there is no commit per keystroke, since a unit arrives after the
  * digits. An unknown unit or a value out of range is refused with a line saying why, and nothing is written. After a
  * value typed in another unit, a muted line gives the conversion ("1 in = 25.4 mm"). Hovering shows the stored
- * value. Arrow keys step to the next multiple of the unit's step (Shift ten steps), each step a commit.
+ * value. Arrow keys step to the next multiple of the unit's step (Shift ten steps), each step a commit. A caller's
+ * `trailing` control (a unit chooser) takes the place of the unit text; the help line sits below the field, or above it.
  */
 
 // -- React Imports --
 import { useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -55,6 +56,10 @@ interface LengthFieldProps {
    inputClassName?: string
    /** The input's id, so a label or a focus request can reach it. */
    id?:             string
+   /** Drawn after the input in place of the unit text, for a control that picks the unit. */
+   trailing?:       ReactNode
+   /** Where the line saying why a value was refused shows. Default below. */
+   helpPlacement?:  'below' | 'above'
 }
 
 export interface LengthRange {
@@ -94,7 +99,7 @@ function refusalText(refusal: Refusal, format: LengthFormat, range: LengthRange 
 
 export function LengthField({
    value, onCommit, range, steps, allowEmpty, fixedUnit, placeholder, ariaLabel, disabled, className,
-   inputClassName, id,
+   inputClassName, id, trailing, helpPlacement = 'below',
 }: LengthFieldProps) {
    const { t } = useLang()
    const appFormat = useLengthFormat()
@@ -205,9 +210,9 @@ export function LengthField({
                onKeyDown={handleKeyDown}
                onBlur={() => { if (commitText(text)) setDraft(null) }}
             />
-            {!carriesUnit && <span className="number-field-unit">{unitSymbol(unit, format)}</span>}
+            {trailing ?? (!carriesUnit && <span className="number-field-unit">{unitSymbol(unit, format)}</span>)}
          </span>
-         {help !== null && <span className={clsx('length-field-help', refusal !== null && 'is-invalid')}>{help}</span>}
+         {help !== null && <span className={clsx('length-field-help', refusal !== null && 'is-invalid', helpPlacement === 'above' && 'is-above')}>{help}</span>}
       </span>
    )
 }

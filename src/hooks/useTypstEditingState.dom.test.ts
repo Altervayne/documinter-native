@@ -8,6 +8,7 @@ import { useTypstEditingState, type TypstEditingState } from './useTypstEditingS
 import { buildRepeatFixture, buildTypstFixture } from '../lib/typst/model/fixtures'
 import { removeMaster } from '../lib/typst/model/masters'
 import { setTableLines } from '../lib/typst/model/tableLines'
+import { setGuideCategoryShown } from '../lib/typst/model/guideCategoryOperations'
 import { addGuide, removeGuide } from '../lib/typst/model/guideOperations'
 import type { TypstDocument } from '../lib/typst/model/types'
 
@@ -162,6 +163,21 @@ describe('a selected guide as tab state', () => {
       act(() => state.selectGuide(guide))
       expect([state.templateMode, state.selectedGuide]).toEqual(['master-main', guide])
       act(() => state.leaveTemplate())
+      expect(state.selectedGuide).toBeNull()
+   })
+
+   it('ends for good once its category is hidden, so showing the category again does not bring the selection back', () => {
+      const categorized = addGuide(
+         { ...guided, guideCategories: [{ id: 'columns', name: 'Columns', color: '#be185d' }] }, 'master-main',
+         { id: 'right', axis: 'vertical', at: { unit: 'mm', value: 150 }, category: 'columns' },
+      ).document
+      const right = { masterId: 'master-main', guideId: 'right' }
+      render('tab', categorized)
+      act(() => state.selectGuide(right))
+      expect(state.selectedGuide).toEqual(right)
+      render('tab', setGuideCategoryShown(categorized, 'columns', false).document)
+      expect(state.selectedGuide).toBeNull()
+      render('tab', categorized)
       expect(state.selectedGuide).toBeNull()
    })
 

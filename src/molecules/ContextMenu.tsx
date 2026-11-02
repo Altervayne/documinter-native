@@ -83,7 +83,7 @@ export type ContextMenuEntry =
    | { type: 'separator' }
    | { type: 'header'; label: string }
    | { type: 'note'; label: string }
-   | { type: 'title'; label: string; icon?: ReactNode }
+   | { type: 'title'; label: string; icon?: ReactNode; subtitle?: ReactNode }
    | { type: 'accent-grid'; presets: AccentSwatchOption[]; custom?: AccentCustomSwatchOption }
    | ContextMenuSegmentedEntry
 
@@ -203,10 +203,13 @@ function MenuLevelRows({ navigation, level }: { navigation: ContextMenuNavigatio
             <div
                key={key}
                data-menu-title=""
-               className="flex items-center gap-2 px-3 pt-2 pb-1.5 mb-1 border-b border-border text-xs font-semibold text-text select-none"
+               className={`flex items-center gap-2 px-3 pt-2 pb-1.5 mb-1 border-b border-border text-xs font-semibold text-text select-none ${entry.subtitle === undefined ? '' : 'flex-wrap gap-y-0.5'}`}
             >
                {entry.icon && <span className="shrink-0 flex text-muted">{entry.icon}</span>}
                <span className="truncate">{entry.label}</span>
+               {entry.subtitle !== undefined && (
+                  <span data-menu-subtitle="" className="flex basis-full items-center gap-1.5 pl-[22px] text-[11px] font-normal text-muted">{entry.subtitle}</span>
+               )}
             </div>
          )
       }

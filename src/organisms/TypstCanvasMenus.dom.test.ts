@@ -18,7 +18,6 @@ import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
-import { isGuideLocked } from '../lib/typst/model/guideCategories'
 import { guideMillimetres, guidesOf, masterPaperMm } from '../lib/typst/model/guideOperations'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
 import { findNode } from '../lib/typst/model/nodeIndex'
@@ -197,7 +196,7 @@ function Canvas() {
       }
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
-   const layer = pageGuideLayer({ master, page: PAGE, isShown: true, isLocked: isGuideLocked(editing.document, {}), drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
+   const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
    const regions = editing.templateMode === null ? REGIONS : []
    const page = createElement(TypstCanvasPage, {
       pageIndex:        0,

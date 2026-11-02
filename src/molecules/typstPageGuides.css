@@ -2,16 +2,19 @@
    Ruler guides on the Typst page
    ############################################################
    Guides sit on the paper, which stays white in both app themes,
-   so they keep the template blue of the light theme in both
-   (--paper-template in index.css), not the theme's template role.
-   A guide something snaps to is drawn in the selection color.     */
+   so each draws in its own color (set inline from the guide and
+   its category), never a theme role. The fallback is the template
+   blue of the light theme (--paper-template in index.css).
+   A guide something snaps to is drawn in the selection color;
+   one of a locked category is a fine dash.                        */
 
 .typst-guide-line {
    --typst-guide-color: var(--paper-template);
+   --typst-guide-paint: var(--typst-guide-color);
    position: absolute;
    z-index: 1;
    pointer-events: none;
-   background: var(--typst-guide-color);
+   background: var(--typst-guide-paint);
    opacity: 0.5;
 }
 .typst-guide-line[data-axis="vertical"] { width: 1px; margin-left: -0.5px; }
@@ -19,7 +22,15 @@
 .typst-guide-line[data-strong] { opacity: 1; }
 .typst-guide-line[data-selected][data-axis="vertical"] { width: 2px; margin-left: -1px; }
 .typst-guide-line[data-selected][data-axis="horizontal"] { height: 2px; margin-top: -1px; }
-.typst-guide-line[data-lit] { background: var(--color-accent-fill); opacity: 1; }
+.typst-guide-line[data-lit] { --typst-guide-paint: var(--color-accent-fill); opacity: 1; }
+
+/* A locked category: 2 px dashes, finer than the ghost's dashed border. */
+.typst-guide-line[data-locked][data-axis="vertical"] {
+   background: repeating-linear-gradient(to bottom, var(--typst-guide-paint) 0 2px, transparent 2px 4px);
+}
+.typst-guide-line[data-locked][data-axis="horizontal"] {
+   background: repeating-linear-gradient(to right, var(--typst-guide-paint) 0 2px, transparent 2px 4px);
+}
 
 /* A new guide flashes once where it lands, then takes the lighter page look. */
 .typst-guide-line[data-flashing] { animation: typst-guide-flash 900ms ease-out 1; }
@@ -29,13 +40,13 @@
 }
 
 /* Where a guide on its way out was. */
-.typst-guide-line[data-ghost] { background: none; opacity: 0.55; }
+.typst-guide-line[data-ghost][data-axis] { background: none; opacity: 0.55; }
 .typst-guide-line[data-ghost][data-axis="vertical"] { border-left: 1px dashed var(--typst-guide-color); }
 .typst-guide-line[data-ghost][data-axis="horizontal"] { border-top: 1px dashed var(--typst-guide-color); }
 
 .typst-guide-strip[data-axis="vertical"] { cursor: col-resize; }
 .typst-guide-strip[data-axis="horizontal"] { cursor: row-resize; }
-.typst-guide-strip[data-locked] { cursor: default; }
+.typst-guide-strip[data-locked] { cursor: not-allowed; }
 
 /* A dragged guide keeps its resize cursor over the regions, the rulers and the panels it crosses. */
 body.guide-moving-rows,

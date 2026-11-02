@@ -28,6 +28,11 @@ interface ColorSwatchFieldProps {
    resetLabel?: string
    /** Appended after the shared `color-swatch-btn` base class. */
    className?: string
+   /** Draws the swatch muted: `value` is the color the field falls back to, not one set on it. */
+   following?: boolean
+   disabled?: boolean
+   /** A row of colors to pick from under the picker. */
+   swatches?: string[]
 }
 
 // #############
@@ -40,7 +45,7 @@ interface ColorSwatchFieldProps {
  * Unlike the graph/meta-field popovers the reset row here is optional (pass `onReset` only when the
  * field can fall back to something).
  */
-export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className }: ColorSwatchFieldProps) {
+export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches }: ColorSwatchFieldProps) {
    const [isOpen, setIsOpen]         = useState(false)
    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
    const triggerRef = useRef<HTMLButtonElement>(null)
@@ -61,6 +66,8 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
             ref={triggerRef}
             className={className ? `color-swatch-btn ${className}` : 'color-swatch-btn'}
             data-color-swatch-trigger
+            data-following={following ? '' : undefined}
+            disabled={disabled}
             style={{ background: value }}
             aria-label={ariaLabel}
             title={ariaLabel}
@@ -75,6 +82,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
                onPick={onChange}
                onReset={onReset}
                onClose={() => setIsOpen(false)}
+               picker={swatches === undefined ? undefined : { swatches }}
             />
          )}
       </>

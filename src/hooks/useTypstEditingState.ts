@@ -3,7 +3,9 @@ import { useState } from 'react'
 
 // -- Utils Imports --
 import { activeTemplate, canvasModeOf, leavesTemplateMode, showsEditorWindow } from '../lib/typst/templateMode'
+import { createCanvasReadoutStore } from '../lib/typst/canvasReadout'
 import { tableAt } from '../lib/typst/model/bindingOperations'
+import { isGuideShown } from '../lib/typst/model/guideCategories'
 import { findNode } from '../lib/typst/model/nodeIndex'
 
 // -- Type Imports --
@@ -13,6 +15,7 @@ import type {
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
 import type { CopyTrail } from '../lib/typst/copyRegions'
+import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
 
 export interface TypstEditingState {
    selectedId:       NodeId | null
@@ -64,6 +67,7 @@ export interface TypstEditingState {
    selectGuide:      (guide: TypstGuideRef | null) => void
    guideFieldFocus:  string | null
    focusGuideField:  (guideId: string | null) => void
+   readout:          CanvasReadoutStore
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
@@ -77,8 +81,10 @@ function sameFacts(first: TypstCanvasFacts | null, second: TypstCanvasFacts): bo
       && JSON.stringify(first.columns) === JSON.stringify(second.columns)
 }
 
+/** Whether the guide exists and is drawn: one of a hidden category cannot stay selected. */
 function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
-   return document.masters.some(master => master.id === guide.masterId && master.guides?.some(entry => entry.id === guide.guideId) === true)
+   return document.masters.some(master => master.id === guide.masterId
+      && master.guides?.some(entry => entry.id === guide.guideId && isGuideShown(document, entry)) === true)
 }
 
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
@@ -114,6 +120,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [previewRingId, setPreviewRingId]       = useState<NodeId | null>(null)
    const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
    const [guideFieldFocus, setGuideFieldFocus]   = useState<string | null>(null)
+   // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
+   const [readout, setReadout]                   = useState(createCanvasReadoutStore)
 
    // Adjust-state-on-prop-change: the new tab never sees the outgoing tab's selection, not even for a frame.
    if (owner !== tabKey) {
@@ -140,6 +148,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setPreviewRingId(null)
       setSelectedGuide(null)
       setGuideFieldFocus(null)
+      setReadout(createCanvasReadoutStore())
    }
 
    const isOwner = owner === tabKey
@@ -262,5 +271,6 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       },
       guideFieldFocus:   isOwner ? guideFieldFocus : null,
       focusGuideField:   setGuideFieldFocus,
+      readout,
    }
 }

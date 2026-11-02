@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { TypstEditingProvider, type TypstEditing } from '../contexts/TypstEditingContext'
 import { useTypstDeleteKey } from './useTypstDeleteKey'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
+import { createCanvasReadoutStore } from '../lib/typst/canvasReadout'
 import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
 
 // The Delete key on a surface wired like the page canvas and the Structure panel, over a stand-in editing seam
@@ -123,6 +124,7 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       requestBind:         () => {},
       sampleRequest:       null,
       requestSample:       () => {},
+      readout:             createCanvasReadoutStore(),
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))

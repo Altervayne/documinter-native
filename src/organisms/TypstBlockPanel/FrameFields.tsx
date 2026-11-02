@@ -16,8 +16,7 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { imageFrameHolding, isImageFrame, setPlacedGeometry } from '../../lib/typst/model/placedOperations'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { enteredLength } from '../../lib/lengthUnits'
-import { storedLengthOf } from '../../lib/typst/panelLengths'
-import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
+import { FRAME_SIZE_RANGE, storedLengthOf } from '../../lib/typst/panelLengths'
 import { placedFractions } from '../../lib/typst/placedGeometry'
 import { growthHint } from '../../lib/typst/placedFrameWords'
 
@@ -38,9 +37,6 @@ import { CellFillField } from './CellFillField'
 // The slider covers every angle an item can take, as the rotation handle does (the model keeps (-180, 180]).
 const ROTATION_SLIDER_MIN = -180
 const ROTATION_SLIDER_MAX = 180
-
-// A frame side the size fields take; the resize handles keep the same floor.
-const FRAME_SIZE_RANGE = { minMm: 5, maxMm: CUSTOM_PAPER_MAX_MM }
 
 // #############
 // # COMPONENT #

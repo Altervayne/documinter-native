@@ -156,9 +156,6 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
       const layer = guides[page.index]
       return layer === undefined ? null : <RulerGuideMarks key={page.index} side="left" layer={layer} originPx={page.top} pxPerPt={page.pxPerPt} />
    })
-   // The page the top ruler follows says whether its template's guides take a press.
-   const isLocked = topGuideLayer?.isLocked === true
-
    const leftTicks = nearPages.map(page => (
       <RulerTicks
          key={page.index}
@@ -228,7 +225,6 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
             ref={topStripRef}
             data-ruler="top"
             data-guides=""
-            data-locked={isLocked ? '' : undefined}
             className="typst-ruler"
             style={{ gridRow: 1, gridColumn: 2 }}
             onPointerDown={event => onGuidePress('top', event)}
@@ -249,7 +245,6 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
             ref={leftStripRef}
             data-ruler="left"
             data-guides=""
-            data-locked={isLocked ? '' : undefined}
             className="typst-ruler"
             style={{ gridRow: 2, gridColumn: 1 }}
             onPointerDown={event => onGuidePress('left', event)}

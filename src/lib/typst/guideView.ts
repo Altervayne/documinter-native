@@ -2,18 +2,20 @@
  * How the page templates' guides show on the Typst page and its rulers, and how they join the snapping of placed
  * items. A page draws the guides of its own template that lie on its paper; a guide being dragged shows where it is
  * going on every page of that template, a guide on its way out leaves a dashed ghost where it was, and a new guide
- * shows where it would land. Hidden guides draw nothing and catch nothing; locked ones still catch. A guide joins
+ * shows where it would land. Each line carries the color of its guide and whether its category is locked. Guides of a
+ * hidden category draw nothing and catch nothing; locked ones still catch. A guide joins
  * the snapping as a box with no thickness across the page, whose other edges are the page's own, so the placed
  * snapping math needs nothing new; a snap line lying on a guide lights the guide instead of drawing a dashed line.
  */
 
 // -- Type Imports --
-import type { PageGuide, PageMaster } from './model/types'
+import type { PageGuide, PageMaster, TypstDocument } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
 import type { SnapGuide } from './placedTransform'
 import type { GuideAxis } from './guideGesture'
 
 // -- Utils Imports --
+import { guideCategoryOf, guideColorOf, isGuideLocked, isGuideShown } from './model/guideCategories'
 import { guideMillimetres, guidesOf } from './model/guideOperations'
 import { PT_PER_MM } from './pageContentArea'
 import { guideExtentPt, pagePaperMm } from './guideGesture'
@@ -52,6 +54,10 @@ export interface GuideLineView {
    /** Something snaps to it, or it snaps while it is dragged: drawn in the selection color. */
    isLit:      boolean
    isFlashing: boolean
+   /** The guide's own color, else its category's. */
+   color:      string
+   /** Its category is locked: drawn dashed, with a hollow mark. */
+   isLocked:   boolean
    /** Being dragged: drawn at full strength wherever it is. */
    isDragged:  boolean
    /** Where a guide on its way out was. */
@@ -61,17 +67,16 @@ export interface GuideLineView {
 /** A page's guides as the page and the rulers draw them. */
 export interface PageGuideLayer {
    masterId: string
-   isLocked: boolean
    lines:    readonly GuideLineView[]
 }
 
 interface PageGuideLayerInput {
+   /** The categories, which give each guide its color and lock. */
+   document:      TypstDocument
    master:        PageMaster
    page:          PageSize
    /** The View menu's Guides. */
    isShown:       boolean
-   /** The guides take no change: no new guide is dragged out and none moves. */
-   isLocked:      boolean
    drag:          GuideDragPreview | null
    selectedGuide: { masterId: string; guideId: string } | null
    flashGuide:    { masterId: string; guideId: string } | null
@@ -120,12 +125,13 @@ export function splitLitGuides(snaps: readonly SnapGuide[], guides: readonly Pag
 }
 
 /** The guides one page draws, with a drag in progress, the selection, the new guide's flash and the lit guides. */
-export function pageGuideLayer({ master, page, isShown, isLocked, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
-   if (!isShown) return { masterId: master.id, isLocked, lines: [] }
+export function pageGuideLayer({ document, master, page, isShown, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
+   if (!isShown) return { masterId: master.id, lines: [] }
    const isMine = (ref: { masterId: string } | null): boolean => ref !== null && ref.masterId === master.id
    const dragHere = isMine(drag) ? drag : null
    const lines: GuideLineView[] = []
    for (const guide of guidesOf(master)) {
+      if (!isGuideShown(document, guide)) continue
       const base: GuideLineView = {
          id:         guide.id,
          axis:       guide.axis,
@@ -133,6 +139,8 @@ export function pageGuideLayer({ master, page, isShown, isLocked, drag, selected
          isSelected: isMine(selectedGuide) && selectedGuide?.guideId === guide.id,
          isLit:      litIds.has(guide.id),
          isFlashing: isMine(flashGuide) && flashGuide?.guideId === guide.id,
+         color:      guideColorOf(document, guide),
+         isLocked:   isGuideLocked(document, guide),
          isDragged:  false,
          isGhost:    false,
       }
@@ -145,9 +153,11 @@ export function pageGuideLayer({ master, page, isShown, isLocked, drag, selected
       lines.push(base)
    }
    if (dragHere !== null && dragHere.guideId === null && dragHere.mm !== null) {
+      // A new guide lands in Uncategorized.
       lines.push({
-         id: NEW_GUIDE_ID, axis: dragHere.axis, atPt: dragHere.mm * PT_PER_MM, isSelected: true, isLit: dragHere.snapped, isFlashing: false, isDragged: true, isGhost: false,
+         id: NEW_GUIDE_ID, axis: dragHere.axis, atPt: dragHere.mm * PT_PER_MM, isSelected: true, isLit: dragHere.snapped, isFlashing: false,
+         color: guideCategoryOf(document, {}).color, isLocked: false, isDragged: true, isGhost: false,
       })
    }
-   return { masterId: master.id, isLocked, lines: lines.filter(line => line.atPt <= guideExtentPt(line.axis, page) + SAME_LINE_PT) }
+   return { masterId: master.id, lines: lines.filter(line => line.atPt <= guideExtentPt(line.axis, page) + SAME_LINE_PT) }
 }

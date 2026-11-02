@@ -59,7 +59,7 @@ interface Scene {
    showGuides:  boolean
 }
 
-const NO_GUIDES: PageGuideLayer = { masterId: LETTERHEAD.id, isLocked: false, lines: [] }
+const NO_GUIDES: PageGuideLayer = { masterId: LETTERHEAD.id, lines: [] }
 
 const DEFAULT_SCENE: Scene = {
    pageCount: 3, percent: 100, showsRulers: true, selection: NO_SELECTION, unit: 'mm', lang: 'en', masters: [LETTERHEAD], guides: NO_GUIDES, showGuides: true,
@@ -316,11 +316,10 @@ describe('the canvas without rulers', () => {
 
 describe('the guides on the rulers', () => {
    const line = (id: string, axis: 'vertical' | 'horizontal', mm: number, extra: Partial<PageGuideLayer['lines'][number]> = {}) => ({
-      id, axis, atPt: mm * 72 / 25.4, isSelected: false, isLit: false, isFlashing: false, isDragged: false, isGhost: false, ...extra,
+      id, axis, atPt: mm * 72 / 25.4, isSelected: false, isLit: false, isFlashing: false, color: '#be185d', isLocked: false, isDragged: false, isGhost: false, ...extra,
    })
    const LAYER: PageGuideLayer = {
       masterId: LETTERHEAD.id,
-      isLocked: false,
       lines:    [line('totals', 'vertical', 115, { isSelected: true }), line('terms', 'horizontal', 162, { isLit: true }), line('gone', 'horizontal', 130, { isGhost: true })],
    }
 
@@ -356,10 +355,20 @@ describe('the guides on the rulers', () => {
       expect((onGuidePress.mock.calls[1][1].target as Element).closest('[data-guide-mark]')?.getAttribute('data-guide-mark')).toBe('terms')
    })
 
-   it('take the default cursor and faint marks while the guides are locked', () => {
-      render({ guides: { ...LAYER, isLocked: true } })
-      expect(container.querySelector('[data-ruler="top"]')?.hasAttribute('data-locked')).toBe(true)
-      expect(container.querySelector('[data-ruler="top"] [data-ruler-guides]')?.hasAttribute('data-locked')).toBe(true)
+   it('draw each mark in the color of its guide, and hollow when its category is locked', () => {
+      const guides = { ...LAYER, lines: [line('totals', 'vertical', 115, { color: '#4d7c0f', isLocked: true }), line('other', 'vertical', 60)] }
+      render({ guides })
+      const [locked, open] = marks('top')
+      expect((locked as SVGElement).style.getPropertyValue('--typst-guide-color')).toBe('#4d7c0f')
+      expect((open as SVGElement).style.getPropertyValue('--typst-guide-color')).toBe('#be185d')
+      expect(locked.hasAttribute('data-locked')).toBe(true)
+      expect(open.hasAttribute('data-locked')).toBe(false)
+      expect(container.querySelector('[data-ruler="top"]')?.hasAttribute('data-locked')).toBe(false)
+   })
+
+   it('mark nothing for a guide the layer leaves out, as a hidden category does', () => {
+      render({ guides: { ...LAYER, lines: [line('other', 'vertical', 60)] } })
+      expect(marks('top').map(mark => mark.getAttribute('data-guide-mark'))).toEqual(['other'])
    })
 
    it('offer Guides in the ruler menu, checked while shown', () => {

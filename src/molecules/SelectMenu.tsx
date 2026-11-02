@@ -31,6 +31,8 @@ export interface SelectMenuOption<Value extends string> {
    icon?:     ReactNode
    /** Shown but unselectable; keyboard navigation and type-ahead skip it. */
    disabled?: boolean
+   /** The option's tooltip, for a short label that needs its full name. */
+   title?:    string
 }
 
 interface SelectMenuProps<Value extends string> {
@@ -326,6 +328,7 @@ function SelectMenuList<Value extends string>({
                   role="option"
                   aria-selected={isSelected}
                   aria-disabled={option.disabled || undefined}
+                  title={option.title}
                   className={clsx(
                      'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
                      option.disabled ? 'cursor-default opacity-30' : 'cursor-pointer',

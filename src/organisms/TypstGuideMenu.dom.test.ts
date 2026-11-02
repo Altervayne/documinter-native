@@ -26,7 +26,7 @@ let selected: TypstGuideRef | null
 let focused: string | null
 let closed: number
 
-function letterhead(extra: Partial<PageMaster> = {}): TypstDocument {
+function letterhead(extra: Partial<PageMaster> = {}, document: Partial<TypstDocument> = {}): TypstDocument {
    return {
       styles:  { base: 'plain' },
       masters: [{
@@ -35,8 +35,12 @@ function letterhead(extra: Partial<PageMaster> = {}): TypstDocument {
       }],
       flow:    [],
       assets:  {},
+      ...document,
    }
 }
+
+const COLUMNS = { id: 'columns', name: 'Columns', color: '#be185d' }
+const LETTER_HEAD = { id: 'head', name: 'Letter head', color: '#c2410c', locked: true }
 
 function render(document: TypstDocument, lang: Lang = 'en', unit: LengthUnit = 'mm'): void {
    latestDocument = document
@@ -104,14 +108,53 @@ describe('a guide menu', () => {
       expect(latestDocument.masters[0].guides).toBeUndefined()
    })
 
+   it('names the category with its chip under the title: Uncategorized, or the category of the guide', () => {
+      render(letterhead())
+      expect(document.body.querySelector('[data-menu-subtitle]')?.textContent).toBe('Uncategorized')
+      expect(document.body.querySelector('[data-menu-subtitle] [data-guide-chip]')?.getAttribute('style')).toContain('rgb(29, 78, 216)')
+      render(letterhead({ guides: [{ id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 }, category: 'columns' }] }, { guideCategories: [COLUMNS] }))
+      expect(document.body.querySelector('[data-menu-subtitle]')?.textContent).toBe('Columns')
+      expect(document.body.querySelector('[data-menu-subtitle] [data-guide-chip]')?.getAttribute('style')).toContain('rgb(190, 24, 93)')
+   })
+
+   it('titles a percent guide as typed', () => {
+      render(letterhead({ guides: [{ id: 'totals', axis: 'vertical', at: { unit: 'percent', value: 75 } }] }))
+      expect(document.body.textContent).toContain('Vertical guide, 75 %')
+   })
+
    it('locks and unlocks the guide category, Delete greyed while locked', () => {
       render(letterhead())
-      act(() => { item('Lock guides')?.click() })
+      act(() => { item('Lock category')?.click() })
       expect(commits).toEqual(['typst-guide-category::locked'])
       expect(latestDocument.uncategorizedGuides).toEqual({ locked: true })
       render(latestDocument)
       expect(item('Delete guide')?.getAttribute('aria-disabled')).toBe('true')
-      act(() => { item('Lock guides')?.click() })
+      expect(item('Category')?.getAttribute('aria-disabled')).toBe('true')
+      act(() => { item('Lock category')?.click() })
       expect(latestDocument.uncategorizedGuides).toBeUndefined()
+   })
+
+   it('locks the category of the guide, not Uncategorized', () => {
+      render(letterhead({ guides: [{ id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 }, category: 'columns' }] }, { guideCategories: [COLUMNS] }))
+      act(() => { item('Lock category')?.click() })
+      expect(commits).toEqual(['typst-guide-category:columns:locked'])
+      expect(latestDocument.guideCategories?.[0].locked).toBe(true)
+      expect(latestDocument.uncategorizedGuides).toBeUndefined()
+   })
+
+   it('moves the guide to another category from the Category submenu, in one step, its own color kept', () => {
+      const guide = { id: 'totals', axis: 'vertical' as const, at: { unit: 'mm' as const, value: 115 }, color: '#0e7490' }
+      render(letterhead({ guides: [guide] }, { guideCategories: [COLUMNS, LETTER_HEAD] }))
+      act(() => { item('Category')?.click() })
+      const rows = [...document.body.querySelectorAll<HTMLElement>('[role="menu"]')].at(-1)?.querySelectorAll('button')
+      const labels = [...(rows ?? [])].map(row => row.textContent)
+      expect(labels).toEqual(['Columns', 'Letter head', 'Uncategorized'])
+      // The current category is checked; a locked one takes no guide.
+      expect(rows?.[2].querySelector('svg.lucide-check')).not.toBeNull()
+      expect(rows?.[1].getAttribute('aria-disabled')).toBe('true')
+      act(() => { rows?.[0].click() })
+      expect(commits).toEqual(['typst-master:letterhead:guides'])
+      expect(latestDocument.masters[0].guides).toEqual([{ ...guide, category: 'columns' }])
+      expect(closed).toBe(1)
    })
 })

@@ -14,6 +14,7 @@ import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument } from
 import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { CopyTrail } from '../lib/typst/copyRegions'
+import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -201,6 +202,9 @@ export interface TypstEditing {
    /** The guide whose field in the Guides section takes the focus the next time it shows: a guide just added there. */
    guideFieldFocus:  string | null
    focusGuideField:  (guideId: string | null) => void
+   /** What the page reads out to the position footer under the workspace, written by the page and read only by the
+    *  footer, so a drag frame never renders anything above it. One store per tab. */
+   readout:          CanvasReadoutStore
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

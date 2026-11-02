@@ -205,6 +205,13 @@ export function placedRingFrame(node: PlacedNode, frame: OrientedFrame): Oriente
    return { ...frame, width: frame.width + halfStroke * 2, height: frame.height + halfStroke * 2 }
 }
 
+/** The layout frame inside a ring drawn by placedRingFrame: its inverse. */
+export function placedFrameOfRing(node: PlacedNode, ring: OrientedFrame): OrientedFrame {
+   const halfStroke = (node.frame?.stroke?.widthPt ?? 0) / 2
+   if (ring.rotation !== 0 || halfStroke === 0) return ring
+   return { ...ring, width: ring.width - halfStroke * 2, height: ring.height - halfStroke * 2 }
+}
+
 /** The unrotated frame of a placed item `widthPt` x `heightPt` at offsets `dxPt`, `dyPt` from its reference. */
 export function placedFrameRect(reference: PlacedReference, dxPt: number, dyPt: number, widthPt: number, heightPt: number): PageRect {
    return {

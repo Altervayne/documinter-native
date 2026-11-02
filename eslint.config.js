@@ -42,4 +42,18 @@ export default defineConfig([
       'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
     },
   },
+  {
+    // The Guides section, split by job: keep each part from regrowing into one file.
+    files: ['src/organisms/TypstGuidesSection/*.tsx'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    // The position footer, split by job: keep each part from regrowing into one file.
+    files: ['src/organisms/TypstFooterBar/*.tsx', 'src/organisms/TypstFooterBar/use*.ts', 'src/hooks/useTypstCanvasReadoutPublisher.ts'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
 ])
