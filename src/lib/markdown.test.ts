@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { documentToMarkdown, markdownToDocument } from './markdown'
+import { documentToMarkdown, markdownToDocument, serializeBlock } from './markdown'
 import { buildFixtureDocument, buildFixtureWithoutContainers } from '../test/fixtures'
-import type { DocMeta, Section } from '../types'
+import type { Block, DocMeta, InlineContent, Section } from '../types'
 
 describe('Markdown freeform metadata', () => {
    it('parses the title plus bold-colon fields, keeping labels with spaces and colons', () => {
@@ -83,6 +83,134 @@ describe('Markdown targeted parse', () => {
       // The tag line is still consumed as a callout directive, not left as literal content.
       expect(callout.richText).toEqual([{ text: 'heads up' }])
    })
+})
+
+describe('Markdown quote block', () => {
+   const emDash = String.fromCharCode(0x2014)
+
+   function parsedQuote(...quoteLines: string[]): Block {
+      return markdownToDocument(markdownDocument('', ...quoteLines)).sections[0].blocks[0]
+   }
+
+   function plain(runs: InlineContent | undefined): string {
+      return (runs ?? []).map(run => run.text).join('')
+   }
+
+   function documentOf(block: Block): string {
+      const section: Section = { id: 'section', title: 'Section', collapsed: false, blocks: [block] }
+      return documentToMarkdown([section], { title: 'Doc', fields: [] })
+   }
+
+   function reserialized(block: Block): Block {
+      return markdownToDocument(documentOf(block)).sections[0].blocks[0]
+   }
+
+   it('imports a plain > block as a quote, not a paragraph', () => {
+      const quote = parsedQuote('> first line', '> second line')
+      expect(quote.type).toBe('quote')
+      expect(plain(quote.richText)).toBe('first line\nsecond line')
+      expect(quote.richAttribution).toBeUndefined()
+   })
+
+   it('serializes a quote with a source as > lines, a > separator and > -- source', () => {
+      const block: Block = {
+         id: 'quote', type: 'quote',
+         richText: [{ text: 'Line one\n\nLine two' }],
+         richAttribution: [{ text: 'Author, ' }, { text: 'Work', italic: true }],
+      }
+      expect(serializeBlock(block)).toBe(['> Line one', '>', '> Line two', '>', '> -- Author, *Work*'].join('\n'))
+   })
+
+   it('round-trips marks, line breaks, blank lines, the source and the handle', () => {
+      const block: Block = {
+         id: 'quote', type: 'quote', handle: 'famous',
+         richText: [{ text: 'Bold', bold: true }, { text: ' and plain\n\nafter a gap' }],
+         richAttribution: [{ text: 'Someone, ' }, { text: 'A Title', italic: true }],
+      }
+      const text = documentOf(block)
+      expect(text).toContain('<!-- handle: famous -->')
+      const reparsed = markdownToDocument(text).sections[0].blocks[0]
+      expect(reparsed.type).toBe('quote')
+      expect(reparsed.handle).toBe('famous')
+      expect(reparsed.richText).toEqual(block.richText)
+      expect(reparsed.richAttribution).toEqual(block.richAttribution)
+   })
+
+   it('reads each accepted source form: --, --- and an em dash', () => {
+      for (const lead of ['--', '---', emDash]) {
+         const quote = parsedQuote('> The passage', '>', `> ${lead} A *source*`)
+         expect(quote.type).toBe('quote')
+         expect(plain(quote.richText)).toBe('The passage')
+         expect(quote.richAttribution).toEqual([{ text: 'A ' }, { text: 'source', italic: true }])
+      }
+   })
+
+   it('reads a source line with no blank > line before it', () => {
+      const quote = parsedQuote('> The passage', '> -- Someone')
+      expect(plain(quote.richText)).toBe('The passage')
+      expect(plain(quote.richAttribution)).toBe('Someone')
+   })
+
+   it('escapes a passage line that would read as the source and keeps it in the passage', () => {
+      for (const lead of ['--', '---', emDash]) {
+         const block: Block = { id: 'quote', type: 'quote', richText: [{ text: `first\n${lead} not a source` }] }
+         expect(serializeBlock(block)).toContain(`> \\${lead} not a source`)
+         const reparsed = reserialized(block)
+         expect(reparsed.richText).toEqual(block.richText)
+         expect(reparsed.richAttribution).toBeUndefined()
+      }
+   })
+
+   it('writes a source with a line break on one line', () => {
+      const block: Block = {
+         id: 'quote', type: 'quote', richText: [{ text: 'Text' }],
+         richAttribution: [{ text: 'Name\nWork' }],
+      }
+      expect(serializeBlock(block)).toBe(['> Text', '>', '> -- Name Work'].join('\n'))
+   })
+
+   it('round-trips a quote with a source and no passage', () => {
+      const block: Block = { id: 'quote', type: 'quote', richText: [], richAttribution: [{ text: 'Only a source' }] }
+      expect(serializeBlock(block)).toBe('> -- Only a source')
+      const reparsed = reserialized(block)
+      expect(reparsed.type).toBe('quote')
+      expect(plain(reparsed.richText)).toBe('')
+      expect(plain(reparsed.richAttribution)).toBe('Only a source')
+   })
+
+   it('round-trips an empty quote', () => {
+      const block: Block = { id: 'quote', type: 'quote', richText: [] }
+      expect(serializeBlock(block)).toBe('>')
+      const reparsed = reserialized(block)
+      expect(reparsed.type).toBe('quote')
+      expect(plain(reparsed.richText)).toBe('')
+      expect(reparsed.richAttribution).toBeUndefined()
+   })
+
+   it('still reads a [!tag] first line as a callout', () => {
+      expect(parsedQuote('> [!info]', '> -- Not a source').type).toBe('callout')
+   })
+
+   it('keeps a passage that starts with [!info] a quote', () => {
+      const block: Block = { id: 'quote', type: 'quote', richText: [{ text: '[!info] literal' }] }
+      const reparsed = reserialized(block)
+      expect(reparsed.type).toBe('quote')
+      expect(reparsed.richText).toEqual(block.richText)
+   })
+
+   it('flattens a quote in a container to a top-level quote', () => {
+      const quote: Block = { id: 'quote', type: 'quote', richText: [{ text: 'Inside' }], richAttribution: [{ text: 'Them' }] }
+      const container: Block = { id: 'container', type: 'container', ratio: 0.5, left: [quote], right: [] }
+      const blocks = reserializedAll(container)
+      expect(blocks).toHaveLength(1)
+      expect(blocks[0].type).toBe('quote')
+      expect(plain(blocks[0].richText)).toBe('Inside')
+      expect(plain(blocks[0].richAttribution)).toBe('Them')
+   })
+
+   function reserializedAll(block: Block): Block[] {
+      return markdownToDocument(documentOf(block)).sections[0].blocks
+   }
 })
 
 // Containers have no Markdown form, so they flatten: wrapper and ratio dropped, inner blocks

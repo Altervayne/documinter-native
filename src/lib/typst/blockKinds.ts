@@ -19,7 +19,7 @@ import type { T } from '../i18n'
 
 /** A kind the catalog can insert. */
 export type CatalogBlockKind =
-   | 'paragraph' | 'heading' | 'callout' | 'list' | 'checklist' | 'slot'
+   | 'paragraph' | 'heading' | 'quote' | 'callout' | 'list' | 'checklist' | 'slot'
    | 'grid-row' | 'columns' | 'repeat' | 'placed' | 'page-break' | 'divider' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
@@ -105,6 +105,7 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
             case 'h3':
             case 'h4':        return 'heading'
             case 'callout':   return 'callout'
+            case 'quote':     return 'quote'
             case 'list':      return 'list'
             case 'checklist': return 'checklist'
             case 'hr':        return 'divider'
@@ -144,6 +145,7 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
    switch (kind) {
       case 'paragraph':   return t.typstCatalogParagraph
       case 'heading':     return t.typstCatalogHeading
+      case 'quote':       return t.typstCatalogQuote
       case 'callout':     return t.typstCatalogCallout
       case 'list':        return t.typstCatalogList
       case 'checklist':   return t.typstCatalogChecklist
@@ -190,6 +192,7 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
    switch (kind) {
       case 'paragraph':  return t.typstCatalogParagraphInfo
       case 'heading':    return t.typstCatalogHeadingInfo
+      case 'quote':      return t.typstCatalogQuoteInfo
       case 'callout':    return t.typstCatalogCalloutInfo
       case 'list':       return t.typstCatalogListInfo
       case 'checklist':  return t.typstCatalogChecklistInfo

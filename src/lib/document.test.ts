@@ -35,6 +35,14 @@ describe('cloneBlock', () => {
       const cloneNestedItemId  = clone.left![0].items![0].children[0].id
       expect(cloneNestedItemId).not.toBe(sourceNestedItemId)
    })
+
+   it('copies a quote with its source and a fresh id', () => {
+      const quote: Block = { id: 'quote-src', type: 'quote', richText: [{ text: 'passage' }], richAttribution: [{ text: 'source' }] }
+      const clone = cloneBlock(quote)
+      expect(clone.id).not.toBe(quote.id)
+      expect(clone.richText).toEqual(quote.richText)
+      expect(clone.richAttribution).toEqual(quote.richAttribution)
+   })
 })
 
 describe('moveItem', () => {
@@ -111,6 +119,10 @@ describe('mkSection / mkBlock factories', () => {
       const paragraph = mkBlock('p', t)
       expect(paragraph.type).toBe('p')
       expect(paragraph.richText).toEqual([{ text: t.blockDefaultP }])
+
+      const quote = mkBlock('quote', t)
+      expect(quote).toMatchObject({ type: 'quote', richText: [{ text: t.blockDefaultQuote }] })
+      expect(quote.richAttribution).toBeUndefined()
 
       const code = mkBlock('code', t)
       expect(code).toMatchObject({ type: 'code', code: t.blockDefaultCode, lang: 'windev' })

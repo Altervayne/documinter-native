@@ -15,7 +15,7 @@ import type { FlowNode } from './model/types'
 // #########
 
 /** The fields of a leaf that say whether it holds anything, shared by the model leaf and its Block form. */
-export type LeafContent = Pick<Block, 'richText' | 'items' | 'code' | 'mathLang' | 'latex' | 'typstMath' | 'imageMarkup' | 'graph' | 'diagram' | 'richHeaders' | 'richRows'> & {
+export type LeafContent = Pick<Block, 'richText' | 'richAttribution' | 'items' | 'code' | 'mathLang' | 'latex' | 'typstMath' | 'imageMarkup' | 'graph' | 'diagram' | 'richHeaders' | 'richRows'> & {
    type: BlockType
 }
 
@@ -47,6 +47,7 @@ export function isEmptyLeaf(leaf: LeafContent, hasImageFile: boolean): boolean {
       case 'h3':
       case 'h4':
       case 'callout':   return isBlankText(leaf.richText)
+      case 'quote':     return isBlankText(leaf.richText) && isBlankText(leaf.richAttribution)
       case 'list':
       case 'checklist': return isBlankItemTree(leaf.items ?? [])
       case 'code':      return (leaf.code ?? '').trim() === ''

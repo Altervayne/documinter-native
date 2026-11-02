@@ -4,7 +4,8 @@ import { createElement } from 'react'
 // -- Icon Imports --
 import {
    Braces, ChartLine, Code, Columns2, Columns3, FileDigit, Frame, Heading, Image as ImageIcon, List, ListChecks,
-   MessageSquareWarning, Minus, Move, Pilcrow, Repeat, SeparatorHorizontal, Sigma, Table, TextCursorInput, Type, Workflow,
+   MessageSquareWarning, Minus, Move, Pilcrow, Repeat, SeparatorHorizontal, Sigma, Table, TextCursorInput, TextQuote, Type,
+   Workflow,
    type LucideIcon,
 } from 'lucide-react'
 
@@ -16,6 +17,7 @@ import type { TypstBlockKind } from '../lib/typst/blockKinds'
 const BLOCK_KIND_ICONS: Record<TypstBlockKind, LucideIcon> = {
    'paragraph':   Pilcrow,
    'heading':     Heading,
+   'quote':       TextQuote,
    'callout':     MessageSquareWarning,
    'list':        List,
    'checklist':   ListChecks,

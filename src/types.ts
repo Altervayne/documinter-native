@@ -8,7 +8,7 @@ import type { TargetRules, TextRangeId } from './lib/typst/model/ruleTypes'
 
 /** 'h2' is the level-1 heading of a Typst flow only: a Documint document uses sections for that level, and
  *  its block picker never offers it. */
-export type BlockType = 'p' | 'h2' | 'h3' | 'h4' | 'callout' | 'code' | 'math' | 'graph' | 'diagram' | 'list' | 'checklist' | 'table' | 'image' | 'container' | 'hr'
+export type BlockType = 'p' | 'h2' | 'h3' | 'h4' | 'callout' | 'quote' | 'code' | 'math' | 'graph' | 'diagram' | 'list' | 'checklist' | 'table' | 'image' | 'container' | 'hr'
 export type Side = 'left' | 'right'
 
 /** Which authoring surface a document is edited through, and so which content it holds (see
@@ -104,7 +104,9 @@ export interface ImageMarkupOverlay {
 export interface Block {
    id: string
    type: BlockType
-   richText?: InlineContent  // p, h3, h4, callout
+   richText?: InlineContent  // p, h3, h4, callout, quote
+   /** `quote` only: the source line under the passage. Absent means no source and is never stored empty. */
+   richAttribution?: InlineContent
    style?: CalloutStyle  // callout
    calloutColor?: string // callout: custom hex override of the `style` preset; absent = use the preset
    code?: string         // code

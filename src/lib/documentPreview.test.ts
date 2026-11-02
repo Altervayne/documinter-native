@@ -8,6 +8,7 @@ describe('extractDocumentText', () => {
          id: 's', title: 'Title', collapsed: false,
          blocks: [
             { id: 'p', type: 'p', richText: [{ text: 'paragraph body' }] },
+            { id: 'q', type: 'quote', richText: [{ text: 'quoted passage' }], richAttribution: [{ text: 'quote source' }] },
             {
                id: 'list', type: 'list',
                items: [{ id: 'i', richText: [{ text: 'list entry' }], children: [
@@ -20,6 +21,8 @@ describe('extractDocumentText', () => {
       }]
       const text = extractDocumentText(sections)
       expect(text).toContain('paragraph body')
+      expect(text).toContain('quoted passage')
+      expect(text).toContain('quote source')
       expect(text).toContain('list entry')
       expect(text).toContain('nested entry')
       expect(text).toContain('Header cell')

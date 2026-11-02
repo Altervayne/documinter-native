@@ -49,6 +49,7 @@ function inlineText(content?: InlineContent): string {
 export function blockText(block: Block): string {
    const parts: string[] = []
    if (block.richText) parts.push(inlineText(block.richText))
+   if (block.richAttribution) parts.push(inlineText(block.richAttribution))
    if (block.code)     parts.push(block.code)
    if (block.latex)    parts.push(block.latex)
    if (block.alt)      parts.push(block.alt)

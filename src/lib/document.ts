@@ -49,6 +49,7 @@ export function mkBlock(type: BlockType, t: T): Block {
       case 'h3':      return { id, type, richText: [{ text: t.blockDefaultH3 }] }
       case 'h4':      return { id, type, richText: [{ text: t.blockDefaultH4 }] }
       case 'callout': return { id, type, style: 'info', richText: [{ text: t.blockDefaultCallout }] }
+      case 'quote':   return { id, type, richText: [{ text: t.blockDefaultQuote }] }
       case 'code':      return { id, type, code: t.blockDefaultCode, lang: 'windev' }
       case 'math':      return { id, type, latex: '' }
       case 'graph':     return {
@@ -161,6 +162,8 @@ export function blkPreview(block: Block): string {
       return blockPlainText(block).substring(0, 32)
    if (block.type === 'callout')
       return `[${block.style}] ${blockPlainText(block).substring(0, 20)}`
+   if (block.type === 'quote')
+      return blockPlainText(block).substring(0, 32)
    if (block.type === 'code')
       return (block.code ?? '').substring(0, 32)
    if (block.type === 'math')

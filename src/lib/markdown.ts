@@ -65,6 +65,11 @@ const FENCE_LANG_TO_CODE_LANG: Record<string, CodeLang> = {
    md:         'markdown',
 }
 
+/** Start of a quote line that reads as its source line: `-- `, `--- ` or an em dash and a space. On export a
+ *  passage line starting this way gets a backslash before it; on import the unescaped form is the source. */
+const QUOTE_SOURCE_LEAD_PATTERN = /^(?=(?:-{2,3}|\u2014) )/
+const QUOTE_SOURCE_LINE_PATTERN = /^(?:-{2,3}|\u2014) (.*)$/
+
 // ###################################
 // # PRIVATE HELPERS, SERIALISATION #
 // ###################################
@@ -130,6 +135,22 @@ export function serializeBlock(block: Block): string {
          const contentLines = trimmed.length > 0 ? trimmed.split('\n') : []
          const lines = [`> [!${tag}]`, ...contentLines.map(line => `> ${line}`)]
          return lines.join('\n')
+      }
+
+      case 'quote': {
+         // The passage as `> ` lines, then a `>` separator and `> -- source`. A passage line that would
+         // read as the source line gets a backslash before it; a source line break becomes a space.
+         const passage      = serializeInline(block.richText).replace(/\n+$/, '')
+         const passageLines = passage.length > 0
+            ? passage.split('\n').map(line => line.replace(QUOTE_SOURCE_LEAD_PATTERN, '\\'))
+            : []
+         const source = serializeInline(block.richAttribution).replace(/\s*\n\s*/g, ' ').trim()
+         const lines  = passageLines.map(line => line.length > 0 ? `> ${line}` : '>')
+         if (source.length > 0) {
+            if (lines.length > 0) lines.push('>')
+            lines.push(`> -- ${source}`)
+         }
+         return lines.length > 0 ? lines.join('\n') : '>'
       }
 
       case 'code': {
@@ -690,11 +711,16 @@ export function markdownToDocument(source: string): { sections: Section[], meta:
                   richText: mintdownToInlineContent(content),
                }
             }
-            // No type directive, treat as plain paragraph.
+            // No type directive: a quote. A last line led by `-- ` is its source; blank lines before it are dropped.
+            const sourceMatch     = stripped[stripped.length - 1].match(QUOTE_SOURCE_LINE_PATTERN)
+            const passageLines    = sourceMatch ? stripped.slice(0, -1) : stripped
+            const passage         = passageLines.join('\n').replace(/\n+$/, '')
+            const richAttribution = sourceMatch ? mintdownToInlineContent(sourceMatch[1].trim()) : []
             return {
                id:       crypto.randomUUID(),
-               type:     'p',
-               richText: mintdownToInlineContent(stripped.join('\n')),
+               type:     'quote',
+               richText: mintdownToInlineContent(passage),
+               ...(richAttribution.length > 0 ? { richAttribution } : {}),
             }
          }
 

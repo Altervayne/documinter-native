@@ -10,6 +10,7 @@ export function blockTypeLabel(type: BlockType, t: T): string {
       case 'h3':        return t.blockH3
       case 'h4':        return t.blockH4
       case 'callout':   return t.blockCallout
+      case 'quote':     return t.blockQuote
       case 'code':      return t.blockCode
       case 'math':      return t.blockMath
       case 'graph':     return t.blockGraph

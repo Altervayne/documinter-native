@@ -72,6 +72,7 @@ export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId
    switch (kind) {
       case 'paragraph':  return emptyTextLeaf('p', t, newId)
       case 'heading':    return emptyTextLeaf('h2', t, newId)
+      case 'quote':      return emptyTextLeaf('quote', t, newId)
       case 'callout':    return emptyTextLeaf('callout', t, newId)
       case 'list':       return defaultLeaf('list', t, newId)
       case 'checklist':  return defaultLeaf('checklist', t, newId)
