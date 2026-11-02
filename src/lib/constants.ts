@@ -1,5 +1,5 @@
 // -- Library Imports --
-import { AlignLeft, Heading3, Heading4, Info, Code2, Sigma, BarChart3, Workflow, List, ListChecks, Table, Image, Columns2, SeparatorHorizontal } from 'lucide-react'
+import { AlignLeft, Heading3, Heading4, Info, TextQuote, Code2, Sigma, BarChart3, Workflow, List, ListChecks, Table, Image, Columns2, SeparatorHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 // -- Type Imports --
@@ -81,6 +81,7 @@ export const BLOCK_ICONS: { type: BlockType; icon: LucideIcon }[] = [
    { type: 'h3',        icon: Heading3  },
    { type: 'h4',        icon: Heading4  },
    { type: 'callout',   icon: Info      },
+   { type: 'quote',     icon: TextQuote },
    { type: 'code',      icon: Code2     },
    { type: 'math',      icon: Sigma     },
    { type: 'graph',     icon: BarChart3 },

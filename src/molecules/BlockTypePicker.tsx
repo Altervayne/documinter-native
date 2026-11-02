@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlignLeft, Heading3, Heading4, Info, Code2, Sigma, BarChart3, Workflow, List, ListChecks, Table, Image, Columns2, SeparatorHorizontal } from 'lucide-react'
+import { AlignLeft, Heading3, Heading4, Info, TextQuote, Code2, Sigma, BarChart3, Workflow, List, ListChecks, Table, Image, Columns2, SeparatorHorizontal } from 'lucide-react'
 import type { BlockType } from '../types'
 import { useLang } from '../contexts/LangContext'
 import { useViewportClampedPosition } from '../hooks/useViewportClampedPosition'
@@ -39,6 +39,7 @@ export function BlockTypePicker({ onSelect, onClose, insideContainer, anchorRect
       { type: 'h3',        Icon: Heading3,  label: t.blockH3,        description: t.blockH3Desc,        category: 'text' },
       { type: 'h4',        Icon: Heading4,  label: t.blockH4,        description: t.blockH4Desc,        category: 'text' },
       { type: 'callout',   Icon: Info,      label: t.blockCallout,   description: t.blockCalloutDesc,   category: 'text' },
+      { type: 'quote',     Icon: TextQuote, label: t.blockQuote,     description: t.blockQuoteDesc,     category: 'text' },
       { type: 'list',      Icon: List,       label: t.blockList,       description: t.blockListDesc,       category: 'lists' },
       { type: 'checklist', Icon: ListChecks, label: t.blockChecklist,  description: t.blockChecklistDesc,  category: 'lists' },
       { type: 'code',      Icon: Code2,     label: t.blockCode,      description: t.blockCodeDesc,      category: 'codeMath' },

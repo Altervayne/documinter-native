@@ -1989,6 +1989,16 @@
 .doc-render .callout.warning { background: #fffbeb; border-color: #d97706; }
 .doc-render .callout.danger  { background: #fff1f2; border-color: #e11d48; }
 
+/* Quote. The export writes the same rules (without the dash rule: its markup carries the dash itself). */
+.doc-render .doc-quote { margin: 1.25rem 0; padding: 0 1.5em; font-size: 0.92rem; }
+.doc-render .doc-quote blockquote { margin: 0; font-style: italic; color: #374151; }
+.doc-render .doc-quote blockquote em { font-style: normal; }
+.doc-render .doc-quote .doc-quote-source { margin: 0.4em 0 0; text-align: right; font-style: normal; font-size: 0.85em; color: #6b7280; }
+.doc-render .doc-quote .doc-quote-source.is-drawn::before { content: "\2014\00a0"; user-select: none; }
+.doc-render .doc-quote .doc-quote-source > [contenteditable] { display: inline-block; min-width: 1px; }
+.doc-render .doc-quote .doc-quote-source.is-empty { display: none; }
+.doc-render .doc-quote:focus-within .doc-quote-source.is-empty { display: block; }
+
 /* Table */
 .doc-render .table-wrap    { overflow-x: auto; margin: 1.25rem 0; border-radius: 6px; border: 1px solid #e5e7eb; }
 .doc-render table          { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
@@ -2309,6 +2319,10 @@
 .doc-dark .doc-render .callout.valid    { background: #031a12; border-color: #3fb950; }
 .doc-dark .doc-render .callout.warning  { background: #2a1700; border-color: #d29922; }
 .doc-dark .doc-render .callout.danger   { background: #1f0a0a; border-color: #f85149; }
+
+/* Quote */
+.doc-dark .doc-render .doc-quote blockquote         { color: #c9d1d9; }
+.doc-dark .doc-render .doc-quote .doc-quote-source  { color: #8b949e; }
 
 /* Table */
 .doc-dark .doc-render .table-wrap { border-color: #30363d; }

@@ -18,6 +18,7 @@ import { useBlockContextMenu } from './useBlockContextMenu'
 // -- Component Imports --
 import { ParagraphBlock }   from './blocks/ParagraphBlock'
 import { CalloutBlock }     from './blocks/CalloutBlock'
+import { QuoteBlock }       from './blocks/QuoteBlock'
 import { CodeBlock }        from './blocks/CodeBlock'
 import { MathBlock }        from './blocks/MathBlock'
 import { GraphBlock }       from './blocks/GraphBlock'
@@ -273,6 +274,8 @@ export function WysiwygBlock({
          return <ParagraphBlock block={block} patch={patch} readOnly={readOnly} />
       if (block.type === 'callout')
          return <CalloutBlock block={block} patch={patch} readOnly={readOnly} />
+      if (block.type === 'quote')
+         return <QuoteBlock block={block} patch={patch} readOnly={readOnly} />
       if (block.type === 'code')
          return <CodeBlock block={block} patch={patch} readOnly={readOnly} />
       if (block.type === 'math')

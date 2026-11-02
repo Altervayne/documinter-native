@@ -233,20 +233,34 @@ describe('paginate — paragraph splitting', () => {
       expect(fragments.every(candidate => candidate.paragraphFragment !== undefined)).toBe(true)
    })
 
-   it('never splits an h3 or callout, even with stray paragraph-line measurements', () => {
+   it('never splits an h3, callout or quote, even with stray paragraph-line measurements', () => {
       // The type gate lives in buildMetrics: only `p` blocks get a non-null paragraphLines channel.
-      const sections = [section('S', [block('H', 'h3'), block('C', 'callout')])]
+      const sections = [section('S', [block('H', 'h3'), block('C', 'callout'), block('Q', 'quote')])]
       const heights: MeasuredHeights = {
          header: 0, titleBySection: new Map(), blockById: new Map(),
          listItemById: new Map(),
          paragraphLinesById: new Map([
             ['H', [{ height: 30, charEnd: 5 }, { height: 30, charEnd: 10 }]],
             ['C', [{ height: 30, charEnd: 5 }, { height: 30, charEnd: 10 }]],
+            ['Q', [{ height: 30, charEnd: 5 }, { height: 30, charEnd: 10 }]],
          ]),
       }
       const metrics = buildMetrics(heights, sections)
       expect(metrics.paragraphLines('H')).toBeNull()
       expect(metrics.paragraphLines('C')).toBeNull()
+      expect(metrics.paragraphLines('Q')).toBeNull()
+   })
+
+   it('moves a quote that does not fit the page budget whole to the next page, and flags a lone too-tall quote', () => {
+      const sections = [section('S', [block('A', 'hr'), block('Q', 'quote')])]
+      const pages = paginate(sections, [], 100, metricsFrom({ blockHeights: { A: 50, Q: 80 } }), new Set())
+      expect(shape(pages).map(page => page.slices.map(slice => slice.blocks))).toEqual([[['A']], [['Q']]])
+
+      const heights: MeasuredHeights = {
+         header: 0, titleBySection: new Map(), blockById: new Map([['Q', 500]]), listItemById: new Map(), paragraphLinesById: new Map(),
+      }
+      const lone = paginate([section('S', [block('Q', 'quote')])], [], 100, buildMetrics(heights, [section('S', [block('Q', 'quote')])]), new Set())
+      expect(findTooTallPageIds(lone, heights, 300).size).toBe(1)
    })
 
    it('serves measured paragraph lines while their total still matches the model char count', () => {

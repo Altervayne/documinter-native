@@ -1,6 +1,6 @@
 import type { DocMeta, InlineContent, ListItem, Section, Block } from '../types'
 import { esc } from './text'
-import { renderInlineContent } from './inline'
+import { renderInlineContent, isEmptyContent } from './inline'
 import { blockAnchor } from './document'
 import { highlight } from './highlight'
 import { renderLatexToMathML, TEMML_STYLES } from './math'
@@ -71,6 +71,12 @@ function exportBlock(block: Block, options?: { imagePlaceholder?: boolean; theme
          return withHandle(block, `<div class="callout"${styleAttr}>${richToHtml(block.richText)}</div>`)
       }
       return withHandle(block, `<div class="callout ${block.style ?? 'info'}">${richToHtml(block.richText)}</div>`)
+   }
+   if (block.type === 'quote') {
+      // The figcaption is omitted for an absent or blank source, so the passage stands alone with no dash.
+      const hasSource = block.richAttribution !== undefined && !isEmptyContent(block.richAttribution)
+      const caption   = hasSource ? `<figcaption class="doc-quote-source">&mdash;&nbsp;${richToHtml(block.richAttribution)}</figcaption>` : ''
+      return withHandle(block, `<figure class="doc-quote"><blockquote>${richToHtml(block.richText)}</blockquote>${caption}</figure>`)
    }
    if (block.type === 'code') {
       const highlighted = highlight(block.code ?? '', block.lang ?? 'windev')
@@ -310,7 +316,15 @@ function getColors(theme: 'light' | 'dark'): Colors {
    }
 }
 
-function buildStyles(accent: string, colors: Colors, hasWatermark: boolean, hasHeader: boolean, hasCustomNav: boolean, sheetWidthPx: number, pagedStyles: string): string {
+function buildStyles(accent: string, colors: Colors, hasWatermark: boolean, hasHeader: boolean, hasCustomNav: boolean, hasQuote: boolean, sheetWidthPx: number, pagedStyles: string): string {
+   // Appended ONLY when the document holds a quote, so one without leaves the style block unchanged.
+   const quoteStyles = hasQuote ? `
+            /* Quote */
+            .doc-render .doc-quote { margin: 1.25rem 0; padding: 0 1.5em; font-size: 0.92rem; }
+            .doc-render .doc-quote blockquote { margin: 0; font-style: italic; color: ${colors.textP}; }
+            .doc-render .doc-quote blockquote em { font-style: normal; }
+            .doc-render .doc-quote .doc-quote-source { margin: 0.4em 0 0; text-align: right; font-style: normal; font-size: 0.85em; color: ${colors.textMuted}; }
+   ` : ''
    // Appended ONLY when a watermark is present, so an absent one leaves the style block unchanged.
    // .doc-card is the positioning context (overflow clips to its radius), the .doc-watermark layer
    // sits at z-index 0, and the content rides above.
@@ -582,7 +596,7 @@ function buildStyles(accent: string, colors: Colors, hasWatermark: boolean, hasH
 
             /* Temml MathML rendering-correction rules (self-contained, no fonts) */
             ${TEMML_STYLES}
-${watermarkStyles}${headerStyles}${navStyles}${pagedStyles}   `
+${watermarkStyles}${headerStyles}${navStyles}${quoteStyles}${pagedStyles}   `
 }
 
 // #############################################################
@@ -604,6 +618,7 @@ function buildPagedStyles(
    sheetWidthPx:  number,
    sheetHeightPx: number,
    hasWatermark:  boolean,
+   hasQuote:      boolean,
    pageCount:     number,
 ): string {
    // Per-sheet watermark clipping, the paged analogue of the `.doc-card` rules; only when present.
@@ -662,7 +677,7 @@ function buildPagedStyles(
             .doc-band-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .doc-render .doc-figure, .doc-render .doc-image-markup, .doc-render .doc-graph,
             .doc-render .doc-diagram, .doc-render .table-wrap, .doc-render .doc-math,
-            .doc-render .callout, .doc-render pre { page-break-inside: avoid; break-inside: avoid; }
+            .doc-render .callout${hasQuote ? ', .doc-render .doc-quote' : ''}, .doc-render pre { page-break-inside: avoid; break-inside: avoid; }
             @media print {
                   /* Margins stay as .doc-render padding (reliable CSS px), so the top band never
                      collapses the way an @page margin does. Sheets become plain full-width blocks so
@@ -773,6 +788,12 @@ function renderPageTitle(meta: DocMeta, fallbackTitle: string, header: Header | 
    return `<div class="page-logo-row" style="justify-content:${justify}">${logoHtml}</div>\n                        ${titleHtml}`
 }
 
+function blocksHoldQuote(blocks: Block[]): boolean {
+   return blocks.some(block =>
+      block.type === 'quote' || blocksHoldQuote(block.left ?? []) || blocksHoldQuote(block.right ?? []),
+   )
+}
+
 export function generateExportHTML(meta: DocMeta, sections: Section[], opts: ExportOptions = DEFAULTS): string {
    const { theme, accent, lang = 'en' } = opts
    const strings = STRINGS[lang]
@@ -787,6 +808,8 @@ export function generateExportHTML(meta: DocMeta, sections: Section[], opts: Exp
    // Custom nav: present builds the sidebar from the reconciled model and emits the nav CSS; absent
    // falls back to the default per-section derivation.
    const hasCustomNav = !!opts.presentation?.nav
+   // Quote CSS: written only when a quote sits in a section or a container column.
+   const hasQuote = sections.some(section => blocksHoldQuote(section.blocks))
    // Absent format or infinite+normal resolve to the same 860px as the plain export; only a non-normal
    // infinite width (or a paged A4 sheet) changes it.
    const sheetWidthPx = resolveDocumentSheetWidthPx(opts.format)
@@ -802,10 +825,10 @@ export function generateExportHTML(meta: DocMeta, sections: Section[], opts: Exp
    // the stack height to an exact page-count multiple; see buildPagedStyles.
    const exportPages = opts.pagedLayout ?? partitionIntoPages(sections, opts.format?.pages ?? [])
    const pagedStyles = paged
-      ? buildPagedStyles(accent, colors, pagedIsLandscape ? 'landscape' : 'portrait', pagedMargins, pagedSheetWidthPx, pagedSheetHeightPx, hasWatermark, exportPages.length)
+      ? buildPagedStyles(accent, colors, pagedIsLandscape ? 'landscape' : 'portrait', pagedMargins, pagedSheetWidthPx, pagedSheetHeightPx, hasWatermark, hasQuote, exportPages.length)
       : ''
 
-   const styles  = buildStyles(accent, colors, hasWatermark, hasHeader, hasCustomNav, sheetWidthPx, pagedStyles)
+   const styles  = buildStyles(accent, colors, hasWatermark, hasHeader, hasCustomNav, hasQuote, sheetWidthPx, pagedStyles)
    // Tiled uses the shared SVG <pattern> builder; single uses the positioned/fit CSS layer. The pattern
    // id only needs to be unique within this document, so a short random suffix is enough. The clip
    // wrapper is NOT transformed, so it clips a rotated/offset watermark to the sheet box without

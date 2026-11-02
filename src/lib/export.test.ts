@@ -714,3 +714,66 @@ describe('generateExportHTML, paged (A4) export', () => {
       expect(html).toMatch(/\.doc-page \{\s*box-shadow: none; border-radius: 0; width: 100%; height: 100vh; min-height: 1122.51px; margin: 0; overflow: hidden;\s*background: #161b22; -webkit-print-color-adjust: exact; print-color-adjust: exact;/)
    })
 })
+
+// A quote exports as a <figure> holding the passage and, only when it has text, the source line after a
+// dash entity. Its CSS is written only for a document that holds a quote.
+describe('generateExportHTML, quote block', () => {
+   const meta: DocMeta = { title: 'Doc', fields: [] }
+   const quote: Block = {
+      id: 'quote', type: 'quote',
+      richText: [{ text: 'A quoted ' }, { text: 'phrase', italic: true }],
+      richAttribution: [{ text: 'Author, ' }, { text: 'Work', italic: true }],
+   }
+   const withBlocks = (...blocks: Block[]): Section[] => [{ id: 's', title: 'Intro', collapsed: false, blocks }]
+
+   it('writes the figure, the passage and the source line behind a dash entity', () => {
+      const html = generateExportHTML(meta, withBlocks(quote), { theme: 'light', accent: '#f97316' })
+      expect(html).toContain('<figure class="doc-quote"><blockquote>A quoted <em>phrase</em></blockquote>'
+         + '<figcaption class="doc-quote-source">&mdash;&nbsp;Author, <em>Work</em></figcaption></figure>')
+   })
+
+   it('writes the light quote rules with the export text colors', () => {
+      const html = generateExportHTML(meta, withBlocks(quote), { theme: 'light', accent: '#f97316' })
+      expect(html).toContain('.doc-render .doc-quote { margin: 1.25rem 0; padding: 0 1.5em; font-size: 0.92rem; }')
+      expect(html).toContain('.doc-render .doc-quote blockquote { margin: 0; font-style: italic; color: #374151; }')
+      expect(html).toContain('.doc-render .doc-quote blockquote em { font-style: normal; }')
+      expect(html).toContain('.doc-render .doc-quote .doc-quote-source { margin: 0.4em 0 0; text-align: right; font-style: normal; font-size: 0.85em; color: #6b7280; }')
+   })
+
+   it('writes the dark quote rules with the dark export palette', () => {
+      const html = generateExportHTML(meta, withBlocks(quote), { theme: 'dark', accent: '#f97316' })
+      expect(html).toContain('.doc-render .doc-quote blockquote { margin: 0; font-style: italic; color: #c9d1d9; }')
+      expect(html).toContain('font-size: 0.85em; color: #8b949e; }')
+   })
+
+   it('writes no quote CSS for a document without a quote', () => {
+      const html = generateExportHTML(meta, withBlocks({ id: 'p', type: 'p', richText: [{ text: 'plain' }] }), { theme: 'light', accent: '#f97316' })
+      expect(html).not.toContain('doc-quote')
+      const paged = generateExportHTML(meta, withBlocks({ id: 'p', type: 'p', richText: [{ text: 'plain' }] }), { theme: 'light', accent: '#f97316', format: { kind: 'a4-portrait' } })
+      expect(paged).not.toContain('doc-quote')
+   })
+
+   it('writes the quote CSS for a quote inside a container column', () => {
+      const container: Block = { id: 'c', type: 'container', left: [], right: [quote] }
+      const html = generateExportHTML(meta, withBlocks(container), { theme: 'light', accent: '#f97316' })
+      expect(html).toContain('.doc-render .doc-quote blockquote')
+   })
+
+   it('keeps a quote off a page seam in the paged export', () => {
+      const html = generateExportHTML(meta, withBlocks(quote), { theme: 'light', accent: '#f97316', format: { kind: 'a4-portrait' } })
+      expect(html).toContain('.doc-render .callout, .doc-render .doc-quote, .doc-render pre { page-break-inside: avoid; break-inside: avoid; }')
+   })
+
+   it('omits the figcaption for an absent, empty or blank source', () => {
+      for (const richAttribution of [undefined, [], [{ text: '   ' }]]) {
+         const html = generateExportHTML(meta, withBlocks({ ...quote, richAttribution }), { theme: 'light', accent: '#f97316' })
+         expect(html).toContain('<figure class="doc-quote"><blockquote>A quoted <em>phrase</em></blockquote></figure>')
+         expect(html).not.toContain('<figcaption class="doc-quote-source">')
+      }
+   })
+
+   it('wraps a quote that has a handle in its anchor', () => {
+      const html = generateExportHTML(meta, withBlocks({ ...quote, handle: 'famous-line' }), { theme: 'light', accent: '#f97316' })
+      expect(html).toContain('<div id="famous-line" style="scroll-margin-top:1.5rem"><figure class="doc-quote">')
+   })
+})
