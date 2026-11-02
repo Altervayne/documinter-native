@@ -2,7 +2,7 @@
  * The field list read from sample data, and its merge into the fields the typographer already owns. A
  * string is a string, or a date when every value of the key is an ISO calendar date, a color when every value is
  * `#` and 3, 4, 6 or 8 hex digits (never bare digits, which read as text), an image when every value is a safe
- * path ending in an image extension (dataValues.ts); a number is a number;
+ * path ending in an image extension or an image data URI (dataValues.ts); a number is a number;
  * an object is an object; an array's items share one type, read the same way, and an array of objects has item
  * fields read across every item of every sample. Formats are left to each type's own: money and percentages
  * look like any number in the data. The merge only appends: an existing field keeps its type, label, format,
@@ -14,7 +14,7 @@
 // -- Utils Imports --
 import { arrayAncestors, childPath, fieldAt, isDataKey, parseDataPath, walkFields } from './dataPath'
 import { isJsonObject } from './jsonText'
-import { looksLikeColor, looksLikeImagePath } from './dataValues'
+import { isImageDataUri, looksLikeColor, looksLikeImagePath } from './dataValues'
 import { isIsoDate } from './pressData'
 import { holdsFields, recursivePaths } from './pressFields'
 
@@ -63,11 +63,11 @@ function plainShape(value: JsonValue): Exclude<ArrayItemType, 'object'> | 'objec
    return 'object'
 }
 
-/** What a string holds: a date, a color, an image path, or text. */
+/** What a string holds: a date, a color, an image (a path or a data URI), or text. */
 function stringShape(value: string): 'date' | 'color' | 'image' | 'string' {
    if (isIsoDate(value)) return 'date'
    if (looksLikeColor(value)) return 'color'
-   return looksLikeImagePath(value) ? 'image' : 'string'
+   return looksLikeImagePath(value) || isImageDataUri(value) ? 'image' : 'string'
 }
 
 /** Whether every shape is one of `text` and they are not all one: a mix of the kinds of string, which is a string. */

@@ -91,7 +91,8 @@ describe('the Color and Image field types', () => {
       const inferred = inferFields([{
          brand: '#2f6b4f', short: '#abc', bare: '2f6b4f', digits: 123, logo: 'samples/logo.png', notes: 'notes.txt',
          mixed: '#2f6b4f', palette: ['#c01c28', '#26a269'], photos: ['a.jpg', 'b.webp'],
-      } as JsonObject, { mixed: 'Mixed', bare: 'abc' } as JsonObject]).fields
+         inline: 'data:image/png;base64,iVBORw0KGgo=', both: 'samples/logo.png', badUri: 'data:text/plain;base64,aGk=',
+      } as JsonObject, { mixed: 'Mixed', bare: 'abc', both: 'data:image/svg+xml;base64,PHN2Zy8+' } as JsonObject]).fields
       const typeOf = (key: string): string => {
          const field = inferred.find(candidate => candidate.key === key)
          return field?.type === 'array' ? `array:${field.itemType}` : field?.type ?? 'missing'
@@ -99,6 +100,8 @@ describe('the Color and Image field types', () => {
       expect(['brand', 'short', 'bare', 'digits', 'logo', 'notes', 'mixed', 'palette', 'photos'].map(typeOf)).toEqual([
          'color', 'color', 'string', 'number', 'image', 'string', 'string', 'array:color', 'array:image',
       ])
+      // A pasted data URI is an image, alone or beside paths; a data URI of another type is text.
+      expect(['inline', 'both', 'badUri'].map(typeOf)).toEqual(['image', 'image', 'string'])
       expect(looksLikeColor('2f6b4f')).toBe(false)
       expect(looksLikeImagePath('samples/logo')).toBe(false)
    })
