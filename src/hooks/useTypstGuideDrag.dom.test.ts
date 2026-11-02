@@ -45,6 +45,11 @@ function letterhead(extra: Partial<PageMaster> = {}): TypstDocument {
    }
 }
 
+/** The letterhead with its guides, all in Uncategorized, locked. */
+function lockedLetterhead(): TypstDocument {
+   return { ...letterhead(), uncategorizedGuides: { locked: true } }
+}
+
 const scene: {
    document:      TypstDocument
    selectedId:    NodeId | null
@@ -246,7 +251,7 @@ describe('dragging a guide out of a ruler', () => {
    })
 
    it('keeps the page cursor when the drag is refused on locked guides', () => {
-      mount(letterhead({ guidesLocked: true }))
+      mount(lockedLetterhead())
       act(() => guideDrag().beginFromRuler('top', press(300, 50)))
       windowPointer('pointermove', 300, yOf(100))
       expect(document.body.classList.contains('guide-moving-rows')).toBe(false)
@@ -360,7 +365,7 @@ describe('moving a guide', () => {
    })
 
    it('refuses on locked guides with the label by the pointer, and writes nothing', () => {
-      mount(letterhead({ guidesLocked: true }))
+      mount(lockedLetterhead())
       act(() => guideDrag().beginFromGuide({ masterId: 'letterhead', guideId: 'terms' }, 'horizontal', press(300, yOf(162))))
       windowPointer('pointermove', 300, yOf(170))
       windowPointer('pointerup', 300, yOf(170))
@@ -425,7 +430,7 @@ describe('the keys of a selected guide', () => {
    })
 
    it('refuse on locked guides, by the guide', () => {
-      mount(letterhead({ guidesLocked: true }))
+      mount(lockedLetterhead())
       selectTerms()
       expect(runKey('Delete')).toBe(true)
       expect(runKey('ArrowDown')).toBe(true)

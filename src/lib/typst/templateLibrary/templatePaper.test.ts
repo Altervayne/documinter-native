@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildTypstFixture, sequentialIds } from '../model/fixtures'
+import { guideMillimetres, masterPaperMm } from '../model/guideOperations'
 import { pickPaper } from '../paperChoice'
 import { captureTypstTemplate, instantiateTypstTemplate } from './typstTemplate'
 import { isSamePage, templatePage, withTemplatePaper } from './templatePaper'
 import type { PageShape } from '../paperCatalog'
-import type { PageGuide, TypstDocument } from '../model/types'
+import type { GuideCategory, PageGuide, TypstDocument } from '../model/types'
 
 // A new document made from a Typst template on a paper the template was not made for.
 
@@ -16,15 +17,20 @@ function letterTemplate(typst: TypstDocument = buildTypstFixture(), startsWith: 
    })
 }
 
-// A totals column at 160 mm, past an A5 page's 148 mm width, and a horizontal guide at 130 mm.
+// A totals column at 160 mm, past an A5 page's 148 mm width, in a locked category, a horizontal guide at 130 mm,
+// and a vertical one at the middle of the paper's width.
 const GUIDES: PageGuide[] = [
-   { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 160 } },
+   { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 160 }, category: 'columns' },
    { id: 'terms', axis: 'horizontal', at: { unit: 'mm', value: 130 } },
+   { id: 'middle', axis: 'vertical', at: { unit: 'percent', value: 50 } },
 ]
+
+const COLUMNS: GuideCategory = { id: 'columns', name: 'Columns', color: '#be185d', locked: true }
 
 function guidedFixture(): TypstDocument {
    const document = buildTypstFixture()
-   document.masters[0] = { ...document.masters[0], guides: GUIDES, guidesLocked: true }
+   document.masters[0] = { ...document.masters[0], guides: GUIDES }
+   document.guideCategories = [COLUMNS]
    return document
 }
 
@@ -80,20 +86,25 @@ describe('withTemplatePaper', () => {
 })
 
 describe('guides saved with a page template', () => {
-   it('travel into the saved template and the documents made from it, with their lock, in either kind of template', () => {
+   it('travel into the saved template and the documents made from it, with their locked category, in either kind of template', () => {
       for (const startsWith of ['pageTemplate', 'pageTemplateAndText'] as const) {
          const template = letterTemplate(guidedFixture(), startsWith)
-         expect(template.typst.masters[0]).toMatchObject({ guides: GUIDES, guidesLocked: true })
+         expect(template.typst.masters[0]).toMatchObject({ guides: GUIDES })
+         expect(template.typst.guideCategories).toEqual([COLUMNS])
          const made = instantiateTypstTemplate(template, sequentialIds('new')).typst
          expect(made.masters[0].id).not.toBe(template.typst.masters[0].id)
-         expect(made.masters[0]).toMatchObject({ guides: GUIDES, guidesLocked: true })
+         expect(made.masters[0]).toMatchObject({ guides: GUIDES })
+         expect(made.guideCategories).toEqual([COLUMNS])
          expect('guides' in made.masters[1]).toBe(false)
       }
    })
 
-   it('stay where they were when the document is made on another paper, a guide past the new paper kept', () => {
+   it('stay where they were when the document is made on another paper, a guide past the new paper kept, a 50 % one centered', () => {
       const made = instantiateTypstTemplate(letterTemplate(guidedFixture()), sequentialIds('new')).typst
       const moved = withTemplatePaper(made, pickPaper(templatePage(made), 'a5'), true)
-      expect(moved.masters[0]).toMatchObject({ paper: 'a5', guides: GUIDES, guidesLocked: true })
+      expect(moved.masters[0]).toMatchObject({ paper: 'a5', guides: GUIDES })
+      expect(moved.guideCategories).toEqual([COLUMNS])
+      expect(guideMillimetres(GUIDES[2], masterPaperMm(made.masters[0]))).toBe(105)
+      expect(guideMillimetres(GUIDES[2], masterPaperMm(moved.masters[0]))).toBe(74)
    })
 })

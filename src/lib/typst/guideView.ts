@@ -16,7 +16,7 @@ import type { GuideAxis } from './guideGesture'
 // -- Utils Imports --
 import { guideMillimetres, guidesOf } from './model/guideOperations'
 import { PT_PER_MM } from './pageContentArea'
-import { guideExtentPt } from './guideGesture'
+import { guideExtentPt, pagePaperMm } from './guideGesture'
 
 // #############
 // # CONSTANTS #
@@ -70,6 +70,8 @@ interface PageGuideLayerInput {
    page:          PageSize
    /** The View menu's Guides. */
    isShown:       boolean
+   /** The guides take no change: no new guide is dragged out and none moves. */
+   isLocked:      boolean
    drag:          GuideDragPreview | null
    selectedGuide: { masterId: string; guideId: string } | null
    flashGuide:    { masterId: string; guideId: string } | null
@@ -81,26 +83,27 @@ interface PageGuideLayerInput {
 // # PUBLIC API #
 // ##############
 
-/** A guide's position in points from its paper's edge. */
-export function guidePt(guide: PageGuide): number {
-   return guideMillimetres(guide.at) * PT_PER_MM
+/** A guide's position in points from the edge of the page's paper. */
+export function guidePt(guide: PageGuide, page: PageSize): number {
+   return guideMillimetres(guide, pagePaperMm(page)) * PT_PER_MM
 }
 
 /** Whether a guide lies on a page's paper: one past it (after the paper changed) is kept but neither drawn nor
  *  snapped to. */
 export function isGuideOnPaper(guide: PageGuide, page: PageSize): boolean {
-   return guidePt(guide) <= guideExtentPt(guide.axis, page) + SAME_LINE_PT
+   return guidePt(guide, page) <= guideExtentPt(guide.axis, page) + SAME_LINE_PT
 }
 
 /** The guides of a page as snap targets for a placed item: a box with no thickness across the page for each guide
- *  on the paper. None while the guides are hidden. */
+ *  on the paper. None while the guides are hidden; `guides` holds only the shown ones (guideCategories.ts
+ *  shownGuides). */
 export function guideSnapBoxes(guides: readonly PageGuide[], page: PageSize, isShown: boolean): PageRect[] {
    if (!isShown) return []
    return guides
       .filter(guide => isGuideOnPaper(guide, page))
       .map(guide => (guide.axis === 'vertical'
-         ? { x: guidePt(guide), y: 0, width: 0, height: page.heightPt }
-         : { x: 0, y: guidePt(guide), width: page.widthPt, height: 0 }))
+         ? { x: guidePt(guide, page), y: 0, width: 0, height: page.heightPt }
+         : { x: 0, y: guidePt(guide, page), width: page.widthPt, height: 0 }))
 }
 
 /** Splits a placed item's snap lines on a page into the guides they light and the lines still drawn dashed. */
@@ -109,7 +112,7 @@ export function splitLitGuides(snaps: readonly SnapGuide[], guides: readonly Pag
    const rest: SnapGuide[] = []
    const shown = isShown ? guides.filter(guide => isGuideOnPaper(guide, page)) : []
    for (const snap of snaps) {
-      const lit = shown.filter(guide => guide.axis === snap.orientation && Math.abs(guidePt(guide) - snap.position) <= SAME_LINE_PT)
+      const lit = shown.filter(guide => guide.axis === snap.orientation && Math.abs(guidePt(guide, page) - snap.position) <= SAME_LINE_PT)
       if (lit.length === 0) rest.push(snap)
       for (const guide of lit) litIds.add(guide.id)
    }
@@ -117,8 +120,7 @@ export function splitLitGuides(snaps: readonly SnapGuide[], guides: readonly Pag
 }
 
 /** The guides one page draws, with a drag in progress, the selection, the new guide's flash and the lit guides. */
-export function pageGuideLayer({ master, page, isShown, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
-   const isLocked = master.guidesLocked === true
+export function pageGuideLayer({ master, page, isShown, isLocked, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
    if (!isShown) return { masterId: master.id, isLocked, lines: [] }
    const isMine = (ref: { masterId: string } | null): boolean => ref !== null && ref.masterId === master.id
    const dragHere = isMine(drag) ? drag : null
@@ -127,7 +129,7 @@ export function pageGuideLayer({ master, page, isShown, drag, selectedGuide, fla
       const base: GuideLineView = {
          id:         guide.id,
          axis:       guide.axis,
-         atPt:       guidePt(guide),
+         atPt:       guidePt(guide, page),
          isSelected: isMine(selectedGuide) && selectedGuide?.guideId === guide.id,
          isLit:      litIds.has(guide.id),
          isFlashing: isMine(flashGuide) && flashGuide?.guideId === guide.id,

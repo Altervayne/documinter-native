@@ -3,8 +3,9 @@
  * ruler a vertical guide; a press on a guide's ruler mark or on the guide on the page moves it. Past a few pixels the
  * guide follows the pointer on every page of its template (see guideGesture for where it lands), the pointer keeps
  * the guide's resize cursor whatever it crosses, and the release commits once. A new guide keeps the current selection and flashes where it lands; a moved guide is selected. Over a
- * ruler or off the paper a moved guide is removed on release and a new one is dropped. A guide of a template whose
- * guides are locked does not move: the drag shows the refusal instead. Escape puts everything back, and an undo that
+ * ruler or off the paper a moved guide is removed on release and a new one is dropped. A guide of a locked category
+ * does not move, and no guide is dragged out while Uncategorized, where new guides go, is locked: the drag shows the
+ * refusal instead. A moved percent guide stays a percent. Guides of a hidden category catch nothing. Escape puts everything back, and an undo that
  * takes the moved guide away ends the drag. A press that never travels selects the guide pressed. Add a guide here,
  * in the page's menu, lands a new guide at a point as a ruler drag released there would.
  */
@@ -27,7 +28,10 @@ import type { GuideDragPreview } from '../lib/typst/guideView'
 
 // -- Utils Imports --
 import { pagePointNear } from '../lib/typst/canvasPages'
-import { addGuide, guideLyingAt, guidesOf, moveGuide, removeGuide } from '../lib/typst/model/guideOperations'
+import { isGuideLocked, shownGuides } from '../lib/typst/model/guideCategories'
+import {
+   addGuide, guideLyingAt, guidePositionIn, guidePositionUnit, guidesOf, masterPaperMm, moveGuide, removeGuide,
+} from '../lib/typst/model/guideOperations'
 import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { contentAreaOfPage } from '../lib/typst/pageContentArea'
 import { GUIDE_ACTIVATION_PX, guideDropAt, guidePlaceAt, guideSnapLines } from '../lib/typst/guideGesture'
@@ -121,7 +125,7 @@ function pageBoxesOf(scroller: Element): GuidePageBox[] {
 }
 
 /** Where a guide of `axis` lands at `rawPt` of a page: on a line within reach, else on the ruler's tick. */
-function landingOf(axis: GuideAxis, place: { page: GuidePageBox; rawPt: number }, master: PageMaster, exceptId: string | null, settings: LandingSettings, free: boolean): GuideDrop {
+function landingOf(axis: GuideAxis, place: { page: GuidePageBox; rawPt: number }, document: TypstDocument, master: PageMaster, exceptId: string | null, settings: LandingSettings, free: boolean): GuideDrop {
    const { page } = place
    const size = { widthPt: page.widthPt, heightPt: page.heightPt }
    const lines = guideSnapLines({
@@ -129,7 +133,7 @@ function landingOf(axis: GuideAxis, place: { page: GuidePageBox; rawPt: number }
       page:        size,
       contentArea: contentAreaOfPage(master, page.index, size),
       regions:     settings.regions.filter(region => region.page === page.index),
-      guides:      guidesOf(master),
+      guides:      shownGuides(document, guidesOf(master)),
       exceptId,
    })
    return guideDropAt({ axis, rawPt: place.rawPt, page: size, lines, pxPerPt: page.width / page.widthPt, unit: settings.unit, free, snapping: settings.snapping })
@@ -199,13 +203,12 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
          setDrag(null)
       }
 
-      /** Whether the drag moves guides that are locked: the moved guide's template, or for a new guide the
-       *  template of the page nearest the pointer. */
-      function isRefused(near: { page: number } | null): boolean {
+      /** Whether the drag moves a locked guide: the moved guide's category, or Uncategorized's for a new guide. */
+      function isRefused(): boolean {
          const document = documentRef.current
-         if (source.kind === 'move') return masterById(document, source.masterId)?.guidesLocked === true
-         const masterId = near === null ? null : scroller.querySelector(`[data-page-index="${near.page}"]`)?.getAttribute('data-page-master') ?? null
-         return masterId !== null && masterById(document, masterId)?.guidesLocked === true
+         if (source.kind === 'create') return isGuideLocked(document, {})
+         const moved = guidesOf(masterById(document, source.masterId) ?? {}).find(guide => guide.id === source.guideId)
+         return moved !== undefined && isGuideLocked(document, moved)
       }
 
       function placeOf(clientX: number, clientY: number): GuidePlace {
@@ -220,7 +223,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             if (Math.abs(moveEvent.clientX - startX) + Math.abs(moveEvent.clientY - startY) < GUIDE_ACTIVATION_PX) return
             isActive = true
             const near = pagePointNear(scroller, moveEvent.clientX, moveEvent.clientY)
-            if (isRefused(near)) {
+            if (isRefused()) {
                stop()
                if (near !== null) onRefused(near.page, near.point)
                return
@@ -251,7 +254,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             templateName: master?.name ?? '',
          }
          if (place.kind === 'page' && master !== undefined) {
-            const drop = landingOf(source.axis, place, master, next.guideId, snapshot, moveEvent.altKey)
+            const drop = landingOf(source.axis, place, document, master, next.guideId, snapshot, moveEvent.altKey)
             next.mm = drop.mm
             next.snapped = drop.snapped
          }
@@ -294,8 +297,9 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             editing.commit(undoKind, document => removeGuide(document, masterId, guideId), { coalesce: false })
             return
          }
-         if (released.mm === null) return
-         const at = { unit: 'mm', value: released.mm } as const
+         const moved = guidesOf(master).find(guide => guide.id === guideId)
+         if (released.mm === null || moved === undefined) return
+         const at = guidePositionIn(guidePositionUnit(moved.at), released.mm, source.axis, masterPaperMm(master))
          // Landing on another guide of its direction merges the two: the one landed on stays, selected.
          const landedOn = guideLyingAt(master, source.axis, at)
          editing.commit(undoKind, document => moveGuide(document, masterId, guideId, at), { coalesce: false })
@@ -319,12 +323,12 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       const place = guidePlaceAt(axis, pageBoxesOf(scroller), clientX, clientY, false, null)
       const master = place.kind === 'page' ? masterById(documentRef.current, place.page.masterId) : undefined
       if (place.kind !== 'page' || master === undefined) return
-      if (master.guidesLocked === true) {
+      if (isGuideLocked(documentRef.current, {})) {
          const near = pagePointNear(scroller, clientX, clientY)
          if (near !== null) onRefused(near.page, near.point)
          return
       }
-      const drop = landingOf(axis, place, master, null, { regions, snapping, unit: format.unit }, false)
+      const drop = landingOf(axis, place, documentRef.current, master, null, { regions, snapping, unit: format.unit }, false)
       if (!editing.showGuides) editing.setShowGuides(true)
       release({ kind: 'create', axis }, {
          kind: 'create', masterId: master.id, guideId: null, axis, mm: drop.mm, snapped: drop.snapped, removing: false, clientX, clientY, templateName: master.name,

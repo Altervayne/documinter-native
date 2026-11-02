@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { PT_PER_MM } from './pageContentArea'
 import { snapMove, snapResize } from './placedTransform'
 import { guideSnapBoxes, NEW_GUIDE_ID, pageGuideLayer, splitLitGuides } from './guideView'
-import type { PageGuide, PageMaster } from './model/types'
+import { flowDocument, testMaster } from './emitTestDocuments'
+import { shownGuides } from './model/guideCategories'
+import type { PageGuide, PageMaster, TypstDocument } from './model/types'
 import type { PageRect } from './pageContentArea'
 
 // The template "letterhead" on A4 with a vertical guide at 115 mm, a horizontal one at 162 mm and one at 250 mm,
@@ -23,7 +25,11 @@ function master(extra: Partial<PageMaster> = {}): PageMaster {
    return { id: 'letterhead', name: 'Letterhead', paper: 'a4', margins: { top: 42, right: 20, bottom: 24, left: 20 }, items: [], guides: GUIDES, ...extra }
 }
 
-const NOTHING = { drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>() }
+const NOTHING = { isLocked: false, drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>() }
+
+function documentWith(extra: Partial<TypstDocument>): TypstDocument {
+   return { ...flowDocument([], { masters: [testMaster()] }), ...extra }
+}
 
 // A threshold of 6 screen pixels at one pixel per point.
 const THRESHOLD_PT = 6
@@ -67,11 +73,20 @@ describe('guides as snap targets', () => {
       expect(split.rest).toEqual(snapped.guides)
    })
 
-   it('never catch while hidden, and still catch while locked', () => {
+   it('never catch while hidden or in a hidden category, and still catch while locked', () => {
       const stamp = { x: 115 * PT_PER_MM + 3, y: 200, width: 60, height: 30 }
       expect(snapMove(stamp, [PAGE, ...guideSnapBoxes(GUIDES, A4, false)], THRESHOLD_PT, false).rect.x).toBe(stamp.x)
-      const locked = master({ guidesLocked: true })
-      expect(snapMove(stamp, [PAGE, ...guideSnapBoxes(locked.guides ?? [], A4, true)], THRESHOLD_PT, false).rect.x).toBeCloseTo(115 * PT_PER_MM, 9)
+      const hidden = documentWith({ uncategorizedGuides: { hidden: true } })
+      expect(guideSnapBoxes(shownGuides(hidden, GUIDES), A4, true)).toEqual([])
+      expect(splitLitGuides([{ orientation: 'vertical', position: 115 * PT_PER_MM }], shownGuides(hidden, GUIDES), A4, true).litIds.size).toBe(0)
+      const locked = documentWith({ uncategorizedGuides: { locked: true } })
+      expect(snapMove(stamp, [PAGE, ...guideSnapBoxes(shownGuides(locked, GUIDES), A4, true)], THRESHOLD_PT, false).rect.x).toBeCloseTo(115 * PT_PER_MM, 9)
+   })
+
+   it('place a percent guide on the page\'s own paper', () => {
+      const centered: PageGuide[] = [{ id: 'middle', axis: 'vertical', at: { unit: 'percent', value: 50 } }]
+      expect(guideSnapBoxes(centered, A4, true)[0].x).toBeCloseTo(A4.widthPt / 2, 9)
+      expect(guideSnapBoxes(centered, A5, true)[0].x).toBeCloseTo(A5.widthPt / 2, 9)
    })
 })
 
@@ -84,9 +99,10 @@ describe('the guides a page draws', () => {
 
    it('mark the selected guide, the flashing one, the lit ones and the lock', () => {
       const layer = pageGuideLayer({
-         master:        master({ guidesLocked: true }),
+         master:        master(),
          page:          A4,
          isShown:       true,
+         isLocked:      true,
          drag:          null,
          selectedGuide: { masterId: 'letterhead', guideId: 'terms' },
          flashGuide:    { masterId: 'letterhead', guideId: 'low' },

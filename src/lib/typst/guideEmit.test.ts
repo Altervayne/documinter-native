@@ -5,19 +5,31 @@ import { TEST_ENVELOPE } from './emitTestDocuments'
 import { buildTypstFolder, typstFolderContents } from './exportFolder'
 import { buildPressFixture, buildTypstFixture } from './model/fixtures'
 import { buildInvoiceDocument } from './pressGate/invoiceDocument'
-import type { PageGuide, TypstDocument } from './model/types'
+import type { GuideCategory, PageGuide, TypstDocument } from './model/types'
 
-// Guides are editor-only: a document with guides on its page templates, locked or not, emits exactly what it emits
-// without them, for the preview, the PDF, the Single .typ and the Folder export.
+// Guides are editor-only: a document with guides on its page templates, in categories hidden, locked or not, in
+// percent, with their own colors, emits exactly what it emits without them, for the preview, the PDF, the Single .typ
+// and the Folder export.
 
 const GUIDES: PageGuide[] = [
-   { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 } },
-   { id: 'terms', axis: 'horizontal', at: { unit: 'pt', value: 459.2 } },
-   { id: 'past-the-paper', axis: 'vertical', at: { unit: 'mm', value: 400 } },
+   { id: 'totals', axis: 'vertical', at: { unit: 'mm', value: 115 }, category: 'columns' },
+   { id: 'terms', axis: 'horizontal', at: { unit: 'pt', value: 459.2 }, color: '#0e7490' },
+   { id: 'past-the-paper', axis: 'vertical', at: { unit: 'mm', value: 400 }, category: 'letter', color: '#000000' },
+   { id: 'middle', axis: 'horizontal', at: { unit: 'percent', value: 50 } },
+]
+
+const CATEGORIES: GuideCategory[] = [
+   { id: 'columns', name: 'Columns', color: '#be185d', hidden: true },
+   { id: 'letter', name: 'Letter head', color: '#c2410c', locked: true },
 ]
 
 function withGuides(document: TypstDocument): TypstDocument {
-   return { ...document, masters: document.masters.map(master => ({ ...master, guides: GUIDES, guidesLocked: true as const })) }
+   return {
+      ...document,
+      masters:             document.masters.map(master => ({ ...master, guides: GUIDES })),
+      guideCategories:     CATEGORIES,
+      uncategorizedGuides: { color: '#4d7c0f', locked: true },
+   }
 }
 
 const DOCUMENTS: [string, () => TypstDocument][] = [
@@ -32,7 +44,7 @@ describe('a document with guides emits what it emits without them', () => {
    it.each(DOCUMENTS)('%s: preview, PDF and Single .typ', (_name, build) => {
       const plain = build()
       const guided = withGuides(build())
-      expect(guided.masters[0].guides).toHaveLength(3)
+      expect(guided.masters[0].guides).toHaveLength(4)
       expect(emitTypstDocument(guided, TEST_ENVELOPE, previewEmitOptions(assetPath))).toEqual(emitTypstDocument(plain, TEST_ENVELOPE, previewEmitOptions(assetPath)))
       expect(emitTypstDocument(guided, TEST_ENVELOPE, projectEmitOptions(assetPath))).toEqual(emitTypstDocument(plain, TEST_ENVELOPE, projectEmitOptions(assetPath)))
       expect(typstDocumentSource(guided, TEST_ENVELOPE)).toBe(typstDocumentSource(plain, TEST_ENVELOPE))

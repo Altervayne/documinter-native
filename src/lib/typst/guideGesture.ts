@@ -10,6 +10,7 @@
 import type { ClickRegion } from './compilePreview'
 import type { PageGuide } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
+import type { PaperDimensions } from './paperCatalog'
 import type { LengthUnit } from '../lengthUnits'
 
 // -- Utils Imports --
@@ -64,7 +65,7 @@ export interface GuideLinesInput {
    contentArea: PageRect
    /** The regions drawn on the page. */
    regions:     readonly ClickRegion[]
-   /** The page template's guides; the dragged one is left out by `exceptId`. */
+   /** The page template's shown guides; the dragged one is left out by `exceptId`. */
    guides:      readonly PageGuide[]
    exceptId:    string | null
 }
@@ -98,6 +99,11 @@ export function guideExtentPt(axis: GuideAxis, page: PageSize): number {
    return axis === 'vertical' ? page.widthPt : page.heightPt
 }
 
+/** A drawn page's paper in millimetres, which a percent guide on it is a percent of. */
+export function pagePaperMm(page: PageSize): PaperDimensions {
+   return { width: page.widthPt / PT_PER_MM, height: page.heightPt / PT_PER_MM }
+}
+
 /** Where a guide is dragged with the pointer at (`clientX`, `clientY`). `overRuler` is true while the pointer is
  *  over a ruler. `masterId` keeps a moved guide on the pages of its own template; a new guide (null) takes the
  *  template of the page it is over. */
@@ -128,8 +134,9 @@ export function guideSnapLines({ axis, page, contentArea, regions, guides, excep
       if (isVertical) lines.push(box.x, box.x + box.width, ...(region.columnLines ?? []))
       else lines.push(box.y, box.y + box.height, ...(region.rowLines ?? []))
    }
+   const paper = pagePaperMm(page)
    for (const guide of guides) {
-      if (guide.axis === axis && guide.id !== exceptId) lines.push(guideMillimetres(guide.at) * PT_PER_MM)
+      if (guide.axis === axis && guide.id !== exceptId) lines.push(guideMillimetres(guide, paper) * PT_PER_MM)
    }
    return lines
 }

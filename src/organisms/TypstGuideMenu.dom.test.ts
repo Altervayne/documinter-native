@@ -104,14 +104,14 @@ describe('a guide menu', () => {
       expect(latestDocument.masters[0].guides).toBeUndefined()
    })
 
-   it('locks and unlocks the template guides, Delete greyed while locked', () => {
+   it('locks and unlocks the guide category, Delete greyed while locked', () => {
       render(letterhead())
       act(() => { item('Lock guides')?.click() })
-      expect(commits).toEqual(['typst-master:letterhead:guidesLocked'])
-      expect(latestDocument.masters[0].guidesLocked).toBe(true)
+      expect(commits).toEqual(['typst-guide-category::locked'])
+      expect(latestDocument.uncategorizedGuides).toEqual({ locked: true })
       render(latestDocument)
       expect(item('Delete guide')?.getAttribute('aria-disabled')).toBe('true')
       act(() => { item('Lock guides')?.click() })
-      expect(latestDocument.masters[0].guidesLocked).toBeUndefined()
+      expect(latestDocument.uncategorizedGuides).toBeUndefined()
    })
 })

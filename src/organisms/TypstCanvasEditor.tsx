@@ -68,6 +68,7 @@ import { masterOfNode } from '../lib/typst/templateMode'
 import { lockLabel, nextLock } from '../lib/typst/templateWords'
 import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
 import { rulerBodiesOf, rulerSelectionOf } from '../lib/typst/rulerLayout'
+import { isGuideLocked, shownGuides } from '../lib/typst/model/guideCategories'
 import { guidesOf } from '../lib/typst/model/guideOperations'
 import { guideSnapBoxes, pageGuideLayer, splitLitGuides } from '../lib/typst/guideView'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
@@ -304,7 +305,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       zoomPercent:    settledZoomPercent,
       guideBoxesOn:   page => {
          const size = lastGoodResult?.pages[page]
-         return size === undefined ? [] : guideSnapBoxes(guidesOf(pageMasters[page] ?? typst.masters[0]), size, editing.showGuides)
+         return size === undefined ? [] : guideSnapBoxes(shownGuides(typst, guidesOf(pageMasters[page] ?? typst.masters[0])), size, editing.showGuides)
       },
    })
 
@@ -531,11 +532,13 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // Each page's guides, lit where a placed item snaps to them (those snap lines are not drawn dashed then).
    const pageGuides = shownPages.map((page, pageIndex) => {
       const master = pageMasters[pageIndex] ?? typst.masters[0]
-      const split = splitLitGuides(placed.viewOn(pageIndex)?.guides ?? [], guidesOf(master), page, editing.showGuides)
+      const split = splitLitGuides(placed.viewOn(pageIndex)?.guides ?? [], shownGuides(typst, guidesOf(master)), page, editing.showGuides)
       const layer = pageGuideLayer({
          master,
          page,
          isShown:       editing.showGuides,
+         // A new guide goes to Uncategorized.
+         isLocked:      isGuideLocked(typst, {}),
          drag:          guideDrag.drag,
          selectedGuide: editing.selectedGuide,
          flashGuide:    guideDrag.flash,

@@ -161,13 +161,13 @@ describe('the page background menu', () => {
       expect(calls).toEqual([{ name: 'highlight', args: [] }])
    })
 
-   it('adds a guide at the pointer on either axis, refused while the template\'s guides are locked', () => {
+   it('adds a guide at the pointer on either axis, refused while Uncategorized, where new guides go, is locked', () => {
       const { entries, calls } = menu()
       item(entries, 'Add a vertical guide here').onSelect()
       item(entries, 'Add a horizontal guide here').onSelect()
       expect(calls).toEqual([{ name: 'addGuide', args: ['vertical'] }, { name: 'addGuide', args: ['horizontal'] }])
 
-      const locked = flowDocument(guide.flow, { masters: [testMaster({ name: 'Guide', guidesLocked: true })] })
+      const locked = { ...flowDocument(guide.flow, { masters: [testMaster({ name: 'Guide' })] }), uncategorizedGuides: { locked: true as const } }
       const refused = menu({ document: locked }).entries
       expect(item(refused, 'Add a vertical guide here')).toMatchObject({ disabled: true, hint: 'Guides are locked', title: 'Guides are locked' })
       expect(item(refused, 'Add a horizontal guide here').disabled).toBe(true)

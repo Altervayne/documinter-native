@@ -4,7 +4,8 @@
  * not exist loses the switch, and an image leaf naming an absent asset is kept and reported, never dropped:
  * the emitter prints it as a missing image. Structural faults are the parser's to refuse. A page break opening
  * the main flow is dropped (page one would be blank). A placed node keeps only the fields its place allows: a
- * flow item loses its alignment, and a lock outside the page templates is dropped.
+ * flow item loses its alignment, and a lock outside the page templates is dropped. A guide naming a guide category
+ * the document does not hold moves to Uncategorized.
  *
  * Repeats keep their placement (repeatPlacement.ts): a Repeat in page template content or inside another
  * template is unwrapped, its template taking its place; a table row range or a grid row inside a template stops
@@ -42,8 +43,8 @@ import { hasTreeKeys, isTreePath, withoutRepeat, withoutTree } from './treeBindi
 import type { FieldUsageKind } from './pressCascade'
 import type { TextRangeId } from './ruleTypes'
 import type {
-   AssetHash, BlockNode, DataField, DataPath, FlowNode, NodeId, PageMaster, PlacedNode, PressLayer, RegionKind, SampleId, TableRowBinding,
-   TypstDocument,
+   AssetHash, BlockNode, DataField, DataPath, FlowNode, NodeId, PageGuide, PageMaster, PlacedNode, PressLayer, RegionKind, SampleId,
+   TableRowBinding, TypstDocument,
 } from './types'
 
 export type ValidationNotice =
@@ -78,6 +79,8 @@ export type ValidationNotice =
    | { kind: 'rangeFilterCleared'; nodeId: NodeId; row: number }
    | { kind: 'gridRepeatDropped'; nodeId: NodeId }
    | { kind: 'movedOutOfTemplate'; nodeId: NodeId }
+   /** A guide naming a category the document does not hold: it moves to Uncategorized. */
+   | { kind: 'guideCategoryCleared'; masterId: NodeId; guideId: string; category: string }
 
 export interface ValidationResult {
    /** The input itself when nothing needed repair. */
@@ -490,12 +493,37 @@ function repairPress(document: TypstDocument, newId: () => NodeId, notices: Vali
 }
 
 // ##########
+// # GUIDES #
+// ##########
+
+/** The page templates with every guide naming a category the document does not hold moved to Uncategorized. */
+function repairGuideCategories(document: TypstDocument, notices: ValidationNotice[]): TypstDocument {
+   const categoryIds = new Set((document.guideCategories ?? []).map(category => category.id))
+   const isDangling = (guide: PageGuide): boolean => guide.category !== undefined && !categoryIds.has(guide.category)
+   if (!document.masters.some(master => master.guides?.some(isDangling))) return document
+   const masters = document.masters.map(master => {
+      if (master.guides === undefined || !master.guides.some(isDangling)) return master
+      return {
+         ...master,
+         guides: master.guides.map(guide => {
+            if (guide.category === undefined || !isDangling(guide)) return guide
+            notices.push({ kind: 'guideCategoryCleared', masterId: master.id, guideId: guide.id, category: guide.category })
+            const { category: _dangling, ...rest } = guide
+            return rest
+         }),
+      }
+   })
+   return { ...document, masters }
+}
+
+// ##########
 // # REPAIR #
 // ##########
 
 export function validateTypstDocument(document: TypstDocument, newId: () => NodeId): ValidationResult {
    const notices: ValidationNotice[] = []
    let next = hasDuplicateIds(document) ? replaceDuplicateIds(document, newId, notices) : document
+   next = repairGuideCategories(next, notices)
 
    const masterIds = new Set(next.masters.map(master => master.id))
    if (next.flow.some(node => node.kind === 'break' && node.master !== undefined && !masterIds.has(node.master))) {

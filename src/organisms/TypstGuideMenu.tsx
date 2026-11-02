@@ -12,8 +12,11 @@ import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { formatLength } from '../lib/lengthUnits'
-import { guideMillimetres, guidesOf, removeGuide, setGuidesLocked } from '../lib/typst/model/guideOperations'
-import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
+import { shortcutText } from '../lib/shortcuts/shortcutText'
+import { guideCategoryOf } from '../lib/typst/model/guideCategories'
+import { setGuideCategoryLocked } from '../lib/typst/model/guideCategoryOperations'
+import { guideMillimetres, guidesOf, masterPaperMm, removeGuide } from '../lib/typst/model/guideOperations'
+import { typstGuideCategoryUndoKind, typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 
 // -- Component Imports --
 import { ContextMenu } from '../molecules/ContextMenu'
@@ -41,8 +44,8 @@ interface TypstGuideMenuProps {
 // #############
 
 /** A guide's right-click menu, titled with the guide and its position: Edit position (the guide's field in the
- *  Guides section), Delete guide, and Lock guides for its whole template. Clearing every guide is the Guides
- *  section's, never one guide's. */
+ *  Guides section), Delete guide, and Lock guides for every guide of its category. Clearing every guide is the
+ *  Guides section's, never one guide's. */
 export function TypstGuideMenu({ request, onClose }: TypstGuideMenuProps) {
    const { t } = useLang()
    const format = useLengthFormat()
@@ -51,12 +54,13 @@ export function TypstGuideMenu({ request, onClose }: TypstGuideMenuProps) {
    const master = editing.document.masters.find(candidate => candidate.id === masterId)
    const guide = master === undefined ? undefined : guidesOf(master).find(candidate => candidate.id === guideId)
    if (master === undefined || guide === undefined) return null
-   const isLocked = master.guidesLocked === true
+   const category = guideCategoryOf(editing.document, guide)
+   const isLocked = category.isLocked
    const isVertical = guide.axis === 'vertical'
    const Icon = isVertical ? SeparatorVertical : SeparatorHorizontal
    const title = t.typstGuideMenuTitle
       .replace('{name}', () => (isVertical ? t.typstGuideVertical : t.typstGuideHorizontal))
-      .replace('{length}', () => formatLength(guideMillimetres(guide.at), format))
+      .replace('{length}', () => formatLength(guideMillimetres(guide, masterPaperMm(master)), format))
 
    const entries: ContextMenuEntry[] = [
       { type: 'title', label: title, icon: <Icon size={14} /> },
@@ -71,7 +75,7 @@ export function TypstGuideMenu({ request, onClose }: TypstGuideMenuProps) {
       {
          label:    t.typstGuideDelete,
          icon:     <Trash2 size={14} />,
-         shortcut: t.shortcutDeleteKey,
+         shortcut: shortcutText('guideDelete', t),
          disabled: isLocked,
          onSelect: () => { editing.commit(typstMasterUndoKind(masterId, 'guides'), document => removeGuide(document, masterId, guideId), { coalesce: false }) },
       },
@@ -79,7 +83,9 @@ export function TypstGuideMenu({ request, onClose }: TypstGuideMenuProps) {
       {
          label:    t.typstGuidesLock,
          checked:  isLocked,
-         onSelect: () => { editing.commit(typstMasterUndoKind(masterId, 'guidesLocked'), document => setGuidesLocked(document, masterId, !isLocked), { coalesce: false }) },
+         onSelect: () => {
+            editing.commit(typstGuideCategoryUndoKind(category.id, 'locked'), document => setGuideCategoryLocked(document, category.id, !isLocked), { coalesce: false })
+         },
       },
    ]
    return <ContextMenu position={{ x: request.x, y: request.y }} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />

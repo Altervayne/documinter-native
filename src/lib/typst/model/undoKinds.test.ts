@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { COALESCE_MS, emptyHistory, HISTORY_DEPTH_CAP, recordEdit, type DocSnapshot, type RecordOptions } from '../../undoHistory'
 import {
-   TYPST_STRUCTURE_UNDO_KIND, typstColumnWidthsUndoKind, typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind,
+   TYPST_GUIDE_CATEGORIES_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND, typstColumnWidthsUndoKind, typstGuideCategoryUndoKind, typstGuideColorUndoKind,
+   typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind,
 } from './undoKinds'
 
 describe('undo kinds of placed items, columns and page templates', () => {
@@ -19,11 +20,20 @@ describe('undo kinds of placed items, columns and page templates', () => {
    })
 
    it('keys guide edits per template, and a nudge per guide apart from every template setting', () => {
-      expect(typstMasterUndoKind('master', 'guides')).not.toBe(typstMasterUndoKind('master', 'guidesLocked'))
       expect(typstMasterUndoKind('master', 'guides')).not.toBe(typstMasterUndoKind('other', 'guides'))
       expect(typstGuideUndoKind('master', 'g1')).toBe(typstGuideUndoKind('master', 'g1'))
       expect(typstGuideUndoKind('master', 'g1')).not.toBe(typstGuideUndoKind('master', 'g2'))
       expect(typstGuideUndoKind('master', 'g1')).not.toBe(typstMasterUndoKind('master', 'guides'))
+   })
+
+   it('keys a guide\'s own color per guide, and each category setting per category, Uncategorized apart', () => {
+      expect(typstGuideColorUndoKind('master', 'g1')).toBe(typstGuideColorUndoKind('master', 'g1'))
+      expect(typstGuideColorUndoKind('master', 'g1')).not.toBe(typstGuideColorUndoKind('master', 'g2'))
+      expect(typstGuideColorUndoKind('master', 'g1')).not.toBe(typstGuideUndoKind('master', 'g1'))
+      expect(typstGuideCategoryUndoKind('columns', 'color')).not.toBe(typstGuideCategoryUndoKind('columns', 'locked'))
+      expect(typstGuideCategoryUndoKind('columns', 'color')).not.toBe(typstGuideCategoryUndoKind('frame', 'color'))
+      expect(typstGuideCategoryUndoKind(null, 'locked')).not.toBe(typstGuideCategoryUndoKind('columns', 'locked'))
+      expect(TYPST_GUIDE_CATEGORIES_UNDO_KIND).not.toBe(typstGuideCategoryUndoKind(null, 'name'))
    })
 })
 
@@ -40,7 +50,7 @@ describe('guide edits in the undo history', () => {
 
    it('records each add, move, delete, clear and lock as its own step, however quickly they follow', () => {
       const guides = typstMasterUndoKind('master', 'guides')
-      const lock = typstMasterUndoKind('master', 'guidesLocked')
+      const lock = typstGuideCategoryUndoKind(null, 'locked')
       const structural = { coalesce: false, touched: [] }
       expect(stepsAfter([[guides, structural], [guides, structural], [guides, structural], [lock, structural], [lock, structural]])).toBe(5)
    })
@@ -49,5 +59,12 @@ describe('guide edits in the undo history', () => {
       const nudge = typstGuideUndoKind('master', 'g1')
       expect(stepsAfter([[nudge, {}], [nudge, {}], [nudge, {}]])).toBe(1)
       expect(stepsAfter([[nudge, {}], [nudge, {}], [typstGuideUndoKind('master', 'g2'), {}]])).toBe(2)
+   })
+
+   it('makes a color drag on one guide or one category one step, and each category add or delete its own', () => {
+      expect(stepsAfter([[typstGuideColorUndoKind('master', 'g1'), {}], [typstGuideColorUndoKind('master', 'g1'), {}]])).toBe(1)
+      expect(stepsAfter([[typstGuideCategoryUndoKind('columns', 'color'), {}], [typstGuideCategoryUndoKind('columns', 'color'), {}]])).toBe(1)
+      const structural = { coalesce: false, touched: [] }
+      expect(stepsAfter([[TYPST_GUIDE_CATEGORIES_UNDO_KIND, structural], [TYPST_GUIDE_CATEGORIES_UNDO_KIND, structural]])).toBe(2)
    })
 })

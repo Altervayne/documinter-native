@@ -48,11 +48,11 @@ export function typstColumnWidthsUndoKind(nodeId: NodeId): string {
    return typstPropertyUndoKind(nodeId, 'columns')
 }
 
-/** One setting of a page template: its name, paper, orientation, margins, first-page content start, guides (an add,
- *  a move, a delete or a clear, each recorded without coalescing) or the guides' lock. */
+/** One setting of a page template: its name, paper, orientation, margins, first-page content start or guides (an add,
+ *  a move, a delete or a clear, each recorded without coalescing). */
 export function typstMasterUndoKind(
    masterId: NodeId,
-   setting:  'name' | 'paper' | 'orientation' | 'margins' | 'firstContentTop' | 'guides' | 'guidesLocked',
+   setting:  'name' | 'paper' | 'orientation' | 'margins' | 'firstContentTop' | 'guides',
 ): string {
    return `typst-master:${masterId}:${setting}`
 }
@@ -60,6 +60,21 @@ export function typstMasterUndoKind(
 /** One guide nudged by the arrow keys: the nudges coalesce, so a held key is one step. */
 export function typstGuideUndoKind(masterId: NodeId, guideId: string): string {
    return `typst-guide:${masterId}:${guideId}`
+}
+
+/** One guide's own color: the changes coalesce while the picker drags. */
+export function typstGuideColorUndoKind(masterId: NodeId, guideId: string): string {
+   return `typst-guide-color:${masterId}:${guideId}`
+}
+
+/** Adding or deleting a guide category, never coalesced. */
+export const TYPST_GUIDE_CATEGORIES_UNDO_KIND = 'typst-guide-categories'
+
+/** One setting of a guide category, or of Uncategorized for null. The color coalesces while the picker drags; the
+ *  others are recorded without coalescing. */
+export function typstGuideCategoryUndoKind(categoryId: string | null, setting: 'name' | 'color' | 'shown' | 'locked'): string {
+   // A category id is never empty, so the empty one stands for Uncategorized.
+   return `typst-guide-category:${categoryId ?? ''}:${setting}`
 }
 
 /** Editing one property of one data field (its label, format, decimals...). */

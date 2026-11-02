@@ -11,6 +11,8 @@
  * Only assets some node or sample image references are written, sorted by key, so one document always saves to the same
  * bytes and a deleted image's bytes leave the file on the next save. Rules are written in their canonical key
  * order, and so are the properties a node reads from the data; a text range no run names any more is left out.
+ * The guide categories and Uncategorized's settings are written after the preamble, only when there are some, and
+ * never raise the payload version.
  */
 
 // -- Utils Imports --
@@ -28,7 +30,10 @@ import { mapEveryNode } from './treeUpdate'
 // -- Type Imports --
 import type { InlineContent } from '../../../types'
 import type { TypstParseOptions, TypstParseResult } from './parse'
-import type { AssetHash, DataField, DataPath, DataSample, FlowNode, PressLayer, SampleImage, SampleTableLayout, TableRowBinding, TypstAsset, TypstDocument } from './types'
+import type {
+   AssetHash, DataField, DataPath, DataSample, FlowNode, GuideCategoryState, PressLayer, SampleImage, SampleTableLayout, TableRowBinding, TypstAsset,
+   TypstDocument,
+} from './types'
 
 /** How the content of a stored file with kind 'typst' reads. */
 export type StoredTypstContent =
@@ -217,8 +222,22 @@ export function serializeTypstDocument(document: TypstDocument): StoredTypstPayl
       assets,
    }
    if (document.preamble !== undefined) payload.preamble = document.preamble
+   if (document.guideCategories !== undefined && document.guideCategories.length > 0) {
+      payload.guideCategories = document.guideCategories.map(category => ({ id: category.id, name: category.name, color: category.color, ...storedCategoryState(category) }))
+   }
+   const uncategorized = document.uncategorizedGuides === undefined ? {} : storedCategoryState(document.uncategorizedGuides)
+   if (Object.keys(uncategorized).length > 0) payload.uncategorizedGuides = uncategorized
    if (hasData) payload.press = serializePress(document.press ?? EMPTY_PRESS)
    return payload
+}
+
+/** Guide category settings in their fixed key order: color, hidden, locked. */
+function storedCategoryState(state: GuideCategoryState): GuideCategoryState {
+   const stored: GuideCategoryState = {}
+   if (state.color !== undefined) stored.color = state.color
+   if (state.hidden === true) stored.hidden = true
+   if (state.locked === true) stored.locked = true
+   return stored
 }
 
 /** Nodes in the form a version 2 payload stores them: rules in canonical order, unnamed text ranges left out, a plain

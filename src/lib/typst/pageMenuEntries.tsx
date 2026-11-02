@@ -18,6 +18,7 @@ import { dropListPlace } from './catalogDropTarget'
 import { pasteEntry } from './clipboardMenuEntries'
 import { TYPST_DOCUMENT_LOOK } from './emitDocument'
 import { insertRefusal } from './insertRefusal'
+import { isGuideLocked } from './model/guideCategories'
 import { findMaster } from './model/nodeIndex'
 import { canAnchor } from './model/placedAnchors'
 import { FLOW_INSERT_KINDS, TEMPLATE_INSERT_KINDS, menuGroup, tidyMenu } from './nodeMenuEntries'
@@ -171,7 +172,8 @@ function pageViewEntries(input: PageMenuInput): ContextMenuEntry[] {
       }
    }
    if (place.kind === 'page') {
-      const isLocked = findMaster(document, place.masterId)?.guidesLocked === true
+      // A new guide goes to Uncategorized.
+      const isLocked = isGuideLocked(document, {})
       const refused = isLocked ? { disabled: true, hint: t.typstGuidesLocked, title: t.typstGuidesLocked } : {}
       items.push(
          { id: 'guide:vertical', label: t.typstMenuAddGuideVertical, icon: <SeparatorVertical size={ICON} />, ...refused, onSelect: () => commands.addGuide('vertical') },

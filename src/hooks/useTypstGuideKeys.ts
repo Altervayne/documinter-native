@@ -1,7 +1,8 @@
 /*
  * The keys of a guide selected on the Typst page: Delete or Backspace removes it, the arrows across it nudge it one
  * tick of the ruler at the page's zoom (ten with Shift), and Escape lets it go. Nudges of one guide coalesce, so a
- * held key is one undo step. Locked guides take no change: the key shows the refusal by the guide instead.
+ * held key is one undo step, and a percent guide stays a percent. A guide of a locked category takes no change: the
+ * key shows the refusal by the guide instead.
  */
 
 // -- React Imports --
@@ -12,11 +13,12 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useLengthFormat } from './useLengthFormat'
 
 // -- Type Imports --
-import type { PageGuide } from '../lib/typst/model/types'
+import type { PageGuide, PageMaster } from '../lib/typst/model/types'
 
 // -- Utils Imports --
 import { pageFrameOf, pagePointNear } from '../lib/typst/canvasPages'
-import { guideMillimetres, guidesOf, moveGuide, removeGuide } from '../lib/typst/model/guideOperations'
+import { isGuideLocked } from '../lib/typst/model/guideCategories'
+import { guideMillimetres, guidePositionIn, guidePositionUnit, guidesOf, masterPaperMm, moveGuide, removeGuide } from '../lib/typst/model/guideOperations'
 import { typstGuideUndoKind, typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
 import { guideExtentPt, guideNudgeDirection, guideNudgeStepMm, nudgedGuideMm } from '../lib/typst/guideGesture'
@@ -66,13 +68,13 @@ export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): T
    const format = useLengthFormat()
 
    /** The refusal by the guide, on the page at the middle of the view. */
-   function refuse(guide: PageGuide): void {
+   function refuse(guide: PageGuide, master: PageMaster): void {
       const scroller = scrollRef.current
       if (scroller === null) return
       const box = scroller.getBoundingClientRect()
       const near = pagePointNear(scroller, box.left + box.width / 2, box.top + box.height / 2)
       if (near === null) return
-      const at = guideMillimetres(guide.at) * PT_PER_MM
+      const at = guideMillimetres(guide, masterPaperMm(master)) * PT_PER_MM
       onRefused(near.page, guide.axis === 'vertical' ? { x: at, y: near.point.y } : { x: near.point.x, y: at })
    }
 
@@ -83,7 +85,7 @@ export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): T
       const guide = master === undefined ? undefined : guidesOf(master).find(candidate => candidate.id === selected.guideId)
       if (master === undefined || guide === undefined) return false
       const { masterId, guideId } = selected
-      const isLocked = master.guidesLocked === true
+      const isLocked = isGuideLocked(editing.document, guide)
       if (event.key === 'Escape') {
          event.preventDefault()
          editing.selectGuide(null)
@@ -91,7 +93,7 @@ export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): T
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
          event.preventDefault()
-         if (isLocked) refuse(guide)
+         if (isLocked) refuse(guide, master)
          else editing.commit(typstMasterUndoKind(masterId, 'guides'), document => removeGuide(document, masterId, guideId), { coalesce: false })
          return true
       }
@@ -99,7 +101,7 @@ export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): T
       if (direction === null) return false
       event.preventDefault()
       if (isLocked) {
-         refuse(guide)
+         refuse(guide, master)
          return true
       }
       const scroller = scrollRef.current
@@ -111,8 +113,10 @@ export function useTypstGuideKeys({ scrollRef, onRefused }: GuideKeysOptions): T
       if (frame === null) return true
       const step = guideNudgeStepMm(format.unit, frame.pxPerPt, event.shiftKey)
       const extentMm = guideExtentPt(guide.axis, { widthPt, heightPt }) / PT_PER_MM
-      const value = nudgedGuideMm(guideMillimetres(guide.at), direction, step, extentMm)
-      editing.commit(typstGuideUndoKind(masterId, guideId), document => moveGuide(document, masterId, guideId, { unit: 'mm', value }))
+      const paper = masterPaperMm(master)
+      const value = nudgedGuideMm(guideMillimetres(guide, paper), direction, step, extentMm)
+      const at = guidePositionIn(guidePositionUnit(guide.at), value, guide.axis, paper)
+      editing.commit(typstGuideUndoKind(masterId, guideId), document => moveGuide(document, masterId, guideId, at))
       return true
    }
 

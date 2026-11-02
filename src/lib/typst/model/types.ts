@@ -39,6 +39,11 @@ export interface TypstDocument {
    assets:    Record<AssetHash, TypstAsset>
    /** Raw Typst compiled before the flow. Absent = none. */
    preamble?: string
+   /** The guide categories, in list order; Uncategorized is never one of them. Never stored empty. Editor only,
+    *  never emitted. */
+   guideCategories?:     GuideCategory[]
+   /** Uncategorized's settings. Never stored empty. Editor only, never emitted. */
+   uncategorizedGuides?: GuideCategoryState
    /** The data layer. Present = a document filled from data, written as payload version 2. An empty layer
     *  (no field, no sample) is never kept: the operations drop it. */
    press?:    PressLayer
@@ -297,13 +302,39 @@ export type PaperSize = NamedPaper | CustomPaper
 /** The pages a scoped part of a master adds to: document page one, or every page after it. */
 export type MasterPages = 'first' | 'following'
 
+/** A guide's position: a length from the paper's left or top edge, or a percent of the paper's width (vertical) or
+ *  height (horizontal), stored as typed. */
+export type GuidePosition =
+   | { unit: 'mm'; value: number }
+   | { unit: 'pt'; value: number }
+   | { unit: 'percent'; value: number }
+
 /** A ruler guide of a page template: shown on every page using the template, in the editor only, never emitted. */
 export interface PageGuide {
    /** Unique within its page template; not a node id (guides stay out of the node index). */
-   id:   string
-   axis: 'vertical' | 'horizontal'
-   /** From the paper's left edge (vertical) or top edge (horizontal). */
-   at:   Length
+   id:        string
+   axis:      'vertical' | 'horizontal'
+   at:        GuidePosition
+   /** A category of the document; absent = Uncategorized. */
+   category?: string
+   /** `#rrggbb`; absent = its category's color. */
+   color?:    string
+}
+
+/** What Uncategorized and every guide category carry. */
+export interface GuideCategoryState {
+   color?:  string
+   hidden?: true
+   /** Its guides show and snap, but nothing adds, moves or deletes them. */
+   locked?: true
+}
+
+/** A document-wide group of guides, in the Guides section's order. */
+export interface GuideCategory extends GuideCategoryState {
+   id:    string
+   /** Trimmed, never empty, unique in the document (accents and case folded). */
+   name:  string
+   color: string
 }
 
 /** What a master adds on the pages of one scope, after its every-page content of the same region. */
@@ -335,8 +366,6 @@ export interface PageMaster {
    firstContentTop?: Length
    /** Absent = none; never written empty. Editor only, never emitted. */
    guides?:          PageGuide[]
-   /** Saved with the template: its guides show and snap, but nothing creates, moves or deletes them. */
-   guidesLocked?:    true
 }
 
 export type MasterRegion = 'header' | 'footer' | 'items'

@@ -18,7 +18,8 @@ import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
-import { guideMillimetres, guidesOf } from '../lib/typst/model/guideOperations'
+import { isGuideLocked } from '../lib/typst/model/guideCategories'
+import { guideMillimetres, guidesOf, masterPaperMm } from '../lib/typst/model/guideOperations'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { setColumnAlign } from '../lib/typst/model/bindingOperations'
@@ -119,9 +120,11 @@ function invoice(options: { guidesLocked?: boolean } = {}): TypstDocument {
    const master: PageMaster = {
       ...press.masters[0],
       guides: [{ id: 'g1', axis: 'vertical', at: { unit: 'mm', value: 120 } }],
-      ...(options.guidesLocked === true ? { guidesLocked: true } : {}),
    }
-   return { ...press, flow, masters: [master], press: { ...press.press!, activeSample: 'short' } }
+   return {
+      ...press, flow, masters: [master], press: { ...press.press!, activeSample: 'short' },
+      ...(options.guidesLocked === true ? { uncategorizedGuides: { locked: true } } : {}),
+   }
 }
 
 // #############
@@ -194,7 +197,7 @@ function Canvas() {
       }
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
-   const layer = pageGuideLayer({ master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
+   const layer = pageGuideLayer({ master, page: PAGE, isShown: true, isLocked: isGuideLocked(editing.document, {}), drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
    const regions = editing.templateMode === null ? REGIONS : []
    const page = createElement(TypstCanvasPage, {
       pageIndex:        0,
@@ -529,13 +532,13 @@ describe('empty page space', () => {
       expect(stage.commits).toHaveLength(1)
       const added = guidesOf(stage.current.masters[0]).find(guide => guide.id !== 'g1')
       expect(added?.axis).toBe('vertical')
-      const mm = guideMillimetres(added!.at)
+      const mm = guideMillimetres(added!, masterPaperMm(stage.current.masters[0]))
       const step = tickPlan('mm', PT_PER_MM).minorMm
       expect(Math.abs(mm * PT_PER_MM - 150)).toBeLessThanOrEqual(step * PT_PER_MM)
       expect(Math.abs(mm / step - Math.round(mm / step))).toBeLessThan(1e-6)
    })
 
-   it('refuses Add a guide here while the template\'s guides are locked', () => {
+   it('refuses Add a guide here while the guides are locked', () => {
       render(invoice({ guidesLocked: true }))
       rightClick(find('[data-page-index="0"]'), PAGE_LEFT + 150, 700)
       expect(row('guide:horizontal').getAttribute('aria-disabled')).toBe('true')

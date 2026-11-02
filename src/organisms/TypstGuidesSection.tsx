@@ -1,8 +1,10 @@
 /*
  * The Guides section of a page template's settings: one row per guide (vertical ones first, each direction by
  * position) with its position in a length field and a delete button, + Vertical and + Horizontal (a guide at the
- * page center, selected, its field focused), Lock guides and Clear guides. Each change is one undo step. While the
- * guides are locked the rows and buttons are disabled and only the checkbox stays live. The selected guide's row is
+ * page center, selected, its field focused), Lock guides and Clear guides. Each change is one undo step. The
+ * checkbox locks Uncategorized, where new guides go: the rows of locked guides are disabled, the add buttons while
+ * Uncategorized is locked, and Clear guides spares locked guides. A percent guide shows its position in millimetres
+ * and stays a percent when it is edited. The selected guide's row is
  * highlighted, and the section opens on it. A click on a row hands the keys to the page, so Delete and the arrows
  * act on its guide, unless the click put the caret in the row's field.
  */
@@ -25,13 +27,14 @@ import { handGuideKeysToPage } from '../hooks/useTypstGuideKeys'
 import { clsx } from '../lib/clsx'
 import { selectedRowClassName } from '../lib/selectedRow'
 import { enteredMillimetres } from '../lib/lengthUnits'
+import { isGuideLocked } from '../lib/typst/model/guideCategories'
+import { setGuideCategoryLocked } from '../lib/typst/model/guideCategoryOperations'
 import {
-   addGuide, clearGuides, guideLyingAt, guideMillimetres, guidesInListOrder, guidesOf, moveGuide, removeGuide, setGuidesLocked,
+   addGuide, clearGuides, guideLyingAt, guideMillimetres, guidePositionIn, guidePositionUnit, guidesInListOrder, guidesOf, masterPaperMm, moveGuide,
+   removeGuide,
 } from '../lib/typst/model/guideOperations'
-import { masterShape } from '../lib/typst/model/templateOperations'
-import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
+import { typstGuideCategoryUndoKind, typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { storedLengthOf } from '../lib/typst/panelLengths'
-import { pageSizeMm } from '../lib/typst/paperCatalog'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -69,8 +72,9 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
    const editing = useTypstEditing()
    const masterId = master.id
    const guides = guidesOf(master)
-   const isLocked = master.guidesLocked === true
-   const paper = pageSizeMm(masterShape(master))
+   // A new guide goes to Uncategorized.
+   const isAddLocked = isGuideLocked(editing.document, {})
+   const paper = masterPaperMm(master)
    const selectedId = editing.selectedGuide?.masterId === masterId ? editing.selectedGuide.guideId : null
    const focusId = editing.guideFieldFocus
    const isOpen = !folds.isCollapsed(GUIDES_SECTION_ID)
@@ -116,16 +120,18 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
       commitGuides(document => addGuide(document, masterId, guide))
       selectAndFocus(guide.id)
    }
-   function moveTo(guideId: string, value: EnteredLength | null): void {
+   function moveTo(guide: PageGuide, value: EnteredLength | null): void {
       if (value === null) return
-      const at = { unit: 'mm', value: enteredMillimetres(value) } as const
-      commitGuides(document => moveGuide(document, masterId, guideId, at))
+      const at = guidePositionIn(guidePositionUnit(guide.at), enteredMillimetres(value), guide.axis, paper)
+      commitGuides(document => moveGuide(document, masterId, guide.id, at))
    }
 
    const row = (guide: PageGuide) => {
       const isVertical = guide.axis === 'vertical'
       const side = isVertical ? paper.width : paper.height
-      const isOffPaper = guideMillimetres(guide.at) > side + 0.0005
+      const millimetres = guideMillimetres(guide, paper)
+      const isOffPaper = millimetres > side + 0.0005
+      const isLocked = isGuideLocked(editing.document, guide)
       const name = isVertical ? t.typstGuideVertical : t.typstGuideHorizontal
       const from = isVertical ? t.typstGuideFromLeft : t.typstGuideFromTop
       const Icon = isVertical ? SeparatorVertical : SeparatorHorizontal
@@ -149,12 +155,12 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
                </span>
                <LengthField
                   id={guideFieldId(masterId, guide.id)}
-                  value={storedLengthOf(guide.at)}
+                  value={storedLengthOf(guide.at.unit === 'percent' ? { unit: 'mm', value: millimetres } : guide.at)}
                   range={{ minMm: 0, maxMm: side }}
                   steps={GUIDE_STEPS}
                   ariaLabel={`${name}: ${from}`}
                   disabled={isLocked}
-                  onCommit={value => moveTo(guide.id, value)}
+                  onCommit={value => moveTo(guide, value)}
                   className="w-[88px] shrink-0"
                />
                <button
@@ -186,10 +192,10 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
       >
          {guides.length === 0
             ? <span className="text-[11px] leading-snug text-muted">{t.typstGuidesEmpty}</span>
-            : <div className="flex flex-col gap-0.5">{guidesInListOrder(guides).map(row)}</div>}
+            : <div className="flex flex-col gap-0.5">{guidesInListOrder(guides, paper).map(row)}</div>}
          <div className="flex flex-wrap items-center gap-1.5">
             {(['vertical', 'horizontal'] as const).map(axis => (
-               <Button key={axis} size="sm" title={t.typstGuideAddTitle} disabled={isLocked} onClick={() => addAtCenter(axis)} className={DISABLED_BUTTON}>
+               <Button key={axis} size="sm" title={t.typstGuideAddTitle} disabled={isAddLocked} onClick={() => addAtCenter(axis)} className={DISABLED_BUTTON}>
                   <Plus size={12} />
                   {axis === 'vertical' ? t.typstGuideRowVertical : t.typstGuideRowHorizontal}
                </Button>
@@ -197,15 +203,15 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
          </div>
          <div className="flex flex-wrap items-center gap-1.5">
             <Checkbox
-               checked={isLocked}
+               checked={isAddLocked}
                label={t.typstGuidesLock}
-               onChange={locked => editing.commit(typstMasterUndoKind(masterId, 'guidesLocked'), document => setGuidesLocked(document, masterId, locked), { coalesce: false })}
+               onChange={locked => editing.commit(typstGuideCategoryUndoKind(null, 'locked'), document => setGuideCategoryLocked(document, null, locked), { coalesce: false })}
             />
             <span className="flex-1" />
             <Button
                size="sm"
                variant="ghost"
-               disabled={isLocked || guides.length === 0}
+               disabled={guides.every(guide => isGuideLocked(editing.document, guide))}
                onClick={() => commitGuides(document => clearGuides(document, masterId))}
                className="disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent"
             >

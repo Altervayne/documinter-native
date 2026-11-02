@@ -24,6 +24,7 @@
  */
 
 // -- Utils Imports --
+import { foldForSearch } from '../../foldForSearch'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
@@ -44,7 +45,7 @@ import { repairRanges, repairTable, validateTypstDocument } from './validate'
 // -- Type Imports --
 import type { TypstNodesParseResult } from './nodesPayload'
 import type { ComparisonOperator } from './ruleTypes'
-import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NodeId, RegionKind, TitleNode, TypstDocument } from './types'
+import type { ArrayItemType, DataField, DataFieldType, FlowNode, LeafType, NodeId, PageMaster, RegionKind, TitleNode, TypstDocument } from './types'
 import type { ValidationNotice } from './validate'
 
 // #########
@@ -101,6 +102,8 @@ const TREE_KEEPS = ['withFirstChild', 'repeatOpen']
 const NUMBER_STYLES:   ReadonlySet<string> = new Set(['plain', 'page', 'slash', 'pageOf', 'dashes'])
 const TABLE_LINES:     ReadonlySet<string> = new Set(['all', 'header', 'none', 'custom'])
 const GUIDE_AXES:      ReadonlySet<string> = new Set(['vertical', 'horizontal'])
+const GUIDE_UNITS:     ReadonlySet<string> = new Set(['mm', 'pt', 'percent'])
+const GUIDE_CATEGORY_FLAGS = ['hidden', 'locked'] as const
 const IMAGE_FITS:      ReadonlySet<string> = new Set(['cover', 'contain', 'stretch'])
 const LINE_WEIGHTS:    ReadonlySet<string> = new Set(['thin', 'medium', 'thick'])
 const LINE_COLORS:     ReadonlySet<string> = new Set(['rule', 'text', 'accent', 'custom'])
@@ -728,25 +731,31 @@ function checkPaper(value: unknown, path: string): void {
    }
 }
 
-/** A template's guides: each `{ id, axis, at }`, its id unique in the template, its position in millimetres or points
- *  from zero to the largest paper side. A guide past its own paper is kept (it is not drawn). An empty list is
- *  tolerated, as an emptied header is. */
+/** A template's guides: each `{ id, axis, at }` with an optional category id and `#rrggbb` color, its id unique in
+ *  the template, its position in millimetres or points from zero to the largest paper side, or a percent from 0 to
+ *  100. A guide past its own paper is kept (it is not drawn); a category the document does not hold is repaired
+ *  by validation. An empty list is tolerated, as an emptied header is. */
 function checkGuides(value: unknown, path: string): void {
    const ids = new Set<string>()
    expectArray(value, path).forEach((entry, index) => {
       const guidePath = `${path}[${index}]`
       const guide = expectObject(entry, guidePath)
-      expectKeys(guide, guidePath, ['id', 'axis', 'at'])
+      expectKeys(guide, guidePath, ['id', 'axis', 'at', 'category', 'color'])
       const id = expectId(guide.id, `${guidePath}.id`)
       if (ids.has(id)) fail(`${guidePath}.id`, 'a guide id is used twice in this template')
       ids.add(id)
       expectOneOf(guide.axis, `${guidePath}.axis`, GUIDE_AXES)
       const atPath = `${guidePath}.at`
-      checkNonNegativeLength(guide.at, atPath)
-      const at = guide.at as { unit: string; value: number }
-      if (at.unit === 'em') fail(`${atPath}.unit`, 'expected a guide in mm or pt')
-      const millimetres = at.unit === 'pt' ? at.value * 25.4 / 72 : at.value
-      if (millimetres > CUSTOM_PAPER_MAX_MM) fail(`${atPath}.value`, 'expected a guide on the largest paper')
+      const at = expectObject(guide.at, atPath)
+      expectKeys(at, atPath, ['unit', 'value'])
+      const unit = expectOneOf(at.unit, `${atPath}.unit`, GUIDE_UNITS)
+      const amount = expectNumber(at.value, `${atPath}.value`)
+      if (amount < 0) fail(`${atPath}.value`, 'expected a length of zero or more')
+      if (unit === 'percent' && amount > 100) fail(`${atPath}.value`, 'expected a percent from 0 to 100')
+      const millimetres = unit === 'pt' ? amount * 25.4 / 72 : amount
+      if (unit !== 'percent' && millimetres > CUSTOM_PAPER_MAX_MM) fail(`${atPath}.value`, 'expected a guide on the largest paper')
+      optional(guide, 'category', guidePath, expectId)
+      optional(guide, 'color', guidePath, checkColor)
    })
 }
 
@@ -775,7 +784,57 @@ function checkMaster(value: unknown, path: string, version: PayloadVersion): voi
    }
    optional(master, 'firstContentTop', path, checkNonNegativeLength)
    optional(master, 'guides', path, checkGuides)
+   // A template's own guide lock is read and dropped (withoutTemplateGuideLocks): the lock is a category's.
    optional(master, 'guidesLocked', path, expectTrue)
+}
+
+/** A guide category's settings, or Uncategorized's: a color and the hidden and locked flags, each true when set. */
+function checkGuideCategoryState(state: JsonObject, path: string): void {
+   optional(state, 'color', path, checkColor)
+   for (const flag of GUIDE_CATEGORY_FLAGS) optional(state, flag, path, expectTrue)
+}
+
+/** The document's guide categories: never empty, each with an id and a trimmed name unique in the list (accents and
+ *  letter case ignored for the name) and a color. */
+function checkGuideCategories(value: unknown, path: string): void {
+   const categories = expectArray(value, path)
+   if (categories.length === 0) fail(path, 'expected at least one category')
+   const ids = new Set<string>()
+   const names = new Set<string>()
+   categories.forEach((entry, index) => {
+      const categoryPath = `${path}[${index}]`
+      const category = expectObject(entry, categoryPath)
+      expectKeys(category, categoryPath, ['id', 'name', 'color', ...GUIDE_CATEGORY_FLAGS])
+      const id = expectId(category.id, `${categoryPath}.id`)
+      if (ids.has(id)) fail(`${categoryPath}.id`, 'a category id is used twice')
+      ids.add(id)
+      expectTrimmedName(category.name, `${categoryPath}.name`)
+      const name = foldForSearch(category.name as string)
+      if (names.has(name)) fail(`${categoryPath}.name`, 'a category name is used twice')
+      names.add(name)
+      checkColor(category.color, `${categoryPath}.color`)
+      checkGuideCategoryState(category, categoryPath)
+   })
+}
+
+function checkUncategorizedGuides(value: unknown, path: string): void {
+   const state = expectObject(value, path)
+   expectKeys(state, path, ['color', ...GUIDE_CATEGORY_FLAGS])
+   if (Object.keys(state).length === 0) fail(path, 'expected at least one setting')
+   checkGuideCategoryState(state, path)
+}
+
+/** The document without the guide lock a template may carry. */
+function withoutTemplateGuideLocks(document: TypstDocument): TypstDocument {
+   if (!document.masters.some(master => 'guidesLocked' in master)) return document
+   return {
+      ...document,
+      masters: document.masters.map(master => {
+         if (!('guidesLocked' in master)) return master
+         const { guidesLocked: _dropped, ...rest } = master as PageMaster & { guidesLocked?: true }
+         return rest
+      }),
+   }
 }
 
 // ############
@@ -948,8 +1007,8 @@ function titleFromStored(node: FlowNode): FlowNode {
 
 function checkDocument(payload: JsonObject, version: PayloadVersion): void {
    expectKeys(payload, 'typst', version === 2
-      ? ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'press']
-      : ['version', 'styles', 'masters', 'flow', 'assets', 'preamble'])
+      ? ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'press']
+      : ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides'])
    checkStyles(payload.styles, 'typst.styles')
    const masters = expectArray(payload.masters, 'typst.masters')
    if (masters.length === 0) fail('typst.masters', 'expected at least one master')
@@ -957,6 +1016,8 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
    checkNodeList(payload.flow, 'typst.flow', { region: 'flow', topOfFlow: true, version })
    checkAssets(payload.assets, 'typst.assets')
    optional(payload, 'preamble', 'typst', expectString)
+   optional(payload, 'guideCategories', 'typst', checkGuideCategories)
+   optional(payload, 'uncategorizedGuides', 'typst', checkUncategorizedGuides)
    if (version === 2) checkPress(payload.press, 'typst.press')
 }
 
@@ -972,7 +1033,7 @@ export function parseTypstDocument(raw: unknown, options: TypstParseOptions = {}
       if (version !== 1 && version !== 2) fail('typst.version', 'unsupported version')
       checkDocument(payload, version)
       const { version: _written, ...content } = payload
-      const document = mapEveryNode(content as unknown as TypstDocument, titleFromStored)
+      const document = mapEveryNode(withoutTemplateGuideLocks(content as unknown as TypstDocument), titleFromStored)
       const validated = validateTypstDocument(document, options.newId ?? (() => crypto.randomUUID()))
       return { status: 'ok', document: validated.document, notices: validated.notices }
    } catch (error) {
