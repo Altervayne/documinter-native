@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FilePlus, Archive, PackageOpen, FolderOpen, Download, Save, SaveAll, Upload, LayoutTemplate } from 'lucide-react'
 import type { T } from '../lib/i18n'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
+import { BAND_DROPDOWN_ROW_CLASSES } from './MenuEntryRow'
 
 // #############
 // # CONSTANTS #
@@ -142,9 +143,9 @@ function MenuItem({ icon, label, onClick, disabled }: MenuItemProps) {
       <button
          onClick={onClick}
          disabled={disabled}
-         className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left
+         className={`w-full flex items-center gap-2.5 ${BAND_DROPDOWN_ROW_CLASSES} text-left
             transition-colors cursor-pointer hover:bg-border/50 text-text
-            disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
       >
          <span className="text-muted">{icon}</span>
          <span className="flex-1">{label}</span>

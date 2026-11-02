@@ -6,6 +6,7 @@ import type { T } from '../lib/i18n'
 import { isPanelVisible } from '../lib/paneTree'
 import { PANE_SHORTCUT_KEYS, panesForKind } from '../lib/workspacePanes'
 import { BandMenuTrigger } from '../atoms/BandMenuTrigger'
+import { BAND_DROPDOWN_ROW_CLASSES } from './MenuEntryRow'
 
 // #########
 // # TYPES #
@@ -123,14 +124,14 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
                         key={id}
                         onClick={() => onTogglePanel(id)}
                         disabled={panesDisabled}
-                        className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
+                        className={`w-full flex items-center gap-2 ${BAND_DROPDOWN_ROW_CLASSES} text-left
                            transition-colors cursor-pointer hover:bg-hover
                            disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent
                            text-text`}
                      >
                         <span className="shrink-0 flex items-center">{icon}</span>
                         <span className="flex-1 min-w-0">{t[labelKey]}</span>
-                        <span className="text-[10px] font-mono text-muted shrink-0 tabular-nums">{t[PANE_SHORTCUT_KEYS[id]]}</span>
+                        <span className="text-[11px] font-mono text-muted shrink-0 tabular-nums">{t[PANE_SHORTCUT_KEYS[id]]}</span>
                         <span className="w-[13px] shrink-0 flex items-center justify-center">
                            {isActive && <Check size={13} className="text-accent-text" />}
                         </span>
@@ -149,13 +150,13 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
                               type="button"
                               disabled={item.disabled}
                               onClick={() => { item.onSelect(); setOpen(false) }}
-                              className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
+                              className={`w-full flex items-center gap-2 ${BAND_DROPDOWN_ROW_CLASSES} text-left
                                  transition-colors cursor-pointer hover:bg-hover
                                  disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent
                                  text-text`}
                            >
                               <span className="flex-1 min-w-0 truncate">{item.label}</span>
-                              {item.shortcut !== undefined && <span className="text-[10px] font-mono text-muted shrink-0 tabular-nums">{item.shortcut}</span>}
+                              {item.shortcut !== undefined && <span className="text-[11px] font-mono text-muted shrink-0 tabular-nums">{item.shortcut}</span>}
                               <span className="w-[13px] shrink-0 flex items-center justify-center">
                                  {item.checked && <Check size={13} className="text-accent-text" />}
                               </span>
@@ -170,7 +171,7 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
                   <button
                      key={panel.id}
                      onClick={panel.onToggle}
-                     className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
+                     className={`w-full flex items-center gap-2 ${BAND_DROPDOWN_ROW_CLASSES} text-left
                         transition-colors cursor-pointer hover:bg-hover
                         text-text`}
                   >
@@ -187,7 +188,7 @@ export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = fals
                   <button
                      key={option.id}
                      onClick={option.onToggle}
-                     className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left
+                     className={`w-full flex items-center gap-2 ${BAND_DROPDOWN_ROW_CLASSES} text-left
                         transition-colors cursor-pointer hover:bg-hover
                         text-text`}
                   >

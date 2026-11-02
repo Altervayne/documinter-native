@@ -26,9 +26,13 @@ interface MenuEntryRowProps {
 // # INTERNAL #
 // ############
 
+/** A row of the band's dropdowns (File, View, Document): smaller than body text so a long menu stays short, larger
+ *  than the context menus' compact rows. The hand-built rows of FileMenu and ViewMenu share it. */
+export const BAND_DROPDOWN_ROW_CLASSES = 'px-3 py-1.5 text-[13px] leading-[18px]'
+
 const SIZE_CLASSES = {
    compact:  'px-3 py-1.5 text-xs',
-   dropdown: 'px-3 py-2 text-sm',
+   dropdown: BAND_DROPDOWN_ROW_CLASSES,
 } as const
 
 function toneClasses(disabled: boolean, danger: boolean, size: 'compact' | 'dropdown', lit: boolean): string {
