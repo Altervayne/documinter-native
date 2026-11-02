@@ -77,12 +77,12 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
 // # CONTENT #
 // ###########
 
-/** A slot block comes back empty, with its placeholder and its formatting; a title keeps its text only when it
- *  prints data. */
+/** A slot block comes back empty (a quote's source removed too), with its placeholders and its formatting; a title
+ *  keeps its text only when it prints data. */
 function emptiedNode(node: FlowNode): FlowNode {
    if (isSlot(node)) {
-      if ((node.richText ?? []).length === 0 && node.ranges === undefined) return node
-      const { ranges: _ranges, ...kept } = node
+      if ((node.richText ?? []).length === 0 && node.richAttribution === undefined && node.ranges === undefined) return node
+      const { ranges: _ranges, richAttribution: _source, ...kept } = node
       return { ...kept, richText: [] }
    }
    if (node.kind === 'title' && !node.richText.some(run => run.field !== undefined)) {

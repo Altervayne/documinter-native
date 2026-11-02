@@ -170,9 +170,28 @@ function moveGroupBefore(document: TypstDocument, id: NodeId, parent: ParentRef,
 // # OPERATIONS #
 // ##############
 
+/** The leaf without what its type does not take: a leaf that stops being a text leaf stops being a slot, and one
+ *  that stops being a quote loses its source and its source placeholder. An empty source is removed. */
+function withTypeKeysOnly(leaf: BlockNode): BlockNode {
+   const isQuote = leaf.type === 'quote'
+   let next = leaf
+   if ('richAttribution' in next && (!isQuote || (next.richAttribution ?? []).length === 0)) {
+      const { richAttribution: _source, ...rest } = next
+      next = rest
+   }
+   if (next.slot !== undefined && !SLOT_LEAF_TYPES.has(next.type)) {
+      const { slot: _slot, ...rest } = next
+      next = rest
+   } else if (next.slot?.sourcePlaceholder !== undefined && !isQuote) {
+      const { sourcePlaceholder: _placeholder, ...slot } = next.slot
+      next = { ...next, slot }
+   }
+   return next
+}
+
 /** Patches a leaf. The function form receives the current leaf, so list and table edits can reuse the
- *  existing pure item and table helpers against the freshest state. A leaf whose type stops holding a single rich
- *  text stops being a slot. */
+ *  existing pure item and table helpers against the freshest state. What the patched type does not take is
+ *  dropped (withTypeKeysOnly). */
 export function updateLeaf(
    document: TypstDocument,
    id: NodeId,
@@ -183,9 +202,7 @@ export function updateLeaf(
    const leaf = location.node
    const resolved = typeof patch === 'function' ? patch(leaf) : patch
    if (touchesIdentity(resolved) || !changesAnything(leaf, resolved)) return unchanged(document)
-   const patched: BlockNode = { ...leaf, ...resolved }
-   const { slot: _slot, ...plain } = patched
-   const next = patched.slot !== undefined && !SLOT_LEAF_TYPES.has(patched.type) ? plain : patched
+   const next = withTypeKeysOnly({ ...leaf, ...resolved })
    return { document: updateNodeById(document, id, () => next), touched: [id] }
 }
 

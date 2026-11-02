@@ -136,6 +136,24 @@ describe('promoteToTypst: the flow', () => {
       }
    })
 
+   it('carries a quote verbatim, its passage, source and handle, and the result opens', async () => {
+      const source = buildRichDocumintSource()
+      const quote: Block = {
+         id: 'promoted-quote', type: 'quote', handle: 'motto',
+         richText: [{ text: 'Less is ' }, { text: 'more', italic: true }, { text: '.\nAgain.' }],
+         richAttribution: [{ text: 'Mies, ' }, { text: 'Works', italic: true }],
+      }
+      const withQuote: DocumintSource = {
+         ...source,
+         sections: source.sections.map((section, index) => (index === 1 ? { ...section, blocks: [...section.blocks, quote] } : section)),
+      }
+      const { document } = promoteToTypst(withQuote, await optionsFor(withQuote))
+      const { kind, ...rest } = leaf(document, 'promoted-quote')
+      expect(kind).toBe('block')
+      expect(rest).toEqual(quote)
+      expect(parseTypstDocument(serializeTypstDocument(document)).status).toBe('ok')
+   })
+
    it('keys images by the compiler hash, shares one key per image and stores the bytes once', async () => {
       const source = buildRichDocumintSource()
       const { document } = promoteToTypst(source, await optionsFor(source))

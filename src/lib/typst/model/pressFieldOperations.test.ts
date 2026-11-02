@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { FIELD_CHIP_TEXT } from '../../inline'
+import { FIELD_CHIP_TEXT, fieldChipRun } from '../../inline'
 import { fieldAt } from './dataPath'
 import { buildPressFixture, buildTypstFixture, LONG_SAMPLE_JSON, SHORT_SAMPLE_JSON, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
@@ -19,6 +19,13 @@ function node(document: TypstDocument, id: string): FlowNode {
 
 function block(document: TypstDocument, id: string): BlockNode {
    return node(document, id) as BlockNode
+}
+
+/** The Press fixture with a quote whose source holds `source`, last in the flow. */
+function withQuote(source: BlockNode['richAttribution']): TypstDocument {
+   const document = buildPressFixture()
+   const quote: BlockNode = { kind: 'block', id: 'quote', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: source }
+   return { ...document, flow: [...document.flow, quote] }
 }
 
 // ##########
@@ -108,6 +115,12 @@ describe('renameField', () => {
       expect(fieldAt(result.document.press!.fields, 'customer.city')).not.toBeNull()
    })
 
+   it('rewrites a chip in a quote\'s source', () => {
+      const result = renameField(withQuote([{ text: 'By ' }, fieldChipRun('client.name')]), 'client', 'customer')
+      expect(result.touched).toContain('quote')
+      expect(block(result.document, 'quote').richAttribution).toEqual([{ text: 'By ' }, fieldChipRun('customer.name')])
+   })
+
    it('carries an array rename into its item chips, its row number and its repeat', () => {
       const result = renameField(buildPressFixture(), 'items', 'lines')
       const table = block(result.document, 'items-table')
@@ -165,6 +178,15 @@ describe('removeField', () => {
       const rule = shownWhenPresent('payment').visibility!
       expect(isRuleComplete(document.press!.fields, rule, { array: null, numbered: true })).toBe(true)
       expect(isRuleComplete(result.document.press!.fields, rule, { array: null, numbered: true })).toBe(false)
+   })
+
+   it('counts and removes a chip in a quote\'s source, and drops a source left empty', () => {
+      const shared = withQuote([{ text: 'By ' }, fieldChipRun('client.name')])
+      expect(fieldUsages(shared, 'client.name').map(usage => usage.nodeId)).toContain('quote')
+      expect(block(removeField(shared, 'client.name').document, 'quote').richAttribution).toEqual([{ text: 'By ' }])
+      const alone = removeField(withQuote([fieldChipRun('client.name')]), 'client.name')
+      expect(alone.touched).toContain('quote')
+      expect(block(alone.document, 'quote')).not.toHaveProperty('richAttribution')
    })
 
    it('removes an array with its repeat and every chip reading its items', () => {

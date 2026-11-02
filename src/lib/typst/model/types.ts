@@ -403,7 +403,7 @@ export type LeafBlock = Omit<Block, 'type' | 'left' | 'right' | 'ratio' | 'src' 
    cellRules?:    CellRules[]
    /** Image only: how it fills a placed frame it is alone in. Absent = cover. */
    fit?:          ImageFit
-   /** Text leaves only (a paragraph, a heading, a callout): the leaf is a fill-in slot. */
+   /** Text leaves only (a paragraph, a heading, a callout, a quote): the leaf is a fill-in slot. */
    slot?:         SlotSetting
    /** Properties read from the data: `image` on an image, `calloutColor` on a callout, `lineColor` on a table. */
    from?:         LeafFrom
@@ -420,6 +420,8 @@ export interface SlotSetting {
    label:       string
    /** Editor chrome only, never printed. */
    placeholder: string
+   /** A quote only: the placeholder of its source line, editor chrome like `placeholder`. Absent = the stock one. */
+   sourcePlaceholder?: string
    overflow?:   SlotOverflow
 }
 

@@ -45,6 +45,15 @@ describe('Typst document text', () => {
       expect(isEmptyTypstDocument(withFlow(bare, [{ kind: 'title', id: 't', richText: [{ text: 'Titre' }] }]))).toBe(false)
       expect(isEmptyTypstDocument(fixture)).toBe(false)
    })
+
+   it('reads both texts of a quote, and holds a quote empty only while both are blank', () => {
+      const fixture = buildTypstFixture()
+      const bare: TypstDocument = { ...fixture, masters: [{ ...fixture.masters[0], header: undefined, footer: undefined, items: [], following: undefined }] }
+      const quote: BlockNode = { kind: 'block', id: 'quote', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Author' }] }
+      expect(typstSearchText(withFlow(bare, [quote]))).toBe('Passage Author')
+      expect(isEmptyTypstDocument(withFlow(bare, [{ ...quote, richText: [], richAttribution: [{ text: ' ' }] }]))).toBe(true)
+      expect(isEmptyTypstDocument(withFlow(bare, [{ ...quote, richText: [] }]))).toBe(false)
+   })
 })
 
 describe('a leaf as the block editors see it', () => {

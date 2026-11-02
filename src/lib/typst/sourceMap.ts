@@ -30,9 +30,11 @@ export interface LeafSegment {
    kind:        SegmentKind
 }
 
-/** Which text of a node a leaf holds: a block's body, a table cell, or a list item by its index path. */
+/** Which text of a node a leaf holds: a block's body, a quote's source, a table cell, or a list item by its index
+ *  path. */
 export type LeafField =
    | { kind: 'body' }
+   | { kind: 'attribution' }
    | { kind: 'cell'; row: number; column: number; header: boolean }
    | { kind: 'item'; path: readonly number[] }
 

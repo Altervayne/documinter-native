@@ -11,6 +11,7 @@
 // -- Utils Imports --
 import { fieldChipRun, marksForTypedText, mergeRuns } from '../../inline'
 import { canonicalPath } from './dataPath'
+import { withAttribution } from './inlineFields'
 import { findNode } from './nodeIndex'
 import { innermostArray, isChipPath, isPathInScope, repeatSourcesAt } from './pressScope'
 import { pruneTextRanges } from './textRanges'
@@ -27,6 +28,7 @@ import type { DataPath, FlowNode, NodeId, OperationResult, TypstDocument } from 
 /** Which text inside a node. */
 export type TextFieldRef =
    | { kind: 'richText' }
+   | { kind: 'attribution' }
    | { kind: 'caption' }
    | { kind: 'title' }
    | { kind: 'listItem'; itemId: string }
@@ -166,6 +168,12 @@ function editNodeField(node: FlowNode, field: TextFieldRef, editContent: Content
          const current = node.richText ?? []
          const richText = editContent(current)
          return richText === null ? null : richText === current ? node : { ...node, richText }
+      }
+      case 'attribution': {
+         if (node.type !== 'quote') return null
+         const current = node.richAttribution ?? []
+         const richAttribution = editContent(current)
+         return richAttribution === null ? null : richAttribution === current ? node : withAttribution(node, richAttribution)
       }
       case 'caption': {
          if (editString === null) return null

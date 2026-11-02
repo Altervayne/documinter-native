@@ -185,6 +185,15 @@ describe('the plain text', () => {
       expect(text('picture')).toBe('')
    })
 
+   it('reads a quote as its passage, then its source after a dash on a line of its own', () => {
+      const document = flowDocument([
+         leaf('quote', 'quote', { richText: [{ text: 'Less is more.' }], richAttribution: [{ text: 'By ' }, chip('author')] }),
+         leaf('bare', 'quote', { richText: [{ text: 'No source' }] }),
+      ])
+      expect(nodesPlainText(payloadOf(document, 'quote').nodes)).toBe('Less is more.\n-- By {author}')
+      expect(nodesPlainText(payloadOf(document, 'bare').nodes)).toBe('No source')
+   })
+
    it('reads a container through the blocks it holds', () => {
       expect(nodesPlainText(payloadOf(buildTypstFixture(), 'grid').nodes)).toBe('Droite')
    })

@@ -2,8 +2,17 @@ import { describe, it, expect } from 'vitest'
 import { COALESCE_MS, emptyHistory, HISTORY_DEPTH_CAP, recordEdit, type DocSnapshot, type RecordOptions } from '../../undoHistory'
 import {
    TYPST_GUIDE_CATEGORIES_UNDO_KIND, TYPST_STRUCTURE_UNDO_KIND, typstColumnWidthsUndoKind, typstGuideCategoryUndoKind, typstGuideColorUndoKind,
-   typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind,
+   typstGuideUndoKind, typstMasterUndoKind, typstPlacedFrameUndoKind, typstPropertyUndoKind, typstTextUndoKind,
 } from './undoKinds'
+
+describe('undo kinds of text', () => {
+   it('keys typing in a quote source apart from its passage, and the same source of one node alike', () => {
+      const source = typstTextUndoKind('quote', { kind: 'attribution' })
+      expect(source).toBe(typstTextUndoKind('quote', { kind: 'attribution' }))
+      expect(source).not.toBe(typstTextUndoKind('quote', { kind: 'richText' }))
+      expect(source).not.toBe(typstTextUndoKind('other', { kind: 'attribution' }))
+   })
+})
 
 describe('undo kinds of placed items, columns and page templates', () => {
    it('gives a drag, a resize, a rotation and a nudge of one frame one key, apart from its other fields', () => {

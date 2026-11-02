@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT, fieldChipRun } from '../../inline'
-import { buildPressFixture, buildTypstFixture } from './fixtures'
+import { buildPressFixture, buildTypstFixture, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
 import { editText, insertChipInContent, insertFieldChip, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
 import type { InlineContent } from '../../../types'
-import type { BlockNode } from './types'
+import type { BlockNode, TypstDocument } from './types'
 
 const E_ACUTE = '\u00e9'
 // U+1F600 as a UTF-16 surrogate pair: two code units for one character.
@@ -184,5 +184,47 @@ describe('insertFieldChip', () => {
       const result = insertFieldChip(buildPressFixture(), 'title', { kind: 'title' }, 0, 'total')
       expect(result.touched).toEqual(['title'])
       expect(findNode(result.document, 'title')?.node).toMatchObject({ richText: [{ field: 'total' }, { text: 'Facture ' }, { field: 'invoice.number' }] })
+   })
+})
+
+describe('the source of a quote', () => {
+   const source = { kind: 'attribution' } as const
+
+   function withQuote(document: TypstDocument, quote: Partial<BlockNode> = {}): TypstDocument {
+      return { ...document, flow: [...document.flow, { kind: 'block', id: 'quote', type: 'quote', richText: [{ text: 'Passage' }], ...quote }] }
+   }
+
+   function quoteOf(document: TypstDocument): BlockNode {
+      return findNode(document, 'quote')!.node as BlockNode
+   }
+
+   it('types into an absent source, and removes a source cleared to nothing', () => {
+      const typed = editText(withQuote(buildTypstFixture()), { nodeId: 'quote', field: source, splice: { offset: 0, deleteLength: 0, insert: 'Author' } })
+      expect(typed.touched).toEqual(['quote'])
+      expect(quoteOf(typed.document).richAttribution).toEqual([{ text: 'Author' }])
+      expect(quoteOf(typed.document).richText).toEqual([{ text: 'Passage' }])
+      const cleared = editText(typed.document, { nodeId: 'quote', field: source, splice: { offset: 0, deleteLength: 6, insert: '' } })
+      expect(quoteOf(cleared.document)).not.toHaveProperty('richAttribution')
+   })
+
+   it('refuses the source field on any leaf but a quote', () => {
+      const document = buildTypstFixture()
+      expect(editText(document, { nodeId: 'paragraph', field: source, splice: { offset: 0, deleteLength: 0, insert: 'x' } }).document).toBe(document)
+   })
+
+   it('inserts a chip into the source', () => {
+      const result = insertFieldChip(withQuote(buildPressFixture(), { richAttribution: [{ text: 'By ' }] }), 'quote', source, 3, 'client.name')
+      expect(result.touched).toEqual(['quote'])
+      expect(quoteOf(result.document).richAttribution).toEqual([{ text: 'By ' }, fieldChipRun('client.name')])
+   })
+
+   it('drops a text range whose text the edit deletes from the source', () => {
+      const document = withQuote(buildPressFixture(), {
+         richAttribution: [{ text: 'By ' }, { text: 'Name', range: 'source-range' }],
+         ranges:          [{ id: 'source-range', rules: shownWhenPresent('client') }],
+      })
+      const result = editText(document, { nodeId: 'quote', field: source, splice: { offset: 3, deleteLength: 4, insert: '' } })
+      expect(quoteOf(result.document).richAttribution).toEqual([{ text: 'By ' }])
+      expect(quoteOf(result.document)).not.toHaveProperty('ranges')
    })
 })

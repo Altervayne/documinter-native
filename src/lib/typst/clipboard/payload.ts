@@ -162,6 +162,10 @@ function leafLines(node: BlockNode, lines: string[]): void {
       case 'p': case 'h2': case 'h3': case 'h4': case 'callout':
          lines.push(inlineLine(node.richText))
          return
+      case 'quote':
+         lines.push(inlineLine(node.richText))
+         if (node.richAttribution !== undefined) lines.push(`-- ${inlineLine(node.richAttribution)}`)
+         return
       default:
          return
    }
@@ -190,7 +194,8 @@ function nodeLines(node: FlowNode, lines: string[]): void {
 }
 
 /** The readable text of nodes, a block to a line: chips as "{path}" (so a Documinter text field turns them back into
- *  chips where the path can print), table rows tab-separated, raw nodes as their source, images and graphs as nothing. */
+ *  chips where the path can print), a quote's source on a line of its own after `-- `, table rows tab-separated, raw
+ *  nodes as their source, images and graphs as nothing. */
 export function nodesPlainText(nodes: readonly FlowNode[]): string {
    const lines: string[] = []
    for (const node of nodes) nodeLines(node, lines)

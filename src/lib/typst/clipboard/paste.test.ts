@@ -87,6 +87,19 @@ describe('the ids of a paste', () => {
       expect(new Set(allIds(second.document)).size).toBe(allIds(second.document).length)
       expect(flowIds(second.document).slice(2, 5)).toEqual(['paragraph', second.touched[0], first.touched[0]])
    })
+
+   it('give a quote a fresh id and keep its passage, its source and its slot setting', async () => {
+      const quote = leaf('quote', 'quote', {
+         richText:        [{ text: 'Passage', italic: true }],
+         richAttribution: [{ text: 'Author' }],
+         slot:            { label: 'Testimonial', placeholder: 'Quote', sourcePlaceholder: 'Customer' },
+      })
+      const document = flowDocument([quote])
+      const pasted = pasteNodes(document, await copy(document, 'quote'), after('quote'), sequentialIds('new'))
+      expect(pasted.touched).toEqual(['new-1'])
+      expect(findNode(pasted.document, 'new-1')!.node).toEqual({ ...quote, id: 'new-1' })
+      expect(findNode(pasted.document, 'quote')!.node).toBe(quote)
+   })
 })
 
 // ############

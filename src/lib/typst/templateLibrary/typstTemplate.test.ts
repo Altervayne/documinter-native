@@ -75,6 +75,22 @@ describe('templateContent', () => {
       expect(logo).toMatchObject({ lock: 'locked', layer: 'background' })
    })
 
+   it('empties both texts of a quote slot, keeping its placeholders, and leaves a plain quote whole', () => {
+      const slot = { label: 'Testimonial', placeholder: 'What they said', sourcePlaceholder: 'Who said it' }
+      const source = letterDocument()
+      const document: TypstDocument = {
+         ...source,
+         flow: [
+            ...source.flow,
+            { kind: 'block', id: 'quote-slot', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Author' }], slot },
+            { kind: 'block', id: 'quote-plain', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Author' }] },
+         ],
+      }
+      const kept = nodesOf(templateContent(document, 'pageTemplateAndText', sequentialIds('kept')))
+      expect(kept.find(node => node.id === 'quote-slot')).toEqual({ kind: 'block', id: 'quote-slot', type: 'quote', richText: [], slot })
+      expect(kept.find(node => node.id === 'quote-plain')).toEqual(document.flow[document.flow.length - 1])
+   })
+
    it('blanks a plain title and keeps one that prints data', () => {
       const plain = templateContent(letterDocument(), 'pageTemplateAndText', sequentialIds('kept'))
       expect(nodesOf(plain).find(node => node.kind === 'title')).toMatchObject({ richText: [] })

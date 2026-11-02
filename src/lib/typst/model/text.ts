@@ -19,7 +19,7 @@ import type { BlockNode, FlowNode, PressLayer, TypstDocument } from './types'
 
 const PREVIEW_BLOCK_COUNT = 8
 
-const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout'])
+const TEXT_LEAF_TYPES: ReadonlySet<string> = new Set(['p', 'h2', 'h3', 'h4', 'callout', 'quote'])
 
 function inlineText(content: InlineContent | undefined): string {
    return content ? content.map(run => run.text).join('') : ''
@@ -99,7 +99,7 @@ export function typstPreviewSections(document: TypstDocument): PreviewSection[] 
 function isBlankNode(node: FlowNode): boolean {
    switch (node.kind) {
       case 'title': return inlineText(node.richText).trim() === ''
-      case 'block': return TEXT_LEAF_TYPES.has(node.type) && inlineText(node.richText).trim() === ''
+      case 'block': return TEXT_LEAF_TYPES.has(node.type) && `${inlineText(node.richText)}${inlineText(node.richAttribution)}`.trim() === ''
       default:      return false
    }
 }

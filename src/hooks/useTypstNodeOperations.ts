@@ -14,6 +14,7 @@ import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
 
 // -- Type Imports --
 import type { TypstEditing } from '../contexts/TypstEditingContext'
+import type { TextFieldRef } from '../lib/typst/model/textEdits'
 import type { FlowNodeKind, NodeId, ParentRef } from '../lib/typst/model/types'
 
 /** Every edit the canvas, its toolbar and its inspector make on one node, bound to it. Structural edits
@@ -32,8 +33,8 @@ export interface NodeOperations {
    /** Patches a leaf's fields; `property` names the undo coalescing key. Returns the ids it touched, none when
     *  nothing changed. */
    patchLeaf: (patch: LeafPatch, property: string) => readonly NodeId[]
-   /** Patches a leaf's text, coalescing with the typing around it. */
-   patchText: (patch: LeafPatch) => void
+   /** Patches a leaf's text, coalescing with the typing around it in the same field (its body by default). */
+   patchText: (patch: LeafPatch, field?: TextFieldRef) => void
    /** Patches a node of the named kind. */
    patchNode: <Kind extends FlowNodeKind>(kind: Kind, patch: NodePatch<Kind>, property: string) => void
 }
@@ -105,7 +106,7 @@ export function nodeOperationsOf(
             : carriedName === '' ? t.typstPlacedDeletedOne : t.typstPlacedDeletedOneNamed.replace('{name}', () => carriedName))
       },
       patchLeaf: (patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateLeaf(document, nodeId, patch)),
-      patchText: patch => editing.commit(typstTextUndoKind(nodeId, { kind: 'richText' }), document => updateLeaf(document, nodeId, patch)),
+      patchText: (patch, field = { kind: 'richText' }) => editing.commit(typstTextUndoKind(nodeId, field), document => updateLeaf(document, nodeId, patch)),
       patchNode: (kind, patch, property) => editing.commit(typstPropertyUndoKind(nodeId, property), document => updateNode(document, nodeId, kind, patch)),
    }
 }

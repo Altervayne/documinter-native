@@ -1,6 +1,6 @@
 /*
- * One walker over every rich text a node holds (a leaf's body, its list items at any depth, its table
- * headers and cells, the title), with the field reference that addresses each, and a map form that
+ * One walker over every rich text a node holds (a leaf's body, a quote's source, its list items at any depth, its
+ * table headers and cells, the title), with the field reference that addresses each, and a map form that
  * rebuilds only what changed. The chip cascades (rename, delete, scope pruning) and the usage count all go
  * through it, so no rich text is ever missed by one of them.
  */
@@ -12,7 +12,7 @@ import { updateNodeById } from './treeUpdate'
 // -- Type Imports --
 import type { InlineContent, ListItem } from '../../../types'
 import type { TextFieldRef } from './textEdits'
-import type { FlowNode, NodeId, TypstDocument } from './types'
+import type { BlockNode, FlowNode, NodeId, TypstDocument } from './types'
 
 /** Returns the content itself when nothing changes. */
 export type InlineContentMap = (content: InlineContent, field: TextFieldRef) => InlineContent
@@ -38,6 +38,12 @@ function mapListItems(items: readonly ListItem[], map: InlineContentMap): ListIt
    return changed ? next : (items as ListItem[])
 }
 
+/** The leaf with its quote source replaced; an empty source is removed, as a source is never stored empty. */
+export function withAttribution(node: BlockNode, richAttribution: InlineContent): BlockNode {
+   const { richAttribution: _previous, ...rest } = node
+   return richAttribution.length === 0 ? rest : { ...rest, richAttribution }
+}
+
 /** The node with `map` applied to each of its rich texts; the node itself when none changed. */
 export function mapInlineContents(node: FlowNode, map: InlineContentMap): FlowNode {
    if (node.kind === 'title') {
@@ -49,6 +55,10 @@ export function mapInlineContents(node: FlowNode, map: InlineContentMap): FlowNo
    if (node.richText !== undefined) {
       const richText = map(node.richText, { kind: 'richText' })
       if (richText !== node.richText) next = { ...next, richText }
+   }
+   if (node.richAttribution !== undefined) {
+      const richAttribution = map(node.richAttribution, { kind: 'attribution' })
+      if (richAttribution !== node.richAttribution) next = withAttribution(next, richAttribution)
    }
    if (node.items !== undefined) {
       const items = mapListItems(node.items, map)

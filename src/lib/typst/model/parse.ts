@@ -2,8 +2,8 @@
  * The one reader of a stored Typst payload. It checks the structure strictly and refuses anything malformed
  * instead of guessing (an unknown key, a wrong type, a page break inside a container, a page number outside
  * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields, a
- * slot setting on a leaf that holds no single rich text, or a node kind it does not know), naming the path of the
- * first fault.
+ * slot setting on a leaf that is not a text leaf, a quote's source on any other leaf, or a node kind it does not
+ * know), naming the path of the first fault.
  * A payload from a newer version is reported as such, so the app can say "made with a newer Documinter"
  * rather than hide the file. What is sound but inconsistent (a duplicate id, a dangling master switch) is
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
@@ -79,7 +79,7 @@ interface NodeContext {
 const ASSET_KEY_PATTERN = /^[0-9a-f]{32}$/
 
 const LEAF_TYPES: ReadonlySet<string> = new Set([
-   'p', 'h2', 'h3', 'h4', 'callout', 'code', 'math', 'graph', 'diagram', 'list', 'checklist', 'table', 'image', 'hr',
+   'p', 'h2', 'h3', 'h4', 'callout', 'quote', 'code', 'math', 'graph', 'diagram', 'list', 'checklist', 'table', 'image', 'hr',
 ])
 // A leaf never carries these: an image names an asset, and a grid replaces the container.
 const FORBIDDEN_LEAF_KEYS = ['src', 'left', 'right', 'ratio', 'paragraphFragment'] as const
@@ -501,6 +501,8 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    })
    const inline = (content: unknown, contentPath: string): void => checkInlineContent(content, contentPath, version)
    optional(node, 'richText', path, inline)
+   if ('richAttribution' in node && type !== 'quote') fail(`${path}.richAttribution`, 'a quote only')
+   optional(node, 'richAttribution', path, inline)
    optional(node, 'caption', path, expectString)
    optional(node, 'items', path, (items, itemsPath) => checkListItems(items, itemsPath, version))
    optional(node, 'richHeaders', path, (headers, headersPath) => {
@@ -527,7 +529,7 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    if ('fit' in node && type !== 'image') fail(`${path}.fit`, 'an image only')
    optional(node, 'fit', path, (value, valuePath) => expectOneOf(value, valuePath, IMAGE_FITS))
    if ('slot' in node && !SLOT_LEAF_TYPES.has(type as LeafType)) fail(`${path}.slot`, 'a text leaf only')
-   optional(node, 'slot', path, checkSlot)
+   optional(node, 'slot', path, (slot, slotPath) => checkSlot(slot, slotPath, type))
    optional(node, 'from', path, (value, fromPath) => {
       const from = checkFrom(value, fromPath, LEAF_PROPERTIES)
       for (const property of LEAF_PROPERTIES) {
@@ -536,11 +538,13 @@ function checkLeaf(node: JsonObject, path: string, version: PayloadVersion): voi
    })
 }
 
-function checkSlot(value: unknown, path: string): void {
+function checkSlot(value: unknown, path: string, type: string): void {
    const slot = expectObject(value, path)
-   expectKeys(slot, path, ['label', 'placeholder', 'overflow'])
+   expectKeys(slot, path, ['label', 'placeholder', 'sourcePlaceholder', 'overflow'])
    expectString(slot.label, `${path}.label`)
    expectString(slot.placeholder, `${path}.placeholder`)
+   if ('sourcePlaceholder' in slot && type !== 'quote') fail(`${path}.sourcePlaceholder`, 'a quote only')
+   optional(slot, 'sourcePlaceholder', path, expectString)
    optional(slot, 'overflow', path, (overflow, overflowPath) => expectOneOf(overflow, overflowPath, OVERFLOWS))
 }
 

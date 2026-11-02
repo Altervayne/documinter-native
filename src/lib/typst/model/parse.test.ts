@@ -275,6 +275,23 @@ describe('page templates and placed items in a payload', () => {
       expect(malformedPath(edited([['flow', 9], oldSlot]))).toBe('typst.flow[9].kind')
    })
 
+   it('reads a quote with its source, and refuses a source on any other leaf or a malformed one', () => {
+      const quote = { kind: 'block', id: 'slot', type: 'quote', richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Author' }] }
+      const parsed = parseTypstDocument(edited([['flow', 9], quote]))
+      expect(parsed.status === 'ok' && parsed.document.flow[9]).toEqual(quote)
+      expect(malformedPath(edited([['flow', 9, 'richAttribution'], [{ text: 'Author' }]]))).toBe('typst.flow[9].richAttribution')
+      expect(malformedPath(edited([['flow', 9], { ...quote, richAttribution: 'Author' }]))).toBe('typst.flow[9].richAttribution')
+   })
+
+   it('reads a source placeholder on a quote slot, and refuses it on any other slot', () => {
+      const slot = { label: 'Testimonial', placeholder: 'Quote', sourcePlaceholder: 'Customer' }
+      const quote = { kind: 'block', id: 'slot', type: 'quote', richText: [], slot }
+      const parsed = parseTypstDocument(edited([['flow', 9], quote]))
+      expect(parsed.status === 'ok' && parsed.document.flow[9]).toEqual(quote)
+      expect(malformedPath(edited([['flow', 9, 'slot', 'sourcePlaceholder'], 'Customer']))).toBe('typst.flow[9].slot.sourcePlaceholder')
+      expect(malformedPath(edited([['flow', 9], { ...quote, slot: { ...slot, sourcePlaceholder: 3 } }]))).toBe('typst.flow[9].slot.sourcePlaceholder')
+   })
+
    it('reads a page number anywhere in a page template, and never in the flow', () => {
       const inItem = edited([['masters', 0, 'items', 0, 'body', 1], { kind: 'pageNumber', id: 'stamp-number', style: 'plain' }])
       expect(parseTypstDocument(inItem).status).toBe('ok')

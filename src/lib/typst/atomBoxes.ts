@@ -99,12 +99,12 @@ function rangeSpans(content: InlineContent): { range: TextRangeId; start: number
    return spans
 }
 
-/** One atom row per piece of source text of each range of text in a leaf's body (the chips inside a range keep
- *  their own rows), so the compiler boxes the glyphs the range prints. */
+/** One atom row per piece of source text of each range of text in a leaf's body or a quote's source (the chips inside
+ *  a range keep their own rows), so the compiler boxes the glyphs the range prints. */
 export function rangeAtomTable(map: SourceMap, document: TypstDocument): NodeTableEntry[] {
    const rows: NodeTableEntry[] = []
    for (const leaf of map.leaves) {
-      if (leaf.field.kind !== 'body') continue
+      if (leaf.field.kind !== 'body' && leaf.field.kind !== 'attribution') continue
       const node = findNode(document, leaf.nodeId)?.node
       const content = node === undefined ? null : leafContent(node, leaf.field)
       if (content === null) continue
@@ -177,6 +177,7 @@ function leafContent(node: FlowNode, field: LeafField): InlineContent | null {
    if (node.kind !== 'block') return null
    switch (field.kind) {
       case 'body': return node.richText ?? null
+      case 'attribution': return node.richAttribution ?? null
       case 'cell': return (field.header ? node.richHeaders?.[field.column] : node.richRows?.[field.row]?.[field.column]) ?? null
       case 'item': return itemAt(node.items ?? [], field.path)?.richText ?? null
    }
@@ -186,6 +187,7 @@ function leafContent(node: FlowNode, field: LeafField): InlineContent | null {
 export function textFieldOf(node: FlowNode, field: LeafField): TextFieldRef | null {
    switch (field.kind) {
       case 'body': return node.kind === 'title' ? { kind: 'title' } : { kind: 'richText' }
+      case 'attribution': return { kind: 'attribution' }
       case 'cell': return field.header ? { kind: 'tableHeader', column: field.column } : { kind: 'tableCell', row: field.row, column: field.column }
       case 'item': return null
    }
