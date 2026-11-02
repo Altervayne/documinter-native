@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CSS_PX_PER_PT } from './canvasZoom'
 import { PT_PER_MM } from './pageContentArea'
 import {
-   GUIDE_SNAP_PX, guideDropAt, guideNudgeDirection, guideNudgeStepMm, guidePlaceAt, guideSnapLines, nudgedGuideMm, type GuidePageBox,
+   GUIDE_SNAP_PX, guideDropAt, guideNudgeDirection, guideNudgeStepMm, guidePlaceAt, guideSnapLines, nudgedGuideMm, rulerPressGuide, type GuidePageBox,
 } from './guideGesture'
 import type { ClickRegion } from './compilePreview'
 import type { PageGuide } from './model/types'
@@ -151,5 +151,48 @@ describe('a nudge', () => {
       expect(nudgedGuideMm(115, 1, 25.4 / 16, 210)).toBe(116.588)
       expect(nudgedGuideMm(1, -1, 2, 210)).toBe(0)
       expect(nudgedGuideMm(209, 1, 2, 210)).toBe(210)
+   })
+})
+
+describe('the New guide of a ruler menu', () => {
+   /** A page of `masterId` drawn at `percent`, its top-left corner at (`left`, `top`) on screen. */
+   function zoomedPage(index: number, percent: number, left: number, top: number, masterId = 'letterhead'): GuidePageBox {
+      const pxPerPt = PX_PER_PT * percent / 100
+      return { index, masterId, left, top, width: A4.widthPt * pxPerPt, height: A4.heightPt * pxPerPt, ...A4 }
+   }
+   const atMm = (page: GuidePageBox, mm: number, along: 'x' | 'y'): number => (along === 'x' ? page.left : page.top) + mm * PT_PER_MM * page.width / page.widthPt
+
+   it('opens a vertical guide at the x pressed on the top ruler, on the page the top ruler follows', () => {
+      const pages = [zoomedPage(0, 300, 100, 50), zoomedPage(1, 300, 100, 50 + 3 * HEIGHT_PX + 32, 'cover')]
+      expect(rulerPressGuide('top', pages, atMm(pages[1], 71.5, 'x'), 20, 1, 'mm')).toEqual({ masterId: 'cover', axis: 'vertical', at: { unit: 'mm', value: 71.5 } })
+   })
+
+   it('lands on the smallest tick the ruler shows at the zoom', () => {
+      // 2 mm ticks at 100%, 1 mm at 200%.
+      const normal = [zoomedPage(0, 100, 100, 50)]
+      expect(rulerPressGuide('top', normal, atMm(normal[0], 71.5, 'x'), 20, 0, 'mm')?.at).toEqual({ unit: 'mm', value: 72 })
+      const doubled = [zoomedPage(0, 200, 100, 50)]
+      expect(rulerPressGuide('top', doubled, atMm(doubled[0], 71.3, 'x'), 20, 0, 'mm')?.at).toEqual({ unit: 'mm', value: 71 })
+   })
+
+   it('opens a horizontal guide at the y pressed on the left ruler, on the page under it after a scroll', () => {
+      // Scrolled so the second page starts above the view.
+      const pages = [zoomedPage(0, 300, 100, -4000), zoomedPage(1, 300, 100, -4000 + 3 * HEIGHT_PX + 32, 'cover')]
+      expect(rulerPressGuide('left', pages, 10, atMm(pages[1], 138, 'y'), 0, 'mm')).toEqual({ masterId: 'cover', axis: 'horizontal', at: { unit: 'mm', value: 138 } })
+   })
+
+   it('opens on the paper from a point past it', () => {
+      const pages = [zoomedPage(0, 100, 100, 50)]
+      expect(rulerPressGuide('top', pages, 5000, 20, 0, 'mm')?.at).toEqual({ unit: 'mm', value: 210 })
+   })
+
+   it('opens from the corner on a vertical guide at 50 % of the followed page', () => {
+      expect(rulerPressGuide('corner', PAGES, 0, 0, 2, 'mm')).toEqual({ masterId: 'cover', axis: 'vertical', at: { unit: 'percent', value: 50 } })
+      expect(rulerPressGuide('corner', PAGES, 0, 0, null, 'mm')?.masterId).toBe('letterhead')
+   })
+
+   it('opens nothing with no page drawn', () => {
+      expect(rulerPressGuide('top', [], 300, 20, null, 'mm')).toBeNull()
+      expect(rulerPressGuide('corner', [], 0, 0, null, 'mm')).toBeNull()
    })
 })

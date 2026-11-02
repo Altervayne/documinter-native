@@ -4,7 +4,9 @@
  * corner; the left ruler starts again at zero on every page and stays blank across the gaps. They are app chrome
  * drawn from the page frames on screen (useTypstRulerView), so they follow zoom and scroll at once and never wait
  * for a compile. Each guide of the page template has a mark on the ruler that measures it; a press on a ruler drags
- * a new guide out (down from the top ruler, right from the left one), a press on a mark moves its guide. TypstRuledArea
+ * a new guide out (down from the top ruler, right from the left one), a press on a mark moves its guide. The menu's New
+ * guide opens the New guide window on the ruler's own measure: a vertical guide at the x pressed on the top ruler, a
+ * horizontal one at the y pressed on the left ruler, a vertical one at the page center from the corner. TypstRuledArea
  * lays the canvas out with or without them, keeping the scroll area in place.
  */
 
@@ -20,6 +22,7 @@ import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 import type { PageRect } from '../../lib/typst/pageContentArea'
 import type { RulerPage, RulerSelection } from '../../lib/typst/rulerLayout'
 import type { PageGuideLayer } from '../../lib/typst/guideView'
+import type { NewGuideAsk } from '../../lib/typst/newGuideDefaults'
 
 // -- Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
@@ -30,6 +33,8 @@ import { useTypstRulerView } from '../../hooks/useTypstRulerView'
 // -- Utils Imports --
 import { LENGTH_UNITS, unitName, unitSymbol } from '../../lib/lengthUnits'
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
+import { guidePageBoxesOf } from '../../lib/typst/canvasPages'
+import { rulerPressGuide } from '../../lib/typst/guideGesture'
 import { ruledGridStyle, ruledScrollCellStyle } from '../../lib/typst/rulerLayout'
 import { RULER_SIZE_PX } from '../../lib/typst/rulerScale'
 
@@ -54,6 +59,15 @@ const MENU_GAP_PX = 4
 // # TYPES #
 // #########
 
+/** Where the ruler menu was opened: the point, the ruler or the corner it was opened from, and the page the top ruler
+ *  followed then. */
+interface RulerMenuPlace {
+   x:            number
+   y:            number
+   side:         'top' | 'left' | 'corner'
+   followedPage: number | null
+}
+
 interface TypstRulersProps {
    areaRef:     RefObject<HTMLDivElement | null>
    scrollRef:   RefObject<HTMLDivElement | null>
@@ -71,6 +85,8 @@ interface TypstRulersProps {
    onToggleGuides: () => void
    /** A press on a ruler, which drags a guide out or moves the guide whose mark it is on. */
    onGuidePress: (side: 'top' | 'left', event: PointerEvent<HTMLDivElement>) => void
+   /** The menu's New guide: opens the New guide window on this guide. */
+   onNewGuide:   (ask: NewGuideAsk) => void
 }
 
 interface TypstRuledAreaProps {
@@ -99,14 +115,14 @@ export function TypstRuledArea({ areaRef, showsRulers, rulers, children }: Typst
    )
 }
 
-export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, guides, showGuides, onToggleGuides, onGuidePress }: TypstRulersProps) {
+export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, guides, showGuides, onToggleGuides, onGuidePress, onNewGuide }: TypstRulersProps) {
    const { t } = useLang()
    const format = useLengthFormat()
    const { setUnit } = useLengthUnit()
    const {
       pages, nearPages: nearIndices, topPage: topIndex, topGroupRef, leftGroupRef, topStripRef, leftStripRef, topMarkRef, leftMarkRef,
    } = useTypstRulerView({ areaRef, scrollRef, bodies, selectionTopPage: selection.topPage, pageCount: bodies.length })
-   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+   const [menuAt, setMenuAt] = useState<RulerMenuPlace | null>(null)
    const cornerRef = useRef<HTMLButtonElement>(null)
    // A press on the corner while its menu is open closes the menu; the click that follows must not open it again.
    const closedByPress = useRef(false)
@@ -174,12 +190,18 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
          return
       }
       const box = cornerRef.current?.getBoundingClientRect()
-      if (box !== undefined) setMenuAt({ x: box.left + MENU_OFFSET_X_PX, y: box.bottom + MENU_GAP_PX })
+      if (box !== undefined) setMenuAt({ x: box.left + MENU_OFFSET_X_PX, y: box.bottom + MENU_GAP_PX, side: 'corner', followedPage: topIndex })
    }
 
-   function openMenuAtPointer(event: MouseEvent): void {
+   function openMenuAtPointer(side: RulerMenuPlace['side'], event: MouseEvent): void {
       event.preventDefault()
-      setMenuAt({ x: event.clientX, y: event.clientY })
+      setMenuAt({ x: event.clientX, y: event.clientY, side, followedPage: topIndex })
+   }
+
+   function openNewGuide(place: RulerMenuPlace): void {
+      const scroller = scrollRef.current
+      const ask = scroller === null ? null : rulerPressGuide(place.side, guidePageBoxesOf(scroller), place.x, place.y, place.followedPage, format.unit)
+      if (ask !== null) onNewGuide(ask)
    }
 
    const entries: ContextMenuEntry[] = [
@@ -198,6 +220,7 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
       },
       { type: 'separator' },
       { label: t.typstViewGuides, shortcut: shortcutText('guides', t), checked: showGuides, onSelect: onToggleGuides },
+      { id: 'new-guide', label: t.typstGuideNew, onSelect: () => { if (menuAt !== null) openNewGuide(menuAt) } },
       { type: 'separator' },
       { label: t.typstHideRulers, shortcut: shortcutText('rulers', t), onSelect: onHide },
    ]
@@ -216,7 +239,7 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
             aria-expanded={menuAt !== null}
             onPointerDown={() => { closedByPress.current = menuAt !== null }}
             onClick={toggleMenu}
-            onContextMenu={openMenuAtPointer}
+            onContextMenu={event => openMenuAtPointer('corner', event)}
          >
             {unitSymbol(format.unit, format)}
          </button>
@@ -228,7 +251,7 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
             className="typst-ruler"
             style={{ gridRow: 1, gridColumn: 2 }}
             onPointerDown={event => onGuidePress('top', event)}
-            onContextMenu={openMenuAtPointer}
+            onContextMenu={event => openMenuAtPointer('top', event)}
          >
             <svg width="100%" height={RULER_SIZE_PX} aria-hidden="true">
                <g ref={topGroupRef}>
@@ -248,7 +271,7 @@ export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, gui
             className="typst-ruler"
             style={{ gridRow: 2, gridColumn: 1 }}
             onPointerDown={event => onGuidePress('left', event)}
-            onContextMenu={openMenuAtPointer}
+            onContextMenu={event => openMenuAtPointer('left', event)}
          >
             <svg width={RULER_SIZE_PX} height="100%" aria-hidden="true">
                <g ref={leftGroupRef}>

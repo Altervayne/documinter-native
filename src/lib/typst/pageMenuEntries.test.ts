@@ -52,6 +52,9 @@ const pageView: PageViewInput = {
    onToggleRulers: () => {},
    showGuides:     true,
    onToggleGuides: () => {},
+   guideCategories: [{ id: 'columns', name: 'Columns', color: '#be185d', isShown: true, isLocked: false }, { id: null, name: null, color: '#1d4ed8', isShown: true, isLocked: false }],
+   onToggleGuideCategory: () => {},
+   onNewGuide:     () => {},
 }
 
 /** A flow gap at `index` on the first page, as a card dropped there resolves. */
@@ -73,6 +76,7 @@ interface MenuOptions {
    highlight?:  boolean
    lang?:       T
    paste?:      PasteAvailability
+   lastGuideCategory?: string | null
 }
 
 function menu(options: MenuOptions = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
@@ -87,6 +91,7 @@ function menu(options: MenuOptions = {}): { entries: ContextMenuEntry[]; calls: 
       pageView,
       zoomPercent:      84,
       highlight:        options.highlight === true ? { isOn: true, onToggle: () => calls.push({ name: 'highlight', args: [] }) } : null,
+      lastGuideCategory: options.lastGuideCategory ?? null,
       documentMenu,
       commands,
    }
@@ -173,6 +178,17 @@ describe('the page background menu', () => {
       expect(item(refused, 'Add a horizontal guide here').disabled).toBe(true)
    })
 
+   it('adds a guide to the last category used, and falls back to Uncategorized when that one is locked', () => {
+      const base = flowDocument(guide.flow, { masters: [testMaster({ name: 'Guide' })] })
+      const columns = { id: 'columns', name: 'Columns', color: '#be185d' }
+      const lockedUncategorized = { ...base, guideCategories: [columns], uncategorizedGuides: { locked: true as const } }
+      expect(item(menu({ document: lockedUncategorized, lastGuideCategory: 'columns' }).entries, 'Add a vertical guide here').disabled).toBeFalsy()
+      const bothLocked = { ...lockedUncategorized, guideCategories: [{ ...columns, locked: true as const }] }
+      expect(item(menu({ document: bothLocked, lastGuideCategory: 'columns' }).entries, 'Add a vertical guide here').disabled).toBe(true)
+      const columnsLocked = { ...base, guideCategories: [{ ...columns, locked: true as const }] }
+      expect(item(menu({ document: columnsLocked, lastGuideCategory: 'columns' }).entries, 'Add a vertical guide here').disabled).toBeFalsy()
+   })
+
    it('opens the zoom menu from Zoom: {level}, the current zoom checked', () => {
       const zoom = submenu(menu().entries, 'zoom')
       expect(lines(zoom)).toEqual([
@@ -247,6 +263,6 @@ describe('the Document menu on the page background', () => {
 function baseInput(): PageMenuInput {
    return {
       t, document: guide, templateMasterId: null, place: { kind: 'page', page: 0, masterId: 'master' }, dropOf: () => flowDrop(2),
-      pageView, zoomPercent: 84, highlight: null, documentMenu, commands: recorder().commands,
+      pageView, zoomPercent: 84, highlight: null, lastGuideCategory: null, documentMenu, commands: recorder().commands,
    }
 }

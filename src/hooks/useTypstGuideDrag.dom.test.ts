@@ -58,11 +58,14 @@ const scene: {
    focused:       string | null
    drag:          TypstGuideDrag | null
    keys:          TypstGuideKeys | null
-} = { document: letterhead(), selectedId: 'stamp', selectedGuide: null, showGuides: true, focused: null, drag: null, keys: null }
+   /** The category the tab's last guide went to. */
+   lastCategory:  string | null
+} = { document: letterhead(), selectedId: 'stamp', selectedGuide: null, showGuides: true, focused: null, drag: null, keys: null, lastCategory: null }
 
 let container: HTMLDivElement
 let root: Root
 let commits: Commit[]
+let views: number
 let refusals: { page: number; point: { x: number; y: number } }[]
 let snapping: boolean
 let originalRect: typeof Element.prototype.getBoundingClientRect
@@ -85,6 +88,19 @@ function applyCommit(
 
 function noteFocus(guideId: string | null): void {
    scene.focused = guideId
+}
+
+/** A view choice: applied like an edit, but counted apart from the commits. */
+function applyViewChoice(operation: (current: TypstDocument) => OperationResult, show: (document: TypstDocument) => void): void {
+   const result = operation(scene.document)
+   if (result.document === scene.document) return
+   views += 1
+   scene.document = result.document
+   show(result.document)
+}
+
+function noteCategory(categoryId: string | null): void {
+   scene.lastCategory = categoryId
 }
 
 function Harness() {
@@ -110,6 +126,9 @@ function Harness() {
       showGuides,
       setShowGuides,
       focusGuideField: noteFocus,
+      applyView: (operation: (current: TypstDocument) => OperationResult) => applyViewChoice(operation, setDocument),
+      lastGuideCategory: scene.lastCategory,
+      noteGuideCategory: noteCategory,
    } as unknown as TypstEditing
    return createElement(TypstEditingProvider, { value: editing, children: createElement(Probe) })
 }
@@ -138,7 +157,9 @@ function mount(document: TypstDocument = letterhead(), showGuides = true): void 
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    commits = []
+   views = 0
    refusals = []
+   scene.lastCategory = null
    snapping = true
    scene.focused = null
    originalRect = Element.prototype.getBoundingClientRect
@@ -436,6 +457,47 @@ describe('guides by category', () => {
       windowPointer('pointerup', xOf(63), 300)
       expect(guides()[0].at.unit).toBe('percent')
       expect(guides()[0].at.value).toBeCloseTo(landed / 210 * 100, 3)
+   })
+
+   it('drags a new guide into the last category used, drawn in its color on its way, and notes it', () => {
+      scene.lastCategory = 'columns'
+      mount(categorized())
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(100))
+      expect(guideDrag().drag).toMatchObject({ kind: 'create', category: 'columns' })
+      windowPointer('pointerup', 300, yOf(100))
+      expect(guides().at(-1)).toMatchObject({ axis: 'horizontal', category: 'columns' })
+      expect(scene.lastCategory).toBe('columns')
+   })
+
+   it('sends a new guide to Uncategorized when the last category used is locked', () => {
+      scene.lastCategory = 'head'
+      mount(categorized())
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(100))
+      windowPointer('pointerup', 300, yOf(100))
+      expect(guides().at(-1)?.category).toBeUndefined()
+      expect(scene.lastCategory).toBeNull()
+   })
+
+   it('adds a new guide to an open last category while Uncategorized is locked', () => {
+      scene.lastCategory = 'columns'
+      mount({ ...categorized(), uncategorizedGuides: { locked: true } })
+      act(() => guideDrag().addAt('vertical', xOf(60.7), 300))
+      expect(guides().at(-1)).toMatchObject({ axis: 'vertical', category: 'columns' })
+      expect(refusals).toEqual([])
+   })
+
+   it('shows a hidden category again when a new guide goes to it', () => {
+      scene.lastCategory = 'columns'
+      mount(categorized({ hidden: true }))
+      act(() => guideDrag().beginFromRuler('top', press(300, 50)))
+      windowPointer('pointermove', 300, yOf(100))
+      windowPointer('pointerup', 300, yOf(100))
+      expect(views).toBe(1)
+      expect(scene.document.guideCategories?.find(category => category.id === 'columns')?.hidden).toBeUndefined()
+      expect(commits).toEqual([{ undoKind: 'typst-master:letterhead:guides', coalesce: false }])
+      expect(guides().at(-1)?.category).toBe('columns')
    })
 
    it('refuses a guide dragged out of a ruler while Uncategorized is locked, though another category is open', () => {

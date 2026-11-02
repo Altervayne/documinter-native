@@ -101,7 +101,7 @@ const menus: TypstShellMenus = {
       onEditPageTemplate: () => {}, onOpenExport: () => {}, onManualSave: () => {}, onSaveAs: () => {},
       documentLanguage: 'en', onDocumentLanguageChange: () => {},
    },
-   pageView: { zoom: FIT_WIDTH, onZoomCommand: () => {}, showRulers: false, onToggleRulers: () => {}, showGuides: false, onToggleGuides: () => {} },
+   pageView: { zoom: FIT_WIDTH, onZoomCommand: () => {}, showRulers: false, onToggleRulers: () => {}, showGuides: false, onToggleGuides: () => {}, guideCategories: [], onToggleGuideCategory: null, onNewGuide: null },
    highlightDataFields: { isOn: true, onToggle: () => {} },
 }
 

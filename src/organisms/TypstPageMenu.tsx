@@ -92,6 +92,7 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
       pageView:       menus?.pageView ?? null,
       zoomPercent,
       highlight:        chips?.hasFields === true ? menus?.highlightDataFields ?? null : null,
+      lastGuideCategory: editing.lastGuideCategory,
       documentMenu:     menus?.documentMenu ?? null,
       commands:         {
          insertHere,

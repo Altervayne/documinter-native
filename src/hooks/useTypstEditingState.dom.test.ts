@@ -254,3 +254,27 @@ describe('the copy of a repeat the selection was picked in', () => {
       expect(JSON.stringify(typst)).toBe(before)
    })
 })
+
+describe('the New guide window as tab state', () => {
+   it('opens on each ask told apart from the last, and closes with its preview', () => {
+      render('tab', buildTypstFixture())
+      act(() => state.openNewGuide({ axis: 'vertical', at: { unit: 'percent', value: 50 }, masterId: null }))
+      const first = state.newGuideRequest?.serial ?? 0
+      act(() => state.openNewGuide({ axis: 'horizontal', at: { unit: 'mm', value: 138 }, masterId: 'master-main' }))
+      expect(state.newGuideRequest).toEqual({ axis: 'horizontal', at: { unit: 'mm', value: 138 }, masterId: 'master-main', serial: first + 1 })
+      act(() => state.previewNewGuide({ masterId: 'master-main', axis: 'horizontal', mm: 138, color: '#1d4ed8' }))
+      act(() => state.closeNewGuide())
+      expect([state.newGuideRequest, state.newGuidePreview]).toEqual([null, null])
+   })
+
+   it('keeps the last category used for the session of the tab only', () => {
+      const typst = buildTypstFixture()
+      render('tab', typst)
+      expect(state.lastGuideCategory).toBeNull()
+      act(() => state.noteGuideCategory('columns'))
+      act(() => state.openNewGuide({ axis: 'vertical', at: { unit: 'percent', value: 50 }, masterId: null }))
+      expect(state.lastGuideCategory).toBe('columns')
+      render('other', typst)
+      expect([state.lastGuideCategory, state.newGuideRequest, state.newGuidePreview]).toEqual([null, null, null])
+   })
+})

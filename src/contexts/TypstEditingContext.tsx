@@ -15,6 +15,8 @@ import type { HeldMarkShape } from '../lib/typst/heldMarks'
 import type { CanvasZoom } from '../lib/typst/canvasZoom'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
+import type { GuidePreview } from '../lib/typst/guideView'
+import type { NewGuideAsk, NewGuideRequest } from '../lib/typst/newGuideDefaults'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -205,6 +207,17 @@ export interface TypstEditing {
    /** What the page reads out to the position footer under the workspace, written by the page and read only by the
     *  footer, so a drag frame never renders anything above it. One store per tab. */
    readout:          CanvasReadoutStore
+   /** The New guide window, open on the guide it was asked for; null while it is closed. */
+   newGuideRequest:  NewGuideRequest | null
+   openNewGuide:     (ask: NewGuideAsk) => void
+   closeNewGuide:    () => void
+   /** The guide the open New guide window would add, drawn dashed on the page. View only, never an undo step. */
+   newGuidePreview:  GuidePreview | null
+   previewNewGuide:  (preview: GuidePreview | null) => void
+   /** The category the tab's last guide was added to, null for Uncategorized: where the next new guide goes. Kept for
+    *  the session, never saved and never an undo step. */
+   lastGuideCategory: string | null
+   noteGuideCategory: (categoryId: string | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

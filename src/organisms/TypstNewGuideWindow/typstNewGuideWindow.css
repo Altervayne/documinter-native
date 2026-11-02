@@ -1,0 +1,23 @@
+/* The New guide window: the rows under the title band, each a label over its control, and the footer with Cancel
+   and Add guide. The window takes its content's height. */
+
+.new-guide-window-body { flex: 1 1 auto; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.new-guide-rows { display: flex; flex-direction: column; gap: 14px; padding: 14px 15px; }
+.new-guide-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.new-guide-label { font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--color-muted); }
+.new-guide-help { font-size: 0.68rem; line-height: 1.3; color: var(--color-muted); }
+
+/* The position field keeps room for six characters and its unit chooser; the toggle's two options share the rest. */
+.new-guide-position-row { display: flex; align-items: flex-start; gap: 10px; }
+.new-guide-position-row > .guide-position-field { width: 112px; flex: none; }
+.new-guide-orientation { flex: 1; min-width: 0; }
+.new-guide-orientation .segmented-icon-toggle { flex-wrap: nowrap; }
+.new-guide-orientation .segmented-icon-toggle-option { flex: 1; justify-content: center; height: 28px; padding-left: 6px; padding-right: 6px; }
+
+.new-guide-footer {
+   display: flex; justify-content: flex-end; gap: 8px; padding: 10px 15px;
+   border-top: 1px solid var(--color-border); background: var(--color-footer);
+}
+
+/* Written against `.color-swatch-btn` so the size wins over its default. */
+.color-swatch-btn.new-guide-swatch { width: 28px; height: 20px; flex: none; }

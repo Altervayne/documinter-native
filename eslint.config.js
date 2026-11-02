@@ -43,8 +43,8 @@ export default defineConfig([
     },
   },
   {
-    // The Guides section, split by job: keep each part from regrowing into one file.
-    files: ['src/organisms/TypstGuidesSection/*.tsx'],
+    // The Guides section and the New guide window, split by job: keep each part from regrowing into one file.
+    files: ['src/organisms/TypstGuidesSection/*.tsx', 'src/organisms/TypstNewGuideWindow/*.tsx'],
     rules: {
       'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
     },

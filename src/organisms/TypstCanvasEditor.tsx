@@ -555,6 +555,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
          selectedGuide: editing.selectedGuide,
          flashGuide:    guideDrag.flash,
          litIds:        split.litIds,
+         preview:       editing.newGuidePreview,
       })
       return { layer, dashedSnaps: split.rest }
    })
@@ -603,6 +604,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      showGuides={editing.showGuides}
                      onToggleGuides={() => editing.setShowGuides(!editing.showGuides)}
                      onGuidePress={guideDrag.beginFromRuler}
+                     onNewGuide={editing.openNewGuide}
                   />
                )}
             >

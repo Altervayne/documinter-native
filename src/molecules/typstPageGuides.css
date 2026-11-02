@@ -44,6 +44,9 @@
 .typst-guide-line[data-ghost][data-axis="vertical"] { border-left: 1px dashed var(--typst-guide-color); }
 .typst-guide-line[data-ghost][data-axis="horizontal"] { border-top: 1px dashed var(--typst-guide-color); }
 
+/* The guide the New guide window would add: the ghost's dash, nearly at full strength. */
+.typst-guide-line[data-preview][data-axis] { opacity: 0.9; }
+
 .typst-guide-strip[data-axis="vertical"] { cursor: col-resize; }
 .typst-guide-strip[data-axis="horizontal"] { cursor: row-resize; }
 .typst-guide-strip[data-locked] { cursor: not-allowed; }

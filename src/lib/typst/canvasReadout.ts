@@ -45,7 +45,8 @@ export interface FooterSelection {
 
 export interface CanvasReadout {
    paper:       { name: string; widthMm: number; heightMm: number } | null
-   page:        { number: number; count: number } | null
+   /** The page in view; `masterId` is the page template it is laid out with. */
+   page:        { number: number; count: number; masterId: NodeId } | null
    zoomPercent: number | null
    selection:   FooterSelection | null
    /** A compile is pending or a gesture holds the item: edits wait. */
@@ -119,7 +120,7 @@ export function sameReadout(first: CanvasReadout, second: CanvasReadout): boolea
          : first.paper.name === second.paper.name && first.paper.widthMm === second.paper.widthMm && first.paper.heightMm === second.paper.heightMm)
       && (first.page === null || second.page === null
          ? first.page === second.page
-         : first.page.number === second.page.number && first.page.count === second.page.count)
+         : first.page.number === second.page.number && first.page.count === second.page.count && first.page.masterId === second.page.masterId)
       && sameSelection(first.selection, second.selection)
 }
 
@@ -202,7 +203,7 @@ export function canvasReadoutOf(input: CanvasReadoutInput, t: T): CanvasReadout 
       paper:       master === undefined || paperMm === null
          ? null
          : { name: paperChoiceName(paperChoiceIdOf(master.paper), t), widthMm: paperMm.width, heightMm: paperMm.height },
-      page:        pageIndex === null ? null : { number: pageIndex + 1, count },
+      page:        pageIndex === null || master === undefined ? null : { number: pageIndex + 1, count, masterId: master.id },
       zoomPercent: input.zoomPercent,
       selection:   footerSelectionOf(input),
       isSettling:  input.isSettling,

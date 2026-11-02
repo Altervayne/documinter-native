@@ -3,7 +3,7 @@
  * regions and over the template veil, so a click on text always picks the text and a guide is picked where nothing
  * is drawn over it; and the lines, over the regions, which never take the pointer. Lines are drawn lighter on a page
  * and at full strength in template mode, when hovered (unless locked), selected or dragged. Each line takes its
- * guide's color; a line of a locked category is dashed.
+ * guide's color; a line of a locked category is dashed. The New guide window's guide is dashed as a ghost, stronger.
  */
 
 // -- React Imports --
@@ -13,7 +13,7 @@ import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import type { GuideLineView, PageGuideLayer } from '../lib/typst/guideView'
 
 // -- Utils Imports --
-import { NEW_GUIDE_ID } from '../lib/typst/guideView'
+import { GUIDE_PREVIEW_ID, NEW_GUIDE_ID } from '../lib/typst/guideView'
 
 import './typstPageGuides.css'
 
@@ -111,6 +111,7 @@ export function TypstGuideLines({ layer, isFull, scale, pageWidthPt, pageHeightP
                   data-lit={line.isLit ? '' : undefined}
                   data-flashing={line.isFlashing ? '' : undefined}
                   data-ghost={line.isGhost ? '' : undefined}
+                  data-preview={line.id === GUIDE_PREVIEW_ID ? '' : undefined}
                   className="typst-guide-line"
                   style={{ ...place, '--typst-guide-color': line.color } as CSSProperties}
                />

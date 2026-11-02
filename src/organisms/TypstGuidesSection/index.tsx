@@ -117,6 +117,7 @@ export function TypstGuidesSection({ master, folds }: TypstGuidesSectionProps) {
       // A guide added to a hidden category would not be seen: show the category.
       if (!target.isShown) editing.applyView(document => setGuideCategoryShown(document, target.id, true))
       commitGuides(document => addGuide(document, masterId, guide))
+      editing.noteGuideCategory(target.id)
       selectAndFocus(guide.id)
    }
    function addCategory(): void {

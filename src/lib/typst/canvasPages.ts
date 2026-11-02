@@ -4,6 +4,9 @@
  * scroll or zoom.
  */
 
+// -- Type Imports --
+import type { GuidePageBox } from './guideGesture'
+
 // #########
 // # TYPES #
 // #########
@@ -56,4 +59,24 @@ export function pagePointNear(canvas: Element, clientX: number, clientY: number)
    const heightPt = Number(frame.element.getAttribute('data-page-height-pt') ?? 0)
    const point = pagePointOf(frame, clientX, clientY)
    return { page, point: { x: Math.min(widthPt, Math.max(0, point.x)), y: Math.min(heightPt, Math.max(0, point.y)) } }
+}
+
+/** The pages drawn in `canvas`, as a guide drag and a ruler menu read them: each one's template, its box on screen
+ *  and its paper in points. */
+export function guidePageBoxesOf(canvas: Element): GuidePageBox[] {
+   return Array.from(canvas.querySelectorAll<HTMLElement>('[data-page-index]'), element => {
+      const box = element.getBoundingClientRect()
+      const widthPt = Number(element.dataset.pageWidthPt ?? 0)
+      const heightPt = Number(element.dataset.pageHeightPt ?? 0)
+      return {
+         index:    Number(element.dataset.pageIndex),
+         masterId: element.dataset.pageMaster ?? '',
+         left:     box.left,
+         top:      box.top,
+         width:    box.width,
+         height:   widthPt > 0 ? heightPt * box.width / widthPt : 0,
+         widthPt,
+         heightPt,
+      }
+   }).filter(page => page.widthPt > 0 && page.width > 0)
 }

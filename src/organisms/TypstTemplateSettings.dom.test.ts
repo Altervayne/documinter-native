@@ -70,6 +70,7 @@ function Harness() {
       selectGuide,
       guideFieldFocus,
       focusGuideField,
+      noteGuideCategory: () => {},
    } as unknown as TypstEditing
    const folds = useBlockPanelFolds()
    const settings = createElement(TypstTemplateSettings, { masterId: 'letter', folds })

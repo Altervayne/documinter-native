@@ -166,6 +166,7 @@ const menus: TypstShellMenus = {
    },
    pageView: {
       zoom: FIT_WIDTH, onZoomCommand: () => {}, showRulers: true, onToggleRulers: () => {}, showGuides: true, onToggleGuides: () => {},
+      guideCategories: [], onToggleGuideCategory: () => {}, onNewGuide: () => {},
    },
    highlightDataFields: { isOn: true, onToggle: () => {} },
 }
@@ -196,7 +197,7 @@ function Canvas() {
       }
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
-   const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set() })
+   const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set(), preview: null })
    const regions = editing.templateMode === null ? REGIONS : []
    const page = createElement(TypstCanvasPage, {
       pageIndex:        0,
@@ -251,7 +252,7 @@ function Canvas() {
          showsRulers: true,
          rulers:      createElement(TypstRulers, {
             areaRef, scrollRef, bodies: rulerBodiesOf([PAGE], [master]), selection: { boxes: [], topPage: null }, zoomPercent: 100, onHide: () => {},
-            guides: [layer], showGuides: true, onToggleGuides: () => {}, onGuidePress: () => {},
+            guides: [layer], showGuides: true, onToggleGuides: () => {}, onGuidePress: () => {}, onNewGuide: () => {},
          }),
          children:    column,
       }),

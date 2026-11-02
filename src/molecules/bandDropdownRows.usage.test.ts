@@ -7,7 +7,7 @@ import { BAND_DROPDOWN_ROW_CLASSES } from './MenuEntryRow'
 
 const SOURCES = import.meta.glob<string>('/src/molecules/*.tsx', { query: '?raw', import: 'default', eager: true })
 
-const HAND_BUILT_MENUS = ['/src/molecules/FileMenu.tsx', '/src/molecules/ViewMenu.tsx']
+const HAND_BUILT_MENUS = ['/src/molecules/FileMenu.tsx', '/src/molecules/ViewMenu.tsx', '/src/molecules/ViewMenuFlyout.tsx']
 
 describe('the band dropdown rows', () => {
    it('are 13 px text on 6 px padding', () => {

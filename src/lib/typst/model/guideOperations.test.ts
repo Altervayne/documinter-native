@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { flowDocument, leaf, testMaster } from '../emitTestDocuments'
 import { buildTypstFixture } from './fixtures'
 import {
-   addGuide, clearGuides, guideLyingAt, guideMillimetres, guidePositionIn, guidesInListOrder, masterPaperMm, moveGuide, removeGuide, setGuideCategory,
+   addGuide, addGuideInNewCategory, clearGuides, guideLyingAt, guideMillimetres, guidePositionIn, guidesInListOrder, masterPaperMm, moveGuide, removeGuide, setGuideCategory,
    setGuideColor,
 } from './guideOperations'
 import { parseTypstDocument } from './parse'
@@ -47,6 +47,23 @@ function storedText(document: TypstDocument): string {
 // ##############
 // # OPERATIONS #
 // ##############
+
+describe('addGuideInNewCategory', () => {
+   const FOLD: GuideCategory = { id: 'fold', name: 'Fold marks', color: '#0e7490' }
+
+   it('adds the category and the guide in it as one change', () => {
+      const result = addGuideInNewCategory(documentWith(), 'letter', FOLD, vertical('g1', 105))
+      expect(result.document.guideCategories).toEqual([FOLD])
+      expect(master(result.document).guides).toEqual([{ ...vertical('g1', 105), category: 'fold' }])
+   })
+
+   it('adds neither when the category or the guide is refused', () => {
+      const taken = documentWith({}, { guideCategories: [{ ...FOLD, id: 'other' }] })
+      expect(addGuideInNewCategory(taken, 'letter', FOLD, vertical('g1', 105)).document).toBe(taken)
+      const document = documentWith()
+      expect(addGuideInNewCategory(document, 'gone', FOLD, vertical('g1', 105)).document).toBe(document)
+   })
+})
 
 describe('addGuide', () => {
    it('adds a guide last in the template, in millimetres to the thousandth, touching no node', () => {

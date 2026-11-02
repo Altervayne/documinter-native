@@ -2,8 +2,9 @@
  * How the page templates' guides show on the Typst page and its rulers, and how they join the snapping of placed
  * items. A page draws the guides of its own template that lie on its paper; a guide being dragged shows where it is
  * going on every page of that template, a guide on its way out leaves a dashed ghost where it was, and a new guide
- * shows where it would land. Each line carries the color of its guide and whether its category is locked. Guides of a
- * hidden category draw nothing and catch nothing; locked ones still catch. A guide joins
+ * shows where it would land, in the color of the category it goes to. The New guide window's guide shows dashed where it
+ * would go, guides shown or not. Each line carries the color of its guide and whether its category is locked. Guides of
+ * a hidden category draw nothing and catch nothing; locked ones still catch. A guide joins
  * the snapping as a box with no thickness across the page, whose other edges are the page's own, so the placed
  * snapping math needs nothing new; a snap line lying on a guide lights the guide instead of drawing a dashed line.
  */
@@ -27,6 +28,9 @@ import { guideExtentPt, pagePaperMm } from './guideGesture'
 /** The id a guide being dragged out of a ruler shows under until it lands. */
 export const NEW_GUIDE_ID = 'new-guide'
 
+/** The id the New guide window's guide shows under while the window is open. */
+export const GUIDE_PREVIEW_ID = 'guide-preview'
+
 // A snap line and a guide this close, in points, are one line; a guide this far past its paper is still on it.
 const SAME_LINE_PT = 0.01
 
@@ -43,6 +47,17 @@ export interface GuideDragPreview {
    mm:       number | null
    snapped:  boolean
    removing: boolean
+   /** The category a new guide goes to; absent for Uncategorized. */
+   category?: string
+}
+
+/** The guide the New guide window would add: on every page of the template `masterId`, `mm` from the paper's left or
+ *  top edge, in the color of the category it goes to. */
+export interface GuidePreview {
+   masterId: string
+   axis:     GuideAxis
+   mm:       number
+   color:    string
 }
 
 /** One guide line as a page or a ruler draws it, at `atPt` from the paper's left or top edge. */
@@ -82,6 +97,8 @@ interface PageGuideLayerInput {
    flashGuide:    { masterId: string; guideId: string } | null
    /** The guides something snaps to on this page. */
    litIds:        ReadonlySet<string>
+   /** The New guide window's guide, null while the window is closed. */
+   preview:       GuidePreview | null
 }
 
 // ##############
@@ -125,8 +142,9 @@ export function splitLitGuides(snaps: readonly SnapGuide[], guides: readonly Pag
 }
 
 /** The guides one page draws, with a drag in progress, the selection, the new guide's flash and the lit guides. */
-export function pageGuideLayer({ document, master, page, isShown, drag, selectedGuide, flashGuide, litIds }: PageGuideLayerInput): PageGuideLayer {
-   if (!isShown) return { masterId: master.id, lines: [] }
+export function pageGuideLayer({ document, master, page, isShown, drag, selectedGuide, flashGuide, litIds, preview }: PageGuideLayerInput): PageGuideLayer {
+   const previewLines = preview !== null && preview.masterId === master.id ? [previewLine(preview)] : []
+   if (!isShown) return { masterId: master.id, lines: onPaper(previewLines, page) }
    const isMine = (ref: { masterId: string } | null): boolean => ref !== null && ref.masterId === master.id
    const dragHere = isMine(drag) ? drag : null
    const lines: GuideLineView[] = []
@@ -153,11 +171,26 @@ export function pageGuideLayer({ document, master, page, isShown, drag, selected
       lines.push(base)
    }
    if (dragHere !== null && dragHere.guideId === null && dragHere.mm !== null) {
-      // A new guide lands in Uncategorized.
       lines.push({
          id: NEW_GUIDE_ID, axis: dragHere.axis, atPt: dragHere.mm * PT_PER_MM, isSelected: true, isLit: dragHere.snapped, isFlashing: false,
-         color: guideCategoryOf(document, {}).color, isLocked: false, isDragged: true, isGhost: false,
+         color: guideCategoryOf(document, { category: dragHere.category }).color, isLocked: false, isDragged: true, isGhost: false,
       })
    }
-   return { masterId: master.id, lines: lines.filter(line => line.atPt <= guideExtentPt(line.axis, page) + SAME_LINE_PT) }
+   return { masterId: master.id, lines: onPaper([...lines, ...previewLines], page) }
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** The window's guide, drawn dashed as a ghost is: it takes no pointer and has no ruler mark. */
+function previewLine(preview: GuidePreview): GuideLineView {
+   return {
+      id: GUIDE_PREVIEW_ID, axis: preview.axis, atPt: preview.mm * PT_PER_MM, isSelected: false, isLit: false, isFlashing: false,
+      color: preview.color, isLocked: false, isDragged: false, isGhost: true,
+   }
+}
+
+function onPaper(lines: readonly GuideLineView[], page: PageSize): GuideLineView[] {
+   return lines.filter(line => line.atPt <= guideExtentPt(line.axis, page) + SAME_LINE_PT)
 }

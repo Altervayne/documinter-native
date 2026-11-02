@@ -40,6 +40,9 @@ import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
 import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/documentLanguage'
 import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
 import { TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
+import { resolvedGuideCategories } from './lib/typst/model/guideCategories'
+import { setGuideCategoryShown } from './lib/typst/model/guideCategoryOperations'
+import { newGuideAtCenter } from './lib/typst/newGuideDefaults'
 import type { NodeId, OperationResult, TypstDocument } from './lib/typst/model/types'
 import { fillCounted, fillShown, reportError, type ErrorContext } from './lib/errors'
 import { publishOpenDocuments, mirroredChangeCount } from './lib/recovery/recoveryMirror'
@@ -108,6 +111,7 @@ import { TypstPreviewPanel } from './organisms/TypstPreviewPanel'
 import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
 import { TypstFooterBar } from './organisms/TypstFooterBar'
 import { TypstLeafEditor } from './organisms/TypstLeafEditor'
+import { TypstNewGuideWindow } from './organisms/TypstNewGuideWindow'
 import { TypstStructurePanel } from './organisms/TypstStructurePanel'
 import { TypstBlockPanel } from './organisms/TypstBlockPanel'
 import { TypstBlocksPanel } from './organisms/TypstBlocksPanel'
@@ -2015,6 +2019,12 @@ export default function App() {
       dock.revealPanel('block')
    }
 
+   // View > Guides: a category's check is the Guides section's eye (a view choice, never an undo step), and New guide
+   // opens its window on the page template in view.
+   const toggleGuideCategory = (categoryId: string | null) => applyTypstView(document =>
+      setGuideCategoryShown(document, categoryId, !(resolvedGuideCategories(document).find(category => category.id === categoryId)?.isShown ?? true)))
+   const openNewGuideInView = () => typstEditingState.openNewGuide(newGuideAtCenter(typstEditingState.readout.get().page?.masterId ?? null))
+
    // The Typst menus the header and the Typst page background both show, built once so the two cannot drift.
    const typstMenus: TypstShellMenus | null = kind !== 'typst' ? null : {
       documentMenu: {
@@ -2032,6 +2042,9 @@ export default function App() {
          onToggleRulers: toggleRulers,
          showGuides,
          onToggleGuides: toggleGuides,
+         guideCategories:       activeDocument?.kind === 'typst' ? resolvedGuideCategories(activeDocument.typst) : [],
+         onToggleGuideCategory: canZoom ? toggleGuideCategory : null,
+         onNewGuide:            canZoom ? openNewGuideInView : null,
       },
       highlightDataFields: { isOn: highlightDataFields, onToggle: toggleHighlightDataFields },
    }
@@ -2555,7 +2568,7 @@ interface TypstWorkspaceProps {
 }
 
 /** The workspace of a Typst tab: its editing seam for the page, the Structure panel and the node editor
- *  window, which it also hosts, and the position footer under it. A Documint tab passes through untouched. */
+ *  window, which it also hosts with the New guide window, and the position footer under it. A Documint tab passes through untouched. */
 function TypstWorkspace({ editing, showsFooter, children }: TypstWorkspaceProps) {
    const { t } = useLang()
    if (editing === null) return <>{children}</>
@@ -2582,6 +2595,7 @@ function TypstWorkspace({ editing, showsFooter, children }: TypstWorkspaceProps)
             >
                <TypstLeafEditor />
             </FloatingWindowBoundary>
+            <TypstNewGuideWindow />
          </TypstPressHost>
       </TypstEditingProvider>
    )

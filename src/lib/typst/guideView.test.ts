@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PT_PER_MM } from './pageContentArea'
 import { snapMove, snapResize } from './placedTransform'
-import { guideSnapBoxes, NEW_GUIDE_ID, pageGuideLayer, splitLitGuides } from './guideView'
+import { GUIDE_PREVIEW_ID, guideSnapBoxes, NEW_GUIDE_ID, pageGuideLayer, splitLitGuides } from './guideView'
 import { flowDocument, testMaster } from './emitTestDocuments'
 import { shownGuides } from './model/guideCategories'
 import type { PageGuide, PageMaster, TypstDocument } from './model/types'
@@ -29,7 +29,7 @@ function documentWith(extra: Partial<TypstDocument>): TypstDocument {
    return { ...flowDocument([], { masters: [testMaster()] }), ...extra }
 }
 
-const NOTHING = { document: documentWith({}), drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>() }
+const NOTHING = { document: documentWith({}), drag: null, selectedGuide: null, flashGuide: null, litIds: new Set<string>(), preview: null }
 
 // A threshold of 6 screen pixels at one pixel per point.
 const THRESHOLD_PT = 6
@@ -171,5 +171,20 @@ describe('the guides a page draws', () => {
       expect(own.lines.at(-1)).toMatchObject({ id: NEW_GUIDE_ID, axis: 'horizontal', isDragged: true })
       const other = pageGuideLayer({ master: master({ id: 'cover' }), page: A4, isShown: true, ...NOTHING, drag })
       expect(other.lines.some(line => line.id === NEW_GUIDE_ID)).toBe(false)
+   })
+
+   it('draw a new guide in the color of the category it goes to', () => {
+      const document = documentWith({ guideCategories: [{ id: 'columns', name: 'Columns', color: '#be185d' }] })
+      const drag = { masterId: 'letterhead', guideId: null, axis: 'vertical' as const, mm: 60, snapped: false, removing: false, category: 'columns' }
+      expect(pageGuideLayer({ master: master(), page: A4, isShown: true, ...NOTHING, document, drag }).lines.at(-1)).toMatchObject({ id: NEW_GUIDE_ID, color: '#be185d' })
+   })
+
+   it('show the guide of the New guide window dashed on every page of its template, guides shown or not', () => {
+      const preview = { masterId: 'letterhead', axis: 'vertical' as const, mm: 105, color: '#0e7490' }
+      const shown = pageGuideLayer({ master: master(), page: A4, isShown: true, ...NOTHING, preview })
+      expect(shown.lines.at(-1)).toMatchObject({ id: GUIDE_PREVIEW_ID, axis: 'vertical', color: '#0e7490', isGhost: true })
+      expect(shown.lines.at(-1)?.atPt).toBeCloseTo(105 * PT_PER_MM, 9)
+      expect(pageGuideLayer({ master: master(), page: A4, isShown: false, ...NOTHING, preview }).lines.map(line => line.id)).toEqual([GUIDE_PREVIEW_ID])
+      expect(pageGuideLayer({ master: master({ id: 'cover' }), page: A4, isShown: true, ...NOTHING, preview }).lines.some(line => line.id === GUIDE_PREVIEW_ID)).toBe(false)
    })
 })

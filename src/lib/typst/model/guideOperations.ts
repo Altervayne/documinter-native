@@ -11,11 +11,12 @@
 import { CUSTOM_PAPER_MAX_MM, pageSizeMm } from '../paperCatalog'
 import { MM_PER_UNIT, roundMillimetres } from '../../lengthUnits'
 import { guideCategoryById, isGuideColor, isGuideLocked } from './guideCategories'
+import { addGuideCategory } from './guideCategoryOperations'
 import { masterShape } from './templateOperations'
 
 // -- Type Imports --
 import type { PaperDimensions } from '../paperCatalog'
-import type { GuidePosition, NodeId, OperationResult, PageGuide, PageMaster, TypstDocument } from './types'
+import type { GuideCategory, GuidePosition, NodeId, OperationResult, PageGuide, PageMaster, TypstDocument } from './types'
 
 // #############
 // # CONSTANTS #
@@ -215,4 +216,13 @@ export function setGuideCategory(document: TypstDocument, masterId: NodeId, guid
       const { category: _previous, ...rest } = guide
       return storedGuide({ ...rest, ...destination }, guide.at)
    })
+}
+
+/** Adds a category and a guide in it, as one change: refused whole when either is refused, so a refused guide never
+ *  leaves an empty category behind. */
+export function addGuideInNewCategory(document: TypstDocument, masterId: NodeId, category: GuideCategory, guide: PageGuide): OperationResult {
+   const withCategory = addGuideCategory(document, category)
+   if (withCategory.document === document) return unchanged(document)
+   const added = addGuide(withCategory.document, masterId, { ...guide, category: category.id })
+   return added.document === withCategory.document ? unchanged(document) : added
 }

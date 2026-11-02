@@ -3,17 +3,19 @@
  * needs the pointer over a page's height, a vertical one over its width), the lines it snaps to on that page, and the
  * position it takes. Within 6 screen pixels of a line (the paper's edges and center, the margins, every drawn box
  * edge and the other guides) it snaps; otherwise it lands on the ruler's smallest visible tick, and Alt places it
- * freely to the tenth of a millimetre. Over a ruler or off the paper, a dragged guide is on its way out.
+ * freely to the tenth of a millimetre. Over a ruler or off the paper, a dragged guide is on its way out. A ruler menu's
+ * New guide opens on the ruler's own measure: the pressed point lands on the smallest visible tick, unsnapped.
  */
 
 // -- Type Imports --
 import type { ClickRegion } from './compilePreview'
-import type { PageGuide } from './model/types'
+import type { GuidePosition, PageGuide } from './model/types'
 import type { PageRect, PageSize } from './pageContentArea'
 import type { PaperDimensions } from './paperCatalog'
 import type { LengthUnit } from '../lengthUnits'
 
 // -- Utils Imports --
+import { roundMillimetres } from '../lengthUnits'
 import { guideMillimetres } from './model/guideOperations'
 import { PT_PER_MM } from './pageContentArea'
 import { quantize, tickPlan } from './rulerScale'
@@ -74,6 +76,13 @@ export interface GuideLinesInput {
 export interface GuideDrop {
    mm:      number
    snapped: boolean
+}
+
+/** The guide a ruler menu's New guide opens on: its template, its direction and its position. */
+export interface RulerNewGuide {
+   masterId: string
+   axis:     GuideAxis
+   at:       GuidePosition
 }
 
 interface GuideDropInput {
@@ -154,6 +163,22 @@ export function guideDropAt({ axis, rawPt, page, lines, pxPerPt, unit, free, sna
    }
    const plan = tickPlan(unit, pxPerPt * PT_PER_MM)
    return { mm: Math.min(extentMm, Math.max(0, quantize(clampedPt / PT_PER_MM, plan))), snapped: false }
+}
+
+/** The guide a ruler menu's New guide opens on, the menu opened at (`clientX`, `clientY`). The top ruler measures across
+ *  the page, so it gives a vertical guide at the pressed x on the page it follows (`followedPage`); the left ruler a
+ *  horizontal one at the pressed y on the nearest page; both on the smallest visible tick in `unit`, held on the
+ *  paper. The corner has no pressed point: a vertical guide at 50 % on the followed page. Null with no page drawn. */
+export function rulerPressGuide(side: 'top' | 'left' | 'corner', pages: readonly GuidePageBox[], clientX: number, clientY: number, followedPage: number | null, unit: LengthUnit): RulerNewGuide | null {
+   const followed = pages.find(page => page.index === followedPage) ?? pages[0]
+   if (side === 'corner') return followed === undefined ? null : { masterId: followed.masterId, axis: 'vertical', at: { unit: 'percent', value: 50 } }
+   const page = side === 'top' ? followed : nearestPage(pages, clientY)
+   if (page === undefined) return null
+   const axis: GuideAxis = side === 'top' ? 'vertical' : 'horizontal'
+   const pxPerPt = page.width / page.widthPt
+   const rawPt = (side === 'top' ? clientX - page.left : clientY - page.top) / pxPerPt
+   const drop = guideDropAt({ axis, rawPt, page: { widthPt: page.widthPt, heightPt: page.heightPt }, lines: [], pxPerPt, unit, free: false, snapping: false })
+   return { masterId: page.masterId, axis, at: { unit: 'mm', value: roundMillimetres(drop.mm) } }
 }
 
 /** Which way an arrow key nudges a guide of `axis`: the left and right arrows a vertical guide, up and down a

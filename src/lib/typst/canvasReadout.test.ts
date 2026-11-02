@@ -119,7 +119,7 @@ describe('canvasReadoutOf', () => {
    it('reads the paper of the page in view, the page and the zoom', () => {
       const readout = canvasReadoutOf(input({ pageInView: 1 }), t)
       expect(readout.paper).toEqual({ name: 'A4', widthMm: 297, heightMm: 210 })
-      expect(readout.page).toEqual({ number: 2, count: 2 })
+      expect(readout.page).toEqual({ number: 2, count: 2, masterId: input().pageMasters[1].id })
       expect(readout.zoomPercent).toBe(53)
    })
 

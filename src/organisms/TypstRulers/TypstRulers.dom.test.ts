@@ -13,6 +13,7 @@ import type { Lang } from '../../lib/i18n'
 import type { LengthUnit } from '../../lib/lengthUnits'
 import type { PageMaster } from '../../lib/typst/model/types'
 import type { PageGuideLayer } from '../../lib/typst/guideView'
+import type { NewGuideAsk } from '../../lib/typst/newGuideDefaults'
 
 // The rulers over a canvas of A4 pages laid out like the real one (a column 24 px in, 32 px of padding and of gap),
 // their boxes on screen reported from the scroll offsets, since jsdom lays nothing out.
@@ -40,6 +41,7 @@ let setUnit: ReturnType<typeof vi.fn<(unit: LengthUnit) => void>>
 let onHide: ReturnType<typeof vi.fn<() => void>>
 let onToggleGuides: ReturnType<typeof vi.fn<() => void>>
 let onGuidePress: ReturnType<typeof vi.fn<(side: 'top' | 'left', event: ReactPointerEvent<HTMLDivElement>) => void>>
+let onNewGuide: ReturnType<typeof vi.fn<(ask: NewGuideAsk) => void>>
 let originalRect: typeof Element.prototype.getBoundingClientRect
 // Made once per test, outside the harness's render.
 let areaRef: RefObject<HTMLDivElement | null>
@@ -81,7 +83,7 @@ function Canvas({ scene }: { scene: Scene }) {
       showsRulers: scene.showsRulers,
       rulers:      createElement(TypstRulers, {
          areaRef, scrollRef, bodies, selection: scene.selection, zoomPercent: scene.percent, onHide,
-         guides: pages.map(() => scene.guides), showGuides: scene.showGuides, onToggleGuides, onGuidePress,
+         guides: pages.map(() => scene.guides), showGuides: scene.showGuides, onToggleGuides, onGuidePress, onNewGuide,
       }),
       children:    createElement('div', { ref: scrollRef, 'data-scroll': '' },
          createElement('div', { 'data-column': '' }, pages.map((page, index) => createElement('div', {
@@ -89,6 +91,7 @@ function Canvas({ scene }: { scene: Scene }) {
             'data-page-index':     index,
             'data-page-width-pt':  page.widthPt,
             'data-page-height-pt': page.heightPt,
+            'data-page-master':    scene.masters[Math.min(index, scene.masters.length - 1)].id,
             'data-percent':        scene.percent,
          })))),
    })
@@ -155,6 +158,7 @@ beforeEach(() => {
    onHide = vi.fn<() => void>()
    onToggleGuides = vi.fn<() => void>()
    onGuidePress = vi.fn<(side: 'top' | 'left', event: ReactPointerEvent<HTMLDivElement>) => void>()
+   onNewGuide = vi.fn<(ask: NewGuideAsk) => void>()
    areaRef = createRef<HTMLDivElement>()
    scrollRef = createRef<HTMLDivElement>()
    originalRect = Element.prototype.getBoundingClientRect
@@ -287,6 +291,42 @@ describe('the ruler menu', () => {
       expect(setUnit).toHaveBeenCalledWith('in')
       act(() => { Array.from(document.body.querySelectorAll('button')).find(candidate => candidate.textContent?.startsWith('Hide rulers'))?.click() })
       expect(onHide).toHaveBeenCalledOnce()
+   })
+
+   it('offers New guide... right under Guides, before Hide rulers', () => {
+      render()
+      act(() => { container.querySelector<HTMLButtonElement>('[data-ruler-corner]')?.click() })
+      const menu = document.body.querySelector('[data-context-menu]')!
+      const rows = Array.from(menu.children, child => (child.matches('[data-menu-row]') ? child.textContent ?? '' : child.matches('.h-px') ? '---' : null)).filter(row => row !== null)
+      expect(rows.slice(-4)).toEqual(['GuidesCtrl+;', 'New guide...', '---', 'Hide rulersCtrl+R'])
+   })
+
+   it('opens the New guide window from the top ruler on a vertical guide at the x pressed, in the unit', () => {
+      render({ percent: 300 })
+      const pxPerMm = 3 * CSS_PX_PER_PT * 72 / 25.4
+      const event = new MouseEvent('contextmenu', { clientX: SCROLL_BOX.left + COLUMN_LEFT_PX + 71.5 * pxPerMm, clientY: SCROLL_BOX.top - 10, bubbles: true, cancelable: true })
+      act(() => { container.querySelector('[data-ruler="top"]')?.dispatchEvent(event) })
+      act(() => { button('New guide...')?.click() })
+      expect(onNewGuide).toHaveBeenCalledWith({ masterId: LETTERHEAD.id, axis: 'vertical', at: { unit: 'mm', value: 71.5 } })
+   })
+
+   it('opens it from the left ruler on a horizontal guide at the y pressed on the page under it', () => {
+      const cover = { ...LETTERHEAD, id: 'cover' }
+      render({ percent: 300, masters: [LETTERHEAD, cover] })
+      const pxPerMm = 3 * CSS_PX_PER_PT * 72 / 25.4
+      scrollTo(PADDING_PX + pageHeightPx(300) + GAP_PX)
+      // The top of page two now sits at the top of the scroll area.
+      const event = new MouseEvent('contextmenu', { clientX: SCROLL_BOX.left - 10, clientY: SCROLL_BOX.top + 138 * pxPerMm, bubbles: true, cancelable: true })
+      act(() => { container.querySelector('[data-ruler="left"]')?.dispatchEvent(event) })
+      act(() => { button('New guide...')?.click() })
+      expect(onNewGuide).toHaveBeenCalledWith({ masterId: 'cover', axis: 'horizontal', at: { unit: 'mm', value: 138 } })
+   })
+
+   it('opens it from the corner on a vertical guide at 50 %', () => {
+      render()
+      act(() => { container.querySelector<HTMLButtonElement>('[data-ruler-corner]')?.click() })
+      act(() => { button('New guide...')?.click() })
+      expect(onNewGuide).toHaveBeenCalledWith({ masterId: LETTERHEAD.id, axis: 'vertical', at: { unit: 'percent', value: 50 } })
    })
 
    it('opens on a right-click on either ruler', () => {

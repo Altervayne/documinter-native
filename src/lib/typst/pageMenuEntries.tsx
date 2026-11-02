@@ -18,9 +18,9 @@ import { dropListPlace } from './catalogDropTarget'
 import { pasteEntry } from './clipboardMenuEntries'
 import { TYPST_DOCUMENT_LOOK } from './emitDocument'
 import { insertRefusal } from './insertRefusal'
-import { isGuideLocked } from './model/guideCategories'
 import { findMaster } from './model/nodeIndex'
 import { canAnchor } from './model/placedAnchors'
+import { newGuideCategory } from './newGuideDefaults'
 import { FLOW_INSERT_KINDS, TEMPLATE_INSERT_KINDS, menuGroup, tidyMenu } from './nodeMenuEntries'
 import { pageViewGroup } from './pageViewMenu'
 import { zoomLevelText, zoomMenuEntries } from './zoomMenu'
@@ -39,6 +39,7 @@ import type { PasteAvailability } from './clipboard/menuState'
 import type { GuideAxis } from './guideGesture'
 import type { NodeId, TypstDocument } from './model/types'
 import type { PageViewInput } from './pageViewMenu'
+import type { ViewMenuAction } from '../../molecules/ViewMenu'
 
 // #########
 // # TYPES #
@@ -78,6 +79,8 @@ export interface PageMenuInput {
    zoomPercent:      number | null
    /** Highlight data fields, offered on a data document only; null elsewhere. */
    highlight:        HighlightDataFieldsToggle | null
+   /** The category the tab's last guide went to (null for Uncategorized), where a guide added here goes. */
+   lastGuideCategory: string | null
    /** The Document menu, as the header has it; null without one. */
    documentMenu:     TypstDocumentMenuOptions | null
    commands:         PageMenuCommands
@@ -163,17 +166,18 @@ function insertHereEntries(input: PageMenuInput): ContextMenuEntry[] {
 /** Page view: Rulers and Guides as the View menu has them, a guide at the pointer on a page, the zoom, and
  *  Highlight data fields on a data document. */
 function pageViewEntries(input: PageMenuInput): ContextMenuEntry[] {
-   const { t, document, place, pageView, zoomPercent, highlight, commands } = input
+   const { t, document, place, pageView, zoomPercent, highlight, lastGuideCategory, commands } = input
    const items: ContextMenuEntry[] = []
    if (pageView !== null) {
-      for (const action of pageViewGroup(pageView, t).items) {
-         if (action.id !== 'rulers' && action.id !== 'guides') continue
-         items.push({ id: action.id, label: action.label, shortcut: action.shortcut, checked: action.checked, disabled: action.disabled, onSelect: action.onSelect })
+      for (const item of pageViewGroup(pageView, t).items) {
+         // The page menu keeps one Guides check: the View menu's Show guides, under the submenu's label.
+         const action = 'kind' in item ? item.entries.find((entry): entry is ViewMenuAction => 'id' in entry && entry.id === 'show-guides') : item
+         if (action === undefined || (item.id !== 'rulers' && item.id !== 'guides')) continue
+         items.push({ id: item.id, label: item.label, shortcut: action.shortcut, checked: action.checked, disabled: action.disabled, onSelect: action.onSelect })
       }
    }
    if (place.kind === 'page') {
-      // A new guide goes to Uncategorized.
-      const isLocked = isGuideLocked(document, {})
+      const isLocked = newGuideCategory(document, lastGuideCategory).isLocked
       const refused = isLocked ? { disabled: true, hint: t.typstGuidesLocked, title: t.typstGuidesLocked } : {}
       items.push(
          { id: 'guide:vertical', label: t.typstMenuAddGuideVertical, icon: <SeparatorVertical size={ICON} />, ...refused, onSelect: () => commands.addGuide('vertical') },

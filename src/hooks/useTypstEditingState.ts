@@ -16,6 +16,8 @@ import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
+import type { GuidePreview } from '../lib/typst/guideView'
+import type { NewGuideAsk, NewGuideRequest } from '../lib/typst/newGuideDefaults'
 
 export interface TypstEditingState {
    selectedId:       NodeId | null
@@ -68,6 +70,13 @@ export interface TypstEditingState {
    guideFieldFocus:  string | null
    focusGuideField:  (guideId: string | null) => void
    readout:          CanvasReadoutStore
+   newGuideRequest:  NewGuideRequest | null
+   openNewGuide:     (ask: NewGuideAsk) => void
+   closeNewGuide:    () => void
+   newGuidePreview:  GuidePreview | null
+   previewNewGuide:  (preview: GuidePreview | null) => void
+   lastGuideCategory: string | null
+   noteGuideCategory: (categoryId: string | null) => void
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
@@ -90,8 +99,8 @@ function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
 /** The selected node and the page it was clicked on, the pending reveal or Go to error, the open editor window,
  *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
- *  their boxes), a Position switch asked from a panel, the name to focus and the ring a menu previews, of the
- *  active tab, cleared when the tab changes: node ids belong to one document. Template mode reads as off once its
+ *  their boxes), a Position switch asked from a panel, the name to focus, the ring a menu previews, the New guide
+ *  window with its guide and the category the last guide went to, of the active tab, cleared when the tab changes: node ids belong to one document. Template mode reads as off once its
  *  template is gone, and selecting a node of the main flow leaves it. The editor window shows only where the mode
  *  lets its node be typed. The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
  *  and a selected node exclude each other; the guide's selection ends with template mode and when the guide goes
@@ -120,6 +129,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [previewRingId, setPreviewRingId]       = useState<NodeId | null>(null)
    const [selectedGuide, setSelectedGuide]       = useState<TypstGuideRef | null>(null)
    const [guideFieldFocus, setGuideFieldFocus]   = useState<string | null>(null)
+   const [newGuideRequest, setNewGuideRequest]   = useState<NewGuideRequest | null>(null)
+   const [newGuidePreview, setNewGuidePreview]   = useState<GuidePreview | null>(null)
+   const [lastGuideCategory, setLastGuideCategory] = useState<string | null>(null)
    // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
    const [readout, setReadout]                   = useState(createCanvasReadoutStore)
 
@@ -149,6 +161,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setSelectedGuide(null)
       setGuideFieldFocus(null)
       setReadout(createCanvasReadoutStore())
+      setNewGuideRequest(null)
+      setNewGuidePreview(null)
+      setLastGuideCategory(null)
    }
 
    const isOwner = owner === tabKey
@@ -272,5 +287,15 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       guideFieldFocus:   isOwner ? guideFieldFocus : null,
       focusGuideField:   setGuideFieldFocus,
       readout,
+      newGuideRequest:   isOwner ? newGuideRequest : null,
+      openNewGuide:      ask => setNewGuideRequest(current => ({ ...ask, serial: (current?.serial ?? 0) + 1 })),
+      closeNewGuide:     () => {
+         setNewGuideRequest(null)
+         setNewGuidePreview(null)
+      },
+      newGuidePreview:   isOwner ? newGuidePreview : null,
+      previewNewGuide:   setNewGuidePreview,
+      lastGuideCategory: isOwner ? lastGuideCategory : null,
+      noteGuideCategory: setLastGuideCategory,
    }
 }

@@ -4,9 +4,10 @@
  * guide follows the pointer on every page of its template (see guideGesture for where it lands), the pointer keeps
  * the guide's resize cursor whatever it crosses, and the release commits once. A new guide keeps the current selection and flashes where it lands; a moved guide is selected. Over a
  * ruler or off the paper a moved guide is removed on release and a new one is dropped. A guide of a locked category
- * does not move, and no guide is dragged out while Uncategorized, where new guides go, is locked: the drag shows the
- * refusal instead. A moved percent guide stays a percent. Guides of a hidden category catch nothing. Escape puts everything back, and an undo that
- * takes the moved guide away ends the drag. A press that never travels selects the guide pressed. Add a guide here,
+ * does not move. A new guide goes to the category the last guide went to, or to Uncategorized when that one is locked
+ * or gone; with Uncategorized locked too, the drag shows the refusal instead. A new guide's hidden category is shown
+ * again, so the guide is never added unseen. A moved percent guide stays a percent. Guides of a hidden category catch
+ * nothing. Escape puts everything back, and an undo that takes the moved guide away ends the drag. A press that never travels selects the guide pressed. Add a guide here,
  * in the page's menu, lands a new guide at a point as a ruler drag released there would.
  */
 
@@ -23,18 +24,21 @@ import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 import type { ClickRegion } from '../lib/typst/compilePreview'
 import type { PageMaster, TypstDocument } from '../lib/typst/model/types'
 import type { GuideAxis, GuideDrop, GuidePageBox, GuidePlace } from '../lib/typst/guideGesture'
+import type { ResolvedGuideCategory } from '../lib/typst/model/guideCategories'
 import type { LengthUnit } from '../lib/lengthUnits'
 import type { GuideDragPreview } from '../lib/typst/guideView'
 
 // -- Utils Imports --
-import { pagePointNear } from '../lib/typst/canvasPages'
+import { guidePageBoxesOf, pagePointNear } from '../lib/typst/canvasPages'
 import { isGuideLocked, shownGuides } from '../lib/typst/model/guideCategories'
+import { setGuideCategoryShown } from '../lib/typst/model/guideCategoryOperations'
 import {
    addGuide, guideLyingAt, guidePositionIn, guidePositionUnit, guidesOf, masterPaperMm, moveGuide, removeGuide,
 } from '../lib/typst/model/guideOperations'
 import { typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { contentAreaOfPage } from '../lib/typst/pageContentArea'
 import { GUIDE_ACTIVATION_PX, guideDropAt, guidePlaceAt, guideSnapLines } from '../lib/typst/guideGesture'
+import { categoryField, newGuideCategory } from '../lib/typst/newGuideDefaults'
 
 // #############
 // # CONSTANTS #
@@ -105,25 +109,6 @@ function masterById(document: TypstDocument, masterId: string): PageMaster | und
    return document.masters.find(master => master.id === masterId)
 }
 
-/** The pages drawn in the scroll area, as a guide drag reads them. */
-function pageBoxesOf(scroller: Element): GuidePageBox[] {
-   return Array.from(scroller.querySelectorAll<HTMLElement>('[data-page-index]'), element => {
-      const box = element.getBoundingClientRect()
-      const widthPt = Number(element.dataset.pageWidthPt ?? 0)
-      const heightPt = Number(element.dataset.pageHeightPt ?? 0)
-      return {
-         index:    Number(element.dataset.pageIndex),
-         masterId: element.dataset.pageMaster ?? '',
-         left:     box.left,
-         top:      box.top,
-         width:    box.width,
-         height:   widthPt > 0 ? heightPt * box.width / widthPt : 0,
-         widthPt,
-         heightPt,
-      }
-   }).filter(page => page.widthPt > 0 && page.width > 0)
-}
-
 /** Where a guide of `axis` lands at `rawPt` of a page: on a line within reach, else on the ruler's tick. */
 function landingOf(axis: GuideAxis, place: { page: GuidePageBox; rawPt: number }, document: TypstDocument, master: PageMaster, exceptId: string | null, settings: LandingSettings, free: boolean): GuideDrop {
    const { page } = place
@@ -170,6 +155,11 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       scrollRef.current?.focus({ preventScroll: true })
    }
 
+   /** The category a new guide goes to now. */
+   function newGuideTarget(): ResolvedGuideCategory {
+      return newGuideCategory(documentRef.current, editing.lastGuideCategory)
+   }
+
    function flashGuide(guide: TypstGuideRef): void {
       setFlash(guide)
       window.clearTimeout(flashTimer.current)
@@ -203,10 +193,10 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
          setDrag(null)
       }
 
-      /** Whether the drag moves a locked guide: the moved guide's category, or Uncategorized's for a new guide. */
+      /** Whether the drag moves a locked guide, or adds one where no new guide may go. */
       function isRefused(): boolean {
          const document = documentRef.current
-         if (source.kind === 'create') return isGuideLocked(document, {})
+         if (source.kind === 'create') return newGuideTarget().isLocked
          const moved = guidesOf(masterById(document, source.masterId) ?? {}).find(guide => guide.id === source.guideId)
          return moved !== undefined && isGuideLocked(document, moved)
       }
@@ -214,7 +204,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
       function placeOf(clientX: number, clientY: number): GuidePlace {
          const box = scroller.getBoundingClientRect()
          const overRuler = clientX < box.left || clientY < box.top
-         const pages = pageBoxesOf(scroller)
+         const pages = guidePageBoxesOf(scroller)
          return guidePlaceAt(source.axis, pages, clientX, clientY, overRuler, source.kind === 'move' ? source.masterId : null)
       }
 
@@ -252,6 +242,7 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
             clientX:      moveEvent.clientX,
             clientY:      moveEvent.clientY,
             templateName: master?.name ?? '',
+            ...(source.kind === 'create' ? categoryField(newGuideTarget()) : {}),
          }
          if (place.kind === 'page' && master !== undefined) {
             const drop = landingOf(source.axis, place, document, master, next.guideId, snapshot, moveEvent.altKey)
@@ -306,12 +297,15 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
          selectGuide({ masterId, guideId: landedOn?.id ?? guideId })
          return
       }
-      if (released.mm === null) return
+      const target = newGuideTarget()
+      if (released.mm === null || target.isLocked) return
       const at = { unit: 'mm', value: released.mm } as const
       const existing = guideLyingAt(master, source.axis, at)
       const guideId = existing?.id ?? crypto.randomUUID()
       if (existing === undefined) {
-         editing.commit(undoKind, document => addGuide(document, masterId, { id: guideId, axis: source.axis, at }), { coalesce: false })
+         if (!target.isShown) editing.applyView(document => setGuideCategoryShown(document, target.id, true))
+         editing.commit(undoKind, document => addGuide(document, masterId, { id: guideId, axis: source.axis, at, ...categoryField(target) }), { coalesce: false })
+         editing.noteGuideCategory(target.id)
       }
       // The selection stays where it was: the new guide only flashes.
       flashGuide({ masterId, guideId })
@@ -320,10 +314,10 @@ export function useTypstGuideDrag({ scrollRef, regions, snapping, onRefused }: G
    function addAt(axis: GuideAxis, clientX: number, clientY: number): void {
       const scroller = scrollRef.current
       if (scroller === null) return
-      const place = guidePlaceAt(axis, pageBoxesOf(scroller), clientX, clientY, false, null)
+      const place = guidePlaceAt(axis, guidePageBoxesOf(scroller), clientX, clientY, false, null)
       const master = place.kind === 'page' ? masterById(documentRef.current, place.page.masterId) : undefined
       if (place.kind !== 'page' || master === undefined) return
-      if (isGuideLocked(documentRef.current, {})) {
+      if (newGuideTarget().isLocked) {
          const near = pagePointNear(scroller, clientX, clientY)
          if (near !== null) onRefused(near.page, near.point)
          return

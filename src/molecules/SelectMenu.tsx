@@ -33,6 +33,10 @@ export interface SelectMenuOption<Value extends string> {
    disabled?: boolean
    /** The option's tooltip, for a short label that needs its full name. */
    title?:    string
+   /** A glyph at the end of the option, before its check: a status such as a lock. */
+   trailing?: ReactNode
+   /** A hairline above the option, setting it apart from the ones before (an action ending the list). */
+   separatorBefore?: boolean
 }
 
 interface SelectMenuProps<Value extends string> {
@@ -331,6 +335,7 @@ function SelectMenuList<Value extends string>({
                   title={option.title}
                   className={clsx(
                      'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
+                     option.separatorBefore === true && 'mt-1 border-t border-border',
                      option.disabled ? 'cursor-default opacity-30' : 'cursor-pointer',
                      selectedOptionClassName(isSelected, isActive && !option.disabled),
                   )}
@@ -339,6 +344,7 @@ function SelectMenuList<Value extends string>({
                >
                   {option.icon && <span className="inline-flex shrink-0" aria-hidden="true">{option.icon}</span>}
                   <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {option.trailing !== undefined && <span className="inline-flex shrink-0 text-muted" aria-hidden="true">{option.trailing}</span>}
                   {isSelected && <Check size={13} className="shrink-0 text-accent-text" aria-hidden="true" />}
                </li>
             )
