@@ -1,7 +1,7 @@
 /*
  * The Content section of page template content outside template mode, where the template is filled, not built: a
- * slot block's text (always typeable), a page item's text when the frame's lock allows it, and an image's picture
- * with Replace when the lock allows that. What the lock holds is said in the panel's notes.
+ * slot block's text (always typeable; a quote's source too), a page item's text when the frame's lock allows it, and
+ * an image's picture with Replace when the lock allows that. What the lock holds is said in the panel's notes.
  */
 
 // -- Type Imports --
@@ -17,6 +17,7 @@ import { canReplaceImage } from '../../lib/typst/editPermissions'
 // -- Component Imports --
 import { PANEL_TEXT_CLASS } from '../../molecules/typstPanelClasses'
 import { ImagePictureField } from './ImagePictureField'
+import { QuoteContentFields } from './QuoteContentFields'
 import { TypstContentField } from '../TypstContentField'
 
 interface FilledContentFieldsProps {
@@ -29,17 +30,19 @@ export function FilledContentFields({ nodeId, onOpenEditor }: FilledContentField
    const editing = useTypstEditing()
    const { text, image } = filledContentOf(editing.document, nodeId)
    const operations = useTypstNodeOperations(text?.id ?? null)
+   const textPlaceholder = text?.slot !== undefined && text.slot.placeholder.trim() !== '' ? text.slot.placeholder : t.typstCanvasContentPlaceholder
 
    return (
       <>
-         {text !== null && operations !== null && (
+         {text !== null && operations !== null && text.type === 'quote' && <QuoteContentFields leaf={text} textPlaceholder={textPlaceholder} />}
+         {text !== null && operations !== null && text.type !== 'quote' && (
             <TypstContentField
                key={text.id}
                nodeId={text.id}
                field={{ kind: 'richText' }}
                content={text.richText ?? []}
                onCommit={richText => operations.patchText({ richText })}
-               placeholder={text.slot !== undefined && text.slot.placeholder.trim() !== '' ? text.slot.placeholder : t.typstCanvasContentPlaceholder}
+               placeholder={textPlaceholder}
                className={PANEL_TEXT_CLASS}
             />
          )}

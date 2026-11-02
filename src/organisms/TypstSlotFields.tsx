@@ -1,8 +1,9 @@
 /*
  * The Fill-in slot section of a text block in the Block panel, while the block is a slot (the section's plus and
  * minus turn the setting on and off; its label is the name in the panel header): a help line, its placeholder (the
- * page shows the label while it is empty), and its overflow rule while the block sits in a fixed-size placed frame,
- * the only place the rule does anything. The placeholder commits on leaving its field; each change is one undo step.
+ * page shows the label while it is empty; a quote has a second for its source, its stock text the field's own
+ * placeholder), and its overflow rule while the block sits in a fixed-size placed frame, the only place the rule
+ * does anything. The placeholders commit on leaving their field; each change is one undo step.
  */
 
 // -- Icon Imports --
@@ -36,7 +37,7 @@ const SHRINK_FLOOR_PT = 8
 // #############
 
 interface TypstSlotFieldsProps {
-   /** A text block set as a slot: a paragraph, a heading or a callout. */
+   /** A text block set as a slot: a paragraph, a heading, a callout or a quote. */
    leaf: BlockNode
 }
 
@@ -46,6 +47,7 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
    const slot = leaf.slot
    if (slot === undefined) return null
    const frame = slotFrameOf(editing.document, leaf.id)
+   const isQuote = leaf.type === 'quote'
    const commit = (next: SlotSetting, property: string): void => {
       editing.commit(typstPropertyUndoKind(leaf.id, property), document => setSlotKeepingName(document, leaf.id, next), { coalesce: false })
    }
@@ -54,13 +56,13 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
       <div className="flex flex-col gap-3" data-slot-fields={leaf.id}>
          <span className="text-[11.5px] leading-snug text-muted">{t.typstSlotSectionHelp}</span>
 
-         <TypstInspectorField label={t.typstSlotPlaceholder} help={t.typstSlotPlaceholderHelp}>
+         <TypstInspectorField label={isQuote ? t.typstSlotTextPlaceholder : t.typstSlotPlaceholder} help={t.typstSlotPlaceholderHelp}>
             <input
                key={`${leaf.id}:${slot.placeholder}`}
                type="text"
                defaultValue={slot.placeholder}
                placeholder={slot.label}
-               aria-label={t.typstSlotPlaceholder}
+               aria-label={isQuote ? t.typstSlotTextPlaceholder : t.typstSlotPlaceholder}
                onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
                onBlur={event => {
                   const placeholder = event.currentTarget.value
@@ -70,13 +72,33 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
             />
          </TypstInspectorField>
 
+         {isQuote && (
+            <TypstInspectorField label={t.typstSlotSourcePlaceholder} help={t.typstSlotSourcePlaceholderHelp}>
+               <input
+                  key={`${leaf.id}:source:${slot.sourcePlaceholder ?? ''}`}
+                  type="text"
+                  defaultValue={slot.sourcePlaceholder ?? ''}
+                  placeholder={t.quoteSourcePlaceholder}
+                  aria-label={t.typstSlotSourcePlaceholder}
+                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                  onBlur={event => {
+                     const sourcePlaceholder = event.currentTarget.value
+                     if (sourcePlaceholder === (slot.sourcePlaceholder ?? '')) return
+                     const { sourcePlaceholder: _previous, ...rest } = slot
+                     commit(sourcePlaceholder === '' ? rest : { ...rest, sourcePlaceholder }, 'slotSourcePlaceholder')
+                  }}
+                  className={PANEL_INPUT_CLASS}
+               />
+            </TypstInspectorField>
+         )}
+
          {frame !== null && (
             <TypstInspectorField
                label={t.typstSlotOverflow}
                help={overflowHelp(slot.overflow, t)}
                reset={slot.overflow === undefined ? null : {
                   to:      t.typstSlotWarn,
-                  onReset: () => commit({ label: slot.label, placeholder: slot.placeholder }, 'slotOverflow'),
+                  onReset: () => commit(withoutOverflow(slot), 'slotOverflow'),
                }}
             >
                <SegmentedIconToggle<SlotOverflow>
@@ -103,6 +125,11 @@ export function TypstSlotFields({ leaf }: TypstSlotFieldsProps) {
 // ###########
 // # HELPERS #
 // ###########
+
+function withoutOverflow(slot: SlotSetting): SlotSetting {
+   const { overflow: _overflow, ...rest } = slot
+   return rest
+}
 
 function overflowHelp(overflow: SlotOverflow | undefined, t: T): string {
    switch (overflow) {

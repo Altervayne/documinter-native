@@ -15,7 +15,7 @@ import type { BlockNode, FlowNode, OperationResult, PlacedNode, TypstDocument } 
 // The Block panel's Fill-in slot section over a stand-in editing seam that applies each commit: nothing on a block
 // that is not a slot (the section's plus makes it one), then its placeholder and, only inside a fixed-size placed
 // frame, its overflow rule with the reset back to Warn, each change one undo step, the block's text and formatting
-// untouched.
+// untouched. A quote adds a second placeholder, for its source, kept through every other change.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -30,6 +30,10 @@ const at = { dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 } } as con
 
 function block(extra: Partial<BlockNode> = {}): BlockNode {
    return leaf('text', 'p', { richText: [{ text: 'Claire Vasseur' }], align: 'right', ...extra })
+}
+
+function quoteBlock(extra: Partial<BlockNode> = {}): BlockNode {
+   return leaf('text', 'quote', { richText: [{ text: 'Claire Vasseur' }], richAttribution: [{ text: 'Source' }], ...extra })
 }
 
 function inFrame(body: FlowNode, size: Partial<PlacedNode>): TypstDocument {
@@ -137,10 +141,60 @@ describe('the Fill-in slot section', () => {
       expect(commits).toEqual(['typst-prop:text:slotOverflow', 'typst-prop:text:slotOverflow'])
    })
 
+   it('shows a quote two placeholders, the second one for its source with the stock text in the field', () => {
+      scene.document = flowDocument([quoteBlock({ slot: { label: 'Testimonial', placeholder: '' } })])
+      render()
+      expect(input('Text placeholder').placeholder).toBe('Testimonial')
+      expect(input('Source placeholder').placeholder).toBe('Author or source (optional)')
+      expect(input('Source placeholder').value).toBe('')
+      expect(container.textContent).toContain('Shown while the source is empty. Never printed.')
+      expect(container.querySelector('input[aria-label="Placeholder"]')).toBeNull()
+   })
+
+   it('commits the source placeholder of a quote, and removes it when cleared', () => {
+      scene.document = flowDocument([quoteBlock({ slot: { label: 'Testimonial', placeholder: 'What they said' } })])
+      render()
+      typeInto(input('Source placeholder'), 'Name, role')
+      expect(current().slot).toEqual({ label: 'Testimonial', placeholder: 'What they said', sourcePlaceholder: 'Name, role' })
+      expect(current()).toMatchObject({ type: 'quote', richText: [{ text: 'Claire Vasseur' }], richAttribution: [{ text: 'Source' }] })
+      typeInto(input('Source placeholder'), '')
+      expect(current().slot).toEqual({ label: 'Testimonial', placeholder: 'What they said' })
+      expect('sourcePlaceholder' in (current().slot ?? {})).toBe(false)
+      expect(commits).toEqual(['typst-prop:text:slotSourcePlaceholder', 'typst-prop:text:slotSourcePlaceholder'])
+   })
+
+   it('keeps the source placeholder when the text placeholder changes and when the overflow resets', () => {
+      scene.document = inFrame(
+         quoteBlock({ slot: { label: 'Testimonial', placeholder: '', sourcePlaceholder: 'Name, role', overflow: 'clip' } }),
+         { width: { unit: 'mm', value: 80 }, height: { unit: 'mm', value: 20 } },
+      )
+      render()
+      typeInto(input('Text placeholder'), 'What they said')
+      expect(current().slot).toEqual({ label: 'Testimonial', placeholder: 'What they said', sourcePlaceholder: 'Name, role', overflow: 'clip' })
+      act(() => container.querySelector<HTMLButtonElement>('[data-field-reset]')?.click())
+      expect(current().slot).toEqual({ label: 'Testimonial', placeholder: 'What they said', sourcePlaceholder: 'Name, role' })
+   })
+
+   it('shows no source placeholder on a paragraph slot', () => {
+      scene.document = flowDocument([block({ slot: { label: 'Recipient', placeholder: '' } })])
+      render()
+      expect(container.querySelector('input[aria-label="Source placeholder"]')).toBeNull()
+      expect(container.textContent).not.toContain('Source placeholder')
+      expect(input('Placeholder')).not.toBeNull()
+   })
+
    it('speaks French', () => {
       scene.document = flowDocument([block({ slot: { label: 'Client', placeholder: '' } })])
       render('fr')
       expect(container.textContent).toContain('Chaque document la remplit ; un modèle la garde vide.')
       expect(input('Texte indicatif').value).toBe('')
+   })
+
+   it('speaks French on a quote', () => {
+      scene.document = flowDocument([quoteBlock({ slot: { label: 'Témoignage', placeholder: '' } })])
+      render('fr')
+      expect(input('Indicatif du texte').placeholder).toBe('Témoignage')
+      expect(input('Indicatif de la source').placeholder).toBe('Auteur ou source (facultatif)')
+      expect(container.textContent).toContain('Affiché tant que la source est vide. Jamais imprimé.')
    })
 })

@@ -75,6 +75,13 @@ function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
                <span className="preview-heading-caption">{t.typstPreviewHeadingCaption}</span>
             </>
          )
+      case 'quote':
+         return (
+            <span className="preview-quote">
+               <span className="preview-quote-body"><Lines widths={[100, 88, 62]} /></span>
+               <span className="preview-quote-source"><span className="preview-line" /></span>
+            </span>
+         )
       case 'callout':
          return (
             <span className="preview-callout">

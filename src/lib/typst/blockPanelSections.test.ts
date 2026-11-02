@@ -57,6 +57,12 @@ describe('the section order', () => {
       expect(ids(document, 'text', withFields)).toEqual(['content', 'slot', 'layout', 'data', 'placedItems', 'link'])
    })
 
+   it('gives a quote its Content, slot, layout, placed items and link, as a paragraph', () => {
+      const document = flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Passage' }], richAttribution: [{ text: 'Source' }] })])
+      expect(ids(document, 'quote')).toEqual(['content', 'slot', 'layout', 'placedItems', 'link'])
+      expect(section(document, 'quote', 'slot').used).toBe(false)
+   })
+
    it('gives a table no Content section: its columns, rows and lines instead', () => {
       expect(ids(flowDocument([table()]), 'table')).toEqual(['columns', 'rowsLines', 'layout', 'placedItems', 'link'])
    })
