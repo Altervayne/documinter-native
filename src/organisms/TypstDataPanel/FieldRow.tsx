@@ -11,7 +11,7 @@ import { useLang } from '../../contexts/LangContext'
 import { ONE_LINE_LEADING } from '../../lib/oneLineText'
 import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { arrayAncestors, lastKey } from '../../lib/typst/model/dataPath'
-import { hexColorOf } from '../../lib/typst/model/dataValues'
+import { hexColorOf, imageValueLabel, isImageDataUri } from '../../lib/typst/model/dataValues'
 import { holdsFields } from '../../lib/typst/model/pressFields'
 import { dataTypeLabel } from '../../lib/typst/press/dataLabels'
 import { FIELD_ROW_GUTTER_PX, FIELD_ROW_INDENT_PX } from '../../lib/typst/press/fieldDropTarget'
@@ -52,7 +52,7 @@ interface FieldRowProps {
 const CHECKER = 'repeating-conic-gradient(#d4d7dd 0 25%, #ffffff 0 50%) 0 0 / 6px 6px'
 
 /** One field of the Data panel: its grip, type glyph, key in mono, the active sample's value (a Color field's with
- *  its swatch, an Image field's by its file name). A container folds from its chevron; a click on the row opens the
+ *  its swatch, an Image field's by its file name or its data URI's type). A container folds from its chevron; a click on the row opens the
  *  field's settings under it; the whole row drags. The data attributes are the tree position the drag reads. */
 export function FieldRow({
    row, value, isOptional, isExpanded, isCollapsed, isDragging, isSearching, landedStamp, dropInto,
@@ -62,7 +62,8 @@ export function FieldRow({
    const holds = holdsFields(row.field)
    const sameAs = row.field.recursive === true ? arrayAncestors(row.path).at(-1) : undefined
    const swatch = row.field.type === 'color' ? hexColorOf(value) : null
-   const shown = row.field.type === 'image' ? value.slice(value.lastIndexOf('/') + 1) : value
+   let shown = value
+   if (row.field.type === 'image') shown = isImageDataUri(value) ? imageValueLabel(value) : value.slice(value.lastIndexOf('/') + 1)
    let look = isExpanded ? `rounded-t-md ${selectedRowClassName(true)}` : `rounded-md text-muted hover:text-text ${selectedRowClassName(false)}`
    if (dropInto !== null) {
       look = dropInto.isRefused

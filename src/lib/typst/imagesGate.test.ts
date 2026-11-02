@@ -3,12 +3,13 @@ import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, previewEmitOptions, typstDocumentSource } from './emitDocument'
 import { buildTypstFolder, type TypstFolderAsset } from './exportFolder'
 import { typstExportSlug } from './exportHeader'
-import { safeImagePath } from './model/dataValues'
+import { isImageDataUri, safeImagePath } from './model/dataValues'
 import { validateSample } from './model/pressData'
+import { namedImagePaths, unknownImagePaths } from './model/sampleImages'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
-   buildImagesDocument, FALLBACK_PNG, IMAGE_KEYS, IMAGE_PATHS, IMAGE_SAMPLES, imagesAssetPath, imagesEnvelope, LOGO_SVG, MISSING_SAMPLE_JSON,
-   SPRING_SAMPLE_JSON, UNKNOWN_LOGO,
+   buildImagesDocument, DATA_URIS, FALLBACK_PNG, IMAGE_KEYS, IMAGE_PATHS, IMAGE_SAMPLES, imagesAssetPath, imagesEnvelope, INLINE_SAMPLE_JSON, LOGO_SVG,
+   MISSING_SAMPLE_JSON, SPRING_SAMPLE_JSON, UNKNOWN_LOGO,
 } from './pressGate/imagesDocument'
 import { bundleFiles } from './sourceWriter'
 import { svgTextOf } from './sampleImageFiles'
@@ -79,7 +80,7 @@ describe('the images golden folder', () => {
       expect(press).toContain(`  "${IMAGE_PATHS.poster}": "/assets/${IMAGE_KEYS.poster}.png",`)
       expect(press).toContain(`  "${IMAGE_PATHS.logoSvg}": bytes("${svgTextOf(LOGO_SVG)?.replaceAll('"', '\\"')}"),`)
       expect(press).toContain('if held == none { return fallback }')
-      expect(press).not.toContain('image(file')
+      expect(press).not.toContain('{ image(file')
       expect(press).toContain('#let value-at(path, from: data) = {\n  if path == none { return from }')
    })
 
@@ -91,7 +92,7 @@ describe('the images golden folder', () => {
          expect(source).toContain('if held == none { image(file, ..settings) }')
          for (const path of Object.values(IMAGE_PATHS)) expect(source).not.toContain(`"${path}":`)
       }
-      expect(folder.source).not.toContain('data:image')
+      expect(folder.source).not.toMatch(/data:image\/[a-z+]+;base64,[A-Za-z0-9+/]/)
       expect(folder.source).toContain(`fallback: image("assets/${IMAGE_KEYS.fallback}.png", ${FRAME})`)
    })
 
@@ -122,7 +123,7 @@ describe('the images golden folder', () => {
       const paths = folder.dataFiles.map(file => file.path)
       expect(paths).toEqual([
          'data.json', 'data.schema.json', 'samples/spring-fair.json', 'samples/missing-logo.json', 'samples/no-images.json',
-         IMAGE_PATHS.logoPng, IMAGE_PATHS.logoSvg, IMAGE_PATHS.poster, 'README.md',
+         'samples/inline-images.json', IMAGE_PATHS.logoPng, IMAGE_PATHS.logoSvg, IMAGE_PATHS.poster, 'README.md',
       ])
       expect(new TextDecoder().decode(folder.dataFiles.find(file => file.path === IMAGE_PATHS.logoSvg)?.bytes)).toBe(svgTextOf(LOGO_SVG))
       expect(folder.assets.map(file => file.path)).toEqual([`assets/${IMAGE_KEYS.fallback}.png`])
@@ -149,10 +150,50 @@ describe('the images golden folder', () => {
       expect(Object.fromEntries(counts)).toEqual({ poster: 2, logoPng: 2, logoSvg: 1, fallback: 12 })
    })
 
+   it('draws a data URI through its SVG wrapper in every form, before the table of held images', async () => {
+      const document = buildImagesDocument()
+      const folder = await buildTypstFolder(document, imagesEnvelope())
+      const sources = [previewFiles().get('/press.typ') ?? '', folder.source, typstDocumentSource(document, imagesEnvelope()), typstDocumentSource(document, imagesEnvelope(), undefined, false)]
+      for (const source of sources) {
+         expect(source.match(/#let data-uri-image\(/g)).toHaveLength(1)
+         expect(source).toContain('#let data-uri-image(uri, ..settings) = image(bytes("<svg xmlns=\\"http://www.w3.org/2000/svg\\"><image href=\\"" + uri + "\\"/></svg>"), format: "svg", ..settings)')
+         expect(source).toContain('  if file == none { return fallback }\n  if file.starts-with("data:") { return data-uri-image(file, ..settings) }\n  let held = image-files.at(file, default: none)')
+      }
+   })
+
+   it('never names a data URI an unknown image, nor embeds one as a sample image', () => {
+      const press = buildImagesDocument(IMAGE_SAMPLES.inline).press!
+      expect(unknownImagePaths(press, INLINE_SAMPLE_JSON)).toEqual([])
+      expect(namedImagePaths(press, INLINE_SAMPLE_JSON)).toEqual([IMAGE_PATHS.poster])
+      expect(validateSample(press, INLINE_SAMPLE_JSON).some(problem => problem.kind === 'unknownImage')).toBe(false)
+      // The data URIs that fall back are values of the wrong form, as a path that leaves the folder is.
+      expect(validateSample(press, INLINE_SAMPLE_JSON).filter(problem => problem.kind === 'type').map(problem => problem.path)).toEqual(
+         [4, 5, 6, 7, 8, 9, 10].map(index => `exhibitors[${index}].logo`),
+      )
+      const single = typstDocumentSource(buildImagesDocument(IMAGE_SAMPLES.inline), imagesEnvelope())
+      expect(single).toContain(`  "${IMAGE_PATHS.poster}": bytes("<svg`)
+      expect(single).not.toContain(`  "${IMAGE_PATHS.logoPng}":`)
+   })
+
+   it('draws, by dataValues.ts, each data URI the native suite sees printed and the fallback for the others', () => {
+      // The native suite counts Inline images' images by size: each type's own, the poster's path, 7 fallbacks.
+      const data = JSON.parse(INLINE_SAMPLE_JSON) as { fair: { poster?: JsonValue }; exhibitors: { logo?: JsonValue }[]; photos: JsonValue[] }
+      const types = new Map<string, string>(Object.entries(DATA_URIS).map(([type, uri]) => [uri, type]))
+      const printed = (value: JsonValue | undefined): string => {
+         const image = safeImagePath(value)
+         if (image === null) return 'fallback'
+         return isImageDataUri(image) ? types.get(image) ?? 'unknown' : image
+      }
+      const counts = new Map<string, number>()
+      for (const value of data.exhibitors.map(exhibitor => exhibitor.logo)) counts.set(printed(value), (counts.get(printed(value)) ?? 0) + 1)
+      for (const value of [data.fair.poster, ...data.photos]) counts.set(printed(value), (counts.get(printed(value)) ?? 0) + 1)
+      expect(Object.fromEntries(counts)).toEqual({ png: 2, jpeg: 1, gif: 1, webp: 1, svg: 2, [IMAGE_PATHS.poster]: 1, fallback: 7 })
+   })
+
    it('writes no image helper where no image reads the data', () => {
       const plain = buildImagesDocument()
       const unbound = { ...plain, flow: plain.flow.filter(node => node.kind === 'title') }
       const bundle = emitTypstDocument(unbound, imagesEnvelope(), previewEmitOptions(imagesAssetPath))
-      for (const file of bundleFiles(bundle)) expect(file.text).not.toMatch(/data-image|image-files|image-path-at/)
+      for (const file of bundleFiles(bundle)) expect(file.text).not.toMatch(/data-image|image-files|image-path-at|data-uri-image/)
    })
 })

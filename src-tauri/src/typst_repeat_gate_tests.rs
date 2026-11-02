@@ -6,8 +6,8 @@
 // being the item's place in its array; no label reaches an exported page, and the labels move no glyph. Then the
 // brand sheet (colorsGate.test.ts), whose frames, cells, callouts and table lines take their colors from the data or
 // keep their own, and the value probe, whose page the TypeScript value rules answered first. Then the logo sheet
-// (imagesGate.test.ts), whose images read their files from the data: each form prints the file the data names or
-// its fallback, and a path to a missing file stops the Folder's compile. Last the tree invoice (treeGate.test.ts), one
+// (imagesGate.test.ts), whose images read their files from the data or are carried in it as data URIs: each form
+// prints the image the data gives or its fallback, and a path to a missing file stops the Folder's compile. Last the tree invoice (treeGate.test.ts), one
 // table range walking a tree of lines, held line by line to what the TypeScript twin says each sample prints.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -579,6 +579,34 @@ fn prints_each_image_the_data_names_and_the_fallback_for_every_other_value() {
 fn the_preview_prints_the_fallback_for_a_path_no_sample_image_holds() {
   assert_eq!(image_sizes(&logo_sheet_preview(Some("missing-logo.json"))), BTreeMap::from([(LOGO_PNG, 1), (FALLBACK, 1)]));
   assert_eq!(image_sizes(&logo_sheet_preview(Some("no-images.json"))), BTreeMap::from([(FALLBACK, 2)]));
+}
+
+/// The pixel sizes of the Inline images sample's data URIs, each drawn through an SVG pointing at it, sized by the
+/// image it holds: PNG, JPEG, GIF, WebP and SVG.
+const PNG_URI: (i64, i64) = (5, 2);
+const JPEG_URI: (i64, i64) = (6, 3);
+const GIF_URI: (i64, i64) = (7, 2);
+const WEBP_URI: (i64, i64) = (8, 3);
+const SVG_URI: (i64, i64) = (9, 2);
+
+/// What Inline images prints: the poster from its SVG data URI; a logo for each raster type, then the fallback for
+/// each of the seven data URIs it does not draw (jpg, bmp, a type in upper case, text, no base64 marker, an empty
+/// payload, a trailing space); the photos' PNG data URI, the poster's path and the SVG data URI.
+fn inline_images() -> BTreeMap<(i64, i64), usize> {
+  BTreeMap::from([(PNG_URI, 2), (JPEG_URI, 1), (GIF_URI, 1), (WEBP_URI, 1), (SVG_URI, 2), (POSTER, 1), (FALLBACK, 7)])
+}
+
+// A data URI is drawn the same in every form: the Folder, the Single .typ given the data (with or without its own
+// sample) and the preview. It never reads as a file, so none stops the compile.
+#[test]
+fn prints_each_image_a_data_uri_carries_in_every_form() {
+  assert_eq!(image_sizes(&logo_folder("inline-images.json")), inline_images(), "the Folder");
+  let root = folder_copy("images/folder", "single-inline");
+  std::fs::copy(part("images", "single-input").join(LOGO_SHEET), root.join("input.typ")).expect("the source is copied");
+  assert_eq!(image_sizes(&compiled(&root, "input.typ", &[("data", "samples/inline-images.json")])), inline_images(), "the Single .typ without its sample");
+  std::fs::copy(part("images", "single").join(LOGO_SHEET), root.join("embedded.typ")).expect("the source is copied");
+  assert_eq!(image_sizes(&compiled(&root, "embedded.typ", &[("data", "samples/inline-images.json")])), inline_images(), "the Single .typ given data");
+  assert_eq!(image_sizes(&logo_sheet_preview(Some("inline-images.json"))), inline_images(), "the preview");
 }
 
 #[test]

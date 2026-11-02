@@ -11,13 +11,14 @@
  * to those answers.
  *
  * The value probe does the same for what a Color and an Image field's value must be: one line per hostile value,
- * the color `color-at` reads from it (as `to-hex()` writes it) and whether `image-path-at` takes it as a path, held to
- * dataValues.ts hexColorOf and safeImagePath (every hex form, every white space, Sable's 19 path cases and more).
+ * the color `color-at` reads from it (as `to-hex()` writes it) and whether `image-path-at` takes it as a path or a data
+ * URI, held to dataValues.ts hexColorOf and safeImagePath (every hex form, every white space, Sable's 19 path cases,
+ * every data URI type and the data URIs that fall back).
  */
 
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../../inline'
-import { hexColorOf, safeImagePath } from '../model/dataValues'
+import { hexColorOf, isImageDataUri, safeImagePath } from '../model/dataValues'
 import { VALUE_HELPERS } from '../pressEmit'
 import { allOf, anyOf, compare, styleRule, visibility } from '../model/fixtures'
 import { typstPageWords } from '../pageWords'
@@ -274,6 +275,11 @@ function longPath(unit: string, count: number): string {
    return JSON.stringify(unit.repeat(count))
 }
 
+/** A PNG data URI whose payload is `unit` repeated `count` times, as JSON text. */
+function dataUri(unit: string, count: number): string {
+   return JSON.stringify(`data:image/png;base64,${unit.repeat(count)}`)
+}
+
 /** The hostile values of the value probe, as JSON text; null stands for a key the case does not hold. */
 const VALUE_CASES: readonly (string | null)[] = [
    // Colors: every form Typst reads, with and without `#`, any case, white space around, and what it refuses.
@@ -286,6 +292,16 @@ const VALUE_CASES: readonly (string | null)[] = [
    '"samples/x.png "', '"./x.png"', '"samples//x.png"', '"samples/x."', '"x/."', '"COM1.txt"', '"Lpt9"', '"samples/aux.tar.gz"', '"comx.png"',
    '"logos/acme"', '"a?b.png"', '"a*b.png"', '"a<b.png"', '"a>b.png"', '"a\\"b.png"', '"a\\u007fb.png"', '"con.\\u2028x"', '"samples/ x.png"',
    '"samples/LOGO.SVG"', '"COM\\u00b9.png"', '"samples/lpt\\u00b2"', '"a/Com\\u00b3.txt"', '"com\\u2074.png"', '"samples/com\\u00b9x.png"', longPath('a', 1024), longPath('a', 1025), longPath('\u00e9', 512), longPath('\u00e9', 513),
+   // Data URIs: each type drawn, padding, a payload far past the path limit; then another or an unknown type, a type
+   // in upper case, a value that is not an image, no base64 marker, an empty payload, a character outside base64,
+   // white space, the URL-safe alphabet, padding out of place, and bare base64, which reads as a path.
+   '"data:image/png;base64,iVBORw0KGgo="', '"data:image/jpeg;base64,/9j/4AAQ"', '"data:image/gif;base64,R0lGODdh"', '"data:image/webp;base64,UklGRhwA"',
+   '"data:image/svg+xml;base64,PHN2Zz4="', '"data:image/png;base64,iVBORw0KGgo=="', dataUri('A', 2048),
+   '"data:image/jpg;base64,/9j/4AAQ"', '"data:image/bmp;base64,Qk0="', '"data:image/svg;base64,PHN2Zz4="', '"data:IMAGE/PNG;base64,iVBORw0KGgo="',
+   '"Data:image/png;base64,iVBORw0KGgo="', '"data:text/plain;base64,aGVsbG8="', '"data:application/pdf;base64,JVBERi0="', '"data:image/png,iVBORw0KGgo="',
+   '"data:image/png;charset=utf-8;base64,iVBORw0KGgo="', '"data:image/png;base64,"', '"data:"', '"data:image/png;base64,iVBOR\\"/>"', '"data:image/png;base64,iVBOR w0KGgo="',
+   '"data:image/png;base64,iVBORw0KGgo=\\n"', '" data:image/png;base64,iVBORw0KGgo="', '"data:image/png;base64,iVBORw0K-_go="', '"data:image/png;base64,iVBORw0KGgo==="',
+   '"data:image/png;base64,iVBO=Rw0K"', '"iVBORw0KGgoAAAANSUhEUgAAAAUAAAAC"',
 ]
 
 /** The value probe's data: one case per hostile value, under `value` (none for the missing one). */
@@ -294,11 +310,16 @@ export function valueProbeData(): string {
    return `{\n  "cases": [\n${cases.join(',\n')}\n  ]\n}\n`
 }
 
+function imageAnswer(value: JsonValue | undefined): string {
+   if (safeImagePath(value) === null) return 'no'
+   return isImageDataUri(value) ? 'uri' : 'yes'
+}
+
 /** What the probe prints for each case, by the TypeScript rules: the color as Typst writes it back (or none), and
- *  whether the value is a safe image path. */
+ *  whether the value is a safe image path ('yes'), an image data URI ('uri') or neither ('no'). */
 export function valueProbeAnswers(): string[] {
    const data = JSON.parse(valueProbeData()) as { cases: { value?: JsonValue }[] }
-   return data.cases.map((entry, index) => `V${index} ${hexColorOf(entry.value) ?? 'none'} ${safeImagePath(entry.value) === null ? 'no' : 'yes'}`)
+   return data.cases.map((entry, index) => `V${index} ${hexColorOf(entry.value) ?? 'none'} ${imageAnswer(entry.value)}`)
 }
 
 /** The value probe's source, reading data.json beside it: the helpers exactly as a document writes them, then one
@@ -313,7 +334,7 @@ export function valueProbeSource(): string {
       '#for (index, case) in data.cases.enumerate() {',
       '  let color = color-at("value", from: case)',
       '  let path = image-path-at("value", from: case)',
-      '  [#("V" + str(index)) #(if color == none { "none" } else { color.to-hex() }) #(if path == none { "no" } else { "yes" })]',
+      '  [#("V" + str(index)) #(if color == none { "none" } else { color.to-hex() }) #(if path == none { "no" } else if path.starts-with("data:") { "uri" } else { "yes" })]',
       '  parbreak()',
       '}',
       '',

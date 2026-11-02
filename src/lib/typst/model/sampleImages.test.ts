@@ -106,7 +106,9 @@ describe('the sample images a sample names', () => {
       expect(activeSampleImagePaths(buildImagesDocument(IMAGE_SAMPLES.missing).press!)).toEqual([IMAGE_PATHS.logoPng])
       expect(activeSampleImagePaths(buildImagesDocument(IMAGE_SAMPLES.none).press!)).toEqual([])
       const press = buildImagesDocument().press!
-      expect(press.samples.map(sample => unknownImagePaths(press, sample.json))).toEqual([[], [UNKNOWN_LOGO], []])
+      // Inline images names its images as data URIs, never as unknown files.
+      expect(activeSampleImagePaths(buildImagesDocument(IMAGE_SAMPLES.inline).press!)).toEqual([IMAGE_PATHS.poster])
+      expect(press.samples.map(sample => unknownImagePaths(press, sample.json))).toEqual([[], [UNKNOWN_LOGO], [], []])
    })
 })
 

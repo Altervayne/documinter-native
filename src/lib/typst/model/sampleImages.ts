@@ -10,7 +10,7 @@
 
 // -- Utils Imports --
 import { slugify } from '../../text'
-import { looksLikeImagePath, safeImagePath } from './dataValues'
+import { imageFilePath, looksLikeImagePath } from './dataValues'
 import { readJsonObject, setJsonValue } from './jsonText'
 import { pressOf, unchanged, withPress } from './pressLayer'
 import { typedValues } from './sampleTypedValues'
@@ -84,15 +84,15 @@ export function imageValues(fields: readonly DataField[], data: JsonObject): Ima
    return typedValues('image', fields, data)
 }
 
-/** The well-formed image paths a sample's Image values name that no sample image holds, each once, in order. Empty
- *  for text that is not a JSON object. */
+/** The well-formed image paths a sample's Image values name that no sample image holds, each once, in order (a data
+ *  URI names no file). Empty for text that is not a JSON object. */
 export function unknownImagePaths(press: PressLayer, json: string): string[] {
    const read = readJsonObject(json)
    if (read === null) return []
    const held = heldImagePaths(press)
    const unknown = new Set<string>()
    for (const { value } of imageValues(press.fields, read.value)) {
-      const path = safeImagePath(value)
+      const path = imageFilePath(value)
       if (path !== null && !held.has(path)) unknown.add(path)
    }
    return [...unknown]
@@ -105,7 +105,7 @@ export function namedImagePaths(press: PressLayer, json: string): string[] {
    const held = heldImagePaths(press)
    const named = new Set<string>()
    for (const { value } of imageValues(press.fields, read.value)) {
-      const path = safeImagePath(value)
+      const path = imageFilePath(value)
       if (path !== null && held.has(path)) named.add(path)
    }
    return [...named]

@@ -6,8 +6,8 @@
  * test, so bad data never stops a compile; only data that is not JSON at all does. A bound value is a call
  * returning text, never content, so its glyphs carry the span of the call and resolve to the chip. A property bound
  * to the data (a frame's fill) reads its color through `color-at`, which gives the template's own color for any value
- * that is not a hex color (dataValues.ts holds the same rule), and an image its file through `data-image`, which
- * gives the template's own image for any value that names no file. Only the helpers the document uses are written.
+ * that is not a hex color (dataValues.ts holds the same rule), and an image through `data-image`, from the file the
+ * value names or the data URI it is, which gives the template's own image for any other value. Only the helpers the document uses are written.
  */
 
 // -- Utils Imports --
@@ -347,13 +347,17 @@ export const IMAGE_PATH_AT = String.raw`// Characters no portable file name hold
 // a function is built again on every call.
 #let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
 #let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9\u{b9}\u{b2}\u{b3}]|lpt[0-9\u{b9}\u{b2}\u{b3}])([.].*)?$")
+// A data URI of an image type Typst draws, its payload plain base64, so it can sit inside an SVG attribute.
+#let image-data-uri = regex("^data:image/(?:png|jpeg|gif|webp|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$")
 
-// The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
-// else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or
-// ".." step, a step ending in a dot or a space, or a device name.
+// The value at a path when it is an image data URI ("data:image/png;base64,...") or names a file inside this folder
+// in a form every system reads ("logos/acme.png"), else none: not text, empty, rooted, a drive or another scheme, a
+// backslash, a control or reserved character, a "." or ".." step, a step ending in a dot or a space, or a device name.
 #let image-path-at(path, from: data) = {
   let value = value-at(path, from: from)
-  if type(value) != str or value == "" or value.len() > 1024 { return none }
+  if type(value) != str or value == "" { return none }
+  if value.match(image-data-uri) != none { return value }
+  if value.len() > 1024 { return none }
   if value.starts-with("/") or value.match(unsafe-character) != none { return none }
   if value.split("/").any(step => step in ("", ".", "..") or step.ends-with(".") or step.ends-with(" ") or step.match(device-name) != none) { return none }
   value
@@ -362,16 +366,23 @@ export const IMAGE_PATH_AT = String.raw`// Characters no portable file name hold
 /** The helpers a probe of the value rules calls: the lookup, the color and the image path. */
 export const VALUE_HELPERS: readonly string[] = [VALUE_AT_ITSELF, COLOR_AT, IMAGE_PATH_AT]
 
+// Typst decodes no base64, its SVG reader does. `image-path-at` admits only base64 after the comma, so the URI never
+// breaks out of the attribute it is written into.
+const DATA_URI_IMAGE = String.raw`// An image the data carries as a data URI ("data:image/png;base64,..."), drawn through an SVG pointing at it. A
+// payload that is not valid base64, or not of the type it names, draws a blank: check the data before compiling.
+#let data-uri-image(uri, ..settings) = image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"" + uri + "\"/></svg>"), format: "svg", ..settings)`
+
 // The image a property bound to an Image field prints. The `image()` call sits here, in the file at the root of the
 // source, so a path resolves against that folder wherever the node calling it is written (a master's side file
 // included); an error still lands on the calling node. The exported form reads a path it does not hold from the
 // folder; the preview's prints the fallback for it, so one item's unknown path never hides every copy.
-const DATA_IMAGE_EXPORT = String.raw`// An image read from the file the data names, sized like any image, or the fallback (none prints nothing) for an
-// empty or unusable path. A path to a file that is missing stops the compile: Typst cannot test whether a file
-// exists. Paths are relative to the folder this file sits in, never to the data file.
+const DATA_IMAGE_EXPORT = String.raw`// An image read from the file the data names or carried as a data URI, sized like any image, or the fallback (none
+// prints nothing) for an empty or unusable value. A path to a file that is missing stops the compile: Typst cannot
+// test whether a file exists. Paths are relative to the folder this file sits in, never to the data file.
 #let data-image(path, fallback: none, from: data, ..settings) = {
   let file = image-path-at(path, from: from)
   if file == none { return fallback }
+  if file.starts-with("data:") { return data-uri-image(file, ..settings) }
   let held = image-files.at(file, default: none)
   if held == none { image(file, ..settings) }
   else if type(held) == bytes { image(held, format: "svg", ..settings) }
@@ -381,24 +392,26 @@ const DATA_IMAGE_EXPORT = String.raw`// An image read from the file the data nam
 // The Single .typ carrying its sample: the images that sample names are held, and while no data is given a path the
 // table does not hold prints the fallback, as the preview does. With `--input data=` the table is empty and every path
 // is read from the folder.
-const DATA_IMAGE_EMBEDDED = String.raw`// An image read from the sample written in this file or, with --input data=, from the file the data names, sized
-// like any image, or the fallback (none prints nothing) for an empty or unusable path. With the written sample a path
-// naming no image it holds prints the fallback. With --input data= a path to a file that is missing stops the compile.
-// Paths are relative to the folder this file sits in, never to the data file.
+const DATA_IMAGE_EMBEDDED = String.raw`// An image read from the sample written in this file, from the file the data names with --input data=, or carried as
+// a data URI, sized like any image, or the fallback (none prints nothing) for an empty or unusable value. With the
+// written sample a path naming no image it holds prints the fallback. With --input data= a path to a file that is
+// missing stops the compile. Paths are relative to the folder this file sits in, never to the data file.
 #let data-image(path, fallback: none, from: data, ..settings) = {
   let file = image-path-at(path, from: from)
   if file == none { return fallback }
+  if file.starts-with("data:") { return data-uri-image(file, ..settings) }
   let held = image-files.at(file, default: none)
   if held == none { if "data" in sys.inputs { image(file, ..settings) } else { fallback } }
   else if type(held) == bytes { image(held, format: "svg", ..settings) }
   else { image(held, ..settings) }
 }`
 
-const DATA_IMAGE_PREVIEW = String.raw`// An image the data names, sized like any image, or the fallback (none prints nothing) for an empty or unusable
-// path and for a path naming no sample image of this document.
+const DATA_IMAGE_PREVIEW = String.raw`// An image the data names or carries as a data URI, sized like any image, or the fallback (none prints nothing) for
+// an empty or unusable value and for a path naming no sample image of this document.
 #let data-image(path, fallback: none, from: data, ..settings) = {
   let file = image-path-at(path, from: from)
   if file == none { return fallback }
+  if file.starts-with("data:") { return data-uri-image(file, ..settings) }
   let held = image-files.at(file, default: none)
   if held == none { return fallback }
   if type(held) == bytes { image(held, format: "svg", ..settings) } else { image(held, ..settings) }
@@ -887,7 +900,7 @@ export function pressPreamble({ locale, data, sampleJson, uses, images }: PressP
          FIELD_CLOSE,
       ].join('\n'),
       ...(uses.colors ? [COLOR_AT] : []),
-      ...(uses.images && images !== undefined ? [IMAGE_PATH_AT, images.files, DATA_IMAGE_HELPERS[images.reading]] : []),
+      ...(uses.images && images !== undefined ? [IMAGE_PATH_AT, images.files, DATA_URI_IMAGE, DATA_IMAGE_HELPERS[images.reading]] : []),
       ...ruleHelperParts(uses.helpers, writesDates),
       ...(conditions === '' ? [] : [conditions]),
    ]

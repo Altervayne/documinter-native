@@ -26,13 +26,17 @@
 // a function is built again on every call.
 #let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
 #let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9\u{b9}\u{b2}\u{b3}]|lpt[0-9\u{b9}\u{b2}\u{b3}])([.].*)?$")
+// A data URI of an image type Typst draws, its payload plain base64, so it can sit inside an SVG attribute.
+#let image-data-uri = regex("^data:image/(?:png|jpeg|gif|webp|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$")
 
-// The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
-// else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or
-// ".." step, a step ending in a dot or a space, or a device name.
+// The value at a path when it is an image data URI ("data:image/png;base64,...") or names a file inside this folder
+// in a form every system reads ("logos/acme.png"), else none: not text, empty, rooted, a drive or another scheme, a
+// backslash, a control or reserved character, a "." or ".." step, a step ending in a dot or a space, or a device name.
 #let image-path-at(path, from: data) = {
   let value = value-at(path, from: from)
-  if type(value) != str or value == "" or value.len() > 1024 { return none }
+  if type(value) != str or value == "" { return none }
+  if value.match(image-data-uri) != none { return value }
+  if value.len() > 1024 { return none }
   if value.starts-with("/") or value.match(unsafe-character) != none { return none }
   if value.split("/").any(step => step in ("", ".", "..") or step.ends-with(".") or step.ends-with(" ") or step.match(device-name) != none) { return none }
   value
@@ -42,6 +46,6 @@
 #for (index, case) in data.cases.enumerate() {
   let color = color-at("value", from: case)
   let path = image-path-at("value", from: case)
-  [#("V" + str(index)) #(if color == none { "none" } else { color.to-hex() }) #(if path == none { "no" } else { "yes" })]
+  [#("V" + str(index)) #(if color == none { "none" } else { color.to-hex() }) #(if path == none { "no" } else if path.starts-with("data:") { "uri" } else { "yes" })]
   parbreak()
 }

@@ -100,13 +100,17 @@
 // a function is built again on every call.
 #let unsafe-character = regex("[\\x00-\\x1F\\x7F<>:\"|?*\\\\]")
 #let device-name = regex("(?i)^(con|prn|aux|nul|com[0-9\u{b9}\u{b2}\u{b3}]|lpt[0-9\u{b9}\u{b2}\u{b3}])([.].*)?$")
+// A data URI of an image type Typst draws, its payload plain base64, so it can sit inside an SVG attribute.
+#let image-data-uri = regex("^data:image/(?:png|jpeg|gif|webp|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$")
 
-// The value at a path when it names a file inside this folder in a form every system reads ("logos/acme.png"),
-// else none: not text, empty, rooted, a drive or a scheme, a backslash, a control or reserved character, a "." or
-// ".." step, a step ending in a dot or a space, or a device name.
+// The value at a path when it is an image data URI ("data:image/png;base64,...") or names a file inside this folder
+// in a form every system reads ("logos/acme.png"), else none: not text, empty, rooted, a drive or another scheme, a
+// backslash, a control or reserved character, a "." or ".." step, a step ending in a dot or a space, or a device name.
 #let image-path-at(path, from: data) = {
   let value = value-at(path, from: from)
-  if type(value) != str or value == "" or value.len() > 1024 { return none }
+  if type(value) != str or value == "" { return none }
+  if value.match(image-data-uri) != none { return value }
+  if value.len() > 1024 { return none }
   if value.starts-with("/") or value.match(unsafe-character) != none { return none }
   if value.split("/").any(step => step in ("", ".", "..") or step.ends-with(".") or step.ends-with(" ") or step.match(device-name) != none) { return none }
   value
@@ -121,13 +125,18 @@
   "samples/encres-delorme.svg": bytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"5\" viewBox=\"0 0 10 5\"><rect width=\"10\" height=\"5\" fill=\"#1a5fb4\"/></svg>"),
 ) }
 
-// An image read from the sample written in this file or, with --input data=, from the file the data names, sized
-// like any image, or the fallback (none prints nothing) for an empty or unusable path. With the written sample a path
-// naming no image it holds prints the fallback. With --input data= a path to a file that is missing stops the compile.
-// Paths are relative to the folder this file sits in, never to the data file.
+// An image the data carries as a data URI ("data:image/png;base64,..."), drawn through an SVG pointing at it. A
+// payload that is not valid base64, or not of the type it names, draws a blank: check the data before compiling.
+#let data-uri-image(uri, ..settings) = image(bytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"" + uri + "\"/></svg>"), format: "svg", ..settings)
+
+// An image read from the sample written in this file, from the file the data names with --input data=, or carried as
+// a data URI, sized like any image, or the fallback (none prints nothing) for an empty or unusable value. With the
+// written sample a path naming no image it holds prints the fallback. With --input data= a path to a file that is
+// missing stops the compile. Paths are relative to the folder this file sits in, never to the data file.
 #let data-image(path, fallback: none, from: data, ..settings) = {
   let file = image-path-at(path, from: from)
   if file == none { return fallback }
+  if file.starts-with("data:") { return data-uri-image(file, ..settings) }
   let held = image-files.at(file, default: none)
   if held == none { if "data" in sys.inputs { image(file, ..settings) } else { fallback } }
   else if type(held) == bytes { image(held, format: "svg", ..settings) }

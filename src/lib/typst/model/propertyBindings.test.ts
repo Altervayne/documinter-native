@@ -9,7 +9,7 @@ import { dataTypeLabel } from '../press/dataLabels'
 import { operatorMenu } from '../rules/ruleOperatorMenu'
 import { ACCENT_TABLE_ID, buildColorsDocument, CALLOUT_ID, OUTLINE_ID, PAPER_ROW_ID, PAPER_TABLE_ID, SWATCH_ID } from '../pressGate/colorsDocument'
 import { clearRowBinding } from './bindingOperations'
-import { hexColorOf, isHexColor, looksLikeColor, looksLikeImagePath, safeImagePath } from './dataValues'
+import { hexColorOf, imageFilePath, imageValueLabel, isHexColor, isImageDataUri, looksLikeColor, looksLikeImagePath, safeImagePath } from './dataValues'
 import { sequentialIds } from './fixtures'
 import { findNode } from './nodeIndex'
 import { moveNode } from './operations'
@@ -70,6 +70,21 @@ describe('the Color and Image field types', () => {
       for (const value of ['com\u2074.png', 'samples/com\u00B9x.png']) expect(safeImagePath(value), value).toBe(value)
       expect(safeImagePath('\u00e9'.repeat(512))).not.toBeNull()
       expect(safeImagePath('\u00e9'.repeat(513))).toBeNull()
+   })
+
+   it('read an image data URI as the image itself, never as a file of the folder', () => {
+      const uri = `data:image/webp;base64,${'A'.repeat(2000)}==`
+      expect(safeImagePath(uri)).toBe(uri)
+      expect(isImageDataUri(uri)).toBe(true)
+      expect(imageFilePath(uri)).toBeNull()
+      expect(imageFilePath('samples/acme.png')).toBe('samples/acme.png')
+      expect(looksLikeImagePath(uri)).toBe(false)
+      expect(imageValueLabel(uri)).toBe('data:image/webp;base64,...')
+      expect(imageValueLabel('samples/acme.png')).toBe('samples/acme.png')
+      for (const value of ['data:image/jpg;base64,AAAA', 'data:image/png,AAAA', 'data:image/png;base64,', 'data:image/png;base64,AA AA', 'data:text/plain;base64,AAAA']) {
+         expect(safeImagePath(value), value).toBeNull()
+         expect(isImageDataUri(value), value).toBe(false)
+      }
    })
 
    it('are proposed from the data only in their own forms, a mix of them with text being text', () => {

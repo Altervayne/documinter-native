@@ -77,7 +77,7 @@ export interface SampleTableLayout {
 
 /** One sample image: a document asset exported at `path`, the path an Image value names to print it. */
 export interface SampleImage {
-   /** Unique, under `samples/`, a path every system reads (dataValues.ts safeImagePath). */
+   /** Unique, under `samples/`, a path every system reads (dataValues.ts imageFilePath). */
    path:              string
    asset:             AssetHash
    /** The size the image had before it was scaled down on import. Absent = stored as it was imported. */
@@ -87,7 +87,7 @@ export interface SampleImage {
 
 /** What the data holds at a key, named in JSON's words for the developer who writes the data. A date is a
  *  string holding an ISO date; a color a string holding a hex color (3, 4, 6 or 8 digits, `#` optional); an image a
- *  string holding a file path relative to the exported folder (dataValues.ts). */
+ *  string holding a file path relative to the exported folder or an image data URI (dataValues.ts). */
 export type DataFieldType = 'string' | 'number' | 'date' | 'boolean' | 'color' | 'image' | 'object' | 'array'
 
 /** What every item of an array is: one plain type, or an object with item fields. */

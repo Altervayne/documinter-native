@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, previewEmitOptions, typstDocumentSource } from './emitDocument'
 import { buildTypstFolder, type TypstFolderAsset } from './exportFolder'
 import { typstExportSlug } from './exportHeader'
-import { COLOR_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, hexColorOf, isHexColor, safeImagePath } from './model/dataValues'
+import { COLOR_SCHEMA_PATTERN, IMAGE_DATA_URI_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, hexColorOf, isHexColor, isImageDataUri, safeImagePath } from './model/dataValues'
 import { jsonSchema } from './model/pressData'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
@@ -95,6 +95,17 @@ describe('the colors golden folder', () => {
       expect(JSON.stringify(image)).toContain(JSON.stringify(IMAGE_SCHEMA_PATTERN))
    })
 
+   it('takes an Image value as a path or a data URI in the data schema, null too when it is optional', () => {
+      const schema = jsonSchema({ fields: [{ key: 'logo', type: 'image' }, { key: 'photos', type: 'array', itemType: 'image' }], samples: [] })
+      const properties = schema.properties as Record<string, unknown>
+      const either = { anyOf: [{ pattern: IMAGE_SCHEMA_PATTERN }, { pattern: IMAGE_DATA_URI_SCHEMA_PATTERN }] }
+      expect(properties.logo).toMatchObject({ type: 'string', ...either })
+      expect(properties.logo).toHaveProperty('description', expect.stringContaining('data:image/png;base64,'))
+      expect(properties.photos).toMatchObject({ type: 'array', items: { type: 'string', ...either } })
+      const optional = jsonSchema({ fields: [{ key: 'logo', type: 'image', required: false }], samples: [] })
+      expect((optional.properties as Record<string, unknown>).logo).toMatchObject({ type: ['string', 'null'], ...either })
+   })
+
    it('names the node table rows of the Repeat, its frames and its callout', () => {
       const bundle = emitTypstDocument(buildColorsDocument(COLOR_SAMPLES.none), colorsEnvelope(), previewEmitOptions(() => null))
       const ids = nodeTable(bundle.sourceMap).map(row => row.id)
@@ -118,20 +129,45 @@ describe('the value probe', () => {
          '#1a7f5a', '#1a7f5a', '#aabbcc', '#aabbcc', '#aabbccdd', '#1a7f5a80', '#1a7f5a', '#1a7f5a00', '#1a7f5a', '#aabbcc', '#aabbcc',
          '#aabbcc', 'none',
       ])
-      // Sable's paths: the first two read, the hostile ones fall back.
+      // Sable's paths: the first two read, the hostile ones fall back, and the data URI reads as one.
       const paths = answers.slice(30, 48).map(answer => answer.split(' ')[2])
-      expect(paths).toEqual(['yes', 'yes', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no'])
+      expect(paths).toEqual(['yes', 'yes', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'uri', 'no', 'no', 'no', 'no', 'no', 'no', 'no', 'no'])
+   })
+
+   it('reads a data URI of each type the page draws, past the path length limit, and falls back on every other data value', () => {
+      const answers = valueProbeAnswers()
+      const values = (JSON.parse(valueProbeData()) as { cases: { value?: unknown }[] }).cases.map(entry => entry.value)
+      const answerFor = (value: string): string | undefined => answers[values.indexOf(value)]?.split(' ')[2]
+      for (const type of ['png', 'jpeg', 'gif', 'webp', 'svg+xml']) {
+         const value = values.find(candidate => typeof candidate === 'string' && candidate.startsWith(`data:image/${type};base64,`))
+         expect(answerFor(String(value)), type).toBe('uri')
+      }
+      expect(answerFor(`data:image/png;base64,${'A'.repeat(2048)}`)).toBe('uri')
+      for (const value of [
+         'data:image/jpg;base64,/9j/4AAQ', 'data:image/bmp;base64,Qk0=', 'data:IMAGE/PNG;base64,iVBORw0KGgo=', 'data:text/plain;base64,aGVsbG8=',
+         'data:image/png,iVBORw0KGgo=', 'data:image/png;base64,', 'data:image/png;base64,iVBOR"/>', 'data:image/png;base64,iVBORw0KGgo=\n',
+         'data:image/png;base64,iVBORw0K-_go=', '', 5, null, undefined,
+      ]) {
+         const index = values.findIndex(candidate => candidate === value)
+         expect(index, String(value)).toBeGreaterThanOrEqual(0)
+         expect(answers[index].split(' ')[2], String(value)).toBe('no')
+      }
+      // Bare base64 carries no type: it reads as a path.
+      expect(answerFor('iVBORw0KGgoAAAANSUhEUgAAAAUAAAAC')).toBe('yes')
    })
 
    it('keeps the schema patterns inside what the page reads', () => {
       const data = JSON.parse(valueProbeData()) as { cases: { value?: unknown }[] }
       const color = new RegExp(COLOR_SCHEMA_PATTERN, 'u')
       const image = new RegExp(IMAGE_SCHEMA_PATTERN, 'u')
+      const dataUri = new RegExp(IMAGE_DATA_URI_SCHEMA_PATTERN, 'u')
       for (const entry of data.cases) {
          if (typeof entry.value !== 'string') continue
          if (color.test(entry.value)) expect(isHexColor(entry.value), entry.value).toBe(true)
          if (entry.value.trim() === entry.value && isHexColor(entry.value)) expect(color.test(entry.value), entry.value).toBe(true)
          if (image.test(entry.value)) expect(safeImagePath(entry.value), entry.value).not.toBeNull()
+         expect(dataUri.test(entry.value), entry.value).toBe(isImageDataUri(entry.value))
+         if (dataUri.test(entry.value)) expect(image.test(entry.value), entry.value).toBe(false)
       }
       expect(image.test('samples/acme.png')).toBe(true)
       expect(image.test('logos/acme')).toBe(false)

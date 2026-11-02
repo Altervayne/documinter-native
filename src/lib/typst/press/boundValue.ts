@@ -2,12 +2,13 @@
  * What a property read from the data reads right now, for the line under its chip in the Block panel: the value in
  * the copy picked on the page ("This copy: #6a4c93") for a field of the item a Repeat's template or a repeated row
  * prints, the value in the active sample ("In this sample: #1f3b5c") for any other field, and "empty, prints the
- * fallback" when the value is missing or is not one the page can use (not a hex color, not a path to an image).
+ * fallback" when the value is missing or is not one the page can use (not a hex color, not a path to an image or an
+ * image data URI). A data URI shows only its type.
  */
 
 // -- Utils Imports --
 import { arrayAncestors, itemValueArray } from '../model/dataPath'
-import { hexColorOf, safeImagePath } from '../model/dataValues'
+import { hexColorOf, imageValueLabel, safeImagePath } from '../model/dataValues'
 import { isJsonObject } from '../model/jsonText'
 import { valueAtPath } from '../model/pressData'
 import { activeSampleOf, firstValueAt, sampleRoot } from './sampleValues'
@@ -61,6 +62,6 @@ export function boundValueLine(document: TypstDocument, nodeId: NodeId, path: Da
          value = firstValueAt(root, path)
       }
    }
-   const shown = isUsable(value, type) && typeof value === 'string' ? value.trim() : t.typstNoValue
+   const shown = isUsable(value, type) && typeof value === 'string' ? imageValueLabel(value.trim()) : t.typstNoValue
    return (inCopy ? t.typstThisCopyValue : t.typstThisDocumentValue).replace('{value}', () => shown)
 }

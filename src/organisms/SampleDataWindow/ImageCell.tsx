@@ -9,6 +9,7 @@ import { ImageOff, ImagePlus, Upload, X } from 'lucide-react'
 import { useLang } from '../../contexts/LangContext'
 
 // -- Lib Imports --
+import { imageValueLabel, isImageDataUri } from '../../lib/typst/model/dataValues'
 import { SAMPLE_IMAGE_FOLDER } from '../../lib/typst/model/sampleImages'
 import { stepsKey } from '../../lib/typst/press/sampleValues'
 
@@ -37,7 +38,7 @@ interface ImageCellProps {
 const PICKER_WIDTH = 312
 
 /** An Image value: its picture and path in a button (or Pick an image), ringed red with a crossed image when it
- *  names no sample image. The button opens the sample images to pick from, Import..., and the path itself. */
+ *  names no sample image. A data URI carries its own picture, shown by its type. The button opens the sample images to pick from, Import..., and the path itself. */
 export function ImageCell({ id, fieldKey, value, steps, isProblem, tools, onWrite }: ImageCellProps) {
    const { t } = useLang()
    const key = cellKey('image', stepsKey(steps))
@@ -48,6 +49,8 @@ export function ImageCell({ id, fieldKey, value, steps, isProblem, tools, onWrit
 
    const path = typeof value === 'string' ? value : ''
    const held = tools.images.find(image => image.path === path)
+   const picture = isImageDataUri(path) ? path : held?.src
+   const label = imageValueLabel(path)
    const isEmpty = path === ''
 
    return (
@@ -58,7 +61,7 @@ export function ImageCell({ id, fieldKey, value, steps, isProblem, tools, onWrit
             type="button"
             data-sample-picker-trigger
             data-image-cell={fieldKey}
-            title={isEmpty ? t.typstPickImage : path}
+            title={isEmpty ? t.typstPickImage : label}
             onClick={() => tools.onOpenCell(isOpen ? null : key)}
             className={`flex h-[26px] w-[172px] max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-control py-0 pl-[3px] pr-1.5 text-left text-[11px] hover:border-faint ${
                isProblem ? 'border-red' : isOpen ? 'border-accent-fill' : 'border-border'
@@ -66,11 +69,11 @@ export function ImageCell({ id, fieldKey, value, steps, isProblem, tools, onWrit
          >
             {isEmpty ? <ImagePlus size={13} className="ml-[3px] shrink-0" /> : (
                <span className="flex h-[18px] w-[26px] shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-white shadow-[0_0_0_1px_var(--color-border)]">
-                  {held !== undefined && <img src={held.src} alt="" className="size-full object-contain" />}
+                  {picture !== undefined && <img src={picture} alt="" className="size-full object-contain" />}
                </span>
             )}
-            <span className="min-w-0 flex-1 truncate">{isEmpty ? t.typstPickImage : path}</span>
-            {!isEmpty && held === undefined && <ImageOff size={13} className="shrink-0 text-red" />}
+            <span className="min-w-0 flex-1 truncate">{isEmpty ? t.typstPickImage : label}</span>
+            {!isEmpty && picture === undefined && <ImageOff size={13} className="shrink-0 text-red" />}
          </button>
          {isOpen && anchorRect !== null && (
             <ImagePicker

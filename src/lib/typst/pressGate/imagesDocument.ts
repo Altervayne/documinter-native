@@ -5,9 +5,10 @@
  * item's logo over a gray image of its own. A grid row repeats over `photos`, an array of plain image paths, each
  * cell's image reading the item itself over the same gray image. Three sample images: a PNG logo (4 x 2 px), an SVG
  * logo (10 x 5) and a PNG poster (2 x 4); the gray fallback is 3 x 3, so a page's images tell which file printed.
- * Three samples: Spring fair (each held image, then every hostile or empty value Sable listed), Missing logo (a
+ * Four samples: Spring fair (each held image, then every hostile or empty value Sable listed), Missing logo (a
  * well-formed path to a file the document does not hold: the preview prints the fallback, a compile of the folder
- * stops), and No images (nothing given: every frame prints its fallback, the poster nothing).
+ * stops), No images (nothing given: every frame prints its fallback, the poster nothing), and Inline images (one data
+ * URI of each type the page draws, each its own size and color, then data URIs that fall back, and a path beside them).
  */
 
 // -- Utils Imports --
@@ -44,6 +45,16 @@ export const IMAGE_KEYS = {
    fallback: '7d53cd57942aca5095c678b02269b0e7',
 } as const
 
+/** Images the data carries as data URIs, one per type the page draws: PNG 5 x 2 px, JPEG 6 x 3, GIF 7 x 2, WebP
+ *  8 x 3 and SVG 9 x 2, each of one color (magenta, cyan, orange, violet, brown) so a page tells which printed. */
+export const DATA_URIS = {
+   png:  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC',
+   jpeg: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAADAAYDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAABv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAICf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AGBEI3v/2Q==',
+   gif:  'data:image/gif;base64,R0lGODdhBwACAIEAAP+AAAAAAAAAAAAAACwAAAAABwACAAAICAABCBxIkGBAADs=',
+   webp: 'data:image/webp;base64,UklGRhwAAABXRUJQVlA4TBAAAAAvB4AAAAcQBex//wMR0f8A',
+   svg:  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5IiBoZWlnaHQ9IjIiIHZpZXdCb3g9IjAgMCA5IDIiPjxyZWN0IHdpZHRoPSI5IiBoZWlnaHQ9IjIiIGZpbGw9IiM1YTNjMWUiLz48L3N2Zz4=',
+} as const
+
 /** The paths the sample images are held at. */
 export const IMAGE_PATHS = {
    logoPng: 'samples/atelier-pli.png',
@@ -55,7 +66,7 @@ export const IMAGE_PATHS = {
 export const UNKNOWN_LOGO = 'samples/unknown-logo.png'
 
 /** The ids of the three samples. */
-export const IMAGE_SAMPLES = { spring: 'spring-fair', missing: 'missing-logo', none: 'no-images' } as const
+export const IMAGE_SAMPLES = { spring: 'spring-fair', missing: 'missing-logo', none: 'no-images', inline: 'inline-images' } as const
 
 const FIELDS: DataField[] = [
    { key: 'fair', type: 'object', fields: [{ key: 'name', type: 'string' }, { key: 'poster', type: 'image' }] },
@@ -105,10 +116,34 @@ export const NO_IMAGES_SAMPLE_JSON = sampleJson({
    photos:     [],
 })
 
+// A data URI of each type, then data URIs that fall back: a type the page does not draw (jpg, bmp), a type in upper
+// case, a value that is not an image, no base64 marker, an empty payload, a trailing space.
+const INLINE_EXHIBITORS = [
+   { name: 'Atelier Pli', logo: DATA_URIS.png },
+   { name: 'Encres Delorme', logo: DATA_URIS.jpeg },
+   { name: 'Reliure Ferrand', logo: DATA_URIS.gif },
+   { name: 'Studio Grain', logo: DATA_URIS.webp },
+   { name: 'Papeterie du Rhone', logo: DATA_URIS.jpeg.replace('image/jpeg', 'image/jpg') },
+   { name: 'Les Cahiers Bleus', logo: 'data:image/bmp;base64,Qk0=' },
+   { name: 'Moulin Vallis', logo: DATA_URIS.png.replace('image/png', 'IMAGE/PNG') },
+   { name: 'Encre et Plume', logo: 'data:text/plain;base64,TG9nbw==' },
+   { name: 'Papiers Anciens', logo: DATA_URIS.png.replace(';base64', '') },
+   { name: 'Atelier Sans Logo', logo: 'data:image/png;base64,' },
+   { name: 'Le Relieur', logo: `${DATA_URIS.png} ` },
+]
+
+/** Data URIs of each type and data URIs that fall back, a sample image's path beside them. */
+export const INLINE_SAMPLE_JSON = sampleJson({
+   fair:       { name: 'Inline fair', poster: DATA_URIS.svg },
+   exhibitors: INLINE_EXHIBITORS,
+   photos:     [DATA_URIS.png, IMAGE_PATHS.poster, DATA_URIS.svg],
+})
+
 const SAMPLES: DataSample[] = [
    { id: IMAGE_SAMPLES.spring, name: 'Spring fair', json: SPRING_SAMPLE_JSON },
    { id: IMAGE_SAMPLES.missing, name: 'Missing logo', json: MISSING_SAMPLE_JSON },
    { id: IMAGE_SAMPLES.none, name: 'No images', json: NO_IMAGES_SAMPLE_JSON },
+   { id: IMAGE_SAMPLES.inline, name: 'Inline images', json: INLINE_SAMPLE_JSON },
 ]
 
 const SAMPLE_IMAGES: SampleImage[] = [

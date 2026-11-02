@@ -14,7 +14,7 @@
 // -- Utils Imports --
 import { childPath, parseDataPath } from './dataPath'
 import { isJsonObject, readJsonObject, readJsonText, setOwn } from './jsonText'
-import { COLOR_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, isHexColor, safeImagePath } from './dataValues'
+import { COLOR_SCHEMA_PATTERN, IMAGE_DATA_URI_SCHEMA_PATTERN, IMAGE_SCHEMA_PATTERN, imageFilePath, isHexColor, safeImagePath } from './dataValues'
 import { effectiveFormat, holdsFields, plainItemType } from './pressFields'
 import { heldImagePaths } from './sampleImages'
 
@@ -186,7 +186,7 @@ function formatDescription(field: DataField): string | null {
 function typeDescription(field: DataField): string | null {
    switch (plainItemType(field) ?? field.type) {
       case 'color': return 'A hex color: #2f6b4f, 2f6b4f, #abc, or with opacity #2f6b4f80. Anything else prints the template\'s color.'
-      case 'image': return 'A path to an image file, relative to the .typ file (samples/logo.png). An empty or unusable path prints the template\'s image; a path to a file that is missing stops the compile.'
+      case 'image': return 'A path to an image file, relative to the .typ file (samples/logo.png), or a base64 data URI (data:image/png;base64,...). An empty or unusable value prints the template\'s image; a path to a file that is missing stops the compile.'
       default:      return null
    }
 }
@@ -223,7 +223,7 @@ function plainSchema(type: Exclude<DataFieldType, 'object' | 'array'>): JsonObje
       case 'date':    return { type: 'string', format: 'date' }
       case 'boolean': return { type: 'boolean' }
       case 'color':   return { type: 'string', pattern: COLOR_SCHEMA_PATTERN }
-      case 'image':   return { type: 'string', pattern: IMAGE_SCHEMA_PATTERN }
+      case 'image':   return { type: 'string', anyOf: [{ pattern: IMAGE_SCHEMA_PATTERN }, { pattern: IMAGE_DATA_URI_SCHEMA_PATTERN }] }
    }
 }
 
@@ -296,9 +296,10 @@ function matchesType(value: JsonValue, type: DataFieldType | ArrayItemType): boo
    }
 }
 
-/** An unknown image problem for an Image value of the right form naming no image in `held`, else nothing. */
+/** An unknown image problem for an Image value naming a file no image in `held` holds, else nothing (a data URI
+ *  carries its own image). */
 function checkImage(value: JsonValue, path: string, fieldPath: DataPath, held: ReadonlySet<string>, problems: SampleProblem[]): void {
-   const file = safeImagePath(value)
+   const file = imageFilePath(value)
    if (file !== null && !held.has(file)) problems.push({ kind: 'unknownImage', path, fieldPath, file })
 }
 

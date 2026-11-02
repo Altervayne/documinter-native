@@ -4,10 +4,11 @@
  * the parity probe (pressGate/dataValuesProbe.ts) holds both sides to the same answers.
  *
  * A color is a string holding 3, 4, 6 or 8 hex digits, with or without `#`, surrounding white space trimmed (Typst
- * trims what Unicode calls white space, so a byte order mark is kept and refused). An image is a string naming a
- * file inside the exported folder in a form every system reads: not empty, at most 1024 bytes of UTF-8, not rooted,
- * no control or reserved character, no empty, "." or ".." step, no step ending in a dot or a space, and no device
- * name Windows reserves. Anything else prints the template's own value.
+ * trims what Unicode calls white space, so a byte order mark is kept and refused). An image is a string, either a
+ * base64 data URI of a type Typst draws (`data:image/png;base64,...`) or a path naming a file inside the exported
+ * folder in a form every system reads: not empty, at most 1024 bytes of UTF-8, not rooted, no control or reserved
+ * character, no empty, "." or ".." step, no step ending in a dot or a space, and no device name Windows reserves.
+ * Anything else prints the template's own value.
  */
 
 // -- Type Imports --
@@ -32,6 +33,13 @@ const FIRST_PRINTABLE = 0x20
 // The `s` flag lets `.` take every character, as Typst's does but for a line feed, which never gets this far.
 const DEVICE_NAME = /^(con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3])([.].*)?$/is
 
+/** The JSON Schema pattern of an Image value carried as a data URI: an image type Typst draws, its payload plain
+ *  base64. Nothing else may follow the comma: the value is written into an SVG attribute, so a quote or an angle
+ *  bracket must never reach it. */
+export const IMAGE_DATA_URI_SCHEMA_PATTERN = '^data:image/(?:png|jpeg|gif|webp|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$'
+
+const IMAGE_DATA_URI = new RegExp(IMAGE_DATA_URI_SCHEMA_PATTERN)
+
 /** The file extensions a proposed Image field's values end in. Typst reads the bytes whatever the name says. */
 export const IMAGE_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']
 
@@ -51,8 +59,8 @@ const STEP_END = '(?:/|$)'
 const DEVICE_DIGITS = '[0-9\\u00B9\\u00B2\\u00B3]'
 const ANY_PREFIX = '(?:[\\s\\S]*/)?'
 
-/** The JSON Schema pattern of an Image value, in plain ECMA-262 with no flags: everything the page refuses is
- *  refused (a value it accepts may still be refused here, for want of an image extension). */
+/** The JSON Schema pattern of an Image value given as a path, in plain ECMA-262 with no flags: every path the page
+ *  refuses is refused (a path it accepts may still be refused here, for want of an image extension). */
 export const IMAGE_SCHEMA_PATTERN = [
    '^',
    '(?!/)',
@@ -104,15 +112,33 @@ function hasControlCharacter(value: string): boolean {
    return false
 }
 
-/** The image path a value names, as the page reads it, or null for a value that names no file inside the folder. */
+/** Whether a value is an image data URI the page draws. */
+export function isImageDataUri(value: JsonValue | undefined): boolean {
+   return typeof value === 'string' && IMAGE_DATA_URI.test(value)
+}
+
+/** The image a value names as the page reads it, a data URI or a path to a file inside the folder, or null for a
+ *  value it cannot use. */
 export function safeImagePath(value: JsonValue | undefined): string | null {
-   if (typeof value !== 'string' || value === '' || new TextEncoder().encode(value).length > MAX_IMAGE_PATH_BYTES) return null
+   if (typeof value !== 'string' || value === '') return null
+   if (IMAGE_DATA_URI.test(value)) return value
+   if (new TextEncoder().encode(value).length > MAX_IMAGE_PATH_BYTES) return null
    if (value.startsWith('/') || hasControlCharacter(value) || RESERVED_CHARACTER.test(value)) return null
    const unsafeStep = value.split('/').some(step => step === '' || step === '.' || step === '..' || step.endsWith('.') || step.endsWith(' ') || DEVICE_NAME.test(step))
    return unsafeStep ? null : value
 }
 
+/** The file a value names inside the folder, or null for a data URI and for a value the page cannot use. */
+export function imageFilePath(value: JsonValue | undefined): string | null {
+   return isImageDataUri(value) ? null : safeImagePath(value)
+}
+
 /** Whether a string is a safe image path ending in an image extension: what inference proposes as an Image. */
 export function looksLikeImagePath(value: string): boolean {
-   return safeImagePath(value) !== null && IMAGE_NAME.test(value)
+   return imageFilePath(value) !== null && IMAGE_NAME.test(value)
+}
+
+/** An Image value as a line of the interface shows it: a data URI cut after its type, any other value whole. */
+export function imageValueLabel(value: string): string {
+   return isImageDataUri(value) ? `${value.slice(0, value.indexOf(',') + 1)}...` : value
 }

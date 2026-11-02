@@ -1,0 +1,57 @@
+{
+  "fair": {
+    "name": "Inline fair",
+    "poster": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5IiBoZWlnaHQ9IjIiIHZpZXdCb3g9IjAgMCA5IDIiPjxyZWN0IHdpZHRoPSI5IiBoZWlnaHQ9IjIiIGZpbGw9IiM1YTNjMWUiLz48L3N2Zz4="
+  },
+  "exhibitors": [
+    {
+      "name": "Atelier Pli",
+      "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "Encres Delorme",
+      "logo": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAADAAYDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAABv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAICf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AGBEI3v/2Q=="
+    },
+    {
+      "name": "Reliure Ferrand",
+      "logo": "data:image/gif;base64,R0lGODdhBwACAIEAAP+AAAAAAAAAAAAAACwAAAAABwACAAAICAABCBxIkGBAADs="
+    },
+    {
+      "name": "Studio Grain",
+      "logo": "data:image/webp;base64,UklGRhwAAABXRUJQVlA4TBAAAAAvB4AAAAcQBex//wMR0f8A"
+    },
+    {
+      "name": "Papeterie du Rhone",
+      "logo": "data:image/jpg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAADAAYDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAABv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAICf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AGBEI3v/2Q=="
+    },
+    {
+      "name": "Les Cahiers Bleus",
+      "logo": "data:image/bmp;base64,Qk0="
+    },
+    {
+      "name": "Moulin Vallis",
+      "logo": "data:IMAGE/PNG;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "Encre et Plume",
+      "logo": "data:text/plain;base64,TG9nbw=="
+    },
+    {
+      "name": "Papiers Anciens",
+      "logo": "data:image/png,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "Atelier Sans Logo",
+      "logo": "data:image/png;base64,"
+    },
+    {
+      "name": "Le Relieur",
+      "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC "
+    }
+  ],
+  "photos": [
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAAEklEQVR42mM8wXCCAQkwMaACAC9AAZQXLQ51AAAAAElFTkSuQmCC",
+    "samples/poster.png",
+    "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5IiBoZWlnaHQ9IjIiIHZpZXdCb3g9IjAgMCA5IDIiPjxyZWN0IHdpZHRoPSI5IiBoZWlnaHQ9IjIiIGZpbGw9IiM1YTNjMWUiLz48L3N2Zz4="
+  ]
+}
