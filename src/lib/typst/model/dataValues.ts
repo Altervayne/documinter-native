@@ -1,7 +1,7 @@
 /*
  * What a Color or an Image field's value must be, read exactly as the Typst helpers read it (pressEmit.ts
  * `hex-color`, `color-at`, `image-path-at`), so the editor, the sample checks and the compile agree on every value:
- * the parity probe (pressGate/dataValuesProbe.ts) holds both sides to the same answers.
+ * the parity probe (pressGate/parityProbe.ts) holds both sides to the same answers.
  *
  * A color is a string holding 3, 4, 6 or 8 hex digits, with or without `#`, surrounding white space trimmed (Typst
  * trims what Unicode calls white space, so a byte order mark is kept and refused). An image is a string, either a
