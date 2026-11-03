@@ -1,13 +1,13 @@
 /*
  * Asset keys and asset records. A key is the compiler's asset name: the first 32 hex digits of the SHA-256
- * of the decoded image bytes, so a promoted image lands on the path the compiler already uses. A payload
- * that does not decode as a raster (an SVG, a remote URL, mislabeled bytes) is keyed by the SHA-256 of its
- * text instead and stays inline when emitted. Hashing is asynchronous, so callers compute every key first
+ * of the decoded image bytes (an SVG drawing's text), so a promoted image lands on the path the compiler
+ * already uses. A payload the asset store does not read (a remote URL, mislabeled bytes) is keyed by the
+ * SHA-256 of its text instead and stays inline when emitted. Hashing is asynchronous, so callers compute every key first
  * and hand promotion a synchronous lookup.
  */
 
 // -- Utils Imports --
-import { decodeRasterDataUrl } from '../assetTable'
+import { decodeAssetDataUrl } from '../assetTable'
 
 // -- Type Imports --
 import type { AssetHash, TypstAsset } from './types'
@@ -23,8 +23,8 @@ export async function contentHash(bytes: Uint8Array<ArrayBuffer>): Promise<strin
 
 /** The asset key of one image source (a data URL, or any other image reference). */
 export async function computeAssetKey(source: string): Promise<AssetHash> {
-   const raster = decodeRasterDataUrl(source)
-   return contentHash(raster === null ? new TextEncoder().encode(source) : raster.bytes)
+   const decoded = decodeAssetDataUrl(source)
+   return contentHash(decoded === null ? new TextEncoder().encode(source) : decoded.bytes)
 }
 
 /** Keys for many sources at once, each distinct source hashed once. */

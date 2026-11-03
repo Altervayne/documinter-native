@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
+import { svgTextOf } from './assetTable'
 import { imageFilesBinding } from './sampleImageEmit'
-import { sampleImageBytes, sampleImageExtension, svgTextOf } from './sampleImageFiles'
+import { sampleImageBytes, sampleImageExtension } from './sampleImageFiles'
 import { FALLBACK_PNG, IMAGE_KEYS, LOGO_SVG } from './pressGate/imagesDocument'
 
 import type { PressLayer } from './model/types'

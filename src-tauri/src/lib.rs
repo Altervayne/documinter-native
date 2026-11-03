@@ -93,6 +93,10 @@ mod typst_shapes_tests;
 #[cfg(test)]
 mod typst_shape_paints_tests;
 
+// An imported SVG on a page template: drawn as a vector image from its file or its text, filling its frame exactly.
+#[cfg(test)]
+mod typst_svg_decor_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

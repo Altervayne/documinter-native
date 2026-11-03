@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-   collectImageDataUrls, createTypstAssetTable, decodeRasterDataUrl, hashedAssetPath, isMissingAssetMessage,
+   assetPathForKey, collectImageDataUrls, createTypstAssetTable, decodeAssetDataUrl, hashedAssetPath, isMissingAssetMessage,
 } from './assetTable'
 import { emitTypstDocument } from './emitDocument'
 import { flowDocument, imageLeaf, leaf, promotedDocument, documintSource, TEST_ENVELOPE } from './emitTestDocuments'
@@ -12,6 +12,12 @@ const PNG_BYTE_COUNT = 67
 const PNG_HASH = 'a1abfd410973b0111c215baa879b9edc'
 const PNG_1X1 = `data:image/png;base64,${PNG_BASE64}`
 const GIF_1X1 = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+
+// An SVG drawing, base64 and percent-encoded, and a payload labeled SVG whose text is not one.
+const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="4" height="2" fill="#1b365d"/></svg>'
+const SVG_BASE64 = `data:image/svg+xml;base64,${btoa(SVG_TEXT)}`
+const SVG_ESCAPED = `data:image/svg+xml,${encodeURIComponent(SVG_TEXT)}`
+const MISLABELED_SVG = `data:image/svg+xml;base64,${btoa('not a drawing')}`
 
 function toBase64(bytes: Uint8Array): string {
    let binary = ''
@@ -40,35 +46,61 @@ function largePngDataUrl(byteCount: number): string {
    return `data:image/png;base64,${toBase64(bytes)}`
 }
 
-describe('decodeRasterDataUrl', () => {
+describe('decodeAssetDataUrl', () => {
    it('decodes a base64 raster with its extension', () => {
-      const png = decodeRasterDataUrl(PNG_1X1)
+      const png = decodeAssetDataUrl(PNG_1X1)
       expect(png?.extension).toBe('png')
       expect(png?.bytes.length).toBe(PNG_BYTE_COUNT)
-      expect(decodeRasterDataUrl(GIF_1X1)?.extension).toBe('gif')
+      expect(decodeAssetDataUrl(GIF_1X1)?.extension).toBe('gif')
    })
 
    it('maps both JPEG MIME spellings to jpg', () => {
       const jpegBase64 = toBase64(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]))
-      expect(decodeRasterDataUrl(`data:image/jpeg;base64,${jpegBase64}`)?.extension).toBe('jpg')
-      expect(decodeRasterDataUrl(`data:image/jpg;base64,${jpegBase64}`)?.extension).toBe('jpg')
+      expect(decodeAssetDataUrl(`data:image/jpeg;base64,${jpegBase64}`)?.extension).toBe('jpg')
+      expect(decodeAssetDataUrl(`data:image/jpg;base64,${jpegBase64}`)?.extension).toBe('jpg')
    })
 
    it('leaves out what the compiler should not read from the store', () => {
-      expect(decodeRasterDataUrl('https://example.com/picture.png')).toBeNull()
-      expect(decodeRasterDataUrl('data:image/svg+xml;base64,PHN2Zy8+')).toBeNull()
-      expect(decodeRasterDataUrl('data:image/png,not-base64')).toBeNull()
-      expect(decodeRasterDataUrl('data:image/png;base64,@@not-base64@@')).toBeNull()
+      expect(decodeAssetDataUrl('https://example.com/picture.png')).toBeNull()
+      expect(decodeAssetDataUrl('data:image/png,not-base64')).toBeNull()
+      expect(decodeAssetDataUrl('data:image/png;base64,@@not-base64@@')).toBeNull()
    })
 
    it('leaves out a payload whose bytes disagree with its MIME type', () => {
-      expect(decodeRasterDataUrl(`data:image/jpeg;base64,${PNG_BASE64}`)).toBeNull()
+      expect(decodeAssetDataUrl(`data:image/jpeg;base64,${PNG_BASE64}`)).toBeNull()
+      expect(decodeAssetDataUrl(MISLABELED_SVG)).toBeNull()
+   })
+
+   it('decodes an SVG drawing, base64 or percent-encoded, as its text', () => {
+      const expected = new TextEncoder().encode(SVG_TEXT)
+      for (const dataUrl of [SVG_BASE64, SVG_ESCAPED]) {
+         const svg = decodeAssetDataUrl(dataUrl)
+         expect(svg?.extension).toBe('svg')
+         expect(svg?.bytes).toEqual(expected)
+      }
+      const declared = `<?xml version="1.0"?>\n${SVG_TEXT}`
+      expect(decodeAssetDataUrl(`data:image/svg+xml;base64,${btoa(declared)}`)?.extension).toBe('svg')
+      expect(decodeAssetDataUrl(`data:image/svg+xml,${encodeURIComponent(`\n  ${SVG_TEXT}`)}`)?.extension).toBe('svg')
+   })
+})
+
+describe('assetPathForKey', () => {
+   const key = '0123456789abcdef0123456789abcdef'
+
+   it('names a raster and an SVG drawing under the asset folder by their key', () => {
+      expect(assetPathForKey(key, PNG_1X1)).toBe(`/assets/${key}.png`)
+      expect(assetPathForKey(key, SVG_ESCAPED)).toBe(`/assets/${key}.svg`)
+   })
+
+   it('names nothing for a remote image or a mislabeled SVG payload', () => {
+      expect(assetPathForKey(key, 'https://example.com/picture.png')).toBeNull()
+      expect(assetPathForKey(key, MISLABELED_SVG)).toBeNull()
    })
 })
 
 describe('hashedAssetPath', () => {
    it('names the bytes by the first 32 hex digits of their SHA-256, under the asset folder', async () => {
-      const payload = decodeRasterDataUrl(PNG_1X1)
+      const payload = decodeAssetDataUrl(PNG_1X1)
       if (payload === null) throw new Error('the fixture decodes')
       expect(await hashedAssetPath(payload)).toBe(`/assets/${PNG_HASH}.png`)
    })
@@ -142,12 +174,24 @@ describe('createTypstAssetTable', () => {
       expect(calls.length).toBe(2)
    })
 
-   it('leaves an unreadable format inline without registering it', async () => {
+   it('leaves a mislabeled payload inline without registering it', async () => {
       const { calls, register } = recordingRegistrar()
       const table = createTypstAssetTable(register)
-      const svg = 'data:image/svg+xml;base64,PHN2Zy8+'
-      expect((await table.prepare([svg]))(svg)).toBeNull()
+      expect((await table.prepare([MISLABELED_SVG]))(MISLABELED_SVG)).toBeNull()
       expect(calls).toEqual([])
+   })
+
+   it('registers an SVG drawing as its text, by the hash of that text', async () => {
+      const { calls, register } = recordingRegistrar()
+      const table = createTypstAssetTable(register)
+      const payload = decodeAssetDataUrl(SVG_BASE64)
+      if (payload === null) throw new Error('the fixture decodes')
+      const svgPath = await hashedAssetPath(payload)
+      const resolve = await table.prepare([SVG_BASE64, SVG_ESCAPED])
+      expect(svgPath).toMatch(/^\/assets\/[0-9a-f]{32}\.svg$/)
+      expect(resolve(SVG_BASE64)).toBe(svgPath)
+      expect(resolve(SVG_ESCAPED)).toBe(svgPath)
+      expect(calls).toEqual([{ path: svgPath, size: new TextEncoder().encode(SVG_TEXT).length }])
    })
 
    it('sends every image again after forgetting its registrations', async () => {

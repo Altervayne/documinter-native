@@ -1,9 +1,12 @@
 /*
- * Intrinsic pixel dimensions of a base64 image data URL, read straight from the format header without
- * decoding pixels. Pure and synchronous, so the Typst emitter can size a plain raster the way the DOM
- * would once measured it. Covers PNG, JPEG, GIF and WebP; anything else (or an undecodable payload)
- * returns null and the caller falls back to a default aspect.
+ * Intrinsic pixel dimensions of an image data URL, read straight from the format header without
+ * decoding pixels, or from an SVG's root element. Pure and synchronous, so the Typst emitter can size a
+ * plain image the way the DOM would once measured it. Covers PNG, JPEG, GIF, WebP and SVG; anything else
+ * (or an undecodable payload) returns null and the caller falls back to a default aspect.
  */
+
+// -- Utils Imports --
+import { svgTextOf } from './assetTable'
 
 // #############
 // # CONSTANTS #
@@ -19,6 +22,25 @@ export const FALLBACK_IMAGE_ASPECT = FALLBACK_IMAGE_SIZE.width / FALLBACK_IMAGE_
 const JPEG_SOF_MARKERS = new Set([
    0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
 ])
+
+// The root element's opening tag, and its size attributes. A leading space keeps `stroke-width` from matching.
+const SVG_START_TAG = /<svg\b[^>]*>/
+const SVG_WIDTH = /\swidth\s*=\s*["']([^"']*)["']/
+const SVG_HEIGHT = /\sheight\s*=\s*["']([^"']*)["']/
+const SVG_VIEW_BOX = /\sviewBox\s*=\s*["']([^"']*)["']/
+
+// An SVG length: a number, then an absolute unit or a percentage.
+const SVG_LENGTH = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(px|pt|pc|mm|cm|in|%)?$/i
+
+/** CSS pixels per absolute SVG unit (96 per inch). */
+const PX_PER_UNIT: Readonly<Record<string, number>> = {
+   px: 1,
+   pt: 96 / 72,
+   pc: 16,
+   mm: 96 / 25.4,
+   cm: 96 / 2.54,
+   in: 96,
+}
 
 // ###################
 // # PRIVATE HELPERS #
@@ -130,13 +152,39 @@ function webpDimensions(binary: string): { width: number; height: number } | nul
    return null
 }
 
+/** One side of an SVG in pixels, as the renderer resolves it: an absolute length; a percentage of the viewBox's
+ *  side; the viewBox's side when the attribute is missing. Null for a side that does not resolve (a relative unit,
+ *  or a percentage with no viewBox). */
+function svgSide(attribute: string | undefined, viewBoxSide: number | null): number | null {
+   if (attribute === undefined) return viewBoxSide
+   const match = SVG_LENGTH.exec(attribute.trim())
+   if (match === null) return null
+   const value = Number.parseFloat(match[1])
+   const unit = (match[2] ?? 'px').toLowerCase()
+   if (unit === '%') return viewBoxSide === null ? null : value / 100 * viewBoxSide
+   return value * PX_PER_UNIT[unit]
+}
+
+/** SVG: the root element's width and height, each falling back to the viewBox's side. */
+function svgDimensions(svgText: string): { width: number; height: number } | null {
+   const tag = SVG_START_TAG.exec(svgText)?.[0]
+   if (tag === undefined) return null
+   const viewBox = SVG_VIEW_BOX.exec(tag)?.[1].trim().split(/[\s,]+/).map(Number.parseFloat)
+   const hasViewBox = viewBox !== undefined && viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0
+   const width = svgSide(SVG_WIDTH.exec(tag)?.[1], hasViewBox ? viewBox[2] : null)
+   const height = svgSide(SVG_HEIGHT.exec(tag)?.[1], hasViewBox ? viewBox[3] : null)
+   return width !== null && height !== null && width > 0 && height > 0 ? { width, height } : null
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
 
-/** Intrinsic `{ width, height }` in pixels of a base64 image data URL, or null when the format is
- *  unrecognized or the payload cannot be decoded. Supports PNG, JPEG, GIF and WebP. */
+/** Intrinsic `{ width, height }` in pixels of an image data URL, or null when the format is unrecognized or
+ *  the payload cannot be decoded. Supports base64 PNG, JPEG, GIF and WebP, and SVG. */
 export function imageDataUrlDimensions(dataUrl: string): { width: number; height: number } | null {
+   const svg = svgTextOf(dataUrl)
+   if (svg !== null) return svgDimensions(svg)
    const binary = decodeDataUrl(dataUrl)
    if (binary === null || binary.length < 4) return null
 

@@ -32,7 +32,7 @@ export const LOGO_ID = 'card-logo-image'
 export const PHOTOS_ID = 'photos-row'
 export const PHOTO_ID = 'photo-image'
 
-/** The images, as data URLs, and their asset keys (the hash of a raster's bytes, of an SVG's data URL). */
+/** The images, as data URLs, and their asset keys (the hash of a raster's bytes, of an SVG's text). */
 export const LOGO_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR42mM4IKMBRwzIHABuegghU2oI+QAAAABJRU5ErkJggg=='
 export const LOGO_SVG = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSI1IiB2aWV3Qm94PSIwIDAgMTAgNSI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjUiIGZpbGw9IiMxYTVmYjQiLz48L3N2Zz4='
 export const POSTER_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAECAIAAAArjXluAAAAEElEQVR42mNQW5QJRAzYKACDdAmJbuFxnwAAAABJRU5ErkJggg=='
@@ -40,7 +40,7 @@ export const FALLBACK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAA
 
 export const IMAGE_KEYS = {
    logoPng:  '5b298b4099d3826d732a63fb00a39918',
-   logoSvg:  'b119b3f2688083d087265898ec4e8e52',
+   logoSvg:  '98238a8154f92ec0746fbaca15f00a0b',
    poster:   'acd1a99fc2018e28760df5d17072c5a5',
    fallback: '7d53cd57942aca5095c678b02269b0e7',
 } as const

@@ -1,8 +1,9 @@
 /*
  * The Folder (.zip) form of a Typst export: the .typ at the archive's root beside an `assets` folder that holds
- * every raster image the document shows and every rendered figure (graph, diagram, marked-up image) as its own
- * .svg, each named by the hash of its bytes and linked from the source by a relative path, and a `fonts` folder
- * holding the bundled fonts with their licence texts, which the .typ's opening comment tells the compiler about.
+ * every image the document shows (a raster, or an SVG drawing as its own text) and every rendered figure (graph,
+ * diagram, marked-up image) as its own .svg, each named by the hash of its bytes and linked from the source by a
+ * relative path, and a `fonts` folder holding the bundled fonts with their licence texts, which the .typ's opening
+ * comment tells the compiler about.
  * A document filled from data also carries data.json (the active sample, which the .typ reads by default),
  * data.schema.json (the data contract), every sample and every sample image under `samples`, and a README for the
  * developer.
@@ -14,7 +15,7 @@
 // -- Utils Imports --
 import { slugify } from '../text'
 import { zipStore } from '../zipStore'
-import { collectLeafImageDataUrls, decodeRasterDataUrl } from './assetTable'
+import { collectLeafImageDataUrls, decodeAssetDataUrl } from './assetTable'
 import { emitTypstDocument, type QuarantinedNode, type TypstEnvelope } from './emitDocument'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
 import { contentHash } from './model/assetKeys'
@@ -87,12 +88,12 @@ async function assetPathOfBytes(bytes: Uint8Array<ArrayBuffer>, extension: strin
    return `${ASSET_FOLDER}/${await contentHash(bytes)}.${extension}`
 }
 
-/** Each distinct raster data URL mapped to its asset file. A payload the compiler cannot read as a raster is
- *  left out, so the emitter embeds it. */
-async function rasterFiles(document: TypstDocument): Promise<Map<string, TypstFolderAsset>> {
+/** Each distinct image data URL mapped to its asset file, a raster's bytes or an SVG drawing's text. A payload
+ *  the compiler cannot read from a file is left out, so the emitter embeds it. */
+async function imageFiles(document: TypstDocument): Promise<Map<string, TypstFolderAsset>> {
    const files = new Map<string, TypstFolderAsset>()
    for (const dataUrl of collectLeafImageDataUrls(document)) {
-      const payload = decodeRasterDataUrl(dataUrl)
+      const payload = decodeAssetDataUrl(dataUrl)
       if (payload === null) continue
       files.set(dataUrl, { path: await assetPathOfBytes(payload.bytes, payload.extension), bytes: payload.bytes })
    }
@@ -145,7 +146,7 @@ export async function buildTypstFolder(
    options:  TypstFolderOptions = {},
 ): Promise<TypstFolder> {
    const { quarantine, fonts = [] } = options
-   const rasters = await rasterFiles(document)
+   const images = await imageFiles(document)
 
    // The figures are rendered inside the emitter, so a first pass collects the SVG of every figure the source
    // shows, and the second names each by the hash of its text.
@@ -177,7 +178,7 @@ export async function buildTypstFolder(
    const source = header + emitTypstDocument(document, envelope, {
       layout:        'standalone',
       assetMode:     'table',
-      assetPathFor:  dataUrl => linkFile(rasters.get(dataUrl)),
+      assetPathFor:  dataUrl => linkFile(images.get(dataUrl)),
       figurePathFor: svg => linkFile(figures.get(svg)),
       quarantine,
       pressData:     'file',

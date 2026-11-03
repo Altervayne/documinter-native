@@ -1,7 +1,7 @@
 /*
- * The Typst asset table: the frontend half of the compiler's asset store. Every plain raster image of a
- * document is named by the SHA-256 of its bytes (`/assets/<hash>.<ext>`), sent to the compiler once per
- * session, and from then on referenced by path, so the emitted source stays small however large the images
+ * The Typst asset table: the frontend half of the compiler's asset store. Every plain image of a document, a
+ * raster or an SVG drawing, is named by the SHA-256 of its bytes (`/assets/<hash>.<ext>`), sent to the compiler
+ * once per session, and from then on referenced by path, so the emitted source stays small however large the images
  * are. The table remembers which paths the compiler already holds; `forgetRegistrations` drops that record
  * when the compiler turns out to have lost its store, and `retain` evicts what no open document names any more
  * from both sides. Framework-free: the compiler calls are injected.
@@ -37,6 +37,11 @@ const RASTER_FORMATS: Readonly<Record<string, { extension: string; matches: (byt
    },
 }
 
+const SVG_TYPE = 'image/svg+xml'
+
+// How the text of an SVG drawing starts, once leading whitespace is gone: its root element or an XML declaration.
+const SVG_TEXT_STARTS = ['<svg', '<?xml']
+
 // A missing file's diagnostic, as the compiler words it for a path under the asset folder.
 const MISSING_ASSET_PATTERN = /file not found \(searched at \/?assets\//
 
@@ -65,7 +70,7 @@ export interface TypstAssetTable {
    retain:               (keepPaths: readonly string[]) => Promise<void>
 }
 
-interface RasterPayload {
+interface AssetPayload {
    extension: string
    bytes:     Uint8Array<ArrayBuffer>
 }
@@ -78,39 +83,81 @@ function startsWith(bytes: Uint8Array, prefix: readonly number[]): boolean {
    return prefix.every((value, index) => bytes[index] === value)
 }
 
-/** The bytes and file extension of a base64 raster data URL, or null for anything the compiler should not
- *  read from the asset store (a remote URL, an SVG, an undecodable or mislabeled payload). */
-export function decodeRasterDataUrl(dataUrl: string): RasterPayload | null {
+/** The MIME type and payload of a data URL, and whether the payload is base64; null for anything else. */
+export function dataUrlParts(dataUrl: string): { type: string; base64: boolean; payload: string } | null {
    if (!dataUrl.startsWith('data:')) return null
    const comma = dataUrl.indexOf(',')
    if (comma === -1) return null
-   const [mimeType, ...parameters] = dataUrl.slice(5, comma).split(';')
-   const format = RASTER_FORMATS[mimeType.toLowerCase()]
-   if (format === undefined || !parameters.includes('base64')) return null
-   let binary: string
+   const [type, ...parameters] = dataUrl.slice(5, comma).split(';')
+   return { type: type.toLowerCase(), base64: parameters.includes('base64'), payload: dataUrl.slice(comma + 1) }
+}
+
+function base64Bytes(payload: string): Uint8Array<ArrayBuffer> | null {
    try {
-      binary = atob(dataUrl.slice(comma + 1))
+      const binary = atob(payload)
+      const bytes = new Uint8Array(binary.length)
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+      return bytes
    } catch {
       // Undecodable image data draws as a missing image.
       return null
    }
-   const bytes = new Uint8Array(binary.length)
-   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-   return format.matches(bytes) ? { extension: format.extension, bytes } : null
 }
 
-/** The asset path the compiler holds a raster under, from its asset key (the hash of its bytes) and the MIME
- *  type of its data URL, without decoding it. Null for a source that is not a raster data URL. */
+/** An SVG data URL's text (base64 or percent-encoded), whatever the text holds; null for anything else. */
+export function svgTextOf(dataUrl: string): string | null {
+   const parts = dataUrlParts(dataUrl)
+   if (parts === null || parts.type !== SVG_TYPE) return null
+   if (parts.base64) {
+      const bytes = base64Bytes(parts.payload)
+      return bytes === null ? null : new TextDecoder().decode(bytes)
+   }
+   try {
+      return decodeURIComponent(parts.payload)
+   } catch {
+      // A malformed escape leaves no text to embed.
+      return null
+   }
+}
+
+/** The text of an SVG data URL whose text is an SVG drawing; null for anything else, a payload whose text is not
+ *  one (mislabeled) included. */
+export function svgDrawingText(dataUrl: string): string | null {
+   const text = svgTextOf(dataUrl)
+   if (text === null) return null
+   const start = text.trimStart()
+   return SVG_TEXT_STARTS.some(opening => start.startsWith(opening)) ? text : null
+}
+
+/** The bytes and file extension of an image data URL the compiler reads from the asset store: a base64 raster,
+ *  or an SVG drawing as its text. Null for anything else (a remote URL, an undecodable or mislabeled payload). */
+export function decodeAssetDataUrl(dataUrl: string): AssetPayload | null {
+   const parts = dataUrlParts(dataUrl)
+   if (parts === null) return null
+   if (parts.type === SVG_TYPE) {
+      const svg = svgDrawingText(dataUrl)
+      return svg === null ? null : { extension: 'svg', bytes: new TextEncoder().encode(svg) }
+   }
+   const format = RASTER_FORMATS[parts.type]
+   if (format === undefined || !parts.base64) return null
+   const bytes = base64Bytes(parts.payload)
+   return bytes !== null && format.matches(bytes) ? { extension: format.extension, bytes } : null
+}
+
+/** The asset path the compiler holds an image under, from its asset key (the hash of its bytes) and the MIME
+ *  type of its data URL, without decoding a raster. An SVG is decoded, to leave a mislabeled payload out. Null
+ *  for a source that decodeAssetDataUrl would not read. */
 export function assetPathForKey(key: string, dataUrl: string): string | null {
    if (!dataUrl.startsWith('data:')) return null
    const comma = dataUrl.indexOf(',')
    const mimeType = dataUrl.slice(5, comma === -1 ? undefined : comma).split(';')[0].toLowerCase()
+   if (mimeType === SVG_TYPE) return svgDrawingText(dataUrl) === null ? null : `${ASSET_DIRECTORY}${key}.svg`
    const format = RASTER_FORMATS[mimeType]
    return format === undefined ? null : `${ASSET_DIRECTORY}${key}.${format.extension}`
 }
 
-/** The asset path for a raster's bytes: the first 32 hex digits of their SHA-256, under the asset folder. */
-export async function hashedAssetPath(payload: RasterPayload): Promise<string> {
+/** The asset path for an image's bytes: the first 32 hex digits of their SHA-256, under the asset folder. */
+export async function hashedAssetPath(payload: AssetPayload): Promise<string> {
    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', payload.bytes))
    const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('').slice(0, HASH_HEX_LENGTH)
    return `${ASSET_DIRECTORY}${hex}.${payload.extension}`
@@ -181,10 +228,10 @@ export function createTypstAssetTable(register: AssetRegistrar, evict?: AssetEvi
    }
 
    async function resolveOne(dataUrl: string): Promise<string | null> {
-      let decoded: RasterPayload | null = null
+      let decoded: AssetPayload | null = null
       let identity = pathsByDataUrl.get(dataUrl)
       if (identity === undefined) {
-         decoded = decodeRasterDataUrl(dataUrl)
+         decoded = decodeAssetDataUrl(dataUrl)
          const payload = decoded
          identity = payload === null ? Promise.resolve(null) : hashedAssetPath(payload).catch((error: unknown) => {
             reportError('typst.assets.register', error)
@@ -195,7 +242,7 @@ export function createTypstAssetTable(register: AssetRegistrar, evict?: AssetEvi
       const path = await identity
       if (path === null) return null
       if (registeredPaths.has(path)) return path
-      const isRegistered = await registerOnce(path, () => (decoded ?? decodeRasterDataUrl(dataUrl))?.bytes ?? null)
+      const isRegistered = await registerOnce(path, () => (decoded ?? decodeAssetDataUrl(dataUrl))?.bytes ?? null)
       return isRegistered ? path : null
    }
 

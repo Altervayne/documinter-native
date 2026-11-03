@@ -1,0 +1,1 @@
+#place(top + left, dx: 33mm, dy: 40mm)[#box[#box(width: 144mm, height: 81mm, clip: true)[#image("/assets/6489f3d03b35a0ad290c67d6de88025b.svg", width: 100%, height: 100%, fit: "cover")]] <place-emblem>]

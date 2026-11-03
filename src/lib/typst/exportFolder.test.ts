@@ -29,6 +29,11 @@ const PNG_1X1 = `data:image/png;base64,${PNG_BASE64}`
 const PNG_HASH = 'a1abfd410973b0111c215baa879b9edc'
 const PNG_BYTE_COUNT = 67
 
+// An SVG drawing, its data URL, and a payload labeled SVG whose text is not one.
+const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><circle cx="10" cy="10" r="8" fill="#e5b84c"/></svg>'
+const SVG_DRAWING = `data:image/svg+xml;base64,${btoa(SVG_TEXT)}`
+const MISLABELED_SVG = `data:image/svg+xml;base64,${btoa('not a drawing')}`
+
 const BARS = { type: 'bar' as const, data: { labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }] }, options: {} }
 
 // Stand-ins for the fonts folder's files: the folder only packs them.
@@ -104,6 +109,16 @@ describe('buildTypstFolder', () => {
       expect(figure.path).toBe(`assets/${await contentHash(new TextEncoder().encode(svg))}.svg`)
    })
 
+   it('writes an SVG drawing as its own text in assets, named by its hash, and leaves a mislabeled one inline', async () => {
+      const folder = await buildTypstFolder(flowDocument([imageLeaf('vector', SVG_DRAWING, { blockWidth: 50 }), imageLeaf('mislabeled', MISLABELED_SVG)]), TEST_ENVELOPE)
+      const svgBytes = new TextEncoder().encode(SVG_TEXT)
+      const path = `assets/${await contentHash(svgBytes)}.svg`
+      expect(folder.assets).toEqual([{ path, bytes: svgBytes }])
+      expect(folder.source).toContain(`#image("${path}", width: 50%)`)
+      expect(folder.source).not.toContain(SVG_TEXT.slice(0, 20))
+      expect(folder.source).toContain(`href=\\"${MISLABELED_SVG}\\"`)
+   })
+
    it('keeps a Typst equation inline in the one source, like the single file', async () => {
       const folder = await buildTypstFolder(reportDocument(), TEST_ENVELOPE)
       expect(folder.source).toContain('#block[$ x^2 + 1 $]')
@@ -151,6 +166,13 @@ describe('the Single .typ', () => {
       expect(source.startsWith('// Fonts: Inter (text), JetBrains Mono (code), New Computer Modern Math (equations).\n')).toBe(true)
       expect(source).toContain('install them, or compile with typst compile --font-path <their folder> doc.typ\n')
       expect(source).not.toContain('--font-path fonts')
+   })
+
+   it('embeds an SVG drawing as its own text, and a mislabeled one through the raster wrapper as before', () => {
+      const source = typstDocumentSource(flowDocument([imageLeaf('vector', SVG_DRAWING, { blockWidth: 50 }), imageLeaf('mislabeled', MISLABELED_SVG)]), TEST_ENVELOPE)
+      expect(source).toContain(`#image(bytes("${SVG_TEXT.replaceAll('"', '\\"')}"), format: "svg", width: 50%)`)
+      expect(source).not.toContain(`href=\\"${SVG_DRAWING}\\"`)
+      expect(source).toContain(`href=\\"${MISLABELED_SVG}\\"`)
    })
 
    it('names a font the styles set instead of the bundled one, on one line', () => {

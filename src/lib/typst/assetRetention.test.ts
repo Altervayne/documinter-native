@@ -22,7 +22,7 @@ function documintWithImage(source: string): DocumintSource {
 }
 
 describe('retainedAssetPaths', () => {
-   it('keeps the rasters a Typst document names, by key and format, and nothing it no longer names', async () => {
+   it('keeps the images a Typst document names, by key and format, and nothing it no longer names', async () => {
       const document = flowDocument([imageLeaf('kept', PNG_1X1), imageLeaf('gone', GIF_1X1), imageLeaf('vector', SVG_IMAGE)])
       const withoutGif = removeNodes(document, ['gone']).document
       const keyOf = (source: string) => Object.entries(document.assets).find(([, asset]) => asset.src === source)?.[0]
@@ -30,7 +30,7 @@ describe('retainedAssetPaths', () => {
       const paths = await retainedAssetPaths([{ kind: 'typst', document: withoutGif }], computeAssetKey)
       // The bytes of the removed image stay in the document for undo; the compiler lets them go.
       expect(withoutGif.assets[keyOf(GIF_1X1) ?? '']).toBeDefined()
-      expect(paths).toEqual([`/assets/${keyOf(PNG_1X1)}.png`])
+      expect(paths).toEqual([`/assets/${keyOf(PNG_1X1)}.png`, `/assets/${keyOf(SVG_IMAGE)}.svg`].sort())
    })
 
    it('keeps the images of a Documint document, keyed by the hash of their bytes', async () => {

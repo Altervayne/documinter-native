@@ -1,13 +1,13 @@
 /*
  * The files of the sample images: the extension each takes from its data URL, its bytes as the Folder export writes
- * them, an SVG's own text as the preview and a Single .typ embed it, and a picked file made ready to be added to the
- * document (scaled down when it is a large photo, keyed by the hash of its bytes).
+ * them, and a picked file made ready to be added to the document (scaled down when it is a large photo, keyed by the
+ * hash of its bytes).
  */
 
 // -- Utils Imports --
 import { fileExtensionOf, reportError } from '../errors'
 import { downscaleSampleImage } from '../imageDownscale'
-import { decodeRasterDataUrl } from './assetTable'
+import { dataUrlParts, decodeAssetDataUrl, svgTextOf } from './assetTable'
 import { assetRecordFor, computeAssetKey } from './model/assetKeys'
 
 // -- Type Imports --
@@ -29,31 +29,6 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
    [SVG_TYPE]:   'svg',
 }
 
-// ###########
-// # HELPERS #
-// ###########
-
-/** The MIME type and payload of a data URL, and whether the payload is base64; null for anything else. */
-function dataUrlParts(dataUrl: string): { type: string; base64: boolean; payload: string } | null {
-   if (!dataUrl.startsWith('data:')) return null
-   const comma = dataUrl.indexOf(',')
-   if (comma === -1) return null
-   const [type, ...parameters] = dataUrl.slice(5, comma).split(';')
-   return { type: type.toLowerCase(), base64: parameters.includes('base64'), payload: dataUrl.slice(comma + 1) }
-}
-
-function base64Bytes(payload: string): Uint8Array<ArrayBuffer> | null {
-   try {
-      const binary = atob(payload)
-      const bytes = new Uint8Array(binary.length)
-      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-      return bytes
-   } catch {
-      // An undecodable payload has no file to write.
-      return null
-   }
-}
-
 // ##############
 // # PUBLIC API #
 // ##############
@@ -62,22 +37,6 @@ function base64Bytes(payload: string): Uint8Array<ArrayBuffer> | null {
 export function sampleImageExtension(dataUrl: string): string | null {
    const parts = dataUrlParts(dataUrl)
    return parts === null ? null : EXTENSIONS[parts.type] ?? null
-}
-
-/** An SVG data URL's text (base64 or percent-encoded), or null for anything else. */
-export function svgTextOf(dataUrl: string): string | null {
-   const parts = dataUrlParts(dataUrl)
-   if (parts === null || parts.type !== SVG_TYPE) return null
-   if (parts.base64) {
-      const bytes = base64Bytes(parts.payload)
-      return bytes === null ? null : new TextDecoder().decode(bytes)
-   }
-   try {
-      return decodeURIComponent(parts.payload)
-   } catch {
-      // A malformed escape leaves no text to embed.
-      return null
-   }
 }
 
 /** The size in bytes of a sample image's file, read from the data URL's length (no decoding): exact for a base64
@@ -93,8 +52,8 @@ export function sampleImageByteLength(dataUrl: string): number | null {
 /** The bytes of a sample image's file: a raster's decoded bytes or an SVG's text. Null for a payload that does not
  *  decode as an image Typst reads. */
 export function sampleImageBytes(dataUrl: string): Uint8Array<ArrayBuffer> | null {
-   const raster = decodeRasterDataUrl(dataUrl)
-   if (raster !== null) return raster.bytes
+   const decoded = decodeAssetDataUrl(dataUrl)
+   if (decoded !== null) return decoded.bytes
    const svg = svgTextOf(dataUrl)
    return svg === null ? null : new TextEncoder().encode(svg)
 }

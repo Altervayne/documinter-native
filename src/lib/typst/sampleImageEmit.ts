@@ -9,11 +9,12 @@
  */
 
 // -- Utils Imports --
+import { svgTextOf } from './assetTable'
 import { plainImageToSvg } from './emitBlock'
 import { imageDataUrlDimensions } from './imageDimensions'
 import { typstStringLiteral } from './inlineTypst'
 import { activeSampleImagePaths } from './model/sampleImages'
-import { sampleImageExtension, svgTextOf } from './sampleImageFiles'
+import { sampleImageExtension } from './sampleImageFiles'
 
 // -- Type Imports --
 import type { AssetHash, PressLayer, TypstAsset } from './model/types'

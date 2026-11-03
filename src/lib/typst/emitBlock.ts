@@ -46,6 +46,7 @@ import { CODE_LANG_TO_TYPST } from './typstLang'
 import { blankHeightIn, figureSizingIn, svgAspect } from './bandFit'
 import { inlineLeafRuns, typstStringLiteral } from './inlineTypst'
 import { FALLBACK_IMAGE_SIZE, imageDataUrlDimensions } from './imageDimensions'
+import { svgDrawingText } from './assetTable'
 import { typstLength, typstRgb, typstTrackList } from './documintStyle'
 import { rowBindingAt, rowRepeatSource } from './model/pressScope'
 import { rangeNumbersItems } from './model/itemNumbering'
@@ -972,8 +973,8 @@ function frameFillSizing(frame: ImageFrameContext | undefined, fit: ImageFit | u
 }
 
 /** The image an image leaf stores, as a call (no `#`, no alignment) with its sizing: a marked-up image's SVG, or its
- *  raster by the compiler's file or embedded; null for a leaf with no file. The sizing is the frame's when the
- *  image fills one, else its own, held to the room of a band. */
+ *  file by the compiler's path, else embedded (an SVG drawing as its own text, a raster wrapped in an SVG); null for a
+ *  leaf with no file. The sizing is the frame's when the image fills one, else its own, held to the room of a band. */
 function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | undefined): { call: string | null; sizing: TypstImageOptions } {
    const align = block.align ?? 'center'
    const filling = frameFillSizing(context.imageFrame, fit)
@@ -1007,7 +1008,8 @@ function storedImage(block: Block, context: BlockEmitContext, fit: ImageFit | un
    }
    if (!block.src) return { call: null, sizing }
    const assetPath = context.assetMode === 'table' ? context.assetPathFor?.(block.src) ?? null : null
-   return { call: assetPath !== null ? pathImageCall(assetPath, sizing) : svgImageCall(plainImageToSvg(block.src, dimensions), sizing), sizing }
+   if (assetPath !== null) return { call: pathImageCall(assetPath, sizing), sizing }
+   return { call: svgImageCall(svgDrawingText(block.src) ?? plainImageToSvg(block.src, dimensions), sizing), sizing }
 }
 
 /** The `data-image` call of an image leaf reading its file from the data where it is written, `fallback` printing

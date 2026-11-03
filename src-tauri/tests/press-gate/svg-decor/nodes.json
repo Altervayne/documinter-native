@@ -1,0 +1,22 @@
+[
+  {
+    "id": "text",
+    "file": "/main.typ",
+    "start": 358,
+    "end": 554
+  },
+  {
+    "id": "emblem",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 0,
+    "end": 202,
+    "anchor": "place-emblem",
+    "measuresOverflow": true
+  },
+  {
+    "id": "emblem-image",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 89,
+    "end": 184
+  }
+]
