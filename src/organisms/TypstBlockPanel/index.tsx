@@ -40,6 +40,7 @@ import { HiddenInSampleLine } from '../TypstRules/HiddenInSampleLine'
 import { TypstColumnAlignField } from '../TypstColumnAlignField'
 import { TypstColumnWidthsField } from '../TypstColumnWidthsField'
 import { TypstGridInspector } from '../TypstGridInspector'
+import { TypstShapeSection } from '../TypstShapeSection'
 import { TypstSlotFields } from '../TypstSlotFields'
 import { TypstTableHeaderField } from '../TypstTableHeaderField'
 import { TypstTableLinesField } from '../TypstTableLinesField'
@@ -63,13 +64,14 @@ import { RepeatLayoutFields } from './RepeatLayoutFields'
 // # HELPERS #
 // ###########
 
-function sectionTitle(id: BlockPanelSectionId, t: T): string {
+function sectionTitle(id: BlockPanelSectionId, node: FlowNode, t: T): string {
    switch (id) {
       case 'content':     return t.typstSectionContent
       case 'slot':        return t.typstSlotSection
       case 'columns':     return t.typstSectionColumns
       case 'rowsLines':   return t.typstSectionRowsLines
       case 'layout':      return t.typstSectionLayout
+      case 'shape':       return node.kind === 'placed' && node.shape?.kind === 'line' ? t.typstCatalogLine : t.typstSectionShape
       case 'placement':   return t.typstSectionPlacement
       case 'frame':       return t.typstPlacedFrame
       case 'frameStyle':  return t.typstSectionFrameStyle
@@ -200,6 +202,8 @@ export function TypstBlockPanel() {
          case 'layout':
             if (node.kind === 'repeat') return <RepeatLayoutFields repeat={node} />
             return leaf === null ? null : <LayoutFields leaf={leaf} />
+         case 'shape':
+            return item === null ? null : <TypstShapeSection node={item} />
          case 'placement':
             return item === null ? null : <PlacementFields node={item} />
          case 'frame':
@@ -238,7 +242,7 @@ export function TypstBlockPanel() {
                <TypstPanelSection
                   key={`${node.id}:${section.id}`}
                   id={section.id}
-                  title={sectionTitle(section.id, t)}
+                  title={sectionTitle(section.id, node, t)}
                   collapsed={folds.isCollapsed(section.id)}
                   onToggle={() => folds.toggle(section.id)}
                   changed={section.changed}

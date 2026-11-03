@@ -28,8 +28,8 @@ const DROP_SIZES: Record<ShapeCardKind, { width: Length; height?: Length }> = {
    star:      { width: { unit: 'mm', value: 30 }, height: { unit: 'mm', value: 28.5 } },
 }
 
-const STARTING_FILL = '#e8eef6'
-const STARTING_STROKE: PlacedStroke = { widthPt: 1, color: '#7d8a9c' }
+export const STARTING_FILL = '#e8eef6'
+export const STARTING_STROKE: PlacedStroke = { widthPt: 1, color: '#7d8a9c' }
 
 // ##############
 // # PUBLIC API #

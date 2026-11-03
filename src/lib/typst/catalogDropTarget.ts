@@ -19,6 +19,7 @@ import type { PageRect } from './pageContentArea'
 import type { TemplateBand } from './templateDropTarget'
 
 // -- Utils Imports --
+import { isShapeCardKind } from './blockKinds'
 import { isEmptyNode } from './emptyNodes'
 import { insertionGaps, nearestInsertionGap } from './insertionGap'
 import { masterRegionParent } from './model/nodeIndex'
@@ -186,7 +187,7 @@ function areaOf(box: ScreenBox): number {
 
 /** Whether a card's block may land inside a cell or a body. */
 export function cardEntersBodies(kind: CatalogBlockKind): boolean {
-   return kind !== 'page-break' && kind !== 'placed'
+   return kind !== 'page-break' && kind !== 'placed' && !isShapeCardKind(kind)
 }
 
 /** Whether a card's block may land in this body: a Repeat never joins a template (repeats do not nest). */
@@ -206,10 +207,10 @@ function nearestBox(boxes: readonly ScreenBox[], x: number, y: number): ScreenBo
    return found?.box ?? null
 }
 
-/** Whether a card's block may join a header or footer band of a page template; a Placed item card makes a page
- *  item wherever it is held, and a page break has no place in a template. */
+/** Whether a card's block may join a header or footer band of a page template; a Placed item card and a Shapes card
+ *  make a page item wherever they are held, and a page break has no place in a template. */
 export function cardEntersBands(kind: CatalogBlockKind): boolean {
-   return kind !== 'page-break' && kind !== 'placed'
+   return kind !== 'page-break' && kind !== 'placed' && !isShapeCardKind(kind)
 }
 
 /** The id of a list's only node when it is an empty paragraph, the one a drop into the list replaces. */

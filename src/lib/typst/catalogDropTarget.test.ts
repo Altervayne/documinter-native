@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
+import { SHAPE_CARD_KINDS } from './blockKinds'
 import { cardEntersBands, cardEntersBodies, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop, type DropBody } from './catalogDropTarget'
 import type { InsertionGap, NodeBox } from './insertionGap'
 import type { FlowNode, GridCell, GridNode } from './model/types'
@@ -44,6 +45,13 @@ describe('which cards enter a body', () => {
       expect(cardEntersBands('paragraph')).toBe(true)
       expect(cardEntersBands('placed')).toBe(false)
       expect(cardEntersBands('page-break')).toBe(false)
+   })
+
+   it('keeps every Shapes card out of a body and a band: a shape is a page item wherever it is held', () => {
+      for (const kind of SHAPE_CARD_KINDS) {
+         expect(cardEntersBodies(kind), kind).toBe(false)
+         expect(cardEntersBands(kind), kind).toBe(false)
+      }
    })
 
    it('replaces only a lone empty paragraph', () => {

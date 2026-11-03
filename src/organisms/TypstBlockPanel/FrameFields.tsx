@@ -1,8 +1,9 @@
 /*
  * The Frame section: the box around what the node holds. For a placed item, its size with the edge that stays put
  * while a side fits its content, its rotation, where its content sits in it, and how an image alone in it fills
- * it. For an image alone in a placed frame, that fill. For a node sitting straight in a grid cell, the cell's Align
- * content and Fill. Each change is one undo step.
+ * it. A shape item has its size and rotation only: it always has a size and holds nothing to align. For an image alone
+ * in a placed frame, that fill. For a node sitting straight in a grid cell, the cell's Align content and Fill. Each
+ * change is one undo step.
  */
 
 // -- Type Imports --
@@ -77,7 +78,7 @@ function PlacedFrameFields({ node }: { node: PlacedNode }) {
          <LengthField
             value={storedLengthOf(value)}
             range={FRAME_SIZE_RANGE}
-            allowEmpty
+            allowEmpty={node.shape === undefined}
             placeholder={placeholder}
             ariaLabel={label}
             onCommit={onCommit}

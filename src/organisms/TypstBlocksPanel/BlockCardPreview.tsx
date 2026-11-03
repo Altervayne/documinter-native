@@ -4,8 +4,14 @@ import type { ReactNode } from 'react'
 // -- Type Imports --
 import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
 
+// -- Utils Imports --
+import { isShapeCardKind } from '../../lib/typst/blockKinds'
+
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
+
+// -- Component Imports --
+import { ShapeCardPreview } from './ShapeCardPreview'
 
 // ###########
 // # HELPERS #
@@ -65,6 +71,7 @@ const THUMB_VARIANTS: Partial<Record<CatalogBlockKind, string>> = {
 
 function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
    const { t } = useLang()
+   if (isShapeCardKind(kind)) return <ShapeCardPreview kind={kind} />
    switch (kind) {
       case 'paragraph':
          return <Lines widths={[100, 97, 99, 94, 58]} />

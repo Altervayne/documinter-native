@@ -13,7 +13,7 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import {
-   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isTemplateOnlyKind, normalizedCatalogQuery,
+   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
 } from '../../lib/typst/blockKinds'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { useLang } from '../../contexts/LangContext'
@@ -25,7 +25,7 @@ import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
 import { useStoredChoice } from '../../hooks/useStoredChoice'
 import { BLOCKS_CATEGORY_CHOICE } from '../../lib/panelSettings'
-import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readTemplateClickDrop } from './canvasGeometry'
+import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readShapeClickDrop, readTemplateClickDrop } from './canvasGeometry'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
@@ -88,10 +88,18 @@ export function TypstBlocksPanel() {
    const cardDrag = useCatalogCardDrag(editing.document, templateMasterId, handleDrop, () => showToast(t.typstPlacedDropNoAnchorWhy, { type: 'warning' }))
 
    /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
-    *  after the last flow block in view; at the end of the flow when the page is not on screen. */
-   function clickPlacement(): { place: InsertionPlace; hold: InsertionHold | null } | null {
+    *  after the last flow block in view; at the end of the flow when the page is not on screen. A Shapes card
+    *  lands at the center of the page in view, as a page item behind the text. */
+   function clickPlacement(kind: CatalogBlockKind): { place: InsertionPlace; hold: InsertionHold | null } | null {
       const canvas = findCanvas()
       const { selectedId } = editing
+      if (isShapeCardKind(kind)) {
+         if (canvas === null) return null
+         const drop = readShapeClickDrop(editing.document, canvas, templateMasterId, kind)
+         if (drop === null) return null
+         const target: CatalogDropTarget = { kind: 'shape', drop }
+         return { place: placeOfDrop(target), hold: holdOfDrop(canvas, target) }
+      }
       if (templateMasterId !== null) {
          const drop = canvas === null ? null : readTemplateClickDrop(editing.document, canvas, templateMasterId)
          if (drop === null) return null
@@ -113,7 +121,7 @@ export function TypstBlocksPanel() {
 
    function handleCardClick(kind: CatalogBlockKind, card: HTMLElement): void {
       if (cardDrag.takeDragClick()) return
-      const placement = clickPlacement()
+      const placement = clickPlacement(kind)
       if (placement === null) return
       setLastInserted(kind)
       insert(kind, placement.place, card.getBoundingClientRect(), placement.hold)

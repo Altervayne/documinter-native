@@ -33,7 +33,16 @@ interface ColorSwatchFieldProps {
    disabled?: boolean
    /** A row of colors to pick from under the picker. */
    swatches?: string[]
+   /** Adds the picker's opacity slider, and an eight-digit hex for a color that carries its own alpha. */
+   alpha?: boolean
 }
+
+// #############
+// # CONSTANTS #
+// #############
+
+// What shows through a swatch whose color is partly transparent: a fixed light checkerboard in both themes.
+const SWATCH_CHECKER = 'repeating-conic-gradient(#c8cbd1 0 25%, #ffffff 0 50%) 0 0 / 8px 8px'
 
 // #############
 // # COMPONENT #
@@ -45,7 +54,7 @@ interface ColorSwatchFieldProps {
  * Unlike the graph/meta-field popovers the reset row here is optional (pass `onReset` only when the
  * field can fall back to something).
  */
-export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches }: ColorSwatchFieldProps) {
+export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, resetLabel, className, following, disabled, swatches, alpha }: ColorSwatchFieldProps) {
    const [isOpen, setIsOpen]         = useState(false)
    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
    const triggerRef = useRef<HTMLButtonElement>(null)
@@ -68,7 +77,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
             data-color-swatch-trigger
             data-following={following ? '' : undefined}
             disabled={disabled}
-            style={{ background: value }}
+            style={{ background: alpha === true && value !== 'transparent' ? `linear-gradient(${value}, ${value}), ${SWATCH_CHECKER}` : value }}
             aria-label={ariaLabel}
             title={ariaLabel}
             onClick={toggle}
@@ -82,7 +91,7 @@ export function ColorSwatchField({ value, title, ariaLabel, onChange, onReset, r
                onPick={onChange}
                onReset={onReset}
                onClose={() => setIsOpen(false)}
-               picker={swatches === undefined ? undefined : { swatches }}
+               picker={swatches === undefined && alpha !== true ? undefined : { swatches, alpha }}
             />
          )}
       </>

@@ -112,7 +112,7 @@ describe('a Shapes card held over the page', () => {
       const overlay = createElement(TypstEditingProvider, { value: editing, children: createElement(CatalogDragOverlay, { drag }) })
       act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: overlay })))
       const chip = document.body.querySelector<HTMLElement>('[data-shape-drop-chip]')
-      expect(chip?.textContent).toBe('Page item: Letterhead')
+      expect(chip?.textContent).toBe('Page item on Letterhead')
       expect([chip?.style.left, chip?.style.top]).toEqual(['100px', '146px'])
       const frame = Array.from(document.body.querySelectorAll<HTMLElement>('.border-dashed')).find(element => element.style.width === '100px')
       expect(frame?.style.height).toBe('90px')

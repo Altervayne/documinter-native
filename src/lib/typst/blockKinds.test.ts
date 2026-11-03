@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
-import { CATALOG_ENTRIES, filterCatalog, kindOfNode, nodeDisplayName, normalizedCatalogQuery } from './blockKinds'
+import {
+   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, kindOfNode,
+   nodeDisplayName, nodeKindLabel, normalizedCatalogQuery,
+} from './blockKinds'
 import { buildTypstFixture } from './model/fixtures'
 import { findNode } from './model/nodeIndex'
+import { newShape } from './shapeDefaults'
 import { placeName } from './press/dataLabels'
 import { nodeLabel } from './rules/ruleTargets'
 
@@ -27,9 +31,9 @@ describe('the block catalog', () => {
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'image', 'table'])
    })
 
-   it('offers 8 blocks at the Focused density, 21 at the Standard and 22 in Pro', () => {
+   it('offers 8 blocks at the Focused density, 26 at the Standard and 27 in Pro', () => {
       const count = (density: 'focused' | 'standard' | 'pro') => filterCatalog({ density, category: 'all', query: '' }, en).length
-      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 21, 22])
+      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 26, 27])
    })
 
    it('finds the quote by its name and its description, in both languages', () => {
@@ -42,11 +46,28 @@ describe('the block catalog', () => {
          .toEqual(['grid-row', 'columns', 'repeat', 'placed', 'page-break', 'divider', 'page-number'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'text', query: '' }, en)))
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'slot'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'shapes', query: '' }, en)))
+         .toEqual(['rectangle', 'ellipse', 'line', 'polygon', 'star'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'advanced', query: '' }, en))).toEqual(['math', 'code'])
    })
 
+   it('lists the Shapes category after Media and before Advanced', () => {
+      expect(CATALOG_CATEGORIES).toEqual(['text', 'layout', 'media', 'shapes', 'advanced'])
+      expect(catalogCategoryLabel('shapes', en)).toBe('Shapes')
+      expect(catalogCategoryLabel('shapes', fr)).toBe('Formes')
+   })
+
+   it('names and describes every Shapes card in both languages, French with its accents', () => {
+      expect(SHAPE_CARD_KINDS.map(kind => blockKindLabel(kind, fr))).toEqual(['Rectangle', 'Ellipse', 'Ligne', 'Polygone', '\u00c9toile'])
+      expect(SHAPE_CARD_KINDS.map(kind => catalogDescription(kind, fr))).toEqual([
+         'Bandeau, panneau ou cadre', 'Cercle ou ovale', 'Ligne libre, \u00e0 tout angle', 'Trois c\u00f4t\u00e9s ou plus', 'Sceau, \u00e9clat ou badge',
+      ])
+      expect(SHAPE_CARD_KINDS.map(kind => blockKindLabel(kind, en))).toEqual(['Rectangle', 'Ellipse', 'Line', 'Polygon', 'Star'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'etoile' }, fr))).toEqual(['star'])
+   })
+
    it('searches names and descriptions, case and accents aside, the leading slash dropped', () => {
-      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'SIDE' }, en))).toEqual(['grid-row'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'SIDE' }, en))).toEqual(['grid-row', 'polygon'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'flows' }, en))).toEqual(['columns'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'colonnes de texte' }, fr))).toEqual(['columns'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: '/table' }, en))).toEqual(['table'])
@@ -71,6 +92,19 @@ describe('the kind a node reads as', () => {
       expect(kindOf('raw')).toBe('raw')
       expect(kindOf('slot')).toBe('paragraph')
       expect(kindOf('header-page-number')).toBe('page-number')
+   })
+
+   it('reads a shape item as the shape it draws, and names it so in the chrome', () => {
+      const document = buildTypstFixture()
+      const item = findNode(document, 'placed')?.node
+      if (item?.kind !== 'placed') throw new Error('the fixture has a flow item')
+      for (const kind of SHAPE_CARD_KINDS) {
+         const shape = newShape(kind)
+         const node = { ...item, body: [], shape }
+         expect(kindOfNode(node), kind).toBe(kind)
+         expect(nodeKindLabel(node, true, en), kind).toBe(blockKindLabel(kind, en))
+      }
+      expect(nodeKindLabel(item, true, en)).toBe('Page item')
    })
 })
 

@@ -2,8 +2,8 @@
  * The Placement section of a placed item: where it is. Its Position (Stay on page, Move with text), then for one
  * that moves with the text the block it is anchored to and from which corner, and once a Stay on page put it back
  * in the flow, the page it now lives on; its offsets from that corner (a page item's, from its corner of the page);
- * its layer, and while it is in front and covers text, the warning that Typst never wraps text around it. Each
- * change is one undo step.
+ * its layer, and while it is in front and covers text, the warning that Typst never wraps text around it; a page
+ * item's stacking order within its layer. Each change is one undo step.
  */
 
 // -- Icon Imports --
@@ -26,12 +26,14 @@ import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { enteredLength } from '../../lib/lengthUnits'
 import { storedLengthOf } from '../../lib/typst/panelLengths'
 import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
+import { isPageItemNode } from '../../lib/typst/arrangeMenuEntries'
 import { anchorInfo, fromPageText } from '../../lib/typst/placedFrameWords'
 
 // -- Component Imports --
 import { LengthField } from '../../atoms/LengthField'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../../molecules/TypstPanelNote'
+import { TypstArrangeField } from '../TypstArrangeField'
 import { TypstLayerField } from '../TypstLayerField'
 import { TypstPositionField } from '../TypstPositionField'
 
@@ -112,6 +114,7 @@ export function PlacementFields({ node }: { node: PlacedNode }) {
             {anchor === null && isPageItem && <span className="text-[11px] leading-snug text-muted">{fromPageText(node.align ?? 'top-left', t)}</span>}
          </div>
          {hasLayer && <TypstLayerField itemId={node.id} layer={node.layer} />}
+         {isPageItemNode(editing.document, node.id) && <TypstArrangeField itemId={node.id} />}
          {editing.overlappingItem === node.id && (
             <TypstPanelNote icon={<TriangleAlert size={13} />} tone="warning">{t.typstPlacedOverlap}</TypstPanelNote>
          )}

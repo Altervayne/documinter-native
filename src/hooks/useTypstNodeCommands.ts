@@ -27,6 +27,7 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 import { updateLeaf } from '../lib/typst/model/operations'
 import { setSlotKeepingName } from '../lib/typst/model/placedName'
 import { fitFrameToImage, setPlacedLayer, setPlacedLock } from '../lib/typst/model/placedOperations'
+import { restackPlaced } from '../lib/typst/model/placedStacking'
 import { isSlotEligible } from '../lib/typst/model/slotSetting'
 import { setTableLines } from '../lib/typst/model/tableLines'
 import { insertTableColumn, insertTableRow, removeTableColumn, removeTableRow } from '../lib/typst/model/tableShape'
@@ -134,6 +135,7 @@ export function useTypstNodeCommands(): NodeMenuCommands {
       setImageAlign: (imageId, align) => commitProperty(imageId, 'align', document => updateLeaf(document, imageId, { align })),
       placeItemHere: (nodeId, anchorRect) => insertBlock('placed', { kind: 'anchored', anchorId: nodeId, dx: AT_ANCHOR, dy: AT_ANCHOR }, anchorRect, null),
       setLayer: (itemId, layer) => commitProperty(itemId, 'layer', document => setPlacedLayer(document, itemId, layer)),
+      restack: (itemId, step) => commitProperty(itemId, 'restack', document => restackPlaced(document, itemId, step), STRUCTURAL),
       // The page runs the switch: it holds the item's drawn geometry.
       switchPosition: (itemId, to) => editing.requestPosition(itemId, to),
       fitFrame: frameId => commitProperty(frameId, 'fit-frame', document => fitFrameToImage(document, frameId), STRUCTURAL),

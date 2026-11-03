@@ -23,6 +23,7 @@ export type CatalogBlockKind =
    | 'grid-row' | 'columns' | 'repeat' | 'placed' | 'page-break' | 'divider' | 'page-number'
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
+   | ShapeCardKind
 
 /** A kind a Shapes card inserts: a page item drawing that shape, with nothing in it. */
 export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
@@ -30,7 +31,7 @@ export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star
 /** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts. */
 export type TypstBlockKind = CatalogBlockKind | 'title'
 
-export type CatalogCategory = 'text' | 'layout' | 'media' | 'advanced'
+export type CatalogCategory = 'text' | 'layout' | 'media' | 'shapes' | 'advanced'
 
 /** How much of the catalog an author sees, from everyday blocks to the raw escape hatch. */
 export type CatalogDensity = 'focused' | 'standard' | 'pro'
@@ -74,12 +75,17 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'table',      category: 'media',    density: 'focused' },
    { kind: 'graph',      category: 'media',    density: 'standard' },
    { kind: 'diagram',    category: 'media',    density: 'standard' },
+   { kind: 'rectangle',  category: 'shapes',   density: 'standard' },
+   { kind: 'ellipse',    category: 'shapes',   density: 'standard' },
+   { kind: 'line',       category: 'shapes',   density: 'standard' },
+   { kind: 'polygon',    category: 'shapes',   density: 'standard' },
+   { kind: 'star',       category: 'shapes',   density: 'standard' },
    { kind: 'math',       category: 'advanced', density: 'standard' },
    { kind: 'code',       category: 'advanced', density: 'standard' },
    { kind: 'raw',        category: 'advanced', density: 'pro' },
 ]
 
-export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout', 'media', 'advanced']
+export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout', 'media', 'shapes', 'advanced']
 
 export const SHAPE_CARD_KINDS: readonly ShapeCardKind[] = ['rectangle', 'ellipse', 'line', 'polygon', 'star']
 
@@ -99,7 +105,7 @@ export function kindOfNode(node: FlowNode): TypstBlockKind {
       case 'grid':       return 'grid-row'
       case 'columns':    return 'columns'
       case 'repeat':     return 'repeat'
-      case 'placed':     return 'placed'
+      case 'placed':     return node.shape === undefined ? 'placed' : node.shape.kind
       case 'break':      return 'page-break'
       case 'raw':        return 'raw'
       case 'pageNumber': return 'page-number'
@@ -158,6 +164,11 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
       case 'grid-row':    return t.typstCatalogGridRow
       case 'columns':     return t.typstCatalogColumns
       case 'placed':      return t.typstCatalogPlaced
+      case 'rectangle':   return t.typstCatalogRectangle
+      case 'ellipse':     return t.typstCatalogEllipse
+      case 'line':        return t.typstCatalogLine
+      case 'polygon':     return t.typstCatalogPolygon
+      case 'star':        return t.typstCatalogStar
       case 'page-break':  return t.typstCatalogPageBreak
       case 'divider':     return t.typstCatalogDivider
       case 'slot':        return t.typstCatalogSlot
@@ -175,9 +186,10 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
    }
 }
 
-/** The kind a node's chrome names: a placed item in a page template's items is a page item. */
+/** The kind a node's chrome names: a placed item in a page template's items is a page item, and a shape item is the
+ *  shape it draws. */
 export function nodeKindLabel(node: FlowNode, isPageItem: boolean, t: T): string {
-   if (node.kind === 'placed') return isPageItem ? t.typstPanelPageItem : t.typstCatalogPlaced
+   if (node.kind === 'placed' && node.shape === undefined) return isPageItem ? t.typstPanelPageItem : t.typstCatalogPlaced
    return blockKindLabel(kindOfNode(node), t)
 }
 
@@ -205,6 +217,11 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
       case 'grid-row':   return t.typstCatalogGridRowInfo
       case 'columns':    return t.typstCatalogColumnsInfo
       case 'placed':     return t.typstCatalogPlacedInfo
+      case 'rectangle':  return t.typstCatalogRectangleInfo
+      case 'ellipse':    return t.typstCatalogEllipseInfo
+      case 'line':       return t.typstCatalogLineInfo
+      case 'polygon':    return t.typstCatalogPolygonInfo
+      case 'star':       return t.typstCatalogStarInfo
       case 'page-break': return t.typstCatalogPageBreakInfo
       case 'divider':    return t.typstCatalogDividerInfo
       case 'slot':       return t.typstCatalogSlotInfo
@@ -221,7 +238,7 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
    }
 }
 
-export function isShapeCardKind(kind: CatalogBlockKind | ShapeCardKind): kind is ShapeCardKind {
+export function isShapeCardKind(kind: CatalogBlockKind): kind is ShapeCardKind {
    return (SHAPE_CARD_KINDS as readonly string[]).includes(kind)
 }
 
@@ -237,6 +254,7 @@ export function catalogCategoryLabel(category: CatalogCategory | 'all', t: T): s
       case 'text':     return t.typstCatalogText
       case 'layout':   return t.typstCatalogLayout
       case 'media':    return t.typstCatalogMedia
+      case 'shapes':   return t.typstCatalogShapes
       case 'advanced': return t.typstCatalogAdvanced
    }
 }

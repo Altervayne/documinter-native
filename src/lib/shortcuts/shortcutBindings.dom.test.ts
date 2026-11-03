@@ -32,6 +32,12 @@ interface Variant {
    key:    string
    code:   string
    shift?: true
+   /** What the layout types with Shift held, when that is another character. */
+   shiftedKey?: string
+   /** The layout types the character with AltGr, which the browser reports as Ctrl and Alt together. */
+   altGraph?: true
+   /** The layout has no key for the chord with Shift held. */
+   unshiftedOnly?: true
 }
 
 // Where a Cyrillic layout (JCUKEN) puts the letters the handlers read by place.
@@ -57,6 +63,16 @@ const CHAR_VARIANTS: Record<string, Variant[]> = {
       { layout: 'qwerty', key: '-', code: 'Minus' },
       { layout: 'azerty', key: '-', code: 'Digit6' },
       { layout: 'german', key: '-', code: 'Slash' },
+   ],
+   '[': [
+      { layout: 'qwerty', key: '[', code: 'BracketLeft', shiftedKey: '{' },
+      { layout: 'azerty', key: '[', code: 'Digit5', altGraph: true, unshiftedOnly: true },
+      { layout: 'german', key: '[', code: 'Digit8', altGraph: true, unshiftedOnly: true },
+   ],
+   ']': [
+      { layout: 'qwerty', key: ']', code: 'BracketRight', shiftedKey: '}' },
+      { layout: 'azerty', key: ']', code: 'Minus', altGraph: true, unshiftedOnly: true },
+      { layout: 'german', key: ']', code: 'Digit9', altGraph: true, unshiftedOnly: true },
    ],
    '0': [
       { layout: 'qwerty', key: '0', code: 'Digit0' },
@@ -92,9 +108,15 @@ function keydownsOf(chord: ShortcutChord, options: { fallbackLetters?: boolean }
       return variants
    }
    if (key.kind === 'char') {
-      return CHAR_VARIANTS[key.char].map(variant => ({
+      return CHAR_VARIANTS[key.char].filter(variant => !(shifted && variant.unshiftedOnly === true)).map(variant => ({
          layout: variant.layout,
-         init: { ...modifiers, shiftKey: shifted || variant.shift === true, key: variant.key, code: variant.code },
+         init: {
+            ...modifiers,
+            altKey:   modifiers.altKey || variant.altGraph === true,
+            shiftKey: shifted || variant.shift === true,
+            key:      shifted && variant.shiftedKey !== undefined ? variant.shiftedKey : variant.key,
+            code:     variant.code,
+         },
       }))
    }
    const name = NAMED_KEYS[key.name] ?? key.name
@@ -224,6 +246,7 @@ describe('the app keys', () => {
 const CANVAS_OF: Partial<Record<ShortcutId, CanvasShortcut>> = {
    nodeMenu: 'menu', editInWindow: 'edit', duplicate: 'duplicate', moveUp: 'moveUp', moveDown: 'moveDown',
    cut: 'cut', copy: 'copy', paste: 'paste',
+   bringForward: 'bringForward', sendBackward: 'sendBackward', bringToFront: 'bringToFront', sendToBack: 'sendToBack',
 }
 
 describe('the Typst page keys', () => {

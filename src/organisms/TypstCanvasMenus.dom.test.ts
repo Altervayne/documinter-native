@@ -126,6 +126,16 @@ function invoice(options: { guidesLocked?: boolean } = {}): TypstDocument {
    }
 }
 
+/** The invoice with three shapes on its template's items list, back to front. */
+function withShapes(): TypstDocument {
+   const document = invoice()
+   const shape = (id: string): PlacedNode => ({
+      kind: 'placed', id, align: 'top-left', dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 10 }, width: { unit: 'mm', value: 30 },
+      height: { unit: 'mm', value: 20 }, layer: 'background', frame: { fill: '#e8eef6' }, shape: { kind: 'rectangle' }, body: [],
+   })
+   return { ...document, masters: [{ ...document.masters[0], items: [shape('shape-a'), shape('shape-b'), shape('shape-c')] }] }
+}
+
 // #############
 // # THE STAGE #
 // #############
@@ -959,6 +969,35 @@ describe('the shortcuts on the page', () => {
       keyDown(canvas(), { key: 'Enter' })
       expect(stage.commits).toEqual([])
       expect(editing().editor).toBeNull()
+   })
+
+   it('steps a page item through its stacking order with Ctrl+Up, Ctrl+Down and the brackets, and to the ends with Shift, one step each', () => {
+      render(withShapes())
+      act(() => editing().enterTemplate('master'))
+      act(() => editing().select('shape-b'))
+      const order = (): string[] => (stage.current.masters[0].items ?? []).map(item => item.id)
+      expect(keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true }).defaultPrevented).toBe(true)
+      expect(order()).toEqual(['shape-a', 'shape-c', 'shape-b'])
+      keyDown(canvas(), { key: '[', code: 'BracketLeft', ctrlKey: true })
+      expect(order()).toEqual(['shape-a', 'shape-b', 'shape-c'])
+      keyDown(canvas(), { key: '{', code: 'BracketLeft', ctrlKey: true, shiftKey: true })
+      expect(order()).toEqual(['shape-b', 'shape-a', 'shape-c'])
+      keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, shiftKey: true })
+      expect(order()).toEqual(['shape-a', 'shape-c', 'shape-b'])
+      expect(stage.commits).toHaveLength(4)
+      expect(editing().selectedId).toBe('shape-b')
+      // At the front already: refused, the key left to the webview.
+      expect(keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true }).defaultPrevented).toBe(false)
+      expect(stage.commits).toHaveLength(4)
+   })
+
+   it('leaves the stacking keys alone on a flow block, and on page template content outside template mode', () => {
+      render(withShapes())
+      clickRegion('bill-to')
+      expect(keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true }).defaultPrevented).toBe(false)
+      act(() => editing().select('shape-b'))
+      expect(keyDown(canvas(), { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true }).defaultPrevented).toBe(false)
+      expect(stage.commits).toEqual([])
    })
 
    it('runs nothing the menu refuses: filled page template content keeps Duplicate and its window off', () => {

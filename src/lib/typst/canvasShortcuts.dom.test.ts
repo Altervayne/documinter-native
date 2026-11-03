@@ -49,6 +49,30 @@ describe('canvasShortcutOf', () => {
       }
    })
 
+   it('reads the stacking keys: Ctrl with an arrow or a bracket steps one, Shift takes it to the end', () => {
+      const keys: [KeyboardEventInit, CanvasShortcut][] = [
+         [{ key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true }, 'bringForward'],
+         [{ key: 'ArrowDown', code: 'ArrowDown', ctrlKey: true }, 'sendBackward'],
+         [{ key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, shiftKey: true }, 'bringToFront'],
+         [{ key: 'ArrowDown', code: 'ArrowDown', ctrlKey: true, shiftKey: true }, 'sendToBack'],
+         [{ key: ']', code: 'BracketRight', ctrlKey: true }, 'bringForward'],
+         [{ key: '[', code: 'BracketLeft', ctrlKey: true }, 'sendBackward'],
+         [{ key: '}', code: 'BracketRight', ctrlKey: true, shiftKey: true }, 'bringToFront'],
+         [{ key: '{', code: 'BracketLeft', ctrlKey: true, shiftKey: true }, 'sendToBack'],
+         // The Command key on macOS, and AltGr (Ctrl and Alt together) on a layout that types the brackets with it.
+         [{ key: 'ArrowUp', code: 'ArrowUp', metaKey: true }, 'bringForward'],
+         [{ key: ']', code: 'Minus', ctrlKey: true, altKey: true }, 'bringForward'],
+         [{ key: '[', code: 'Digit5', ctrlKey: true, altKey: true }, 'sendBackward'],
+      ]
+      for (const [init, expected] of keys) expect(press(surface, init), JSON.stringify(init)).toBe(expected)
+      // The arrows alone, with Alt, or with Alt and Shift keep their meaning; so do text-field targets.
+      expect(press(surface, { key: 'ArrowUp', code: 'ArrowUp' })).toBeNull()
+      expect(press(surface, { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, altKey: true })).toBeNull()
+      expect(press(surface, { key: ']', code: 'BracketRight' })).toBeNull()
+      const input = place('<input type="text">')
+      expect(press(input, { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true })).toBeNull()
+   })
+
    it('finds Ctrl+D by its letter on AZERTY, and by its place on a layout without Latin letters', () => {
       expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true })).toBe('duplicate')
       expect(press(surface, { key: 'D', code: 'KeyD', metaKey: true })).toBe('duplicate')

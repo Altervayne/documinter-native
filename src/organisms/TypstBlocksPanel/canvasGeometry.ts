@@ -357,11 +357,42 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
    }
 }
 
+/** The drop a Shapes card makes on one page with its frame centered on `centerOf(frame)` (a page point): snapped to the
+ *  page's text area and its center lines (not with `free`), held on the paper, made a page item behind the text
+ *  (planShapeDrop). Null when the page or its template is gone, or when the open template `templateMasterId` is not the
+ *  one the page is laid out with. */
+function shapeDropOn(
+   typstDocument:    TypstDocument,
+   canvas:           Element,
+   pageElement:      Element,
+   templateMasterId: NodeId | null,
+   kind:             ShapeCardKind,
+   centerOf:         (frame: PageFrame) => { x: number; y: number },
+   free:             boolean,
+): ShapeCardDrop | null {
+   const { page, size, masterId } = pageFacts(typstDocument, pageElement)
+   const frame = pageFrameOf(canvas, page)
+   const master = findMaster(typstDocument, masterId)
+   if (frame === null || master === null || (templateMasterId !== null && masterId !== templateMasterId)) return null
+   const targets = [contentAreaOfPage(master, page, size), { x: 0, y: 0, width: size.widthPt, height: size.heightPt }]
+   const held = placedDropFrame(centerOf(frame), shapeDropSizePt(kind))
+   const snapped = keptOnPaper(snapMove(held, targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
+   const drop = planShapeDrop(page, snapped.rect, size, masterId, templateMasterId !== null)
+   const bandRects = templateMasterId === null ? null : templateBandRects(master, size)
+   return {
+      page,
+      frame:   toScreenBox(frame, snapped.rect),
+      framePt: snapped.rect,
+      guides:  toScreenGuides(frame, size, snapped.guides),
+      ...drop,
+      bands:   bandRects === null ? null : { header: toScreenBox(frame, bandRects.header), footer: toScreenBox(frame, bandRects.footer) },
+   }
+}
+
 /**
  * Where a Shapes card held at the pointer lands: its frame at its drop size, centered on the pointer, snapped to the
- * page's text area and its center lines (not with `free`) and held on the paper, made a page item behind the text
- * (planShapeDrop). While the template `templateMasterId` is open, only over a page laid out with it. Null off the
- * pages.
+ * page's text area and its center lines (not with `free`) and held on the paper, made a page item behind the text. While
+ * the template `templateMasterId` is open, only over a page laid out with it. Null off the pages.
  */
 export function readShapeDrop(
    typstDocument:    TypstDocument,
@@ -374,23 +405,32 @@ export function readShapeDrop(
 ): ShapeCardDrop | null {
    const pageElement = pageElementAt(canvas, pointerX, pointerY)
    if (pageElement === undefined) return null
-   const { page, size, masterId } = pageFacts(typstDocument, pageElement)
-   const frame = pageFrameOf(canvas, page)
-   const master = findMaster(typstDocument, masterId)
-   if (frame === null || master === null || (templateMasterId !== null && masterId !== templateMasterId)) return null
-   const targets = [contentAreaOfPage(master, page, size), { x: 0, y: 0, width: size.widthPt, height: size.heightPt }]
-   const held = placedDropFrame(pagePointOf(frame, pointerX, pointerY), shapeDropSizePt(kind))
-   const snapped = keptOnPaper(snapMove(held, targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
-   const drop = planShapeDrop(page, snapped.rect, size, masterId, templateMasterId !== null)
-   const bandRects = templateMasterId === null ? null : templateBandRects(master, size)
-   return {
-      page,
-      frame:   toScreenBox(frame, snapped.rect),
-      framePt: snapped.rect,
-      guides:  toScreenGuides(frame, size, snapped.guides),
-      ...drop,
-      bands:   bandRects === null ? null : { header: toScreenBox(frame, bandRects.header), footer: toScreenBox(frame, bandRects.footer) },
+   return shapeDropOn(typstDocument, canvas, pageElement, templateMasterId, kind, frame => pagePointOf(frame, pointerX, pointerY), free)
+}
+
+/** Where a Shapes card clicked lands: centered in the part of the page in view, on the page most in view (among those
+ *  laid out with the open template `templateMasterId`, when one is open). Null when none is on screen. */
+export function readShapeClickDrop(
+   typstDocument:    TypstDocument,
+   canvas:           Element,
+   templateMasterId: NodeId | null,
+   kind:             ShapeCardKind,
+): ShapeCardDrop | null {
+   const view = canvas.getBoundingClientRect()
+   let best: { element: Element; shown: number } | null = null
+   for (const element of Array.from(canvas.querySelectorAll('[data-page-index]'))) {
+      if (templateMasterId !== null && (element.getAttribute('data-page-master') ?? '') !== templateMasterId) continue
+      const rect = element.getBoundingClientRect()
+      const shown = Math.max(0, Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top))
+      if (shown > 0 && (best === null || shown > best.shown)) best = { element, shown }
    }
+   if (best === null) return null
+   const rect = best.element.getBoundingClientRect()
+   const center = {
+      x: (rect.left + rect.right) / 2,
+      y: (Math.max(rect.top, view.top) + Math.min(rect.bottom, view.bottom)) / 2,
+   }
+   return shapeDropOn(typstDocument, canvas, best.element, templateMasterId, kind, frame => pagePointOf(frame, center.x, center.y), false)
 }
 
 // ##################

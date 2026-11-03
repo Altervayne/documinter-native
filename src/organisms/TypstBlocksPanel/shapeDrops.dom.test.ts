@@ -8,7 +8,7 @@ import { placeOfDrop, type CatalogDropTarget, type ShapeCardDrop } from '../../l
 import { PT_PER_MM } from '../../lib/typst/pageContentArea'
 import { translations } from '../../lib/i18n'
 import { catalogDropAt } from './useCatalogCardDrag'
-import { readDropBodies, readShapeDrop } from './canvasGeometry'
+import { readDropBodies, readShapeClickDrop, readShapeDrop } from './canvasGeometry'
 import type { PlacedNode } from '../../lib/typst/model/types'
 
 // A Shapes card held over a document of two A4 pages, each drawn 760 px wide one under the other, both laid out with
@@ -151,5 +151,36 @@ describe('a shape item as a drop body', () => {
       const bodies = readDropBodies(document, canvas, 'template').map(body => (body.parent.kind === 'body' ? body.parent.nodeId : ''))
       expect(bodies).toContain('stamp')
       expect(bodies).not.toContain('halo')
+   })
+})
+
+describe('a Shapes card clicked', () => {
+   // The canvas column is 600 px tall from the top: page 0 fills it, page 1 starts below.
+   beforeEach(() => {
+      canvas.getBoundingClientRect = () => rect(0, 0, 2000, 600)
+   })
+
+   it('lands centered in the part of the page in view, as a free item on the list of that page, behind the text', () => {
+      const drop = readShapeClickDrop(document, canvas, null, 'star')
+      if (drop === null) throw new Error('a click drop')
+      expect([drop.page, drop.masterId, drop.pages, drop.lock, drop.bands]).toEqual([0, 'master', 'first', null, null])
+      expect(drop.framePt.width).toBeCloseTo(30 * PT_PER_MM)
+      expect(drop.framePt.x + drop.framePt.width / 2).toBeCloseTo(A4.widthPt / 2, 1)
+      const node = newCatalogNode('star', translations.en, () => 'seal')
+      const inserted = insertCatalogNode(document, node, placeOfDrop({ kind: 'shape', drop }))
+      expect(inserted.touched).toEqual(['seal'])
+      expect(inserted.document.masters[0].first?.items?.at(-1)).toMatchObject({ id: 'seal', layer: 'background', body: [] })
+   })
+
+   it('makes a position locked item of the every-page list while the template is open', () => {
+      const drop = readShapeClickDrop(document, canvas, 'master', 'ellipse')
+      expect([drop?.pages, drop?.lock]).toEqual([null, 'position'])
+      expect(drop?.bands).not.toBeNull()
+   })
+
+   it('lands nowhere while no page of the open template is in view', () => {
+      expect(readShapeClickDrop(document, canvas, 'other', 'rectangle')).toBeNull()
+      canvas.getBoundingClientRect = () => rect(0, -5000, 2000, 600)
+      expect(readShapeClickDrop(document, canvas, null, 'rectangle')).toBeNull()
    })
 })

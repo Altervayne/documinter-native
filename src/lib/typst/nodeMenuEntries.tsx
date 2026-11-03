@@ -29,6 +29,7 @@ import {
 
 // -- Lib Imports --
 import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeDisplayName, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
+import { arrangeMenuEntries } from './arrangeMenuEntries'
 import { besidePlace } from './catalogInsertion'
 import { pasteEntry } from './clipboardMenuEntries'
 import { canDelete, canEditContent, canReplaceImage, canResize, effectiveLock, movableTargetOf, type CanvasMode } from './editPermissions'
@@ -66,6 +67,7 @@ import type { CopyTrail } from './copyRegions'
 import type { CellAlignChange, CellHorizontal } from './model/cellAlign'
 import type { NodeLocation } from './model/nodeIndex'
 import type { PlacedLayer } from './model/placedLayer'
+import type { StackStep } from './model/placedStacking'
 import type { BindingTarget } from './model/propertyBindings'
 import type { RuleTarget } from './model/ruleSites'
 import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
@@ -120,6 +122,8 @@ export interface NodeMenuCommands extends RepeatMenuCommands {
    setImageAlign:   (imageId: NodeId, align: NonNullable<BlockNode['align']>) => void
    placeItemHere:   (nodeId: NodeId, anchorRect: DOMRect) => void
    setLayer:        (itemId: NodeId, layer: PlacedLayer) => void
+   /** Steps a page item through its layer's stacking order, or to one end of it. */
+   restack:         (itemId: NodeId, step: StackStep) => void
    switchPosition:  (itemId: NodeId, to: 'page' | 'flow') => void
    fitFrame:        (frameId: NodeId) => void
    setCellAlign:    (cellId: NodeId, change: CellAlignChange) => void
@@ -675,8 +679,9 @@ function holderLabel(holder: FlowNode, t: T): string {
    return t.typstMenuTitleNamed.replace('{kind}', () => t.typstCatalogPlaced).replace('{name}', () => name)
 }
 
-/** Select (what holds the node, innermost first, each previewing its ring) and Show in Structure. */
-function whereEntries({ input, location }: MenuTarget): ContextMenuEntry[] {
+/** Select (what holds the node, innermost first, each previewing its ring), Arrange on a page item and Show in
+ *  Structure. */
+function whereEntries({ input, location, isFilled }: MenuTarget): ContextMenuEntry[] {
    const { t, document, nodeId, commands } = input
    const holders = [...location.ancestors].reverse().flatMap(id => {
       const holder = findNode(document, id)?.node
@@ -698,6 +703,7 @@ function whereEntries({ input, location }: MenuTarget): ContextMenuEntry[] {
          })),
       })
    }
+   entries.push(...arrangeMenuEntries(t, document, nodeId, commands.restack, isFilled ? inTemplateRefusal(t) : null))
    entries.push({ id: 'showInStructure', label: t.typstPanelShowInStructure, icon: <ListTree size={ICON} />, onSelect: () => commands.showInStructure(nodeId) })
    return entries
 }

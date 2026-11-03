@@ -3,9 +3,9 @@ import { createElement } from 'react'
 
 // -- Icon Imports --
 import {
-   Braces, ChartLine, Code, Columns2, Columns3, FileDigit, Frame, Heading, Image as ImageIcon, List, ListChecks,
-   MessageSquareWarning, Minus, Move, Pilcrow, Repeat, SeparatorHorizontal, Sigma, Table, TextCursorInput, TextQuote, Type,
-   Workflow,
+   Braces, ChartLine, Circle, Code, Columns2, Columns3, FileDigit, Frame, Heading, Hexagon, Image as ImageIcon, List,
+   ListChecks, MessageSquareWarning, Minus, Move, Pilcrow, Repeat, SeparatorHorizontal, Sigma, Slash, Square, Star, Table,
+   TextCursorInput, TextQuote, Type, Workflow,
    type LucideIcon,
 } from 'lucide-react'
 
@@ -24,6 +24,11 @@ const BLOCK_KIND_ICONS: Record<TypstBlockKind, LucideIcon> = {
    'grid-row':    Columns2,
    'columns':     Columns3,
    'placed':      Move,
+   'rectangle':   Square,
+   'ellipse':     Circle,
+   'line':        Slash,
+   'polygon':     Hexagon,
+   'star':        Star,
    'page-break':  SeparatorHorizontal,
    'divider':     Minus,
    'slot':        TextCursorInput,

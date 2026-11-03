@@ -48,7 +48,7 @@ function footerDocument(cellBody: FlowNode): TypstDocument {
 
 describe('the section order', () => {
    it('is one fixed list', () => {
-      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
+      expect(BLOCK_PANEL_SECTIONS).toEqual(['content', 'slot', 'columns', 'rowsLines', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link'])
    })
 
    it('gives a flow paragraph its text, slot, layout, placed items and link', () => {
@@ -95,11 +95,17 @@ describe('the section order', () => {
       expect(ids(document, 'text')).toEqual(['content', 'slot', 'layout', 'template', 'link'])
    })
 
-   it('gives a shape item no content, no slot and no frame style: it holds nothing and its paint is its own', () => {
+   it('gives a shape item a Shape section above Placement, and no content, slot or frame style: it holds nothing and its paint is its own', () => {
       const shape: PlacedNode = { ...frame([]), align: 'top-left', height: { unit: 'mm', value: 30 }, layer: 'background', frame: { fill: '#e8eef6' }, shape: { kind: 'star', points: 5, innerRatio: 0.45 } }
       const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [shape] })] })
-      expect(ids(document, 'box')).toEqual(['placement', 'frame', 'template'])
+      expect(ids(document, 'box')).toEqual(['shape', 'placement', 'frame', 'template'])
       expect(windowTargetOf(shape)).toBeNull()
+   })
+
+   it('gives a line item its length and angle in the Shape section and no Frame section', () => {
+      const line: PlacedNode = { ...frame([]), align: 'top-left', layer: 'background', frame: { stroke: { widthPt: 1, color: '#7d8a9c' } }, shape: { kind: 'line' } }
+      const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...line, height: undefined }] })] })
+      expect(ids(document, 'box')).toEqual(['shape', 'placement', 'template'])
    })
 
    it('gives a title its text and a grid its columns', () => {

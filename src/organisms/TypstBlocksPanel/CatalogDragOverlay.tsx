@@ -144,7 +144,7 @@ function ShapeDropMarks({ drop }: { drop: ShapeCardDrop }) {
                style={{ left: frame.left, top: frame.top + frame.height + PAGE_CHIP_GAP_PX }}
             >
                <LayoutTemplate size={11} />
-               {t.typstMenuTitleNamed.replace('{kind}', () => t.typstPanelPageItem).replace('{name}', () => master.name)}
+               {t.typstShapeDropChip.replace('{name}', () => master.name)}
             </span>
          )}
       </>

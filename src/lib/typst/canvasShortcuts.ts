@@ -1,6 +1,7 @@
 /*
  * The keys the Typst page takes for the selected node: Shift+F10 or the Menu key (its menu), Enter (Edit in window, or
- * Edit source on raw Typst), Ctrl+D (Duplicate), Ctrl+X, Ctrl+C and Ctrl+V (Cut, Copy, Paste), Alt+Up and Alt+Down (Move up, Move down). They are bound on the page
+ * Edit source on raw Typst), Ctrl+D (Duplicate), Ctrl+X, Ctrl+C and Ctrl+V (Cut, Copy, Paste), Alt+Up and Alt+Down (Move up, Move down),
+ * Ctrl+Up and Ctrl+Down or the brackets (Bring forward, Send back), and the same with Shift (To front, To back). They are bound on the page
  * canvas only and follow its rules (surfaceKeys.ts): never while a text field, a menu or a window has the keys. Keys
  * are read by their character first and by their place on the keyboard where the layout types none from the Latin
  * alphabet there, so an AZERTY or a Cyrillic layout finds Ctrl+D where it sits. Framework free.
@@ -17,7 +18,12 @@ import type { NodeDeleteKeyEvent } from './nodeDeleteKey'
 // # TYPES #
 // #########
 
-export type CanvasShortcut = 'menu' | 'edit' | 'duplicate' | 'cut' | 'copy' | 'paste' | 'moveUp' | 'moveDown'
+export type CanvasShortcut =
+   | 'menu' | 'edit' | 'duplicate' | 'cut' | 'copy' | 'paste' | 'moveUp' | 'moveDown'
+   | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
+
+/** The shortcuts that change a page item's stacking order. */
+export type StackShortcut = Extract<CanvasShortcut, 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'>
 
 /** The shortcuts that move nodes through the clipboard. */
 export type ClipboardShortcut = Extract<CanvasShortcut, 'cut' | 'copy' | 'paste'>
@@ -45,6 +51,17 @@ const ACTIVATOR_SELECTOR = 'button, a[href], [role="button"], summary'
 function isLetterKey(event: CanvasShortcutEvent, letter: string, code: string): boolean {
    const key = event.key.toLowerCase()
    return key === letter || (!/^[a-z]$/.test(key) && event.code === code)
+}
+
+/** The stacking shortcut Ctrl or Command with an arrow or a bracket is, Shift taking it to the end of the order. The
+ *  brackets are read by their character, shifted or not, and Alt is left free: AltGr is how most layouts type them. */
+function stackShortcutOf(event: CanvasShortcutEvent): StackShortcut | null {
+   const ends = event.shiftKey
+   if (event.key === 'ArrowUp' && !event.altKey) return ends ? 'bringToFront' : 'bringForward'
+   if (event.key === 'ArrowDown' && !event.altKey) return ends ? 'sendToBack' : 'sendBackward'
+   if (event.key === ']' || event.key === '}') return ends ? 'bringToFront' : 'bringForward'
+   if (event.key === '[' || event.key === '{') return ends ? 'sendToBack' : 'sendBackward'
+   return null
 }
 
 /** True when Enter aimed at `target` would activate a control of the page's chrome rather than a node. */
@@ -84,5 +101,6 @@ export function canvasShortcutOf(event: CanvasShortcutEvent, surface: Element): 
       if (event.key === 'ArrowUp') return 'moveUp'
       if (event.key === 'ArrowDown') return 'moveDown'
    }
+   if (hasCommand) return stackShortcutOf(event)
    return null
 }

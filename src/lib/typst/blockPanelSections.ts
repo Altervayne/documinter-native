@@ -10,7 +10,8 @@
  * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
  * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
  * above and below the group. Outside template mode, page template content shows only what filling it allows. A shape
- * item holds nothing: no content, no slot, and its paint is not a frame style.
+ * item holds nothing: no content, no slot, and its paint is not a frame style but its Shape section, above Placement.
+ * A line has no Frame section: its length and angle are its Shape fields.
  */
 
 // -- Lib Imports --
@@ -36,7 +37,7 @@ import type { T } from '../i18n'
 // #########
 
 export const BLOCK_PANEL_SECTIONS = [
-   'content', 'slot', 'columns', 'rowsLines', 'layout', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
+   'content', 'slot', 'columns', 'rowsLines', 'layout', 'shape', 'placement', 'frame', 'frameStyle', 'template', 'data', 'placedItems', 'link',
 ] as const
 
 export type BlockPanelSectionId = typeof BLOCK_PANEL_SECTIONS[number]
@@ -237,8 +238,10 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (isTable && leaf !== null) add('rowsLines', rowsLinesChanged(leaf))
    if (leaf !== null && imageFrame === null) add('layout', layoutChanged(leaf))
    if (node.kind === 'repeat') add('layout', node.spaceAbove !== undefined || node.spaceBelow !== undefined)
+   if (item?.shape !== undefined) add('shape', false)
    if (item !== null) add('placement', item.layer !== undefined)
-   if (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null) add('frame', frameChanged(document, node, item, leaf))
+   const isLine = item?.shape?.kind === 'line'
+   if (!isLine && (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null)) add('frame', frameChanged(document, node, item, leaf))
    // A fill or a border read from the data is a frame style in use, whatever the item stores itself.
    if (item !== null && item.shape === undefined) add('frameStyle', item.frame !== undefined || item.from !== undefined, item.frame !== undefined || item.from !== undefined)
    if (template !== null && (template.lockOf !== null || template.showsOn)) {

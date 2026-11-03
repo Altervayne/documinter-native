@@ -30,7 +30,8 @@ export type ShortcutGroupId = 'app' | 'page' | 'clipboard' | 'zoom' | 'guides' |
 export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
-   | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'delete' | 'rulers'
+   | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
+   | 'delete' | 'rulers'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -97,6 +98,10 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'duplicate',    group: 'page', actionKey: 'shortcutActionDuplicate', bindings: [{ ctrl: true, key: letter('d') }] },
    { id: 'moveUp',       group: 'page', actionKey: 'shortcutActionMoveUp', bindings: [{ alt: true, key: named('ArrowUp') }] },
    { id: 'moveDown',     group: 'page', actionKey: 'shortcutActionMoveDown', bindings: [{ alt: true, key: named('ArrowDown') }] },
+   { id: 'bringForward', group: 'page', actionKey: 'typstArrangeForward', bindings: [{ ctrl: true, key: named('ArrowUp') }, { ctrl: true, key: char(']') }] },
+   { id: 'sendBackward',  group: 'page', actionKey: 'typstArrangeBackward', bindings: [{ ctrl: true, key: named('ArrowDown') }, { ctrl: true, key: char('[') }] },
+   { id: 'bringToFront',  group: 'page', actionKey: 'typstArrangeFront', bindings: [{ ctrl: true, shift: true, key: named('ArrowUp') }, { ctrl: true, shift: true, key: char(']') }] },
+   { id: 'sendToBack',    group: 'page', actionKey: 'typstArrangeBack', bindings: [{ ctrl: true, shift: true, key: named('ArrowDown') }, { ctrl: true, shift: true, key: char('[') }] },
    { id: 'delete',       group: 'page', actionKey: 'shortcutActionDelete', bindings: [{ key: named('Delete') }] },
    { id: 'rulers',       group: 'page', actionKey: 'shortcutActionRulers', bindings: [{ ctrl: true, key: letter('r') }] },
 

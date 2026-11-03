@@ -50,6 +50,13 @@ export default defineConfig([
     },
   },
   {
+    // The Shape section, split by job: keep each part from regrowing into one file.
+    files: ['src/organisms/TypstShapeSection/*.tsx', 'src/organisms/TypstShapeSection/use*.ts'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
     // The position footer, split by job: keep each part from regrowing into one file.
     files: ['src/organisms/TypstFooterBar/*.tsx', 'src/organisms/TypstFooterBar/use*.ts', 'src/hooks/useTypstCanvasReadoutPublisher.ts'],
     rules: {

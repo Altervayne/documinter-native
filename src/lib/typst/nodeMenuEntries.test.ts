@@ -241,7 +241,7 @@ describe('a node menu per target', () => {
          '---', '# Layout', '[Layer: foreground]', expect.stringMatching(/^Fit frame to image/),
          '---', '# Lock', 'Free [x]', 'Position locked', 'Locked',
          '---', '# Page template', 'Done',
-         '---', '# Data', 'Image from data...', 'Show when...', 'Hide when...', 'Style rule...', ...TAIL,
+         '---', '# Data', 'Image from data...', 'Show when...', 'Hide when...', 'Style rule...', '---', 'Arrange >', 'Show in Structure', '---', 'Delete',
       ])
       expect(item(entries, 'Done').shortcut).toBe('Esc')
       expect(item(entries, 'Locked').keepsOpen).toBe(true)
@@ -252,7 +252,7 @@ describe('a node menu per target', () => {
       expect(lines(entries)).toEqual([
          'title Page item', 'Cut (d) In the page template', 'Copy', 'Paste (d) In the page template', '---', 'Replace...', 'Duplicate (d) In the page template',
          '---', '# Page template', 'Edit page template',
-         '---', 'Show in Structure', '---', 'Delete (d) In the page template',
+         '---', 'Arrange > (d)', 'Show in Structure', '---', 'Delete (d) In the page template',
       ])
       expect(item(entries, 'Delete').title).toBe(t.typstTemplateDeleteRefused)
       expect(item(entries, 'Duplicate').title).toBe(t.typstTemplateDeleteRefused)

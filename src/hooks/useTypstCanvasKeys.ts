@@ -1,7 +1,7 @@
 /*
  * The Typst page's keyboard shortcuts for the selected node (canvasShortcuts.ts): Shift+F10 and the Menu key open its
  * menu, Enter runs Edit in window (Edit source on raw Typst), Ctrl+D Duplicate, Alt+Up and Alt+Down Move up and Move
- * down. Each key runs the node menu's own entry (nodeMenuEntries.tsx), so a key does exactly what its row does and is
+ * down, Ctrl+Up and Ctrl+Down Bring forward and Send back (with Shift, To front and To back). Each key runs the node menu's own entry (nodeMenuEntries.tsx), so a key does exactly what its row does and is
  * refused exactly where its row is left out or disabled, with the row's undo step.
  */
 
@@ -18,7 +18,7 @@ import { useTypstClipboardKeys } from './useTypstClipboardKeys'
 import { useTypstNodeCommands } from './useTypstNodeCommands'
 
 // -- Utils Imports --
-import { isMenuItem } from '../lib/contextMenuNavigation'
+import { isMenuItem, isSubmenuEntry } from '../lib/contextMenuNavigation'
 import { canvasShortcutOf, isClipboardShortcut } from '../lib/typst/canvasShortcuts'
 import { nodeElementOf } from '../lib/typst/keyboardMenuAnchor'
 import { nodeMenuEntries } from '../lib/typst/nodeMenuEntries'
@@ -28,6 +28,7 @@ import { canvasModeOf } from '../lib/typst/templateMode'
 // -- Type Imports --
 import type { TypstCanvasMenu } from './useTypstCanvasMenu'
 import type { CanvasShortcut, ClipboardShortcut } from '../lib/typst/canvasShortcuts'
+import type { ContextMenuEntry, ContextMenuItem } from '../molecules/ContextMenu'
 
 // #############
 // # CONSTANTS #
@@ -35,10 +36,14 @@ import type { CanvasShortcut, ClipboardShortcut } from '../lib/typst/canvasShort
 
 /** The node menu row each shortcut runs. */
 const ENTRY_OF: Record<Exclude<CanvasShortcut, 'menu' | ClipboardShortcut>, string> = {
-   edit:      'edit',
-   duplicate: 'duplicate',
-   moveUp:    'moveUp',
-   moveDown:  'moveDown',
+   edit:         'edit',
+   duplicate:    'duplicate',
+   moveUp:       'moveUp',
+   moveDown:     'moveDown',
+   bringForward: 'arrange:forward',
+   sendBackward: 'arrange:backward',
+   bringToFront: 'arrange:front',
+   sendToBack:   'arrange:back',
 }
 
 // #########
@@ -52,6 +57,22 @@ interface CanvasKeysOptions {
    /** A gesture, a carried block or the lines mode holds the page: no key acts, and the menu key only keeps the
     *  webview's own menu away. */
    isBusy:     boolean
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+/** The row with `id`, in the menu or in one of its submenus; null when it is left out, or sits in a disabled submenu. */
+function rowOf(entries: readonly ContextMenuEntry[], id: string): ContextMenuItem | null {
+   for (const entry of entries) {
+      if (isMenuItem(entry) && entry.id === id) return entry
+      if (isSubmenuEntry(entry) && entry.disabled !== true) {
+         const found = rowOf(entry.entries, id)
+         if (found !== null) return found
+      }
+   }
+   return null
 }
 
 // ########
@@ -86,8 +107,8 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
          commands,
          rules,
       })
-      const entry = entries.find(candidate => isMenuItem(candidate) && candidate.id === ENTRY_OF[shortcut])
-      if (entry === undefined || !isMenuItem(entry) || entry.disabled === true) return false
+      const entry = rowOf(entries, ENTRY_OF[shortcut])
+      if (entry === null || entry.disabled === true) return false
       entry.onSelect()
       return true
    }
