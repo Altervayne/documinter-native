@@ -1326,7 +1326,7 @@ fn assert_tree_boxes(document: &PagedDocument, regions: &[ClickRegion], columns:
   order
 }
 
-const TREE_REGION_CASES: [(&str, &[&str]); 9] = [
+const TREE_REGION_CASES: [(&str, &[&str]); 10] = [
   ("tree-invoice", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
   ("tree-hidden-and-filtered", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
   ("tree-filter-and-rule", &["march-invoice.json"]),
@@ -1336,6 +1336,7 @@ const TREE_REGION_CASES: [(&str, &[&str]); 9] = [
   ("tree-sweep-keep", &["sweep.json"]),
   ("tree-sweep-open", &["sweep.json"]),
   ("tree-no-strokes", &["march-invoice.json", "deep-scope.json"]),
+  ("tree-numbering", &["march-invoice.json", "full-order.json", "deep-scope.json"]),
 ];
 
 #[test]
@@ -1519,6 +1520,15 @@ fn a_62_deep_chain_on_a_page_too_narrow_for_its_outline_still_boxes_every_line()
   assert!(widest < 500.0, "the table keeps the text area's width: {widest}");
   let order = assert_tree_boxes(&document, &regions, 4, "tree-invoice chain");
   assert_eq!(order, expected, "every line of the chain is boxed, in order");
+
+  // Numbered by rules per level, the deepest outlines are far past the box's threshold and wrap in it the same way.
+  let files = tree_files("tree-numbering", "", Some(root.to_string()));
+  let (document, sources) = compiled(&files);
+  let regions = regions_of(&document, &sources, tree_nodes("tree-numbering", &files));
+  let widest = regions.iter().filter(|region| region.id == TREE_TABLE && region.copy.is_none()).map(|region| region.width).fold(0.0, f64::max);
+  assert!(widest < 500.0, "numbered by rules, the table keeps the text area's width: {widest}");
+  let order = assert_tree_boxes(&document, &regions, 4, "tree-numbering chain");
+  assert_eq!(order, expected, "numbered by rules, every line of the chain is boxed, in order");
 }
 
 /// The sweep invoice's data with a generated tree of `tops` top-level lines, each with `children` sub-lines holding
@@ -1598,7 +1608,7 @@ fn walks_a_tree_of_550_lines() {
 // column the indent steps in, in page points rounded to a hundredth. Without UPDATE_PRESS_GATE the file is held to the
 // walk instead.
 
-const TREE_FIXTURE_CASES: [(&str, &str); 9] = [
+const TREE_FIXTURE_CASES: [(&str, &str); 10] = [
   ("tree-invoice", "march-invoice.json"),
   ("tree-invoice", "deep-scope.json"),
   ("tree-filter-and-rule", "march-invoice.json"),
@@ -1608,6 +1618,7 @@ const TREE_FIXTURE_CASES: [(&str, &str); 9] = [
   ("tree-fr", "march-invoice.json"),
   ("tree-sweep-keep", "sweep.json"),
   ("tree-sweep-open", "sweep.json"),
+  ("tree-numbering", "deep-scope.json"),
 ];
 
 fn rounded(value: f64) -> serde_json::Value {

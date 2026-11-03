@@ -94,6 +94,7 @@ const RESERVED_NAMES: ReadonlySet<string> = new Set([
    'short-month-names', 'row',
    'row-number', 'item', 'number', 'accent', 'row-index', 'printed-rows', 'row-copy', 'label',
    'tree-rows', 'entry', 'depth', 'level', 'outline', 'row-level', 'row-outline', 'numbering', 'pad',
+   'row-outline-path', 'tree-number',
    'table', 'text', 'block', 'grid', 'rgb', 'strong', 'emph', 'underline', 'strike', 'highlight', 'image', 'align',
    'str', 'int', 'float', 'decimal', 'counter', 'page', 'place', 'box', 'rotate', 'columns', 'raw', 'link', 'line',
    'enum', 'list', 'heading', 'par', 'linebreak', 'parbreak', 'pagebreak', 'colbreak', 'json', 'bytes', 'sys',

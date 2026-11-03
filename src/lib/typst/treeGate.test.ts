@@ -5,23 +5,25 @@ import { buildTypstFolder, type TypstFolder, type TypstFolderAsset } from './exp
 import { typstExportSlug } from './exportHeader'
 import { expectGolden, GATE_FOLDER } from './pressGate/goldenFolder'
 import {
-   buildTreeInvoiceDocument, LARGE_ORDERS_TABLE_ID, SUMMARY_TABLE_ID, TREE_SAMPLES, TREE_TABLE_ID, treeInvoiceEnvelope, type TreeInvoiceOptions,
+   buildTreeInvoiceDocument, CUSTOM_NUMBERING, LARGE_ORDERS_TABLE_ID, SUMMARY_TABLE_ID, TREE_SAMPLES, TREE_TABLE_ID, treeInvoiceEnvelope, type TreeInvoiceOptions,
 } from './pressGate/invoiceTreeDocument'
 import { readJsonText } from './model/jsonText'
 import { outlineText, printedItems } from './model/ruleEvaluation'
 import { treeKeepsOf, withoutTree } from './model/treeBinding'
 import { nodeTable } from './sourceMap'
 import { bundleFiles } from './sourceWriter'
-import { breakableOutline } from './pressEmit'
+import { breakableOutline, breakableShown, outlinePattern, TREE_NUMBER, treeNumberCall } from './pressEmit'
 import type { JsonValue } from './model/jsonText'
-import type { TableRowBinding, TreeNumbering, TypstDocument } from './model/types'
+import type { NumberingRules, TableRowBinding, TreeNumbering, TypstDocument } from './model/types'
 
 // The nested repeats pass test (TR3): the tree invoice of scene 15 and its variants, each written to a checked-in
 // folder that the native suite (typst_repeat_gate_tests.rs) compiles the way stock Typst does and with the app's own
 // compile. Each folder holds the preview bundle (copy labels and line probes on), the Single .typ, the Folder export
 // with every sample, the preview's node table, and twin.json: what the TypeScript twin (ruleEvaluation.ts) says each
 // sample prints, line by line (the copy label's trail, the outline, the label), the labels it leaves out, and the
-// outlines of a few numbers as the twin writes them. The native suite reads the pages back and holds them to it.
+// outlines of a few numbers as the twin writes them, with the Typst probe printing them for rules per level (each
+// between bars, so an outline of no number still prints a line). The native suite reads the pages back and holds them
+// to it.
 // Run with UPDATE_PRESS_GATE=1 to write the folders again after a deliberate change.
 
 const encoder = new TextEncoder()
@@ -39,6 +41,15 @@ const OUTLINE_PROBES: readonly (readonly number[])[] = [
    [1], [3, 1, 4, 1, 5], [1, 26], [1, 27], [1, 702, 703], [1, 2, 3999], [1, 2, 4000], [1, 2, 4001], [1, 2, 9999], [1, 1, 12345, 2],
    [1, 1, 40000], [1, 1, 900000], [1, 1, 2500000],
 ]
+
+/** More probes for rules per level: the deeper levels, past the last rule, and large counters there. */
+const RULE_PROBES: readonly (readonly number[])[] = [
+   [2, 1, 1, 1], [2, 1, 1, 1, 4000], [2, 1, 1, 1, 1, 9999], [1, 1, 1, 7, 2500000], [1, 2, 3, 4, 5, 6, 7, 8],
+]
+
+function probesOf(numbering: TreeNumbering): readonly (readonly number[])[] {
+   return typeof numbering === 'string' ? OUTLINE_PROBES : [...OUTLINE_PROBES, ...RULE_PROBES]
+}
 
 interface TreeCase {
    folder:   string
@@ -61,6 +72,8 @@ const CASES: TreeCase[] = [
    { folder: 'tree-filter-and-rule', options: { filterAndRule: true }, envelope: treeInvoiceEnvelope() },
    // TR10: no stroke at all, so the page's only edges are the preview's probes.
    { folder: 'tree-no-strokes', options: { sceneRules: true, lines: 'none' }, envelope: treeInvoiceEnvelope() },
+   // Rules per level over the deep sample, a rule on the outline testing the decimal path.
+   { folder: 'tree-numbering', options: { numbering: CUSTOM_NUMBERING, outlineRule: true, activeSample: TREE_SAMPLES.deep }, envelope: treeInvoiceEnvelope() },
 ]
 
 // ###########
@@ -118,6 +131,12 @@ function twinOfSample(document: TypstDocument, json: string): { rows: [string, s
    return { rows, absent: [...new Set(all.filter(label => !shown.has(label)))] }
 }
 
+/** The Typst source printing each probe's outline under `rules`, one line each between bars. */
+function outlineProbe(rules: NumberingRules): string {
+   const lines = probesOf(rules).map(numbers => `#block("|" + ${treeNumberCall(`(${numbers.join(', ')},)`, rules)} + "|")`)
+   return `${TREE_NUMBER}\n#set page(width: 12cm, height: auto)\n${lines.join('\n')}\n`
+}
+
 /** twin.json: the table, its header line as the pages read it, the Folder's source, the active sample's file and, per
  *  sample file, what the twin prints. */
 async function twinFile(treeCase: TreeCase): Promise<string> {
@@ -140,9 +159,10 @@ async function twinFile(treeCase: TreeCase): Promise<string> {
       active:    files[press.samples.findIndex(sample => sample.id === press.activeSample)],
       columns:   headers.length,
       ...(binding.keeps === undefined ? {} : { keeps: treeKeepsOf(binding) }),
-      pattern:   numbering === 'letters' ? '1.a.i' : '1.1.1',
+      ...(typeof numbering === 'string' ? { pattern: outlinePattern(numbering) } : {}),
       samples,
-      outlines:  OUTLINE_PROBES.map(numbers => [numbers, outlineText(numbers, numbering)]),
+      outlines:  probesOf(numbering).map(numbers => [numbers, outlineText(numbers, numbering)]),
+      ...(typeof numbering === 'string' ? {} : { probe: outlineProbe(numbering) }),
    }
    return `${JSON.stringify(twin, null, 2)}\n`
 }
@@ -214,6 +234,19 @@ describe('the tree golden folders', () => {
       expect(press).toContain('#let tree-keep(entry) = ')
       expect(press).not.toContain('#let open-cell(')
       expect(previewBundle(CASES[4]).main).toContain('let row-outline = numbering("1.a.i", ..entry.number)')
+      expect(previewBundle(CASES[4]).main).toContain('let row-outline-path = numbering("1.1.1", ..entry.number)')
+      expect(previewBundle(CASES[0]).main).not.toContain('row-outline-path')
+      expect(press).not.toContain('#let tree-number(')
+   })
+
+   it('print the outline by rules per level through the helper, and test the decimal path in the outline\'s rule', () => {
+      const numberingCase = CASES.find(entry => entry.folder === 'tree-numbering') as TreeCase
+      const bundle = previewBundle(numberingCase)
+      const press = bundleFiles(bundle).find(file => file.path === '/press.typ')?.text ?? ''
+      expect(press.match(/#let tree-number\(/g)).toHaveLength(1)
+      expect(bundle.main).toContain(`    let row-outline = ${treeNumberCall('entry.number', CUSTOM_NUMBERING)}\n    let row-outline-path = numbering("1.1.1", ..entry.number)\n`)
+      expect(bundle.main).toContain(`#when(second-branch(row, row-outline-path), fill: rgb("#b3261e"))[#${breakableShown('row-outline')}]`)
+      expect(bundle.main).not.toContain(breakableOutline('row-outline', 'row-level'))
    })
 
    it('test the level in the filter by the depth, and in a flat table as 1, with one condition', () => {

@@ -13,7 +13,8 @@
  * narrower page: a generated tree of 64 lines on 6 levels (two chains to the full depth, lines filtered out at every
  * level, top-level leaves after subtrees) in a three-column table closed by a static total row, the page-break keeps
  * set per variant. A variant with the table's lines set to none draws the tree with no stroke but the preview's
- * invisible probes.
+ * invisible probes. The numbering variant prints the outline by rules per level, one level printing no number, and
+ * colors two lines by a rule on the outline, which tests the decimal path whatever the outline prints.
  */
 
 // -- Utils Imports --
@@ -25,7 +26,9 @@ import { typstPageWords } from '../pageWords'
 import type { InlineContent, InlineRun } from '../../../types'
 import type { TypstEnvelope } from '../emitDocument'
 import type { TargetRules, Visibility } from '../model/ruleTypes'
-import type { BlockNode, DataField, DataSample, FlowNode, SampleId, TableLines, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument } from '../model/types'
+import type {
+   BlockNode, DataField, DataSample, FlowNode, NumberingRules, SampleId, TableLines, TableRowBinding, TrackSize, TreeKeeps, TreeNumbering, TypstDocument,
+} from '../model/types'
 
 // #############
 // # CONSTANTS #
@@ -50,6 +53,18 @@ export const LARGE_ORDERS_TABLE_ID = 'large-orders'
 
 /** The colour the rules variant writes the second top-level line's outline in. */
 export const OUTLINE_RED = '#b3261e'
+
+/** Rules per level for the numbering variant: Art. 1, 1-A, 1-A-a), no number on level 4, (1-A-a-I) on level 5 and below. */
+export const CUSTOM_NUMBERING: NumberingRules = {
+   levels: [
+      { style: 'decimal', before: 'Art. ' },
+      { style: 'upperAlpha', parents: true },
+      { style: 'lowerAlpha', parents: true, after: ')' },
+      { style: 'none' },
+      { style: 'upperRoman', parents: true, before: '(', after: ')' },
+   ],
+   join: '-',
+}
 
 /** The sweep's margins in mm, all round: the native gate reads the page body from them. */
 export const SWEEP_MARGIN_MM = 10
@@ -296,6 +311,8 @@ export interface TreeInvoiceOptions {
    sceneRules?:   boolean
    /** The rules reading the built-in fields, and a flat table of the top-level lines reading them too. */
    builtInRules?: boolean
+   /** A single rule on the tree: the lines whose outline path is 2 or 2.1 print in red. */
+   outlineRule?:  boolean
    /** The scene's items filter beside a hide rule on the tree, and a flat table of the large orders filtered and
     *  ruled the same way. */
    filterAndRule?: boolean
@@ -337,6 +354,7 @@ function treeRules(options: TreeInvoiceOptions): TargetRules | undefined {
          ],
       }
    }
+   if (options.outlineRule === true) return { styles: [styleRule(compare('lines[].#outline', 'oneOf', ['2', '2.1']), { color: OUTLINE_RED }, 'second-branch')] }
    if (options.filterAndRule === true) {
       return {
          ...visibility('hideWhen', compare('lines[].total', 'equals', 0), 'bills-nothing'),

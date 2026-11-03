@@ -22,6 +22,7 @@
     let row-number = entry.number.last()
     let row-level = entry.depth + 1
     let row-outline = numbering("1.a.i", ..entry.number)
+    let row-outline-path = numbering("1.1.1", ..entry.number)
     let row-copy = label("rep-invoice-lines-" + entry.path.map(str).join("."))
     (
     ..tree-keep(entry),

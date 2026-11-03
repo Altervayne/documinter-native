@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest'
 
 import { emitTypstDocument, previewEmitOptions } from './emitDocument'
 import { buildTreeInvoiceDocument, TREE_TABLE_ID, treeInvoiceEnvelope } from './pressGate/invoiceTreeDocument'
-import { breakableOutline, chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf } from './pressEmit'
+import { breakableOutline, breakableShown, chipExpression, repeatLoopHead, repeatScope, testScope, treeCopyLabel, treeLoopOf, treeNumberCall } from './pressEmit'
 import { conditionIdentifier } from './ruleEmit'
 import { templateNumbersItems } from './model/itemNumbering'
 import { outlineText } from './model/ruleEvaluation'
 import { compare, visibility } from './model/fixtures'
 import { treeIndentColumn } from './model/treeBinding'
 import type { InlineContent } from '../../types'
-import type { BlockNode, FlowNode, TableRowBinding, TypstDocument } from './model/types'
+import type { BlockNode, FlowNode, NumberingRules, TableRowBinding, TreeNumbering, TypstDocument } from './model/types'
 
 // The tree range's emitter (TR3) below the golden folders (treeGate.test.ts): the loop head, the scope it gives
 // chips and rules, the copy label, the indented column, the separators between lines, and the built-in fields of a
@@ -38,6 +38,9 @@ function previewMain(document: TypstDocument): string {
 
 const PRESS = buildTreeInvoiceDocument().press
 if (PRESS === undefined) throw new Error('the invoice has a Press')
+
+/** Three levels: I., then I-a, then no number, and no number below them either. */
+const RULES: NumberingRules = { levels: [{ style: 'upperRoman', after: '.' }, { style: 'lowerAlpha', parents: true }, { style: 'none' }], deeper: 'none', join: '-' }
 
 describe('the loop of a tree range', () => {
    const tree = treeLoopOf('lines', 'lines[].sub_lines', undefined)
@@ -98,8 +101,45 @@ describe('the loop of a tree range', () => {
       expect(chipExpression(PRESS, 'lines[].#level', null)).toBeNull()
    })
 
+   it('binds the outline as it prints, and the decimal path beside it for any numbering but numbers', () => {
+      const prelude = (numbering: TreeNumbering): readonly string[] => repeatLoopHead(repeatScope('lines', 0, { child: 'sub_lines', numbering }), null, { numbered: true, indexed: false }).prelude ?? []
+      expect(prelude('numbers').slice(3)).toEqual(['let row-outline = numbering("1.1.1", ..entry.number)'])
+      expect(prelude('letters').slice(3)).toEqual([
+         'let row-outline = numbering("1.a.i", ..entry.number)',
+         'let row-outline-path = numbering("1.1.1", ..entry.number)',
+      ])
+      expect(prelude(RULES).slice(3)).toEqual([
+         'let row-outline = tree-number(entry.number, ((style: "I", parents: false, before: "", after: "."), (style: "a", parents: true, before: "", after: ""), '
+            + '(style: "", parents: false, before: "", after: ""),), join: "-", deeper: false)',
+         'let row-outline-path = numbering("1.1.1", ..entry.number)',
+      ])
+      const inner = repeatLoopHead(repeatScope('lines', 1, { child: 'sub_lines', numbering: RULES }), null, { numbered: true, indexed: false }).prelude ?? []
+      expect(inner).toContain('let row-2-outline-path = numbering("1.1.1", ..entry-2.number)')
+   })
+
+   it('writes one dictionary per level, every key, and each text as an escaped string', () => {
+      const hostile: NumberingRules = { levels: [{ style: 'upperAlpha', before: 'a"b\\c\n#x', after: ']) + "' }] }
+      expect(treeNumberCall('entry.number', hostile)).toBe(
+         'tree-number(entry.number, ((style: "A", parents: false, before: "a\\"b\\\\c\\n#x", after: "]) + \\""),), join: ".", deeper: true)',
+      )
+   })
+
+   it('gives rules the decimal path in a tree not numbered by it', () => {
+      expect(testScope(repeatScope('lines', 0, { child: 'sub_lines', numbering: 'letters' })).outline).toBe('row-outline-path')
+      expect(testScope(repeatScope('lines', 0, { child: 'sub_lines', numbering: RULES })).outline).toBe('row-outline-path')
+      expect(testScope(repeatScope('lines', 0, { child: 'sub_lines', numbering: RULES }), true).outline).toBeNull()
+   })
+
+   it('prints a preset outline with a break after each dot, and an outline by rules with the breaks it carries', () => {
+      expect(chipExpression(PRESS, 'lines[].#outline', repeatScope('lines', 0, { child: 'sub_lines', numbering: 'letters' }))).toBe(breakableOutline('row-outline', 'row-level'))
+      expect(chipExpression(PRESS, 'lines[].#outline', repeatScope('lines', 0, { child: 'sub_lines', numbering: RULES }))).toBe(breakableShown('row-outline'))
+      expect(breakableShown('row-outline')).toBe(
+         '{ if row-outline.replace("\\u{200b}", "").clusters().len() > 36 { box(width: 60mm, row-outline) } else { row-outline } }',
+      )
+   })
+
    it('keeps its names away from a condition', () => {
-      for (const name of ['tree-rows', 'entry', 'depth', 'level', 'outline', 'row-level', 'row-outline', 'numbering', 'pad']) {
+      for (const name of ['tree-rows', 'entry', 'depth', 'level', 'outline', 'row-level', 'row-outline', 'numbering', 'pad', 'row-outline-path', 'tree-number']) {
          expect(conditionIdentifier(name)).toBe(`${name}-rule`)
       }
    })
@@ -164,6 +204,18 @@ describe('a tree table', () => {
       expect(exported.main).not.toContain('row-copy')
       expect(exported.main).toContain('table.cell(breakable: false)[#' + breakableOutline('row-outline', 'row-level') + ']')
       expect(exported.main).toContain('table.cell(breakable: false)[#pad(left: calc.min(entry.depth, 5) * 5mm)[#field("label", from: row)]]')
+   })
+
+   it('writes the numbering helper once for every table numbered by rules, and only then', () => {
+      const numbered = withTable(buildTreeInvoiceDocument(), table => ({ ...table, rowBindings: table.rowBindings?.map(binding => ({ ...binding, numbering: RULES })) }))
+      const twice: TypstDocument = { ...numbered, flow: [...numbered.flow, { ...treeTable(numbered), id: 'second-tree' }] }
+      for (const document of [numbered, twice]) {
+         const exported = emitTypstDocument(document, treeInvoiceEnvelope()).main
+         expect(exported.match(/#let tree-number\(/g)).toHaveLength(1)
+      }
+      expect(emitTypstDocument(twice, treeInvoiceEnvelope()).main.match(/let row-outline = tree-number\(/g)).toHaveLength(2)
+      const lettered = withTable(buildTreeInvoiceDocument(), table => ({ ...table, rowBindings: table.rowBindings?.map(binding => ({ ...binding, numbering: 'letters' as const })) }))
+      expect(emitTypstDocument(lettered, treeInvoiceEnvelope()).main).not.toContain('tree-number')
    })
 
    it('inside a Repeat, labels its lines after the Repeat\'s item', () => {

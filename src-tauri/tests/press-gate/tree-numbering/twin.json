@@ -1,0 +1,498 @@
+{
+  "table": "invoice-lines",
+  "header": "No. | Description | Qty | Total",
+  "source": "tree-invoice.typ",
+  "active": "deep-scope.json",
+  "columns": 4,
+  "samples": {
+    "march-invoice.json": {
+      "rows": [
+        [
+          "0",
+          "Art. 1",
+          "Guest books, bound"
+        ],
+        [
+          "0.0",
+          "1-A",
+          "Cover, cloth"
+        ],
+        [
+          "0.1",
+          "1-B",
+          "Sewn text block"
+        ],
+        [
+          "0.1.0",
+          "1-B-a)",
+          "Folding and gathering"
+        ],
+        [
+          "0.1.1",
+          "1-B-b)",
+          "Sewing on tapes"
+        ],
+        [
+          "0.2",
+          "1-C",
+          "Endpapers, marbled"
+        ],
+        [
+          "1",
+          "Art. 2",
+          "Slipcases"
+        ],
+        [
+          "1.0",
+          "2-A",
+          "Board and cloth"
+        ],
+        [
+          "1.1",
+          "2-B",
+          "Foil stamping"
+        ],
+        [
+          "1.1.0",
+          "2-B-a)",
+          "Die engraving"
+        ],
+        [
+          "1.1.1",
+          "2-B-b)",
+          "Stamping run"
+        ],
+        [
+          "1.2",
+          "2-C",
+          "Assembly"
+        ],
+        [
+          "2",
+          "Art. 3",
+          "Proofs and samples"
+        ],
+        [
+          "2.0",
+          "3-A",
+          "Proof, hand-set"
+        ],
+        [
+          "2.1",
+          "3-B",
+          "Colour swatches"
+        ],
+        [
+          "3",
+          "Art. 4",
+          "Delivery, two pickups"
+        ],
+        [
+          "3.0",
+          "4-A",
+          "Courier, Lyon"
+        ],
+        [
+          "3.1",
+          "4-B",
+          "Courier, Paris"
+        ]
+      ],
+      "absent": []
+    },
+    "full-order.json": {
+      "rows": [
+        [
+          "0",
+          "Art. 1",
+          "Guest books, bound"
+        ],
+        [
+          "0.0",
+          "1-A",
+          "Cover, cloth"
+        ],
+        [
+          "0.1",
+          "1-B",
+          "Sewn text block"
+        ],
+        [
+          "0.1.0",
+          "1-B-a)",
+          "Folding and gathering"
+        ],
+        [
+          "0.1.1",
+          "1-B-b)",
+          "Sewing on tapes"
+        ],
+        [
+          "0.2",
+          "1-C",
+          "Endpapers, marbled"
+        ],
+        [
+          "0.3",
+          "1-D",
+          "Headbands"
+        ],
+        [
+          "0.4",
+          "1-E",
+          "Packing"
+        ],
+        [
+          "1",
+          "Art. 2",
+          "Slipcases"
+        ],
+        [
+          "1.0",
+          "2-A",
+          "Board and cloth"
+        ],
+        [
+          "1.1",
+          "2-B",
+          "Foil stamping"
+        ],
+        [
+          "1.1.0",
+          "2-B-a)",
+          "Die engraving"
+        ],
+        [
+          "1.1.1",
+          "2-B-b)",
+          "Stamping run"
+        ],
+        [
+          "1.2",
+          "2-C",
+          "Assembly"
+        ],
+        [
+          "2",
+          "Art. 3",
+          "Boxes, made to order"
+        ],
+        [
+          "2.0",
+          "3-A",
+          "Lid and base"
+        ],
+        [
+          "2.1",
+          "3-B",
+          "Lining, linen"
+        ],
+        [
+          "2.2",
+          "3-C",
+          "Ribbon pulls"
+        ],
+        [
+          "2.3",
+          "3-D",
+          "Foil label"
+        ],
+        [
+          "2.3.0",
+          "3-D-a)",
+          "Die engraving"
+        ],
+        [
+          "2.3.1",
+          "3-D-b)",
+          "Stamping run"
+        ],
+        [
+          "3",
+          "Art. 4",
+          "Portfolios"
+        ],
+        [
+          "3.0",
+          "4-A",
+          "Spine and boards"
+        ],
+        [
+          "3.1",
+          "4-B",
+          "Corner protectors"
+        ],
+        [
+          "3.2",
+          "4-C",
+          "Fittings"
+        ],
+        [
+          "3.2.0",
+          "4-C-a)",
+          "Rings"
+        ],
+        [
+          "3.2.1",
+          "4-C-b)",
+          "Rivets"
+        ],
+        [
+          "4",
+          "Art. 5",
+          "Repairs"
+        ],
+        [
+          "4.0",
+          "5-A",
+          "Re-backing"
+        ],
+        [
+          "4.1",
+          "5-B",
+          "Re-sewing"
+        ],
+        [
+          "4.2",
+          "5-C",
+          "Leather dressing"
+        ],
+        [
+          "5",
+          "Art. 6",
+          "Delivery"
+        ],
+        [
+          "5.0",
+          "6-A",
+          "Courier, Lyon"
+        ],
+        [
+          "5.1",
+          "6-B",
+          "Courier, Paris"
+        ]
+      ],
+      "absent": []
+    },
+    "deep-scope.json": {
+      "rows": [
+        [
+          "0",
+          "Art. 1",
+          "Display stand"
+        ],
+        [
+          "0.0",
+          "1-A",
+          "Frame"
+        ],
+        [
+          "0.0.0",
+          "1-A-a)",
+          "Timber"
+        ],
+        [
+          "0.0.0.0",
+          "",
+          "Oak battens"
+        ],
+        [
+          "0.0.0.0.0",
+          "(1-A-a-I)",
+          "Finishing"
+        ],
+        [
+          "0.0.0.0.0.0",
+          "(1-A-a-I-I)",
+          "Sanding"
+        ],
+        [
+          "0.0.0.0.0.1",
+          "(1-A-a-I-II)",
+          "Oiling"
+        ],
+        [
+          "0.0.0.0.0.1.0",
+          "(1-A-a-I-II-I)",
+          "First coat"
+        ],
+        [
+          "0.0.0.0.0.1.0.0",
+          "(1-A-a-I-II-I-I)",
+          "Dilution test"
+        ],
+        [
+          "0.0.0.0.0.1.1",
+          "(1-A-a-I-II-II)",
+          "Second coat"
+        ],
+        [
+          "1",
+          "Art. 2",
+          "Delivery"
+        ]
+      ],
+      "absent": []
+    }
+  },
+  "outlines": [
+    [
+      [
+        1
+      ],
+      "Art. 1"
+    ],
+    [
+      [
+        3,
+        1,
+        4,
+        1,
+        5
+      ],
+      "(3-A-d-V)"
+    ],
+    [
+      [
+        1,
+        26
+      ],
+      "1-Z"
+    ],
+    [
+      [
+        1,
+        27
+      ],
+      "1-AA"
+    ],
+    [
+      [
+        1,
+        702,
+        703
+      ],
+      "1-ZZ-aaa)"
+    ],
+    [
+      [
+        1,
+        2,
+        3999
+      ],
+      "1-B-ewu)"
+    ],
+    [
+      [
+        1,
+        2,
+        4000
+      ],
+      "1-B-ewv)"
+    ],
+    [
+      [
+        1,
+        2,
+        4001
+      ],
+      "1-B-eww)"
+    ],
+    [
+      [
+        1,
+        2,
+        9999
+      ],
+      "1-B-nto)"
+    ],
+    [
+      [
+        1,
+        1,
+        12345,
+        2
+      ],
+      ""
+    ],
+    [
+      [
+        1,
+        1,
+        40000
+      ],
+      "1-A-bgdl)"
+    ],
+    [
+      [
+        1,
+        1,
+        900000
+      ],
+      "1-A-ayeij)"
+    ],
+    [
+      [
+        1,
+        1,
+        2500000
+      ],
+      "1-A-elfev)"
+    ],
+    [
+      [
+        2,
+        1,
+        1,
+        1
+      ],
+      ""
+    ],
+    [
+      [
+        2,
+        1,
+        1,
+        1,
+        4000
+      ],
+      "(2-A-a-I̅V̅)"
+    ],
+    [
+      [
+        2,
+        1,
+        1,
+        1,
+        1,
+        9999
+      ],
+      "(2-A-a-I-V̅I̅V̅CMXCIX)"
+    ],
+    [
+      [
+        1,
+        1,
+        1,
+        7,
+        2500000
+      ],
+      "(1-A-a-M̅M̅D̅)"
+    ],
+    [
+      [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "(1-B-c-V-VI-VII-VIII)"
+    ]
+  ],
+  "probe": "// The number a line of a tree prints under rules per level. numbers: the line's number at every level, outermost\n// first. levels: one rule per level, the last holding past the list unless deeper is false (no number there). A rule's\n// style is a Typst counting symbol, or \"\" for no number; parents prints the counters of the levels above first, each\n// in its own level's style, a level printing no number skipped; before and after belong to this level alone. A\n// zero-width space after each join gives a deep number places to wrap.\n#let tree-number(numbers, levels, join: \".\", deeper: true) = {\n  let depth = numbers.len() - 1\n  let rule(at) = if at < levels.len() { levels.at(at) } else if deeper { levels.last() } else { (style: \"\", parents: false, before: \"\", after: \"\") }\n  let own = rule(depth)\n  if own.style == \"\" { return \"\" }\n  let parts = ()\n  if own.parents {\n    for level in range(depth) {\n      let above = rule(level)\n      if above.style != \"\" { parts.push(numbering(above.style, numbers.at(level))) }\n    }\n  }\n  parts.push(numbering(own.style, numbers.at(depth)))\n  own.before + parts.join(join + \"\\u{200b}\") + own.after\n}\n#set page(width: 12cm, height: auto)\n#block(\"|\" + tree-number((1,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((3, 1, 4, 1, 5,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 26,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 27,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 702, 703,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 2, 3999,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 2, 4000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 2, 4001,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 2, 9999,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 1, 12345, 2,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 1, 40000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 1, 900000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 1, 2500000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((2, 1, 1, 1,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((2, 1, 1, 1, 4000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((2, 1, 1, 1, 1, 9999,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 1, 1, 7, 2500000,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n#block(\"|\" + tree-number((1, 2, 3, 4, 5, 6, 7, 8,), ((style: \"1\", parents: false, before: \"Art. \", after: \"\"), (style: \"A\", parents: true, before: \"\", after: \"\"), (style: \"a\", parents: true, before: \"\", after: \")\"), (style: \"\", parents: false, before: \"\", after: \"\"), (style: \"I\", parents: true, before: \"(\", after: \")\"),), join: \"-\", deeper: true) + \"|\")\n"
+}

@@ -624,7 +624,7 @@ fn the_logo_sheet_preview_lays_out_every_glyph_where_the_export_does() {
 // open rows prints them again at the top of the pages their sub-lines continue on: those repeats are the same lines
 // again (their outline and label, no value), never new ones.
 
-const TREE_CASES: [&str; 11] = [
+const TREE_CASES: [&str; 12] = [
   "tree-invoice",
   "tree-hidden-and-filtered",
   "tree-filter-and-rule",
@@ -636,6 +636,7 @@ const TREE_CASES: [&str; 11] = [
   "tree-sweep-open",
   "tree-sweep-open-only",
   "tree-no-strokes",
+  "tree-numbering",
 ];
 
 /// The levels whose open rows repeat: depth 0 to 2 (treeBinding.ts TREE_OPEN_DEPTH_CAP).
@@ -651,13 +652,16 @@ struct Twin {
   source:   String,
   active:   String,
   columns:  usize,
-  pattern:  String,
+  /// The Typst pattern a built-in numbering writes the outline in; none for rules per level.
+  pattern:  Option<String>,
   /// The page-break keeps: a parent kept with its first sub-line, and the open rows printed again.
   keep:     bool,
   open:     bool,
   /// Per sample file: the printed lines, and the labels that never print.
   samples:  Vec<(String, Vec<TwinRow>, Vec<String>)>,
   outlines: Vec<(Vec<u64>, String)>,
+  /// For rules per level: the Typst source printing each of `outlines` between bars, one line each.
+  probe:    Option<String>,
 }
 
 fn twin(case: &str) -> Twin {
@@ -686,11 +690,12 @@ fn twin(case: &str) -> Twin {
     source: text_of(&value["source"]),
     active: text_of(&value["active"]),
     columns: value["columns"].as_u64().expect("the column count") as usize,
-    pattern: text_of(&value["pattern"]),
+    pattern: value["pattern"].as_str().map(str::to_string),
     keep: value["keeps"]["withFirstChild"].as_bool().unwrap_or(true),
     open: value["keeps"]["repeatOpen"].as_bool().unwrap_or(false),
     samples,
     outlines,
+    probe: value["probe"].as_str().map(str::to_string),
   }
 }
 
@@ -704,16 +709,17 @@ fn tree_preview(case: &str, sample_name: &str) -> PagedDocument {
   app_preview(case, Some(data))
 }
 
-/// Whether a page line is the printed line: its outline, its label when it has one, then its other cells.
+/// Whether a page line is the printed line: its outline, its label when it has one, then its other cells. A level
+/// numbered with no number prints no outline, so its line starts with the label.
 fn starts_row(line: &str, outline: &str, label: &str) -> bool {
-  let start = if label.is_empty() { outline.to_string() } else { format!("{outline} | {label}") };
+  let start = repeat_text(outline, label);
   line == start || line.starts_with(&format!("{start} | "))
 }
 
 /// The text a line's repeat prints: its outline and its label, without its values.
 fn repeat_text(outline: &str, label: &str) -> String {
-  if label.is_empty() {
-    outline.to_string()
+  if label.is_empty() || outline.is_empty() {
+    format!("{outline}{label}")
   } else {
     format!("{outline} | {label}")
   }
@@ -840,17 +846,23 @@ fn no_copy_label_reaches_an_exported_tree_page_and_the_labels_move_no_glyph() {
 
 #[test]
 fn typst_writes_every_outline_the_way_the_twin_does() {
-  for case in ["tree-invoice", "tree-fr"] {
+  for case in ["tree-invoice", "tree-fr", "tree-numbering"] {
     let twin = twin(case);
-    let probes: Vec<String> = twin
-      .outlines
-      .iter()
-      .map(|(numbers, _)| format!("#block(numbering({:?}, {}))", twin.pattern, numbers.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")))
-      .collect();
-    let source = format!("#set page(width: 12cm, height: auto)\n{}\n", probes.join("\n"));
+    // Rules per level print through the twin's own probe, each outline between bars (an outline may be empty).
+    let (source, expected): (String, Vec<String>) = match (&twin.probe, &twin.pattern) {
+      (Some(probe), _) => (probe.clone(), twin.outlines.iter().map(|(_, text)| format!("|{text}|")).collect()),
+      (None, Some(pattern)) => {
+        let probes: Vec<String> = twin
+          .outlines
+          .iter()
+          .map(|(numbers, _)| format!("#block(numbering({pattern:?}, {}))", numbers.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")))
+          .collect();
+        (format!("#set page(width: 12cm, height: auto)\n{}\n", probes.join("\n")), twin.outlines.iter().map(|(_, text)| text.clone()).collect())
+      }
+      (None, None) => panic!("{case}: the twin names a pattern or carries a probe"),
+    };
     let document = compile_bundle_for_tests(&[SourceFile { path: "/main.typ".to_string(), text: source }]).expect("the probes compile");
     let printed: Vec<String> = page_lines(&document).concat();
-    let expected: Vec<String> = twin.outlines.iter().map(|(_, text)| text.clone()).collect();
     assert_eq!(printed, expected, "{case}: Typst's numbering and the twin's outline agree");
   }
 }
@@ -904,6 +916,17 @@ fn prints_the_top_level_in_bold_and_a_flat_table_with_its_level_and_outline() {
   }
   let fills: Vec<String> = styled_lines(&document).iter().flatten().flatten().filter(|run| run.text == "2.1").map(|run| run.fill.clone()).collect();
   assert_eq!(fills, vec!["#b3261e".to_string()], "the outline 2.1 prints in red, by a rule on the outline");
+
+  // Under rules per level the rule on the outline still tests the decimal path: 2 and 2.1 print in red as Art. 2 and 2-A.
+  let numbered = twin("tree-numbering");
+  let runs = styled_lines(&tree_folder("tree-numbering", &numbered, "march-invoice.json"));
+  let fill = |text: &str| runs.iter().flatten().flatten().find(|run| run.text == text).map(|run| run.fill.clone()).unwrap_or_else(|| panic!("{text} prints"));
+  for outline in ["Art. 2", "2-A"] {
+    assert_eq!(fill(outline), "#b3261e", "the line {outline} prints in red, by the rule on its path");
+  }
+  for outline in ["Art. 1", "1-A", "2-B"] {
+    assert_ne!(fill(outline), "#b3261e", "the line {outline} keeps its ink");
+  }
 }
 
 // ####################

@@ -217,6 +217,7 @@
     let row-number = entry.number.last()
     let row-level = entry.depth + 1
     let row-outline = numbering("1.a.i", ..entry.number)
+    let row-outline-path = numbering("1.1.1", ..entry.number)
     (
     ..tree-keep(entry),
     table.cell(breakable: false)[#when(top-level(row, row-level), bold: true)[#{ let outline-text = row-outline.replace(".", ".\u{200b}"); if row-level > 12 { box(width: 60mm, outline-text) } else { outline-text } }]],

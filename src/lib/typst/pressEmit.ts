@@ -20,12 +20,15 @@ import { typstStringLiteral } from './inlineTypst'
 import { conditionsSection, ruleEmitter, shownTest } from './ruleEmit'
 import { walkDocument, walkNodes } from './model/nodeIndex'
 import { nestedChildKey, TREE_OPEN_DEPTH_CAP, TREE_RUN_CAP, treeKeepsOf } from './model/treeBinding'
+import { DEFAULT_JOIN } from './model/treeNumbering'
 
 // -- Type Imports --
 import type { BoundProperty } from './model/propertyFrom'
 import type { RuleSite } from './model/ruleSites'
 import type { StyleRule, Visibility } from './model/ruleTypes'
-import type { DataFieldFormat, DataPath, FlowNode, NodeId, PressLayer, TreeNumbering, TypstDocument, TypstStyles } from './model/types'
+import type {
+   CounterStyle, DataFieldFormat, DataPath, FlowNode, NodeId, NumberingPreset, NumberingRules, PressLayer, TreeNumbering, TypstDocument, TypstStyles,
+} from './model/types'
 import type { VisibilityMode } from './model/ruleTypes'
 import type { ConditionDefinition, RuleHelper, TestScope } from './ruleEmit'
 
@@ -148,6 +151,27 @@ const TREE_OPEN = String.raw`// The empty header of no height ending the open ro
     let first = query(selector(label(key)).before(here())).len() == 0
     if first { body } else if repeat == auto { text(fill: text.fill.lighten(55%), body) } else { repeat }
   } + [#metadata(none)#label(key)]
+}`
+
+export const TREE_NUMBER = String.raw`// The number a line of a tree prints under rules per level. numbers: the line's number at every level, outermost
+// first. levels: one rule per level, the last holding past the list unless deeper is false (no number there). A rule's
+// style is a Typst counting symbol, or "" for no number; parents prints the counters of the levels above first, each
+// in its own level's style, a level printing no number skipped; before and after belong to this level alone. A
+// zero-width space after each join gives a deep number places to wrap.
+#let tree-number(numbers, levels, join: ".", deeper: true) = {
+  let depth = numbers.len() - 1
+  let rule(at) = if at < levels.len() { levels.at(at) } else if deeper { levels.last() } else { (style: "", parents: false, before: "", after: "") }
+  let own = rule(depth)
+  if own.style == "" { return "" }
+  let parts = ()
+  if own.parents {
+    for level in range(depth) {
+      let above = rule(level)
+      if above.style != "" { parts.push(numbering(above.style, numbers.at(level))) }
+    }
+  }
+  parts.push(numbering(own.style, numbers.at(depth)))
+  own.before + parts.join(join + "\u{200b}") + own.after
 }`
 
 const PRESENT = String.raw`// Whether the value at a path is present: not missing, null, false, an empty string, array or object.
@@ -445,8 +469,10 @@ export interface LoopNames {
    entry:      string
    /** The item's level: 1 for an item of the array itself, 2 for its sub-lines in a tree. */
    level:      string
-   /** In a tree: the item's outline number ('1.2.1'). */
+   /** In a tree: the item's outline number as it prints ('1.2.1', '1.b', 'Art. 1'). */
    outline:    string
+   /** In a tree not numbered by the decimal path: that path ('1.2.1'), which a rule on the outline tests. */
+   outlinePath: string
    /** In a tree: the depth of the item while the filter tests it (0 at the top). */
    filterDepth: string
    /** In a tree with open rows: the key of the line's open-row markers, unique to the printed table. */
@@ -506,6 +532,8 @@ export interface PressUses {
    treeKeeps:   boolean
    /** Whether a tree prints open rows again, through `tree-close` and `open-cell`. */
    openRows:    boolean
+   /** Whether a tree is numbered by rules per level, through `tree-number`. */
+   treeNumbers: boolean
    /** Whether a property reads its color from the data. */
    colors:      boolean
    /** Whether an image reads its file from the data. */
@@ -552,6 +580,7 @@ export function loopNames(depth: number): LoopNames {
       entry:       `entry${suffix}`,
       level:       `row${suffix}-level`,
       outline:     `row${suffix}-outline`,
+      outlinePath: `row${suffix}-outline-path`,
       filterDepth: `depth${suffix}`,
       openKey:     `row${suffix}-open`,
       cells:       `row${suffix}-cells`,
@@ -571,10 +600,31 @@ export function treeLoopOf(repeat: DataPath, nested: DataPath | undefined, numbe
    return child === null ? undefined : { child, numbering: numbering ?? 'numbers' }
 }
 
-/** The Typst numbering pattern an outline is written in: '1.1.1', or '1.a.i' (a pattern shorter than the depth
- *  repeats its last symbol). */
-export function outlinePattern(numbering: TreeNumbering): string {
+/** The Typst numbering pattern a built-in form writes the outline in: '1.1.1', or '1.a.i' (a pattern shorter than the
+ *  depth repeats its last symbol). */
+export function outlinePattern(numbering: NumberingPreset): string {
    return numbering === 'letters' ? '1.a.i' : '1.1.1'
+}
+
+/** The Typst counting symbol of each style; '' prints no number. */
+const COUNTING_SYMBOLS: Readonly<Record<CounterStyle, string>> = {
+   decimal: '1', lowerAlpha: 'a', upperAlpha: 'A', lowerRoman: 'i', upperRoman: 'I', none: '',
+}
+
+/** The rules per level as the array of dictionaries `tree-number` reads, every key written. */
+function rulesLiteral(rules: NumberingRules): string {
+   const levels = rules.levels.map(level => [
+      `style: ${typstStringLiteral(COUNTING_SYMBOLS[level.style])}`,
+      `parents: ${level.parents === true}`,
+      `before: ${typstStringLiteral(level.before ?? '')}`,
+      `after: ${typstStringLiteral(level.after ?? '')}`,
+   ].join(', '))
+   return `(${levels.map(level => `(${level})`).join(', ')},)`
+}
+
+/** The `tree-number` call printing the outline of the numbers `numbers` (a Typst array) under `rules`. */
+export function treeNumberCall(numbers: string, rules: NumberingRules): string {
+   return `tree-number(${numbers}, ${rulesLiteral(rules)}, join: ${typstStringLiteral(rules.join ?? DEFAULT_JOIN)}, deeper: ${rules.deeper !== 'none'})`
 }
 
 // A printed outline of more parts than this is set in a box of the width below: an auto column takes its content's
@@ -590,6 +640,16 @@ const OUTLINE_WRAP_MM = 60
 export function breakableOutline(outline: string, level: string): string {
    const text = 'outline-text'
    return `{ let ${text} = ${outline}.replace(".", ".\\u{200b}"); if ${level} > ${OUTLINE_WRAP_PARTS} { box(width: ${OUTLINE_WRAP_MM}mm, ${text}) } else { ${text} } }`
+}
+
+// An outline printed by rules of more characters than this is set in the same box: twelve parts of two digits and their
+// joins. The zero-width spaces `tree-number` writes after each join are not counted.
+const OUTLINE_WRAP_CHARS = 36
+
+/** The outline printed by rules where it prints: its places to wrap are already in the text (after each join, whatever
+ *  the join is), and an outline of more than `OUTLINE_WRAP_CHARS` characters is set in a box of `OUTLINE_WRAP_MM`. */
+export function breakableShown(outline: string): string {
+   return `{ if ${outline}.replace("\\u{200b}", "").clusters().len() > ${OUTLINE_WRAP_CHARS} { box(width: ${OUTLINE_WRAP_MM}mm, ${outline}) } else { ${outline} } }`
 }
 
 /** The argument of `filter` keeping the items a visibility shows, its test written on `item`: a condition's own
@@ -619,8 +679,9 @@ export function repeatLoopHead(
 }
 
 /** The loop of a tree range: the entries `tree-rows` gives, the filter's test written on the item and its depth, and
- *  the prelude binding the item, its number among its printed siblings, its level and its outline. Always numbered.
- *  The keeps the range applies are named in the call (`open-depth`, `keep`, `height`, `keep-last`). */
+ *  the prelude binding the item, its number among its printed siblings, its level, its outline as it prints and, when
+ *  that is not the decimal path, the path. Always numbered. The keeps the range applies are named in the call
+ *  (`open-depth`, `keep`, `height`, `keep-last`). */
 function treeLoopHead(scope: RepeatScope, tree: TreeLoop, filter: { test: string; mode: VisibilityMode } | null): RepeatLoopHead {
    const items = `rows(${typstStringLiteral(scope.array)})`
    const shown = filter === null ? null : `(${scope.filterItem}, ${scope.filterDepth}) => ${shownTest(filter.test, filter.mode)}`
@@ -631,15 +692,19 @@ function treeLoopHead(scope: RepeatScope, tree: TreeLoop, filter: { test: string
       if (tree.height !== undefined && tree.height > 1) settings.push(`height: ${tree.height}`)
       if (tree.keepLast === true) settings.push('keep-last: true')
    }
+   const numbers = `${scope.entry}.number`
+   const path = `numbering(${typstStringLiteral(outlinePattern('numbers'))}, ..${numbers})`
+   const outline = typeof tree.numbering === 'string' ? `numbering(${typstStringLiteral(outlinePattern(tree.numbering))}, ..${numbers})` : treeNumberCall(numbers, tree.numbering)
    return {
       printed:    `tree-rows(${settings.join(', ')})`,
       binding:    scope.entry,
       numbering:  '',
       prelude:    [
          `let ${scope.item} = ${scope.entry}.line`,
-         `let ${scope.number} = ${scope.entry}.number.last()`,
+         `let ${scope.number} = ${numbers}.last()`,
          `let ${scope.level} = ${scope.entry}.depth + 1`,
-         `let ${scope.outline} = numbering(${typstStringLiteral(outlinePattern(tree.numbering))}, ..${scope.entry}.number)`,
+         `let ${scope.outline} = ${outline}`,
+         ...(tree.numbering === 'numbers' ? [] : [`let ${scope.outlinePath} = ${path}`]),
       ],
       anyPrinted: shown === null ? `${items}.len() > 0` : `${items}.any(${scope.filterItem} => (${shown})(${scope.filterItem}, 0))`,
    }
@@ -676,24 +741,27 @@ export function treeOpenKey(nodeId: NodeId, depth: number): string {
 export function holdsOpenTree(node: FlowNode): boolean {
    let found = false
    walkNodes([node], { kind: 'flow' }, [], 'flow', ({ node: inner }) => {
-      if (treeKeepUses(inner).opens) found = true
+      if (treeRangeUses(inner).opens) found = true
    })
    return found
 }
 
-/** The tree keeps a node's table ranges apply: whether any keeps its runs, and whether any prints open rows. */
-function treeKeepUses(node: FlowNode): { keeps: boolean; opens: boolean } {
+/** What a node's tree table ranges need from the helpers: whether any keeps its runs, whether any prints open rows, and
+ *  whether any is numbered by rules per level. */
+function treeRangeUses(node: FlowNode): { keeps: boolean; opens: boolean; numbers: boolean } {
    let keeps = false
    let opens = false
+   let numbers = false
    if (node.kind === 'block' && node.type === 'table') {
       for (const binding of node.rowBindings ?? []) {
          if (nestedChildKey(binding.repeat, binding.nested) === null) continue
          const settings = treeKeepsOf(binding)
          if (settings.withFirstChild) keeps = true
          if (settings.repeatOpen) opens = true
+         if (typeof binding.numbering === 'object') numbers = true
       }
    }
-   return { keeps, opens }
+   return { keeps, opens, numbers }
 }
 
 /** The path a lookup reads, relative to the item when it reads one (none for the item itself), and the `from:`
@@ -711,10 +779,12 @@ export function testScope(scope: RepeatScope | null, filtering = false): TestSco
       const names = loopNames(0)
       return { array: null, item: names.item, number: names.number, level: null, outline: null }
    }
-   // Outside a tree an item's level is 1 and its outline its number.
+   // Outside a tree an item's level is 1 and its outline its number. In a tree a rule tests the decimal path, whatever
+   // the outline prints.
    const tree = scope.tree !== undefined
    if (filtering) return { array: scope.array, item: scope.filterItem, number: null, level: tree ? `${scope.filterDepth} + 1` : '1', outline: null }
-   return { array: scope.array, item: scope.item, number: scope.number, level: tree ? scope.level : '1', outline: tree ? scope.outline : `str(${scope.number})` }
+   const outline = scope.tree === undefined ? `str(${scope.number})` : scope.tree.numbering === 'numbers' ? scope.outline : scope.outlinePath
+   return { array: scope.array, item: scope.item, number: scope.number, level: tree ? scope.level : '1', outline }
 }
 
 /** The expression printing the chip at `path` where `scope` is the repeat in force: the lookup formatted by its
@@ -726,7 +796,10 @@ export function chipExpression(press: PressLayer, path: DataPath, scope: RepeatS
    if (reserved !== null) {
       if (scope?.array !== reserved.array) return null
       if (reserved.key === LEVEL_KEY) return scope.tree === undefined ? '"1"' : `str(${scope.level})`
-      if (reserved.key === OUTLINE_KEY) return scope.tree === undefined ? `str(${scope.number})` : breakableOutline(scope.outline, scope.level)
+      if (reserved.key === OUTLINE_KEY) {
+         if (scope.tree === undefined) return `str(${scope.number})`
+         return typeof scope.tree.numbering === 'string' ? breakableOutline(scope.outline, scope.level) : breakableShown(scope.outline)
+      }
       return `str(${scope.number})`
    }
    const field = printingFieldAt(press.fields, path)
@@ -793,10 +866,12 @@ export function pressEmission(
    }
    let treeKeeps = false
    let openRows = false
+   let treeNumbers = false
    const collectKeeps = ({ node }: { node: FlowNode }): void => {
-      const uses = treeKeepUses(node)
+      const uses = treeRangeUses(node)
       if (uses.keeps) treeKeeps = true
       if (uses.opens) openRows = true
+      if (uses.numbers) treeNumbers = true
    }
    if (trees) {
       walkDocument(document, collectKeeps)
@@ -809,7 +884,7 @@ export function pressEmission(
          color: (path, scope, fallback, property) => colorExpression(press, path, scope, fallback, property),
          image: (path, scope, fallback, settings) => imageExpression(press, path, scope, fallback, settings),
       },
-      uses: { formats, repeats, trees, treeKeeps, openRows, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
+      uses: { formats, repeats, trees, treeKeeps, openRows, treeNumbers, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
    }
 }
 
@@ -881,6 +956,7 @@ export function pressPreamble({ locale, data, sampleJson, uses, images }: PressP
       uses.itemItself || uses.helpers.has('item-itself') ? VALUE_AT_ITSELF : VALUE_AT,
       ...(uses.repeats ? [ROWS] : []),
       ...(uses.trees ? [TREE_ROWS] : []),
+      ...(uses.treeNumbers ? [TREE_NUMBER] : []),
       ...(uses.treeKeeps ? [TREE_KEEP] : []),
       ...(uses.openRows ? [TREE_OPEN] : []),
       ...(uses.helpers.has('present') ? [PRESENT] : []),

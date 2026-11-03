@@ -6,7 +6,7 @@ import { findNode } from '../model/nodeIndex'
 import { repeatedRangeOf } from '../model/tableLines'
 import { TREE_INDENT_DEPTH_CAP, treeIndentColumn } from '../model/treeBinding'
 import { readTestsFile } from '../pressGate/goldenFolder'
-import { buildTreeInvoiceDocument, TREE_SAMPLES, TREE_TABLE_ID, type TreeInvoiceOptions } from '../pressGate/invoiceTreeDocument'
+import { buildTreeInvoiceDocument, CUSTOM_NUMBERING, TREE_SAMPLES, TREE_TABLE_ID, type TreeInvoiceOptions } from '../pressGate/invoiceTreeDocument'
 import { distinctSorted } from '../tableLinesGeometry'
 import { hiddenPillGroupWidth, hiddenPillPlacement, treeChromeByPage, treeColumnAt, type PageTreeChrome } from './treeChrome'
 import { hiddenTreeCues, treePrintedLines } from './repeatChrome'
@@ -44,6 +44,7 @@ const OPTIONS_OF_CASE: Record<string, TreeInvoiceOptions> = {
    'tree-fr':                  { language: 'fr', numbering: 'letters', sceneRules: true },
    'tree-sweep-keep':          { sweep: true, sceneRules: true },
    'tree-sweep-open':          { sweep: true, sceneRules: true, keeps: { repeatOpen: true } },
+   'tree-numbering':           { numbering: CUSTOM_NUMBERING, outlineRule: true },
 }
 
 interface Stage {

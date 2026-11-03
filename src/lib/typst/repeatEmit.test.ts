@@ -47,12 +47,12 @@ describe('the loop head', () => {
    it('names the loop variables per depth', () => {
       expect(loopNames(0)).toEqual({
          item: 'row', number: 'row-number', index: 'row-index', filterItem: 'item', printed: 'printed-rows', copy: 'row-copy',
-         entry: 'entry', level: 'row-level', outline: 'row-outline', filterDepth: 'depth', openKey: 'row-open', cells: 'row-cells',
+         entry: 'entry', level: 'row-level', outline: 'row-outline', outlinePath: 'row-outline-path', filterDepth: 'depth', openKey: 'row-open', cells: 'row-cells',
          topStroke: 'row-top',
       })
       expect(loopNames(1)).toEqual({
          item: 'row-2', number: 'row-2-number', index: 'row-2-index', filterItem: 'item-2', printed: 'printed-rows-2', copy: 'row-2-copy',
-         entry: 'entry-2', level: 'row-2-level', outline: 'row-2-outline', filterDepth: 'depth-2', openKey: 'row-2-open',
+         entry: 'entry-2', level: 'row-2-level', outline: 'row-2-outline', outlinePath: 'row-2-outline-path', filterDepth: 'depth-2', openKey: 'row-2-open',
          cells: 'row-2-cells', topStroke: 'row-2-top',
       })
    })
