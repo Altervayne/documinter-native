@@ -13,13 +13,14 @@ import type { TemplateBand } from '../../lib/typst/templateDropTarget'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { nodeDisplayName } from '../../lib/typst/blockKinds'
-import { cardPuckLabel } from '../../lib/typst/dragPuckLabel'
+import { cardPuckLabel, presetPuckLabel } from '../../lib/typst/dragPuckLabel'
 import { findMaster, findNode } from '../../lib/typst/model/nodeIndex'
 import { sideOfNode } from '../../lib/typst/model/placedAnchors'
 import { dropMarkLook, markBoxOf } from './dropMarkLook'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
+import { ShapePresetTile } from '../TypstShapeLibrary/ShapePresetTile'
 import { TypstAnchorPin } from '../../molecules/TypstAnchorPin'
 import { TypstPageMark } from '../../molecules/TypstPageMark'
 import { TypstBlockPuck } from '../../molecules/TypstBlockPuck'
@@ -83,11 +84,11 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
                   opacity:         isOverCanvas ? 0 : GHOST_OPACITY,
                }}
             >
-               <BlockCard kind={drag.kind} variant="ghost" />
+               {drag.preset === undefined ? <BlockCard kind={drag.kind} variant="ghost" /> : <ShapePresetTile preset={drag.preset} variant="ghost" />}
             </div>
          </div>
          <TypstBlockPuck
-            label={cardPuckLabel(drag.kind, t)}
+            label={drag.preset === undefined ? cardPuckLabel(drag.kind, t) : presetPuckLabel(drag.preset, t[drag.preset.nameKey])}
             isShown={isOverCanvas}
             startX={drag.pointerX}
             startY={drag.pointerY}

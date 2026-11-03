@@ -7,6 +7,8 @@
 
 // -- Type Imports --
 import type { InsertionHold } from '../../hooks/useTypstInsertion'
+import type { InsertionPlace } from '../../lib/typst/catalogInsertion'
+import type { ShapePreset } from '../../lib/typst/shapePresets'
 import type {
    CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes,
 } from '../../lib/typst/catalogDropTarget'
@@ -19,7 +21,7 @@ import type { PageLine } from '../../lib/typst/heldMarks'
 import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 
 // -- Utils Imports --
-import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
+import { cardEntersBands, gridCellBoxes, loneEmptyParagraph, placeOfDrop, resolveCatalogDrop } from '../../lib/typst/catalogDropTarget'
 import { insertionGaps, nearestInsertionGap } from '../../lib/typst/insertionGap'
 import { findMaster, walkDocument } from '../../lib/typst/model/nodeIndex'
 import { isInTemplate } from '../../lib/typst/model/repeatPlacement'
@@ -29,6 +31,7 @@ import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
 import { planPlacedDrop, planShapeDrop, placedDropFrame } from '../../lib/typst/placedCommit'
 import { shapeDropSizePt } from '../../lib/typst/shapeDefaults'
+import { presetDropSizePt } from '../../lib/typst/shapePresets'
 import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
@@ -359,8 +362,8 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
 
 /** The drop a Shapes card makes on one page with its frame centered on `centerOf(frame)` (a page point): snapped to the
  *  page's text area and its center lines (not with `free`), held on the paper, made a page item behind the text
- *  (planShapeDrop). Null when the page or its template is gone, or when the open template `templateMasterId` is not the
- *  one the page is laid out with. */
+ *  (planShapeDrop). A library `preset` sets the frame's size in place of the card's. Null when the page or its template
+ *  is gone, or when the open template `templateMasterId` is not the one the page is laid out with. */
 function shapeDropOn(
    typstDocument:    TypstDocument,
    canvas:           Element,
@@ -369,13 +372,14 @@ function shapeDropOn(
    kind:             ShapeCardKind,
    centerOf:         (frame: PageFrame) => { x: number; y: number },
    free:             boolean,
+   preset?:          ShapePreset,
 ): ShapeCardDrop | null {
    const { page, size, masterId } = pageFacts(typstDocument, pageElement)
    const frame = pageFrameOf(canvas, page)
    const master = findMaster(typstDocument, masterId)
    if (frame === null || master === null || (templateMasterId !== null && masterId !== templateMasterId)) return null
    const targets = [contentAreaOfPage(master, page, size), { x: 0, y: 0, width: size.widthPt, height: size.heightPt }]
-   const held = placedDropFrame(centerOf(frame), shapeDropSizePt(kind))
+   const held = placedDropFrame(centerOf(frame), preset === undefined ? shapeDropSizePt(kind) : presetDropSizePt(preset))
    const snapped = keptOnPaper(snapMove(held, targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
    const drop = planShapeDrop(page, snapped.rect, size, masterId, templateMasterId !== null)
    const bandRects = templateMasterId === null ? null : templateBandRects(master, size)
@@ -402,10 +406,11 @@ export function readShapeDrop(
    pointerX:         number,
    pointerY:         number,
    free:             boolean,
+   preset?:          ShapePreset,
 ): ShapeCardDrop | null {
    const pageElement = pageElementAt(canvas, pointerX, pointerY)
    if (pageElement === undefined) return null
-   return shapeDropOn(typstDocument, canvas, pageElement, templateMasterId, kind, frame => pagePointOf(frame, pointerX, pointerY), free)
+   return shapeDropOn(typstDocument, canvas, pageElement, templateMasterId, kind, frame => pagePointOf(frame, pointerX, pointerY), free, preset)
 }
 
 /** Where a Shapes card clicked lands: centered in the part of the page in view, on the page most in view (among those
@@ -415,6 +420,7 @@ export function readShapeClickDrop(
    canvas:           Element,
    templateMasterId: NodeId | null,
    kind:             ShapeCardKind,
+   preset?:          ShapePreset,
 ): ShapeCardDrop | null {
    const view = canvas.getBoundingClientRect()
    let best: { element: Element; shown: number } | null = null
@@ -430,7 +436,22 @@ export function readShapeClickDrop(
       x: (rect.left + rect.right) / 2,
       y: (Math.max(rect.top, view.top) + Math.min(rect.bottom, view.bottom)) / 2,
    }
-   return shapeDropOn(typstDocument, canvas, best.element, templateMasterId, kind, frame => pagePointOf(frame, center.x, center.y), false)
+   return shapeDropOn(typstDocument, canvas, best.element, templateMasterId, kind, frame => pagePointOf(frame, center.x, center.y), false, preset)
+}
+
+/** Where a click on a Shapes card, or on a library preset, inserts: the place and the mark the page holds until it
+ *  shows the shape. Null when no page is in view. */
+export function shapeClickPlacement(
+   typstDocument:    TypstDocument,
+   canvas:           Element,
+   templateMasterId: NodeId | null,
+   kind:             ShapeCardKind,
+   preset?:          ShapePreset,
+): { place: InsertionPlace; hold: InsertionHold | null } | null {
+   const drop = readShapeClickDrop(typstDocument, canvas, templateMasterId, kind, preset)
+   if (drop === null) return null
+   const target: CatalogDropTarget = { kind: 'shape', drop }
+   return { place: placeOfDrop(target), hold: holdOfDrop(canvas, target) }
 }
 
 // ##################

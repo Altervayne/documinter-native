@@ -36,16 +36,20 @@ const VARIANT_CLASSES: Record<BlockCardVariant, string> = {
 
 /** One card of the block catalog: a miniature of the block on paper, then its name and a one-line
  *  description. A click inserts it; a drag carries it onto the page. An action card runs its action on a click instead,
- *  stays armed while the action runs, and is never dragged. */
+ *  stays armed while the action runs, and is never dragged. The Library card takes a full row, its miniature at the
+ *  left and its description wrapping. */
 export function BlockCard({ kind, variant, onClick, onPointerDown, disabledHint, keyCap }: BlockCardProps) {
    const { t } = useLang()
    const name = blockKindLabel(kind, t)
    const description = catalogDescription(kind, t)
    const isAction = isActionCardKind(kind)
    const isArmed = variant === 'armed'
+   const isLibrary = kind === 'library'
    const hint = !isAction
       ? t.typstCatalogCardHint
-      : isArmed ? t.typstCatalogActionArmedHint : t.typstCatalogActionHint
+      : isLibrary
+         ? isArmed ? t.typstCatalogLibraryOpenHint : t.typstCatalogLibraryHint
+         : isArmed ? t.typstCatalogActionArmedHint : t.typstCatalogActionHint
    if (disabledHint !== undefined) {
       return (
          <button
@@ -69,15 +73,15 @@ export function BlockCard({ kind, variant, onClick, onPointerDown, disabledHint,
          onPointerDown={onPointerDown}
          aria-pressed={isAction ? isArmed : undefined}
          title={hint.replace('{name}', name).replace('{description}', description).replace('{key}', keyCap ?? '')}
-         className={`relative flex w-full min-w-0 touch-none select-none flex-col overflow-hidden rounded-[11px] border text-left transition-colors ${
-            isAction ? 'cursor-pointer' : 'cursor-grab'
-         } ${VARIANT_CLASSES[variant]}`}
+         className={`relative flex w-full min-w-0 touch-none select-none overflow-hidden rounded-[11px] border text-left transition-colors ${
+            isLibrary ? 'col-span-full flex-row items-stretch' : 'flex-col'
+         } ${isAction ? 'cursor-pointer' : 'cursor-grab'} ${VARIANT_CLASSES[variant]}`}
       >
          <BlockCardPreview kind={kind} />
          {keyCap !== undefined && <kbd className="catalog-card-key">{keyCap}</kbd>}
-         <span className="flex min-w-0 flex-col gap-px px-2.5 pb-2 pt-[7px]">
+         <span className={`flex min-w-0 flex-col gap-px px-2.5 pb-2 pt-[7px] ${isLibrary ? 'justify-center' : ''}`}>
             <span className="text-[13px] font-semibold leading-[17px] text-text">{name}</span>
-            <span className="truncate text-[10.5px] leading-[14px] text-muted">{description}</span>
+            <span className={`text-[10.5px] leading-[14px] text-muted ${isLibrary ? '' : 'truncate'}`}>{description}</span>
          </span>
       </button>
    )

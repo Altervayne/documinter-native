@@ -29,8 +29,8 @@ export type CatalogBlockKind =
 export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
 
 /** A card that inserts nothing: a click runs an action, and it is never dropped. The Path card arms the pen, which
- *  draws the path. */
-export type ActionCardKind = 'path'
+ *  draws the path; the Shape library card opens the library window. */
+export type ActionCardKind = 'path' | 'library'
 
 /** Every kind a catalog card can stand for: the kinds it inserts, and the action cards. */
 export type CatalogCardKind = CatalogBlockKind | ActionCardKind
@@ -94,6 +94,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'polygon',    category: 'shapes',   density: 'standard' },
    { kind: 'star',       category: 'shapes',   density: 'standard' },
    { kind: 'path',       category: 'shapes',   density: 'standard' },
+   { kind: 'library',    category: 'shapes',   density: 'standard' },
    { kind: 'math',       category: 'advanced', density: 'standard' },
    { kind: 'code',       category: 'advanced', density: 'standard' },
    { kind: 'raw',        category: 'advanced', density: 'pro' },
@@ -184,6 +185,7 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
       case 'polygon':     return t.typstCatalogPolygon
       case 'star':        return t.typstCatalogStar
       case 'path':        return t.typstCatalogPath
+      case 'library':     return t.typstCatalogLibrary
       case 'page-break':  return t.typstCatalogPageBreak
       case 'divider':     return t.typstCatalogDivider
       case 'slot':        return t.typstCatalogSlot
@@ -244,6 +246,7 @@ export function catalogDescription(kind: CatalogCardKind, t: T): string {
       case 'polygon':    return t.typstCatalogPolygonInfo
       case 'star':       return t.typstCatalogStarInfo
       case 'path':       return t.typstCatalogPathInfo
+      case 'library':    return t.typstCatalogLibraryInfo
       case 'page-break': return t.typstCatalogPageBreakInfo
       case 'divider':    return t.typstCatalogDividerInfo
       case 'slot':       return t.typstCatalogSlotInfo
@@ -266,7 +269,7 @@ export function isShapeCardKind(kind: CatalogBlockKind): kind is ShapeCardKind {
 
 /** Whether a card runs an action instead of inserting a block: it is never dropped on the page. */
 export function isActionCardKind(kind: CatalogCardKind): kind is ActionCardKind {
-   return kind === 'path'
+   return kind === 'path' || kind === 'library'
 }
 
 export function isInsertingEntry(entry: CatalogEntry): entry is InsertingCatalogEntry {

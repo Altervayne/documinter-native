@@ -62,7 +62,7 @@ describe('the Blocks catalog category', () => {
       expect(pressedChips()).toEqual(['Layout'])
    })
 
-   it('offers a Shapes chip after Media and before Advanced that lists the five shape cards and the Path card', () => {
+   it('offers a Shapes chip after Media and before Advanced that lists the five shape cards, the Path card and the Library card', () => {
       mount()
       const chips = Array.from(container.querySelectorAll('[role="group"] button[aria-pressed]')).map(element => element.textContent)
       expect(chips).toEqual(['All', 'Text', 'Layout', 'Media', 'Shapes', 'Advanced'])
@@ -70,8 +70,8 @@ describe('the Blocks catalog category', () => {
       expect(pressedChips()).toEqual(['Shapes'])
       const cards = Array.from(container.querySelectorAll('button[title$="Drag onto the page."]')).map(element => element.querySelector('span.font-semibold')?.textContent)
       expect(cards).toEqual(['Rectangle', 'Ellipse', 'Line', 'Polygon', 'Star'])
-      // The Path card follows them, and drags nowhere.
-      expect(container.querySelectorAll('.preview-shapes')).toHaveLength(6)
+      // The Path card and the Library card follow them, and drag nowhere.
+      expect(container.querySelectorAll('.preview-shapes')).toHaveLength(7)
       // The line's miniature carries its two end handles, the Path card's its two ends.
       expect(container.querySelectorAll('.preview-shape-handle')).toHaveLength(4)
    })

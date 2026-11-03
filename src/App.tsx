@@ -112,6 +112,7 @@ import { TypstCanvasEditor } from './organisms/TypstCanvasEditor'
 import { TypstFooterBar } from './organisms/TypstFooterBar'
 import { TypstLeafEditor } from './organisms/TypstLeafEditor'
 import { TypstNewGuideWindow } from './organisms/TypstNewGuideWindow'
+import { TypstShapeLibrary } from './organisms/TypstShapeLibrary'
 import { TypstStructurePanel } from './organisms/TypstStructurePanel'
 import { TypstBlockPanel } from './organisms/TypstBlockPanel'
 import { TypstBlocksPanel } from './organisms/TypstBlocksPanel'
@@ -2596,6 +2597,7 @@ function TypstWorkspace({ editing, showsFooter, children }: TypstWorkspaceProps)
                <TypstLeafEditor />
             </FloatingWindowBoundary>
             <TypstNewGuideWindow />
+            <TypstShapeLibrary />
          </TypstPressHost>
       </TypstEditingProvider>
    )

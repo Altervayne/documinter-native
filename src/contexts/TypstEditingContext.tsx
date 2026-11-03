@@ -86,6 +86,11 @@ export interface TypstGuideRef {
    guideId:  string
 }
 
+/** The open Shape library window; `serial` changes each time it is asked for. */
+export interface ShapeLibraryRequest {
+   serial: number
+}
+
 /** The pen: off; armed, waiting for a first point; drawing a path; or editing a path's points. */
 export type TypstPenMode = 'off' | 'armed' | 'drawing' | 'editing'
 
@@ -221,6 +226,11 @@ export interface TypstEditing {
     *  the session, never saved and never an undo step. */
    lastGuideCategory: string | null
    noteGuideCategory: (categoryId: string | null) => void
+   /** The Shape library window, open while set. Opening it again changes the serial, which brings the open window
+    *  forward. Tab UI state, never saved and never an undo step. */
+   shapeLibrary:     ShapeLibraryRequest | null
+   openShapeLibrary: () => void
+   closeShapeLibrary: () => void
    /** The pen's mode: tab UI state, never saved and never an undo step. It goes off with a change of tab, of
     *  template mode or of the lines mode; point editing also ends with a change of selection. */
    pen:              TypstPenMode

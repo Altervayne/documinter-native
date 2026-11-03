@@ -10,8 +10,8 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 
 // -- Type Imports --
 import type {
-   TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPenMode, TypstPositionNote, TypstPositionRequest,
-   TypstRevealRequest,
+   ShapeLibraryRequest, TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPenMode, TypstPositionNote,
+   TypstPositionRequest, TypstRevealRequest,
 } from '../contexts/TypstEditingContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
@@ -78,6 +78,9 @@ export interface TypstEditingState {
    previewNewGuide:  (preview: GuidePreview | null) => void
    lastGuideCategory: string | null
    noteGuideCategory: (categoryId: string | null) => void
+   shapeLibrary:     ShapeLibraryRequest | null
+   openShapeLibrary: () => void
+   closeShapeLibrary: () => void
    pen:              TypstPenMode
    setPen:           (mode: TypstPenMode) => void
    armPen:           () => void
@@ -146,6 +149,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [newGuideRequest, setNewGuideRequest]   = useState<NewGuideRequest | null>(null)
    const [newGuidePreview, setNewGuidePreview]   = useState<GuidePreview | null>(null)
    const [lastGuideCategory, setLastGuideCategory] = useState<string | null>(null)
+   const [shapeLibrary, setShapeLibrary]         = useState<ShapeLibraryRequest | null>(null)
    const [pen, setPen]                           = useState<TypstPenMode>('off')
    const [selectedPoint, setSelectedPoint]       = useState<number | null>(null)
    // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
@@ -180,6 +184,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setNewGuideRequest(null)
       setNewGuidePreview(null)
       setLastGuideCategory(null)
+      setShapeLibrary(null)
       setPen('off')
       setSelectedPoint(null)
    }
@@ -325,6 +330,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       previewNewGuide:   setNewGuidePreview,
       lastGuideCategory: isOwner ? lastGuideCategory : null,
       noteGuideCategory: setLastGuideCategory,
+      shapeLibrary:      isOwner ? shapeLibrary : null,
+      openShapeLibrary:  () => setShapeLibrary(current => ({ serial: (current?.serial ?? 0) + 1 })),
+      closeShapeLibrary: () => setShapeLibrary(null),
       pen:               isOwner ? pen : 'off',
       setPen,
       armPen:            () => setPen('armed'),

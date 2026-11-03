@@ -9,6 +9,7 @@
 import type { T } from '../i18n'
 import type { CatalogBlockKind, TypstBlockKind } from './blockKinds'
 import type { FlowNode } from './model/types'
+import type { ShapePreset } from './shapePresets'
 
 // -- Utils Imports --
 import { blockKindLabel, kindOfNode, nodeTextPreview } from './blockKinds'
@@ -101,6 +102,11 @@ export function nodePuckLabel(node: FlowNode, t: T): DragPuckLabel {
    if (isEmptyNode(node)) return empty(kind, t)
    const preview = puckPreview(nodeTextPreview(node, Infinity))
    return preview === '' ? kindAlone(kind, t) : withPreview(kind, preview, t)
+}
+
+/** The pill of a library tile: the preset's name, tagged with the kind its item reads as. */
+export function presetPuckLabel(preset: ShapePreset, name: string): DragPuckLabel {
+   return labelOf(preset.shape.kind, name, name)
 }
 
 /** The pill of a catalog card: the kind alone, since the block it makes holds nothing yet. */

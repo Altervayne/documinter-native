@@ -4,6 +4,10 @@ import type { ShapePoint } from '../../lib/typst/shapeGeometry'
 
 // -- Utils Imports --
 import { regularPolygonPoints, starPoints } from '../../lib/typst/shapeGeometry'
+import { SHAPE_PRESETS } from '../../lib/typst/shapePresets'
+
+// -- Component Imports --
+import { ShapePresetGlyph } from '../../molecules/ShapePresetGlyph'
 
 // ###########
 // # HELPERS #
@@ -18,6 +22,12 @@ const STAR_BOX = { left: 27, top: 4, width: 46, height: 43 }
 // A line's ends in the drawing.
 const LINE_START = { x: 18, y: 38 }
 const LINE_END = { x: 82, y: 12 }
+
+// The presets the Library card shows, side by side, and the size of each.
+const LIBRARY_GLYPH_IDS = ['heart', 'star', 'arrow', 'cloud']
+const LIBRARY_GLYPH_SIZE = 20
+const LIBRARY_GLYPH_STEP = 24
+const LIBRARY_GLYPH_TOP = 12
 
 function pointsAttribute(points: readonly ShapePoint[], box: { left: number; top: number; width: number; height: number }): string {
    return points.map(point => `${(box.left + point.x * box.width).toFixed(1)},${(box.top + point.y * box.height).toFixed(1)}`).join(' ')
@@ -60,6 +70,22 @@ export function PathCardPreview() {
             <rect className="preview-shape-handle" x="10.5" y="34.5" width="7" height="7" />
             <circle className="preview-path-dot" cx="52" cy="26" r="3.6" />
             <rect className="preview-shape-handle" x="84.5" y="8.5" width="7" height="7" />
+         </svg>
+      </span>
+   )
+}
+
+/** The miniature on the Library card: four of its presets in a row. */
+export function LibraryCardPreview() {
+   const glyphs = LIBRARY_GLYPH_IDS.flatMap(id => SHAPE_PRESETS.find(preset => preset.id === id) ?? [])
+   return (
+      <span className="preview-shapes">
+         <svg className="thumb-svg" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="xMidYMid meet">
+            {glyphs.map((preset, index) => (
+               <svg key={preset.id} x={4 + index * LIBRARY_GLYPH_STEP} y={LIBRARY_GLYPH_TOP} width={LIBRARY_GLYPH_SIZE} height={LIBRARY_GLYPH_SIZE}>
+                  <ShapePresetGlyph preset={preset} size={LIBRARY_GLYPH_SIZE} shapeClass="preview-shape" />
+               </svg>
+            ))}
          </svg>
       </span>
    )

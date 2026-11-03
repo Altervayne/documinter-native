@@ -26,7 +26,7 @@ import { insertionAfterLastInView } from '../../lib/typst/insertionGap'
 import { useCatalogCardDrag } from './useCatalogCardDrag'
 import { useStoredChoice } from '../../hooks/useStoredChoice'
 import { BLOCKS_CATEGORY_CHOICE } from '../../lib/panelSettings'
-import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readShapeClickDrop, readTemplateClickDrop } from './canvasGeometry'
+import { anchorRectOfDrop, findCanvas, holdOfDrop, lastPageOf, readFlowBoxes, readTemplateClickDrop, shapeClickPlacement } from './canvasGeometry'
 
 // -- Component Imports --
 import { BlockCard } from './BlockCard'
@@ -58,7 +58,8 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
  *  placed item; a Placed item card lands where it is held, anchored to the block under it. While the page template
  *  is open every card goes into it: into its header or footer, or as an item of the page where it is held (a click,
  *  at the center of the page in view), and the Page number card, offered only then, joins them. The Path card inserts
- *  nothing and is never dragged: a click arms the pen, and a click while it is armed puts the pen away. The head stays put
+ *  nothing and is never dragged: a click arms the pen, and a click while it is armed puts the pen away. The Library card
+ *  opens the Shape library window, or brings it forward when it is open. The head stays put
  *  while the cards scroll; All blocks... in a node's Insert menu brings the panel forward with its search focused. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
@@ -95,13 +96,7 @@ export function TypstBlocksPanel() {
    function clickPlacement(kind: CatalogBlockKind): { place: InsertionPlace; hold: InsertionHold | null } | null {
       const canvas = findCanvas()
       const { selectedId } = editing
-      if (isShapeCardKind(kind)) {
-         if (canvas === null) return null
-         const drop = readShapeClickDrop(editing.document, canvas, templateMasterId, kind)
-         if (drop === null) return null
-         const target: CatalogDropTarget = { kind: 'shape', drop }
-         return { place: placeOfDrop(target), hold: holdOfDrop(canvas, target) }
-      }
+      if (isShapeCardKind(kind)) return canvas === null ? null : shapeClickPlacement(editing.document, canvas, templateMasterId, kind)
       if (templateMasterId !== null) {
          const drop = canvas === null ? null : readTemplateClickDrop(editing.document, canvas, templateMasterId)
          if (drop === null) return null
@@ -193,6 +188,16 @@ export function TypstBlocksPanel() {
                <div className="grid grid-cols-1 gap-2 @min-[258px]:grid-cols-2">
                   {entries.map(entry => {
                      const { kind } = entry
+                     if (isActionCardKind(kind) && kind === 'library') {
+                        return (
+                           <BlockCard
+                              key={kind}
+                              kind={kind}
+                              variant={editing.shapeLibrary === null ? 'default' : 'armed'}
+                              onClick={() => editing.openShapeLibrary()}
+                           />
+                        )
+                     }
                      if (isActionCardKind(kind)) {
                         return (
                            <BlockCard

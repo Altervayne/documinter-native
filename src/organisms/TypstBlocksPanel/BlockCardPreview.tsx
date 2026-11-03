@@ -11,7 +11,7 @@ import { isActionCardKind, isShapeCardKind } from '../../lib/typst/blockKinds'
 import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
-import { PathCardPreview, ShapeCardPreview } from './ShapeCardPreview'
+import { LibraryCardPreview, PathCardPreview, ShapeCardPreview } from './ShapeCardPreview'
 
 // ###########
 // # HELPERS #
@@ -67,11 +67,12 @@ const THUMB_VARIANTS: Partial<Record<CatalogCardKind, string>> = {
    'page-break': 'is-flush-vertical',
    'graph':      'is-bottom',
    'math':       'is-centered',
+   'library':    'is-side',
 }
 
 function PreviewContent({ kind }: { kind: CatalogCardKind }) {
    const { t } = useLang()
-   if (isActionCardKind(kind)) return <PathCardPreview />
+   if (isActionCardKind(kind)) return kind === 'library' ? <LibraryCardPreview /> : <PathCardPreview />
    if (isShapeCardKind(kind)) return <ShapeCardPreview kind={kind} />
    switch (kind) {
       case 'paragraph':

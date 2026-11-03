@@ -1,0 +1,32 @@
+/* The Shape library window: a flat grid of preset tiles under the title band, and a footer that says what the tile
+   under the pointer lands as. The paper behind each shape is white in both app themes, like the page. */
+
+.shape-library-window-body { flex: 1 1 auto; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.shape-library-count {
+   display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px;
+   background: var(--color-control); color: var(--color-muted); font: 10.5px/1 var(--font-mono, ui-monospace, monospace);
+}
+.shape-library-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; align-content: start; }
+.shape-library-footer {
+   flex: none; min-height: 52px; box-sizing: border-box; padding: 8px 12px;
+   border-top: 1px solid var(--color-border); background: var(--color-footer);
+   font-size: 11.5px; line-height: 1.4; color: var(--color-muted);
+}
+.shape-library-footer b { color: var(--color-text); font-weight: 600; }
+
+.shape-library-tile {
+   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; box-sizing: border-box;
+   padding: 6px 3px 7px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-raised);
+   text-align: center; cursor: grab; touch-action: none; user-select: none;
+}
+.shape-library-tile:hover { border-color: var(--color-faint); background: var(--color-hover); }
+.shape-library-tile:focus-visible { outline: none; border-color: var(--color-accent-fill); box-shadow: 0 0 0 1px var(--color-accent-fill); background: var(--color-selected); }
+.shape-library-tile.is-lifted { border-style: dashed; border-color: var(--color-accent-fill); opacity: 0.45; }
+.shape-library-tile.is-ghost { border-color: var(--color-accent-fill); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+.shape-library-paper { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 3px; border-radius: 6px; background: #f6f7f9; }
+.shape-library-outline { fill: #cfd8e3; stroke: #6f7f95; stroke-width: 1.2; stroke-linejoin: round; }
+.shape-library-name { font-size: 11px; line-height: 13px; font-weight: 600; color: var(--color-text); }
+.shape-library-landing { font-size: 9.6px; line-height: 12px; font-weight: 500; color: var(--color-muted); }
+.shape-library-landing.is-polygon { color: var(--color-template); }
+.shape-library-landing.is-star { color: var(--color-yellow); }
+.shape-library-landing.is-path { color: var(--color-accent-text); }

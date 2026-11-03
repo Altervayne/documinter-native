@@ -4,6 +4,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { insertCatalogNode, newCatalogNode, opensEditorOnInsert, type InsertionPlace } from '../lib/typst/catalogInsertion'
+import { newPresetNode, type ShapePreset } from '../lib/typst/shapePresets'
 import { isSlot } from '../lib/typst/model/slotSetting'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../lib/typst/model/undoKinds'
 
@@ -22,14 +23,16 @@ export interface InsertionHold {
  *  view. A slot asks the Block panel to focus its Label. A block that prints nothing until filled in opens its
  *  editor window too, beside the block once the page shows it; until then the page holds `hold`'s mark. Without a
  *  page on screen the window opens beside `anchorRect` at once. A Repeat, which prints nothing until its array is
- *  chosen, asks the page to open its array menu once its hairline shows. */
-export function useTypstInsertion(): (kind: CatalogBlockKind, place: InsertionPlace, anchorRect: DOMRect, hold: InsertionHold | null) => void {
+ *  chosen, asks the page to open its array menu once its hairline shows. A library preset inserts the shape item it
+ *  stands for. */
+export function useTypstInsertion(): (source: CatalogBlockKind | ShapePreset, place: InsertionPlace, anchorRect: DOMRect, hold: InsertionHold | null) => void {
    // Read when a block is inserted, not before: a surface may run without the language.
    const lang = useLang()
    const editing = useTypstEditing()
 
-   return (kind, place, anchorRect, hold) => {
-      const node = newCatalogNode(kind, lang.t, () => crypto.randomUUID())
+   return (source, place, anchorRect, hold) => {
+      const newId = (): string => crypto.randomUUID()
+      const node = typeof source === 'string' ? newCatalogNode(source, lang.t, newId) : newPresetNode(source, newId)
       const before = editing.document
       const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => insertCatalogNode(document, node, place), { coalesce: false })
       if (touched.length === 0) return

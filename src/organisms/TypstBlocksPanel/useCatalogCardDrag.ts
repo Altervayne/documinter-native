@@ -9,11 +9,13 @@ import { canAnchor } from '../../lib/typst/model/placedAnchors'
 import { hiddenFlowIndices } from '../../lib/typst/press/hiddenNodes'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
 import { isShapeCardKind } from '../../lib/typst/blockKinds'
+import { presetCardKind } from '../../lib/typst/shapePresets'
 import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readShapeDrop, readTemplateDrop } from './canvasGeometry'
 
 // -- Type Imports --
 import type { CatalogBlockKind, ShapeCardKind } from '../../lib/typst/blockKinds'
 import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
+import type { ShapePreset } from '../../lib/typst/shapePresets'
 
 // #########
 // # TYPES #
@@ -21,9 +23,10 @@ import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
 
 /** A card on its way to the page: the kind it inserts, the pointer, the card's and the catalog's widths (its
  *  ghost is sized like the card it lifts), whether the pointer is over the canvas, and where it would land, null
- *  while the pointer is off the page. */
+ *  while the pointer is off the page. A library tile carries its `preset`, and `kind` is the Shapes card it routes as. */
 export interface CatalogCardDrag {
    kind:      CatalogBlockKind
+   preset?:   ShapePreset
    pointerX:  number
    pointerY:  number
    cardWidth: number
@@ -37,8 +40,8 @@ export interface CatalogCardDrag {
 
 export interface CatalogCardDragApi {
    drag:        CatalogCardDrag | null
-   /** Starts tracking a press on a card; it turns into a drag past the activation distance. */
-   beginDrag:   (kind: CatalogBlockKind, event: ReactPointerEvent<HTMLElement>) => void
+   /** Starts tracking a press on a card or a library tile; it turns into a drag past the activation distance. */
+   beginDrag:   (source: CatalogBlockKind | ShapePreset, event: ReactPointerEvent<HTMLElement>) => void
    /** True once for the click a drag release fires on the card itself, which must not also insert. */
    takeDragClick: () => boolean
 }
@@ -63,8 +66,9 @@ function isOverCanvas(pointerX: number, pointerY: number): boolean {
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
  *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down, and so does a
- *  Shapes card, always as a page item behind the text. While a page template is open (`templateMasterId`) every card
- *  goes into it. Insert here in the page's menu lands there too. */
+ *  Shapes card, always as a page item behind the text; a library `preset` lands like the Shapes card it routes as, at
+ *  its own size. While a page template is open (`templateMasterId`) every card goes into it. Insert here in the page's
+ *  menu lands there too. */
 export function catalogDropAt(
    typstDocument:    TypstDocument,
    templateMasterId: NodeId | null,
@@ -72,11 +76,12 @@ export function catalogDropAt(
    pointerX:         number,
    pointerY:         number,
    altKey:           boolean,
+   preset?:          ShapePreset,
 ): CatalogDropTarget | null {
    const canvas = findCanvas()
    if (canvas === null || !pointerInside(canvas.getBoundingClientRect(), pointerX, pointerY)) return null
    if (isShapeCardKind(kind)) {
-      const drop = readShapeDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey)
+      const drop = readShapeDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey, preset)
       return drop === null ? null : { kind: 'shape', drop }
    }
    if (templateMasterId !== null) return readTemplateDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey)
@@ -101,14 +106,16 @@ export function catalogDropAt(
 export function useCatalogCardDrag(
    typstDocument:    TypstDocument,
    templateMasterId: NodeId | null,
-   onDrop:           (kind: CatalogBlockKind, target: CatalogDropTarget) => void,
+   onDrop:           (kind: CatalogBlockKind, target: CatalogDropTarget, preset?: ShapePreset) => void,
    onRefused:        (kind: CatalogBlockKind) => void,
 ): CatalogCardDragApi {
    const [drag, setDrag] = useState<CatalogCardDrag | null>(null)
    const isDragClick = useRef(false)
 
-   function beginDrag(kind: CatalogBlockKind, event: ReactPointerEvent<HTMLElement>): void {
+   function beginDrag(source: CatalogBlockKind | ShapePreset, event: ReactPointerEvent<HTMLElement>): void {
       if (event.button !== 0) return
+      const preset = typeof source === 'string' ? undefined : source
+      const kind = typeof source === 'string' ? source : presetCardKind(source)
       const startX = event.clientX
       const startY = event.clientY
       const cardWidth = event.currentTarget.getBoundingClientRect().width
@@ -123,9 +130,10 @@ export function useCatalogCardDrag(
             window.document.body.style.userSelect = 'none'
          }
          const isOver = isOverCanvas(clientX, clientY)
-         const target = catalogDropAt(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey)
+         const target = catalogDropAt(typstDocument, templateMasterId, kind, clientX, clientY, moveEvent.altKey, preset)
          setDrag({
             kind,
+            preset,
             pointerX:     clientX,
             pointerY:     clientY,
             cardWidth,
@@ -144,9 +152,9 @@ export function useCatalogCardDrag(
          // A release over the card fires its click right after this; that click belongs to the drag.
          isDragClick.current = true
          window.setTimeout(() => { isDragClick.current = false }, 0)
-         const target = catalogDropAt(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey)
+         const target = catalogDropAt(typstDocument, templateMasterId, kind, upEvent.clientX, upEvent.clientY, upEvent.altKey, preset)
          setDrag(null)
-         if (target !== null) onDrop(kind, target)
+         if (target !== null) onDrop(kind, target, preset)
          else if (isRefusedCardDrop(typstDocument, kind, templateMasterId, isOverCanvas(upEvent.clientX, upEvent.clientY))) onRefused(kind)
       }
 

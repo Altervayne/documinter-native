@@ -35,6 +35,11 @@
    .catalog-thumb.is-flush-vertical { padding-top: 0; padding-bottom: 0; }
 }
 
+/* The Shapes group has seven cards: slightly shorter thumbnails keep the Library card in view. */
+.catalog-thumb:has(> .preview-shapes) { height: 70px; }
+/* The Library card is a full row: its thumbnail stands to the left of its text. */
+.catalog-thumb.is-side { flex: none; width: 118px; height: auto; min-height: 58px; padding: 6px 8px; border-bottom: 0; border-right: 1px solid #e6e8eb; }
+
 /* ==== Text lines, rows, markers ==== */
 .preview-lines { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .preview-line { display: block; height: 3px; border-radius: 2px; background: var(--paper-rule); }
