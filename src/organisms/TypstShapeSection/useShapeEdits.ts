@@ -16,7 +16,8 @@ import type { PlacedFramePatch, PlacedGeometry } from '../../lib/typst/model/pla
 import type { NodeId, PlacedShape } from '../../lib/typst/model/types'
 
 export interface ShapeEdits {
-   setFrame:    (patch: PlacedFramePatch, property: string) => void
+   /** `isNewKind` makes the change a step of its own, apart from the edits of the same property around it. */
+   setFrame:    (patch: PlacedFramePatch, property: string, isNewKind?: boolean) => void
    /** `isNewKind` makes the change a step of its own, apart from the sides or points edits around it. */
    setShape:    (shape: PlacedShape, isNewKind?: boolean) => void
    setGeometry: (geometry: PlacedGeometry, property: string) => void
@@ -26,7 +27,9 @@ export interface ShapeEdits {
 export function useShapeEdits(nodeId: NodeId): ShapeEdits {
    const editing = useTypstEditing()
    return {
-      setFrame:    (patch, property) => { editing.commit(typstPropertyUndoKind(nodeId, `frame-${property}`), document => setPlacedFrame(document, nodeId, patch)) },
+      setFrame:    (patch, property, isNewKind = false) => {
+         editing.commit(typstPropertyUndoKind(nodeId, `frame-${property}`), document => setPlacedFrame(document, nodeId, patch), isNewKind ? { coalesce: false } : undefined)
+      },
       setShape:    (shape, isNewKind = false) => {
          editing.commit(typstPropertyUndoKind(nodeId, 'shape'), document => setPlacedShape(document, nodeId, shape), { coalesce: !isNewKind })
       },

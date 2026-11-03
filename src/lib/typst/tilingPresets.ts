@@ -15,7 +15,13 @@ import type { PlacedTiling, TilingPreset } from './model/types'
 // #########
 
 /** A corner of a part, in percent of the tile from its top left. */
-type TilePoint = readonly [number, number]
+export type TilePoint = readonly [number, number]
+
+/** What a preset's tile draws: filled polygons, and for the dots a circle, all in percent of the tile. */
+export interface TileGeometry {
+   polygons: readonly (readonly TilePoint[])[]
+   circle?:  { x: number; y: number; diameter: number }
+}
 
 // #############
 // # CONSTANTS #
@@ -42,6 +48,8 @@ const CHECKS: readonly (readonly TilePoint[])[] = [
    [[50, 50], [100, 50], [100, 100], [50, 100]],
 ]
 
+const DOT = { x: 30, y: 30, diameter: 40 }
+
 // ###########
 // # HELPERS #
 // ###########
@@ -50,14 +58,21 @@ function polygons(parts: readonly (readonly TilePoint[])[], paint: string): stri
    return parts.map(part => `#place(polygon(fill: ${paint}, ${part.map(([x, y]) => `(${x}%, ${y}%)`).join(', ')}))`).join('')
 }
 
-function tileBody(preset: TilingPreset, paint: string): string {
+/** The parts a preset's tile is drawn from, for the emitter and for a preview of the tile. */
+export function tileGeometry(preset: TilingPreset): TileGeometry {
    switch (preset) {
-      case 'stripes': return polygons(STRIPES, paint)
-      case 'dots':    return `#place(dx: 30%, dy: 30%, circle(width: 40%, fill: ${paint}))`
-      case 'grid':    return polygons(GRID, paint)
-      case 'hatch':   return polygons(HATCH, paint)
-      case 'checks':  return polygons(CHECKS, paint)
+      case 'stripes': return { polygons: STRIPES }
+      case 'dots':    return { polygons: [], circle: DOT }
+      case 'grid':    return { polygons: GRID }
+      case 'hatch':   return { polygons: HATCH }
+      case 'checks':  return { polygons: CHECKS }
    }
+}
+
+function tileBody(preset: TilingPreset, paint: string): string {
+   const { polygons: parts, circle } = tileGeometry(preset)
+   const dot = circle === undefined ? '' : `#place(dx: ${circle.x}%, dy: ${circle.y}%, circle(width: ${circle.diameter}%, fill: ${paint}))`
+   return polygons(parts, paint) + dot
 }
 
 // ##############
