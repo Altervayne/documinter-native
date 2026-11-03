@@ -670,6 +670,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  selectedCopy={pageCopy}
                                  isRingHidden={isTreeLinePicked}
                                  previewId={editing.previewRingId}
+                                 candidates={{ document: typst, drawnDocument: lastGoodDocument, mode, selectedId, showGuides: editing.showGuides }}
                                  // An empty grid cell's region stands for its grid.
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {

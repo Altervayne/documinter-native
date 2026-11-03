@@ -13,16 +13,9 @@ import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import type { GuideLineView, PageGuideLayer } from '../lib/typst/guideView'
 
 // -- Utils Imports --
-import { GUIDE_PREVIEW_ID, NEW_GUIDE_ID } from '../lib/typst/guideView'
+import { GUIDE_PREVIEW_ID, GUIDE_STRIP_PX, NEW_GUIDE_ID } from '../lib/typst/guideView'
 
 import './typstPageGuides.css'
-
-// #############
-// # CONSTANTS #
-// #############
-
-// A strip's width across its guide: the line plus four pixels each side.
-const STRIP_PX = 9
 
 // #########
 // # TYPES #
@@ -64,7 +57,7 @@ export function TypstGuideStrips({ layer, scale, pageWidthPt, pageHeightPt, onPr
       <>
          {layer.lines.filter(line => !line.isGhost && line.id !== NEW_GUIDE_ID).map(line => {
             const isVertical = line.axis === 'vertical'
-            const at = line.atPt * scale - STRIP_PX / 2
+            const at = line.atPt * scale - GUIDE_STRIP_PX / 2
             return (
                <div
                   key={line.id}
@@ -73,8 +66,8 @@ export function TypstGuideStrips({ layer, scale, pageWidthPt, pageHeightPt, onPr
                   data-axis={line.axis}
                   data-locked={line.isLocked ? '' : undefined}
                   style={isVertical
-                     ? { left: at, top: 0, width: STRIP_PX, height: pageHeightPt * scale }
-                     : { top: at, left: 0, height: STRIP_PX, width: pageWidthPt * scale }}
+                     ? { left: at, top: 0, width: GUIDE_STRIP_PX, height: pageHeightPt * scale }
+                     : { top: at, left: 0, height: GUIDE_STRIP_PX, width: pageWidthPt * scale }}
                   onPointerDown={event => onPress(line, event)}
                   // The press selects the guide; the click must not reach the canvas, which would let it go.
                   onClick={event => event.stopPropagation()}

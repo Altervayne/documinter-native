@@ -193,9 +193,9 @@ export function nodeKindLabel(node: FlowNode, isPageItem: boolean, t: T): string
    return blockKindLabel(kindOfNode(node), t)
 }
 
-/** The name a node goes by in the chrome: its text, a placed item's name, a slot's label, an image's caption, else
- *  its kind. */
-export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
+/** The name a node carries of its own: its text, a placed item's name, a slot's label, an image's caption; '' when
+ *  it has none. */
+export function nodeOwnName(node: FlowNode, maxLength: number): string {
    const preview = nodeTextPreview(node, maxLength)
    if (preview !== '') return preview
    const ownName = placedOwnName(node)
@@ -203,7 +203,13 @@ export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string
    const slot = slotOf(node)
    if (slot !== undefined && slot.label.trim() !== '') return slot.label.slice(0, maxLength)
    if (node.kind === 'block' && node.type === 'image' && (node.caption ?? '').trim() !== '') return (node.caption ?? '').slice(0, maxLength)
-   return blockKindLabel(kindOfNode(node), t)
+   return ''
+}
+
+/** The name a node goes by in the chrome: its own name, else its kind. */
+export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string {
+   const ownName = nodeOwnName(node, maxLength)
+   return ownName === '' ? blockKindLabel(kindOfNode(node), t) : ownName
 }
 
 export function catalogDescription(kind: CatalogBlockKind, t: T): string {

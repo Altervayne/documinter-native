@@ -31,6 +31,9 @@ export const NEW_GUIDE_ID = 'new-guide'
 /** The id the New guide window's guide shows under while the window is open. */
 export const GUIDE_PREVIEW_ID = 'guide-preview'
 
+/** The width across a guide of the strip that picks it on the page, in screen pixels: the line plus four each side. */
+export const GUIDE_STRIP_PX = 9
+
 // A snap line and a guide this close, in points, are one line; a guide this far past its paper is still on it.
 const SAME_LINE_PT = 0.01
 

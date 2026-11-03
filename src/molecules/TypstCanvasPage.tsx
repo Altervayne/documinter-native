@@ -13,12 +13,14 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
 import type { PageGuidesProps } from './TypstPageGuides'
 import type { CopyTrail } from '../lib/typst/copyRegions'
+import type { CandidateContext } from '../lib/typst/selectionCandidates'
 
 // -- Lib Imports --
-import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
+import { boxOnPage, paddedRegionBox } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 import { toolbarTop } from '../lib/typst/toolbarPlacement'
 import { copyAttribute, regionKey, regionsOfCopy } from '../lib/typst/copyRegions'
+import { candidatesAt, isShapeRegion, regionButtonBox } from '../lib/typst/selectionCandidates'
 
 // -- Hook Imports --
 import { useTypstToolbarSide } from '../hooks/useTypstToolbarSide'
@@ -108,6 +110,8 @@ interface TypstCanvasPageProps {
    pageFill?:        string
    /** The page template's guides on this page: their hit strips go under the regions, their lines over them. */
    guides?:          PageGuidesProps
+   /** What a click on a shape reads to find what lies under it; without it a shape takes a click on its whole box. */
+   candidates?:      CandidateContext
 }
 
 /**
@@ -148,29 +152,9 @@ function markBoxAt(rect: PageRect, scale: number): MarkBox {
    return { left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }
 }
 
-// The least height of a region button, so a line with no height is still hit along it.
-const LINE_HIT_BAND_PX = 9
-
-/** A box at least LINE_HIT_BAND_PX tall, grown about its middle: a line, which has no height, is hit along a band. */
-function withHitBand<Box extends { top: number; height: number }>(box: Box): Box {
-   if (box.height >= LINE_HIT_BAND_PX) return box
-   return { ...box, top: box.top - (LINE_HIT_BAND_PX - box.height) / 2, height: LINE_HIT_BAND_PX }
-}
-
-/** A region button's box: padded like its ring and cut to the page, so a ring never shows past the paper's edge,
- *  or turned about its center with a turned placed item, so the button is hit where the item is drawn. */
 function regionButtonStyle(region: ClickRegion, scale: number, page: TypstPageDescriptor): CSSProperties {
-   const { frame } = region
-   if (frame === undefined) return boxOnPage(withHitBand(paddedRegionBox(region, scale)), page.widthPt * scale, page.heightPt * scale)
-   return {
-      ...withHitBand({
-         left:   (frame.centerX - frame.width / 2) * scale - REGION_PADDING_PX,
-         top:    (frame.centerY - frame.height / 2) * scale - REGION_PADDING_PX,
-         width:  frame.width * scale + REGION_PADDING_PX * 2,
-         height: frame.height * scale + REGION_PADDING_PX * 2,
-      }),
-      transform: `rotate(${frame.rotation}deg)`,
-   }
+   const { rotation, ...box } = regionButtonBox(region, scale, page)
+   return rotation === null ? box : { ...box, transform: `rotate(${rotation}deg)` }
 }
 
 function markLineAt(line: PageLine, scale: number): { left: number; top: number; width: number } {
@@ -228,7 +212,7 @@ const DENSITY_SETTLE_MS = 200
 export function TypstCanvasPage({
    pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
-   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides,
+   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const toolbarRef = useRef<HTMLDivElement>(null)
@@ -259,6 +243,23 @@ export function TypstCanvasPage({
       return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale }
    }
    const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
+
+   /** A click on a region. A shape's button covers its whole frame, so a click there selects what lies under the
+    *  point, the shape only where it is drawn; with nothing selectable under it the click goes on to the canvas, as a
+    *  click on the empty page. */
+   function handleRegionClick(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
+      const point = pointOf(event)
+      if (candidates !== undefined && point !== undefined && isShapeRegion(candidates.document, region.id)) {
+         const pageFacts = { index: pageIndex, masterId, widthPt: page.widthPt, heightPt: page.heightPt }
+         const first = candidatesAt({ ...candidates, regions, scale }, pageFacts, point)[0]
+         if (first?.kind !== 'node') return
+         event.stopPropagation()
+         onSelect(first.nodeId, first.copy, point)
+         return
+      }
+      event.stopPropagation()
+      onSelect(region.id, region.copy ?? null, point)
+   }
 
    // A node of a repeat's template is selected in one copy: the one picked, else the first drawn here.
    const selectedRegions = selectedId === null ? [] : regionsOfCopy(regions, selectedId, selectedCopy)
@@ -314,7 +315,7 @@ export function TypstCanvasPage({
                   data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
                   onPointerDown={event => onRegionPointerDown?.(region.id, event, region.copy ?? null)}
-                  onClick={event => { event.stopPropagation(); onSelect(region.id, region.copy ?? null, pointOf(event)) }}
+                  onClick={event => handleRegionClick(region, event)}
                   onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
