@@ -11,9 +11,9 @@ import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEdi
 import { translations, type Lang } from '../../lib/i18n'
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
-import { buildTreeInvoiceDocument, TREE_SAMPLES } from '../../lib/typst/pressGate/invoiceTreeDocument'
+import { buildTreeInvoiceDocument, CUSTOM_NUMBERING, TREE_SAMPLES, TREE_TABLE_ID } from '../../lib/typst/pressGate/invoiceTreeDocument'
 import { SampleDataWindow } from '.'
-import type { OperationResult, SampleId, TypstDocument } from '../../lib/typst/model/types'
+import type { BlockNode, NodeId, OperationResult, SampleId, TreeNumbering, TypstDocument } from '../../lib/typst/model/types'
 
 // The Sample data window's outline over a stand-in editing seam that applies every commit and keeps the history an
 // Undo toast steps back through: the number cell's keys, the row buttons and menu, folding, the warnings and Show.
@@ -65,13 +65,14 @@ function offerUndoStep(label: string, edit: () => void, show: ShowToast, setDocu
    show(history.length > before ? { label, onClick: () => undoStep(setDocument) } : undefined)
 }
 
-function Harness({ initial, sampleId }: { initial: TypstDocument; sampleId: SampleId }) {
+function Harness({ initial, sampleId, selectedId }: { initial: TypstDocument; sampleId: SampleId; selectedId: NodeId | null }) {
    const [document, setDocument] = useState(initial)
    const editing = {
       document,
       commit: (kind: string, operation: (value: TypstDocument) => OperationResult, options?: { coalesce?: boolean }) => applyCommit(kind, operation, options, setDocument),
       offerUndo: (label: string, edit: () => void, show: ShowToast) => offerUndoStep(label, edit, show, setDocument),
       applyView: () => {},
+      selectedId,
       sampleRequest: null,
       requestSample: () => {},
    } as unknown as TypstEditing
@@ -97,7 +98,7 @@ function ToastList() {
    )))
 }
 
-function show(document: TypstDocument = buildTreeInvoiceDocument(), options: { lang?: Lang; sampleId?: SampleId } = {}): void {
+function show(document: TypstDocument = buildTreeInvoiceDocument(), options: { lang?: Lang; sampleId?: SampleId; selectedId?: NodeId } = {}): void {
    scene.document = document
    history = []
    act(() => root.render(createElement(LangProvider, {
@@ -105,7 +106,7 @@ function show(document: TypstDocument = buildTreeInvoiceDocument(), options: { l
       children: createElement(ToastProvider, {
          children: [
             createElement(ToastList, { key: 'toasts' }),
-            createElement(Harness, { key: 'harness', initial: document, sampleId: options.sampleId ?? TREE_SAMPLES.march }),
+            createElement(Harness, { key: 'harness', initial: document, sampleId: options.sampleId ?? TREE_SAMPLES.march, selectedId: options.selectedId ?? null }),
          ],
       }),
    })))
@@ -136,6 +137,14 @@ function numberCell(trail: string): HTMLElement {
    return rowOf(trail).querySelector<HTMLElement>('[data-outline-number]')!
 }
 
+function badgeOf(trail: string): HTMLElement {
+   return numberCell(trail).querySelector<HTMLElement>('[data-level-badge]')!
+}
+
+function numberHeader(): HTMLElement {
+   return document.body.querySelector<HTMLElement>('thead th')!
+}
+
 function labelInput(trail: string): HTMLInputElement {
    return rowOf(trail).querySelector<HTMLInputElement>('input[aria-label="label"]')!
 }
@@ -164,12 +173,12 @@ function labelsShown(): string[] {
 }
 
 function outlinesShown(): string[] {
-   return Array.from(document.body.querySelectorAll<HTMLElement>('tr[data-trail] [data-outline-number]')).map(cell => cell.textContent ?? '')
+   return Array.from(document.body.querySelectorAll<HTMLElement>('tr[data-trail] [data-outline-text]')).map(cell => cell.textContent ?? '')
 }
 
 function focusedOutline(): string | null {
    const active = document.activeElement
-   return active instanceof HTMLElement && active.hasAttribute('data-outline-number') ? active.textContent : null
+   return active instanceof HTMLElement && active.hasAttribute('data-outline-number') ? active.querySelector('[data-outline-text]')!.textContent : null
 }
 
 function footerText(): string {
@@ -213,7 +222,9 @@ describe('the outline', () => {
       expect(outlinesShown()).toHaveLength(18)
       expect(outlinesShown().slice(0, 6)).toEqual(['1', '1.1', '1.2', '1.2.1', '1.2.2', '1.3'])
       expect(labelsShown().slice(0, 3)).toEqual(['Guest books, bound', 'Cover, cloth', 'Sewn text block'])
-      expect(numberCell('0.1.0').getAttribute('title')).toBe('Level 3')
+      expect(numberCell('0.1.0').getAttribute('title')).toBe('1.2.1, Level 3')
+      expect(numberCell('0.1.0').getAttribute('aria-label')).toBe('1.2.1, Level 3')
+      expect(numberCell('0.1.0').querySelector('[data-level-badge]')!.textContent).toBe('L3')
       expect(document.body.textContent).toContain('18 items, 3 levels')
    })
 
@@ -238,7 +249,105 @@ describe('the outline', () => {
       expect(document.body.textContent).toContain('18 éléments, 3 niveaux')
       expect(footerText()).toContain(fr.typstTreeKeysHint)
       expect(rowButton('0', fr.typstTreeAddSub)).not.toBeNull()
-      expect(numberCell('0').getAttribute('title')).toBe('Niveau 1')
+      expect(numberCell('0').getAttribute('title')).toBe('1, Niveau 1')
+      expect(numberCell('0').querySelector('[data-level-badge]')!.textContent).toBe('N1')
+   })
+})
+
+// ##########
+// # CUSTOM #
+// ##########
+
+describe('the outline under a custom numbering', () => {
+   /** The tree invoice numbered by `numbering` on its table. */
+   function numbered(numbering: TreeNumbering): TypstDocument {
+      return buildTreeInvoiceDocument({ numbering })
+   }
+
+   it('writes every number as the page prints it, with the level in a badge', () => {
+      show(numbered(CUSTOM_NUMBERING))
+      expect(outlinesShown().slice(0, 6)).toEqual(['Art. 1', '1-A', '1-B', '1-B-a)', '1-B-b)', '1-C'])
+      expect(badgeOf('0').textContent).toBe('L1')
+      expect(badgeOf('0.1.0').textContent).toBe('L3')
+      expect(numberCell('0.1.0').getAttribute('title')).toBe('1-B-a), Level 3')
+      expect(numberCell('0.1.0').getAttribute('aria-label')).toBe('1-B-a), Level 3')
+      expect(badgeOf('0.1.0').className).not.toContain('text-yellow')
+   })
+
+   it('words the badge and the tooltip in French', () => {
+      show(numbered(CUSTOM_NUMBERING), { lang: 'fr' })
+      expect(badgeOf('0.1.0').textContent).toBe('N3')
+      expect(numberCell('0.1.0').getAttribute('title')).toBe('1-B-a), Niveau 3')
+   })
+
+   it('draws a level that prints no number as its badge alone, and tells the level in the tooltip', () => {
+      show(numbered(CUSTOM_NUMBERING), { sampleId: TREE_SAMPLES.deep })
+      expect(outlinesShown()[3]).toBe('')
+      expect(badgeOf('0.0.0.0').textContent).toBe('L4')
+      expect(numberCell('0.0.0.0').getAttribute('title')).toBe('Level 4')
+      expect(numberCell('0.0.0.0').getAttribute('aria-label')).toBe('Level 4')
+   })
+
+   it('turns the badge, the number and the warning amber from level 5, as before', () => {
+      show(numbered(CUSTOM_NUMBERING), { sampleId: TREE_SAMPLES.deep })
+      expect(outlinesShown()[4]).toBe('(1-A-a-I)')
+      const fifth = numberCell('0.0.0.0.0')
+      expect(badgeOf('0.0.0.0.0').textContent).toBe('L5')
+      expect(badgeOf('0.0.0.0.0').className).toContain('text-yellow')
+      expect(badgeOf('0.0.0.0.0').className).toContain('border-yellow')
+      expect(fifth.querySelector('[data-outline-text]')!.className).toContain('text-yellow')
+      expect(fifth.querySelector('svg.text-yellow')).not.toBeNull()
+      expect(badgeOf('0.0.0.0').className).not.toContain('text-yellow')
+      expect(numberCell('0.0.0.0').querySelector('svg.text-yellow')).toBeNull()
+   })
+
+   it('keeps the cell at 108 px for a short number, with the header column to match', () => {
+      show()
+      expect(numberCell('0').style.width).toBe('108px')
+      expect(numberHeader().style.width).toBe('116px')
+   })
+
+   it('grows the cell to the widest number, the header column going along', () => {
+      show(numbered({ levels: [{ style: 'decimal', before: 'Article ' }, { style: 'decimal', parents: true }] }))
+      expect(outlinesShown()[0]).toBe('Article 1')
+      expect(numberCell('0').style.width).toBe('115px')
+      expect(numberHeader().style.width).toBe('123px')
+      expect(numberCell('0.1').style.width).toBe('115px')
+   })
+
+   it('stops growing at 170 px, and the tooltip holds the whole number', () => {
+      show(numbered(CUSTOM_NUMBERING), { sampleId: TREE_SAMPLES.deep })
+      expect(numberCell('0').style.width).toBe('170px')
+      expect(numberHeader().style.width).toBe('178px')
+      const deepest = numberCell('0.0.0.0.0.1.0.0')
+      expect(deepest.querySelector('[data-outline-text]')!.textContent!.length).toBeGreaterThan(14)
+      expect(deepest.getAttribute('title')).toBe(`${deepest.querySelector('[data-outline-text]')!.textContent}, Level 8`)
+   })
+
+   /** The custom-numbered table, then a second one walking the same tree in letters. */
+   function twoTables(): TypstDocument {
+      const base = buildTreeInvoiceDocument({ numbering: CUSTOM_NUMBERING })
+      const table = base.flow.find((node): node is BlockNode => node.id === TREE_TABLE_ID)!
+      const second: BlockNode = { ...table, id: 'second-lines', rowBindings: table.rowBindings!.map(binding => ({ ...binding, numbering: 'letters' as const })) }
+      return { ...base, flow: [...base.flow, second] }
+   }
+
+   it('numbers the outline as the first tree table does when none is selected', () => {
+      show(twoTables())
+      expect(outlinesShown().slice(0, 4)).toEqual(['Art. 1', '1-A', '1-B', '1-B-a)'])
+   })
+
+   it('numbers the outline as the selected tree table does when it prints the array', () => {
+      show(twoTables(), { selectedId: 'second-lines' })
+      expect(outlinesShown().slice(0, 4)).toEqual(['1', '1.a', '1.b', '1.b.i'])
+   })
+
+   it('words the sum warning with the printed number', () => {
+      show(numbered(CUSTOM_NUMBERING))
+      typeInto(totalInput('0.1'), '560')
+      click(Array.from(document.body.querySelectorAll('button')).find(button => button.textContent!.includes('2 warnings')))
+      expect(footerText()).toContain('Guest books, bound (Art. 1)')
+      expect(footerText()).toContain('Sewn text block (1-B)')
    })
 })
 
@@ -541,8 +650,8 @@ describe('the warnings', () => {
     expect(footerText()).toContain('1 warning')
     click(Array.from(document.body.querySelectorAll('button')).find(button => button.textContent!.includes('1 warning')))
     expect(footerText()).toMatch(/\d+ items are deeper than 4 levels\. They all print; the indent stops growing at level 6\./)
-    expect(numberCell('0.0.0.0').querySelector('span')!.className).not.toContain('text-yellow')
-    expect(numberCell('0.0.0.0.0').querySelector('span')!.className).toContain('text-yellow')
+    expect(numberCell('0.0.0.0').querySelector('[data-outline-text]')!.className).not.toContain('text-yellow')
+    expect(numberCell('0.0.0.0.0').querySelector('[data-outline-text]')!.className).toContain('text-yellow')
   })
 
   it('Show on the deep warning unfolds down to its first deep item', () => {

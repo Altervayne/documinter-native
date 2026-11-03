@@ -5,9 +5,9 @@
  * JSON object. Import reads a file into a new sample, Export writes this one. Opened at a value (an item of an
  * array), its first input takes the focus. A Color value opens the color picker and an Image value the sample
  * images; an Image value naming no sample image is listed with Import it... and Pick an image. An array whose items
- * hold items of their own kind is an outline (`SampleOutline`), with its keys listed in the footer and its two
- * warnings (items deeper than four levels, a total that is not its sub-items' sum) counted beside the problems, each
- * with a Show that unfolds, scrolls to and flashes the item. It opens over the left dock, so the page and the copy
+ * hold items of their own kind is an outline (`SampleOutline`), numbered as the table printing it numbers it, with
+ * its keys listed in the footer and its two warnings (items deeper than four levels, a total that is not its
+ * sub-items' sum) counted beside the problems, each with a Show that unfolds, scrolls to and flashes the item. It opens over the left dock, so the page and the copy
  * being edited stay in view.
  */
 
@@ -35,6 +35,7 @@ import { pressLocaleOf } from '../../lib/typst/model/pressFormat'
 import { sampleColorsOf } from '../../lib/typst/press/sampleColors'
 import { isValueProblem, problemMessage, sampleTreeProblems, treeProblemMessage } from '../../lib/typst/press/sampleProblems'
 import { sampleForm, sampleInputId, stepsKey, stepsOfValuePath } from '../../lib/typst/press/sampleValues'
+import { treeNumberingFor } from '../../lib/typst/press/treeFacts'
 import { isOutlineEntry } from '../../lib/typst/press/treeOutline'
 
 // -- Hook Imports --
@@ -56,6 +57,7 @@ import type { SampleWindowRequest } from '../../contexts/SampleWindowContext'
 import type { T } from '../../lib/i18n'
 import type { JsonStep } from '../../lib/typst/model/jsonText'
 import type { SampleProblem } from '../../lib/typst/model/pressData'
+import type { TreeNumberingFor } from '../../lib/typst/press/sampleTree'
 import type { CellTools } from './cellTools'
 import type { OutlineReveal } from './SampleOutline'
 import type { WindowSize } from 'react-pop-a-window'
@@ -139,7 +141,9 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
    const valueProblems = problems.filter(isValueProblem)
    const problemKeys = new Set(valueProblems.map(problem => stepsKey(stepsOfValuePath(problem.path) ?? [])))
    const unknown = unknownSampleKeys(press, sample.json)
-   const treeProblems = sampleTreeProblems(press, sample.json)
+   // The outline numbers its items as the table printing the array does: the selected one, else the first.
+   const numberingFor: TreeNumberingFor = array => treeNumberingFor(editing.document, array, editing.selectedId)
+   const treeProblems = sampleTreeProblems(press, sample.json, numberingFor)
    const hasOutline = mode === 'form' && sampleForm(press, sample.json).some(isOutlineEntry)
    const tools: CellTools = {
       sampleId:   sample.id,
@@ -256,6 +260,7 @@ function OpenSampleWindow({ request, onClose }: { request: SampleWindowRequest; 
                   onWrite={(steps, valueText, gesture) => actions.setSampleValue(sample.id, steps, valueText, gesture)}
                   treeProblems={treeProblems}
                   treeEdits={treeEdits}
+                  numberingFor={numberingFor}
                   reveal={reveal}
                />
             ) : (

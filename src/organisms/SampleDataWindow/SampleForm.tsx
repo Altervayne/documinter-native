@@ -17,6 +17,7 @@ import type { JsonStep } from '../../lib/typst/model/jsonText'
 import type { PressLocale } from '../../lib/typst/model/pressFormat'
 import type { DataSample, PressLayer } from '../../lib/typst/model/types'
 import type { SampleTreeProblem } from '../../lib/typst/press/sampleProblems'
+import type { TreeNumberingFor } from '../../lib/typst/press/sampleTree'
 import type { SampleFormEntry } from '../../lib/typst/press/sampleValues'
 import type { SampleTreeEdits } from '../../hooks/useSampleTreeEdits'
 import type { CellTools } from './cellTools'
@@ -40,6 +41,8 @@ interface SampleFormProps {
    treeProblems: readonly SampleTreeProblem[]
    /** The edits of an outline (add, indent, outdent, move, delete). */
    treeEdits:   SampleTreeEdits
+   /** The numbering the page prints an array's tree in, which the outline writes its numbers in. */
+   numberingFor: TreeNumberingFor
    /** An outline item to unfold, select, scroll to and flash (a warning's Show, a problem's link). */
    reveal:      OutlineReveal | null
 }
@@ -52,7 +55,7 @@ interface SampleFormProps {
  *  array of objects as a grid (add an item, remove one on hover, drag a row by its number to reorder; an array of
  *  objects inside its items opens under the item), an array whose items hold items of their own kind as an outline,
  *  every other value as the app input of its type. Each value commits on blur or Enter. */
-export function SampleForm({ press, sample, locale, problemKeys, tools, onWrite, treeProblems, treeEdits, reveal }: SampleFormProps) {
+export function SampleForm({ press, sample, locale, problemKeys, tools, onWrite, treeProblems, treeEdits, numberingFor, reveal }: SampleFormProps) {
    const root = sampleRoot(sample.json)
 
    function write(steps: readonly JsonStep[], valueText: string, gesture?: string): void {
@@ -73,6 +76,7 @@ export function SampleForm({ press, sample, locale, problemKeys, tools, onWrite,
                onWrite={write}
                treeProblems={treeProblems}
                treeEdits={treeEdits}
+               numberingFor={numberingFor}
                reveal={reveal}
             />
          ))}
@@ -89,10 +93,11 @@ interface FormEntryProps {
    onWrite:      WriteValue
    treeProblems: readonly SampleTreeProblem[]
    treeEdits:    SampleTreeEdits
+   numberingFor: TreeNumberingFor
    reveal:       OutlineReveal | null
 }
 
-function FormEntry({ entry, sample, locale, problemKeys, tools, onWrite, treeProblems, treeEdits, reveal }: FormEntryProps) {
+function FormEntry({ entry, sample, locale, problemKeys, tools, onWrite, treeProblems, treeEdits, numberingFor, reveal }: FormEntryProps) {
    const { t } = useLang()
    if (entry.kind === 'group') {
       return (
@@ -108,6 +113,7 @@ function FormEntry({ entry, sample, locale, problemKeys, tools, onWrite, treePro
             <SampleOutline
                entry={entry}
                childKey={childKey}
+               numbering={numberingFor(entry.fieldPath)}
                sample={sample}
                locale={locale}
                problemKeys={problemKeys}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { translations } from '../../i18n'
 import { sampleTreeProblems, treeProblemMessage } from './sampleProblems'
-import type { DataField, PressLayer } from '../model/types'
+import type { DataField, NumberingRules, PressLayer } from '../model/types'
 
 // ############
 // # FIXTURES #
@@ -123,5 +123,51 @@ describe('the depth check of a tree', () => {
       const nested: PressLayer = { fields: [{ key: 'sections', type: 'array', itemType: 'object', fields: [{ key: 'lines', type: 'array', itemType: 'object', fields: lineFields() }] }], samples: [] }
       const json = JSON.stringify({ sections: [{ lines: [] }, { lines: [{ label: 'x', total: 5, sub_lines: [{ total: 4 }] }] }] })
       expect(sampleTreeProblems(nested, json)).toMatchObject([{ kind: 'treeSum', field: 'sections[].lines[].total', path: 'sections[1].lines[0].total', outline: '1' }])
+   })
+})
+
+describe('the warnings under a custom numbering', () => {
+   const rules: NumberingRules = {
+      levels: [{ style: 'upperRoman', after: '.' }, { style: 'upperAlpha', parents: true, after: ')' }, { style: 'decimal', parents: true }, { style: 'lowerAlpha', parents: true }],
+      join: '-',
+   }
+
+   it('asks for the numbering of the array the tree sits in', () => {
+      const asked: string[] = []
+      sampleTreeProblems(press(), deepSample(2), array => { asked.push(array); return 'numbers' })
+      expect(asked).toEqual(['lines'])
+      const nested: PressLayer = { fields: [{ key: 'sections', type: 'array', itemType: 'object', fields: [{ key: 'lines', type: 'array', itemType: 'object', fields: lineFields() }] }], samples: [] }
+      const askedNested: string[] = []
+      sampleTreeProblems(nested, JSON.stringify({ sections: [{ lines: [] }] }), array => { askedNested.push(array); return 'numbers' })
+      expect(askedNested).toEqual(['sections[].lines'])
+   })
+
+   it('names the deep items by their printed numbers', () => {
+      const [problem] = sampleTreeProblems(press(), deepSample(6), () => rules)
+      expect(problem).toMatchObject({ kind: 'treeDeep', count: 2, outlines: ['I-A-1-a-a', 'I-A-1-a-a-a'] })
+      expect(treeProblemMessage(problem, translations.en, 'en')).toBe('2 items are deeper than 4 levels. They all print; the indent stops growing at level 6.')
+   })
+
+   it('names a parent of the sum check by its printed number, in the words of the language', () => {
+      const json = sample([
+         { label: 'Binding', qty: 1, total: 300, sub_lines: [
+            { label: 'Paper', qty: 2, total: 100 },
+            { label: 'Sewn text block', qty: 1, total: 560, sub_lines: [{ label: 'Thread', qty: 3, total: 540 }] },
+         ] },
+      ])
+      const problems = sampleTreeProblems(press(), json, () => rules)
+      expect(problems.map(problem => problem.kind === 'treeSum' && problem.outline)).toEqual(['I.', 'I-B)'])
+      expect(treeProblemMessage(problems[1], translations.en, 'en')).toBe('Sewn text block (I-B)): total 560.00, its sub-items add up to 540.00. The page prints the data as it is.')
+      expect(treeProblemMessage(problems[1], translations.fr, 'fr')).toBe('Sewn text block (I-B)) : total 560,00, ses sous-éléments totalisent 540,00. La page imprime les données telles quelles.')
+      const lettered = sampleTreeProblems(press(), json, () => 'letters')
+      expect(lettered.map(problem => problem.kind === 'treeSum' && problem.outline)).toEqual(['1', '1.b'])
+   })
+
+   it('names an item whose level prints no number by its decimal path', () => {
+      const json = sample([{ label: 'a', total: 10, sub_lines: [{ total: 4, sub_lines: [{ total: 3 }] }] }])
+      const hidden: NumberingRules = { levels: [{ style: 'decimal' }, { style: 'none' }], deeper: 'none' }
+      const problems = sampleTreeProblems(press(), json, () => hidden)
+      expect(problems.map(problem => problem.kind === 'treeSum' && problem.outline)).toEqual(['1', '1.1'])
+      expect(treeProblemMessage(problems[1], translations.en, 'en')).toBe('1.1: total 4.00, its sub-items add up to 3.00. The page prints the data as it is.')
    })
 })

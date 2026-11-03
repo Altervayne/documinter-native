@@ -1,8 +1,10 @@
 /*
  * An array whose items hold more items of their own kind, as the Sample data window draws it: an outline in the
- * columns of the page's table, one line per item with its outline number, its first cell stepped in 12 px per
- * level down to the depth the page stops indenting at (the outline number and the level badge show the true depth),
- * the item's other fields, and buttons on the hovered or selected line. The number cell takes the keys (Tab indents,
+ * columns of the page's table, one line per item with its outline number written as the page prints it (the table's
+ * numbering) beside a level badge, its first cell stepped in 12 px per level down to the depth the page stops
+ * indenting at (the badge shows the true depth). The number cell grows to the widest number, up to a limit, and its
+ * tooltip carries the full number and the level. A line has the item's other fields, and buttons on the hovered or
+ * selected line. The number cell takes the keys (Tab indents,
  * Shift+Tab outdents, Alt+Up and Alt+Down move among siblings,
  * Enter adds below, Delete removes) and nothing else does: in a text field Tab keeps moving between cells, and
  * Enter in the first text cell adds an item below. A chevron folds a parent's sub-items (view state, never an undo
@@ -45,9 +47,9 @@ import './sampleOutline.css'
 // -- Type Imports --
 import type { JsonStep } from '../../lib/typst/model/jsonText'
 import type { PressLocale } from '../../lib/typst/model/pressFormat'
-import type { DataSample } from '../../lib/typst/model/types'
+import type { DataSample, TreeNumbering } from '../../lib/typst/model/types'
 import type { SampleTreeProblem } from '../../lib/typst/press/sampleProblems'
-import type { SampleTreeAt, SampleTreeEdit } from '../../lib/typst/press/sampleTree'
+import type { SampleTreeAt, SampleTreeEdit, SampleTreeRow } from '../../lib/typst/press/sampleTree'
 import type { FoldRemap, OutlineLine, VerbRefusal } from '../../lib/typst/press/treeOutline'
 import type { SampleTreeEdits } from '../../hooks/useSampleTreeEdits'
 import type { ContextMenuEntry } from '../../molecules/ContextMenu'
@@ -70,6 +72,8 @@ interface SampleOutlineProps {
    entry:       GridEntry
    /** The key each item holds its sub-items under. */
    childKey:    string
+   /** How the page numbers the tree: what the number cells write. */
+   numbering:   TreeNumbering
    sample:      DataSample
    locale:      PressLocale
    problemKeys: ReadonlySet<string>
@@ -88,13 +92,23 @@ interface FocusRequest {
 
 const FLASH_MS = 1300
 
+// The number cell: 108 px holds a number like 1.2.1; a longer number widens it, up to the limit, and the tooltip carries
+// the rest. The fixed part is the padding, grip, level badge and gaps; a deep line adds its warning icon.
+const NUMBER_CELL_MIN_PX = 108
+const NUMBER_CELL_MAX_PX = 170
+const NUMBER_CELL_FIXED_PX = 52
+const NUMBER_CHARACTER_PX = 7
+const NUMBER_WARNING_PX = 14
+// The cell sits in a table cell with 4 px of padding on each side.
+const NUMBER_COLUMN_PADDING_PX = 8
+
 const ACTION_CLASS = 'inline-flex h-[22px] w-[22px] cursor-pointer items-center justify-center rounded-[5px] text-muted hover:bg-hover hover:text-text disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent'
 
 // #############
 // # COMPONENT #
 // #############
 
-export function SampleOutline({ entry, childKey, sample, locale, problemKeys, tools, onWrite, problems, edits, reveal }: SampleOutlineProps) {
+export function SampleOutline({ entry, childKey, numbering, sample, locale, problemKeys, tools, onWrite, problems, edits, reveal }: SampleOutlineProps) {
    const { t } = useLang()
    const toast = useToast()
    const tableRef = useRef<HTMLTableElement>(null)
@@ -111,7 +125,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
    const tree: SampleTreeAt = { array: entry.steps, childKey }
    const itemFields = entry.field.fields ?? []
    const drills = drillColumnsOf(entry.field)
-   const rows = sampleTreeRows(sampleRoot(sample.json), tree)
+   const rows = sampleTreeRows(sampleRoot(sample.json), tree, numbering)
    const [seen, setSeen] = useState({ json: sample.json, sampleId: sample.id, rows })
 
    // Items moved by a change that is not this window's edit (an undo, a redo): the folds follow what the items hold.
@@ -123,6 +137,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
    const lines = outlineLines(rows, folded)
    const levels = rows.reduce((deepest, row) => Math.max(deepest, row.depth + 1), 0)
    const labelColumn = entry.columns[0]
+   const numberWidth = numberCellWidth(rows)
 
    // The totals the warnings ring: "<trail>|<field key>".
    const ringed = new Set<string>()
@@ -317,7 +332,7 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
             <table ref={tableRef} className="w-full border-collapse text-xs">
                <thead>
                   <tr>
-                     <th className="sticky top-0 z-[1] w-[116px] border-b border-border bg-window" />
+                     <th className="sticky top-0 z-[1] border-b border-border bg-window" style={{ width: numberWidth + NUMBER_COLUMN_PADDING_PX }} />
                      {[...entry.columns, ...drills].map(column => (
                         <th
                            key={column.key}
@@ -336,6 +351,8 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
                      const isDeep = line.row.depth >= TREE_DEEP_WARNING_LEVEL
                      const isRinged = entry.columns.some(column => ringed.has(`${line.key}|${column.key}`))
                      const isFolded = folded.has(line.key) && line.row.childCount > 0
+                     const levelTip = t.typstTreeLevelTip.replace('{level}', String(line.row.depth + 1))
+                     const numberTip = line.row.outline === '' ? levelTip : `${line.row.outline}, ${levelTip}`
                      const indentRefusal = verbRefusal('indent', line)
                      const outdentRefusal = verbRefusal('outdent', line)
                      return (
@@ -350,14 +367,21 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
                                     role="button"
                                     tabIndex={0}
                                     data-outline-number
-                                    title={t.typstTreeLevelTip.replace('{level}', String(line.row.depth + 1))}
-                                    aria-label={`${line.row.outline}, ${t.typstTreeLevelTip.replace('{level}', String(line.row.depth + 1))}`}
+                                    title={numberTip}
+                                    aria-label={numberTip}
                                     onClick={() => setSelected(line.key)}
                                     onKeyDown={event => numberKey(event, line)}
-                                    className="flex h-[26px] w-[108px] cursor-pointer items-center gap-[3px] rounded-[5px] pl-0.5 pr-1 font-mono text-[11px] text-muted outline-none focus:bg-raised focus:text-text focus:shadow-[0_0_0_2px_var(--color-accent-fill)]"
+                                    style={{ width: numberWidth }}
+                                    className="flex h-[26px] cursor-pointer items-center gap-[3px] rounded-[5px] pl-0.5 pr-1 font-mono text-[11px] text-muted outline-none focus:bg-raised focus:text-text focus:shadow-[0_0_0_2px_var(--color-accent-fill)]"
                                  >
                                     <GripVertical size={12} className="shrink-0 text-faint group-hover:text-muted" />
-                                    <span className={`min-w-0 flex-1 truncate text-right ${isDeep ? 'text-yellow' : ''}`}>{line.row.outline}</span>
+                                    <span
+                                       data-level-badge
+                                       className={`shrink-0 rounded border px-1 text-[10px] leading-[14px] ${isDeep ? 'border-yellow/45 text-yellow' : 'border-border bg-control text-muted'}`}
+                                    >
+                                       {t.typstTreeLevelBadge.replace('{level}', String(line.row.depth + 1))}
+                                    </span>
+                                    <span data-outline-text className={`min-w-0 flex-1 truncate text-right ${isDeep ? 'text-yellow' : ''}`}>{line.row.outline}</span>
                                     {isDeep && <TriangleAlert size={11} className="shrink-0 text-yellow" />}
                                  </div>
                               </Cell>
@@ -467,6 +491,16 @@ export function SampleOutline({ entry, childKey, sample, locale, problemKeys, to
          )}
       </div>
    )
+}
+
+/** The width of the number cells: the widest number of the tree, between the limits, so the column stays put while lines
+ *  fold. */
+function numberCellWidth(rows: readonly SampleTreeRow[]): number {
+   const widest = rows.reduce((width, row) => {
+      const warning = row.depth >= TREE_DEEP_WARNING_LEVEL ? NUMBER_WARNING_PX : 0
+      return Math.max(width, NUMBER_CELL_FIXED_PX + row.outline.length * NUMBER_CHARACTER_PX + warning)
+   }, 0)
+   return Math.min(NUMBER_CELL_MAX_PX, Math.max(NUMBER_CELL_MIN_PX, Math.ceil(widest)))
 }
 
 /** A table cell of an item's line. */

@@ -13,7 +13,7 @@ import { valueAtSteps } from './sampleValues'
 
 // -- Type Imports --
 import type { JsonNode, JsonObject, JsonStep, JsonValue } from '../model/jsonText'
-import type { TreeNumbering } from '../model/types'
+import type { DataPath, TreeNumbering } from '../model/types'
 
 // #########
 // # TYPES #
@@ -33,11 +33,14 @@ export interface SampleTreeRow {
    steps:      JsonStep[]
    /** 0 for an item of the tree's array, 1 for its sub-items, and so on. */
    depth:      number
-   /** Its number after its parent's, counting every item: '1.2.1'. */
+   /** Its number after its parent's, as the tree's numbering prints it: '1.2.1', 'II.A)', '' for a level printing none. */
    outline:    string
    item:       JsonValue
    childCount: number
 }
+
+/** The numbering the page prints the tree of an array in, asked by the array's data path ('lines'). */
+export type TreeNumberingFor = (array: DataPath) => TreeNumbering
 
 export interface SampleTreeEdit {
    json:  string
@@ -66,8 +69,8 @@ function siblingArraySteps(tree: SampleTreeAt, trail: readonly number[]): JsonSt
    return trail.length === 1 ? [...tree.array] : [...treeItemSteps(tree, trail.slice(0, -1)), tree.childKey]
 }
 
-/** Every item of a tree in reading order (an item, then its sub-items), at every depth. A child value that is
- *  missing, null or not an array makes its item a leaf. */
+/** Every item of a tree in reading order (an item, then its sub-items), at every depth, each numbered as `numbering`
+ *  prints it. A child value that is missing, null or not an array makes its item a leaf. */
 export function sampleTreeRows(root: JsonValue | null, tree: SampleTreeAt, numbering: TreeNumbering = 'numbers'): SampleTreeRow[] {
    const rows: SampleTreeRow[] = []
    const top = valueAtSteps(root, tree.array)

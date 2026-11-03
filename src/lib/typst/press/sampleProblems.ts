@@ -2,7 +2,8 @@
  * A sample's problems against the fields, worded for the Sample data window: what was expected and what was
  * found, with the value path the line links to. A tree adds two warnings, read from the data whatever a rule or a
  * filter keeps off the page, and never in the way of anything: items nested deeper than four levels, and a parent
- * whose amount differs from the sum of its sub-items' (compared exactly at the field's digits).
+ * whose amount differs from the sum of its sub-items' (compared exactly at the field's digits). The outlines they
+ * name are the numbers the page prints.
  */
 
 // -- Utils Imports --
@@ -12,6 +13,7 @@ import { effectiveFormat, recursivePaths } from '../model/pressFields'
 import { formatPressNumber, scaledDecimal, scaledDecimalText } from '../model/pressFormat'
 import { sampleObjectSteps, sampleSegments } from '../model/sampleReshape'
 import { TREE_INDENT_DEPTH_CAP } from '../model/treeBinding'
+import { outlinePathText } from '../model/treeNumbering'
 import { sampleRoot } from './sampleValues'
 import { sampleTreeRows } from './sampleTree'
 
@@ -21,6 +23,7 @@ import type { JsonStep, JsonValue } from '../model/jsonText'
 import type { SampleProblem } from '../model/pressData'
 import type { PressLocale } from '../model/pressFormat'
 import type { DataField, DataPath, PressLayer } from '../model/types'
+import type { TreeNumberingFor } from './sampleTree'
 
 type ValueProblem = Extract<SampleProblem, { kind: 'missing' | 'type' | 'unknownImage' }>
 
@@ -93,8 +96,9 @@ function childrenSum(children: readonly JsonValue[], key: string, digits: number
 /** The two tree warnings of a sample, for every recursive field held directly by the items of an array of objects:
  *  one per tree whose items go deeper than TREE_DEEP_WARNING_LEVEL, and one per parent and amount or money field
  *  whose value is not the sum of its sub-items' values. The sum is checked only where every sub-item holds a value,
- *  each rounded to the field's digits as it prints. */
-export function sampleTreeProblems(press: PressLayer, json: string): SampleTreeProblem[] {
+ *  each rounded to the field's digits as it prints. The outlines named are written in the numbering `numberingFor`
+ *  gives the array; an item whose level prints no number is named by its decimal path. */
+export function sampleTreeProblems(press: PressLayer, json: string, numberingFor: TreeNumberingFor = () => 'numbers'): SampleTreeProblem[] {
    const root = sampleRoot(json)
    if (root === null) return []
    const problems: SampleTreeProblem[] = []
@@ -105,7 +109,8 @@ export function sampleTreeProblems(press: PressLayer, json: string): SampleTreeP
       const itemFields = fieldAt(press.fields, item.array)?.fields ?? []
       const amountFields = itemFields.filter(isAmountField)
       for (const holder of sampleObjectSteps(json, sampleSegments(press.fields, item.array))) {
-         const rows = sampleTreeRows(root, { array: [...holder, lastKey(item.array)], childKey })
+         const rows = sampleTreeRows(root, { array: [...holder, lastKey(item.array)], childKey }, numberingFor(item.array))
+            .map(row => row.outline === '' ? { ...row, outline: outlinePathText(row.trail.map(place => place + 1)) } : row)
          const deep = rows.filter(row => row.depth >= TREE_DEEP_WARNING_LEVEL)
          if (deep.length > 0) {
             problems.push({ kind: 'treeDeep', field: recursive, path: valuePathOf(deep[0].steps), steps: deep[0].steps, count: deep.length, outlines: deep.map(row => row.outline) })

@@ -110,6 +110,19 @@ describe('the outline of a sample tree', () => {
       expect(rows.map(row => row.outline)).toEqual(printed.map(context => context.outline))
    })
 
+   it('leaves the number empty for a level that prints none, past the list too, and keeps depth and trail', () => {
+      const root = sampleRoot(TEXT)!
+      const numbering: NumberingRules = { levels: [{ style: 'decimal', after: '.' }, { style: 'none' }], deeper: 'none' }
+      const rows = sampleTreeRows(root, TREE, numbering)
+      expect(rows.map(row => [row.outline, row.depth, row.trail])).toEqual([
+         ['1.', 0, [0]],
+         ['', 1, [0, 0]],
+         ['', 1, [0, 1]],
+         ['', 2, [0, 1, 0]],
+         ['2.', 0, [1]],
+      ])
+   })
+
    it('reads an empty or null child array as a leaf, and a sample without the array as no item', () => {
       const root = sampleRoot('{"lines": [{"label": "a", "sub_lines": []}, {"label": "b", "sub_lines": null}]}')
       expect(sampleTreeRows(root, TREE).map(row => [row.outline, row.childCount])).toEqual([['1', 0], ['2', 0]])
