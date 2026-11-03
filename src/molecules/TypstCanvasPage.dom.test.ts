@@ -195,6 +195,19 @@ describe('the ring of a box at the paper edge', () => {
    })
 })
 
+describe('the box of a line', () => {
+   it('is a band 9 px tall centered on the line, upright or turned with it', () => {
+      const level: ClickRegion = { id: 'rule', page: 0, x: 60, y: 200, width: 300, height: 0.5 }
+      const turned: ClickRegion = { id: 'slant', page: 0, x: 100, y: 300, width: 100, height: 100, frame: { centerX: 150, centerY: 350, width: 141, height: 0, rotation: 45 } }
+      renderPage('shown', { regions: [level, turned, REGION], selectedId: null })
+      const box = (id: string): CSSStyleDeclaration | undefined => container.querySelector<HTMLElement>(`[data-region-id="${id}"]`)?.style
+      expect(box('rule')?.height).toBe('9px')
+      expect(Number.parseFloat(box('rule')?.top ?? 'NaN') + 4.5).toBeCloseTo(200.25)
+      expect([box('slant')?.height, box('slant')?.top, box('slant')?.transform]).toEqual(['9px', '345.5px', 'rotate(45deg)'])
+      expect(box('reserves')?.height).toBe('48px')
+   })
+})
+
 describe('a zoomed page', () => {
    it('draws its regions, toolbar and chrome at the zoom in the same render, whatever the last measured width', () => {
       const scales: number[] = []

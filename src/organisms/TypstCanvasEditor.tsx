@@ -704,6 +704,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                           rotateTitle={t.typstPlacedRotateHandle}
                                           onResizeStart={placed.beginResize}
                                           onRotateStart={placed.beginRotate}
+                                          onLineEndStart={placed.beginLineEnd}
                                           onHandleReset={placed.resetAxis}
                                        />
                                     )

@@ -95,6 +95,13 @@ describe('the section order', () => {
       expect(ids(document, 'text')).toEqual(['content', 'slot', 'layout', 'template', 'link'])
    })
 
+   it('gives a shape item no content, no slot and no frame style: it holds nothing and its paint is its own', () => {
+      const shape: PlacedNode = { ...frame([]), align: 'top-left', height: { unit: 'mm', value: 30 }, layer: 'background', frame: { fill: '#e8eef6' }, shape: { kind: 'star', points: 5, innerRatio: 0.45 } }
+      const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [shape] })] })
+      expect(ids(document, 'box')).toEqual(['placement', 'frame', 'template'])
+      expect(windowTargetOf(shape)).toBeNull()
+   })
+
    it('gives a title its text and a grid its columns', () => {
       const grid: GridNode = { kind: 'grid', id: 'grid', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'cell', body: [leaf('in-cell', 'p')] }] }
       const document = flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }, grid])

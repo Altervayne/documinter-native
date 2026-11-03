@@ -10,7 +10,8 @@
  * item, since the lifted pixels only scale. An item of a repeat's template is one item drawn in every copy: the lift
  * carries every copy on its page, and a move echoes on each other copy there, its frame where it goes and the
  * offsets every copy takes, lighter than the grabbed copy's readout (copies on other pages follow with the compile).
- * Pure: the view follows from the gesture's state and the last compile's boxes.
+ * A line has a handle on each end instead of the frame's handles and the rotation handle; dragging an end draws the
+ * line's new frame dashed, with the dragged end's position. Pure: the view follows from the gesture's state and the last compile's boxes.
  */
 
 // -- Type Imports --
@@ -24,6 +25,7 @@ import type { CopyTrail } from './copyRegions'
 import type { PlacedReference } from './placedGeometry'
 import type { FrameHandle, SnapGuide } from './placedTransform'
 import type { HorizontalSide } from './model/placedAnchors'
+import type { LineEnd, LineEnds } from './lineEnds'
 import type { LengthFormat } from '../lengthUnits'
 
 // -- Utils Imports --
@@ -37,6 +39,7 @@ import {
    anchorReference, orientedFrameOf, overlappedTextRegions, placedLayoutBox, placedRingFrame, rotatedBounds, snapTargets, unrotatedRect,
 } from './placedGeometry'
 import { FRAME_HANDLES, moveMeasure, offsetsReadout, sizeReadout } from './placedTransform'
+import { lineEndsOf, lineFrameOf } from './lineEnds'
 
 // #########
 // # TYPES #
@@ -59,13 +62,14 @@ export interface LiftedView {
 }
 
 /** The handles on the frame; `dashed` draws the frame's line too, for a selection inside the item. An image frame's
- *  handles say what its corners and its sides do. */
+ *  handles say what its corners and its sides do. A line's are its two ends, in page points. */
 export interface HandlesView {
    frame:     OrientedFrame
    handles:   readonly FrameHandle[]
    canRotate: boolean
    dashed:    boolean
    titles:    { corner: string; side: string } | null
+   lineEnds:  LineEnds | null
 }
 
 /** A readout pill at a page point, on one side of it. `across` is the frame's height between the point and the
@@ -129,11 +133,12 @@ export interface PlacedChromeView {
 
 /** A gesture on the selected item, as far as it has gone: a move (its shift on the item's own page, and its
  *  unrotated frame on the page under the pointer), a resize (the new frame, and whether an image frame ends up
- *  following its picture's shape) or a turn (the new angle). */
+ *  following its picture's shape), a turn (the new angle) or a line's end dragged (the line's ends now). */
 export type PlacedGestureState =
    | { kind: 'move'; shift: { x: number; y: number }; dropPage: number; dropRect: PageRect; guides: readonly SnapGuide[]; wouldAnchor: NodeId | null }
    | { kind: 'resize'; handle: FrameHandle; frame: OrientedFrame; guides: readonly SnapGuide[]; followsPicture: boolean }
    | { kind: 'rotate'; rotation: number }
+   | { kind: 'lineEnd'; end: LineEnd; ends: LineEnds; guides: readonly SnapGuide[] }
 
 /** The words the chrome prints, in the interface language. */
 export interface PlacedChromeWords {
@@ -229,12 +234,14 @@ function overlapsOf(input: PlacedChromeInput, frame: OrientedFrame, page: number
 
 function handlesOn(input: PlacedChromeInput, frame: OrientedFrame): HandlesView {
    const { words } = input
+   const isLine = input.target.drawn.shape?.kind === 'line'
    return {
       frame,
-      handles:   input.canResize ? FRAME_HANDLES : [],
-      canRotate: input.canRotate,
+      handles:   input.canResize && !isLine ? FRAME_HANDLES : [],
+      canRotate: input.canRotate && !isLine,
       dashed:    input.isInner,
       titles:    input.target.isImage ? { corner: words.imageCornerHandle, side: words.imageSideHandle } : null,
+      lineEnds:  isLine && input.canResize ? lineEndsOf(frame) : null,
    }
 }
 
@@ -351,6 +358,16 @@ export function placedChromeViews(input: PlacedChromeInput): Map<number, PlacedC
       source.readout = { text: words.angleReadout.replace('{angle}', String(gesture.rotation)), at: { x: bounds.x + bounds.width, y: bounds.y }, placement: 'right', across: 0 }
       source.pin = pinTo(input, target.anchorId, target.page, frame, target.reference, copy)
       source.overlaps = overlapsOf(input, frame, target.page)
+      return views
+   }
+
+   if (gesture.kind === 'lineEnd') {
+      const frame = lineFrameOf(gesture.ends)
+      const point = gesture.ends[gesture.end]
+      source.handles = handlesOn(input, frame)
+      source.outline = placedRingFrame(target.drawn, frame)
+      source.guides = gesture.guides
+      source.readout = { text: offsetsReadout(words.offsetsReadout, point.x, point.y, words.lengthFormat), at: point, placement: 'above', across: 0 }
       return views
    }
 

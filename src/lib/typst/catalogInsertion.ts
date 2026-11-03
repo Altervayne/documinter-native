@@ -12,14 +12,18 @@ import { findNode } from './model/nodeIndex'
 import { isEmptyNode } from './emptyNodes'
 import { insertNodes, removeNodes } from './model/operations'
 import { anchoredIndicesIn } from './model/placedAnchors'
-import { insertMasterItem } from './model/placedOperations'
+import { insertMasterItem, insertMasterShape } from './model/placedOperations'
 import { newRepeatNode } from './model/repeatOperations'
 import { isSlot } from './model/slotSetting'
 import { resolveParent } from './model/treeUpdate'
+import { isShapeCardKind } from './blockKinds'
+import { newShapeNode } from './shapeDefaults'
 
 // -- Type Imports --
-import type { CatalogBlockKind } from './blockKinds'
-import type { BlockNode, FlowNode, Length, LeafType, NodeId, OperationResult, ParentRef, TypstDocument } from './model/types'
+import type { CatalogBlockKind, ShapeCardKind } from './blockKinds'
+import type {
+   BlockNode, FlowNode, Length, LeafType, MasterPages, NodeId, OperationResult, ParentRef, PlacedLock, PlacedNode, TypstDocument,
+} from './model/types'
 import type { T } from '../i18n'
 
 // #########
@@ -30,13 +34,15 @@ import type { T } from '../i18n'
  *  item's body or a page template's header or footer (`replaces` names the lone empty paragraph it takes the place
  *  of), right before the node a placed item is anchored to at offsets from it (a Placed item card dropped at a
  *  point), into a new item of a page template at offsets from the page's top-left corner (`itemId` names the item
- *  a card other than the Placed item card is wrapped in), or at the end of the flow. */
+ *  a card other than the Placed item card is wrapped in), a new shape item on a page list of a template (every page
+ *  when `pages` is null) with the lock it starts with, or at the end of the flow. */
 export type InsertionPlace =
    | { kind: 'after'; nodeId: NodeId }
    | { kind: 'flowIndex'; index: number }
    | { kind: 'body'; parent: ParentRef; index: number; replaces: NodeId | null }
    | { kind: 'anchored'; anchorId: NodeId; dx: Length; dy: Length }
    | { kind: 'pageItem'; masterId: NodeId; itemId: NodeId; dx: Length; dy: Length }
+   | { kind: 'pageShape'; masterId: NodeId; pages: MasterPages | null; dx: Length; dy: Length; lock: PlacedLock | null }
    | { kind: 'end' }
 
 // #############
@@ -68,7 +74,8 @@ function emptyTextLeaf(type: LeafType, t: T, newId: () => NodeId): BlockNode {
 }
 
 /** The node a catalog card inserts. */
-export function newCatalogNode(kind: CatalogBlockKind, t: T, newId: () => NodeId): FlowNode {
+export function newCatalogNode(kind: CatalogBlockKind | ShapeCardKind, t: T, newId: () => NodeId): FlowNode {
+   if (isShapeCardKind(kind)) return newShapeNode(kind, newId)
    switch (kind) {
       case 'paragraph':  return emptyTextLeaf('p', t, newId)
       case 'heading':    return emptyTextLeaf('h2', t, newId)
@@ -143,6 +150,19 @@ function pageItemOf(node: FlowNode, itemId: NodeId): { id: NodeId; body: FlowNod
    return { id: itemId, body: [node], width: PLACED_DEFAULT_WIDTH }
 }
 
+/** A new shape item on a page list of a template, at offsets from the page's top-left corner. */
+function insertShapeItem(document: TypstDocument, item: PlacedNode, masterId: NodeId, pages: MasterPages | null, at: { dx: Length; dy: Length }, lock: PlacedLock | null): OperationResult {
+   if (item.shape === undefined || item.width === undefined) return { document, touched: [] }
+   return insertMasterShape(document, masterId, pages, item.id, {
+      shape:  item.shape,
+      at:     { dx: at.dx, dy: at.dy },
+      width:  item.width,
+      ...(item.height === undefined ? {} : { height: item.height }),
+      ...(item.frame === undefined ? {} : { frame: item.frame }),
+      ...(lock === null ? {} : { lock }),
+   })
+}
+
 function insertAtEnd(document: TypstDocument, node: FlowNode): OperationResult {
    return insertNodes(document, { kind: 'flow' }, document.flow.length, [node])
 }
@@ -187,10 +207,18 @@ function replaceEmpty(document: TypstDocument, node: FlowNode, parent: ParentRef
 /**
  * Inserts a node. After a node, it joins that node's list; when that list refuses it (a page break inside a
  * container) it goes after the node's top-level ancestor instead. A node on a page template sends the new
- * node to the end of the flow: the catalog fills the flow, never a template.
+ * node to the end of the flow: the catalog fills the flow, never a template. A shape item is a page item only: it
+ * lands on a page list, behind the text, and nowhere else.
  */
 export function insertCatalogNode(document: TypstDocument, node: FlowNode, place: InsertionPlace): OperationResult {
+   if (node.kind === 'placed' && node.shape !== undefined) {
+      if (place.kind === 'pageShape') return insertShapeItem(document, node, place.masterId, place.pages, place, place.lock)
+      if (place.kind === 'pageItem') return insertShapeItem(document, node, place.masterId, null, place, 'position')
+      return { document, touched: [] }
+   }
    switch (place.kind) {
+      case 'pageShape':
+         return { document, touched: [] }
       case 'end':
          return insertAtEnd(document, node)
       case 'flowIndex':

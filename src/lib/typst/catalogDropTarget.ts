@@ -14,7 +14,7 @@
 import type { CatalogBlockKind } from './blockKinds'
 import type { InsertionPlace } from './catalogInsertion'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from './insertionGap'
-import type { FlowNode, GridCell, GridNode, Length, NodeId, ParentRef } from './model/types'
+import type { FlowNode, GridCell, GridNode, Length, MasterPages, NodeId, ParentRef, PlacedLock } from './model/types'
 import type { PageRect } from './pageContentArea'
 import type { TemplateBand } from './templateDropTarget'
 
@@ -111,6 +111,23 @@ export interface TemplatePageDrop {
    bands:    TemplateBandBoxes
 }
 
+/** A Shapes card held over a page: the frame it lands as, on screen and in page points, the guides it snapped to,
+ *  and the page item it makes there, behind the text: on the open template's every-page list, position locked, or
+ *  from a document page on its template's list for that page (Stay on page), free. `bands` while the template is
+ *  open. */
+export interface ShapeCardDrop {
+   page:     number
+   frame:    ScreenBox
+   framePt:  PageRect
+   guides:   readonly ScreenGuide[]
+   masterId: NodeId
+   pages:    MasterPages | null
+   dx:       Length
+   dy:       Length
+   lock:     PlacedLock | null
+   bands:    TemplateBandBoxes | null
+}
+
 /** A position in a body with the line drawn for it (none when the drop fills the body) and the lone empty
  *  paragraph the dropped block takes the place of, if any. */
 export interface BodyDropTarget {
@@ -121,14 +138,16 @@ export interface BodyDropTarget {
    replaces: NodeId | null
 }
 
-/** A resolved drop: a gap of the main flow, a position in a body, a placed item landing where the card is held, or,
- *  while a page template is open, a gap of a header or footer band or a new item of the template. */
+/** A resolved drop: a gap of the main flow, a position in a body, a placed item landing where the card is held, a
+ *  shape item made on the page, or, while a page template is open, a gap of a header or footer band or a new item of
+ *  the template. */
 export type CatalogDropTarget =
    | { kind: 'flow'; gap: InsertionGap }
    | BodyDropTarget
    | { kind: 'placed'; drop: PlacedCardDrop }
    | { kind: 'band'; drop: TemplateBandDrop }
    | { kind: 'pageItem'; drop: TemplatePageDrop }
+   | { kind: 'shape'; drop: ShapeCardDrop }
 
 // #############
 // # CONSTANTS #
@@ -315,17 +334,22 @@ export function placeOfDrop(target: CatalogDropTarget): InsertionPlace {
       case 'body':     return { kind: 'body', parent: target.body.parent, index: target.index, replaces: target.replaces }
       case 'band':     return { kind: 'body', parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index, replaces: null }
       case 'pageItem': return { kind: 'pageItem', masterId: target.drop.masterId, itemId: crypto.randomUUID(), dx: target.drop.dx, dy: target.drop.dy }
+      case 'shape': {
+         const { masterId, pages, dx, dy, lock } = target.drop
+         return { kind: 'pageShape', masterId, pages, dx, dy, lock }
+      }
    }
 }
 
-/** The list and the index a drop inserts at, for a dry run of the insert; null for a placed item or a page item,
- *  which join no list at a chosen index. */
+/** The list and the index a drop inserts at, for a dry run of the insert; null for a placed item, a page item or a
+ *  shape item, which join no list at a chosen index. */
 export function dropListPlace(target: CatalogDropTarget): { parent: ParentRef; index: number } | null {
    switch (target.kind) {
       case 'flow':     return { parent: { kind: 'flow' }, index: target.gap.index }
       case 'body':     return { parent: target.body.parent, index: target.index }
       case 'band':     return { parent: masterRegionParent(target.drop.masterId, target.drop.band, null), index: target.drop.index }
       case 'placed':
-      case 'pageItem': return null
+      case 'pageItem':
+      case 'shape':    return null
    }
 }

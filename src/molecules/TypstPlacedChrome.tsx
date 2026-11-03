@@ -4,8 +4,8 @@
  * it covers, and while a gesture runs, the lifted pixels, the frame's ring where the item goes (or a resize's
  * dashed frame, padded like the ring so it sits where the ring lands on release), the snapping guides, the gap
  * measure and the readout; for an item of a repeat's template, an echo on each other copy of the page (its ring
- * dashed, its readout lighter). Everything is computed ahead (see useTypstPlacedGesture); this only draws it at the
- * page's scale. Only the handles take the pointer.
+ * dashed, its readout lighter). A line shows a handle on each end instead. Everything is computed ahead (see
+ * useTypstPlacedGesture); this only draws it at the page's scale. Only the handles take the pointer.
  */
 
 // -- React Imports --
@@ -19,6 +19,7 @@ import type { LabelFlip } from '../lib/typst/canvasLabelPlacement'
 import type { OrientedFrame } from '../lib/typst/compilePreview'
 import type { MeasureView, PlacedChromeView, ReadoutView } from '../lib/typst/placedChromeView'
 import type { FrameHandle } from '../lib/typst/placedTransform'
+import type { LineEnd } from '../lib/typst/lineEnds'
 
 // -- Lib Imports --
 import { handleCursor } from '../lib/typst/placedTransform'
@@ -45,6 +46,7 @@ interface TypstPlacedChromeProps {
    rotateTitle:   string
    onResizeStart: (handle: FrameHandle, event: PointerEvent<HTMLElement>) => void
    onRotateStart: (event: PointerEvent<HTMLElement>) => void
+   onLineEndStart: (end: LineEnd, event: PointerEvent<HTMLElement>) => void
    /** A double-click on a handle: that axis goes back to fitting the content, or an image frame fits its picture. */
    onHandleReset: (handle: FrameHandle) => void
 }
@@ -67,6 +69,11 @@ const OVERLAP_HATCH = 'repeating-linear-gradient(-45deg, color-mix(in srgb, var(
 
 // The selection ring of a region (see TypstCanvasPage), carried with the frame over the lifted pixels.
 const RING_CLASS = 'pointer-events-none absolute z-[25] rounded-[2px] bg-accent-fill/10 shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
+
+// A 12 px dot with a 20 px hit area around it.
+const HANDLE_CLASS = "pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent-fill bg-canvas shadow-sm before:absolute before:-inset-1 before:rounded-full before:content-['']"
+
+const LINE_ENDS: readonly LineEnd[] = ['start', 'end']
 
 const PILL_CLASS = 'pointer-events-none absolute z-[35] whitespace-nowrap rounded bg-accent-fill px-1.5 py-px font-mono text-[10.5px] font-semibold leading-4 text-on-accent shadow-lg'
 
@@ -102,8 +109,9 @@ function readoutTransform(placement: ReadoutView['placement']): string {
 // # COMPONENT #
 // #############
 
-export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rotateTitle, onResizeStart, onRotateStart, onHandleReset }: TypstPlacedChromeProps) {
+export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rotateTitle, onResizeStart, onRotateStart, onLineEndStart, onHandleReset }: TypstPlacedChromeProps) {
    const { lifted, handles, ring, outline, guides, measure, readout, pin, overlaps, echoes = [] } = view
+   const lineEnds = handles?.lineEnds ?? null
    return (
       <>
          {lifted !== null && (
@@ -206,14 +214,22 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                         title={handles.titles === null ? undefined : handle.length === 2 ? handles.titles.corner : handles.titles.side}
                         onPointerDown={event => onResizeStart(handle, event)}
                         onDoubleClick={event => { event.stopPropagation(); onHandleReset(handle) }}
-                        // A 12 px dot with a 20 px hit area around it.
-                        className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent-fill bg-canvas shadow-sm before:absolute before:-inset-1 before:rounded-full before:content-['']"
+                        className={HANDLE_CLASS}
                         style={{ left: `${fractionX * 100}%`, top: `${fractionY * 100}%`, cursor: handleCursor(handle, handles.frame.rotation) }}
                      />
                   )
                })}
             </div>
          )}
+         {lineEnds !== null && LINE_ENDS.map(end => (
+            <div
+               key={end}
+               data-placed-handle={`line-${end}`}
+               onPointerDown={event => onLineEndStart(end, event)}
+               className={`${HANDLE_CLASS} z-30 cursor-move`}
+               style={{ left: lineEnds[end].x * scale, top: lineEnds[end].y * scale }}
+            />
+         ))}
          {readout !== null && (
             <TypstCanvasLabel
                aria-hidden="true"

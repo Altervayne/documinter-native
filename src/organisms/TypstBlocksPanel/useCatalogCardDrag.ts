@@ -8,10 +8,11 @@ import { insertionGaps, nearestInsertionGap, pageBreakIndices } from '../../lib/
 import { canAnchor } from '../../lib/typst/model/placedAnchors'
 import { hiddenFlowIndices } from '../../lib/typst/press/hiddenNodes'
 import { resolveCatalogDrop, type CatalogDropTarget } from '../../lib/typst/catalogDropTarget'
-import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readTemplateDrop } from './canvasGeometry'
+import { isShapeCardKind } from '../../lib/typst/blockKinds'
+import { findCanvas, readDropBodies, readFlowBoxes, readPageAreas, readPlacedDrop, readShapeDrop, readTemplateDrop } from './canvasGeometry'
 
 // -- Type Imports --
-import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
+import type { CatalogBlockKind, ShapeCardKind } from '../../lib/typst/blockKinds'
 import type { NodeId, TypstDocument } from '../../lib/typst/model/types'
 
 // #########
@@ -61,18 +62,23 @@ function isOverCanvas(pointerX: number, pointerY: number): boolean {
 }
 
 /** Where a drop at the pointer lands, or null off the page. Resolved against the live page geometry, so a scroll
- *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down. While a page
- *  template is open (`templateMasterId`) every card goes into it. Insert here in the page's menu lands there too. */
+ *  during the drag is followed. A Placed item card lands where it is held, snapped unless Alt is down, and so does a
+ *  Shapes card, always as a page item behind the text. While a page template is open (`templateMasterId`) every card
+ *  goes into it. Insert here in the page's menu lands there too. */
 export function catalogDropAt(
    typstDocument:    TypstDocument,
    templateMasterId: NodeId | null,
-   kind:             CatalogBlockKind,
+   kind:             CatalogBlockKind | ShapeCardKind,
    pointerX:         number,
    pointerY:         number,
    altKey:           boolean,
 ): CatalogDropTarget | null {
    const canvas = findCanvas()
    if (canvas === null || !pointerInside(canvas.getBoundingClientRect(), pointerX, pointerY)) return null
+   if (isShapeCardKind(kind)) {
+      const drop = readShapeDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey)
+      return drop === null ? null : { kind: 'shape', drop }
+   }
    if (templateMasterId !== null) return readTemplateDrop(typstDocument, canvas, templateMasterId, kind, pointerX, pointerY, altKey)
    if (kind === 'page-number') return null
    if (kind === 'placed') {

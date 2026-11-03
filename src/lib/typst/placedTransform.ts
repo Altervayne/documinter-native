@@ -233,7 +233,7 @@ export function keepsAspect(isImage: boolean, shiftKey: boolean): boolean {
 /**
  * The frame after `handle` moved by (`localDx`, `localDy`) in the frame's own turned axes. The edges the handle
  * does not touch stay where they are on the page. `keepAspect` scales a corner drag evenly (see keepsAspect). No
- * side goes under `minimumPt`.
+ * side goes under `minimumPt`, and a frame with no height (a line) keeps none.
  */
 export function resizedFrame(start: OrientedFrame, handle: FrameHandle, localDx: number, localDy: number, keepAspect: boolean, minimumPt = MIN_FRAME_SIDE_PT): OrientedFrame {
    let width = start.width
@@ -243,7 +243,7 @@ export function resizedFrame(start: OrientedFrame, handle: FrameHandle, localDx:
    if (handle.includes('s')) height = start.height + localDy
    if (handle.includes('n')) height = start.height - localDy
    width = Math.max(minimumPt, width)
-   height = Math.max(minimumPt, height)
+   height = start.height === 0 ? 0 : Math.max(minimumPt, height)
    if (keepAspect && handle.length === 2 && start.width > 0 && start.height > 0) {
       const scale = Math.max(width / start.width, height / start.height)
       width = start.width * scale

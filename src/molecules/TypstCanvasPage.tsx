@@ -148,16 +148,27 @@ function markBoxAt(rect: PageRect, scale: number): MarkBox {
    return { left: rect.x * scale, top: rect.y * scale, width: rect.width * scale, height: rect.height * scale }
 }
 
+// The least height of a region button, so a line with no height is still hit along it.
+const LINE_HIT_BAND_PX = 9
+
+/** A box at least LINE_HIT_BAND_PX tall, grown about its middle: a line, which has no height, is hit along a band. */
+function withHitBand<Box extends { top: number; height: number }>(box: Box): Box {
+   if (box.height >= LINE_HIT_BAND_PX) return box
+   return { ...box, top: box.top - (LINE_HIT_BAND_PX - box.height) / 2, height: LINE_HIT_BAND_PX }
+}
+
 /** A region button's box: padded like its ring and cut to the page, so a ring never shows past the paper's edge,
  *  or turned about its center with a turned placed item, so the button is hit where the item is drawn. */
 function regionButtonStyle(region: ClickRegion, scale: number, page: TypstPageDescriptor): CSSProperties {
    const { frame } = region
-   if (frame === undefined) return boxOnPage(paddedRegionBox(region, scale), page.widthPt * scale, page.heightPt * scale)
+   if (frame === undefined) return boxOnPage(withHitBand(paddedRegionBox(region, scale)), page.widthPt * scale, page.heightPt * scale)
    return {
-      left:      (frame.centerX - frame.width / 2) * scale - REGION_PADDING_PX,
-      top:       (frame.centerY - frame.height / 2) * scale - REGION_PADDING_PX,
-      width:     frame.width * scale + REGION_PADDING_PX * 2,
-      height:    frame.height * scale + REGION_PADDING_PX * 2,
+      ...withHitBand({
+         left:   (frame.centerX - frame.width / 2) * scale - REGION_PADDING_PX,
+         top:    (frame.centerY - frame.height / 2) * scale - REGION_PADDING_PX,
+         width:  frame.width * scale + REGION_PADDING_PX * 2,
+         height: frame.height * scale + REGION_PADDING_PX * 2,
+      }),
       transform: `rotate(${frame.rotation}deg)`,
    }
 }

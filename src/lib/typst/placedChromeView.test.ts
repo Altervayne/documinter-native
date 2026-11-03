@@ -219,3 +219,36 @@ describe('placedChromeViews', () => {
       expect(placedChromeViews(base).get(0)?.handles?.titles).toBeNull()
    })
 })
+
+describe('the chrome of a line', () => {
+   // A rule 100 pt long from (60, 120), drawn with a 1 pt stroke: its box is its frame with the stroke's half around.
+   const rule: PlacedNode = {
+      kind: 'placed', id: 'rule', align: 'top-left', dx: { unit: 'pt', value: 60 }, dy: { unit: 'pt', value: 120 }, width: { unit: 'pt', value: 100 },
+      layer: 'background', frame: { stroke: { widthPt: 1, color: '#7d8a9c' } }, shape: { kind: 'line' }, body: [],
+   }
+   const regions = [region('rule', 0, 59.5, 119.5, 101, 1)]
+
+   function lineInput(gesture: PlacedGestureState | null): PlacedChromeInput {
+      const document: TypstDocument = { ...invoice(), masters: [{ ...invoice().masters[0], items: [rule] }] }
+      const target = placedCanvasTarget(document, document, 'rule', null, regions, 'template')
+      if (target === null) throw new Error('the rule is a target')
+      return { ...input(gesture, null), drawnDocument: document, target, regions, mode: 'template' }
+   }
+
+   it('has a handle on each end, and neither the frame\'s handles nor the rotation handle', () => {
+      const handles = placedChromeViews(lineInput(null)).get(0)?.handles
+      expect(handles?.handles).toEqual([])
+      expect(handles?.canRotate).toBe(false)
+      expect(handles?.lineEnds).toEqual({ start: { x: 60, y: 120 }, end: { x: 160, y: 120 } })
+      expect(placedChromeViews({ ...lineInput(null), canResize: false }).get(0)?.handles?.lineEnds).toBeNull()
+   })
+
+   it('draws an end being dragged as the line\'s new frame, dashed, and the end\'s position', () => {
+      const ends = { start: { x: 60, y: 120 }, end: { x: 160, y: 220 } }
+      const view = placedChromeViews(lineInput({ kind: 'lineEnd', end: 'end', ends, guides: [] })).get(0)
+      expect(view?.outline?.rotation).toBe(45)
+      expect(view?.outline?.width).toBeCloseTo(Math.hypot(100, 100))
+      expect(view?.handles?.lineEnds?.end.x).toBeCloseTo(160)
+      expect(view?.readout?.at).toEqual({ x: 160, y: 220 })
+   })
+})

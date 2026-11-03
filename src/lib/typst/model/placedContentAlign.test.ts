@@ -72,3 +72,15 @@ describe('contentAlignReach', () => {
       expect(contentAlignReach(placedIn(document, 'logo'))).toBe('none')
    })
 })
+
+describe('a shape item', () => {
+   it('has no content to align, and refuses an alignment', () => {
+      const band: PlacedNode = {
+         kind: 'placed', id: 'band', align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, width: { unit: 'mm', value: 210 },
+         height: { unit: 'mm', value: 30 }, frame: { fill: '#1f3a5f' }, shape: { kind: 'rectangle' }, body: [],
+      }
+      const document = { ...frames(), masters: [{ ...frames().masters[0], items: [band] }] }
+      expect(contentAlignReach(band)).toBe('none')
+      expect(setPlacedContentAlign(document, 'band', { horizontal: 'center', vertical: 'horizon' }).touched).toEqual([])
+   })
+})

@@ -1,16 +1,16 @@
 /*
  * What a drop on the Typst page reads off it, a catalog card's or a block's moved by its grip: the boxes of the node
  * regions drawn over the pages, each page's content area, the grid cells and bodies a drop can enter, the gaps of a
- * list, where a Placed item card held at a point lands, and the page point under a screen point. Read live from the
+ * list, where a Placed item card or a Shapes card held at a point lands, and the page point under a screen point. Read live from the
  * DOM at the moment they are needed, so a scroll or a compile landing during a drag is followed.
  */
 
 // -- Type Imports --
 import type { InsertionHold } from '../../hooks/useTypstInsertion'
 import type {
-   CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox, ScreenGuide, TemplateBandBoxes,
+   CatalogDropTarget, DropBody, PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes,
 } from '../../lib/typst/catalogDropTarget'
-import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
+import type { CatalogBlockKind, ShapeCardKind } from '../../lib/typst/blockKinds'
 import type { SnapGuide } from '../../lib/typst/placedTransform'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { FlowNodeBoxes, InsertionGap, NodeBox, PageContentArea } from '../../lib/typst/insertionGap'
@@ -27,7 +27,8 @@ import { resolveParent } from '../../lib/typst/model/treeUpdate'
 import { pageItemAtViewCenter, pageItemDrop, templateBandRects, templateZoneAt } from '../../lib/typst/templateDropTarget'
 import { contentAreaOfPage } from '../../lib/typst/pageContentArea'
 import { pageFrameOf, pagePointOf, type PageFrame } from '../../lib/typst/canvasPages'
-import { planPlacedDrop, placedDropFrame } from '../../lib/typst/placedCommit'
+import { planPlacedDrop, planShapeDrop, placedDropFrame } from '../../lib/typst/placedCommit'
+import { shapeDropSizePt } from '../../lib/typst/shapeDefaults'
 import { keptOnPaper, snapMove } from '../../lib/typst/placedTransform'
 import { REGION_PADDING_PX } from '../../lib/typst/svgMetrics'
 import { drawnColumnSpans } from '../../lib/typst/regionGeometry'
@@ -200,9 +201,11 @@ function repeatRoomsOf(repeat: RepeatNode, elements: readonly Element[]): DropBo
 
 /** The lists of one container node a drop can enter, on each page it is drawn on (in each copy for a node of a
  *  repeat's template, which `inTemplate` says it sits in): a grid's cells, a placed item's, a columns node's or a
- *  Repeat's body, a Repeat's in each of its copies and in the room around them. Nothing for any other node. */
+ *  Repeat's body, a Repeat's in each of its copies and in the room around them. Nothing for any other node, nor for
+ *  a shape item, which holds nothing. */
 export function readBodiesOf(canvas: Element, node: FlowNode, inTemplate = false): DropBody[] {
    if (node.kind !== 'grid' && node.kind !== 'placed' && node.kind !== 'columns' && node.kind !== 'repeat') return []
+   if (node.kind === 'placed' && node.shape !== undefined) return []
    const bodies: DropBody[] = []
    const elements = Array.from(canvas.querySelectorAll(regionSelector(node.id)))
    const bodyElements = node.kind === 'repeat' ? elements.filter(element => element.hasAttribute('data-region-copy')) : elements
@@ -276,7 +279,7 @@ export function readListGap(typstDocument: TypstDocument, canvas: Element, paren
 /** What the page holds after a drop, in page points, until it shows the new block: the insertion line, the cell
  *  outlined with its line, or the body the drop fills. Null when the page is gone from the screen. */
 export function holdOfDrop(canvas: Element, target: CatalogDropTarget): InsertionHold | null {
-   if (target.kind === 'placed' || target.kind === 'pageItem') return { page: target.drop.page, shape: { kind: 'outline', box: target.drop.framePt } }
+   if (target.kind === 'placed' || target.kind === 'pageItem' || target.kind === 'shape') return { page: target.drop.page, shape: { kind: 'outline', box: target.drop.framePt } }
    if (target.kind === 'flow' || target.kind === 'band') {
       const gap = target.kind === 'flow' ? target.gap : target.drop.line
       const frame = pageFrameOf(canvas, gap.page)
@@ -311,7 +314,7 @@ export function anchorRectOfDrop(target: CatalogDropTarget): DOMRect {
       const gap = target.kind === 'flow' ? target.gap : target.drop.line
       return new DOMRect(gap.left, gap.y, gap.right - gap.left, 0)
    }
-   const box = target.kind === 'placed' || target.kind === 'pageItem' ? target.drop.frame : target.body.box
+   const box = target.kind === 'placed' || target.kind === 'pageItem' || target.kind === 'shape' ? target.drop.frame : target.body.box
    return new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
 }
 
@@ -351,6 +354,42 @@ export function readPlacedDrop(typstDocument: TypstDocument, canvas: Element, po
       anchorBox:   toScreenBox(frame, anchor),
       anchorPoint: { x: frame.left + drop.reference.x * frame.pxPerPt, y: frame.top + drop.reference.y * frame.pxPerPt },
       guides:      toScreenGuides(frame, size, snapped.guides),
+   }
+}
+
+/**
+ * Where a Shapes card held at the pointer lands: its frame at its drop size, centered on the pointer, snapped to the
+ * page's text area and its center lines (not with `free`) and held on the paper, made a page item behind the text
+ * (planShapeDrop). While the template `templateMasterId` is open, only over a page laid out with it. Null off the
+ * pages.
+ */
+export function readShapeDrop(
+   typstDocument:    TypstDocument,
+   canvas:           Element,
+   templateMasterId: NodeId | null,
+   kind:             ShapeCardKind,
+   pointerX:         number,
+   pointerY:         number,
+   free:             boolean,
+): ShapeCardDrop | null {
+   const pageElement = pageElementAt(canvas, pointerX, pointerY)
+   if (pageElement === undefined) return null
+   const { page, size, masterId } = pageFacts(typstDocument, pageElement)
+   const frame = pageFrameOf(canvas, page)
+   const master = findMaster(typstDocument, masterId)
+   if (frame === null || master === null || (templateMasterId !== null && masterId !== templateMasterId)) return null
+   const targets = [contentAreaOfPage(master, page, size), { x: 0, y: 0, width: size.widthPt, height: size.heightPt }]
+   const held = placedDropFrame(pagePointOf(frame, pointerX, pointerY), shapeDropSizePt(kind))
+   const snapped = keptOnPaper(snapMove(held, targets, SNAP_THRESHOLD_PX / frame.pxPerPt, free), 0, size)
+   const drop = planShapeDrop(page, snapped.rect, size, masterId, templateMasterId !== null)
+   const bandRects = templateMasterId === null ? null : templateBandRects(master, size)
+   return {
+      page,
+      frame:   toScreenBox(frame, snapped.rect),
+      framePt: snapped.rect,
+      guides:  toScreenGuides(frame, size, snapped.guides),
+      ...drop,
+      bands:   bandRects === null ? null : { header: toScreenBox(frame, bandRects.header), footer: toScreenBox(frame, bandRects.footer) },
    }
 }
 

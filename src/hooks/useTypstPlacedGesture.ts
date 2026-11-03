@@ -6,7 +6,8 @@
  * the boxes around it. The release commits once, and the item's pixels stay where they were released until the
  * page carrying the edit is on screen. Escape cancels, and an undo during a gesture ends it. Boxes and pixels are
  * taken when the gesture starts, so a compile landing in between moves nothing under the pointer. The page
- * template's guides join the boxes a move or a resize snaps to.
+ * template's guides join the boxes a move or a resize snaps to. A line's ends are dragged by their own gesture
+ * (useTypstLineEndGesture), drawn through the same chrome.
  */
 
 // -- React Imports --
@@ -20,6 +21,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Hook Imports --
 import { useLengthFormat } from './useLengthFormat'
+import { useTypstLineEndGesture } from './useTypstLineEndGesture'
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -35,6 +37,7 @@ import type { PlacedChromeView, PlacedGestureState } from '../lib/typst/placedCh
 import type { PlacedGeometry } from '../lib/typst/model/placedOperations'
 import type { BaselineSnap, FrameHandle } from '../lib/typst/placedTransform'
 import type { CanvasMode } from '../lib/typst/editPermissions'
+import type { LineEnd } from '../lib/typst/lineEnds'
 
 // -- Utils Imports --
 import { nodeDisplayName } from '../lib/typst/blockKinds'
@@ -94,6 +97,8 @@ export interface TypstPlacedGesture {
    beginPress:  (regionId: NodeId, page: number, event: ReactPointerEvent<HTMLElement>, copy?: CopyTrail | null) => void
    beginResize: (handle: FrameHandle, event: ReactPointerEvent<HTMLElement>) => void
    beginRotate: (event: ReactPointerEvent<HTMLElement>) => void
+   /** A press on one end of the selected line. */
+   beginLineEnd: (end: LineEnd, event: ReactPointerEvent<HTMLElement>) => void
    /** A double-click on a handle: the axis it drags goes back to fitting the content, or an image frame fits its
     *  picture. */
    resetAxis:   (handle: FrameHandle) => void
@@ -170,6 +175,7 @@ export function useTypstPlacedGesture({
    const documentRef = useRef(document)
    const liftRef = useRef<LiftEntry | null>(null)
    const clickTaken = useRef(false)
+   const lineEnd = useTypstLineEndGesture({ document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, guideBoxesOn })
 
    useEffect(() => {
       documentRef.current = document
@@ -511,7 +517,7 @@ export function useTypstPlacedGesture({
    }
 
    function handleKey(event: KeyboardEvent<HTMLElement>): boolean {
-      if (target === null || active !== null || !event.key.startsWith('Arrow')) return false
+      if (target === null || active !== null || lineEnd.drag !== null || !event.key.startsWith('Arrow')) return false
       if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return false
       if (!canMove(document, target.id, mode)) return false
       const live = findNode(document, target.id)?.node
@@ -536,14 +542,19 @@ export function useTypstPlacedGesture({
    }
 
    function takeClick(): boolean {
+      const wasLineEnd = lineEnd.takeClick()
       const wasTaken = clickTaken.current
       clickTaken.current = false
-      return wasTaken
+      return wasTaken || wasLineEnd
+   }
+
+   function beginLineEnd(end: LineEnd, event: ReactPointerEvent<HTMLElement>): void {
+      if (target !== null) lineEnd.beginEnd(target, end, event)
    }
 
    // ==== The chrome ====
 
-   const shown = active
+   const shown = active ?? lineEnd.drag
    const shownTarget = shown?.target ?? target
    let views: Map<number, PlacedChromeView> = new Map()
    // While the page still holds a released gesture's pixels, the handles wait for the page that carries it.
@@ -599,6 +610,7 @@ export function useTypstPlacedGesture({
       beginPress,
       beginResize,
       beginRotate,
+      beginLineEnd,
       resetAxis,
       handleKey,
       takeClick,

@@ -113,6 +113,20 @@ describe('resizedFrame', () => {
       expect(tiny.width).toBe(MIN_FRAME_SIDE_PT)
       expect(round(tiny.centerX + tiny.width / 2)).toBe(140)
    })
+
+   it('leaves a frame with no height, a line, with none', () => {
+      const line = frame(100, 100, 80, 0)
+      expect(resizedFrame(line, 'e', 20, 0, false).height).toBe(0)
+      expect(resizedFrame(line, 'se', 20, 10, true).height).toBe(0)
+   })
+
+   it('stretches a shape freely, and keeps its proportions with Shift', () => {
+      const shape = frame(100, 100, 80, 40)
+      const stretched = resizeStep(shape, 'se', 40, 0, false, null, [], 4, true, null)
+      expect([stretched.frame.width, stretched.frame.height]).toEqual([120, 40])
+      const kept = resizeStep(shape, 'se', 40, 0, true, null, [], 4, true, null)
+      expect(kept.frame.width / kept.frame.height).toBeCloseTo(2)
+   })
 })
 
 describe('image frame handles', () => {

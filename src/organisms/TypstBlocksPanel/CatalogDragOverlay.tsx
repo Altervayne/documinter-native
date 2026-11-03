@@ -6,7 +6,7 @@ import { LayoutTemplate } from 'lucide-react'
 
 // -- Type Imports --
 import type { CatalogCardDrag } from './useCatalogCardDrag'
-import type { PlacedCardDrop, ScreenBox, ScreenGuide, TemplateBandBoxes } from '../../lib/typst/catalogDropTarget'
+import type { PlacedCardDrop, ScreenBox, ScreenGuide, ShapeCardDrop, TemplateBandBoxes } from '../../lib/typst/catalogDropTarget'
 import type { TemplateBand } from '../../lib/typst/templateDropTarget'
 
 // -- Lib / Context Imports --
@@ -14,7 +14,7 @@ import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { nodeDisplayName } from '../../lib/typst/blockKinds'
 import { cardPuckLabel } from '../../lib/typst/dragPuckLabel'
-import { findNode } from '../../lib/typst/model/nodeIndex'
+import { findMaster, findNode } from '../../lib/typst/model/nodeIndex'
 import { sideOfNode } from '../../lib/typst/model/placedAnchors'
 import { dropMarkLook, markBoxOf } from './dropMarkLook'
 
@@ -35,6 +35,11 @@ const GHOST_OPACITY = 0.86
 
 const ANCHOR_NAME_LENGTH = 32
 
+// The chip naming where a held shape will live hangs this far under its frame.
+const PAGE_CHIP_GAP_PX = 6
+
+const DROP_FRAME_CLASS = 'pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8'
+
 /** What a card drag draws over the app: a lifted copy of the card under the pointer and, over the page, where
  *  the block would land, or the muted puck saying why it cannot. Over the canvas the card collapses into the puck,
  *  so it never hides what it lands on.
@@ -46,6 +51,7 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
       <>
          {target !== null && (target.kind === 'flow' || target.kind === 'body') && <TypstPageMark look={dropMarkLook(target)} position="fixed" />}
          {target !== null && target.kind === 'placed' && <PlacedDropMarks drop={target.drop} />}
+         {target !== null && target.kind === 'shape' && <ShapeDropMarks drop={target.drop} />}
          {target !== null && target.kind === 'band' && (
             <>
                <TemplateBandMarks bands={target.drop.bands} target={target.drop.band} />
@@ -59,11 +65,7 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
             <>
                <TemplateBandMarks bands={target.drop.bands} target={null} />
                <GuideLines guides={target.drop.guides} />
-               <div
-                  aria-hidden="true"
-                  className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8"
-                  style={markBoxOf(target.drop.frame)}
-               />
+               <div aria-hidden="true" className={DROP_FRAME_CLASS} style={markBoxOf(target.drop.frame)} />
             </>
          )}
          {/* As wide as the catalog, so the card's thumbnail keeps the size the catalog's width gives it. */}
@@ -117,11 +119,34 @@ function PlacedDropMarks({ drop }: { drop: PlacedCardDrop }) {
                position="fixed"
             />
          )}
-         <div
-            aria-hidden="true"
-            className="pointer-events-none fixed z-[9999] rounded-[2px] border-[1.5px] border-dashed border-accent-fill bg-accent-fill/8"
-            style={frame}
-         />
+         <div aria-hidden="true" className={DROP_FRAME_CLASS} style={frame} />
+      </>
+   )
+}
+
+/** A Shapes card held over the page: the frame it lands as, the guides it snapped to, the open template's bands, and
+ *  under the frame a chip naming the page template it becomes an item of. */
+function ShapeDropMarks({ drop }: { drop: ShapeCardDrop }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const master = findMaster(editing.document, drop.masterId)
+   const frame = markBoxOf(drop.frame)
+   return (
+      <>
+         {drop.bands !== null && <TemplateBandMarks bands={drop.bands} target={null} />}
+         <GuideLines guides={drop.guides} />
+         <div aria-hidden="true" className={DROP_FRAME_CLASS} style={frame} />
+         {master !== null && (
+            <span
+               aria-hidden="true"
+               data-shape-drop-chip=""
+               className="pointer-events-none fixed z-[9999] flex items-center gap-1 whitespace-nowrap rounded border border-template bg-raised px-1.5 py-px text-[10.5px] font-semibold leading-[15px] text-template"
+               style={{ left: frame.left, top: frame.top + frame.height + PAGE_CHIP_GAP_PX }}
+            >
+               <LayoutTemplate size={11} />
+               {t.typstMenuTitleNamed.replace('{kind}', () => t.typstPanelPageItem).replace('{name}', () => master.name)}
+            </span>
+         )}
       </>
    )
 }

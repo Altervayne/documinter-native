@@ -20,6 +20,7 @@ let root: Root
 let resized: FrameHandle[]
 let reset: FrameHandle[]
 let turned: number
+let endsPressed: string[]
 
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -29,6 +30,7 @@ beforeEach(() => {
    resized = []
    reset = []
    turned = 0
+   endsPressed = []
 })
 
 afterEach(() => {
@@ -51,6 +53,7 @@ function render(shown: PlacedChromeView): void {
       rotateTitle:   'Drag to rotate. Shift: 15 deg steps.',
       onResizeStart: handle => resized.push(handle),
       onRotateStart: () => { turned += 1 },
+      onLineEndStart: end => { endsPressed.push(end) },
       onHandleReset: handle => reset.push(handle),
    })))
 }
@@ -61,7 +64,7 @@ function handlesShown(): (string | null)[] {
 
 describe('the chrome of a placed item', () => {
    it('gives a frame eight handles and a rotation handle, turned with the frame', () => {
-      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null } }))
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null, lineEnds: null } }))
       expect(handlesShown()).toEqual(['rotate', ...FRAME_HANDLES])
       const box = container.querySelector('[data-placed-handle="e"]')?.parentElement as HTMLElement
       expect(box.style.transform).toBe('rotate(-10deg)')
@@ -69,15 +72,25 @@ describe('the chrome of a placed item', () => {
    })
 
    it('leaves the rotation handle out of a frame that cannot turn', () => {
-      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: false, dashed: false, titles: null } }))
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: false, dashed: false, titles: null, lineEnds: null } }))
       expect(handlesShown()).toEqual([...FRAME_HANDLES])
    })
 
    it('says on an image frame what its corners and its sides do', () => {
-      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: { corner: 'Corner', side: 'Side' } } }))
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: { corner: 'Corner', side: 'Side' }, lineEnds: null } }))
       const titleOf = (handle: string): string | null | undefined => container.querySelector(`[data-placed-handle="${handle}"]`)?.getAttribute('title')
       expect(['nw', 'ne', 'se', 'sw'].map(titleOf)).toEqual(['Corner', 'Corner', 'Corner', 'Corner'])
       expect(['n', 'e', 's', 'w'].map(titleOf)).toEqual(['Side', 'Side', 'Side', 'Side'])
+   })
+
+   it('gives a line a handle on each end, where the ends are on the page, and no frame or rotation handle', () => {
+      const line = { centerX: 300, centerY: 200, width: 120, height: 0, rotation: 0 }
+      render(view({ handles: { frame: line, handles: [], canRotate: false, dashed: false, titles: null, lineEnds: { start: { x: 240, y: 200 }, end: { x: 360, y: 200 } } } }))
+      expect(handlesShown()).toEqual(['line-start', 'line-end'])
+      const end = container.querySelector('[data-placed-handle="line-end"]') as HTMLElement
+      expect([end.style.left, end.style.top]).toEqual(['360px', '200px'])
+      act(() => { end.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+      expect(endsPressed).toEqual(['end'])
    })
 
    it('draws a picture in a frame of a new shape by its fit', () => {
@@ -89,7 +102,7 @@ describe('the chrome of a placed item', () => {
    })
 
    it('hands a press on a handle to the resize, a double-click to the reset, and the rotation handle to the turn', () => {
-      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null } }))
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null, lineEnds: null } }))
       const east = container.querySelector('[data-placed-handle="e"]') as HTMLElement
       act(() => { east.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
       act(() => { east.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })

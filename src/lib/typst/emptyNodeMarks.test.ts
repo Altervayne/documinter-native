@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import { emptyNodeMarks } from './emptyNodeMarks'
-import { flowDocument, leaf } from './emitTestDocuments'
+import { flowDocument, leaf, testMaster } from './emitTestDocuments'
 import type { ClickRegion } from './compilePreview'
 
 function region(id: string, page: number, y: number): ClickRegion {
@@ -23,6 +23,16 @@ describe('empty node marks', () => {
          { nodeId: 'inner', kind: 'heading', choosesFile: false, opensEditor: true, region: clickMap[4] },
       ])
       expect(emptyNodeMarks(document, clickMap, 1).map(mark => mark.nodeId)).toEqual(['empty'])
+   })
+
+   it('marks no shape item: it holds nothing, yet prints', () => {
+      const withShape = flowDocument([leaf('flow', 'p', { richText: [{ text: 'Text' }] })], {
+         masters: [testMaster({ items: [{
+            kind: 'placed', id: 'rule', align: 'top-left', dx: { unit: 'mm', value: 20 }, dy: { unit: 'mm', value: 40 }, width: { unit: 'mm', value: 170 },
+            layer: 'background', frame: { stroke: { widthPt: 1, color: '#7d8a9c' } }, shape: { kind: 'line' }, body: [],
+         }] })],
+      })
+      expect(emptyNodeMarks(withShape, [region('rule', 0, 113)], 0)).toEqual([])
    })
 
    it('promises a double-click only where one opens an editor', () => {

@@ -212,6 +212,21 @@ describe('where a paste is allowed', () => {
       const result = pasteNodes(document, await copy(document, 'paragraph'), after('stamp'), sequentialIds('n'), { target: template })
       expect(result.touched).toEqual([])
    })
+
+   it('never puts a node into a shape item, which holds nothing, and lands beside it instead', async () => {
+      const band: PlacedNode = {
+         kind: 'placed', id: 'band', align: 'top-left', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, width: { unit: 'mm', value: 210 },
+         height: { unit: 'mm', value: 30 }, layer: 'background', frame: { fill: '#1f3a5f' }, shape: { kind: 'rectangle' }, body: [],
+      }
+      const decorated = { ...document, masters: [{ ...document.masters[0], items: [...document.masters[0].items, band] }, ...document.masters.slice(1)] }
+      const payload = await copy(document, 'paragraph')
+      const into = pasteNodes(decorated, payload, { kind: 'body', parent: { kind: 'body', nodeId: 'band' }, index: 0, replaces: null }, sequentialIds('n'), { target: template })
+      expect(into.touched).toEqual([])
+      expect(pasteRefusal(decorated, payload, { kind: 'body', parent: { kind: 'body', nodeId: 'band' }, index: 0, replaces: null }, { target: template })).toBe('other')
+      const beside = pasteNodes(decorated, await copy(document, 'stamp'), after('band'), sequentialIds('n'), { target: template })
+      expect(beside.touched).toEqual(['n-1'])
+      expect(findNode(beside.document, 'band')?.node).toMatchObject({ body: [] })
+   })
 })
 
 describe('a page background paste', () => {

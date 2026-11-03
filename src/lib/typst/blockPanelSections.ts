@@ -9,7 +9,8 @@
  * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section. Data never shows for a
  * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
  * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
- * above and below the group. Outside template mode, page template content shows only what filling it allows.
+ * above and below the group. Outside template mode, page template content shows only what filling it allows. A shape
+ * item holds nothing: no content, no slot, and its paint is not a frame style.
  */
 
 // -- Lib Imports --
@@ -239,7 +240,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    if (item !== null) add('placement', item.layer !== undefined)
    if (item !== null || imageFrame !== null || cellOfNode(document, nodeId) !== null) add('frame', frameChanged(document, node, item, leaf))
    // A fill or a border read from the data is a frame style in use, whatever the item stores itself.
-   if (item !== null) add('frameStyle', item.frame !== undefined || item.from !== undefined, item.frame !== undefined || item.from !== undefined)
+   if (item !== null && item.shape === undefined) add('frameStyle', item.frame !== undefined || item.from !== undefined, item.frame !== undefined || item.from !== undefined)
    if (template !== null && (template.lockOf !== null || template.showsOn)) {
       const entry = templateEntryOf(document, nodeId)
       add('template', template.lockOf?.lock !== undefined || (template.showsOn && entry?.showsOn !== 'every'))

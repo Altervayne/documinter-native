@@ -2,8 +2,8 @@
  * Where what a placed frame holds sits inside it: left, centered or right, and top, middle or bottom, as one block.
  * A paragraph inside with an alignment of its own keeps it; one without follows the frame. The vertical part takes
  * effect only in a frame with a height, since a frame without one is as tall as its content; it is kept for when a
- * height comes back. An image frame has none: its fit places its picture. The top left, Typst's own, is the default
- * and is stored absent.
+ * height comes back. An image frame has none: its fit places its picture. Nor does a shape item, which holds nothing.
+ * The top left, Typst's own, is the default and is stored absent.
  */
 
 // -- Utils Imports --
@@ -40,17 +40,18 @@ export function contentAlignOf(node: PlacedNode): PlacedContentAlign {
    return node.contentAlign ?? DEFAULT_CONTENT_ALIGN
 }
 
-/** Which parts of the alignment take effect in a frame: none in an image frame, else the horizontal part, and the
- *  vertical part too once the frame has a height. */
+/** Which parts of the alignment take effect in a frame: none in an image frame or a shape item, else the
+ *  horizontal part, and the vertical part too once the frame has a height. */
 export function contentAlignReach(node: PlacedNode): ContentAlignReach {
-   if (isImageFrame(node)) return 'none'
+   if (isImageFrame(node) || node.shape !== undefined) return 'none'
    return node.height === undefined ? 'horizontal' : 'both'
 }
 
-/** Sets where what a placed frame holds sits inside it, the top left stored absent. An image frame refuses it. */
+/** Sets where what a placed frame holds sits inside it, the top left stored absent. An image frame and a shape item
+ *  refuse it. */
 export function setPlacedContentAlign(document: TypstDocument, id: NodeId, align: PlacedContentAlign): OperationResult {
    const location = findNode(document, id)
-   if (location === null || location.node.kind !== 'placed' || isImageFrame(location.node)) return unchanged(document)
+   if (location === null || location.node.kind !== 'placed' || contentAlignReach(location.node) === 'none') return unchanged(document)
    if (!HORIZONTALS.has(align.horizontal) || !VERTICALS.has(align.vertical)) return unchanged(document)
    const node = location.node
    const current = contentAlignOf(node)

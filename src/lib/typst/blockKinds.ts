@@ -24,6 +24,9 @@ export type CatalogBlockKind =
    | 'image' | 'figure' | 'table' | 'graph' | 'diagram'
    | 'math' | 'code' | 'raw'
 
+/** A kind a Shapes card inserts: a page item drawing that shape, with nothing in it. */
+export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
+
 /** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts. */
 export type TypstBlockKind = CatalogBlockKind | 'title'
 
@@ -77,6 +80,8 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
 ]
 
 export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout', 'media', 'advanced']
+
+export const SHAPE_CARD_KINDS: readonly ShapeCardKind[] = ['rectangle', 'ellipse', 'line', 'polygon', 'star']
 
 const DENSITY_RANK: Record<CatalogDensity, number> = { focused: 0, standard: 1, pro: 2 }
 
@@ -214,6 +219,10 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
       case 'page-number': return t.typstCatalogPageNumberInfo
       case 'repeat':     return t.typstCatalogRepeatInfo
    }
+}
+
+export function isShapeCardKind(kind: CatalogBlockKind | ShapeCardKind): kind is ShapeCardKind {
+   return (SHAPE_CARD_KINDS as readonly string[]).includes(kind)
 }
 
 /** Whether a card inserts into a page template only: offered while the template is open, disabled with a hint

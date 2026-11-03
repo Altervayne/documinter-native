@@ -99,3 +99,22 @@ describe('a Placed item card over a document with no block to anchor to', () => 
       expect(puck().textContent).toContain('Add a block first')
    })
 })
+
+describe('a Shapes card held over the page', () => {
+   it('shows the frame it lands as and, under it, the template it becomes an item of', () => {
+      const blank = blankTypstDocument({ masterName: 'Letterhead', newId: sequentialIds('n') })
+      const drop = {
+         page: 0, frame: { left: 100, top: 50, right: 200, bottom: 140 }, framePt: { x: 0, y: 0, width: 100, height: 90 }, guides: [],
+         masterId: blank.masters[0].id, pages: 'first' as const, dx: { unit: 'mm' as const, value: 0 }, dy: { unit: 'mm' as const, value: 0 }, lock: null, bands: null,
+      }
+      const drag: CatalogCardDrag = { kind: 'paragraph', pointerX: 150, pointerY: 95, cardWidth: 180, catalogWidth: 220, isOverCanvas: true, target: { kind: 'shape', drop }, isRefused: false }
+      const editing = { document: blank } as unknown as TypstEditing
+      const overlay = createElement(TypstEditingProvider, { value: editing, children: createElement(CatalogDragOverlay, { drag }) })
+      act(() => root.render(createElement(LangProvider, { lang: 'en', setLang: () => {}, children: overlay })))
+      const chip = document.body.querySelector<HTMLElement>('[data-shape-drop-chip]')
+      expect(chip?.textContent).toBe('Page item: Letterhead')
+      expect([chip?.style.left, chip?.style.top]).toEqual(['100px', '146px'])
+      const frame = Array.from(document.body.querySelectorAll<HTMLElement>('.border-dashed')).find(element => element.style.width === '100px')
+      expect(frame?.style.height).toBe('90px')
+   })
+})

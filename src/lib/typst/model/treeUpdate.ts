@@ -175,13 +175,17 @@ export function placedFitsPlace(node: PlacedNode, isPageItem: boolean, region: R
    return region !== 'flow' || node.lock === undefined
 }
 
-/** Whether these nodes may sit in the given list: master items take placed nodes only, a break sits at the
- *  top level of the main flow and names an existing master if any, a page number sits in page template content,
- *  every placed node carries the fields its place allows, and repeats and templates keep their rules
- *  (repeatPlacement.ts). */
+/** Whether these nodes may sit in the given list: master items take placed nodes only, a shape item's body takes
+ *  none, a break sits at the top level of the main flow and names an existing master if any, a page number sits in
+ *  page template content, every placed node carries the fields its place allows, and repeats and templates keep
+ *  their rules (repeatPlacement.ts). */
 export function nodesFitParent(document: TypstDocument, nodes: readonly FlowNode[], context: ParentContext): boolean {
    if (context.parent.kind === 'masterRegion' && context.parent.region === 'items') {
       if (!nodes.every(node => node.kind === 'placed')) return false
+   }
+   if (context.parent.kind === 'body' && nodes.length > 0) {
+      const holder = findNode(document, context.parent.nodeId)?.node
+      if (holder?.kind === 'placed' && holder.shape !== undefined) return false
    }
    if (!repeatsFitList(document, nodes, context.region, context.ancestors)) return false
    let fits = true

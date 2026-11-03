@@ -211,6 +211,40 @@ describe('a catalog card inserted while the page template is open', () => {
    })
 })
 
+describe('a Shapes card', () => {
+   const blank = () => blankTypstDocument({ masterName: 'Page', newId: sequentialIds('blank') })
+   const at = { dx: { unit: 'mm' as const, value: 20 }, dy: { unit: 'mm' as const, value: 14 } }
+
+   it('makes a page item behind the text that holds nothing, a line with no height', () => {
+      const star = newCatalogNode('star', t, sequentialIds('star'))
+      expect(star).toMatchObject({ kind: 'placed', layer: 'background', shape: { kind: 'star', points: 5, innerRatio: 0.45 }, body: [] })
+      expect(star).toMatchObject({ width: { unit: 'mm', value: 30 }, height: { unit: 'mm', value: 28.5 } })
+      const line = newCatalogNode('line', t, sequentialIds('line'))
+      expect(line).toMatchObject({ shape: { kind: 'line' }, width: { unit: 'mm', value: 60 }, frame: { stroke: { widthPt: 1 } } })
+      expect('height' in line).toBe(false)
+   })
+
+   it('lands on the page list its place names, with the lock it names', () => {
+      const document = blank()
+      const ellipse = newCatalogNode('ellipse', t, sequentialIds('halo'))
+      const result = insertCatalogNode(document, ellipse, { kind: 'pageShape', masterId: 'blank-1', pages: 'first', ...at, lock: null })
+      expect(result.touched).toEqual([ellipse.id])
+      expect(result.document.masters[0].items).toEqual([])
+      expect(result.document.masters[0].first?.items?.[0]).toMatchObject({ id: ellipse.id, align: 'top-left', ...at, layer: 'background', body: [] })
+      expect(result.document.masters[0].first?.items?.[0].lock).toBeUndefined()
+   })
+
+   it('lands as a position locked item of the template from a click there, and never in a list of the flow', () => {
+      const document = blank()
+      const rectangle = newCatalogNode('rectangle', t, sequentialIds('band'))
+      const clicked = insertCatalogNode(document, rectangle, { kind: 'pageItem', masterId: 'blank-1', itemId: 'unused', ...at })
+      expect(clicked.document.masters[0].items[0]).toMatchObject({ id: rectangle.id, lock: 'position', shape: { kind: 'rectangle' } })
+      for (const place of [{ kind: 'end' }, { kind: 'flowIndex', index: 0 }, { kind: 'after', nodeId: document.flow[0].id }] as const) {
+         expect(insertCatalogNode(document, rectangle, place).document).toBe(document)
+      }
+   })
+})
+
 describe('Insert above and Insert below', () => {
    const stamp: PlacedNode = { kind: 'placed', id: 'stamp', dx: { unit: 'mm', value: 0 }, dy: { unit: 'mm', value: 0 }, body: [leaf('stamp-text', 'p')] }
    const guide = (): TypstDocument => flowDocument(

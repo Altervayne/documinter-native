@@ -91,7 +91,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/SaveTypstTemplateDialog.tsx':                  { uses: 1,  roles: ['focus'] },
    'organisms/TypstBlockPanel/CalloutColorField.tsx':        { uses: 1,  roles: ['selection'] },
    'organisms/TypstBlocksPanel/BlockCard.tsx':               { uses: 4,  roles: ['selection', 'active'] },
-   'organisms/TypstBlocksPanel/CatalogDragOverlay.tsx':      { uses: 5,  roles: ['active'] },
+   'organisms/TypstBlocksPanel/CatalogDragOverlay.tsx':      { uses: 3,  roles: ['active'] },
    'organisms/TypstBlocksPanel/index.tsx':                   { uses: 1,  roles: ['focus'] },
    'organisms/TypstCanvasBar.tsx':                           { uses: 3,  roles: ['active'] },
    'organisms/TypstDataPanel/FieldDragOverlay.tsx':          { uses: 1,  roles: ['active'] },

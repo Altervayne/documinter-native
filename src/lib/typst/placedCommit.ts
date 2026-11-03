@@ -6,13 +6,14 @@
  * anchor, so an anchor that started on an earlier page would carry it there). A page no block starts on takes no
  * item, unless the item is already anchored on that page. An item of a repeat's template is one item drawn in every
  * copy: a move keeps its anchor and writes its offsets, the same in every copy, and never re-anchors it to a block
- * of the page (another copy's, or one outside the repeat).
+ * of the page (another copy's, or one outside the repeat). A shape card makes a
+ * page item wherever it is dropped: on the open template, or from a document page by the Stay on page rule.
  */
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from './compilePreview'
-import type { Length, NodeId, PlacedNode, TypstDocument } from './model/types'
-import type { PageRect } from './pageContentArea'
+import type { Length, MasterPages, NodeId, PlacedLock, PlacedNode, TypstDocument } from './model/types'
+import type { PageRect, PageSize } from './pageContentArea'
 import type { PlacedGeometry, PlacedPosition, PlacedTarget } from './model/placedOperations'
 import type { PlacedReference } from './placedGeometry'
 import type { FrameHandle } from './placedTransform'
@@ -21,7 +22,8 @@ import type { FrameHandle } from './placedTransform'
 import { findNode } from './model/nodeIndex'
 import { anchorOf } from './model/placedAnchors'
 import { isInTemplate } from './model/repeatPlacement'
-import { anchorReference, offsetsForRect, reanchorTarget, unrotatedRect } from './placedGeometry'
+import { anchorReference, offsetsForRect, orientedFrameOf, reanchorTarget, unrotatedRect } from './placedGeometry'
+import { planStayOnPage } from './placedPosition'
 import { regionOf } from './copyRegions'
 import { lengthToPt, ptToMm, PT_PER_MM } from './pageContentArea'
 import { PLACED_DEFAULT_WIDTH } from './catalogInsertion'
@@ -53,6 +55,16 @@ export interface PlacedMoveInput {
    currentPage:      number
    currentReference: PlacedReference
    regions:          readonly ClickRegion[]
+}
+
+/** Where a new shape item dropped on a page goes: a page list of a master (every page when `pages` is null), at
+ *  offsets from the page's top-left corner, with the lock it starts with. */
+export interface ShapeDrop {
+   masterId: NodeId
+   pages:    MasterPages | null
+   dx:       Length
+   dy:       Length
+   lock:     PlacedLock | null
 }
 
 /** Where a new placed item dropped on the page goes: right before `anchorId`, at offsets from it. */
@@ -114,14 +126,27 @@ export function planPlacedDrop(document: TypstDocument, page: number, frameRect:
    return { anchorId, ...offsetsForRect(reference, frameRect), reference }
 }
 
-/** The frame a Placed item card shows at a page point: a new item's width, one line tall, centered on the point. */
-export function placedDropFrame(point: { x: number; y: number }): PageRect {
+/** The frame a card shows at a page point, centered on the point: by default a new placed item's width, one line
+ *  tall; a shape card's is its drop size. */
+export function placedDropFrame(
+   point: { x: number; y: number },
+   size:  { widthPt: number; heightPt: number } = { widthPt: PLACED_DROP_WIDTH_PT, heightPt: PLACED_DROP_HEIGHT_PT },
+): PageRect {
    return {
-      x:      point.x - PLACED_DROP_WIDTH_PT / 2,
-      y:      point.y - PLACED_DROP_HEIGHT_PT / 2,
-      width:  PLACED_DROP_WIDTH_PT,
-      height: PLACED_DROP_HEIGHT_PT,
+      x:      point.x - size.widthPt / 2,
+      y:      point.y - size.heightPt / 2,
+      width:  size.widthPt,
+      height: size.heightPt,
    }
+}
+
+/** Where a shape card dropped with its frame at `frameRect` on `page` (laid out with `masterId`) lands. With the
+ *  template open (`inTemplate`) it joins the template's every-page list, position locked as every item made there;
+ *  from a document page it joins the list for that page, first or following, and starts free. */
+export function planShapeDrop(page: number, frameRect: PageRect, pageSize: PageSize, masterId: NodeId, inTemplate: boolean): ShapeDrop {
+   const plan = planStayOnPage({ page, box: orientedFrameOf(frameRect, 0) }, pageSize, masterId)
+   const pages = inTemplate || plan.target.kind !== 'page' ? null : plan.target.pages
+   return { masterId, pages, dx: plan.position.dx, dy: plan.position.dy, lock: inTemplate ? 'position' : null }
 }
 
 /** What a resize to `frame` writes: the frame's size in millimetres, and the offsets that keep the resized frame

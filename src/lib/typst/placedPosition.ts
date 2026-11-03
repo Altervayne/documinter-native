@@ -31,8 +31,9 @@ export interface PositionPlan {
 // # PUBLIC API #
 // ##############
 
-/** Stay on page: the item joins the template the page is laid out with, on the pages from that one on. */
-export function planStayOnPage(item: PlacedCanvasTarget, pageSize: PageSize, masterIdOfPage: NodeId): PositionPlan {
+/** Stay on page: the item joins the template the page is laid out with, on the pages from that one on. A new
+ *  shape dropped on a document page joins it by the same rule. */
+export function planStayOnPage(item: Pick<PlacedCanvasTarget, 'page' | 'box'>, pageSize: PageSize, masterIdOfPage: NodeId): PositionPlan {
    const reference = pageItemReference('top-left', pageSize)
    return {
       target:   { kind: 'page', masterId: masterIdOfPage, pages: item.page === 0 ? 'first' : 'following' },

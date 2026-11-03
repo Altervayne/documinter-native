@@ -141,6 +141,9 @@ function landings(document: TypstDocument, nodes: readonly FlowNode[], place: In
       }
       case 'pageItem':
          return [{ parent: masterRegionParent(place.masterId, 'items', null), index: findMaster(document, place.masterId)?.items.length ?? 0 }]
+      // A shape card's drop makes a new item and takes no paste.
+      case 'pageShape':
+         return []
       case 'after': {
          const location = findNode(document, place.nodeId)
          if (location === null) return []

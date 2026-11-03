@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { keepsItsAnchor, planPlacedDrop, planPlacedMove, planPlacedResize, placedDropFrame } from './placedCommit'
+import { keepsItsAnchor, planPlacedDrop, planPlacedMove, planPlacedResize, planShapeDrop, placedDropFrame } from './placedCommit'
 import { PT_PER_MM, ptToMm } from './pageContentArea'
 import type { ClickRegion } from './compilePreview'
 import type { BlockNode, FlowNode, PlacedNode, TypstDocument } from './model/types'
@@ -149,6 +149,21 @@ describe('planPlacedDrop', () => {
 
    it('finds nothing to anchor on a page no block starts on', () => {
       expect(planPlacedDrop(invoice(), 1, placedDropFrame({ x: 300, y: 80 }), REGIONS.filter(entry => entry.id !== 'rest'))).toBeNull()
+   })
+})
+
+describe('planShapeDrop', () => {
+   const A4 = { widthPt: 595.28, heightPt: 841.89 }
+
+   it('centers the frame on the point at the shape\'s size, a line with no height', () => {
+      expect(placedDropFrame({ x: 300, y: 250 }, { widthPt: 100, heightPt: 0 })).toEqual({ x: 250, y: 250, width: 100, height: 0 })
+   })
+
+   it('makes a free item of the page\'s list from a document page, a position locked one of every page from the template', () => {
+      const frame = { x: 10 * PT_PER_MM, y: 20 * PT_PER_MM, width: 30 * PT_PER_MM, height: 30 * PT_PER_MM }
+      expect(planShapeDrop(0, frame, A4, 'master', false)).toEqual({ masterId: 'master', pages: 'first', dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 20 }, lock: null })
+      expect(planShapeDrop(3, frame, A4, 'master', false).pages).toBe('following')
+      expect(planShapeDrop(3, frame, A4, 'master', true)).toMatchObject({ pages: null, lock: 'position' })
    })
 })
 
