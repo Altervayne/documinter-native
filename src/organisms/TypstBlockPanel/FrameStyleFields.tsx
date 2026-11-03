@@ -13,6 +13,7 @@ import type { EnteredLength } from '../../lib/lengthUnits'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
+import { solidFill } from '../../lib/typst/model/placedPaint'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { enteredLength, enteredPoints } from '../../lib/lengthUnits'
 import { storedLengthOf } from '../../lib/typst/panelLengths'
@@ -109,7 +110,7 @@ export function FrameStyleFields({ node }: { node: PlacedNode }) {
             reset={node.frame?.fill === undefined ? null : toNone({ fill: null }, 'fill')}
          >
             <ColorField
-               color={node.frame?.fill ?? null}
+               color={solidFill(node.frame) ?? null}
                title={t.typstPlacedFillColor}
                noneLabel={t.typstPlacedNoColor}
                onPick={color => setFrame({ fill: color }, 'fill')}

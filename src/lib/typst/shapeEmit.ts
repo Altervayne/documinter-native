@@ -2,15 +2,17 @@
  * A shape item in native Typst, so the exported source needs no helper: a rect, an ellipse, a line in a box of no
  * height, or a polygon of percent points in a box of the frame's size, which the points fill. No clip: it would cut
  * the outer half of the stroke at the frame. A stroke keeps the plain `width + paint` form unless a dash, cap or join
- * is set. Typst has no group opacity, so an item's opacity scales the alpha of each color it paints instead.
+ * is set. Typst has no group opacity, so an item's opacity scales the alpha of each color it paints instead, each
+ * gradient stop and a tiling's color included.
  */
 
 // -- Utils Imports --
-import { typstLength } from './documintStyle'
+import { typstLength, typstRgb } from './documintStyle'
 import { regularPolygonPoints, starPoints } from './shapeGeometry'
+import { tilingSource } from './tilingPresets'
 
 // -- Type Imports --
-import type { PlacedNode, PlacedShape, PlacedStroke } from './model/types'
+import type { GradientStop, PlacedGradient, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke } from './model/types'
 import type { ShapePoint } from './shapeGeometry'
 
 // #########
@@ -38,6 +40,17 @@ function sizeSettings(placed: PlacedNode): string[] {
    ]
 }
 
+/** A gradient's stops as Typst `(color, ratio)` pairs. Typst wants the first at 0 % and the last at 100 %, so an end
+ *  stop short of the edge is repeated there, its color running on to the edge. */
+function gradientStops(gradient: PlacedGradient, opacity: number | undefined): string[] {
+   const stops: GradientStop[] = [...gradient.stops]
+   const first = stops[0]
+   const last = stops[stops.length - 1]
+   if (first.at > 0) stops.unshift({ color: first.color, at: 0 })
+   if (last.at < 1) stops.push({ color: last.color, at: 1 })
+   return stops.map(stop => `(${typstRgb(scaledAlpha(stop.color, opacity))}, ${percent(stop.at)})`)
+}
+
 function pointsBox(placed: PlacedNode, settings: readonly string[], points: readonly ShapePoint[]): string {
    const vertices = points.map(point => `(${percent(point.x)}, ${percent(point.y)})`)
    return `#box(${[...sizeSettings(placed), `polygon(${[...settings, ...vertices].join(', ')})`].join(', ')})`
@@ -62,6 +75,15 @@ export function transparentized(expression: string, opacity: number | undefined,
    return mayBeNone
       ? `{ let paint = ${expression}; if paint == none { none } else { paint.transparentize(${scale}) } }`
       : `${expression}.transparentize(${scale})`
+}
+
+/** A fill as a Typst paint, every alpha in it scaled by `opacity`: a color, a gradient over the shape's own bounds, or
+ *  a tiling. */
+export function paintSource(paint: PlacedPaint, opacity: number | undefined): string {
+   if (typeof paint === 'string') return typstRgb(scaledAlpha(paint, opacity))
+   if (paint.kind === 'tiling') return tilingSource(paint, typstRgb(scaledAlpha(paint.color, opacity)))
+   const angle = paint.angle === undefined ? [] : [`angle: ${paint.angle}deg`]
+   return `gradient.${paint.type}(${[...gradientStops(paint, opacity), ...angle].join(', ')})`
 }
 
 /** A border in `paint`: `width + paint`, or the stroke dictionary when a dash, cap or join is set. */

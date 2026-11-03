@@ -2,8 +2,8 @@
  * The one reader of a stored Typst payload. It checks the structure strictly and refuses anything malformed
  * instead of guessing (an unknown key, a wrong type, a page break inside a container, a page number outside
  * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields, a
- * slot setting on a leaf that is not a text leaf, a quote's source on any other leaf, a shape item holding a body, or
- * a node kind it does not know), naming the path of the first fault.
+ * slot setting on a leaf that is not a text leaf, a quote's source on any other leaf, a shape item holding a body, a
+ * gradient or a tiling off a shape item, or a node kind it does not know), naming the path of the first fault.
  * A payload from a newer version is reported as such, so the app can say "made with a newer Documinter"
  * rather than hide the file. What is sound but inconsistent (a duplicate id, a dangling master switch) is
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
@@ -41,6 +41,7 @@ import { COMPARISON_OPERATORS, isDateOperator, isOrderOperator, operandKind } fr
 import { TYPST_NODES_FORMAT, TYPST_NODES_VERSION } from './nodesPayload'
 import { numberingProblem } from './treeNumbering'
 import { mapEveryNode } from './treeUpdate'
+import { TILING_PRESETS } from './placedPaint'
 import { TYPST_DOCUMENT_VERSION } from './types'
 import { repairRanges, repairTable, validateTypstDocument } from './validate'
 
@@ -129,6 +130,9 @@ const SHAPE_KINDS:     ReadonlySet<string> = new Set(['rectangle', 'ellipse', 'l
 const STROKE_DASHES:   ReadonlySet<string> = new Set(['dashed', 'dotted'])
 const STROKE_CAPS:     ReadonlySet<string> = new Set(['round', 'square'])
 const STROKE_JOINS:    ReadonlySet<string> = new Set(['round', 'bevel'])
+const PAINT_KINDS:     ReadonlySet<string> = new Set(['gradient', 'tiling'])
+const GRADIENT_TYPES:  ReadonlySet<string> = new Set(['linear', 'radial', 'conic'])
+const TILING_NAMES:    ReadonlySet<string> = new Set(TILING_PRESETS)
 
 // ##############
 // # PRIMITIVES #
@@ -251,8 +255,48 @@ function checkPlacedFrame(value: unknown, path: string): void {
       optional(stroke, 'join', strokePath, (join, joinPath) => expectOneOf(join, joinPath, STROKE_JOINS))
    })
    optional(frame, 'radius', path, checkNonNegativeLength)
-   optional(frame, 'fill', path, checkPaintColor)
+   optional(frame, 'fill', path, checkFill)
    optional(frame, 'inset', path, checkNonNegativeLength)
+}
+
+/** Two or more stops, each at a position from 0 to 1 and none before the one ahead of it; an angle on a linear or a
+ *  conic gradient only. */
+function checkGradient(gradient: JsonObject, path: string): void {
+   expectKeys(gradient, path, ['kind', 'type', 'stops', 'angle'])
+   const type = expectOneOf(gradient.type, `${path}.type`, GRADIENT_TYPES)
+   const stops = expectArray(gradient.stops, `${path}.stops`)
+   if (stops.length < 2) fail(`${path}.stops`, 'expected two or more stops')
+   let previous = 0
+   stops.forEach((stopValue, index) => {
+      const stopPath = `${path}.stops[${index}]`
+      const stop = expectObject(stopValue, stopPath)
+      expectKeys(stop, stopPath, ['color', 'at'])
+      checkPaintColor(stop.color, `${stopPath}.color`)
+      const at = expectNumber(stop.at, `${stopPath}.at`)
+      if (at < previous || at > 1) fail(`${stopPath}.at`, 'expected a position from 0 to 1, sorted')
+      previous = at
+   })
+   optional(gradient, 'angle', path, (angle, anglePath) => {
+      if (type === 'radial') fail(anglePath, 'a radial gradient has no angle')
+      expectNumber(angle, anglePath)
+   })
+}
+
+/** A frame's fill: a color, or a gradient or a tiling, which only a shape item takes (checked with the item). */
+function checkFill(value: unknown, path: string): void {
+   if (value === null || typeof value !== 'object') {
+      checkPaintColor(value, path)
+      return
+   }
+   const paint = value as JsonObject
+   if (expectOneOf(paint.kind, `${path}.kind`, PAINT_KINDS) === 'gradient') {
+      checkGradient(paint, path)
+      return
+   }
+   expectKeys(paint, path, ['kind', 'preset', 'color', 'spacing'])
+   expectOneOf(paint.preset, `${path}.preset`, TILING_NAMES)
+   checkPaintColor(paint.color, `${path}.color`)
+   checkPositiveLength(paint.spacing, `${path}.spacing`)
 }
 
 function checkCount(value: unknown, path: string, minimum: number, maximum: number): void {
@@ -735,6 +779,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          optional(node, 'opacity', path, checkOpacity)
          if ('shape' in node) checkShapeItem(node, path)
          else if ('opacity' in node) fail(`${path}.opacity`, 'only a shape item has an opacity')
+         else if (typeof (node.frame as JsonObject | undefined)?.fill === 'object') fail(`${path}.frame.fill`, 'only a shape item takes a gradient or a tiling')
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'break':

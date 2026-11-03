@@ -486,4 +486,36 @@ describe('the geometry and paint of a shape item', () => {
       expect(setPlacedFrame(document, 'decor', { stroke: { widthPt: 1, color: '#000000', dash: 'wavy' as 'dashed' } }).document).toBe(document)
       expect(setPlacedFrame(document, 'decor', { fill: '#0000008' }).document).toBe(document)
    })
+
+   it('fills a shape with a gradient or a tiling, stored in a fixed order with a zero angle left out', () => {
+      const document = withShape({ kind: 'rectangle' })
+      const band = setPlacedFrame(document, 'decor', { fill: { angle: 0, stops: [{ at: 0, color: '#1b365d' }, { at: 1, color: '#3f8fb5' }], type: 'linear', kind: 'gradient' } })
+      expect(band.touched).toEqual(['decor'])
+      expect(JSON.stringify(placedIn(band.document, 'decor').frame?.fill)).toBe('{"kind":"gradient","type":"linear","stops":[{"color":"#1b365d","at":0},{"color":"#3f8fb5","at":1}]}')
+      expectRoundTrip(band.document)
+      const halo = setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'conic', stops: [{ color: '#ffffff00', at: 0 }, { color: '#ffffff80', at: 1 }], angle: 90 } })
+      expect(placedIn(halo.document, 'decor').frame?.fill).toMatchObject({ type: 'conic', angle: 90 })
+      const strip = setPlacedFrame(document, 'decor', { fill: { spacing: mm(2.5), color: '#8fa9c7', preset: 'stripes', kind: 'tiling' } })
+      expect(JSON.stringify(placedIn(strip.document, 'decor').frame?.fill)).toBe('{"kind":"tiling","preset":"stripes","color":"#8fa9c7","spacing":{"unit":"mm","value":2.5}}')
+      expectRoundTrip(strip.document)
+      const dropped = insertMasterShape(invoice(), 'master-main', null, 'band', {
+         shape: { kind: 'rectangle' }, at: { dx: mm(0), dy: mm(0) }, width: mm(210), height: mm(30),
+         frame: { fill: { stops: [{ at: 0, color: '#1b365d' }, { at: 1, color: '#3f8fb5' }], type: 'radial', kind: 'gradient' } },
+      })
+      expect(JSON.stringify(placedIn(dropped.document, 'band').frame?.fill)).toBe('{"kind":"gradient","type":"radial","stops":[{"color":"#1b365d","at":0},{"color":"#3f8fb5","at":1}]}')
+   })
+
+   it('refuses a gradient or a tiling off a shape, too few or unsorted stops, a radial angle and a spacing of zero', () => {
+      const document = withShape({ kind: 'rectangle' })
+      const stops = [{ color: '#000000', at: 0 }, { color: '#ffffff', at: 1 }]
+      expect(setPlacedFrame(document, 'seal', { fill: { kind: 'gradient', type: 'linear', stops } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'seal', { fill: { kind: 'tiling', preset: 'dots', color: '#000000', spacing: mm(2) } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'linear', stops: [stops[0]] } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'linear', stops: [stops[1], stops[0]] } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'linear', stops: [stops[0], { color: '#ffffff', at: 1.2 }] } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'radial', stops, angle: 30 } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'linear', stops, angle: Number.NaN } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'tiling', preset: 'dots', color: '#000000', spacing: mm(0) } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: { kind: 'tiling', preset: 'waves' as 'dots', color: '#000000', spacing: mm(2) } }).document).toBe(document)
+   })
 })

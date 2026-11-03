@@ -89,6 +89,10 @@ mod typst_quote_tests;
 #[cfg(test)]
 mod typst_shapes_tests;
 
+// Gradient and tiling fills on shape items: each gradient's kind, stops and angle, the tilings, the scaled alpha.
+#[cfg(test)]
+mod typst_shape_paints_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

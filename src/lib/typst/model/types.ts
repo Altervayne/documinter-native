@@ -540,14 +540,47 @@ export interface PlacedStroke {
    join?:   'round' | 'bevel'
 }
 
+/** A color at a point of a gradient's run, `at` in [0, 1]. */
+export interface GradientStop {
+   /** `#rrggbb` or `#rrggbbaa`. */
+   color: string
+   at:    number
+}
+
+/**
+ * A shape's fill blending two or more stops, sorted by `at`, over the shape's own bounds. A linear gradient runs
+ * along its angle (0 = left to right, turning clockwise) and a conic one starts there; a radial one runs from the
+ * center out.
+ */
+export interface PlacedGradient {
+   kind:   'gradient'
+   type:   'linear' | 'radial' | 'conic'
+   stops:  GradientStop[]
+   /** Degrees, linear and conic only. Absent = 0. */
+   angle?: number
+}
+
+export type TilingPreset = 'stripes' | 'dots' | 'grid' | 'hatch' | 'checks'
+
+/** A shape's fill repeating a preset tile drawn in one color, `spacing` the tile's side. */
+export interface PlacedTiling {
+   kind:    'tiling'
+   preset:  TilingPreset
+   /** `#rrggbb` or `#rrggbbaa`. */
+   color:   string
+   spacing: Length
+}
+
+/** What a frame is filled with: a `#rrggbb` or `#rrggbbaa` color, or, on a shape item only, a gradient or a tiling. */
+export type PlacedPaint = string | PlacedGradient | PlacedTiling
+
 /** The look of a placed item's frame, which is also a shape's paint. Each part is optional; an empty frame is never
  *  stored. */
 export interface PlacedFrame {
    stroke?: PlacedStroke
    /** Rounds a rectangle's corners. */
    radius?: Length
-   /** `#rrggbb` or `#rrggbbaa`. */
-   fill?:   string
+   fill?:   PlacedPaint
    /** The padding between the frame and its body. */
    inset?:  Length
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { emitTypstDocument, previewEmitOptions, typstDocumentSource } from './emitDocument'
 import { flowDocument, leaf, testMaster, TEST_ENVELOPE } from './emitTestDocuments'
-import { scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
+import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
 import type { Length, PlacedNode, PlacedShape, TypstDocument } from './model/types'
 
 const mm = (value: number): Length => ({ unit: 'mm', value })
@@ -84,6 +84,43 @@ describe('opacity', () => {
    })
 })
 
+describe('paintSource', () => {
+   const stops = [{ color: '#1b365d', at: 0 }, { color: '#25527f', at: 0.55 }, { color: '#3f8fb5', at: 1 }]
+
+   it('writes a plain color as today, its alpha scaled by the opacity', () => {
+      expect(paintSource('#1b365d', undefined)).toBe('rgb("#1b365d")')
+      expect(paintSource('#e5b84c', 0.4)).toBe('rgb("#e5b84c66")')
+   })
+
+   it('writes each gradient type with its stops as percent, an angle on a linear or conic one when stored', () => {
+      expect(paintSource({ kind: 'gradient', type: 'linear', stops }, undefined))
+         .toBe('gradient.linear((rgb("#1b365d"), 0%), (rgb("#25527f"), 55%), (rgb("#3f8fb5"), 100%))')
+      expect(paintSource({ kind: 'gradient', type: 'linear', stops, angle: 90 }, undefined))
+         .toBe('gradient.linear((rgb("#1b365d"), 0%), (rgb("#25527f"), 55%), (rgb("#3f8fb5"), 100%), angle: 90deg)')
+      expect(paintSource({ kind: 'gradient', type: 'radial', stops }, undefined))
+         .toBe('gradient.radial((rgb("#1b365d"), 0%), (rgb("#25527f"), 55%), (rgb("#3f8fb5"), 100%))')
+      expect(paintSource({ kind: 'gradient', type: 'conic', stops, angle: -45 }, undefined))
+         .toBe('gradient.conic((rgb("#1b365d"), 0%), (rgb("#25527f"), 55%), (rgb("#3f8fb5"), 100%), angle: -45deg)')
+   })
+
+   it('scales the alpha of every stop by the opacity', () => {
+      expect(paintSource({ kind: 'gradient', type: 'radial', stops: [{ color: '#ffffff', at: 0 }, { color: '#ffffff80', at: 1 }] }, 0.5))
+         .toBe('gradient.radial((rgb("#ffffff80"), 0%), (rgb("#ffffff40"), 100%))')
+   })
+
+   it('runs an end stop short of the edge on to it, as Typst wants the first at 0 % and the last at 100 %', () => {
+      expect(paintSource({ kind: 'gradient', type: 'linear', stops: [{ color: '#000000', at: 0.25 }, { color: '#ffffff', at: 0.6 }] }, undefined))
+         .toBe('gradient.linear((rgb("#000000"), 0%), (rgb("#000000"), 25%), (rgb("#ffffff"), 60%), (rgb("#ffffff"), 100%))')
+      expect(paintSource({ kind: 'gradient', type: 'linear', stops: [{ color: '#000000', at: 0.12345 }, { color: '#ffffff', at: 1 }] }, undefined))
+         .toBe('gradient.linear((rgb("#000000"), 0%), (rgb("#000000"), 12.35%), (rgb("#ffffff"), 100%))')
+   })
+
+   it('writes a tiling of the preset at its spacing, drawn in its color with the opacity applied', () => {
+      const source = paintSource({ kind: 'tiling', preset: 'checks', color: '#8fa9c7', spacing: mm(2.5) }, 0.5)
+      expect(source).toBe('tiling(size: (2.5mm, 2.5mm))[#place(polygon(fill: rgb("#8fa9c780"), (0%, 0%), (50%, 0%), (50%, 50%), (0%, 50%)))#place(polygon(fill: rgb("#8fa9c780"), (50%, 50%), (100%, 50%), (100%, 100%), (50%, 100%)))]')
+   })
+})
+
 describe('a shape item in the emitted document', () => {
    it('keeps its outer box and rotation, with no clip and no frame box around the shape', () => {
       const turned = shapeItem('turned', { kind: 'rectangle' }, { rotation: 20, frame: { fill: '#1b365d' } })
@@ -114,5 +151,24 @@ describe('a shape item in the emitted document', () => {
       const source = sourceOf(bound, { press })
       expect(source).toContain('fill: color-at("sheet.accent", fallback: rgb("#e5b84c")).transparentize(60%)')
       expect(source).toContain('stroke: { let paint = { let paint = color-at("sheet.accent"); if paint == none { none } else { paint.transparentize(60%) } }; if paint == none { none } else { 1pt + paint } }')
+   })
+
+   it('fills with a gradient or a tiling in place of a color', () => {
+      const band = shapeItem('band', { kind: 'rectangle' }, { frame: { fill: { kind: 'gradient', type: 'linear', stops: [{ color: '#1b365d', at: 0 }, { color: '#3f8fb5', at: 1 }] } } })
+      expect(sourceOf(band)).toContain('#rect(width: 40mm, height: 20mm, fill: gradient.linear((rgb("#1b365d"), 0%), (rgb("#3f8fb5"), 100%)), stroke: none)')
+      const strip = shapeItem('strip', { kind: 'star', points: 5, innerRatio: 0.5 }, { frame: { fill: { kind: 'tiling', preset: 'dots', color: '#8fa9c7', spacing: mm(2) } } })
+      expect(sourceOf(strip)).toContain('polygon(fill: tiling(size: (2mm, 2mm))[#place(dx: 30%, dy: 30%, circle(width: 40%, fill: rgb("#8fa9c7")))], stroke: none, (50%, 0%)')
+   })
+
+   it('draws its stored gradient where a fill bound to the data gives no color, a color from the data transparentized once', () => {
+      const bound = shapeItem('bound', { kind: 'ellipse' }, {
+         frame: { fill: { kind: 'gradient', type: 'radial', stops: [{ color: '#e5b84c', at: 0 }, { color: '#b8862b', at: 1 }] } }, from: { fill: 'sheet.accent' }, opacity: 0.4,
+      })
+      const press: TypstDocument['press'] = {
+         fields: [{ key: 'sheet', type: 'object', fields: [{ key: 'accent', type: 'color' }] }],
+         samples: [{ id: 'sample', name: 'Sample', json: '{"sheet": {"accent": "#2980b9"}}' }],
+         activeSample: 'sample',
+      }
+      expect(sourceOf(bound, { press })).toContain('fill: { let paint = color-at("sheet.accent"); if paint == none { gradient.radial((rgb("#e5b84c66"), 0%), (rgb("#b8862b66"), 100%)) } else { paint.transparentize(60%) } }')
    })
 })

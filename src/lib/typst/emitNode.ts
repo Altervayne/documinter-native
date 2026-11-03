@@ -40,6 +40,7 @@ import { typstStringLiteral } from './inlineTypst'
 import { typstLength, typstRgb, typstTrack, typstTrackList } from './documintStyle'
 import { leafAsBlock, leafBindings } from './model/leafBlock'
 import { contentAlignReach } from './model/placedContentAlign'
+import { solidFill } from './model/placedPaint'
 import { isImageFrame } from './model/placedOperations'
 import { flowItemSideIn, type HorizontalSide } from './model/placedAnchors'
 import { repeatNumbersItems } from './model/itemNumbering'
@@ -47,7 +48,7 @@ import { ownRepeatSource } from './model/pressScope'
 import { copyLabel, holdsOpenTree, repeatLoopHead, repeatScope, testScope } from './pressEmit'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
-import { scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
+import { paintSource, scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
@@ -208,13 +209,17 @@ function frameStroke(stroke: PlacedStroke | undefined, bound: string | null, opa
 }
 
 /** A shape's fill and border, each color read from the data when bound and every alpha scaled by its opacity. A
- *  bound color takes the stored one unscaled as its fallback, so the opacity applies once. */
+ *  bound color takes the stored one unscaled as its fallback, so the opacity applies once; a stored gradient or
+ *  tiling is drawn where the data gives no color. */
 function shapePaint(placed: PlacedNode, context: FlowEmitContext): ShapePaint {
    const { frame, opacity } = placed
-   const boundFill = boundColor(placed.from?.fill, frame?.fill, context, 'fill')
-   const fill = boundFill !== null
-      ? transparentized(boundFill, opacity, frame?.fill === undefined)
-      : frame?.fill === undefined ? null : typstRgb(scaledAlpha(frame.fill, opacity))
+   const ownFill = frame?.fill === undefined ? null : paintSource(frame.fill, opacity)
+   const boundFill = boundColor(placed.from?.fill, solidFill(frame), context, 'fill')
+   const fill = boundFill === null
+      ? ownFill
+      : typeof frame?.fill === 'object'
+         ? `{ let paint = ${boundFill}; if paint == none { ${ownFill} } else { ${transparentized('paint', opacity, false)} } }`
+         : transparentized(boundFill, opacity, frame?.fill === undefined)
    const boundStroke = boundColor(placed.from?.strokeColor, frame?.stroke?.color, context, 'strokeColor')
    const strokePaint = boundStroke === null ? null : transparentized(boundStroke, opacity, frame?.stroke === undefined)
    return { fill, stroke: frameStroke(frame?.stroke, strokePaint, opacity) }
@@ -224,7 +229,8 @@ function shapePaint(placed: PlacedNode, context: FlowEmitContext): ShapePaint {
 function frameStyleArguments(placed: PlacedNode, context: FlowEmitContext): string[] {
    const frame = placed.frame
    const stroke = frameStroke(frame?.stroke, boundColor(placed.from?.strokeColor, frame?.stroke?.color, context, 'strokeColor'))
-   const fill = boundColor(placed.from?.fill, frame?.fill, context, 'fill') ?? (frame?.fill === undefined ? null : typstRgb(frame.fill))
+   const solid = solidFill(frame)
+   const fill = boundColor(placed.from?.fill, solid, context, 'fill') ?? (solid === undefined ? null : typstRgb(solid))
    const settings: string[] = []
    if (stroke !== null) settings.push(`stroke: ${stroke}`)
    if (frame?.radius !== undefined) settings.push(`radius: ${typstLength(frame.radius)}`)

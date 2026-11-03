@@ -1,0 +1,82 @@
+[
+  {
+    "id": "text-1",
+    "file": "/main.typ",
+    "start": 358,
+    "end": 725
+  },
+  {
+    "id": "text-2",
+    "file": "/main.typ",
+    "start": 727,
+    "end": 1089
+  },
+  {
+    "id": "text-3",
+    "file": "/main.typ",
+    "start": 1091,
+    "end": 1452
+  },
+  {
+    "id": "text-4",
+    "file": "/main.typ",
+    "start": 1454,
+    "end": 1827
+  },
+  {
+    "id": "band",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 0,
+    "end": 196,
+    "anchor": "place-band"
+  },
+  {
+    "id": "halo",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 198,
+    "end": 418,
+    "anchor": "place-halo"
+  },
+  {
+    "id": "seal",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 420,
+    "end": 798,
+    "anchor": "place-seal"
+  },
+  {
+    "id": "strip",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 800,
+    "end": 1198,
+    "anchor": "place-strip"
+  },
+  {
+    "id": "swatch-dots",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1200,
+    "end": 1413,
+    "anchor": "place-swatch-dots"
+  },
+  {
+    "id": "swatch-grid",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1415,
+    "end": 1671,
+    "anchor": "place-swatch-grid"
+  },
+  {
+    "id": "swatch-hatch",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1673,
+    "end": 2050,
+    "anchor": "place-swatch-hatch"
+  },
+  {
+    "id": "swatch-checks",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 2052,
+    "end": 2372,
+    "anchor": "place-swatch-checks"
+  }
+]

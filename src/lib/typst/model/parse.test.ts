@@ -395,4 +395,40 @@ describe('shape items in a payload', () => {
       expect(malformedPath(at({ frame: { stroke: { widthPt: 1, color: '#000000', join: 'miter' } } }))).toBe('typst.masters[0].items[0].frame.stroke.join')
       expect(malformedPath(at({ frame: { fill: '#1b365d8' } }))).toBe('typst.masters[0].items[0].frame.fill')
    })
+
+   it('reads a gradient of each type and a tiling of each preset on a shape, and writes them back', () => {
+      const stops = [{ color: '#1b365d', at: 0 }, { color: '#25527f80', at: 0.55 }, { color: '#3f8fb5', at: 1 }]
+      const shapes = [
+         item('band', { kind: 'rectangle' }, { frame: { fill: { kind: 'gradient', type: 'linear', stops, angle: 90 } } }),
+         item('seal', { kind: 'star', points: 5, innerRatio: 0.5 }, { frame: { fill: { kind: 'gradient', type: 'radial', stops } } }),
+         item('halo', { kind: 'ellipse' }, { frame: { fill: { kind: 'gradient', type: 'conic', stops: [{ color: '#ffffff', at: 0.2 }, { color: '#ffffff', at: 0.2 }], angle: -45 } }, opacity: 0.5 }),
+         ...['stripes', 'dots', 'grid', 'hatch', 'checks'].map(preset => item(`tiling-${preset}`, { kind: 'rectangle' }, { frame: { fill: { kind: 'tiling', preset, color: '#8fa9c7', spacing: mm(2.5) } } })),
+      ]
+      const raw = edited([[...items], shapes])
+      const parsed = parseTypstDocument(raw)
+      if (parsed.status !== 'ok') throw new Error(JSON.stringify(parsed))
+      expect(parsed.document.masters[0].items).toEqual(shapes)
+      expect(throughJson(parsed.document)).toEqual(raw)
+   })
+
+   it('refuses a gradient or a tiling off a shape, too few or unsorted stops, a radial angle and a spacing of zero', () => {
+      const band = item('band', { kind: 'rectangle' })
+      const at = (fill: unknown) => edited([[...items], [JSON.parse(JSON.stringify({ ...band, frame: { fill } }))]])
+      const gradient = (fields: Record<string, unknown>) => ({ kind: 'gradient', type: 'linear', stops: [{ color: '#000000', at: 0 }, { color: '#ffffff', at: 1 }], ...fields })
+      const tiling = (fields: Record<string, unknown>) => ({ kind: 'tiling', preset: 'stripes', color: '#8fa9c7', spacing: mm(2.5), ...fields })
+      expect(malformedPath(edited([[...first, 'frame', 'fill'], gradient({})]))).toBe('typst.masters[0].items[0].frame.fill')
+      expect(malformedPath(edited([[...first, 'frame', 'fill'], tiling({})]))).toBe('typst.masters[0].items[0].frame.fill')
+      expect(malformedPath(at({ kind: 'pattern' }))).toBe('typst.masters[0].items[0].frame.fill.kind')
+      expect(malformedPath(at(gradient({ type: 'diamond' })))).toBe('typst.masters[0].items[0].frame.fill.type')
+      expect(malformedPath(at(gradient({ stops: [{ color: '#000000', at: 0 }] })))).toBe('typst.masters[0].items[0].frame.fill.stops')
+      expect(malformedPath(at(gradient({ stops: [{ color: '#000000', at: 0.6 }, { color: '#ffffff', at: 0.4 }] })))).toBe('typst.masters[0].items[0].frame.fill.stops[1].at')
+      expect(malformedPath(at(gradient({ stops: [{ color: '#000000', at: -0.1 }, { color: '#ffffff', at: 1 }] })))).toBe('typst.masters[0].items[0].frame.fill.stops[0].at')
+      expect(malformedPath(at(gradient({ stops: [{ color: '#000000', at: 0 }, { color: '#ffffff', at: 1.5 }] })))).toBe('typst.masters[0].items[0].frame.fill.stops[1].at')
+      expect(malformedPath(at(gradient({ stops: [{ color: 'black', at: 0 }, { color: '#ffffff', at: 1 }] })))).toBe('typst.masters[0].items[0].frame.fill.stops[0].color')
+      expect(malformedPath(at(gradient({ type: 'radial', angle: 45 })))).toBe('typst.masters[0].items[0].frame.fill.angle')
+      expect(malformedPath(at(gradient({ repeat: 2 })))).toBe('typst.masters[0].items[0].frame.fill.repeat')
+      expect(malformedPath(at(tiling({ preset: 'waves' })))).toBe('typst.masters[0].items[0].frame.fill.preset')
+      expect(malformedPath(at(tiling({ spacing: mm(0) })))).toBe('typst.masters[0].items[0].frame.fill.spacing.value')
+      expect(malformedPath(at(tiling({ color: '#8fa9c' })))).toBe('typst.masters[0].items[0].frame.fill.color')
+   })
 })

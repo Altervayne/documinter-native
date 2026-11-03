@@ -18,6 +18,7 @@ import { findMaster, findNode, masterRegionParent, walkDocument } from './nodeIn
 import { withPruned } from './operations'
 import { unchanged } from './pressLayer'
 import { innermostArray, pruneNodesForScope, repeatSourcesAround } from './pressScope'
+import { TILING_PRESETS } from './placedPaint'
 import { canAnchor } from './placedAnchors'
 import { placedTakesLayer } from './placedLayer'
 import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
@@ -25,7 +26,7 @@ import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParen
 // -- Type Imports --
 import type {
    BlockNode, FlowNode, ImageFit, Length, MasterPages, NodeId, OperationResult, ParentRef, PlaceAlign, PlacedFrame,
-   PlacedLock, PlacedNode, PlacedShape, PlacedStroke, TypstDocument,
+   PlacedGradient, PlacedLock, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke, TypstDocument,
 } from './types'
 
 // #########
@@ -78,6 +79,7 @@ const COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
 const STROKE_DASHES: readonly string[] = ['dashed', 'dotted']
 const STROKE_CAPS:   readonly string[] = ['round', 'square']
 const STROKE_JOINS:  readonly string[] = ['round', 'bevel']
+const GRADIENT_TYPES: readonly string[] = ['linear', 'radial', 'conic']
 
 // ###########
 // # HELPERS #
@@ -173,6 +175,24 @@ function storedStroke(stroke: PlacedStroke): PlacedStroke {
    return stored
 }
 
+/** Whether a fill holds sound values: a color, a gradient of two or more stops sorted in [0, 1] with an angle on a
+ *  linear or conic one only, or a tiling of a known preset in a color with a positive spacing. */
+function isValidPaint(paint: PlacedPaint): boolean {
+   if (typeof paint === 'string') return COLOR_PATTERN.test(paint)
+   if (paint.kind === 'tiling') return TILING_PRESETS.includes(paint.preset) && COLOR_PATTERN.test(paint.color) && isPositiveLength(paint.spacing)
+   if (!GRADIENT_TYPES.includes(paint.type) || paint.stops.length < 2) return false
+   if (paint.angle !== undefined && (paint.type === 'radial' || !Number.isFinite(paint.angle))) return false
+   return paint.stops.every((stop, index) => COLOR_PATTERN.test(stop.color) && stop.at >= 0 && stop.at <= 1 && (index === 0 || stop.at >= paint.stops[index - 1].at))
+}
+
+/** A fill as stored: a gradient's or a tiling's parts in their fixed order, a gradient's zero angle left out. */
+function storedPaint(paint: PlacedPaint): PlacedPaint {
+   if (typeof paint === 'string') return paint
+   if (paint.kind === 'tiling') return { kind: 'tiling', preset: paint.preset, color: paint.color, spacing: { unit: paint.spacing.unit, value: paint.spacing.value } }
+   const gradient: PlacedGradient = { kind: 'gradient', type: paint.type, stops: paint.stops.map(stop => ({ color: stop.color, at: stop.at })) }
+   return paint.angle === undefined || paint.angle === 0 ? gradient : { ...gradient, angle: paint.angle }
+}
+
 function isWholeIn(value: number, minimum: number, maximum: number): boolean {
    return Number.isInteger(value) && value >= minimum && value <= maximum
 }
@@ -246,29 +266,30 @@ export function setPlacedGeometry(document: TypstDocument, id: NodeId, change: P
 }
 
 /** Whether a frame change holds only sound values: a positive stroke width, a known dash, cap and join, a radius or
- *  padding of zero or more, colors `#rrggbb` or `#rrggbbaa`. */
+ *  padding of zero or more, colors `#rrggbb` or `#rrggbbaa`, a sound gradient or tiling. */
 function isValidFramePatch(patch: PlacedFramePatch): boolean {
    const { stroke, radius, fill, inset } = patch
    if (stroke != null && !isValidStroke(stroke)) return false
    for (const length of [radius, inset]) {
       if (length != null && (!isFiniteLength(length) || length.value < 0)) return false
    }
-   return fill == null || COLOR_PATTERN.test(fill)
+   return fill == null || isValidPaint(fill)
 }
 
-/** Changes the look of a placed item's frame, which is a shape item's paint; a shape item takes no padding. A frame
- *  left with nothing is removed. */
+/** Changes the look of a placed item's frame, which is a shape item's paint; a shape item takes no padding, and only
+ *  a shape item takes a gradient or a tiling. A frame left with nothing is removed. */
 export function setPlacedFrame(document: TypstDocument, id: NodeId, patch: PlacedFramePatch): OperationResult {
    const found = placedAt(document, id)
    if (found === null || !isValidFramePatch(patch)) return unchanged(document)
    const { stroke, radius, fill, inset } = patch
    if (inset != null && found.node.shape !== undefined) return unchanged(document)
+   if (typeof fill === 'object' && fill !== null && found.node.shape === undefined) return unchanged(document)
 
    const current = found.node.frame ?? {}
    let frame: PlacedFrame = current
    if (stroke !== undefined) frame = withField(frame, 'stroke', stroke === null ? undefined : storedStroke(stroke))
    if (radius !== undefined) frame = withField(frame, 'radius', radius === null ? undefined : { ...radius })
-   if (fill !== undefined) frame = withField(frame, 'fill', fill ?? undefined)
+   if (fill !== undefined) frame = withField(frame, 'fill', fill === null ? undefined : storedPaint(fill))
    if (inset !== undefined) frame = withField(frame, 'inset', inset === null ? undefined : { ...inset })
    if (JSON.stringify(frame) === JSON.stringify(current)) return unchanged(document)
    const next = withField(found.node, 'frame', Object.keys(frame).length === 0 ? undefined : frame)
@@ -379,7 +400,11 @@ export function insertMasterShape(document: TypstDocument, masterId: NodeId, pag
    }
    if (height !== undefined) item = { ...item, height: { ...height } }
    if (lock !== undefined) item = { ...item, lock }
-   if (frame !== undefined) item = { ...item, frame: { ...frame, ...(frame.stroke === undefined ? {} : { stroke: storedStroke(frame.stroke) }) } }
+   if (frame !== undefined) {
+      const stroke = frame.stroke === undefined ? {} : { stroke: storedStroke(frame.stroke) }
+      const fill = frame.fill === undefined ? {} : { fill: storedPaint(frame.fill) }
+      item = { ...item, frame: { ...frame, ...stroke, ...fill } }
+   }
    item = { ...item, shape: { ...shape } }
    if (!idsAreFresh(document, [item])) return unchanged(document)
    return placeInto(document, document, masterRegionParent(masterId, 'items', pages), null, item)
