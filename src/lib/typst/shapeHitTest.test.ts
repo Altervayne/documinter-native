@@ -17,6 +17,12 @@ function hits(node: PlacedNode, x: number, y: number, frame: OrientedFrame = FRA
    return isPointOnShape(node, frame, { x, y }, scale)
 }
 
+// A dome: a closed path whose top is one cubic bulging up from its two lower corners, its base straight.
+const DOME: PlacedShape = { kind: 'path', closed: true, nodes: [
+   { x: 0, y: 1, out: { x: 0, y: -0.3333 } },
+   { x: 1, y: 1, in: { x: 1, y: -0.3333 } },
+] }
+
 describe('isPointOnShape', () => {
    it('hits a filled rectangle inside and misses outside, its rounded corners cut off', () => {
       const square = shapeItem({ kind: 'rectangle' })
@@ -114,5 +120,32 @@ describe('isPointOnShape', () => {
    it('never hits an item that draws no shape', () => {
       const frame: PlacedNode = { kind: 'placed', id: 'frame', dx: { unit: 'pt', value: 0 }, dy: { unit: 'pt', value: 0 }, body: [] }
       expect(hits(frame, 50, 50)).toBe(false)
+   })
+})
+
+describe('isPointOnShape on a path', () => {
+   it('hits a filled path inside its curve and misses the corners its curve leaves bare', () => {
+      const dome = shapeItem(DOME)
+      expect(hits(dome, 50, 50)).toBe(true)
+      expect(hits(dome, 50, 3)).toBe(true)
+      expect(hits(dome, 3, 3)).toBe(false)
+      expect(hits(dome, 97, 3)).toBe(false)
+   })
+
+   it('fills an open path as if closed, but strokes it along its own segments only', () => {
+      const open: PlacedShape = { kind: 'path', closed: false, nodes: [{ x: 0, y: 1 }, { x: 0.5, y: 0 }, { x: 1, y: 1 }] }
+      expect(hits(shapeItem(open), 50, 80)).toBe(true)
+      const stroked = shapeItem(open, { stroke: { widthPt: 2, color: '#000000' } })
+      expect(hits(stroked, 25, 50)).toBe(true)
+      expect(hits(stroked, 50, 99)).toBe(false)
+      expect(hits(stroked, 50, 60)).toBe(false)
+   })
+
+   it('hits a flat path along a band as a line, turned with its frame', () => {
+      const flat = shapeItem({ kind: 'path', closed: false, nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }, undefined)
+      const frame: OrientedFrame = { centerX: 50, centerY: 50, width: 100, height: 0, rotation: 90 }
+      expect(hits(flat, 50, 10, frame)).toBe(true)
+      expect(hits(flat, 52, 90, frame)).toBe(true)
+      expect(hits(flat, 70, 50, frame)).toBe(false)
    })
 })

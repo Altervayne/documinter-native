@@ -1,18 +1,19 @@
 /*
  * A shape item in native Typst, so the exported source needs no helper: a rect, an ellipse, a line in a box of no
- * height, or a polygon of percent points in a box of the frame's size, which the points fill. No clip: it would cut
- * the outer half of the stroke at the frame. A stroke keeps the plain `width + paint` form unless a dash, cap or join
- * is set. Typst has no group opacity, so an item's opacity scales the alpha of each color it paints instead, each
- * gradient stop and a tiling's color included.
+ * height, or a polygon or a curve of percent points in a box of the frame's size, which the points fill. No clip: it
+ * would cut the outer half of the stroke at the frame. A stroke keeps the plain `width + paint` form unless a dash, cap
+ * or join is set. Typst has no group opacity, so an item's opacity scales the alpha of each color it paints instead,
+ * each gradient stop and a tiling's color included.
  */
 
 // -- Utils Imports --
 import { typstLength, typstRgb } from './documintStyle'
+import { pathSegments } from './model/pathModel'
 import { regularPolygonPoints, starPoints } from './shapeGeometry'
 import { tilingSource } from './tilingPresets'
 
 // -- Type Imports --
-import type { GradientStop, PlacedGradient, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke } from './model/types'
+import type { GradientStop, PathPoint, PathShape, PlacedGradient, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke } from './model/types'
 import type { ShapePoint } from './shapeGeometry'
 
 // #########
@@ -51,9 +52,30 @@ function gradientStops(gradient: PlacedGradient, opacity: number | undefined): s
    return stops.map(stop => `(${typstRgb(scaledAlpha(stop.color, opacity))}, ${percent(stop.at)})`)
 }
 
+function percentPoint(point: ShapePoint | PathPoint): string {
+   return `(${percent(point.x)}, ${percent(point.y)})`
+}
+
 function pointsBox(placed: PlacedNode, settings: readonly string[], points: readonly ShapePoint[]): string {
-   const vertices = points.map(point => `(${percent(point.x)}, ${percent(point.y)})`)
-   return `#box(${[...sizeSettings(placed), `polygon(${[...settings, ...vertices].join(', ')})`].join(', ')})`
+   return `#box(${[...sizeSettings(placed), `polygon(${[...settings, ...points.map(percentPoint)].join(', ')})`].join(', ')})`
+}
+
+/** A path as curve components: a move to its first node, a line along each segment with no handle and a cubic along
+ *  each with one. A closed path draws its last segment back to the first node itself and closes straight, since
+ *  Typst's default close would bend that segment by the first node's handle; a straight last segment is the close. */
+function curveComponents(shape: PathShape): string[] {
+   const segments = pathSegments(shape.nodes, shape.closed)
+   const components = [`curve.move(${percentPoint(shape.nodes[0])})`]
+   segments.forEach((segment, index) => {
+      const isClosing = shape.closed && index === segments.length - 1
+      if (segment.isStraight) {
+         if (!isClosing) components.push(`curve.line(${percentPoint(segment.end)})`)
+         return
+      }
+      components.push(`curve.cubic(${[segment.controlStart, segment.controlEnd, segment.end].map(percentPoint).join(', ')})`)
+   })
+   if (shape.closed) components.push('curve.close(mode: "straight")')
+   return components
 }
 
 // ##############
@@ -117,5 +139,7 @@ export function shapeSource(placed: PlacedNode, shape: PlacedShape, paint: Shape
          return pointsBox(placed, [...fill, stroke], regularPolygonPoints(shape.sides))
       case 'star':
          return pointsBox(placed, [...fill, stroke], starPoints(shape.points, shape.innerRatio))
+      case 'path':
+         return `#box(${[...sizeSettings(placed), `curve(${[...fill, stroke, ...curveComponents(shape)].join(', ')})`].join(', ')})`
    }
 }

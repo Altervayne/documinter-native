@@ -97,6 +97,10 @@ mod typst_shape_paints_tests;
 #[cfg(test)]
 mod typst_svg_decor_tests;
 
+// Path shape items: their frames, curves through their stored nodes, a straight close, open paths left open.
+#[cfg(test)]
+mod typst_shape_paths_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

@@ -431,4 +431,40 @@ describe('shape items in a payload', () => {
       expect(malformedPath(at(tiling({ spacing: mm(0) })))).toBe('typst.masters[0].items[0].frame.fill.spacing.value')
       expect(malformedPath(at(tiling({ color: '#8fa9c' })))).toBe('typst.masters[0].items[0].frame.fill.color')
    })
+
+   it('reads a closed and an open path with handles and a smooth node, a flat one of zero height, and writes them back', () => {
+      const wave = { kind: 'path', closed: true, nodes: [
+         { x: 0, y: 0.5, out: { x: 0.2, y: -0.3 } },
+         { x: 0.5, y: 0.2, in: { x: 0.3, y: 0.2 }, out: { x: 0.7, y: 0.2 }, smooth: true },
+         { x: 1, y: 1 },
+         { x: 0, y: 1 },
+      ] }
+      const shapes = [
+         item('wave', wave, { frame: { fill: '#c9dcec' } }),
+         item('stroke', { kind: 'path', closed: false, nodes: [{ x: 0, y: 1 }, { x: 0.25, y: 0, out: { x: 1.25, y: 0 } }, { x: 1, y: 1 }] }),
+         item('flat', { kind: 'path', closed: false, nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }, { height: mm(0), frame: { stroke: { widthPt: 1, color: '#000000' } } }),
+      ]
+      const raw = edited([[...items], shapes])
+      const parsed = parseTypstDocument(raw)
+      if (parsed.status !== 'ok') throw new Error(JSON.stringify(parsed))
+      expect(parsed.document.masters[0].items).toEqual(shapes)
+      expect(throughJson(parsed.document)).toEqual(raw)
+   })
+
+   it('refuses a path with too few nodes, a point out of the frame or off the grid, a bad handle or flag, and a zero size off a path', () => {
+      const path = (nodes: unknown[], fields: Record<string, unknown> = {}) => ({ kind: 'path', closed: true, nodes, ...fields })
+      const corners = [{ x: 0, y: 0 }, { x: 1, y: 1 }]
+      const at = (shape: unknown, fields: Record<string, unknown> = {}) => edited([[...items], [JSON.parse(JSON.stringify(item('decor', shape as Record<string, unknown>, fields)))]])
+      expect(malformedPath(at(path([{ x: 0, y: 0 }])))).toBe('typst.masters[0].items[0].shape.nodes')
+      expect(malformedPath(at(path(corners, { closed: 'yes' })))).toBe('typst.masters[0].items[0].shape.closed')
+      expect(malformedPath(at({ kind: 'path', nodes: corners }))).toBe('typst.masters[0].items[0].shape.closed')
+      expect(malformedPath(at(path([...corners, { x: 1.2, y: 0 }])))).toBe('typst.masters[0].items[0].shape.nodes[2].x')
+      expect(malformedPath(at(path([...corners, { x: 0.5, y: 0.12345 }])))).toBe('typst.masters[0].items[0].shape.nodes[2].y')
+      expect(malformedPath(at(path([...corners, { x: 0.5, y: 0.5, in: { x: 0.5 } }])))).toBe('typst.masters[0].items[0].shape.nodes[2].in.y')
+      expect(malformedPath(at(path([...corners, { x: 0.5, y: 0.5, out: { x: 0.5, y: 0.00001 } }])))).toBe('typst.masters[0].items[0].shape.nodes[2].out.y')
+      expect(malformedPath(at(path([...corners, { x: 0.5, y: 0.5, smooth: false }])))).toBe('typst.masters[0].items[0].shape.nodes[2].smooth')
+      expect(malformedPath(at(path([...corners, { x: 0.5, y: 0.5, corner: true }])))).toBe('typst.masters[0].items[0].shape.nodes[2].corner')
+      expect(malformedPath(at(path(corners), { height: mm(-1) }))).toBe('typst.masters[0].items[0].height.value')
+      expect(malformedPath(at({ kind: 'rectangle' }, { height: mm(0) }))).toBe('typst.masters[0].items[0].height.value')
+   })
 })

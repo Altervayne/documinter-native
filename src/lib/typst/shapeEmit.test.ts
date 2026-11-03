@@ -46,6 +46,37 @@ describe('shapeSource', () => {
       const star = shapeSource(shapeItem('star', { kind: 'star', points: 5, innerRatio: 0.45 }), { kind: 'star', points: 5, innerRatio: 0.45 }, NAVY)
       expect(star).toMatch(/^#box\(width: 40mm, height: 20mm, polygon\(fill: rgb\("#1b365d"\), stroke: none, \(50%, 0%\)(, \(\d+(\.\d{1,2})?%, \d+(\.\d{1,2})?%\)){9}\)\)$/)
    })
+
+   it('writes a closed path as a curve of percent points: lines where no handle bends, cubics where one does, a straight close', () => {
+      const wave: PlacedShape = { kind: 'path', closed: true, nodes: [
+         { x: 0, y: 0.5, out: { x: 0.2, y: -0.3 } },
+         { x: 0.5, y: 0.2, in: { x: 0.3, y: 0.2 }, smooth: true },
+         { x: 1, y: 1 },
+         { x: 0, y: 1 },
+      ] }
+      expect(shapeSource(shapeItem('wave', wave), wave, NAVY)).toBe(
+         '#box(width: 40mm, height: 20mm, curve(fill: rgb("#1b365d"), stroke: none, curve.move((0%, 50%)), '
+         + 'curve.cubic((20%, -30%), (30%, 20%), (50%, 20%)), curve.line((100%, 100%)), curve.line((0%, 100%)), curve.close(mode: "straight")))',
+      )
+   })
+
+   it('draws the last segment of a closed path back to its first node when a handle bends it, then closes', () => {
+      const drop: PlacedShape = { kind: 'path', closed: true, nodes: [{ x: 0.5, y: 0, in: { x: 0, y: 0.25 } }, { x: 1, y: 1 }, { x: 0, y: 1 }] }
+      expect(shapeSource(shapeItem('drop', drop), drop, { fill: null, stroke: '1pt + rgb("#000000")' })).toBe(
+         '#box(width: 40mm, height: 20mm, curve(stroke: 1pt + rgb("#000000"), curve.move((50%, 0%)), curve.line((100%, 100%)), curve.line((0%, 100%)), '
+         + 'curve.cubic((0%, 100%), (0%, 25%), (50%, 0%)), curve.close(mode: "straight")))',
+      )
+   })
+
+   it('leaves an open path open, its fill kept as Typst draws it, and writes a flat one in a box of no height', () => {
+      const open: PlacedShape = { kind: 'path', closed: false, nodes: [{ x: 0, y: 1 }, { x: 0.5, y: 0 }, { x: 1, y: 1 }] }
+      expect(shapeSource(shapeItem('open', open), open, NAVY)).toBe(
+         '#box(width: 40mm, height: 20mm, curve(fill: rgb("#1b365d"), stroke: none, curve.move((0%, 100%)), curve.line((50%, 0%)), curve.line((100%, 100%))))',
+      )
+      const flat: PlacedShape = { kind: 'path', closed: false, nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }
+      expect(shapeSource(shapeItem('flat', flat, { height: mm(0) }), flat, { fill: null, stroke: '1pt + rgb("#000000")' }))
+         .toBe('#box(width: 40mm, height: 0mm, curve(stroke: 1pt + rgb("#000000"), curve.move((0%, 0%)), curve.line((100%, 0%))))')
+   })
 })
 
 describe('strokeArgument', () => {

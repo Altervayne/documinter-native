@@ -4,7 +4,8 @@
  * with the geometry that keeps them where they are drawn), a new page item made from nodes dropped on a
  * template, and an image frame's shape: with no height it follows its picture's shape, with one the picture fills
  * it by its fit, and it goes back to following when a picture first lands in it or on Fit frame to image. A
- * shape item keeps its size through every change, a line its width alone. Like every node operation they return
+ * shape item keeps its size through every change, a line its width alone, a path a zero size on an axis it is flat
+ * along; a path's frame follows its curve after an edit of its nodes. Like every node operation they return
  * the input document when nothing changes or when the change would break an invariant, and each is one undo step.
  */
 
@@ -22,12 +23,14 @@ import { TILING_PRESETS } from './placedPaint'
 import { canAnchor } from './placedAnchors'
 import { placedTakesLayer } from './placedLayer'
 import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParentList } from './treeUpdate'
+import { isPathOnGrid, isSoundPath, pathFromPolygon, pathFromStar, renormalizePath } from './pathModel'
 
 // -- Type Imports --
 import type {
-   BlockNode, FlowNode, ImageFit, Length, MasterPages, NodeId, OperationResult, ParentRef, PlaceAlign, PlacedFrame,
-   PlacedGradient, PlacedLock, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke, TypstDocument,
+   BlockNode, FlowNode, ImageFit, Length, MasterPages, NodeId, OperationResult, ParentRef, PathNode, PlaceAlign,
+   PlacedFrame, PlacedGradient, PlacedLock, PlacedNode, PlacedPaint, PlacedShape, PlacedStroke, TypstDocument,
 } from './types'
+import type { FramedPath } from './pathModel'
 
 // #########
 // # TYPES #
@@ -153,10 +156,19 @@ function followedAspect(document: TypstDocument, node: PlacedNode): number {
    return imageFrameAspect(document, node) ?? FALLBACK_IMAGE_ASPECT
 }
 
+function pointsPerUnit(unit: Length['unit']): number {
+   return unit === 'mm' ? PT_PER_MM : unit === 'em' ? BODY_TEXT_SIZE_PT : 1
+}
+
 /** A length moved by `points`, in its own unit, to the hundredth. */
 export function shiftedLength(length: Length, points: number): Length {
-   const perUnit = length.unit === 'mm' ? PT_PER_MM : length.unit === 'em' ? BODY_TEXT_SIZE_PT : 1
-   return { unit: length.unit, value: Math.round((length.value + points / perUnit) * 100) / 100 }
+   return { unit: length.unit, value: Math.round((length.value + points / pointsPerUnit(length.unit)) * 100) / 100 }
+}
+
+/** `points` in `unit`, to the ten-thousandth: fine enough that a path's frame moves by less than 0.001 pt. */
+function pathLength(points: number, unit: Length['unit']): Length {
+   const value = Math.round(points / pointsPerUnit(unit) * 10000) / 10000
+   return { unit, value: value === 0 ? 0 : value }
 }
 
 function isValidStroke(stroke: PlacedStroke): boolean {
@@ -201,15 +213,30 @@ export function isValidShape(shape: PlacedShape): boolean {
    switch (shape.kind) {
       case 'polygon': return isWholeIn(shape.sides, POLYGON_SIDES_MIN, POLYGON_SIDES_MAX)
       case 'star':    return isWholeIn(shape.points, STAR_POINTS_MIN, STAR_POINTS_MAX) && shape.innerRatio > 0 && shape.innerRatio < 1
+      case 'path':    return isSoundPath(shape) && isPathOnGrid(shape.nodes)
       default:        return true
    }
 }
 
+/** Whether a shape item of `shape` takes `size` on an axis: a positive one, or zero for a path, flat along it. */
+function isShapeSize(shape: PlacedShape, size: Length): boolean {
+   return shape.kind === 'path' ? isFiniteLength(size) && size.value >= 0 : isPositiveLength(size)
+}
+
 /** A geometry change as a shape item takes it, or null when it would take its size away: a shape keeps its width and
- *  height, a line its width and no height (a zero height reads as none). */
+ *  height, a line its width and no height (a zero height reads as none), a path flat along an axis its zero size
+ *  there (a zero size on that axis reads as no change). */
 function shapeSized(node: PlacedNode, geometry: PlacedGeometry): PlacedGeometry | null {
    if (node.shape === undefined) return geometry
    if (geometry.width === null) return null
+   if (node.shape.kind === 'path') {
+      if (geometry.height === null) return null
+      let sized = geometry
+      for (const key of ['width', 'height'] as const) {
+         if (geometry[key]?.value === 0 && node[key]?.value === 0) sized = withField(sized, key, undefined)
+      }
+      return sized
+   }
    if (node.shape.kind !== 'line') return geometry.height === null ? null : geometry
    if (geometry.height == null) return geometry
    return geometry.height.value === 0 ? { ...geometry, height: null } : null
@@ -392,8 +419,8 @@ export function insertMasterItem(
 export function insertMasterShape(document: TypstDocument, masterId: NodeId, pages: MasterPages | null, id: NodeId, drop: NewShape): OperationResult {
    const { shape, at, width, height, frame, lock } = drop
    if (findMaster(document, masterId) === null || !isValidShape(shape)) return unchanged(document)
-   if (!isFiniteLength(at.dx) || !isFiniteLength(at.dy) || !isPositiveLength(width)) return unchanged(document)
-   if (shape.kind === 'line' ? height !== undefined : height === undefined || !isPositiveLength(height)) return unchanged(document)
+   if (!isFiniteLength(at.dx) || !isFiniteLength(at.dy) || !isShapeSize(shape, width)) return unchanged(document)
+   if (shape.kind === 'line' ? height !== undefined : height === undefined || !isShapeSize(shape, height)) return unchanged(document)
    if (frame !== undefined && (Object.keys(frame).length === 0 || frame.inset !== undefined || !isValidFramePatch(frame))) return unchanged(document)
    let item: PlacedNode = {
       kind: 'placed', id, align: at.align ?? 'top-left', dx: { ...at.dx }, dy: { ...at.dy }, width: { ...width }, layer: 'background', body: [],
@@ -405,7 +432,7 @@ export function insertMasterShape(document: TypstDocument, masterId: NodeId, pag
       const fill = frame.fill === undefined ? {} : { fill: storedPaint(frame.fill) }
       item = { ...item, frame: { ...frame, ...stroke, ...fill } }
    }
-   item = { ...item, shape: { ...shape } }
+   item = { ...item, shape: storedShape(shape) }
    if (!idsAreFresh(document, [item])) return unchanged(document)
    return placeInto(document, document, masterRegionParent(masterId, 'items', pages), null, item)
 }
@@ -414,16 +441,91 @@ export function insertMasterShape(document: TypstDocument, masterId: NodeId, pag
 // # SHAPES #
 // ##########
 
+/** A shape as stored: a copy, a path's nodes with their parts in a fixed order. */
+function storedShape(shape: PlacedShape): PlacedShape {
+   if (shape.kind !== 'path') return { ...shape }
+   return {
+      kind:   'path',
+      closed: shape.closed,
+      nodes:  shape.nodes.map(node => {
+         let stored: PathNode = { x: node.x, y: node.y }
+         if (node.in !== undefined) stored = { ...stored, in: { x: node.in.x, y: node.in.y } }
+         if (node.out !== undefined) stored = { ...stored, out: { x: node.out.x, y: node.out.y } }
+         if (node.smooth === true) stored = { ...stored, smooth: true }
+         return stored
+      }),
+   }
+}
+
 /** Switches a shape item between a rectangle, an ellipse, a polygon and a star, or changes the sides, points or
  *  inner ratio of its own kind. Its paint and opacity stay. A line neither becomes nor stops being one: it has no
- *  height to give or take. */
+ *  height to give or take. A path is reached by Convert to path alone, and is never switched back. */
 export function setPlacedShape(document: TypstDocument, id: NodeId, shape: PlacedShape): OperationResult {
    const found = placedAt(document, id)
    const current = found?.node.shape
    if (found === null || current === undefined || !isValidShape(shape)) return unchanged(document)
-   if (current.kind === 'line' || shape.kind === 'line') return unchanged(document)
+   if (current.kind === 'line' || shape.kind === 'line' || current.kind === 'path' || shape.kind === 'path') return unchanged(document)
    if (JSON.stringify(current) === JSON.stringify(shape)) return unchanged(document)
    return replacePlaced(document, found.node, { ...found.node, shape: { ...shape } })
+}
+
+/** Convert to path: a polygon or a star becomes the closed path of its corners, one way. Its frame, paint and opacity
+ *  stay, and so does what it draws: the points already fill the frame. */
+export function convertShapeToPath(document: TypstDocument, id: NodeId): OperationResult {
+   const found = placedAt(document, id)
+   const shape = found?.node.shape
+   if (found === null || shape === undefined) return unchanged(document)
+   if (shape.kind === 'polygon') return replacePlaced(document, found.node, { ...found.node, shape: pathFromPolygon(shape.sides) })
+   if (shape.kind === 'star') return replacePlaced(document, found.node, { ...found.node, shape: pathFromStar(shape.points, shape.innerRatio) })
+   return unchanged(document)
+}
+
+/** A path item's path in its own frame, in points from the unrotated frame's top left, turned as the item is: the
+ *  frame `setPlacedPath` reads an edit in. Null for an item that draws no path. */
+export function placedPathOf(node: PlacedNode): FramedPath | null {
+   if (node.shape?.kind !== 'path' || node.width === undefined || node.height === undefined) return null
+   const width = lengthToPt(node.width)
+   const height = lengthToPt(node.height)
+   return {
+      frame:  { centerX: width / 2, centerY: height / 2, width, height, rotation: node.rotation ?? 0 },
+      closed: node.shape.closed,
+      nodes:  node.shape.nodes,
+   }
+}
+
+/**
+ * Sets a path item's nodes from an edit made in `edited.frame`, a frame in the item's own points as `placedPathOf`
+ * gives it (pathModel.ts editablePath may widen an axis of no size), in one step. The path is renormalized: the item's
+ * frame takes its curve's tight bounds and its offsets move so that every point stays where it is drawn on the page,
+ * whatever the item's rotation and alignment. Refused for an item that draws no path and for an unsound path.
+ */
+export function setPlacedPath(document: TypstDocument, id: NodeId, edited: FramedPath): OperationResult {
+   const found = placedAt(document, id)
+   const current = found === null ? null : placedPathOf(found.node)
+   if (found === null || current === null) return unchanged(document)
+   const node = found.node
+   const { centerX, centerY, width, height } = edited.frame
+   if (![centerX, centerY, width, height].every(value => Number.isFinite(value)) || width < 0 || height < 0) return unchanged(document)
+   if (edited.nodes.length === 0) return unchanged(document)
+   const result = renormalizePath({ ...edited, frame: { ...edited.frame, rotation: current.frame.rotation } })
+   const shape: PlacedShape = { kind: 'path', closed: result.closed, nodes: result.nodes }
+   if (!isValidShape(shape)) return unchanged(document)
+
+   // The new frame's top left in the old frame's points; the offsets count from a reference point the alignment
+   // places at `fractions` of the frame.
+   const [fractionX, fractionY] = placedFractions(document, id) ?? [0, 0]
+   const moveX = result.frame.centerX - result.frame.width / 2 + fractionX * (result.frame.width - current.frame.width)
+   const moveY = result.frame.centerY - result.frame.height / 2 + fractionY * (result.frame.height - current.frame.height)
+   const next: PlacedNode = {
+      ...node,
+      dx:     pathLength(lengthToPt(node.dx) + moveX, node.dx.unit),
+      dy:     pathLength(lengthToPt(node.dy) + moveY, node.dy.unit),
+      width:  pathLength(result.frame.width, node.width?.unit ?? 'mm'),
+      height: pathLength(result.frame.height, node.height?.unit ?? 'mm'),
+      shape:  storedShape(shape),
+   }
+   if (JSON.stringify(next) === JSON.stringify(node)) return unchanged(document)
+   return replacePlaced(document, node, next)
 }
 
 /** Sets how opaque a shape item is, in (0, 1]; 1 or null clears it (opaque). */

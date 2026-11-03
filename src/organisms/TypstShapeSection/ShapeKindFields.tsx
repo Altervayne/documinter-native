@@ -5,14 +5,21 @@ import type { ShapeEdits } from './useShapeEdits'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+
+// -- Icon Imports --
+import { Spline } from 'lucide-react'
 
 // -- Utils Imports --
 import { enteredLength } from '../../lib/lengthUnits'
+import { convertShapeToPath } from '../../lib/typst/model/placedOperations'
+import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { storedLengthOf } from '../../lib/typst/panelLengths'
 import { CUSTOM_PAPER_MAX_MM } from '../../lib/typst/paperCatalog'
 import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN } from '../../lib/typst/shapeGeometry'
 
 // -- Component Imports --
+import { Button } from '../../atoms/Button'
 import { LengthField } from '../../atoms/LengthField'
 import { NumberField } from '../../atoms/NumberField'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
@@ -107,4 +114,24 @@ export function ShapeKindFields({ node, shape, edits }: { node: PlacedNode; shap
       )
    }
    return null
+}
+
+/** Convert to path, one way, on a polygon or a star: the shape keeps its look and becomes points to edit. Nothing for
+ *  the other kinds. */
+export function ConvertToPathField({ node }: { node: PlacedNode }) {
+   const { t } = useLang()
+   const editing = useTypstEditing()
+   const kind = node.shape?.kind
+   if (kind !== 'polygon' && kind !== 'star') return null
+   const convert = (): void => {
+      editing.commit(typstPropertyUndoKind(node.id, 'shape'), document => convertShapeToPath(document, node.id), { coalesce: false })
+   }
+   return (
+      <div data-convert-to-path="" className="flex min-w-0 flex-col gap-1">
+         <Button variant="default" size="sm" onClick={convert}>
+            <Spline size={13} />{t.typstShapeConvertToPath}
+         </Button>
+         <span className="text-[11px] leading-snug text-muted">{t.typstShapeConvertToPathHelp}</span>
+      </div>
+   )
 }

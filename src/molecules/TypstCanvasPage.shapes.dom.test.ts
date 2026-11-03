@@ -274,3 +274,57 @@ describe('a click on a shape', () => {
       expect(onSelect).toHaveBeenCalledWith('para', null, { x: 500, y: 190 })
    })
 })
+
+describe('a right-click on a shape', () => {
+   /** Right-clicks the star's button at a page point; true when the event went on past the page. */
+   function rightClickStarAt(x: number, y: number): boolean {
+      const canvasMenu = vi.fn()
+      document.body.addEventListener('contextmenu', canvasMenu)
+      const button = container.querySelector<HTMLElement>('[data-region-id="star"]')
+      act(() => { button?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })) })
+      document.body.removeEventListener('contextmenu', canvasMenu)
+      return canvasMenu.mock.calls.length > 0
+   }
+
+   it('goes on to the canvas menu as it comes where the shape is drawn', () => {
+      const onRetargetedContextMenu = vi.fn()
+      renderPage({ onRetargetedContextMenu })
+      expect(rightClickStarAt(150, 160)).toBe(true)
+      expect(onRetargetedContextMenu).not.toHaveBeenCalled()
+   })
+
+   it('opens the menu of what lies under a corner the star leaves bare, not the star\'s', () => {
+      const onRetargetedContextMenu = vi.fn()
+      renderPage({ onRetargetedContextMenu })
+      rightClickStarAt(196, 196)
+      expect(onRetargetedContextMenu).toHaveBeenCalledOnce()
+      expect((onRetargetedContextMenu.mock.calls[0][0] as HTMLElement).dataset.regionId).toBe('para')
+   })
+
+   it('opens the page\'s menu with nothing selectable under the corner', () => {
+      const onRetargetedContextMenu = vi.fn()
+      renderPage({ onRetargetedContextMenu })
+      rightClickStarAt(104, 104)
+      expect((onRetargetedContextMenu.mock.calls[0][0] as HTMLElement).dataset.pageIndex).toBe('0')
+   })
+
+   it('opens the menu of a guide under the corner', () => {
+      const guideDocument: TypstDocument = {
+         ...DOCUMENT,
+         masters: [{ ...DOCUMENT.masters[0], guides: [{ id: 'g1', axis: 'vertical', at: { unit: 'mm', value: 104 / PT_PER_MM } }] }],
+      }
+      const layer = pageGuideLayer({
+         document: guideDocument, master: guideDocument.masters[0], page: PAGE, isShown: true, drag: null, selectedGuide: null, flashGuide: null, litIds: new Set(), preview: null,
+      })
+      const onContextMenu = vi.fn()
+      const onRetargetedContextMenu = vi.fn()
+      renderPage({
+         candidates: { ...CONTEXT, document: guideDocument, drawnDocument: guideDocument, showGuides: true },
+         guides: { layer, isFull: false, onPress: vi.fn(), onDoubleClick: vi.fn(), onContextMenu },
+         onRetargetedContextMenu,
+      })
+      rightClickStarAt(104, 104)
+      expect(onContextMenu.mock.calls[0][0]).toMatchObject({ id: 'g1' })
+      expect(onRetargetedContextMenu).not.toHaveBeenCalled()
+   })
+})

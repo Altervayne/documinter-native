@@ -4,10 +4,13 @@ import { findNode } from './nodeIndex'
 import { updateLeaf } from './operations'
 import { parseTypstDocument } from './parse'
 import {
-   fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertMasterItem, insertMasterShape, isImageFrame, normalizedRotation,
-   repositionPlaced, setImageFit, setPlacedFrame, setPlacedGeometry, setPlacedLayer, setPlacedLock, setPlacedOpacity, setPlacedShape,
-   settleImageFrames,
+   convertShapeToPath, fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertMasterItem, insertMasterShape, isImageFrame,
+   normalizedRotation, placedPathOf, repositionPlaced, setImageFit, setPlacedFrame, setPlacedGeometry, setPlacedLayer, setPlacedLock,
+   setPlacedOpacity, setPlacedPath, setPlacedShape, settleImageFrames,
 } from './placedOperations'
+import { editablePath, flattenedPath, framePointToPage, pathFromStar } from './pathModel'
+import { lengthToPt } from '../pageContentArea'
+import { placedFractions } from '../placedGeometry'
 import { serializeTypstDocument } from './serialize'
 import { insertCatalogNode } from '../catalogInsertion'
 import { moveNodeInto } from '../nodeMoves'
@@ -517,5 +520,118 @@ describe('the geometry and paint of a shape item', () => {
       expect(setPlacedFrame(document, 'decor', { fill: { kind: 'gradient', type: 'linear', stops, angle: Number.NaN } }).document).toBe(document)
       expect(setPlacedFrame(document, 'decor', { fill: { kind: 'tiling', preset: 'dots', color: '#000000', spacing: mm(0) } }).document).toBe(document)
       expect(setPlacedFrame(document, 'decor', { fill: { kind: 'tiling', preset: 'waves' as 'dots', color: '#000000', spacing: mm(2) } }).document).toBe(document)
+   })
+})
+
+// #########
+// # PATHS #
+// #########
+
+describe('convertShapeToPath', () => {
+   it('turns a star into the closed path of its points in one step, its frame, paint and opacity kept', () => {
+      const star = setPlacedOpacity(withShape({ kind: 'star', points: 5, innerRatio: 0.45 }), 'decor', 0.4).document
+      const result = convertShapeToPath(star, 'decor')
+      expect(result.touched).toEqual(['decor'])
+      const { shape, ...rest } = placedIn(result.document, 'decor')
+      const { shape: _star, ...before } = placedIn(star, 'decor')
+      expect(rest).toEqual(before)
+      expect(shape).toEqual(pathFromStar(5, 0.45))
+      expectRoundTrip(result.document)
+   })
+
+   it('turns a polygon into its corners and refuses every other kind and an item with no shape', () => {
+      const polygon = convertShapeToPath(withShape({ kind: 'polygon', sides: 6 }), 'decor').document
+      expect(placedIn(polygon, 'decor').shape).toMatchObject({ kind: 'path', closed: true })
+      for (const shape of [{ kind: 'rectangle' }, { kind: 'ellipse' }, { kind: 'line' }] as PlacedShape[]) {
+         const document = withShape(shape)
+         expect(convertShapeToPath(document, 'decor').document).toBe(document)
+      }
+      expect(convertShapeToPath(polygon, 'decor').document).toBe(polygon)
+      const document = invoice()
+      expect(convertShapeToPath(document, 'seal').document).toBe(document)
+   })
+
+   it('leaves a path out of the kind switch, both ways', () => {
+      const path = convertShapeToPath(withShape({ kind: 'polygon', sides: 5 }), 'decor').document
+      expect(setPlacedShape(path, 'decor', { kind: 'rectangle' }).document).toBe(path)
+      const rectangle = withShape({ kind: 'rectangle' })
+      expect(setPlacedShape(rectangle, 'decor', pathFromStar(5, 0.5)).document).toBe(rectangle)
+   })
+})
+
+describe('setPlacedPath', () => {
+   /** A converted star on the page, centered and turned, so its offsets count from the middle of its frame. */
+   function turnedPath(): TypstDocument {
+      const placed = insertMasterShape(invoice(), 'master-main', null, 'decor', {
+         shape: pathFromStar(5, 0.45), at: { align: 'center', dx: mm(12.5), dy: mm(-20) }, width: mm(40), height: mm(30), frame: { fill: '#e5b84c' },
+      }).document
+      return setPlacedGeometry(placed, 'decor', { rotation: 35 }).document
+   }
+
+   /** The item's frame on a page whose reference point is the origin: its top left is its offsets less the alignment's
+    *  share of its size. */
+   function pageFrameOf(document: TypstDocument): { centerX: number; centerY: number; width: number; height: number; rotation: number } {
+      const node = placedIn(document, 'decor')
+      const [fractionX, fractionY] = placedFractions(document, 'decor') ?? [0, 0]
+      const width = lengthToPt(node.width ?? mm(0))
+      const height = lengthToPt(node.height ?? mm(0))
+      return {
+         centerX:  lengthToPt(node.dx) - fractionX * width + width / 2,
+         centerY:  lengthToPt(node.dy) - fractionY * height + height / 2,
+         width,
+         height,
+         rotation: node.rotation ?? 0,
+      }
+   }
+
+   function currentPath(document: TypstDocument) {
+      const path = placedPathOf(placedIn(document, 'decor'))
+      if (path === null) throw new Error('no path')
+      return path
+   }
+
+   it('fits the frame to an edit and moves the offsets so every point stays on the page within 0.01 pt', () => {
+      const document = turnedPath()
+      const current = currentPath(document)
+      // The top point pulled up and out to the right, past the frame.
+      const edited = { ...current, nodes: current.nodes.map((node, index) => (index === 0 ? { x: 1.3, y: -0.4 } : node)) }
+      const result = setPlacedPath(document, 'decor', edited)
+      expect(result.touched).toEqual(['decor'])
+      const before = pageFrameOf(document)
+      const after = pageFrameOf(result.document)
+      expect(after.width).toBeGreaterThan(before.width)
+      const shape = placedIn(result.document, 'decor').shape
+      if (shape?.kind !== 'path') throw new Error('no path')
+      const from = flattenedPath(edited.nodes, true, 1).map(point => framePointToPage(before, point))
+      const to = flattenedPath(shape.nodes, true, 1).map(point => framePointToPage(after, point))
+      from.forEach((point, index) => expect(Math.hypot(point.x - to[index].x, point.y - to[index].y)).toBeLessThan(0.01))
+      expectRoundTrip(result.document)
+   })
+
+   it('is one result: committing the path it gave changes nothing', () => {
+      const document = turnedPath()
+      const current = currentPath(document)
+      const once = setPlacedPath(document, 'decor', { ...current, nodes: current.nodes.map((node, index) => (index === 3 ? { x: 0.9, y: 1.2 } : node)) }).document
+      expect(setPlacedPath(once, 'decor', currentPath(once)).document).toBe(once)
+   })
+
+   it('gives a path flattened onto a line a zero height, which a resize keeps and a save reads back', () => {
+      const document = turnedPath()
+      const flat = setPlacedPath(document, 'decor', { ...currentPath(document), closed: false, nodes: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }] }).document
+      expect(placedIn(flat, 'decor').height).toEqual(mm(0))
+      expectRoundTrip(flat)
+      const resized = setPlacedGeometry(flat, 'decor', { width: mm(60), height: mm(0) }).document
+      expect(placedIn(resized, 'decor')).toMatchObject({ width: mm(60), height: mm(0) })
+      const editable = editablePath(currentPath(flat))
+      const raised = setPlacedPath(flat, 'decor', { ...editable, nodes: editable.nodes.map((node, index) => (index === 1 ? { ...node, y: 0 } : node)) }).document
+      expect(lengthToPt(placedIn(raised, 'decor').height ?? mm(0))).toBeGreaterThan(0)
+   })
+
+   it('refuses an item that draws no path, too few nodes and a frame that is not finite', () => {
+      const document = turnedPath()
+      const current = currentPath(document)
+      expect(setPlacedPath(document, 'seal', current).document).toBe(document)
+      expect(setPlacedPath(document, 'decor', { ...current, nodes: current.nodes.slice(0, 1) }).document).toBe(document)
+      expect(setPlacedPath(document, 'decor', { ...current, frame: { ...current.frame, width: Number.NaN } }).document).toBe(document)
    })
 })

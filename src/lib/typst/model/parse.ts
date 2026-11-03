@@ -28,6 +28,7 @@ import { foldForSearch } from '../../foldForSearch'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
 import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN } from '../shapeGeometry'
+import { PATH_GRID, PATH_NODES_MIN } from './pathModel'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
@@ -126,7 +127,7 @@ const EFFECT_COLORS = ['color', 'background'] as const
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 // A frame's paint may carry its own alpha.
 const PAINT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
-const SHAPE_KINDS:     ReadonlySet<string> = new Set(['rectangle', 'ellipse', 'line', 'polygon', 'star'])
+const SHAPE_KINDS:     ReadonlySet<string> = new Set(['rectangle', 'ellipse', 'line', 'polygon', 'star', 'path'])
 const STROKE_DASHES:   ReadonlySet<string> = new Set(['dashed', 'dotted'])
 const STROKE_CAPS:     ReadonlySet<string> = new Set(['round', 'square'])
 const STROKE_JOINS:    ReadonlySet<string> = new Set(['round', 'bevel'])
@@ -317,9 +318,41 @@ function checkPlacedShape(value: unknown, path: string): void {
          if (ratio <= 0 || ratio >= 1) fail(`${path}.innerRatio`, 'expected a ratio between 0 and 1')
          return
       }
+      case 'path': {
+         expectKeys(shape, path, ['kind', 'closed', 'nodes'])
+         if (typeof shape.closed !== 'boolean') fail(`${path}.closed`, 'expected a boolean')
+         const nodes = expectArray(shape.nodes, `${path}.nodes`)
+         if (nodes.length < PATH_NODES_MIN) fail(`${path}.nodes`, 'expected two or more nodes')
+         nodes.forEach((node, index) => checkPathNode(node, `${path}.nodes[${index}]`))
+         return
+      }
       default:
          expectKeys(shape, path, ['kind'])
    }
+}
+
+/** A path coordinate on the stored grid; a point's, unlike a handle's, from 0 to 1. */
+function checkPathCoordinate(value: unknown, path: string, isPoint: boolean): void {
+   const coordinate = expectNumber(value, path)
+   if (isPoint && (coordinate < 0 || coordinate > 1)) fail(path, 'expected a point from 0 to 1')
+   const steps = coordinate / PATH_GRID
+   if (Math.abs(steps - Math.round(steps)) > 1e-6) fail(path, 'expected a coordinate on a grid of 0.0001')
+}
+
+function checkPathNode(value: unknown, path: string): void {
+   const node = expectObject(value, path)
+   expectKeys(node, path, ['x', 'y', 'in', 'out', 'smooth'])
+   checkPathCoordinate(node.x, `${path}.x`, true)
+   checkPathCoordinate(node.y, `${path}.y`, true)
+   for (const side of ['in', 'out']) {
+      optional(node, side, path, (handleValue, handlePath) => {
+         const handle = expectObject(handleValue, handlePath)
+         expectKeys(handle, handlePath, ['x', 'y'])
+         checkPathCoordinate(handle.x, `${handlePath}.x`, false)
+         checkPathCoordinate(handle.y, `${handlePath}.y`, false)
+      })
+   }
+   optional(node, 'smooth', path, expectTrue)
 }
 
 function checkOpacity(value: unknown, path: string): void {
@@ -328,7 +361,7 @@ function checkOpacity(value: unknown, path: string): void {
 }
 
 /** A shape item draws its frame: it holds no body and nothing that sets a body in its frame, and it has a size, a
- *  line a width alone. Runs once the shape and the frame are checked. */
+ *  line a width alone, a path flat along an axis a zero size there. Runs once the shape and the frame are checked. */
 function checkShapeItem(node: JsonObject, path: string): void {
    if (expectArray(node.body, `${path}.body`).length > 0) fail(`${path}.body`, 'a shape item holds no body')
    for (const key of ['clip', 'contentAlign']) {
@@ -760,14 +793,16 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          optional(node, 'spaceBelow', path, expectNumber)
          checkNodeList(node.body, `${path}.body`, nested)
          return
-      case 'placed':
+      case 'placed': {
          expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'shape', 'opacity', 'body'], version, false, ['from']))
+         // A path flat along an axis has no size there.
+         const isPathItem = (node.shape as JsonObject | null | undefined)?.kind === 'path'
          optional(node, 'label', path, expectTrimmedName)
          optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
          checkLength(node.dy, `${path}.dy`)
-         optional(node, 'width', path, checkPositiveLength)
-         optional(node, 'height', path, checkPositiveLength)
+         optional(node, 'width', path, isPathItem ? checkNonNegativeLength : checkPositiveLength)
+         optional(node, 'height', path, isPathItem ? checkNonNegativeLength : checkPositiveLength)
          optional(node, 'clip', path, expectTrue)
          optional(node, 'rotation', path, expectNumber)
          optional(node, 'layer', path, (layer, layerPath) => expectOneOf(layer, layerPath, LAYERS))
@@ -782,6 +817,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          else if (typeof (node.frame as JsonObject | undefined)?.fill === 'object') fail(`${path}.frame.fill`, 'only a shape item takes a gradient or a tiling')
          checkNodeList(node.body, `${path}.body`, nested)
          return
+      }
       case 'break':
          if (!context.topOfFlow) fail(path, 'a page break sits at the top level of the main flow only')
          expectKeys(node, path, ['kind', 'id', 'break', 'master'])

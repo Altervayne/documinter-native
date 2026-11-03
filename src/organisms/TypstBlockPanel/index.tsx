@@ -28,6 +28,7 @@ import { useBlockPanelFolds } from '../../hooks/useBlockPanelFolds'
 import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
 import { BLOCK_PANEL_SECTIONS, blockPanelSections, OPTIONAL_SECTIONS, panelLeafOf, windowTargetOf } from '../../lib/typst/blockPanelSections'
+import { blockKindLabel } from '../../lib/typst/blockKinds'
 import { updateLeaf } from '../../lib/typst/model/operations'
 import { setPlacedFrame } from '../../lib/typst/model/placedOperations'
 import { anchoredRunOf } from '../../lib/typst/model/placedAnchors'
@@ -71,7 +72,7 @@ function sectionTitle(id: BlockPanelSectionId, node: FlowNode, t: T): string {
       case 'columns':     return t.typstSectionColumns
       case 'rowsLines':   return t.typstSectionRowsLines
       case 'layout':      return t.typstSectionLayout
-      case 'shape':       return node.kind === 'placed' && node.shape?.kind === 'line' ? t.typstCatalogLine : t.typstSectionShape
+      case 'shape':       return node.kind === 'placed' && (node.shape?.kind === 'line' || node.shape?.kind === 'path') ? blockKindLabel(node.shape.kind, t) : t.typstSectionShape
       case 'placement':   return t.typstSectionPlacement
       case 'frame':       return t.typstPlacedFrame
       case 'frameStyle':  return t.typstSectionFrameStyle

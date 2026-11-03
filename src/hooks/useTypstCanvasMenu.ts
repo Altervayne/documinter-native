@@ -80,6 +80,8 @@ export interface TypstCanvasMenu {
    selectFromPage:    (nodeId: NodeId, page?: number, copy?: CopyTrail | null) => NodeId | null
    /** The canvas column's right-click. */
    handleContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
+   /** A right-click a page sends on as if it had landed on `target` (a shape's missed area: what lies under it). */
+   handleContextMenuOn: (target: Element, event: ReactMouseEvent<HTMLElement>) => void
    /** A guide strip's right-click: the guide is selected and its menu opens. */
    openGuideMenu:     (guide: TypstGuideRef, event: ReactMouseEvent<HTMLElement>) => void
    /** Shift+F10 or the Menu key: the menu of the selection, of the selected guide, or of the page in view, its
@@ -131,12 +133,13 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
       })
    }
 
-   function handleContextMenu(event: ReactMouseEvent<HTMLElement>): void {
+   /** Opens the menu for a right-click as if it had landed on `targetElement`. */
+   function openMenuFor(targetElement: EventTarget | null, event: ReactMouseEvent<HTMLElement>): void {
       if (event.defaultPrevented) return
       event.preventDefault()
       if (!isEnabled || isBusy) return
       const point = { x: event.clientX, y: event.clientY }
-      const target = canvasMenuTargetAt(event.target)
+      const target = canvasMenuTargetAt(targetElement)
       switch (target.kind) {
          case 'chrome':
             return
@@ -150,7 +153,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
             let selected: NodeId | null
             const copy = copyOfAttribute(target.element.getAttribute('data-region-copy'))
             // Read before the right-click selects: a click's pick depends on what is selected.
-            const found = target.direct ? null : candidatesOf?.(event.target, point.x, point.y) ?? null
+            const found = target.direct ? null : candidatesOf?.(targetElement, point.x, point.y) ?? null
             if (target.direct) {
                scrollRef.current?.focus({ preventScroll: true })
                editing.select(target.id, target.at.page)
@@ -236,11 +239,12 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
 
    return {
       menu,
-      close:            () => setMenu(null),
+      close:               () => setMenu(null),
       selectFromPage,
-      handleContextMenu,
+      handleContextMenu:   event => openMenuFor(event.target, event),
+      handleContextMenuOn: openMenuFor,
       openGuideMenu,
       openFromKeys,
-      subTargetMarksOn: page => (menu?.kind === 'node' ? menu.marks.filter(mark => mark.page === page) : []),
+      subTargetMarksOn:    page => (menu?.kind === 'node' ? menu.marks.filter(mark => mark.page === page) : []),
    }
 }

@@ -585,11 +585,32 @@ export interface PlacedFrame {
    inset?:  Length
 }
 
+/** A point of a path's outline as fractions of its frame's width and height, from the top left. */
+export interface PathPoint {
+   x: number
+   y: number
+}
+
+/**
+ * A point a path runs through, with the handles that bend the segments on either side of it: `in` toward the
+ * segment that ends here, `out` toward the one that starts here, each the control point itself (not an offset). A
+ * side with no handle meets the point straight. The point lies in [0, 1] on each axis; a handle may lie outside.
+ * Every coordinate sits on a grid of 1e-4.
+ */
+export interface PathNode extends PathPoint {
+   in?:     PathPoint
+   out?:    PathPoint
+   /** Its two handles stay in line when one is moved. */
+   smooth?: true
+}
+
 /**
  * What a bodiless placed item draws, sized by its frame: the item's `width` and `height`, painted by its frame's fill
  * and border. A line is as long as the width, turned by the item's rotation, with no height. A polygon is regular and
  * a star alternates its points with notches at `innerRatio` of their radius, the first vertex up for both; their
- * points stretch to fill the frame, so the frame is what they draw.
+ * points stretch to fill the frame, so the frame is what they draw. A path runs through two or more nodes, back to
+ * its first when closed; its frame is its curve's tight bounds, of zero size on an axis the path does not extend
+ * along.
  */
 export type PlacedShape =
    | { kind: 'rectangle' }
@@ -597,6 +618,13 @@ export type PlacedShape =
    | { kind: 'line' }
    | { kind: 'polygon'; sides: number }
    | { kind: 'star'; points: number; innerRatio: number }
+   | PathShape
+
+export interface PathShape {
+   kind:   'path'
+   closed: boolean
+   nodes:  PathNode[]
+}
 
 /** Where what a placed frame holds sits inside it. The vertical part takes effect in a frame with a height. */
 export interface PlacedContentAlign {

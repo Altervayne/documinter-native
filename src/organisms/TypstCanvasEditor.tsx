@@ -691,6 +691,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  isRingHidden={isTreeLinePicked}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
+                                 onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
                                  // An empty grid cell's region stands for its grid.
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {

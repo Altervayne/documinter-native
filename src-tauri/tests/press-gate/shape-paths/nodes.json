@@ -1,0 +1,55 @@
+[
+  {
+    "id": "text-1",
+    "file": "/main.typ",
+    "start": 358,
+    "end": 672
+  },
+  {
+    "id": "text-2",
+    "file": "/main.typ",
+    "start": 674,
+    "end": 974
+  },
+  {
+    "id": "text-3",
+    "file": "/main.typ",
+    "start": 976,
+    "end": 1285
+  },
+  {
+    "id": "wave",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 0,
+    "end": 565,
+    "anchor": "place-wave"
+  },
+  {
+    "id": "swoosh",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 567,
+    "end": 898,
+    "anchor": "place-swoosh"
+  },
+  {
+    "id": "star-shape",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 900,
+    "end": 1213,
+    "anchor": "place-star-shape"
+  },
+  {
+    "id": "star-path",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1215,
+    "end": 1676,
+    "anchor": "place-star-path"
+  },
+  {
+    "id": "turned",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1678,
+    "end": 2074,
+    "anchor": "place-turned"
+  }
+]

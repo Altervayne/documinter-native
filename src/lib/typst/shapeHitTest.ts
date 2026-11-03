@@ -2,17 +2,19 @@
  * Whether a page point lands on a shape item, from the shape's own geometry rather than its frame: a star's corner
  * or the hole of an unfilled ring is a miss. Page points throughout, the item's rotation applied. A fill takes the
  * inside; a border takes a band of half its width plus a few screen pixels, so a thin or dashed border is still hit
- * along its gaps; a line takes a band at least LINE_HIT_BAND_PX tall on screen. A shape that paints nothing is hit
- * inside, so it can still be picked.
+ * along its gaps; a line, and a path flat along an axis, takes a band at least LINE_HIT_BAND_PX tall on screen. A
+ * shape that paints nothing is hit inside, so it can still be picked. A path's curves are read as short straight runs;
+ * an open path is filled as if closed, as Typst draws it, and stroked along its own segments only.
  */
 
 // -- Utils Imports --
 import { lengthToPt } from './pageContentArea'
+import { flattenedPath } from './model/pathModel'
 import { regularPolygonPoints, starPoints } from './shapeGeometry'
 
 // -- Type Imports --
 import type { OrientedFrame } from './compilePreview'
-import type { PlacedNode, PlacedShape } from './model/types'
+import type { PathShape, PlacedNode, PlacedShape } from './model/types'
 import type { ShapePoint } from './shapeGeometry'
 
 // #############
@@ -24,6 +26,9 @@ export const LINE_HIT_BAND_PX = 9
 
 // How far past the edge of a border, in screen pixels, a press still lands on it.
 const STROKE_TOLERANCE_PX = 3
+
+// The straight runs each curved segment of a path is read as.
+const CURVE_STEPS = 24
 
 // #########
 // # TYPES #
@@ -116,7 +121,17 @@ function straightOutline(shape: PlacedShape, width: number, height: number): Fra
    return fractions.map(fraction => ({ x: fraction.x * width, y: fraction.y * height }))
 }
 
+function pathReading(shape: PathShape, point: FramePoint, width: number, height: number): OutlineReading {
+   const outline = flattenedPath(shape.nodes, shape.closed, CURVE_STEPS).map(fraction => ({ x: fraction.x * width, y: fraction.y * height }))
+   const area = polygonReading(point, outline)
+   if (shape.closed) return area
+   let distance = Infinity
+   for (let index = 1; index < outline.length; index += 1) distance = Math.min(distance, segmentDistance(point, outline[index - 1], outline[index]))
+   return { isInside: area.isInside, distance }
+}
+
 function closedReading(node: PlacedNode, shape: PlacedShape, point: FramePoint, width: number, height: number): OutlineReading {
+   if (shape.kind === 'path') return pathReading(shape, point, width, height)
    const outline = straightOutline(shape, width, height)
    if (outline !== null) return polygonReading(point, outline)
    if (shape.kind === 'ellipse') return ellipseReading(point, width, height)
@@ -143,6 +158,7 @@ export function isPointOnShape(node: PlacedNode, frame: OrientedFrame, point: { 
       return distance <= Math.max(band, LINE_HIT_BAND_PX / 2 / scale)
    }
    const reading = closedReading(node, shape, local, frame.width, frame.height)
+   if (shape.kind === 'path' && (frame.width === 0 || frame.height === 0)) return reading.distance <= Math.max(band, LINE_HIT_BAND_PX / 2 / scale)
    const hasFill = node.frame?.fill !== undefined
    if (reading.isInside && (hasFill || stroke === undefined)) return true
    return stroke !== undefined && reading.distance <= band

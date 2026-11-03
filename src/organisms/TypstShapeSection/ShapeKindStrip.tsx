@@ -32,7 +32,7 @@ export function ShapeKindStrip({ shape, edits }: { shape: PlacedShape; edits: Sh
                label: blockKindLabel(kind, t),
                icon:  <TypstBlockIcon kind={kind} size={ICON_SIZE} />,
             }))}
-            value={shape.kind === 'line' ? 'rectangle' : shape.kind}
+            value={shape.kind === 'line' || shape.kind === 'path' ? 'rectangle' : shape.kind}
             onChange={kind => { if (kind !== shape.kind) edits.setShape(newShape(kind), true) }}
             ariaLabel={t.typstShapeKind}
             iconOnly

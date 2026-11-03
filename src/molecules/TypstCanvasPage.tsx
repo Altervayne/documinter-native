@@ -113,8 +113,11 @@ interface TypstCanvasPageProps {
    pageFill?:        string
    /** The page template's guides on this page: their hit strips go under the regions, their lines over them. */
    guides?:          PageGuidesProps
-   /** What a press, a click and a double-click on a shape read to find what lies under it; without it a shape takes them on its whole box. */
+   /** What a press, a click, a double-click and a right-click on a shape read to find what lies under it; without it a shape takes them on its whole box. */
    candidates?:      CandidateContext
+   /** A right-click on a shape's missed area, for the canvas menu to open as if it had landed on `target`: the region
+    *  of what a click there selects, or the page with nothing selectable there. */
+   onRetargetedContextMenu?: (target: Element, event: MouseEvent<HTMLElement>) => void
 }
 
 /**
@@ -215,7 +218,7 @@ const DENSITY_SETTLE_MS = 200
 export function TypstCanvasPage({
    pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
-   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates,
+   refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const toolbarRef = useRef<HTMLDivElement>(null)
@@ -262,12 +265,17 @@ export function TypstCanvasPage({
       return candidate?.kind === 'guide' ? guides?.layer.lines.find(line => line.id === candidate.guideId) : undefined
    }
 
+   /** The region element of a node on this page, in `copy` when one is named; undefined when the page draws none. */
+   function regionElementOf(nodeId: NodeId, copy?: CopyTrail | null): HTMLElement | undefined {
+      if (candidates === undefined) return undefined
+      const elements = Array.from(wrapperRef.current?.querySelectorAll<HTMLElement>('[data-region-id]') ?? [])
+      return elements.find(candidate => regionNodeId(candidates.document, candidate.dataset.regionId ?? '') === nodeId
+         && (copy === undefined || candidate.dataset.regionCopy === copyAttribute(copy)))
+   }
+
    /** The screen box of the region of a node, where its editor opens; `fallback` when the page draws none. */
    function regionRectOf(nodeId: NodeId, fallback: DOMRect): DOMRect {
-      if (candidates === undefined) return fallback
-      const elements = Array.from(wrapperRef.current?.querySelectorAll<HTMLElement>('[data-region-id]') ?? [])
-      const element = elements.find(candidate => regionNodeId(candidates.document, candidate.dataset.regionId ?? '') === nodeId)
-      return element?.getBoundingClientRect() ?? fallback
+      return regionElementOf(nodeId)?.getBoundingClientRect() ?? fallback
    }
 
    /** A press on a region. On a shape's missed area it presses what lies there: an item that may then move, or a guide
@@ -313,6 +321,21 @@ export function TypstCanvasPage({
       if (first?.kind === 'node') onEdit(first.nodeId, regionRectOf(first.nodeId, here))
       const line = guideLineOf(first)
       if (line !== undefined) guides?.onDoubleClick(line)
+   }
+
+   /** A right-click on a region. On a shape's missed area it opens the menu of what a click there selects: a guide's,
+    *  another item's, or the page's with nothing selectable there. Anywhere else it goes on to the canvas as it comes. */
+   function handleRegionContextMenu(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
+      const first = firstUnder(region, event)
+      if (first === undefined || candidates === undefined) return
+      if (first?.kind === 'node' && first.nodeId === regionNodeId(candidates.document, region.id)) return
+      const line = guideLineOf(first)
+      if (line !== undefined) {
+         guides?.onContextMenu(line, event)
+         return
+      }
+      const target = first?.kind === 'node' ? regionElementOf(first.nodeId, first.copy) : wrapperRef.current
+      if (target !== undefined && target !== null) onRetargetedContextMenu?.(target, event)
    }
 
    // A node of a repeat's template is selected in one copy: the one picked, else the first drawn here.
@@ -371,6 +394,7 @@ export function TypstCanvasPage({
                   onPointerDown={event => handleRegionPointerDown(region, event)}
                   onClick={event => handleRegionClick(region, event)}
                   onDoubleClick={event => handleRegionDoubleClick(region, event)}
+                  onContextMenu={event => handleRegionContextMenu(region, event)}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.

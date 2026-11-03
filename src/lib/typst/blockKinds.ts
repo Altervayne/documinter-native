@@ -28,8 +28,9 @@ export type CatalogBlockKind =
 /** A kind a Shapes card inserts: a page item drawing that shape, with nothing in it. */
 export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
 
-/** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts. */
-export type TypstBlockKind = CatalogBlockKind | 'title'
+/** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts, and a
+ *  path, which no card drops. */
+export type TypstBlockKind = CatalogBlockKind | 'title' | 'path'
 
 export type CatalogCategory = 'text' | 'layout' | 'media' | 'shapes' | 'advanced'
 
@@ -169,6 +170,7 @@ export function blockKindLabel(kind: TypstBlockKind, t: T): string {
       case 'line':        return t.typstCatalogLine
       case 'polygon':     return t.typstCatalogPolygon
       case 'star':        return t.typstCatalogStar
+      case 'path':        return t.typstCatalogPath
       case 'page-break':  return t.typstCatalogPageBreak
       case 'divider':     return t.typstCatalogDivider
       case 'slot':        return t.typstCatalogSlot
