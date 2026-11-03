@@ -1,11 +1,14 @@
 // -- Icon Imports --
 import { Image as ImageIcon } from 'lucide-react'
 
-// -- Context Imports --
+// -- Context / Lib Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { isVectorImage } from '../../lib/typst/imageFrameWords'
 
 // -- Component Imports --
 import { Button } from '../../atoms/Button'
+import { VectorBadge } from '../../atoms/VectorBadge'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { BindableField } from './BindableField'
 
@@ -34,11 +37,17 @@ function hasOwnPicture(image: BlockNode): boolean {
  *  whose field names no file, and Choose a fallback image... adds one. */
 export function ImagePictureField({ image, onOpenEditor, canReplace = true, canBind = false, help }: ImagePictureFieldProps) {
    const { t } = useLang()
+   const editing = useTypstEditing()
+   const isVector = isVectorImage(editing.document, image)
    const picture = (
-      <div className="flex items-center gap-2">
-         <ImageIcon size={13} className="shrink-0 text-muted" />
-         <span className="min-w-0 flex-1 truncate text-xs text-text">{image.caption ?? t.typstCatalogImage}</span>
-         {canReplace && <Button variant="default" size="sm" onClick={event => onOpenEditor(image.id, event.currentTarget)}>{t.typstTemplateReplace}</Button>}
+      <div className="flex flex-col gap-1.5">
+         <div className="flex items-center gap-2">
+            <ImageIcon size={13} className="shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 truncate text-xs text-text">{image.caption ?? t.typstCatalogImage}</span>
+            {isVector && <VectorBadge />}
+            {canReplace && <Button variant="default" size="sm" onClick={event => onOpenEditor(image.id, event.currentTarget)}>{t.typstTemplateReplace}</Button>}
+         </div>
+         {isVector && <span data-vector-note="" className="text-[11px] leading-snug text-muted">{t.typstVectorNote}</span>}
       </div>
    )
    if (!canBind) return <TypstInspectorField label={t.typstTemplateImage}>{picture}</TypstInspectorField>

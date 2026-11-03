@@ -15,6 +15,7 @@ import { lengthToPt, PT_PER_MM } from '../../lib/typst/pageContentArea'
 import { translations, type Lang } from '../../lib/i18n'
 import type { ClickRegion } from '../../lib/typst/compilePreview'
 import type { BlockNode, FlowNode, NodeId, OperationResult, PlacedNode, TypstDocument } from '../../lib/typst/model/types'
+import type { TypstPenMode } from '../../contexts/TypstEditingContext'
 
 // The position footer over a stand-in editing seam whose commits land in a local document, each one drawn again at
 // once as a compile landing would: the paper, page and zoom on the left; the selection's fields on the right, typed,
@@ -96,7 +97,7 @@ function publish(): void {
    }, translations.en))
 }
 
-function renderFooter(select: NodeId | null, options: { lang?: Lang; settling?: boolean } = {}): void {
+function renderFooter(select: NodeId | null, options: { lang?: Lang; settling?: boolean; pen?: TypstPenMode } = {}): void {
    stage = { document: fixture(), commits: [], store: createCanvasReadoutStore(), select, settling: options.settling ?? false }
    const editing = {
       get document() { return stage.document },
@@ -109,6 +110,7 @@ function renderFooter(select: NodeId | null, options: { lang?: Lang; settling?: 
          return result.touched
       },
       readout: stage.store,
+      pen:     options.pen ?? 'off',
    } as unknown as TypstEditing
    publish()
    const footer = createElement(TypstEditingProvider, { value: editing, children: createElement(TypstFooterBar) })
@@ -257,6 +259,29 @@ describe('TypstFooterBar', () => {
       act(() => publish())
       expect(stage.commits).toHaveLength(1)
       expect(placedNode().dx).toEqual({ unit: 'mm', value: 10 })
+   })
+
+   it('shows no pen hint with the pen off', () => {
+      renderFooter(null)
+      expect(container.querySelector('[data-footer-pen-hint]')).toBeNull()
+   })
+
+   it('shows what the armed pen does, its keys drawn as keys, beside the zoom', () => {
+      renderFooter('placed', { pen: 'armed' })
+      expect(text('[data-footer-pen-hint]')).toBe(t.typstPenHintArmed.replace(/[[\]]/g, ''))
+      expect(Array.from(container.querySelectorAll('[data-footer-pen-hint] kbd'), key => key.textContent)).toEqual(['Esc'])
+      // The selection's fields stay on the right.
+      expect(field(t.typstFooterXTitle).value).toBe('35')
+   })
+
+   it('shows the drawing keys while a path is drawn, in French too', () => {
+      renderFooter(null, { pen: 'drawing' })
+      expect(Array.from(container.querySelectorAll('[data-footer-pen-hint] kbd'), key => key.textContent)).toEqual(['Enter', 'Ctrl+Z', 'Esc', 'Shift'])
+      act(() => root.unmount())
+      root = createRoot(container)
+      renderFooter(null, { pen: 'drawing', lang: 'fr' })
+      expect(text('[data-footer-pen-hint]')).toBe(translations.fr.typstPenHintDrawing.replace(/[[\]]/g, ''))
+      expect(Array.from(container.querySelectorAll('[data-footer-pen-hint] kbd'), key => key.textContent)).toEqual(['Entrée', 'Ctrl+Z', 'Échap', 'Maj'])
    })
 
    it('reads in French, W as L', () => {

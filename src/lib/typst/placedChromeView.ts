@@ -31,6 +31,7 @@ import type { LengthFormat } from '../lengthUnits'
 // -- Utils Imports --
 import { findNode } from './model/nodeIndex'
 import { regionOf, sameCopy } from './copyRegions'
+import { isVectorImage } from './imageFrameWords'
 import { sideOfNode } from './model/placedAnchors'
 import { formatLengthPt } from '../lengthUnits'
 import { placedPaintLayer } from './model/placedLayer'
@@ -70,6 +71,8 @@ export interface HandlesView {
    dashed:    boolean
    titles:    { corner: string; side: string } | null
    lineEnds:  LineEnds | null
+   /** The item is an SVG image, which the chrome names with the Vector badge. Absent = not. */
+   isVector?: boolean
 }
 
 /** A readout pill at a page point, on one side of it. `across` is the frame's height between the point and the
@@ -242,6 +245,7 @@ function handlesOn(input: PlacedChromeInput, frame: OrientedFrame): HandlesView 
       dashed:    input.isInner,
       titles:    input.target.isImage ? { corner: words.imageCornerHandle, side: words.imageSideHandle } : null,
       lineEnds:  isLine && input.canResize ? lineEndsOf(frame) : null,
+      isVector:  isVectorImage(input.drawnDocument, input.target.drawn) || undefined,
    }
 }
 

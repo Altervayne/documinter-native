@@ -17,13 +17,16 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
+import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { clsx } from '../../lib/clsx'
 import { selectedIconClassName, selectedRowClassName } from '../../lib/selectedRow'
 import { kindOfNode, nodeDisplayName } from '../../lib/typst/blockKinds'
+import { isVectorImage } from '../../lib/typst/imageFrameWords'
 import { placedOwnName } from '../../lib/typst/model/placedName'
 
 // -- Component Imports --
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
+import { VectorBadge } from '../../atoms/VectorBadge'
 
 // #########
 // # TYPES #
@@ -90,6 +93,7 @@ function chipLabels(row: TemplateItemRow, t: T): string[] {
 
 export function TemplateItemFace({ row, isCurrent, isRinged, isDragging = false, grip, rowRef, style, onSelect, onRing }: TemplateItemFaceProps) {
    const { t } = useLang()
+   const editing = useTypstEditing()
    const { node } = row
    const name = rowName(node, t)
    const holdsAlone = node.shape === undefined && node.body.length === 1
@@ -125,6 +129,7 @@ export function TemplateItemFace({ row, isCurrent, isRinged, isDragging = false,
                   <span data-shape-dot="" className="size-2 shrink-0 rounded-full border border-border" style={paint === null ? undefined : { background: paint }} />
                )}
                <span className="min-w-0 flex-1 truncate">{name}</span>
+               {isVectorImage(editing.document, node) && <VectorBadge compact />}
                {chipLabels(row, t).map(label => <span key={label} className={CHIP_CLASS}>{label}</span>)}
             </button>
          </div>

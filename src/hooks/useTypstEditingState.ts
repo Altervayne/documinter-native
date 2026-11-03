@@ -10,7 +10,8 @@ import { findNode } from '../lib/typst/model/nodeIndex'
 
 // -- Type Imports --
 import type {
-   TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPositionNote, TypstPositionRequest, TypstRevealRequest,
+   TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPenMode, TypstPositionNote, TypstPositionRequest,
+   TypstRevealRequest,
 } from '../contexts/TypstEditingContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
@@ -77,6 +78,10 @@ export interface TypstEditingState {
    previewNewGuide:  (preview: GuidePreview | null) => void
    lastGuideCategory: string | null
    noteGuideCategory: (categoryId: string | null) => void
+   pen:              TypstPenMode
+   setPen:           (mode: TypstPenMode) => void
+   armPen:           () => void
+   disarmPen:        () => void
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
@@ -100,7 +105,7 @@ function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
  *  the insert waiting for its page, the placed item the page finds covering text, the page template open in
  *  template mode, a refused Delete, what the page last found (the template of each page, the slots printing past
  *  their boxes), a Position switch asked from a panel, the name to focus, the ring a menu previews, the New guide
- *  window with its guide and the category the last guide went to, of the active tab, cleared when the tab changes: node ids belong to one document. Template mode reads as off once its
+ *  window with its guide and the category the last guide went to, the pen's mode, of the active tab, cleared when the tab changes: node ids belong to one document. Template mode reads as off once its
  *  template is gone, and selecting a node of the main flow leaves it. The editor window shows only where the mode
  *  lets its node be typed. The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
  *  and a selected node exclude each other; the guide's selection ends with template mode and when the guide goes
@@ -132,6 +137,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [newGuideRequest, setNewGuideRequest]   = useState<NewGuideRequest | null>(null)
    const [newGuidePreview, setNewGuidePreview]   = useState<GuidePreview | null>(null)
    const [lastGuideCategory, setLastGuideCategory] = useState<string | null>(null)
+   const [pen, setPen]                           = useState<TypstPenMode>('off')
    // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
    const [readout, setReadout]                   = useState(createCanvasReadoutStore)
 
@@ -164,6 +170,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setNewGuideRequest(null)
       setNewGuidePreview(null)
       setLastGuideCategory(null)
+      setPen('off')
    }
 
    const isOwner = owner === tabKey
@@ -226,6 +233,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       // Entering and leaving are never undo steps; the flow's selection and its editor window go.
       enterTemplate: (masterId, selectId = null, page) => {
          setTemplateMasterId(masterId)
+         setPen('off')
          setSelectedGuide(null)
          setEditor(null)
          setSelectedId(selectId)
@@ -236,6 +244,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       },
       leaveTemplate: () => {
          setTemplateMasterId(null)
+         setPen('off')
          setSelectedGuide(null)
          setEditor(null)
          setSelectedId(null)
@@ -249,6 +258,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
          if (tableId !== selectedId) selectOn(tableId, null)
          setLinesTableId(tableId)
          setEditor(null)
+         setPen('off')
       },
       leaveLines: () => setLinesTableId(null),
       deleteRefused:     isOwner ? deleteRefused : null,
@@ -297,5 +307,9 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       previewNewGuide:   setNewGuidePreview,
       lastGuideCategory: isOwner ? lastGuideCategory : null,
       noteGuideCategory: setLastGuideCategory,
+      pen:               isOwner ? pen : 'off',
+      setPen,
+      armPen:            () => setPen('armed'),
+      disarmPen:         () => setPen('off'),
    }
 }

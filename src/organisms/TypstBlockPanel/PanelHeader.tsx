@@ -27,6 +27,7 @@ import { useTypstNodeCommands } from '../../hooks/useTypstNodeCommands'
 import { isMenuKey } from '../../lib/keyboardMenuGuard'
 import { isOverlayOpen, isSurfaceKeyTarget } from '../../lib/typst/surfaceKeys'
 import { kindOfNode, nodeDisplayName, nodeKindLabel } from '../../lib/typst/blockKinds'
+import { isVectorImage } from '../../lib/typst/imageFrameWords'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import { loneTextBlockOf, nameTargetOf, renameNameTarget } from '../../lib/typst/model/placedName'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
@@ -39,6 +40,7 @@ import { nodeRuleEntries } from '../../lib/typst/rules/ruleTargets'
 // -- Component Imports --
 import { HeaderActionButton } from '../../atoms/HeaderActionButton'
 import { TypstBlockIcon } from '../../atoms/TypstBlockIcon'
+import { VectorBadge } from '../../atoms/VectorBadge'
 import { RuleIndicator } from '../../molecules/RuleIndicator'
 import { TypstEditableName } from '../../molecules/TypstEditableName'
 import { TypstNodeMenu } from '../TypstNodeMenu'
@@ -182,6 +184,7 @@ export function PanelHeader({ node, isFilled, hasRules, windowTarget, onCollapse
                         />
                      )}
                   {hasRules && <RuleIndicator entries={nodeRuleEntries(editing.document, node)} />}
+                  {isVectorImage(editing.document, node) && <span className="ml-auto"><VectorBadge /></span>}
                </div>
                {summary !== null && <div data-panel-summary="" className="mt-0.5 text-[11.5px] text-muted">{summary}</div>}
             </div>

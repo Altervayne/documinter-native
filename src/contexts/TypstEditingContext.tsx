@@ -86,6 +86,9 @@ export interface TypstGuideRef {
    guideId:  string
 }
 
+/** The pen: off; armed, waiting for a first point; drawing a path; or editing a path's points. */
+export type TypstPenMode = 'off' | 'armed' | 'drawing' | 'editing'
+
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
 export interface TypstPositionRequest {
    itemId: NodeId
@@ -218,6 +221,13 @@ export interface TypstEditing {
     *  the session, never saved and never an undo step. */
    lastGuideCategory: string | null
    noteGuideCategory: (categoryId: string | null) => void
+   /** The pen's mode: tab UI state, never saved and never an undo step. It goes off with a change of tab, of
+    *  template mode or of the lines mode. */
+   pen:              TypstPenMode
+   /** Moves the pen to a mode as a gesture runs it (a first point placed, a path cancelled or finished). */
+   setPen:           (mode: TypstPenMode) => void
+   armPen:           () => void
+   disarmPen:        () => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

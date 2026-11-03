@@ -540,3 +540,45 @@ describe('a selected guide', () => {
       expect(sections()).not.toContain('guides')
    })
 })
+
+describe('an SVG image', () => {
+   const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="4" height="2"/></svg>'
+   const SVG = `data:image/svg+xml;base64,${btoa(SVG_TEXT)}`
+   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
+   const MISLABELED = `data:image/svg+xml;base64,${btoa('not a drawing')}`
+
+   function headerBadge(): Element | null {
+      return container.querySelector('[data-panel-header] [data-vector-badge]')
+   }
+
+   function pictureBadge(): Element | null {
+      return Array.from(container.querySelectorAll('[data-vector-badge]')).find(badge => badge.closest('[data-panel-header]') === null) ?? null
+   }
+
+   it('carries the Vector badge in the header and the Picture field, with the fixed-colors note under it', () => {
+      show(flowDocument([frame(imageLeaf('image', SVG))]), 'box')
+      expect(headerBadge()?.textContent).toBe('Vector')
+      expect(pictureBadge()?.textContent).toBe('Vector')
+      expect(container.querySelector('[data-vector-note]')?.textContent).toBe('Its colors are fixed in the file. Text in it uses the bundled fonts. Filters are drawn as pixels in the PDF.')
+   })
+
+   it('shows the same on the image itself, selected inside its frame', () => {
+      show(flowDocument([frame(imageLeaf('image', SVG))]), 'image')
+      expect(headerBadge()).not.toBeNull()
+      expect(container.querySelector('[data-vector-note]')).not.toBeNull()
+   })
+
+   it('says the badge and the note in French', () => {
+      show(flowDocument([imageLeaf('image', SVG)]), 'image', null, 'fr')
+      expect(headerBadge()?.textContent).toBe('Vectoriel')
+      expect(container.querySelector('[data-vector-note]')?.textContent).toBe('Ses couleurs sont fixées dans le fichier. Le texte utilise les polices fournies. Les filtres sont rastérisés dans le PDF.')
+   })
+
+   it('leaves a PNG and a mislabeled payload with no badge and no note', () => {
+      for (const source of [PNG, MISLABELED]) {
+         show(flowDocument([frame(imageLeaf('image', source))]), 'box')
+         expect(container.querySelector('[data-vector-badge]')).toBeNull()
+         expect(container.querySelector('[data-vector-note]')).toBeNull()
+      }
+   })
+})

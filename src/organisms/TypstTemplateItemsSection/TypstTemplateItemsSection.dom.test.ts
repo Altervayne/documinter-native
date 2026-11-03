@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { LangProvider } from '../../contexts/LangContext'
 import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
 import { useBlockPanelFolds } from '../../hooks/useBlockPanelFolds'
-import { flowDocument, leaf, testMaster } from '../../lib/typst/emitTestDocuments'
+import { flowDocument, imageLeaf, leaf, testMaster } from '../../lib/typst/emitTestDocuments'
 import { masterList } from '../../lib/typst/model/nodeIndex'
 import { templateItemMove, templateItemRows } from '../../lib/typst/templateItemRows'
 import { TypstTemplateItemsSection } from './index'
@@ -161,6 +161,26 @@ describe('the Template items section', () => {
       expect(chips('ribbon')).toEqual(['First page'])
       expect(chips('stamp')).toEqual(['Following pages', 'Position locked'])
       expect(chips('flowitem')).toEqual(['Moves with text'])
+   })
+
+   it('badges an item that holds an SVG image as Vector, and none that holds a PNG or a mislabeled payload', () => {
+      const svg = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"></svg>')}`
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
+      const mislabeled = `data:image/svg+xml;base64,${btoa('not a drawing')}`
+      const master = testMaster({
+         id:    'letter',
+         items: [
+            text('compass', { body: [imageLeaf('compass-image', svg)] }),
+            text('photo', { body: [imageLeaf('photo-image', png)] }),
+            text('broken', { body: [imageLeaf('broken-image', mislabeled)] }),
+         ],
+      })
+      show(flowDocument([leaf('flow', 'p')], { masters: [master] }))
+      expect(row('compass').querySelector('[data-vector-badge]')?.textContent).toBe('Vector')
+      expect(row('photo').querySelector('[data-vector-badge]')).toBeNull()
+      expect(row('broken').querySelector('[data-vector-badge]')).toBeNull()
+      show(flowDocument([leaf('flow', 'p')], { masters: [master] }), 'fr')
+      expect(row('compass').querySelector('[data-vector-badge]')?.textContent).toBe('Vectoriel')
    })
 
    it('selects an item on a click and clears the ring', () => {

@@ -87,6 +87,7 @@ import { treeChromeByPage, treeChromeOn, treeColumnAt } from '../lib/typst/press
 import { useCopySelectionFollow, useLinkedRingPulse } from '../hooks/useTypstCopySelection'
 import { useTypstArrayMenu } from '../hooks/useTypstArrayMenu'
 import { useTypstTreeCell } from '../hooks/useTypstTreeCell'
+import { useTypstPenTool } from '../hooks/useTypstPenTool'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -104,6 +105,7 @@ import { TypstColumnDividers } from '../molecules/TypstColumnDividers'
 import { TypstTemplateBanner } from '../molecules/TypstTemplateBanner'
 import { TypstLinesBanner } from '../molecules/TypstLinesBanner'
 import { TypstTableLinesChrome } from '../molecules/TypstTableLinesChrome'
+import { TypstPenOverlay } from '../molecules/TypstPenOverlay'
 import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
 import { TypstPageMark } from '../molecules/TypstPageMark'
@@ -298,6 +300,11 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    useCopySelectionFollow(result !== null && resultDocument !== null ? { document: resultDocument, ok: result.ok, clickMap: result.clickMap } : null, typst)
    const ringPulse = useLinkedRingPulse(lastGoodDocument, selectedId)
    const blockMove = useTypstBlockMove({ operations, canvasRef: scrollRef, mode, held })
+   // The guides shown on a page, as boxes with no thickness a gesture snaps to.
+   const guideBoxesOn = (page: number): readonly PageRect[] => {
+      const size = lastGoodResult?.pages[page]
+      return size === undefined ? [] : guideSnapBoxes(shownGuides(typst, guidesOf(pageMasters[page] ?? typst.masters[0])), size, editing.showGuides)
+   }
    const placed = useTypstPlacedGesture({
       document:       typst,
       drawnDocument:  lastGoodDocument,
@@ -309,11 +316,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       mode,
       onRefusedPress: template.refusal.watch,
       zoomPercent:    settledZoomPercent,
-      guideBoxesOn:   page => {
-         const size = lastGoodResult?.pages[page]
-         return size === undefined ? [] : guideSnapBoxes(shownGuides(typst, guidesOf(pageMasters[page] ?? typst.masters[0])), size, editing.showGuides)
-      },
+      guideBoxesOn,
    })
+   const pen = useTypstPenTool({ canvasRef: scrollRef, pages: lastGoodResult?.pages ?? [], pageMasters, snapping, held, guideBoxesOn })
 
    // The table whose lines are being edited: every click on it is about lines, so its dividers, toolbar and width
    // handles step aside.
@@ -358,8 +363,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    }
 
    // The right-click and Shift+F10: the menu of what a click there selects (of the selection, from the keys), of the
-   // page, or of the canvas around the pages.
-   const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null
+   // page, or of the canvas around the pages. None of them, nor the canvas keys, while a gesture or the pen holds the page.
+   const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null || pen.isActive
 
    // The array menu of a Repeat with no array: from its hairline's button, or by itself for a Repeat just inserted.
    const arrayMenu = useTypstArrayMenu(scrollRef, lastGoodResult)
@@ -561,10 +566,12 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // stand for the other copies, so their linked rings step aside.
    const carriesPlaced = placed.target !== null && (placed.isActive || held.holds(`placed:${placed.target.id}`))
 
-   // Each page's guides, lit where a placed item snaps to them (those snap lines are not drawn dashed then).
+   // Each page's guides, lit where a placed item or the pen snaps to them (those snap lines are not drawn dashed then).
    const pageGuides = shownPages.map((page, pageIndex) => {
       const master = pageMasters[pageIndex] ?? typst.masters[0]
-      const split = splitLitGuides(placed.viewOn(pageIndex)?.guides ?? [], shownGuides(typst, guidesOf(master)), page, editing.showGuides)
+      const guides = shownGuides(typst, guidesOf(master))
+      const split = splitLitGuides(placed.viewOn(pageIndex)?.guides ?? [], guides, page, editing.showGuides)
+      const penSplit = splitLitGuides(pen.viewOn(pageIndex)?.guides ?? [], guides, page, editing.showGuides)
       const layer = pageGuideLayer({
          document:      typst,
          master,
@@ -573,10 +580,10 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
          drag:          guideDrag.drag,
          selectedGuide: editing.selectedGuide,
          flashGuide:    guideDrag.flash,
-         litIds:        split.litIds,
+         litIds:        new Set([...split.litIds, ...penSplit.litIds]),
          preview:       editing.newGuidePreview,
       })
-      return { layer, dashedSnaps: split.rest }
+      return { layer, dashedSnaps: split.rest, penSnaps: penSplit.rest }
    })
 
    return (
@@ -605,7 +612,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                status={isDesktopOnly ? null : { result, hasLastGoodResult: lastGoodResult !== null, isCompileSlow, activity: placed.activity ?? columns.activity ?? linesActivity }}
             />
 
-            {mode === 'template' && <TypstTemplateBanner onDone={editing.leaveTemplate} />}
+            {mode === 'template' && <TypstTemplateBanner pen={editing.pen} onDone={editing.leaveTemplate} />}
             {isLinesMode && <TypstLinesBanner mode={lines} paintOf={paintOf} />}
 
             <TypstRuledArea
@@ -761,6 +768,21 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        />
                                     )
                                  }}
+                                 penChrome={pen.isActive
+                                    ? scale => (
+                                       <TypstPenOverlay
+                                          view={pen.viewOn(pageIndex)}
+                                          scale={scale}
+                                          pageWidthPt={page.widthPt}
+                                          pageHeightPt={page.heightPt}
+                                          snaps={pageGuides[pageIndex].penSnaps}
+                                          onPointerDown={event => pen.press(pageIndex, event)}
+                                          onPointerMove={event => pen.hover(pageIndex, event)}
+                                          onPointerLeave={() => pen.leave(pageIndex)}
+                                          onDoubleClick={pen.end}
+                                       />
+                                    )
+                                    : undefined}
                                  heldMarks={held.shapesOn(pageIndex)}
                                  onShown={hash => held.noteShown(pageIndex, hash)}
                                  quarantine={quarantine}

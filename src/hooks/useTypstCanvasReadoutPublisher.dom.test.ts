@@ -87,6 +87,7 @@ function renderHost(): void {
       selectedPage: 0,
       selectedCopy: null,
       readout:      createCanvasReadoutStore(),
+      pen:          'off',
       noteCanvasFacts: () => renderHostAgain(),
    } as unknown as TypstEditing
    function Host() {

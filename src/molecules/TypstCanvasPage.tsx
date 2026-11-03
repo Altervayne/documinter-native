@@ -91,6 +91,8 @@ interface TypstCanvasPageProps {
    columnChrome?:    (scale: number) => ReactNode
    /** The table lines mode on this page, drawn at the page's pt->px scale. */
    linesChrome?:     (scale: number) => ReactNode
+   /** The pen on this page while it is armed or drawing, over everything else, drawn at the page's pt->px scale. */
+   penChrome?:       (scale: number) => ReactNode
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
    /** Told the hash of each page image once it is on screen. */
@@ -217,7 +219,7 @@ const DENSITY_SETTLE_MS = 200
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
@@ -437,6 +439,7 @@ export function TypstCanvasPage({
          {scale > 0 && placedChrome?.(scale)}
          {scale > 0 && !isSelectedQuarantined && columnChrome?.(scale)}
          {scale > 0 && linesChrome?.(scale)}
+         {scale > 0 && penChrome?.(scale)}
          {scale > 0 && regions.map(region => {
             const nodeId = region.id
             const summary = quarantine.get(nodeId)

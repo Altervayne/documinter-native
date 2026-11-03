@@ -29,6 +29,7 @@ import { REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import './typstPlacedChrome.css'
 
 // -- Component Imports --
+import { VectorBadge } from '../atoms/VectorBadge'
 import { TypstAnchorPin } from './TypstAnchorPin'
 import { TypstCanvasLabel } from './TypstCanvasLabel'
 import { TypstLiftedPixels } from './TypstLiftedPixels'
@@ -64,6 +65,9 @@ const HANDLE_POSITIONS: Record<FrameHandle, [number, number]> = {
 const READOUT_GAP_PX = 10
 const MEASURE_LABEL_GAP_PX = 7
 
+// The Vector badge's height and gap above the frame's box.
+const BADGE_RISE_PX = 19
+
 // Diagonal stripes in the warning tone: chrome over text the item covers, never printed.
 const OVERLAP_HATCH = 'repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-yellow) 38%, transparent) 0 1.5px, transparent 1.5px 6px)'
 
@@ -90,6 +94,14 @@ function frameStyle(frame: OrientedFrame, scale: number, padding: number): { lef
       height:    frame.height * scale + padding * 2,
       transform: frame.rotation === 0 ? undefined : `rotate(${frame.rotation}deg)`,
    }
+}
+
+/** Where the Vector badge sits: above the top-left corner of the box a turned frame spans on the page, in pixels. */
+function badgePoint(frame: OrientedFrame, scale: number): { left: number; top: number } {
+   const radians = frame.rotation * Math.PI / 180
+   const halfWidth = (Math.abs(frame.width * Math.cos(radians)) + Math.abs(frame.height * Math.sin(radians))) / 2
+   const halfHeight = (Math.abs(frame.width * Math.sin(radians)) + Math.abs(frame.height * Math.cos(radians))) / 2
+   return { left: (frame.centerX - halfWidth) * scale - REGION_PADDING_PX, top: (frame.centerY - halfHeight) * scale - REGION_PADDING_PX - BADGE_RISE_PX }
 }
 
 /** An above or below readout flips over the frame to the other side; one beside its point stays beside it. */
@@ -230,6 +242,9 @@ export function TypstPlacedChrome({ view, scale, pageWidthPt, pageHeightPt, rota
                style={{ left: lineEnds[end].x * scale, top: lineEnds[end].y * scale }}
             />
          ))}
+         {handles?.isVector === true && (
+            <VectorBadge floating style={badgePoint(handles.frame, scale)} />
+         )}
          {readout !== null && (
             <TypstCanvasLabel
                aria-hidden="true"

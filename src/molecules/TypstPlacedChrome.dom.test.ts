@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
+import { LangProvider } from '../contexts/LangContext'
 import { TypstPlacedChrome } from './TypstPlacedChrome'
 import { FRAME_HANDLES, type FrameHandle } from '../lib/typst/placedTransform'
 import type { PlacedChromeView } from '../lib/typst/placedChromeView'
@@ -44,8 +45,8 @@ function view(extra: Partial<PlacedChromeView>): PlacedChromeView {
    return { lifted: null, handles: null, ring: null, outline: null, guides: [], measure: null, readout: null, pin: null, overlaps: [], ...extra }
 }
 
-function render(shown: PlacedChromeView): void {
-   act(() => root.render(createElement(TypstPlacedChrome, {
+function render(shown: PlacedChromeView, lang: 'en' | 'fr' = 'en'): void {
+   const chrome = createElement(TypstPlacedChrome, {
       view:          shown,
       scale:         1,
       pageWidthPt:   595,
@@ -55,7 +56,8 @@ function render(shown: PlacedChromeView): void {
       onRotateStart: () => { turned += 1 },
       onLineEndStart: end => { endsPressed.push(end) },
       onHandleReset: handle => reset.push(handle),
-   })))
+   })
+   act(() => root.render(createElement(LangProvider, { lang, setLang: () => {}, children: chrome })))
 }
 
 function handlesShown(): (string | null)[] {
@@ -69,6 +71,27 @@ describe('the chrome of a placed item', () => {
       const box = container.querySelector('[data-placed-handle="e"]')?.parentElement as HTMLElement
       expect(box.style.transform).toBe('rotate(-10deg)')
       expect(container.querySelector('[data-placed-handle="rotate"]')?.getAttribute('title')).toBe('Drag to rotate. Shift: 15 deg steps.')
+   })
+
+   it('names an SVG image with the Vector badge above the box its turned frame spans, in either language', () => {
+      const handles = { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null, lineEnds: null, isVector: true }
+      render(view({ handles }))
+      const badge = container.querySelector<HTMLElement>('[data-vector-badge]')
+      expect(badge?.textContent).toBe('Vector')
+      // The turned 80 x 30 frame spans about 85.1 x 43.9 pt about its center.
+      const radians = 10 * Math.PI / 180
+      const spanWidth = 80 * Math.cos(radians) + 30 * Math.sin(radians)
+      const spanHeight = 80 * Math.sin(radians) + 30 * Math.cos(radians)
+      expect(parseFloat(badge?.style.left ?? '')).toBeCloseTo(480 - spanWidth / 2 - REGION_PADDING_PX, 5)
+      expect(parseFloat(badge?.style.top ?? '')).toBeCloseTo(125 - spanHeight / 2 - REGION_PADDING_PX - 19, 5)
+      expect(badge?.className).toContain('pointer-events-none')
+      render(view({ handles }), 'fr')
+      expect(container.querySelector('[data-vector-badge]')?.textContent).toBe('Vectoriel')
+   })
+
+   it('draws no badge on a frame that is not an SVG image', () => {
+      render(view({ handles: { frame: FRAME, handles: FRAME_HANDLES, canRotate: true, dashed: false, titles: null, lineEnds: null } }))
+      expect(container.querySelector('[data-vector-badge]')).toBeNull()
    })
 
    it('leaves the rotation handle out of a frame that cannot turn', () => {

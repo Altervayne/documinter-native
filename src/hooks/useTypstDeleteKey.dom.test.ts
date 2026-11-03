@@ -132,6 +132,10 @@ function pressOn(selectedId: NodeId | null, targetSelector = 'button', key = 'De
       previewNewGuide:     () => {},
       lastGuideCategory:   null,
       noteGuideCategory:   () => {},
+      pen:                 'off',
+      setPen:              () => {},
+      armPen:              () => {},
+      disarmPen:           () => {},
    }
    const surface = createElement(Surface, { onSelect: nodeId => outcome.selections.push(nodeId) })
    act(() => root.render(createElement(TypstEditingProvider, { value: editing, children: surface })))
