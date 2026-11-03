@@ -1,11 +1,11 @@
 /*
  * The Data section of a table whose repeated row can nest its items into a tree, after "Repeats": Nested items (the
  * Nest items from... button listing the recursive fields, or once nested the field's chip with its Stop cross and the
- * levels and counts in the sample shown), and for a tree Indent per level, Numbering (1.2.3 or 1.a.i), Page breaks (the
- * two keeps). Any repeating range, tree or flat, then has its Items with its filter, its Item style rules and its Row
- * rules, and a tree adds the note that totals come from the data (only while a filter is set). The range holds a filter
- * and a visibility of its own: Items edits the filter, Row rules the visibility (Show when or Hide when), and both can
- * be set together.
+ * levels and counts in the sample shown), and for a tree Indent per level, Numbering (1.2.3, 1.a.i or rules per
+ * level), Page breaks (the two keeps). Any repeating range, tree or flat, then has its Items with its filter, its Item
+ * style rules and its Row rules, and a tree adds the note that totals come from the data (only while a filter is set).
+ * The range holds a filter and a visibility of its own: Items edits the filter, Row rules the visibility (Show when or
+ * Hide when), and both can be set together.
  */
 
 // -- React Imports --
@@ -33,20 +33,18 @@ import { rowTarget } from '../../lib/typst/rules/ruleSubject'
 import { Button } from '../../atoms/Button'
 import { Checkbox } from '../../atoms/Checkbox'
 import { LengthField } from '../../atoms/LengthField'
-import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
 import { ContextMenu } from '../../molecules/ContextMenu'
 import { TypstInspectorField } from '../../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../../molecules/TypstPanelNote'
 import { StyleRulesField } from '../TypstRules/StyleRulesField'
 import { VisibilityField } from '../TypstRules/VisibilityField'
+import { TreeNumberingField } from './TreeNumberingField'
 
 // -- Type Imports --
-import type { BlockNode, NumberingPreset, TableRowBinding } from '../../lib/typst/model/types'
+import type { BlockNode, TableRowBinding } from '../../lib/typst/model/types'
 
 // The indent per level may be 0 to 40 mm: more would push the first cell off the page before level 6.
 const INDENT_RANGE = { minMm: 0, maxMm: 40 }
-
-const NUMBERINGS: NumberingPreset[] = ['numbers', 'letters']
 
 // ##########
 // # NESTED #
@@ -119,7 +117,6 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
    const { t } = useLang()
    const repeat = useTableRepeat()
    const keeps = treeKeepsOf(range)
-   const numbering = range.numbering ?? 'numbers'
    const keepsAreDefault = keeps.withFirstChild === DEFAULT_TREE_KEEPS.withFirstChild && keeps.repeatOpen === DEFAULT_TREE_KEEPS.repeatOpen
    return (
       <>
@@ -137,18 +134,7 @@ export function TreeLayoutFields({ table, range }: { table: BlockNode; range: Ta
             />
          </TypstInspectorField>
 
-         <TypstInspectorField
-            label={t.typstTreeNumbering}
-            help={t.typstTreeNumberingHelp}
-            reset={numbering === 'numbers' ? null : { to: '1.2.3', onReset: () => repeat.setTreeNumbering(table.id, 'numbers') }}
-         >
-            <SegmentedIconToggle<NumberingPreset>
-               options={NUMBERINGS.map(value => ({ value, label: value === 'numbers' ? '1.2.3' : '1.a.i' }))}
-               value={typeof numbering === 'string' ? numbering : 'numbers'}
-               onChange={next => repeat.setTreeNumbering(table.id, next)}
-               ariaLabel={t.typstTreeNumbering}
-            />
-         </TypstInspectorField>
+         <TreeNumberingField key={table.id} table={table} range={range} />
 
          <TypstInspectorField
             label={t.typstTreePageBreaks}

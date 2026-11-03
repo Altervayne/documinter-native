@@ -122,4 +122,19 @@ describe('the picker of a rule in a tree table', () => {
       expect(names.some(name => name.startsWith('level'))).toBe(true)
       expect(names.some(name => name.startsWith('outline'))).toBe(false)
     })
+
+   it('says under the list, and on the outline row, that the outline path is always decimal', () => {
+      mountRulePicker(true)
+      const note = document.body.querySelector('[data-outline-path-note]')
+      expect(note?.textContent).toBe('Always decimal, whatever the numbering prints.')
+      const outline = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="listbox"] button')).find(button => button.textContent?.startsWith('outline'))
+      expect(outline?.title).toBe('Always decimal, whatever the numbering prints.')
+      const level = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="listbox"] button')).find(button => button.textContent?.startsWith('level'))
+      expect(level?.title).toBe('')
+    })
+
+   it('leaves the note out when the outline row is not among the rows', () => {
+      mountRulePicker(false)
+      expect(document.body.querySelector('[data-outline-path-note]')).toBeNull()
+    })
 })

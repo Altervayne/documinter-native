@@ -1,0 +1,17 @@
+/* A numbering level card's style choices share the card's width: the glyphs in mono, the word choice a little wider.
+   Scoped on the wrapper, so the shared toggle keeps its own sizing elsewhere. */
+.numbering-style-toggle .segmented-icon-toggle { flex-wrap: nowrap; gap: 4px; }
+.numbering-style-toggle .segmented-icon-toggle-option { flex: 1; justify-content: center; padding-left: 4px; padding-right: 4px; }
+.numbering-style-toggle .segmented-icon-toggle-option:not(:last-child) { font-family: var(--font-mono); font-size: 12px; }
+.numbering-style-toggle .segmented-icon-toggle-option:last-child { flex: 1.9; }
+
+/* The two choices of the card for the levels past the last share its width. */
+.numbering-deeper-toggle .segmented-icon-toggle { flex-wrap: nowrap; gap: 4px; }
+.numbering-deeper-toggle .segmented-icon-toggle-option { flex: 1; justify-content: center; }
+
+/* A level just added is ringed, then settles. */
+.numbering-level-card.is-added { animation: numbering-card-added 1.8s ease-out both; }
+@keyframes numbering-card-added {
+   from { border-color: var(--color-accent-fill); box-shadow: 0 0 0 1px var(--color-accent-fill); }
+   to   { border-color: var(--color-border); box-shadow: 0 0 0 1px transparent; }
+}

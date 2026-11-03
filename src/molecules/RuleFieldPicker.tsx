@@ -4,6 +4,7 @@
  * the type, the path (its object prefix muted) and the active sample's value. Portaled and kept on screen. A
  * property bound to the data uses it too: its row section is "This item" in a Repeat's template, a color shows as a
  * swatch beside its value, a "New ... field" row ends the list and a line at the foot says which fields it offers.
+ * The outline path row carries a tooltip and a faint note under the list saying it is always the decimal path.
  */
 
 // -- React Imports --
@@ -115,6 +116,7 @@ export function RuleFieldPicker({ anchorRect, entriesFor, valueOf, onPick, onCan
             onMouseDown={event => event.preventDefault()}
             onPointerEnter={() => setActive(index)}
             onClick={() => onPick(entry.path)}
+            title={entry.builtIn === 'outline' ? t.typstRuleOutlinePathHelp : undefined}
             className={clsx('flex w-full cursor-pointer items-center gap-2 px-3 py-[5px] text-left text-xs leading-4 transition-colors', isActive ? 'bg-data/14 text-text' : 'text-text/80')}
          >
             {entry.isRowNumber || entry.builtIn !== undefined
@@ -155,6 +157,9 @@ export function RuleFieldPicker({ anchorRect, entriesFor, valueOf, onPick, onCan
          {rows}
          {entries.length === 0 && (
             <div className="px-3 py-1.5 text-xs text-muted">{t.typstFieldPickerNoMatch.replace('{query}', () => query)}</div>
+         )}
+         {entries.some(entry => entry.builtIn === 'outline') && (
+            <div data-outline-path-note="" className="px-3 pb-0.5 pt-1.5 text-[11px] leading-snug text-faint">{t.typstRuleOutlinePathHelp}</div>
          )}
          {newEntry !== undefined && (
             <>

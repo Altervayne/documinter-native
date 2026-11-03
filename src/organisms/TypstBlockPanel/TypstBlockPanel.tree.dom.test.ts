@@ -13,16 +13,17 @@ import { useUndoOffers } from '../../hooks/useUndoOffers'
 import { TypstBlockPanel } from '.'
 import { emitTypstDocument, previewEmitOptions } from '../../lib/typst/emitDocument'
 import { stopNesting, tableAt } from '../../lib/typst/model/bindingOperations'
+import { PRESET_RULES } from '../../lib/typst/model/treeNumbering'
 import { TYPST_STRUCTURE_UNDO_KIND } from '../../lib/typst/model/undoKinds'
 import { buildTreeInvoiceDocument, LARGE_ORDERS_TABLE_ID, TREE_TABLE_ID, treeInvoiceEnvelope } from '../../lib/typst/pressGate/invoiceTreeDocument'
 import type { Lang } from '../../lib/i18n'
 import type { CopyTrail } from '../../lib/typst/copyRegions'
-import type { DataField, OperationResult, TableRowBinding, TypstDocument } from '../../lib/typst/model/types'
+import type { DataField, NumberingRules, OperationResult, TableRowBinding, TypstDocument } from '../../lib/typst/model/types'
 
 // The Block panel's Data section for a repeating table: Nested items (the Nest items from... button listing the
 // recursive fields, or the chip with its Stop cross and the sample's counts), and for a tree Indent per level,
-// Numbering, Page breaks, Items with the note that totals come from the data. Each control is one commit that changes
-// the emitted source; Nest and Stop nesting are one structural step each with their toast.
+// Numbering (1.2.3, 1.a.i or rules per level), Page breaks, Items with the note that totals come from the data. Each
+// control is one commit that changes the emitted source; Nest and Stop nesting are one structural step each with their toast.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -473,5 +474,281 @@ describe('the header and the line under it for a table that nests', () => {
       state.copy = [1, 1, 0]
       show(buildTreeInvoiceDocument({ sceneRules: true }))
       expect(status()).toBeNull()
+   })
+})
+
+describe('the numbering rules of a tree table', () => {
+   const OUTLINE_FORM: NumberingRules = { levels: [{ style: 'upperRoman', after: '.' }, { style: 'upperAlpha', after: ')' }, { style: 'decimal', after: '.' }] }
+
+   function numberingGroup(): HTMLElement {
+      const group = dataSection().querySelector<HTMLElement>('[role="radiogroup"][aria-label="Numbering"], [role="radiogroup"][aria-label="Numérotation"]')
+      if (group === null) throw new Error('no Numbering toggle')
+      return group
+   }
+
+   function segments(): string[] {
+      return Array.from(numberingGroup().querySelectorAll('[role="radio"]')).map(option => option.textContent ?? '')
+   }
+
+   function selectedSegment(): string | null {
+      return numberingGroup().querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null
+   }
+
+   function previewTexts(): string[] {
+      return Array.from(dataSection().querySelectorAll('[data-preview-line]')).map(line => line.textContent ?? '')
+   }
+
+   function card(level: number): HTMLElement {
+      const found = dataSection().querySelector<HTMLElement>(`[data-level-card="${level}"]`)
+      if (found === null) throw new Error(`no level ${level} card`)
+      return found
+   }
+
+   function cardCount(): number {
+      return dataSection().querySelectorAll('[data-level-card]').length
+   }
+
+   function deeperCard(): HTMLElement {
+      const found = dataSection().querySelector<HTMLElement>('[data-deeper]')
+      if (found === null) throw new Error('no deeper card')
+      return found
+   }
+
+   function pickStyle(level: number, title: string): void {
+      click(Array.from(card(level).querySelectorAll<HTMLElement>('[role="radio"]')).find(radio => radio.title === title))
+   }
+
+   function field(within: ParentNode, label: string): HTMLInputElement {
+      const input = within.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+      if (input === null) throw new Error(`no ${label} field`)
+      return input
+   }
+
+   function typeInto(input: HTMLInputElement, value: string): void {
+      act(() => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+         input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+   }
+
+   function parentsBox(level: number): HTMLElement {
+      const box = card(level).querySelector<HTMLElement>('[role="checkbox"]')
+      if (box === null) throw new Error(`no With parents box on level ${level}`)
+      return box
+   }
+
+   function joinField(): HTMLInputElement {
+      const join = dataSection().querySelector<HTMLElement>('[data-join]')
+      if (join === null) throw new Error('no Join levels with field')
+      return field(join, 'Separator between levels')
+   }
+
+   function customRules(): NumberingRules {
+      const numbering = rangeOf().numbering
+      if (typeof numbering !== 'object') throw new Error('custom rules')
+      return numbering
+   }
+
+   function openCustom(): void {
+      show(buildTreeInvoiceDocument())
+      click(buttonNamed('Custom'))
+   }
+
+   it('offers 1.2.3, 1.a.i and Custom with a preview of every level on any of them', () => {
+      show(buildTreeInvoiceDocument())
+      expect(segments()).toEqual(['1.2.3', '1.a.i', 'Custom'])
+      expect(selectedSegment()).toBe('1.2.3')
+      expect(previewTexts()).toEqual(['Level 11, 2, ...', 'Level 21.1, 1.2, ...', 'Level 31.1.1, 1.1.2, ...', 'Level 4+1.1.1.1, 1.1.1.2, ...'])
+      expect(dataSection().textContent).toContain('The outline number joins the levels.')
+      expect(dataSection().querySelector('[data-numbering-editor]')).toBeNull()
+      click(buttonNamed('1.a.i'))
+      expect(selectedSegment()).toBe('1.a.i')
+      expect(previewTexts()[1]).toBe('Level 21.a, 1.b, ...')
+      expect(dataSection().querySelector('[data-numbering-editor]')).toBeNull()
+   })
+
+   it('opens the preset\'s own rules on Custom and prints the same', () => {
+      show(buildTreeInvoiceDocument())
+      const before = previewTexts()
+      click(buttonNamed('Custom'))
+      expect(selectedSegment()).toBe('Custom')
+      expect(rangeOf().numbering).toEqual(PRESET_RULES.numbers)
+      expect(previewTexts()).toEqual(before)
+      expect(cardCount()).toBe(3)
+      expect(deeperCard().textContent).toContain('Level 4 and deeper')
+      expect(dataSection().textContent).toContain('Each level prints as set below.')
+      expect(dataSection().textContent).not.toContain('The outline number joins the levels.')
+      expect(commits).toHaveLength(1)
+   })
+
+   it('brings the last custom rules back on Custom after a preset, and says so in the tooltip', () => {
+      openCustom()
+      pickStyle(1, 'I, II, III')
+      pickStyle(2, 'A, B, C')
+      const edited = customRules()
+      expect(edited.levels.map(level => level.style)).toEqual(['upperRoman', 'upperAlpha', 'decimal'])
+      click(buttonNamed('1.2.3'))
+      expect(rangeOf().numbering).toBeUndefined()
+      expect(buttonNamed('Custom')?.title).toBe('Back to your custom rules')
+      click(buttonNamed('Custom'))
+      expect(rangeOf().numbering).toEqual(edited)
+      click(buttonNamed('1.a.i'))
+      click(buttonNamed('Custom'))
+      expect(rangeOf().numbering).toEqual(edited)
+   })
+
+   it('forgets the earlier custom rules once the field is mounted afresh', () => {
+      openCustom()
+      pickStyle(1, 'I, II, III')
+      click(buttonNamed('1.2.3'))
+      show(state.current)
+      expect(buttonNamed('Custom')?.title).toBe('Custom')
+      click(buttonNamed('1.a.i'))
+      click(buttonNamed('Custom'))
+      expect(rangeOf().numbering).toEqual(PRESET_RULES.letters)
+   })
+
+   it('copies the level above on Add a level and rings the new card until the next edit', () => {
+      openCustom()
+      pickStyle(3, 'a, b, c')
+      expect(cardCount()).toBe(3)
+      click(dataSection().querySelector('[data-add-level]'))
+      expect(cardCount()).toBe(4)
+      const rules = customRules()
+      expect(rules.levels[3]).toEqual(rules.levels[2])
+      expect(card(4).classList.contains('is-added')).toBe(true)
+      expect(card(3).classList.contains('is-added')).toBe(false)
+      expect(deeperCard().textContent).toContain('Level 5 and deeper')
+      expect(deeperCard().textContent).toContain('Same as level 4')
+      expect(previewTexts()).toHaveLength(5)
+      pickStyle(4, 'I, II, III')
+      expect(card(4).classList.contains('is-added')).toBe(false)
+   })
+
+   it('removes a level with an Undo in the toast, the levels below moving up, and offers no cross on level 1', () => {
+      openCustom()
+      click(dataSection().querySelector('[data-add-level]'))
+      pickStyle(3, 'a, b, c')
+      expect(card(1).querySelector('[data-remove-level]')).toBeNull()
+      const before = customRules()
+      click(card(3).querySelector('[data-remove-level]'))
+      expect(cardCount()).toBe(3)
+      expect(customRules().levels).toEqual([before.levels[0], before.levels[1], before.levels[3]])
+      expect(state.toasts).toEqual(['Level 3 removed. The levels below moved up.'])
+      expect(state.actions).toEqual(['Undo'])
+      act(() => state.pressUndo())
+      expect(cardCount()).toBe(4)
+      expect(customRules()).toEqual(before)
+      expect(state.toasts).toEqual([])
+   })
+
+   it('dims a level set to None, disables its fields and says its rows still count', () => {
+      openCustom()
+      pickStyle(3, 'No number at this level')
+      expect(card(3).querySelector('[data-level-result]')?.textContent).toBe('no number')
+      expect(field(card(3), 'Text before the number').disabled).toBe(true)
+      expect(field(card(3), 'Text after the number').disabled).toBe(true)
+      expect(parentsBox(3).getAttribute('aria-disabled')).toBe('true')
+      expect(card(3).querySelector('[data-level-note]')?.textContent).toBe('This level prints no number. Its rows still count.')
+      expect(previewTexts()[2]).toBe('Level 3no number')
+      expect(previewTexts()[3]).toBe('Level 4+no number')
+      expect(field(card(2), 'Text before the number').disabled).toBe(false)
+   })
+
+   it('disables With parents, unchecked and with the reason, while every level above prints no number', () => {
+      openCustom()
+      expect(parentsBox(2).getAttribute('aria-checked')).toBe('true')
+      pickStyle(1, 'No number at this level')
+      expect(parentsBox(2).getAttribute('aria-disabled')).toBe('true')
+      expect(parentsBox(2).getAttribute('aria-checked')).toBe('false')
+      expect(card(2).querySelector('[data-level-note]')?.textContent).toBe('Level 1 prints no number, so With parents has nothing to add.')
+      expect(parentsBox(3).getAttribute('aria-disabled')).toBeNull()
+      expect(customRules().levels[1].parents).toBe(true)
+      pickStyle(2, 'No number at this level')
+      expect(card(3).querySelector('[data-level-note]')?.textContent).toBe('Levels 1 and 2 print no number, so With parents has nothing to add.')
+      expect(card(1).querySelector('[role="checkbox"]')).toBeNull()
+   })
+
+   it('keeps Join levels with live only while some level prints its parents\' numbers', () => {
+      openCustom()
+      expect(joinField().disabled).toBe(false)
+      expect(dataSection().querySelector('[data-join]')?.textContent).toContain('Printed between a level\'s number and its parents\' numbers.')
+      click(parentsBox(2))
+      click(parentsBox(3))
+      expect(joinField().disabled).toBe(true)
+      expect(dataSection().querySelector('[data-join]')?.textContent).toContain('No level prints its parents\' numbers.')
+      expect(dataSection().querySelector('[data-join-limit]')?.textContent).toBe('Parents print as bare counters in their own style, so a form such as 3(a)(ii) is not possible.')
+      click(parentsBox(3))
+      expect(joinField().disabled).toBe(false)
+      typeInto(joinField(), '-')
+      expect(customRules().join).toBe('-')
+      expect(previewTexts()[2]).toBe('Level 31-1-1, 1-1-2, ...')
+      typeInto(joinField(), '')
+      expect(customRules().join).toBe('')
+   })
+
+   it('marks the spaces typed at the edge of Before and After with dots, and records typing under its own undo key', () => {
+      openCustom()
+      typeInto(field(card(1), 'Text before the number'), 'Art. ')
+      expect(customRules().levels[0].before).toBe('Art. ')
+      expect(card(1).querySelector('[data-space-dots]')?.textContent).toBe('Art.\u00B7')
+      expect(card(1).querySelector('[data-level-result]')?.textContent).toBe('Art. 1')
+      typeInto(field(card(1), 'Text after the number'), '  ')
+      expect(Array.from(card(1).querySelectorAll('[data-space-dots]')).map(dots => dots.textContent)).toEqual(['Art.\u00B7', '\u00B7\u00B7'])
+      expect(card(2).querySelector('[data-space-dots]')).toBeNull()
+      expect(commits).toEqual([
+         `typst-prop:${TREE_TABLE_ID}:treeNumbering`, `typst-prop:${TREE_TABLE_ID}:treeNumberingText`, `typst-prop:${TREE_TABLE_ID}:treeNumberingText`,
+      ])
+   })
+
+   it('stores the deeper choice, and the reset puts the table back on 1.2.3', () => {
+      openCustom()
+      click(buttonNamed('No number', deeperCard()))
+      expect(customRules().deeper).toBe('none')
+      expect(deeperCard().querySelector('[data-level-result]')?.textContent).toBe('no number')
+      expect(previewTexts()[3]).toBe('Level 4+no number')
+      click(buttonNamed('Same as level 3', deeperCard()))
+      expect(customRules().deeper).toBeUndefined()
+      click(dataSection().querySelector('[data-field-reset][aria-label^="Numbering"]'))
+      expect(rangeOf().numbering).toBeUndefined()
+      expect(selectedSegment()).toBe('1.2.3')
+      expect(dataSection().querySelector('[data-numbering-editor]')).toBeNull()
+   })
+
+   it('builds I. / A) / 1. from the controls, stored without defaults, and changes the emitted source', () => {
+      show(buildTreeInvoiceDocument())
+      const before = mainOf()
+      click(buttonNamed('Custom'))
+      pickStyle(1, 'I, II, III')
+      pickStyle(2, 'A, B, C')
+      click(parentsBox(2))
+      click(parentsBox(3))
+      typeInto(field(card(1), 'Text after the number'), '.')
+      typeInto(field(card(2), 'Text after the number'), ')')
+      typeInto(field(card(3), 'Text after the number'), '.')
+      expect(customRules()).toEqual(OUTLINE_FORM)
+      expect(previewTexts()).toEqual(['Level 1I., II., ...', 'Level 2A), B), ...', 'Level 31., 2., ...', 'Level 4+1., 2., ...'])
+      expect(mainOf()).not.toBe(before)
+   })
+
+   it('says it in French, accents kept', () => {
+      show(buildTreeInvoiceDocument(), 'fr')
+      expect(segments()).toEqual(['1.2.3', '1.a.i', 'Personnalisée'])
+      expect(previewTexts()[0]).toBe('Niveau 11, 2, ...')
+      expect(dataSection().textContent).toContain('Aperçu')
+      click(buttonNamed('Personnalisée'))
+      expect(dataSection().textContent).toContain('Ajouter un niveau')
+      expect(deeperCard().textContent).toContain('Niveau 4 et au-delà')
+      expect(deeperCard().textContent).toContain('Comme le niveau 3')
+      expect(card(2).textContent).toContain('Avec les parents')
+      expect(card(2).textContent).toContain('Avant')
+      expect(card(2).textContent).toContain('Après')
+      expect(card(1).querySelector('[role="radio"]:last-child')?.textContent).toBe('Aucun')
+      expect(dataSection().querySelector('[data-join]')?.textContent).toContain('Relier les niveaux par')
+      pickStyle(1, 'Pas de numéro à ce niveau')
+      expect(card(2).querySelector('[data-level-note]')?.textContent).toBe('Le niveau 1 n\'imprime pas de numéro : Avec les parents n\'a rien à ajouter.')
+      click(card(2).querySelector('[data-remove-level]'))
+      expect(state.toasts).toEqual(['Niveau 2 retiré. Les niveaux suivants ont remonté.'])
+      expect(state.actions).toEqual(['Annuler'])
    })
 })

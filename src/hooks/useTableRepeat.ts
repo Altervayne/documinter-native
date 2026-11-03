@@ -8,7 +8,8 @@
  * A repeating range can nest a tree: Nest prints each item's children below it from the same rows, Stop nesting makes
  * it flat again with every chip kept, and the tree's indent, numbering and keeps are set here too. A step that ends a
  * tree (stopping the repeat, switching its array) says so in its toast, and one that ends a range's items filter says
- * so too. The Nest and Stop nesting toasts carry an Undo button for that step (`TypstEditing.offerUndo`).
+ * so too. The Nest and Stop nesting toasts carry an Undo button for that step (`TypstEditing.offerUndo`), and so does
+ * the toast of a numbering level removed.
  */
 
 // -- Context Imports --
@@ -25,6 +26,7 @@ import { withChosenArray } from '../lib/typst/model/pressFieldSeeding'
 import { rowBindingAt } from '../lib/typst/model/pressScope'
 import { repeatedRangeOf } from '../lib/typst/model/tableLines'
 import { withoutRepeat } from '../lib/typst/model/treeBinding'
+import { withLevelRemoved } from '../lib/typst/model/treeNumbering'
 import { TYPST_STRUCTURE_UNDO_KIND, typstPropertyUndoKind } from '../lib/typst/model/undoKinds'
 import { displayedRowNumber } from '../lib/typst/press/dataLabels'
 import { withPrunedBindings } from '../lib/typst/press/fieldMoveText'
@@ -47,7 +49,10 @@ export interface TableRepeat {
    stopNesting:      (tableId: NodeId) => void
    /** How far each level of the table's tree is indented; null for the default. */
    setTreeIndent:    (tableId: NodeId, indent: Length | null) => void
-   setTreeNumbering: (tableId: NodeId, numbering: TreeNumbering) => void
+   /** Sets how the tree numbers its levels. Typed text (`edit` 'typing') coalesces into one undo step; buttons do not. */
+   setTreeNumbering: (tableId: NodeId, numbering: TreeNumbering, edit?: 'typing') => void
+   /** Removes the numbering level at `level` (0 for the first, which stays), one undo step, with a toast offering Undo. */
+   removeNumberingLevel: (tableId: NodeId, level: number) => void
    /** Changes the keys given of the tree's keeps, one undo step. */
    setTreeKeeps:     (tableId: NodeId, keeps: TreeKeeps) => void
 }
@@ -166,8 +171,22 @@ export function useTableRepeat(): TableRepeat {
       editing.commit(typstPropertyUndoKind(tableId, 'treeIndent'), document => setTreeIndent(document, tableId, indent))
    }
 
-   function changeNumbering(tableId: NodeId, numbering: TreeNumbering): void {
-      editing.commit(typstPropertyUndoKind(tableId, 'treeNumbering'), document => setTreeNumbering(document, tableId, numbering), { coalesce: false })
+   function changeNumbering(tableId: NodeId, numbering: TreeNumbering, edit?: 'typing'): void {
+      const operation = (document: TypstDocument): OperationResult => setTreeNumbering(document, tableId, numbering)
+      if (edit === 'typing') editing.commit(typstPropertyUndoKind(tableId, 'treeNumberingText'), operation)
+      else editing.commit(typstPropertyUndoKind(tableId, 'treeNumbering'), operation, { coalesce: false })
+   }
+
+   function removeLevel(tableId: NodeId, level: number): void {
+      const table = tableAt(editing.document, tableId)
+      const numbering = table === null ? undefined : treeRangeOf(table)?.numbering
+      if (typeof numbering !== 'object') return
+      const rules = withLevelRemoved(numbering, level)
+      if (rules === numbering) return
+      offerUndo(
+         () => editing.commit(typstPropertyUndoKind(tableId, 'treeNumbering'), document => setTreeNumbering(document, tableId, rules), { coalesce: false }),
+         action => toast.showToast(lang.t.typstTreeNumRemoved.replace('{level}', String(level + 1)), { type: 'success', action }),
+      )
    }
 
    function changeKeeps(tableId: NodeId, keeps: TreeKeeps): void {
@@ -181,6 +200,7 @@ export function useTableRepeat(): TableRepeat {
       stopNesting:      stopTree,
       setTreeIndent:    changeIndent,
       setTreeNumbering: changeNumbering,
+      removeNumberingLevel: removeLevel,
       setTreeKeeps:     changeKeeps,
    }
 }
