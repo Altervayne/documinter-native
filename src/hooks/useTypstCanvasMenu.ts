@@ -8,7 +8,7 @@
  * row and cell and the printed field under the pointer are read from the last good compile's boxes and outlined on
  * the page while the menu is open. Shift+F10 and the Menu key open the same menus from the keyboard, first row
  * focused: the selection's under its first box on the page, the selected guide's beside its strip, else the menu of
- * the page in view.
+ * the page in view. A node's menu opened at a point carries what lies under the pointer, for its Select submenu.
  */
 
 // -- React Imports --
@@ -34,6 +34,7 @@ import { catalogDropAt } from '../organisms/TypstBlocksPanel/useCatalogCardDrag'
 import type { TypstGuideRef } from '../contexts/TypstEditingContext'
 import type { CatalogBlockKind } from '../lib/typst/blockKinds'
 import type { CatalogDropTarget } from '../lib/typst/catalogDropTarget'
+import type { ClientCandidates } from '../lib/typst/candidatesAtClient'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { DrawnBoxes, MenuPage, SubTargetHit, SubTargetMark } from '../lib/typst/menuHitTest'
 import type { DataPath, NodeId } from '../lib/typst/model/types'
@@ -67,6 +68,8 @@ interface CanvasMenuOptions {
    drawn:        DrawnBoxes
    /** How many items an array holds in the active sample. */
    itemCount:    (array: DataPath) => number
+   /** What lies under a pointer event on a page, for the menu's Select; without it Select lists what holds the node. */
+   candidatesOf?: (target: EventTarget | null, clientX: number, clientY: number) => ClientCandidates | null
 }
 
 export interface TypstCanvasMenu {
@@ -90,7 +93,7 @@ export interface TypstCanvasMenu {
 // # HOOK #
 // ########
 
-export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick, drawn, itemCount }: CanvasMenuOptions): TypstCanvasMenu {
+export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick, drawn, itemCount, candidatesOf }: CanvasMenuOptions): TypstCanvasMenu {
    const editing = useTypstEditing()
    const [menu, setMenu] = useState<CanvasMenu | null>(null)
    const open = (opened: OpenedMenu): void => setMenu(current => ({ ...opened, serial: (current?.serial ?? 0) + 1 }))
@@ -146,6 +149,8 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
          case 'node': {
             let selected: NodeId | null
             const copy = copyOfAttribute(target.element.getAttribute('data-region-copy'))
+            // Read before the right-click selects: a click's pick depends on what is selected.
+            const found = target.direct ? null : candidatesOf?.(event.target, point.x, point.y) ?? null
             if (target.direct) {
                scrollRef.current?.focus({ preventScroll: true })
                editing.select(target.id, target.at.page)
@@ -162,7 +167,14 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
             const hit: SubTargetHit = target.direct ? { sub: {}, marks: [] } : subTargetsOf(selected, target.at, point, selected === target.id ? copy : null)
             open({
                kind:    'node',
-               request: { nodeId: selected, surface: 'canvas', sub: hit.sub, point, anchorRect: target.element.getBoundingClientRect() },
+               request: {
+                  nodeId:     selected,
+                  surface:    'canvas',
+                  sub:        hit.sub,
+                  point,
+                  anchorRect: target.element.getBoundingClientRect(),
+                  ...(found === null ? {} : { candidates: { page: found.page, rows: found.candidates } }),
+               },
                marks:   hit.marks,
             })
          }

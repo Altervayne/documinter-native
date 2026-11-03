@@ -16,6 +16,8 @@ import type { OrientedFrame } from '../lib/typst/compilePreview'
 import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { NoCopyReason } from '../lib/typst/press/hiddenNodes'
 import type { PageRepeatChrome } from '../lib/typst/press/repeatChrome'
+import type { ClientCandidates } from '../lib/typst/candidatesAtClient'
+import type { CandidateContext } from '../lib/typst/selectionCandidates'
 
 // -- Lib / Context / Hook Imports --
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
@@ -75,6 +77,8 @@ import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
+import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
+import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
 import { regionElementOf, regionOf } from '../lib/typst/copyRegions'
 import { repeatsPrintingNoCopy } from '../lib/typst/press/hiddenNodes'
@@ -106,6 +110,7 @@ import { TypstPageMark } from '../molecules/TypstPageMark'
 import { TypstBlockPuck } from '../molecules/TypstBlockPuck'
 import { TypstRuledArea, TypstRulers } from './TypstRulers'
 import { TypstGuideDragLabels } from '../molecules/TypstGuideDragLabels'
+import { TypstSelectionPicker } from '../molecules/TypstSelectionPicker'
 import { TypstCanvasMenus } from './TypstCanvasMenus'
 import { TypstCanvasBar } from './TypstCanvasBar'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
@@ -365,8 +370,16 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       onEmptyClick: clickEmpty,
       drawn:        { document: lastGoodDocument, clickMap: lastGoodResult?.clickMap ?? [], atomBoxes },
       itemCount:    array => chips?.itemCount(array) ?? 0,
+      candidatesOf,
    })
    const canvasKeys = useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy: isPageBusy || isLinesMode })
+   const picker = useTypstSelectionPicker({
+      scrollRef,
+      candidatesOf,
+      takeDragClick: () => placed.takeClick() || columns.takeClick() || guideDrag.takeClick(),
+      isBusy:        isPageBusy || isLinesMode,
+      commands,
+   })
 
    // A node missing from the last good render (added since) has no region, so its window opens at the
    // canvas corner instead of beside it. Page template content read-only here opens in template mode.
@@ -407,6 +420,12 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    const breakMarkers = lastGoodResult === null || mode === 'template' ? [] : pageBreakMarkers(typst, lastGoodResult.clickMap, lastGoodResult.pages)
    // Regions stack in the page's paint order, so the one drawn on top takes the click.
    const stackedRegions = lastGoodResult === null ? [] : stackRegions(lastGoodDocument ?? typst, lastGoodResult.clickMap, selectedId)
+
+   // What a click on a shape's region and the Ctrl+click picker read to find what lies under a point.
+   const candidateContext: CandidateContext = { document: typst, drawnDocument: lastGoodDocument, mode, selectedId, showGuides: editing.showGuides }
+   function candidatesOf(target: EventTarget | null, clientX: number, clientY: number): ClientCandidates | null {
+      return candidatesAtClient(target, clientX, clientY, { ...candidateContext, regions: template.regionsOf(stackedRegions) })
+   }
 
    const selectedNode = operations?.location.node ?? null
    const windowTarget = selectedNode === null ? null : windowTargetOf(selectedNode)
@@ -622,6 +641,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   }}
                   onContextMenu={canvasMenu.handleContextMenu}
                   onKeyDown={handleKeyDown}
+                  {...picker.handlers}
                >
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
@@ -670,7 +690,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  selectedCopy={pageCopy}
                                  isRingHidden={isTreeLinePicked}
                                  previewId={editing.previewRingId}
-                                 candidates={{ document: typst, drawnDocument: lastGoodDocument, mode, selectedId, showGuides: editing.showGuides }}
+                                 candidates={candidateContext}
                                  // An empty grid cell's region stands for its grid.
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {
@@ -833,6 +853,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
          {guideDrag.drag !== null && <TypstGuideDragLabels drag={guideDrag.drag} />}
          <TypstCanvasMenus canvasMenu={canvasMenu} zoomPercent={shownZoomPercent} onAddGuide={guideDrag.addAt} />
+         {picker.request !== null && <TypstSelectionPicker request={picker.request} onPick={picker.pick} onRing={picker.ring} onClose={picker.close} />}
          {arrayMenu.menu !== null && (
             <TypstRepeatArrayMenu repeatId={arrayMenu.menu.repeatId} position={{ x: arrayMenu.menu.x, y: arrayMenu.menu.y }} onClose={arrayMenu.close} />
          )}

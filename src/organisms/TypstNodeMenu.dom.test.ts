@@ -379,6 +379,15 @@ describe('the open menu', () => {
       expect(menuLevel()).toBeNull()
    })
 
+   it('puts Select right under the title, listing what holds the node when no point opened it, and omits it with nothing to list', () => {
+      render(guide())
+      contextMenu(structureRow('cellText'))
+      expect(menuLines().slice(0, 3)).toEqual(['title Paragraph', 'Select', '---'])
+      key('Escape')
+      contextMenu(structureRow('para'))
+      expect(menuLines()).not.toContain('Select')
+   })
+
    it('previews a holder from Select without an undo step, and selects it', () => {
       render(guide())
       contextMenu(structureRow('cellText'))

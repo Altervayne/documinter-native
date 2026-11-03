@@ -15,6 +15,7 @@ import { shortcutById, type ShortcutChord, type ShortcutDefinition, type Shortcu
 function keyCapOf(key: ShortcutKey, t: T): string {
    if (key.kind === 'letter') return key.letter.toUpperCase()
    if (key.kind === 'char') return key.char
+   if (key.kind === 'click') return t.keyClick
    switch (key.name) {
       case 'Enter':      return t.keyEnter
       case 'Escape':     return t.keyEscape

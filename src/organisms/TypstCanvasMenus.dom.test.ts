@@ -17,6 +17,7 @@ import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
+import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { guideMillimetres, guidesOf, masterPaperMm } from '../lib/typst/model/guideOperations'
 import { buildPressFixture } from '../lib/typst/model/fixtures'
@@ -187,6 +188,7 @@ function Canvas() {
    const guideDrag = useTypstGuideDrag({ scrollRef, regions: REGIONS, snapping: true, onRefused: () => {} })
    const lines = useTypstTableLinesMode({ canvasRef: scrollRef, drawnDocument: editing.document, regions: REGIONS, atomBoxes: [], itemCount: () => 0 })
    const isLinesMode = lines.tableId !== null
+   const regions = editing.templateMode === null ? REGIONS : []
    const canvasMenu = useTypstCanvasMenu({
       scrollRef,
       isEnabled:    true,
@@ -194,6 +196,14 @@ function Canvas() {
       onEmptyClick: () => { if (isLinesMode) lines.clearRange(); else editing.select(null) },
       drawn:        { document: stage.drawn ?? editing.document, clickMap: DRAWN_REGIONS, atomBoxes: ATOM_BOXES },
       itemCount:    () => 2,
+      candidatesOf: (target, clientX, clientY) => candidatesAtClient(target, clientX, clientY, {
+         document:      editing.document,
+         drawnDocument: stage.drawn ?? editing.document,
+         mode:          editing.templateMode === null ? 'content' : 'template',
+         selectedId:    editing.selectedId,
+         showGuides:    true,
+         regions,
+      }),
    })
    useEffect(() => { stage.editing = editing })
    const master = editing.document.masters[0]
@@ -208,7 +218,6 @@ function Canvas() {
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
    const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set(), preview: null })
-   const regions = editing.templateMode === null ? REGIONS : []
    const page = createElement(TypstCanvasPage, {
       pageIndex:        0,
       masterId:         master.id,
@@ -406,10 +415,10 @@ describe('a right-click on a node of the page', () => {
 
    it('opens a placed item\'s menu first, and what it holds on the second right-click', () => {
       render(invoice())
-      rightClick(find('[data-region-id="stickerText"]'), 400, 240)
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
       expect(editing().selectedId).toBe('sticker')
       expect(menuLines()[0]).toBe('title Placed item')
-      rightClick(find('[data-region-id="stickerText"]'), 400, 240)
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
       expect(editing().selectedId).toBe('stickerText')
       expect(menuLines()[0]).toBe('title Paragraph')
       expect(menuLines()).toContain('Select')
@@ -429,6 +438,55 @@ describe('a right-click on a node of the page', () => {
       rightClick(find('[data-hidden-node-id="paid"]'), 150, 300)
       expect(editing().selectedId).toBe('paid')
       expect(menuLines()[0]).toBe('title Callout')
+   })
+})
+
+describe('Select at the pointer', () => {
+   it('is left out of the menu when only one thing lies under the pointer', () => {
+      render(invoice())
+      rightClick(find('[data-region-id="bill-to"]'), PAGE_LEFT + 100, 110)
+      expect(menuLines().slice(0, 3)).toEqual(['title Paragraph', 'CutCtrl+X', 'CopyCtrl+C'])
+   })
+
+   it('comes right under the title and lists the item a second click selects and the placed item holding it', () => {
+      render(invoice())
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
+      expect(menuLines().slice(0, 3)).toEqual(['title Paragraph', 'Select', '---'])
+      choose('select')
+      expect(menuLines(1)).toEqual(['# In front of text', 'Hall 3', 'Placed item: New in 2026Moves with text'])
+   })
+
+   it('adds the guide the pointer is on and selects it from its row, previewing no item for it', () => {
+      render(invoice())
+      rightClick(find('[data-region-id="title"]'), PAGE_LEFT + 340, 70)
+      choose('select')
+      const lines = menuLines(1)
+      expect(lines[lines.length - 2]).toBe('# Guides')
+      expect(lines[lines.length - 1]).toBe('Vertical guide, 120 mm')
+      choose('select:guide:g1')
+      expect(editing().selectedGuide).toEqual({ masterId: 'master', guideId: 'g1' })
+      expect(menuLevel()).toBeNull()
+      expect(stage.commits).toEqual([])
+   })
+
+   it('selects an item of the list on its page, as the menu\'s node is not the one picked', () => {
+      render(invoice())
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
+      rightClick(find('[data-region-id="stickerText"]'), PAGE_LEFT + 400, 240)
+      choose('select')
+      choose('select:sticker')
+      expect(editing().selectedId).toBe('sticker')
+      expect(editing().selectedPage).toBe(0)
+   })
+
+   it('lists what holds the node, innermost first, when opened with no point', () => {
+      render(invoice())
+      act(() => editing().select('stickerText'))
+      keyDown(canvas(), SHIFT_F10)
+      expect(menuLines().slice(0, 3)).toEqual(['title Paragraph', 'Select', '---'])
+      choose('select')
+      expect(menuLines(1)).toEqual(['Placed item: New in 2026'])
    })
 })
 

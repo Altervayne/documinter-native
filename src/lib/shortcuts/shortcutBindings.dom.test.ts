@@ -88,8 +88,8 @@ const CHAR_VARIANTS: Record<string, Variant[]> = {
 
 const NAMED_KEYS: Record<string, string> = { Menu: 'ContextMenu' }
 
-/** The keydowns that press `chord`, one per layout that can type it. `fallbackLetters` adds the Cyrillic layout for
- *  a letter the handler also reads by its place. */
+/** The keydowns that press `chord`, one per layout that can type it; none for a pointer chord, which no key matcher
+ *  reads. `fallbackLetters` adds the Cyrillic layout for a letter the handler also reads by its place. */
 function keydownsOf(chord: ShortcutChord, options: { fallbackLetters?: boolean } = {}): { layout: string; init: KeyboardEventInit }[] {
    const modifiers = { ctrlKey: chord.ctrl === true, altKey: chord.alt === true }
    const shifted = chord.shift === true
@@ -119,6 +119,7 @@ function keydownsOf(chord: ShortcutChord, options: { fallbackLetters?: boolean }
          },
       }))
    }
+   if (key.kind === 'click') return []
    const name = NAMED_KEYS[key.name] ?? key.name
    return [{ layout: 'any', init: { ...modifiers, shiftKey: shifted, key: name, code: name } }]
 }
@@ -301,6 +302,14 @@ describe('the Typst page keys', () => {
 // ##############
 // # ZOOM KEYS  #
 // ##############
+
+describe('the pointer chords', () => {
+   it('pickStacked: Ctrl+click presses no key, so no key matcher is asked to read it', () => {
+      const [chord] = shortcutById('pickStacked').bindings
+      expect(chord).toEqual({ ctrl: true, key: { kind: 'click' } })
+      expect(keydownsOf(chord)).toEqual([])
+   })
+})
 
 describe('the zoom keys', () => {
    for (const [id, command] of Object.entries(ZOOM_OF) as [ShortcutId, ZoomCommand][]) {

@@ -38,6 +38,8 @@ export interface ContextMenuItem {
    hint?:     string
    /** The keys that run the item, shown at the end of the row. */
    shortcut?: string
+   /** Muted pills at the end of the row, in place of a hint. */
+   chips?:    readonly string[]
    /** The tooltip: the full reason behind a hint. */
    title?:    string
    /** The current choice among the items around it, marked with a check at the end of the row. */

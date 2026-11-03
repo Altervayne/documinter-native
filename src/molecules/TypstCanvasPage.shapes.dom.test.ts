@@ -7,6 +7,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { LangProvider } from '../contexts/LangContext'
 import { TypstCanvasPage } from './TypstCanvasPage'
 import { flowDocument, leaf, testMaster } from '../lib/typst/emitTestDocuments'
+import { pageGuideLayer } from '../lib/typst/guideView'
+import { PT_PER_MM } from '../lib/typst/pageContentArea'
 import type { ComponentProps } from 'react'
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
@@ -114,6 +116,126 @@ function clickStarAt(x: number, y: number): boolean {
    document.body.removeEventListener('click', canvasClick)
    return canvasClick.mock.calls.length > 0
 }
+
+/** Presses or double-clicks the star's button at a page point. */
+function dispatchOnStar(type: 'pointerdown' | 'dblclick', x: number, y: number): void {
+   const button = container.querySelector<HTMLElement>('[data-region-id="star"]')
+   act(() => { button?.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })) })
+}
+
+describe('a press on a shape', () => {
+   it('presses the shape where it is drawn', () => {
+      const onRegionPointerDown = vi.fn()
+      renderPage({ onRegionPointerDown })
+      dispatchOnStar('pointerdown', 150, 160)
+      expect(onRegionPointerDown).toHaveBeenCalledOnce()
+      expect(onRegionPointerDown.mock.calls[0][0]).toBe('star')
+   })
+
+   it('presses what lies under a corner the star leaves bare, so a drag from there moves that', () => {
+      const onRegionPointerDown = vi.fn()
+      renderPage({ onRegionPointerDown })
+      dispatchOnStar('pointerdown', 196, 196)
+      expect(onRegionPointerDown).toHaveBeenCalledOnce()
+      expect(onRegionPointerDown.mock.calls[0][0]).toBe('para')
+      expect(onRegionPointerDown.mock.calls[0][2]).toBeNull()
+   })
+
+   it('presses nothing with nothing selectable under the corner', () => {
+      const onRegionPointerDown = vi.fn()
+      renderPage({ onRegionPointerDown })
+      dispatchOnStar('pointerdown', 104, 104)
+      expect(onRegionPointerDown).not.toHaveBeenCalled()
+   })
+
+   it('takes its whole box without the canvas context, as before', () => {
+      const onRegionPointerDown = vi.fn()
+      renderPage({ onRegionPointerDown, candidates: undefined })
+      dispatchOnStar('pointerdown', 104, 104)
+      expect(onRegionPointerDown.mock.calls[0][0]).toBe('star')
+   })
+})
+
+describe('a double-click on a shape', () => {
+   it('edits the shape where it is drawn', () => {
+      const onEdit = vi.fn()
+      renderPage({ onEdit })
+      dispatchOnStar('dblclick', 150, 160)
+      expect(onEdit.mock.calls.map(call => call[0])).toEqual(['star'])
+   })
+
+   it('edits what lies under a corner the star leaves bare, beside that item', () => {
+      const onEdit = vi.fn()
+      renderPage({ onEdit })
+      dispatchOnStar('dblclick', 196, 196)
+      expect(onEdit.mock.calls.map(call => call[0])).toEqual(['para'])
+   })
+
+   it('edits nothing with nothing selectable under the corner, and does not reach the canvas', () => {
+      const onEdit = vi.fn()
+      const canvasDoubleClick = vi.fn()
+      document.body.addEventListener('dblclick', canvasDoubleClick)
+      renderPage({ onEdit })
+      dispatchOnStar('dblclick', 104, 104)
+      document.body.removeEventListener('dblclick', canvasDoubleClick)
+      expect(onEdit).not.toHaveBeenCalled()
+      expect(canvasDoubleClick).not.toHaveBeenCalled()
+   })
+})
+
+describe('a guide under a corner the star leaves bare', () => {
+   const guideDocument: TypstDocument = {
+      ...DOCUMENT,
+      masters: [{
+         ...DOCUMENT.masters[0],
+         guides: [
+            { id: 'g1', axis: 'vertical', at: { unit: 'mm', value: 104 / PT_PER_MM } },
+            { id: 'g2', axis: 'vertical', at: { unit: 'mm', value: 150 / PT_PER_MM } },
+         ],
+      }],
+   }
+   const guideContext: CandidateContext = { ...CONTEXT, document: guideDocument, drawnDocument: guideDocument, showGuides: true }
+
+   function guideProps(): Partial<ComponentProps<typeof TypstCanvasPage>> {
+      const layer = pageGuideLayer({
+         document: guideDocument, master: guideDocument.masters[0], page: PAGE, isShown: true, drag: null, selectedGuide: null, flashGuide: null, litIds: new Set(), preview: null,
+      })
+      return { candidates: guideContext, guides: { layer, isFull: false, onPress: vi.fn(), onDoubleClick: vi.fn(), onContextMenu: vi.fn() } }
+   }
+
+   it('is pressed by a press on the bare corner, as its own strip would be', () => {
+      const props = guideProps()
+      renderPage(props)
+      dispatchOnStar('pointerdown', 104, 104)
+      expect(props.guides?.onPress).toHaveBeenCalledOnce()
+      expect(vi.mocked(props.guides!.onPress).mock.calls[0][0]).toMatchObject({ id: 'g1', axis: 'vertical' })
+   })
+
+   it('is kept by the click that follows: it selects nothing and does not clear the selection on the canvas', () => {
+      const onSelect = vi.fn()
+      renderPage({ ...guideProps(), onSelect })
+      expect(clickStarAt(104, 104)).toBe(false)
+      expect(onSelect).not.toHaveBeenCalled()
+   })
+
+   it('opens its position field on a double-click, the shape left alone', () => {
+      const props = guideProps()
+      const onEdit = vi.fn()
+      renderPage({ ...props, onEdit })
+      dispatchOnStar('dblclick', 104, 104)
+      expect(props.guides?.onDoubleClick).toHaveBeenCalledOnce()
+      expect(onEdit).not.toHaveBeenCalled()
+   })
+
+   it('is left alone where the shape is drawn over it', () => {
+      const props = guideProps()
+      const onRegionPointerDown = vi.fn()
+      renderPage({ ...props, onRegionPointerDown })
+      dispatchOnStar('pointerdown', 150, 160)
+      expect(props.guides?.onPress).not.toHaveBeenCalled()
+      expect(onRegionPointerDown.mock.calls[0][0]).toBe('star')
+   })
+})
 
 describe('a click on a shape', () => {
    it('selects the shape where it is drawn', () => {

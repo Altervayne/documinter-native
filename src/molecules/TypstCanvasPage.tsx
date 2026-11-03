@@ -13,9 +13,12 @@ import type { PageRect } from '../lib/typst/pageContentArea'
 import type { MarkBox, PageMarkLook } from './TypstPageMark'
 import type { PageGuidesProps } from './TypstPageGuides'
 import type { CopyTrail } from '../lib/typst/copyRegions'
-import type { CandidateContext } from '../lib/typst/selectionCandidates'
+import type { CandidateContext, SelectionCandidate } from '../lib/typst/selectionCandidates'
+import type { GuideLineView } from '../lib/typst/guideView'
+import type { NodeId } from '../lib/typst/model/types'
 
 // -- Lib Imports --
+import { regionNodeId } from '../lib/typst/model/nodeIndex'
 import { boxOnPage, paddedRegionBox } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 import { toolbarTop } from '../lib/typst/toolbarPlacement'
@@ -110,7 +113,7 @@ interface TypstCanvasPageProps {
    pageFill?:        string
    /** The page template's guides on this page: their hit strips go under the regions, their lines over them. */
    guides?:          PageGuidesProps
-   /** What a click on a shape reads to find what lies under it; without it a shape takes a click on its whole box. */
+   /** What a press, a click and a double-click on a shape read to find what lies under it; without it a shape takes them on its whole box. */
    candidates?:      CandidateContext
 }
 
@@ -244,21 +247,72 @@ export function TypstCanvasPage({
    }
    const densityWidth = useSettledNumber(layoutWidth, DENSITY_SETTLE_MS)
 
-   /** A click on a region. A shape's button covers its whole frame, so a click there selects what lies under the
-    *  point, the shape only where it is drawn; with nothing selectable under it the click goes on to the canvas, as a
-    *  click on the empty page. */
-   function handleRegionClick(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
+   /** What lies first under the pointer of an event on a shape's region, whose button covers the shape's whole frame:
+    *  the shape only where it is drawn, else what is under it. Null with nothing selectable there; undefined for any
+    *  other region, which takes its event as it comes. */
+   function firstUnder(region: ClickRegion, event: MouseEvent<HTMLElement>): SelectionCandidate | null | undefined {
       const point = pointOf(event)
-      if (candidates !== undefined && point !== undefined && isShapeRegion(candidates.document, region.id)) {
-         const pageFacts = { index: pageIndex, masterId, widthPt: page.widthPt, heightPt: page.heightPt }
-         const first = candidatesAt({ ...candidates, regions, scale }, pageFacts, point)[0]
-         if (first?.kind !== 'node') return
-         event.stopPropagation()
-         onSelect(first.nodeId, first.copy, point)
+      if (candidates === undefined || point === undefined || !isShapeRegion(candidates.document, region.id)) return undefined
+      const pageFacts = { index: pageIndex, masterId, widthPt: page.widthPt, heightPt: page.heightPt }
+      return candidatesAt({ ...candidates, regions, scale }, pageFacts, point)[0] ?? null
+   }
+
+   /** The guide drawn on this page that a guide candidate stands for. */
+   function guideLineOf(candidate: SelectionCandidate | null): GuideLineView | undefined {
+      return candidate?.kind === 'guide' ? guides?.layer.lines.find(line => line.id === candidate.guideId) : undefined
+   }
+
+   /** The screen box of the region of a node, where its editor opens; `fallback` when the page draws none. */
+   function regionRectOf(nodeId: NodeId, fallback: DOMRect): DOMRect {
+      if (candidates === undefined) return fallback
+      const elements = Array.from(wrapperRef.current?.querySelectorAll<HTMLElement>('[data-region-id]') ?? [])
+      const element = elements.find(candidate => regionNodeId(candidates.document, candidate.dataset.regionId ?? '') === nodeId)
+      return element?.getBoundingClientRect() ?? fallback
+   }
+
+   /** A press on a region. On a shape's missed area it presses what lies there: an item that may then move, or a guide
+    *  that may then be dragged; the template and the empty page press nothing. */
+   function handleRegionPointerDown(region: ClickRegion, event: PointerEvent<HTMLElement>): void {
+      const first = firstUnder(region, event)
+      if (first === undefined) {
+         onRegionPointerDown?.(region.id, event, region.copy ?? null)
          return
       }
+      if (first?.kind === 'node') onRegionPointerDown?.(first.nodeId, event, first.copy)
+      const line = guideLineOf(first)
+      if (line !== undefined) guides?.onPress(line, event)
+   }
+
+   /** A click on a region. A click on a shape's missed area selects what lies under the point; a guide there was
+    *  selected by the press, and with nothing selectable under it the click goes on to the canvas, as a click on the
+    *  empty page. */
+   function handleRegionClick(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
+      const first = firstUnder(region, event)
+      if (first === undefined) {
+         event.stopPropagation()
+         onSelect(region.id, region.copy ?? null, pointOf(event))
+         return
+      }
+      if (first?.kind === 'node') {
+         event.stopPropagation()
+         onSelect(first.nodeId, first.copy, pointOf(event))
+      } else if (first?.kind === 'guide') {
+         event.stopPropagation()
+      }
+   }
+
+   /** A double-click on a region edits what a click there selects, the guide's position for a guide. */
+   function handleRegionDoubleClick(region: ClickRegion, event: MouseEvent<HTMLElement>): void {
       event.stopPropagation()
-      onSelect(region.id, region.copy ?? null, point)
+      const here = event.currentTarget.getBoundingClientRect()
+      const first = firstUnder(region, event)
+      if (first === undefined) {
+         onEdit(region.id, here)
+         return
+      }
+      if (first?.kind === 'node') onEdit(first.nodeId, regionRectOf(first.nodeId, here))
+      const line = guideLineOf(first)
+      if (line !== undefined) guides?.onDoubleClick(line)
    }
 
    // A node of a repeat's template is selected in one copy: the one picked, else the first drawn here.
@@ -314,9 +368,9 @@ export function TypstCanvasPage({
                   data-region-id={region.id}
                   data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
-                  onPointerDown={event => onRegionPointerDown?.(region.id, event, region.copy ?? null)}
+                  onPointerDown={event => handleRegionPointerDown(region, event)}
                   onClick={event => handleRegionClick(region, event)}
-                  onDoubleClick={event => { event.stopPropagation(); onEdit(region.id, event.currentTarget.getBoundingClientRect()) }}
+                  onDoubleClick={event => handleRegionDoubleClick(region, event)}
                   onMouseEnter={() => setHoveredId(region.id)}
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.

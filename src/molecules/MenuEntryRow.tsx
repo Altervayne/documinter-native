@@ -62,6 +62,7 @@ export function MenuEntryRow({ entry, size = 'compact', focused = false, keyboar
    const hasHint = entry.hint !== undefined && entry.hint !== ''
    const shortcut = isSubmenu ? undefined : entry.shortcut
    const labelContent = isSubmenu ? undefined : entry.labelContent
+   const chips = isSubmenu ? [] : entry.chips ?? []
    const lit = !disabled && (focused || open)
    const iconTone = size === 'dropdown' && !disabled ? 'text-muted' : ''
 
@@ -91,6 +92,9 @@ export function MenuEntryRow({ entry, size = 'compact', focused = false, keyboar
          {entry.icon && <span className={['shrink-0', iconTone].join(' ')}>{entry.icon}</span>}
          <span className={size === 'dropdown' ? 'flex-1' : ''}>{labelContent ?? entry.label}</span>
          {hasHint && <span className="ml-auto shrink-0 pl-3 text-[11px] text-muted">{entry.hint}</span>}
+         {chips.map((chip, index) => (
+            <span key={chip} className={['inline-flex h-4 shrink-0 items-center rounded-full border border-border px-1.5 text-[10px] leading-[14px] font-medium whitespace-nowrap text-muted', index === 0 ? 'ml-auto' : '-ml-1'].join(' ')}>{chip}</span>
+         ))}
          {shortcut !== undefined && (
             <span className={['shrink-0 pl-3 text-[11px] text-muted', hasHint ? '' : 'ml-auto'].join(' ')}>{shortcut}</span>
          )}

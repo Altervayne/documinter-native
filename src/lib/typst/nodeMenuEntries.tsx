@@ -1,8 +1,8 @@
 /*
  * The context menu of a Typst node, one list for every surface that opens it: the Block panel's More menu and
- * header, a Structure row, and the canvas; and the slice of it a table body row's gutter opens in the table window. The order is fixed: a title naming the node, the frequent verbs with no
+ * header, a Structure row, and the canvas; and the slice of it a table body row's gutter opens in the table window. The order is fixed: a title naming the node, Select (selectMenuEntries.tsx), the frequent verbs with no
  * header (Cut, Copy and Paste first, then Edit, Duplicate, Move and Insert), the kind's groups under headers (Rows and columns, Grid cell, Layout, Template, Lock, Page template),
- * Data, then Select and Show in Structure, and Delete last on its own. On the canvas, what the pointer is on inside
+ * Data, then Arrange and Show in Structure, and Delete last on its own. On the canvas, what the pointer is on inside
  * the node (a table's row and cell, a printed field) names the title, takes its row and column edits under Rows and
  * columns, and comes first in Data, inline; what holds it (the row, the cell, the node) follows as one submenu each.
  * What never applies to the node is left out; what applies but not here or not now stays, disabled, its reason as
@@ -23,12 +23,12 @@ import type { ReactElement, ReactNode } from 'react'
 import {
    AlignCenter, AlignLeft, AlignRight, Anchor, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpFromLine, BetweenHorizontalEnd,
    BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Blocks, BringToFront, Check, ChevronsDownUp,
-   ChevronsUpDown, Columns3, Copy, CopyPlus, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, MousePointerClick, Pencil, PencilRuler, Pin,
+   ChevronsUpDown, Columns3, Copy, CopyPlus, Database, ImageUp, LayoutTemplate, ListTree, Lock, LockOpen, Pencil, PencilRuler, Pin,
    Ratio, Repeat, Scissors, SendToBack, Square, SquarePen, TextCursorInput, Trash2, X,
 } from 'lucide-react'
 
 // -- Lib Imports --
-import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeDisplayName, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
+import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
 import { arrangeMenuEntries } from './arrangeMenuEntries'
 import { besidePlace } from './catalogInsertion'
 import { pasteEntry } from './clipboardMenuEntries'
@@ -54,6 +54,7 @@ import { templateHolderOf } from './press/repeatChrome'
 import { arrayChoiceEntries, copiesPerLineEntry, copyNoteEntries, forEachEntry, repeatDataEntries, repeatHolderOf, startRepeatEntries } from './repeatMenuEntries'
 import { ruleMenuEntries } from './rules/ruleMenuEntries'
 import { rowTarget } from './rules/ruleSubject'
+import { selectMenuEntries } from './selectMenuEntries'
 import { shortcutText } from '../shortcuts/shortcutText'
 import { masterOfNode } from './templateMode'
 
@@ -70,6 +71,8 @@ import type { PlacedLayer } from './model/placedLayer'
 import type { StackStep } from './model/placedStacking'
 import type { BindingTarget } from './model/propertyBindings'
 import type { RuleTarget } from './model/ruleSites'
+import type { SelectionCandidate } from './selectionCandidates'
+import type { MenuCandidates } from './selectMenuEntries'
 import type { BlockNode, ColumnAlign, DataPath, FlowNode, NodeId, TypstDocument } from './model/types'
 import type { RepeatMenuCommands } from './repeatMenuEntries'
 import type { LockChoice } from './templateWords'
@@ -117,6 +120,8 @@ export interface NodeMenuCommands extends RepeatMenuCommands {
    revealCatalog:   () => void
    showInStructure: (nodeId: NodeId) => void
    select:          (nodeId: NodeId) => void
+   /** Selects what a candidate row stands for, on the page it was listed on. */
+   selectCandidate: (candidate: SelectionCandidate, page: number) => void
    /** Rings a node on the page, dashed, while a menu row naming it holds the focus; null clears it. */
    previewRing:     (nodeId: NodeId | null) => void
    setImageAlign:   (imageId: NodeId, align: NonNullable<BlockNode['align']>) => void
@@ -176,6 +181,8 @@ export interface NodeMenuInput {
    panel?:     NodeMenuPanelTail
    /** The copy of a repeat the node was picked in, named by the note under the title. */
    copy?:      CopyTrail | null
+   /** What lies under the pointer where the canvas menu was opened; absent from a surface with no point. */
+   candidates?: MenuCandidates
    /** Whether Paste can be used after this node and, if not, why; absent reads as usable (a key never asks). */
    paste?:     PasteAvailability
 }
@@ -218,9 +225,6 @@ const ICON = 13
  *  here on the page's menu offers the same). */
 export const FLOW_INSERT_KINDS: readonly CatalogBlockKind[] = ['paragraph', 'heading', 'list', 'table', 'image', 'callout', 'grid-row', 'repeat', 'placed', 'page-break']
 export const TEMPLATE_INSERT_KINDS: readonly CatalogBlockKind[] = ['page-number', 'paragraph', 'image', 'placed']
-
-// A name in a Select row or a title stays this short.
-const NAME_LENGTH = 40
 
 // ###########
 // # HELPERS #
@@ -671,38 +675,10 @@ function dataGroup({ input, node, isFilled, isPageItem, sub }: MenuTarget): Cont
    ])
 }
 
-/** How Select names a node holding the target: a Repeat by its array, a placed item by its name. */
-function holderLabel(holder: FlowNode, t: T): string {
-   if (holder.kind === 'repeat' && holder.array !== undefined) return t.typstRepeatBracket.replace('{array}', () => holder.array ?? '')
-   if (holder.kind !== 'placed') return blockKindLabel(kindOfNode(holder), t)
-   const name = nodeDisplayName(holder, t, NAME_LENGTH)
-   return t.typstMenuTitleNamed.replace('{kind}', () => t.typstCatalogPlaced).replace('{name}', () => name)
-}
-
-/** Select (what holds the node, innermost first, each previewing its ring), Arrange on a page item and Show in
- *  Structure. */
-function whereEntries({ input, location, isFilled }: MenuTarget): ContextMenuEntry[] {
+/** Arrange on a page item and Show in Structure. */
+function whereEntries({ input, isFilled }: MenuTarget): ContextMenuEntry[] {
    const { t, document, nodeId, commands } = input
-   const holders = [...location.ancestors].reverse().flatMap(id => {
-      const holder = findNode(document, id)?.node
-      return holder === undefined ? [] : [holder]
-   })
    const entries: ContextMenuEntry[] = [{ type: 'separator' }]
-   if (holders.length > 0) {
-      entries.push({
-         type:    'submenu',
-         id:      'select',
-         label:   t.typstMenuSelect,
-         icon:    <MousePointerClick size={ICON} />,
-         entries: holders.map(holder => ({
-            id:        `select:${holder.id}`,
-            label:     holderLabel(holder, t),
-            icon:      <TypstBlockIcon kind={kindOfNode(holder)} size={ICON} />,
-            onSelect:  () => commands.select(holder.id),
-            onPreview: (previewing: boolean) => commands.previewRing(previewing ? holder.id : null),
-         })),
-      })
-   }
    entries.push(...arrangeMenuEntries(t, document, nodeId, commands.restack, isFilled ? inTemplateRefusal(t) : null))
    entries.push({ id: 'showInStructure', label: t.typstPanelShowInStructure, icon: <ListTree size={ICON} />, onSelect: () => commands.showInStructure(nodeId) })
    return entries
@@ -832,6 +808,15 @@ export function nodeMenuEntries(input: NodeMenuInput): ContextMenuEntry[] {
    return tidyMenu([
       titleEntry(target),
       ...copyNoteEntries(input, input.nodeId),
+      ...selectMenuEntries({
+         t:               input.t,
+         document:        input.document,
+         nodeId:          input.nodeId,
+         candidates:      input.candidates,
+         select:          input.commands.select,
+         selectCandidate: input.commands.selectCandidate,
+         previewRing:     input.commands.previewRing,
+      }),
       ...verbEntries(target),
       ...tableGroup(target),
       ...gridCellGroup(target),

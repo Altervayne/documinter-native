@@ -17,6 +17,8 @@ export type ShortcutKey =
    | { kind: 'letter'; letter: string }
    | { kind: 'char'; char: string }
    | { kind: 'named'; name: 'Enter' | 'Escape' | 'Delete' | 'Backspace' | 'Tab' | 'F10' | 'Menu' | 'ArrowUp' | 'ArrowDown' | 'Arrows' }
+   // A pointer gesture: no key matcher reads it.
+   | { kind: 'click' }
 
 export interface ShortcutChord {
    ctrl?:  true
@@ -31,7 +33,7 @@ export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
    | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
-   | 'delete' | 'rulers'
+   | 'delete' | 'rulers' | 'pickStacked'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -64,6 +66,7 @@ export interface ShortcutGroup {
 const letter = (value: string): ShortcutKey => ({ kind: 'letter', letter: value })
 const char = (value: string): ShortcutKey => ({ kind: 'char', char: value })
 const named = (name: Extract<ShortcutKey, { kind: 'named' }>['name']): ShortcutKey => ({ kind: 'named', name })
+const click = (): ShortcutKey => ({ kind: 'click' })
 
 // #############
 // # CONSTANTS #
@@ -104,6 +107,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'sendToBack',    group: 'page', actionKey: 'typstArrangeBack', bindings: [{ ctrl: true, shift: true, key: named('ArrowDown') }, { ctrl: true, shift: true, key: char('[') }] },
    { id: 'delete',       group: 'page', actionKey: 'shortcutActionDelete', bindings: [{ key: named('Delete') }] },
    { id: 'rulers',       group: 'page', actionKey: 'shortcutActionRulers', bindings: [{ ctrl: true, key: letter('r') }] },
+   { id: 'pickStacked',  group: 'page', actionKey: 'shortcutActionPickStacked', bindings: [{ ctrl: true, key: click() }] },
 
    { id: 'cut',   group: 'clipboard', actionKey: 'shortcutActionCut', bindings: [{ ctrl: true, key: letter('x') }] },
    { id: 'copy',  group: 'clipboard', actionKey: 'shortcutActionCopy', bindings: [{ ctrl: true, key: letter('c') }] },

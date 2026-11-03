@@ -6,7 +6,9 @@ import { setColumnAlign } from './model/bindingOperations'
 import { tableShapeKey } from './model/tableShape'
 import { updateNodeById } from './model/treeUpdate'
 import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
+import { lengthFormat } from '../lengthUnits'
 import { translations, type T } from '../i18n'
+import type { SelectionCandidate } from './selectionCandidates'
 import type { PasteAvailability } from './clipboard/menuState'
 import type { RuleActions } from '../../hooks/useRuleActions'
 import type { ContextMenuEntry, ContextMenuItem } from '../../molecules/ContextMenu'
@@ -73,7 +75,7 @@ const rules = {
    startStyleRule:   () => {},
 } as unknown as RuleActions
 
-function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean; document?: TypstDocument; panel?: boolean; lang?: T; paste?: PasteAvailability } = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
+function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean; document?: TypstDocument; panel?: boolean; lang?: T; paste?: PasteAvailability; candidates?: readonly SelectionCandidate[] } = {}): { entries: ContextMenuEntry[]; calls: Call[] } {
    const { commands, calls } = recorder()
    const input: NodeMenuInput = {
       t:          options.lang ?? t,
@@ -88,6 +90,7 @@ function menu(nodeId: string, options: { mode?: CanvasMode; hasFields?: boolean;
       commands,
       rules,
       paste:      options.paste,
+      candidates: options.candidates === undefined ? undefined : { page: 2, rows: options.candidates, format: lengthFormat('mm', options.lang ?? t) },
       panel:      options.panel === true ? { collapseAll: () => calls.push({ name: 'collapseAll', args: [] }), expandAll: () => calls.push({ name: 'expandAll', args: [] }) } : undefined,
    }
    return { entries: nodeMenuEntries(input), calls }
@@ -128,6 +131,7 @@ const VERBS = ['Duplicate', 'Move up', 'Move down', 'Insert above >', 'Insert be
 const RULES = ['---', '# Data', 'Show when...', 'Hide when...', 'Style rule...']
 const RULES_REPEAT = [...RULES, 'Repeat for each item of >']
 const TAIL = ['---', 'Show in Structure', '---', 'Delete']
+const SELECT = ['Select >', '---']
 
 describe('Image from data and Color from data', () => {
    const firstInData = (entries: readonly ContextMenuEntry[]): string => lines(entries)[lines(entries).indexOf('# Data') + 1]
@@ -199,11 +203,11 @@ describe('a node menu per target', () => {
    it('gives a block in a grid cell the cell\'s alignment and Select > Grid row, moving within its cell', () => {
       const { entries } = menu('cellText', { hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...SELECT, ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Grid cell', '[Alignment: left]',
          '---', '# Template', 'Fill-in slot',
          ...RULES_REPEAT,
-         '---', 'Select >', 'Show in Structure', '---', 'Delete',
+         ...TAIL,
       ])
       expect(lines(submenu(entries, 'select'))).toEqual(['Grid row'])
       expect(item(submenu(entries, 'insertBelow'), 'Page break')).toMatchObject({ disabled: true, hint: 'Between top-level blocks only', title: 'Between top-level blocks only' })
@@ -226,9 +230,9 @@ describe('a node menu per target', () => {
    it('gives what a placed item holds the block\'s menu, the page break refused and Select > the item by its name', () => {
       const { entries } = menu('stickerText')
       expect(lines(entries)).toEqual([
-         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...SELECT, ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Template', 'Fill-in slot',
-         '---', 'Select >', 'Show in Structure', '---', 'Delete',
+         ...TAIL,
       ])
       expect(lines(submenu(entries, 'select'))).toEqual(['Placed item: New in 2026'])
       expect(item(submenu(entries, 'insertAbove'), 'Page break').hint).toBe('Between top-level blocks only')
@@ -297,11 +301,11 @@ describe('a node menu per target', () => {
    it('refuses a slot and a page break inside a Repeat, places an item in its template, and selects the Repeat by its array', () => {
       const { entries } = menu('cardText', { hasFields: true })
       expect(lines(entries)).toEqual([
-         'title Paragraph', ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
+         'title Paragraph', ...SELECT, ...CLIP, 'Edit in window', 'Duplicate', 'Move up (d)', 'Move down (d)', 'Insert above >', 'Insert below >',
          '---', '# Layout', 'Place an item here',
          '---', '# Template', 'Fill-in slot (d) Inside a Repeat',
          ...RULES, 'Repeat for each item of > (d)', 'For each: exhibitors >',
-         '---', 'Select >', 'Show in Structure', '---', 'Delete',
+         ...TAIL,
       ])
       expect(item(entries, 'Fill-in slot').title).toBe('Inside a Repeat')
       expect(lines(submenu(entries, 'select'))).toEqual(['For each: exhibitors'])
@@ -317,11 +321,74 @@ describe('a node menu per target', () => {
 
    it('speaks French', () => {
       const { entries } = menu('cellText', { lang: french })
-      expect(lines(entries).slice(0, 12)).toEqual([
-         'title Paragraphe', 'Couper', 'Copier', 'Coller', '---', 'Modifier dans une fenêtre', 'Dupliquer', 'Monter (d)', 'Descendre (d)', 'Insérer au-dessus >', 'Insérer en dessous >', '---',
+      expect(lines(entries).slice(0, 14)).toEqual([
+         'title Paragraphe', 'Sélectionner >', '---', 'Couper', 'Copier', 'Coller', '---', 'Modifier dans une fenêtre', 'Dupliquer', 'Monter (d)', 'Descendre (d)', 'Insérer au-dessus >', 'Insérer en dessous >', '---',
       ])
       expect(item(submenu(entries, 'insertBelow'), 'Saut de page').hint).toBe('Seulement entre blocs de premier niveau')
       expect(lines(submenu(entries, 'select'))).toEqual(['Rangée de grille'])
+   })
+})
+
+describe('Select at a point of the page', () => {
+   const text: SelectionCandidate = { kind: 'node', nodeId: 'para', copy: null, blockKind: 'paragraph', isPageItem: false, name: 'Welcome', group: 'text', chips: [], dot: null }
+   const seal: SelectionCandidate = {
+      kind: 'node', nodeId: 'logo', copy: null, blockKind: 'rectangle', isPageItem: true, name: 'Gold seal', group: 'back', chips: ['template', 'locked'], dot: '#c9a24a',
+   }
+   const stamp: SelectionCandidate = { kind: 'node', nodeId: 'sticker', copy: null, blockKind: 'placed', isPageItem: false, name: 'New in 2026', group: 'front', chips: ['flow'], dot: null }
+   const verticalGuide: SelectionCandidate = { kind: 'guide', masterId: 'master', guideId: 'g1', axis: 'vertical', mm: 170, group: 'guides', chips: ['locked'], dot: null }
+   const templateRow: SelectionCandidate = { kind: 'template', masterId: 'master', name: 'Letterhead', group: 'back', chips: [], dot: null }
+
+   it('comes right under the title, listing the candidates under their group heads, chips and all', () => {
+      const { entries } = menu('para', { candidates: [stamp, text, seal, templateRow, verticalGuide] })
+      expect(lines(entries).slice(0, 4)).toEqual(['title Paragraph', 'Select >', '---', 'Cut'])
+      const submenuEntries = submenu(entries, 'select')
+      expect(lines(submenuEntries)).toEqual([
+         '# In front of text', 'Placed item: New in 2026',
+         '# Text', 'Welcome',
+         '# Behind text and page items', 'Gold seal', 'Page template, Letterhead',
+         '# Guides', 'Vertical guide, 170 mm',
+      ])
+      expect(submenuEntries.filter((entry): entry is ContextMenuItem => !('type' in entry)).map(entry => entry.chips)).toEqual([
+         ['Moves with text'], [], ['Template', 'Locked'], [], ['Locked'],
+      ])
+   })
+
+   it('selects a row on the page it was listed on, and rings only the items on the page', () => {
+      const { entries, calls } = menu('para', { candidates: [text, seal, verticalGuide] })
+      const rows = submenu(entries, 'select').filter((entry): entry is ContextMenuItem => !('type' in entry))
+      rows[1].onPreview?.(true)
+      rows[1].onPreview?.(false)
+      rows[2].onPreview?.(true)
+      rows[2].onSelect()
+      expect(calls).toEqual([
+         { name: 'previewRing', args: ['logo'] },
+         { name: 'previewRing', args: [null] },
+         { name: 'previewRing', args: [null] },
+         { name: 'selectCandidate', args: [verticalGuide, 2] },
+      ])
+   })
+
+   it('is left out under two candidates, whatever holds the node', () => {
+      expect(lines(menu('cellText', { candidates: [text] }).entries)).not.toContain('Select >')
+      expect(lines(menu('cellText', { candidates: [] }).entries)).not.toContain('Select >')
+      expect(lines(menu('cellText').entries)).toContain('Select >')
+   })
+
+   it('is written in French', () => {
+      const { entries } = menu('para', { lang: french, candidates: [text, seal, verticalGuide] })
+      expect(lines(submenu(entries, 'select'))).toEqual([
+         '# Texte', 'Welcome',
+         '# Derrière le texte et éléments de page', 'Gold seal',
+         '# Repères', 'Repère vertical, 170 mm',
+      ])
+      expect(item(submenu(entries, 'select'), 'Gold seal').chips).toEqual(['Modèle', 'Verrouillé'])
+   })
+
+   it('names a nameless item by its kind', () => {
+      const bare: SelectionCandidate = { ...seal, name: '', chips: [], dot: null }
+      const flowItem: SelectionCandidate = { ...stamp, name: '' }
+      const { entries } = menu('para', { candidates: [flowItem, bare] })
+      expect(lines(submenu(entries, 'select'))).toEqual(['# In front of text', 'Placed item', '# Behind text and page items', 'Rectangle'])
    })
 })
 

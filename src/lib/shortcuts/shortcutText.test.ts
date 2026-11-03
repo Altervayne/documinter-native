@@ -33,6 +33,12 @@ describe('keyCapsOf', () => {
       expect(keyCapsOf(shortcutById('zoomIn').bindings[1], en)).toEqual(['Ctrl', '+'])
       expect(keyCapsOf(shortcutById('nodeMenu').bindings[1], en)).toEqual(['Menu'])
    })
+
+   it('names a pointer chord by the gesture', () => {
+      expect(keyCapsOf(shortcutById('pickStacked').bindings[0], en)).toEqual(['Ctrl', 'Click'])
+      expect(keyCapsOf(shortcutById('pickStacked').bindings[0], fr)).toEqual(['Ctrl', 'Clic'])
+      expect(shortcutText('pickStacked', en)).toBe('Ctrl+Click')
+   })
 })
 
 describe('chordText and shortcutText', () => {

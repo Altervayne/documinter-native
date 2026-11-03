@@ -131,6 +131,13 @@ export function useTypstNodeCommands(): NodeMenuCommands {
          shell?.revealPanel('structure')
       },
       select: nodeId => editing.select(nodeId),
+      selectCandidate: (candidate, page) => {
+         switch (candidate.kind) {
+            case 'node':     return editing.select(candidate.nodeId, page, candidate.copy)
+            case 'guide':    return editing.selectGuide({ masterId: candidate.masterId, guideId: candidate.guideId })
+            case 'template': return editing.select(null)
+         }
+      },
       previewRing: nodeId => editing.previewRing(nodeId),
       setImageAlign: (imageId, align) => commitProperty(imageId, 'align', document => updateLeaf(document, imageId, { align })),
       placeItemHere: (nodeId, anchorRect) => insertBlock('placed', { kind: 'anchored', anchorId: nodeId, dx: AT_ANCHOR, dy: AT_ANCHOR }, anchorRect, null),

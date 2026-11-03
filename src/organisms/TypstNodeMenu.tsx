@@ -13,6 +13,7 @@ import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { usePasteMenu } from '../hooks/usePasteMenu'
+import { useLengthFormat } from '../hooks/useLengthFormat'
 import { useRuleActions } from '../hooks/useRuleActions'
 import { useTypstNodeCommands } from '../hooks/useTypstNodeCommands'
 
@@ -27,6 +28,7 @@ import { ContextMenu } from '../molecules/ContextMenu'
 // -- Type Imports --
 import type { NodeId } from '../lib/typst/model/types'
 import type { NodeMenuPanelTail, NodeMenuSubTargets, NodeMenuSurface } from '../lib/typst/nodeMenuEntries'
+import type { SelectionCandidate } from '../lib/typst/selectionCandidates'
 
 // #########
 // # TYPES #
@@ -43,6 +45,8 @@ export interface NodeMenuRequest {
    anchorRect: DOMRect
    /** Opened from the keys (Shift+F10, the Menu key): the first row takes the focus. */
    keyboard?:  boolean
+   /** What lay under the pointer on `page` when the canvas menu opened there, listed by Select. */
+   candidates?: { page: number; rows: readonly SelectionCandidate[] }
 }
 
 interface TypstNodeMenuProps {
@@ -62,6 +66,7 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
    const chips = useFieldChips()
    const commands = useTypstNodeCommands()
    const rules = useRuleActions()
+   const format = useLengthFormat()
    const isGone = findNode(editing.document, request.nodeId) === null
    const pasteMenu = usePasteMenu(() => ({ kind: 'after', nodeId: request.nodeId }))
 
@@ -86,6 +91,7 @@ export function TypstNodeMenu({ request, onClose, panel }: TypstNodeMenuProps) {
       panel,
       copy:       editing.selectedId === request.nodeId ? editing.selectedCopy : null,
       paste:      pasteMenu.availability,
+      candidates: request.candidates === undefined ? undefined : { ...request.candidates, format },
    })
    return <ContextMenu position={request.point} entries={entries} onClose={onClose} focusFirst={request.keyboard === true} />
 }
