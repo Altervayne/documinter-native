@@ -4,8 +4,9 @@
  * an edit the path is renormalized: the frame shrinks or grows to the new bounds, moving so that every point of the
  * drawing stays where it was on the page under the item's rotation, and the nodes are re-expressed in it on the
  * stored grid. Also here: the paths a polygon and a star convert to, a segment split at a point of its curve (de
- * Casteljau), a node removed with its neighbours joined, and the outline flattened for hit testing. Coordinates are
- * fractions of a frame, as the model stores them; frames are in points.
+ * Casteljau), a node removed with its neighbours joined, a node or a handle moved, a node made a corner or smooth,
+ * and the outline flattened for hit testing. Coordinates are fractions of a frame, as the model stores them; frames
+ * are in points.
  */
 
 // -- Utils Imports --
@@ -39,6 +40,9 @@ export interface PathBounds {
    maxY: number
 }
 
+/** Which handle of a node: `in` bends the segment that ends at it, `out` the one that starts there. */
+export type PathHandleSide = 'in' | 'out'
+
 /** A path's nodes as fractions of `frame`, a frame in points that turns by its rotation about its center. */
 export interface FramedPath {
    frame:  OrientedFrame
@@ -69,6 +73,10 @@ const FLAT_SPAN_PT = 1e-6
 
 // The size an axis of no size takes while its path is edited, in points. Any size works: the axis is only a scale.
 const EDIT_AXIS_PT = 1
+
+// The samples a segment is first read at for the point nearest the pointer, and the passes that narrow it down.
+const NEAREST_SAMPLES = 32
+const NEAREST_PASSES = 24
 
 // ###########
 // # HELPERS #
@@ -105,7 +113,7 @@ function mappedNode(node: PathNode, map: (point: PathPoint) => PathPoint): PathN
 }
 
 /** The point at `t` along a cubic segment. */
-function segmentPointAt(segment: PathSegment, t: number): PathPoint {
+export function segmentPointAt(segment: PathSegment, t: number): PathPoint {
    const rest = 1 - t
    const weights = [rest * rest * rest, 3 * rest * rest * t, 3 * rest * t * t, t * t * t]
    const controls = [segment.start, segment.controlStart, segment.controlEnd, segment.end]
@@ -284,7 +292,7 @@ export function pathFromStar(points: number, innerRatio: number): PathShape {
 
 /**
  * The path with a node added on segment `segment` at `t` in (0, 1), the curve unchanged: a straight segment gains a
- * corner on its line; a curved one is split by de Casteljau, its ends' handles shortened to the halves and the new
+ * corner on its line, where its cubic is at `t`; a curved one is split by de Casteljau, its ends' handles shortened to the halves and the new
  * node smooth between its two. Not on the grid: a commit renormalizes it. Null for a segment or a `t` out of range.
  */
 export function splitPathSegment(shape: PathShape, segment: number, t: number): PathShape | null {
@@ -295,7 +303,8 @@ export function splitPathSegment(shape: PathShape, segment: number, t: number): 
    const endIndex = (segment + 1) % nodes.length
    let added: PathNode
    if (isStraight) {
-      added = between(start, end, t)
+      // The point the segment's cubic reaches at `t` (its controls on its ends), so `t` reads the same on every segment.
+      added = segmentPointAt(segments[segment], t)
    } else {
       const towardStart = between(start, controlStart, t)
       const across = between(controlStart, controlEnd, t)
@@ -326,6 +335,101 @@ export function removePathNode(shape: PathShape, index: number): PathShape | nul
       nodes[nodes.length - 1] = last
    }
    return { ...shape, nodes }
+}
+
+/** The path with node `index` at `to`, its handles carried along with it. Null for an index out of range. */
+export function movePathNode(shape: PathShape, index: number, to: PathPoint): PathShape | null {
+   const node = shape.nodes[index]
+   if (!Number.isInteger(index) || node === undefined) return null
+   const shiftX = to.x - node.x
+   const shiftY = to.y - node.y
+   const nodes = [...shape.nodes]
+   nodes[index] = mappedNode(node, point => ({ x: point.x + shiftX, y: point.y + shiftY }))
+   return { ...shape, nodes }
+}
+
+/** The path with the `side` handle of node `index` at `to`; on a smooth node the other handle, where it has one,
+ *  mirrors it through the node. Null for an index out of range or a side the node has no handle on. */
+export function movePathHandle(shape: PathShape, index: number, side: PathHandleSide, to: PathPoint): PathShape | null {
+   const node = shape.nodes[index]
+   if (!Number.isInteger(index) || node === undefined || node[side] === undefined) return null
+   const other: PathHandleSide = side === 'in' ? 'out' : 'in'
+   let moved: PathNode = { ...node, [side]: pointOf(to) }
+   if (node.smooth === true && node[other] !== undefined) moved = { ...moved, [other]: { x: 2 * node.x - to.x, y: 2 * node.y - to.y } }
+   const nodes = [...shape.nodes]
+   nodes[index] = moved
+   return { ...shape, nodes }
+}
+
+/**
+ * The path with node `index` a corner or smooth. A corner loses its handles, so both of its segments meet it straight.
+ * A smooth node gets two mirrored handles: half the span between the handles it had (a single handle reaches both
+ * ways as far as it does), or, when it had none, along the line from the node before it to the node after it, a sixth
+ * of that span each way, as a Catmull-Rom curve through its neighbours sets them. The first or last node of an open
+ * path keeps only the handle that bends a segment. Null for an index out of range.
+ */
+export function setPathNodeSmooth(shape: PathShape, index: number, smooth: boolean): PathShape | null {
+   const node = shape.nodes[index]
+   if (!Number.isInteger(index) || node === undefined) return null
+   const anchor = pointOf(node)
+   const nodes = [...shape.nodes]
+   if (!smooth) {
+      nodes[index] = anchor
+      return { ...shape, nodes }
+   }
+   const count = nodes.length
+   const before = shape.closed || index > 0 ? nodes[(index - 1 + count) % count] : undefined
+   const after = shape.closed || index < count - 1 ? nodes[(index + 1) % count] : undefined
+   const inward = node.in ?? (node.out === undefined ? anchor : { x: 2 * anchor.x - node.out.x, y: 2 * anchor.y - node.out.y })
+   const outward = node.out ?? (node.in === undefined ? anchor : { x: 2 * anchor.x - node.in.x, y: 2 * anchor.y - node.in.y })
+   let reach = { x: (outward.x - inward.x) / 2, y: (outward.y - inward.y) / 2 }
+   if (reach.x === 0 && reach.y === 0) {
+      // Neighbours on either side, or the one there is; a closed path of two meets the same one twice.
+      const isAcross = before !== undefined && after !== undefined && !samePoint(before, after)
+      const from = isAcross || after === undefined ? before ?? anchor : anchor
+      const to = after ?? anchor
+      const share = isAcross ? 6 : 3
+      reach = { x: (to.x - from.x) / share, y: (to.y - from.y) / share }
+   }
+   let smoothed: PathNode = { ...anchor, smooth: true }
+   if (before !== undefined) smoothed = { ...smoothed, in: { x: anchor.x - reach.x, y: anchor.y - reach.y } }
+   if (after !== undefined) smoothed = { ...smoothed, out: { x: anchor.x + reach.x, y: anchor.y + reach.y } }
+   nodes[index] = smoothed
+   return { ...shape, nodes }
+}
+
+/** `path` in a frame it can be edited in (editablePath), with `edit` run on its nodes there; null when the edit
+ *  refuses. The result is what setPlacedPath commits. */
+export function editedPath(path: FramedPath, edit: (shape: PathShape) => PathShape | null): FramedPath | null {
+   const editable = editablePath(path)
+   const edited = edit({ kind: 'path', closed: editable.closed, nodes: editable.nodes })
+   return edited === null ? null : { frame: editable.frame, closed: edited.closed, nodes: edited.nodes }
+}
+
+/** A path's nodes on the page: every point and handle turned out of its frame by framePointToPage. */
+export function pathNodesOnPage(path: FramedPath): PathNode[] {
+   return path.nodes.map(node => mappedNode(node, point => framePointToPage(path.frame, point)))
+}
+
+/** Where along a cubic segment, from 0 to 1, its curve comes nearest `point`: the nearest of evenly spaced samples,
+ *  then narrowed between its neighbours. */
+export function nearestSegmentTime(segment: PathSegment, point: PathPoint): number {
+   const distanceAt = (t: number): number => {
+      const on = segmentPointAt(segment, t)
+      return Math.hypot(on.x - point.x, on.y - point.y)
+   }
+   let best = 0
+   for (let step = 1; step <= NEAREST_SAMPLES; step += 1) {
+      if (distanceAt(step / NEAREST_SAMPLES) < distanceAt(best / NEAREST_SAMPLES)) best = step
+   }
+   let low = Math.max(0, (best - 1) / NEAREST_SAMPLES)
+   let high = Math.min(1, (best + 1) / NEAREST_SAMPLES)
+   for (let pass = 0; pass < NEAREST_PASSES; pass += 1) {
+      const third = (high - low) / 3
+      if (distanceAt(low + third) < distanceAt(high - third)) high -= third
+      else low += third
+   }
+   return (low + high) / 2
 }
 
 /** A path's outline as straight runs: its first node, then each straight segment's end and `steps` points along each

@@ -62,7 +62,7 @@ import { columnTracksOf } from '../lib/typst/columnDividers'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
 import { nodeDisplayName } from '../lib/typst/blockKinds'
 import { imageFrameHolding } from '../lib/typst/model/placedOperations'
-import { frameFitRefusalText } from '../lib/typst/imageFrameWords'
+import { frameFitRefusalText, isVectorImage } from '../lib/typst/imageFrameWords'
 import { windowTargetOf } from '../lib/typst/blockPanelSections'
 import { veilRect } from '../lib/typst/templateVeil'
 import { contentAreaOfPage } from '../lib/typst/pageContentArea'
@@ -88,6 +88,7 @@ import { useCopySelectionFollow, useLinkedRingPulse } from '../hooks/useTypstCop
 import { useTypstArrayMenu } from '../hooks/useTypstArrayMenu'
 import { useTypstTreeCell } from '../hooks/useTypstTreeCell'
 import { useTypstPenTool } from '../hooks/useTypstPenTool'
+import { useTypstPathPointGesture } from '../hooks/useTypstPathPointGesture'
 
 // -- Component Imports --
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
@@ -106,6 +107,7 @@ import { TypstTemplateBanner } from '../molecules/TypstTemplateBanner'
 import { TypstLinesBanner } from '../molecules/TypstLinesBanner'
 import { TypstTableLinesChrome } from '../molecules/TypstTableLinesChrome'
 import { TypstPenOverlay } from '../molecules/TypstPenOverlay'
+import { TypstPathPointChrome } from '../molecules/TypstPathPointChrome'
 import { TypstTemplateVeil } from '../molecules/TypstTemplateVeil'
 import { TypstTemplatePageChrome } from './TypstTemplatePageChrome'
 import { TypstPageMark } from '../molecules/TypstPageMark'
@@ -247,6 +249,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
          return
       }
       if (guideKeys.handleKey(event)) return
+      if (points.handleKey(event)) return
       if (canvasKeys(event)) return
       if (placed.handleKey(event)) return
       handleDeleteKey(event)
@@ -319,6 +322,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       guideBoxesOn,
    })
    const pen = useTypstPenTool({ canvasRef: scrollRef, pages: lastGoodResult?.pages ?? [], pageMasters, snapping, held, guideBoxesOn })
+   // Point editing on the selected path: its frame's handles, ring and toolbar give way to its points.
+   const points = useTypstPathPointGesture({ document: typst, drawnDocument: lastGoodDocument, regions: lastGoodResult?.clickMap ?? [], canvasRef: scrollRef, mode })
 
    // The table whose lines are being edited: every click on it is about lines, so its dividers, toolbar and width
    // handles step aside.
@@ -364,7 +369,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
    // The right-click and Shift+F10: the menu of what a click there selects (of the selection, from the keys), of the
    // page, or of the canvas around the pages. None of them, nor the canvas keys, while a gesture or the pen holds the page.
-   const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null || pen.isActive
+   const isPageBusy = placed.isActive || columns.isActive || guideDrag.drag !== null || blockMove.lift !== null || pen.isActive || points.isDragging
 
    // The array menu of a Repeat with no array: from its hairline's button, or by itself for a Repeat just inserted.
    const arrayMenu = useTypstArrayMenu(scrollRef, lastGoodResult)
@@ -469,7 +474,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       refusal: frameFitRefusalText(imageFrame, t),
       onFit:   () => commands.fitFrame(imageFrame.id),
    }
-   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode
+   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode && !points.isActive
       ? (
          <TypstFloatingToolbar
             onMoveUp={isPlacedSelected ? undefined : () => commands.move(selectedNode.id, 'up')}
@@ -695,7 +700,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
                                  selectedId={selectedId}
                                  selectedCopy={pageCopy}
-                                 isRingHidden={isTreeLinePicked}
+                                 isRingHidden={isTreeLinePicked || points.isActive}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
                                  onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
@@ -703,7 +708,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {
                                     const nodeId = regionNodeId(typst, regionId)
-                                    if (!template.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
+                                    if (!template.takeDoubleClick(nodeId, pageIndex) && !points.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
                                  }}
                                  underlay={mode === 'template'
                                     ? scale => (
@@ -715,7 +720,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        />
                                     )
                                     : undefined}
-                                 onRegionPointerDown={(regionId, event, copy) => placed.beginPress(regionNodeId(typst, regionId), pageIndex, event, copy)}
+                                 onRegionPointerDown={(regionId, event, copy) => {
+                                    if (!points.isActive) placed.beginPress(regionNodeId(typst, regionId), pageIndex, event, copy)
+                                 }}
                                  toolbar={toolbar}
                                  toolbarClearance={toolbarClearance}
                                  toolbarClearanceBelow={isPlacedTargetSelected ? FRAME_HANDLE_CLEARANCE_PX : 0}
@@ -723,7 +730,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
                                  snapping={snapping}
                                  placedChrome={scale => {
-                                    const view = placed.viewOn(pageIndex)
+                                    const view = points.isActive ? null : placed.viewOn(pageIndex)
                                     return view === null ? null : (
                                        <TypstPlacedChrome
                                           view={{ ...view, guides: pageGuides[pageIndex].dashedSnaps }}
@@ -782,7 +789,28 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                           onDoubleClick={pen.end}
                                        />
                                     )
-                                    : undefined}
+                                    : points.isActive
+                                       ? scale => {
+                                          const view = points.viewOn(pageIndex)
+                                          return view === null ? null : (
+                                             <TypstPathPointChrome
+                                                view={view}
+                                                scale={scale}
+                                                pageWidthPt={page.widthPt}
+                                                pageHeightPt={page.heightPt}
+                                                onPointDown={points.pressPoint}
+                                                onHandleDown={points.pressHandle}
+                                                onSegmentDown={points.pressSegment}
+                                                onSegmentMove={points.hoverSegment}
+                                                onSegmentLeave={points.leaveSegment}
+                                             />
+                                          )
+                                       }
+                                       : undefined}
+                                 isVectorRegion={regionId => {
+                                    const node = findNode(typst, regionNodeId(typst, regionId))?.node
+                                    return node !== undefined && isVectorImage(typst, node)
+                                 }}
                                  heldMarks={held.shapesOn(pageIndex)}
                                  onShown={hash => held.noteShown(pageIndex, hash)}
                                  quarantine={quarantine}

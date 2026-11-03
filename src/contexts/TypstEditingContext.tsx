@@ -222,12 +222,16 @@ export interface TypstEditing {
    lastGuideCategory: string | null
    noteGuideCategory: (categoryId: string | null) => void
    /** The pen's mode: tab UI state, never saved and never an undo step. It goes off with a change of tab, of
-    *  template mode or of the lines mode. */
+    *  template mode or of the lines mode; point editing also ends with a change of selection. */
    pen:              TypstPenMode
    /** Moves the pen to a mode as a gesture runs it (a first point placed, a path cancelled or finished). */
    setPen:           (mode: TypstPenMode) => void
    armPen:           () => void
    disarmPen:        () => void
+   /** The point picked on the path in point editing, by its index in the path; null when none is or point editing
+    *  is off. Tab UI state, never saved and never an undo step: it goes with point editing. */
+   selectedPoint:    number | null
+   selectPoint:      (index: number | null) => void
 }
 
 const TypstEditingContext = createContext<TypstEditing | null>(null)

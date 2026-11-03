@@ -19,7 +19,7 @@ import type { NodeId } from '../lib/typst/model/types'
 
 // -- Lib Imports --
 import { regionNodeId } from '../lib/typst/model/nodeIndex'
-import { boxOnPage, paddedRegionBox } from '../lib/typst/svgMetrics'
+import { boxOnPage, paddedRegionBox, REGION_PADDING_PX } from '../lib/typst/svgMetrics'
 import { breakMarkerBox } from '../lib/typst/pageBreakMarkers'
 import { toolbarTop } from '../lib/typst/toolbarPlacement'
 import { copyAttribute, regionKey, regionsOfCopy } from '../lib/typst/copyRegions'
@@ -37,6 +37,7 @@ import { TypstPageMark } from './TypstPageMark'
 import { TypstWidthHandles } from './TypstWidthHandles'
 import { TypstLiftedPixels } from './TypstLiftedPixels'
 import { TypstGuideLines, TypstGuideStrips } from './TypstPageGuides'
+import { VectorBadge } from '../atoms/VectorBadge'
 
 // #########
 // # TYPES #
@@ -91,8 +92,11 @@ interface TypstCanvasPageProps {
    columnChrome?:    (scale: number) => ReactNode
    /** The table lines mode on this page, drawn at the page's pt->px scale. */
    linesChrome?:     (scale: number) => ReactNode
-   /** The pen on this page while it is armed or drawing, over everything else, drawn at the page's pt->px scale. */
+   /** The pen on this page while it is armed or drawing, or the points of the path being edited, over everything
+    *  else, drawn at the page's pt->px scale. */
    penChrome?:       (scale: number) => ReactNode
+   /** Whether a region draws a vector drawing (an SVG image), which shows the Vector badge while it is hovered. */
+   isVectorRegion?:  (regionId: string) => boolean
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
    /** Told the hash of each page image once it is on screen. */
@@ -171,6 +175,9 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
 
 const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
 
+// The Vector badge's rise above a hovered region's box, as over a selected frame's.
+const VECTOR_BADGE_RISE_PX = 19
+
 // The veil over a carried block: the page's fill at this share, so its text reads faint and nothing opaque covers
 // the blocks around it.
 const MOVE_VEIL_PERCENT = 55
@@ -219,7 +226,7 @@ const DENSITY_SETTLE_MS = 200
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
    pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
-   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
+   onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
@@ -356,6 +363,10 @@ export function TypstCanvasPage({
    const isChromeAside = selectionChrome !== 'shown'
    const showsToolbar = toolbarBox !== null && toolbar !== null && !isSelectedQuarantined
    const toolbarSide = useTypstToolbarSide(wrapperRef, toolbarRef, showsToolbar ? toolbarBox.top : null, toolbarClearance)
+   // A hovered vector drawing names itself where its hover ring draws; a selected frame's chrome carries the badge.
+   const hoveredRegion = hoveredId === null || hoveredId === selectedId || isVectorRegion?.(hoveredId) !== true
+      ? undefined
+      : regions.find(region => region.id === hoveredId)
 
    return (
       <div
@@ -436,6 +447,12 @@ export function TypstCanvasPage({
             />
          )}
          {scale > 0 && overlay?.(scale, hoveredId)}
+         {scale > 0 && hoveredRegion !== undefined && (
+            <VectorBadge
+               floating
+               style={{ left: hoveredRegion.x * scale - REGION_PADDING_PX, top: hoveredRegion.y * scale - REGION_PADDING_PX - VECTOR_BADGE_RISE_PX }}
+            />
+         )}
          {scale > 0 && placedChrome?.(scale)}
          {scale > 0 && !isSelectedQuarantined && columnChrome?.(scale)}
          {scale > 0 && linesChrome?.(scale)}

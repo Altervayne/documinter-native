@@ -7,18 +7,19 @@ import { createRoot, type Root } from 'react-dom/client'
 import { FieldChipProvider } from '../../contexts/FieldChipContext'
 import { LangProvider } from '../../contexts/LangContext'
 import { ToastProvider } from '../../contexts/ToastContext'
-import { TypstEditingProvider, type TypstEditing } from '../../contexts/TypstEditingContext'
+import { TypstEditingProvider, type TypstEditing, type TypstPenMode } from '../../contexts/TypstEditingContext'
 import { RuleBuilderContext, type RuleBuilder } from '../../contexts/ruleBuilder'
 import { TypstBlockPanel } from '../TypstBlockPanel'
 import { flowDocument, leaf, testMaster } from '../../lib/typst/emitTestDocuments'
 import { pathFromStar } from '../../lib/typst/model/pathModel'
 import { findNode } from '../../lib/typst/model/nodeIndex'
 import type { Lang } from '../../lib/i18n'
-import type { OperationResult, PlacedNode, PlacedShape, TypstDocument } from '../../lib/typst/model/types'
+import type { OperationResult, PathShape, PlacedNode, PlacedShape, TypstDocument } from '../../lib/typst/model/types'
 
 // The Shape section of a polygon or a star and the Path section of a path, over a stand-in editing seam that applies
 // each commit: Convert to path after Opacity on the two parametric kinds only, one step that keeps the look, and the
-// Path section it leads to: no Kind strip, Fill, Stroke and Opacity, the points line and Edit points.
+// Path section it leads to: no Kind strip, Fill, Stroke and Opacity, the points line and Edit points, and while points
+// are edited the point group of the point picked.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -28,6 +29,9 @@ let container: HTMLDivElement
 let root: Root
 let commits: string[]
 let current: TypstDocument
+// Point editing as the panel opens on it: the pen's mode and the point picked, kept by the harness from there.
+let startPen: TypstPenMode
+let startPoint: number | null
 
 const SIZE = { dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 10 }, width: { unit: 'mm', value: 40 }, height: { unit: 'mm', value: 25 } } as const
 
@@ -54,7 +58,13 @@ function applyCommit(undoKind: string, operation: (document: TypstDocument) => O
 
 function Harness({ lang }: { lang: Lang }) {
    const [document, setDocument] = useState(current)
+   const [pen, setPen] = useState(startPen)
+   const [selectedPoint, selectPoint] = useState(startPoint)
    const editing = {
+      pen,
+      setPen,
+      selectedPoint,
+      selectPoint,
       document,
       commit: (undoKind: string, operation: (document: TypstDocument) => OperationResult) => applyCommit(undoKind, operation, setDocument),
       selectedId: 'decor',
@@ -80,8 +90,10 @@ function Harness({ lang }: { lang: Lang }) {
          createElement(TypstEditingProvider, { value: editing, children: createElement(FieldChipProvider, { children: panel }) }) }) }) })
 }
 
-function show(document: TypstDocument, lang: Lang = 'en'): void {
+function show(document: TypstDocument, lang: Lang = 'en', points: { pen: TypstPenMode; point: number | null } = { pen: 'off', point: null }): void {
    current = document
+   startPen = points.pen
+   startPoint = points.point
    act(() => root.render(createElement('div')))
    act(() => root.render(createElement(Harness, { lang })))
 }
@@ -148,7 +160,7 @@ describe('Convert to path', () => {
 })
 
 describe('the Path section', () => {
-   it('holds Fill, Stroke and Opacity with no Kind strip, then its points and Edit points, waiting for point editing', () => {
+   it('holds Fill, Stroke and Opacity with no Kind strip, then its points and Edit points, which enters point editing', () => {
       show(templateDocument(shape(pathFromStar(5, 0.45))))
       expect(sectionTitle()).toBe('Path')
       expect(container.querySelector('[data-panel-kind]')?.textContent).toBe('Path')
@@ -163,12 +175,57 @@ describe('the Path section', () => {
       expect(info?.querySelector('span')?.textContent).toBe('10 points, closed. The frame is the curve\'s bounds: 40 x 25 mm.')
       const editPoints = info?.querySelector('button')
       expect(editPoints?.textContent).toBe('Edit points')
-      expect(editPoints?.disabled).toBe(true)
+      expect(editPoints?.disabled).toBe(false)
+      act(() => editPoints?.click())
+      // Point editing is on, with no point picked yet: Edit points gives way and no point group shows.
+      expect(shapeSection().querySelector('[data-path-info] button')).toBeNull()
+      expect(shapeSection().querySelector('[data-point-group]')).toBeNull()
+      expect(commits).toEqual([])
    })
 
    it('says when a path is open', () => {
       show(templateDocument(shape({ kind: 'path', closed: false, nodes: [{ x: 0, y: 1 }, { x: 0.5, y: 0 }, { x: 1, y: 1 }] })))
       expect(shapeSection().querySelector('[data-path-info] span')?.textContent).toBe('3 points, open. The frame is the curve\'s bounds: 40 x 25 mm.')
+   })
+
+   it('shows the point group of the point picked: which point, its type, and Delete point', () => {
+      show(templateDocument(shape(pathFromStar(5, 0.45))), 'en', { pen: 'editing', point: 1 })
+      const group = shapeSection().querySelector('[data-point-group]')
+      expect(group?.querySelector('[data-point-title]')?.textContent).toBe('Point 2 of 10')
+      expect(group?.querySelector('[data-field-label]')?.textContent).toBe('Point type')
+      const toggle = group?.querySelector('[role="radiogroup"][aria-label="Point type"]')
+      expect(Array.from(toggle?.querySelectorAll('button') ?? []).map(button => button.textContent)).toEqual(['Corner', 'Smooth'])
+      expect(toggle?.querySelector('[aria-checked="true"]')?.textContent).toBe('Corner')
+      expect(group?.textContent).toContain('Delete pointDelete keeps the path joined.')
+   })
+
+   it('turns the point smooth and back into a corner, one undo step each', () => {
+      show(templateDocument(shape(pathFromStar(5, 0.45))), 'en', { pen: 'editing', point: 1 })
+      const buttonOf = (label: string): HTMLButtonElement | undefined => Array.from(shapeSection().querySelectorAll<HTMLButtonElement>('[data-point-group] [role="radiogroup"] button'))
+         .find(button => button.textContent === label)
+      act(() => buttonOf('Smooth')?.click())
+      expect(commits).toEqual(['typst-prop:decor:shape'])
+      const smooth = (decor().shape as PathShape).nodes[1]
+      expect(smooth.smooth).toBe(true)
+      expect(smooth.in).toBeDefined()
+      expect(smooth.out).toBeDefined()
+      expect(shapeSection().querySelector('[data-point-group] [aria-checked="true"]')?.textContent).toBe('Smooth')
+      act(() => buttonOf('Corner')?.click())
+      expect(commits).toHaveLength(2)
+      const corner = (decor().shape as PathShape).nodes[1]
+      expect(corner.smooth).toBeUndefined()
+      expect(corner.in).toBeUndefined()
+      expect(corner.out).toBeUndefined()
+   })
+
+   it('deletes the point picked, the path kept closed, and the group goes with it', () => {
+      show(templateDocument(shape(pathFromStar(5, 0.45))), 'en', { pen: 'editing', point: 1 })
+      const remove = Array.from(shapeSection().querySelectorAll<HTMLButtonElement>('[data-point-group] button')).find(button => button.textContent === 'Delete point')
+      act(() => remove?.click())
+      expect(commits).toEqual(['typst-prop:decor:shape'])
+      expect(decor().shape).toMatchObject({ kind: 'path', closed: true })
+      expect((decor().shape as PathShape).nodes).toHaveLength(9)
+      expect(shapeSection().querySelector('[data-point-group]')).toBeNull()
    })
 
    it('reads in French with its accents', () => {
@@ -178,5 +235,10 @@ describe('the Path section', () => {
       expect(shapeSection().querySelector('[data-path-info] button')?.textContent).toBe('Modifier les points')
       show(templateDocument(shape({ kind: 'polygon', sides: 6 })), 'fr')
       expect(convertButton()?.textContent).toBe('Convertir en trac\u00e9')
+      show(templateDocument(shape(pathFromStar(5, 0.45))), 'fr', { pen: 'editing', point: 1 })
+      const group = shapeSection().querySelector('[data-point-group]')
+      expect(group?.querySelector('[data-point-title]')?.textContent).toBe('Point 2 sur 10')
+      expect(Array.from(group?.querySelectorAll('[role="radiogroup"] button') ?? []).map(button => button.textContent)).toEqual(['Angle', 'Lisse'])
+      expect(group?.textContent).toContain('Supprimer le pointSupprimer garde le trac\u00e9 reli\u00e9.')
    })
 })
