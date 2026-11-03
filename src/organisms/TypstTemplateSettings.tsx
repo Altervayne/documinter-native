@@ -44,6 +44,7 @@ import { TypstInspectorField } from '../molecules/TypstInspectorField'
 import { TypstPanelNote } from '../molecules/TypstPanelNote'
 import { TypstPanelSection } from '../molecules/TypstPanelSection'
 import { TypstGuidesSection } from './TypstGuidesSection'
+import { TypstTemplateItemsSection } from './TypstTemplateItemsSection'
 import { TypstTemplatePaperField } from './TypstTemplatePaperField'
 
 // #############
@@ -187,6 +188,8 @@ export function TypstTemplateSettings({ masterId, folds, guidesOnly = false }: T
                   </TypstInspectorField>
                </>
             ), isRoomSmall)}
+
+            {!guidesOnly && <TypstTemplateItemsSection master={master} folds={folds} />}
 
             <TypstGuidesSection master={master} folds={folds} />
 

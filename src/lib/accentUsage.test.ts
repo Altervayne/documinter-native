@@ -107,6 +107,8 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'organisms/TypstRules/HiddenInSampleLine.tsx':            { uses: 2,  roles: ['link'] },
    'organisms/TypstRules/RuleWindow.tsx':                    { uses: 1,  roles: ['focus'] },
    'organisms/TypstSourcePane.tsx':                          { uses: 3,  roles: ['active', 'selection'] },
+   'organisms/TypstTemplateItemsSection/TemplateItemFace.tsx': { uses: 1, roles: ['active'] },
+   'organisms/TypstTemplateItemsSection/TemplateItemRow.tsx':  { uses: 2, roles: ['active'] },
    'organisms/WorkspaceLayout.tsx':                          { uses: 3,  roles: ['active'] },
    'organisms/WysiwygArea/index.tsx':                        { uses: 3,  roles: ['active'] },
 }
