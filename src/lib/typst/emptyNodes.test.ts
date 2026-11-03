@@ -75,8 +75,10 @@ describe('an empty node', () => {
       expect(isEmptyNode({ kind: 'placed', id: 'p', dx: zero, dy: zero, body: [empty] })).toBe(false)
    })
 
-   it('is never a page break or a page number', () => {
+   it('is never a page break, a page number or a shape item, which holds no body and draws its shape', () => {
       expect(isEmptyNode({ kind: 'break', id: 'b', break: 'page' })).toBe(false)
       expect(isEmptyNode({ kind: 'pageNumber', id: 'n', style: 'plain' })).toBe(false)
+      expect(isEmptyNode({ kind: 'placed', id: 's', dx: zero, dy: zero, shape: { kind: 'ellipse' }, body: [] })).toBe(false)
+      expect(isEmptyNode({ kind: 'placed', id: 'p', dx: zero, dy: zero, body: [] })).toBe(true)
    })
 })

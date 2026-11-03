@@ -19,9 +19,10 @@ import type { InlineContent } from '../../types'
 import type { SourceWriter } from './sourceWriter'
 import type { BlockEmitContext, ImageFrameContext } from './emitBlock'
 import type {
-   AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign, PlacedFrame,
-   PlacedNode, RepeatNode, SlotOverflow, TrackSize, TypstAsset, TypstStyles,
+   AssetHash, BlockNode, BreakNode, DataPath, FlowNode, GridCell, GridNode, Length, NodeId, PageMaster, PlaceAlign,
+   PlacedNode, PlacedStroke, RepeatNode, SlotOverflow, TrackSize, TypstAsset, TypstStyles,
 } from './model/types'
+import type { ShapePaint } from './shapeEmit'
 import type { BoundProperty } from './model/propertyFrom'
 import type { RepeatSource } from './model/pressScope'
 import type { RepeatLoopHead, RepeatScope } from './pressEmit'
@@ -46,6 +47,7 @@ import { ownRepeatSource } from './model/pressScope'
 import { copyLabel, holdsOpenTree, repeatLoopHead, repeatScope, testScope } from './pressEmit'
 import { PROBE_STROKE } from './tableLinesEmit'
 import { frameOpening } from './ruleEmit'
+import { scaledAlpha, shapeSource, strokeArgument, transparentized } from './shapeEmit'
 import { FLOW_ITEM_MARKER, SHRINK_FIT } from './templateModule'
 
 // #############
@@ -196,12 +198,26 @@ function boundColor(path: DataPath | undefined, stored: string | undefined, cont
    return context.press?.color(path, templateScope(context), stored === undefined ? null : typstRgb(stored), property) ?? null
 }
 
-/** A frame's border: the stored one, its color read from the data when bound. A bound border with none stored prints
- *  at 1 pt in the data's color, or not at all when the data gives none. */
-function frameStroke(stroke: PlacedFrame['stroke'], bound: string | null): string | null {
-   if (bound !== null && stroke !== undefined) return `${stroke.widthPt}pt + ${bound}`
+/** A frame's border: the stored one, its color read from the data when bound, a stored color's alpha scaled by a
+ *  shape's opacity. A bound border with none stored prints at 1 pt in the data's color, or not at all when the data
+ *  gives none. */
+function frameStroke(stroke: PlacedStroke | undefined, bound: string | null, opacity?: number): string | null {
+   if (bound !== null && stroke !== undefined) return strokeArgument(stroke, bound)
    if (bound !== null) return `{ let paint = ${bound}; if paint == none { none } else { ${BOUND_BORDER_WIDTH} + paint } }`
-   return stroke === undefined ? null : `${stroke.widthPt}pt + ${typstRgb(stroke.color)}`
+   return stroke === undefined ? null : strokeArgument(stroke, typstRgb(scaledAlpha(stroke.color, opacity)))
+}
+
+/** A shape's fill and border, each color read from the data when bound and every alpha scaled by its opacity. A
+ *  bound color takes the stored one unscaled as its fallback, so the opacity applies once. */
+function shapePaint(placed: PlacedNode, context: FlowEmitContext): ShapePaint {
+   const { frame, opacity } = placed
+   const boundFill = boundColor(placed.from?.fill, frame?.fill, context, 'fill')
+   const fill = boundFill !== null
+      ? transparentized(boundFill, opacity, frame?.fill === undefined)
+      : frame?.fill === undefined ? null : typstRgb(scaledAlpha(frame.fill, opacity))
+   const boundStroke = boundColor(placed.from?.strokeColor, frame?.stroke?.color, context, 'strokeColor')
+   const strokePaint = boundStroke === null ? null : transparentized(boundStroke, opacity, frame?.stroke === undefined)
+   return { fill, stroke: frameStroke(frame?.stroke, strokePaint, opacity) }
 }
 
 /** The look of a placed item's frame as box arguments, its fill and border color read from the data when bound. */
@@ -594,19 +610,9 @@ function placedOpening(placed: PlacedNode, form: PlacedForm, side: HorizontalSid
    return `#${FLOW_ITEM_MARKER}(${side}, ${offsets}${layer})[`
 }
 
-/** A placed item, its outer box carrying its label. Rotation turns the frame about its center and leaves its
- *  layout box where `dx` and `dy` put it. Its content sits at its alignment inside the frame, its background
- *  around the content with it. A flow item inside it is placed in the flow of its body. A flow item of a repeat's
- *  template leaving a marker is drawn by its page's layer, outside its copy: in the preview a box carrying the copy
- *  label wraps it, so its boxes are its copy's. One held in the flow is inside its copy already. */
-function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
-   const form = placedForm(placed, context)
-   const copy = form === 'marker' ? context.copyLabel ?? null : null
-   writer.syntax(placedOpening(placed, form, side, context))
-   if (copy !== null) writer.syntax('#box[')
-   writer.syntax('#box[')
-   const rotated = placed.rotation !== undefined && placed.rotation !== 0
-   if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
+/** A placed item's frame and its body: the content at its alignment inside the frame, its background around the
+ *  content with it. A flow item inside it is placed in the flow of its body. */
+function writeFramedBody(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[]): void {
    const frame = frameOpeningOf(placed, frameFitOf(placed), context)
    if (frame !== null) writer.syntax(frame)
    const alignment = contentAlignment(placed)
@@ -618,6 +624,23 @@ function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmit
    if (fills.length > 0) writer.syntax(']')
    if (alignment !== null) writer.syntax(']')
    if (frame !== null) writer.syntax(']')
+}
+
+/** A placed item, its outer box carrying its label. Rotation turns the frame about its center and leaves its
+ *  layout box where `dx` and `dy` put it. Inside, a shape item draws its shape in place of a frame and a body. A
+ *  flow item of a repeat's template leaving a marker is drawn by its page's layer, outside its copy: in the preview
+ *  a box carrying the copy label wraps it, so its boxes are its copy's. One held in the flow is inside its copy
+ *  already. */
+function writePlaced(writer: SourceWriter, placed: PlacedNode, context: FlowEmitContext, fills: readonly string[], side: HorizontalSide, label: string | null): void {
+   const form = placedForm(placed, context)
+   const copy = form === 'marker' ? context.copyLabel ?? null : null
+   writer.syntax(placedOpening(placed, form, side, context))
+   if (copy !== null) writer.syntax('#box[')
+   writer.syntax('#box[')
+   const rotated = placed.rotation !== undefined && placed.rotation !== 0
+   if (rotated) writer.syntax(`#rotate(${placed.rotation}deg, reflow: false)[`)
+   if (placed.shape !== undefined) writer.syntax(shapeSource(placed, placed.shape, shapePaint(placed, context)))
+   else writeFramedBody(writer, placed, context, fills)
    if (rotated) writer.syntax(']')
    writer.syntax(label === null ? ']' : `] <${label}>`)
    if (copy !== null) writer.syntax(`]#${copy}`)
@@ -708,7 +731,7 @@ function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitCo
    const anchor = emitted.kind === 'placed'
       ? (context.layout === 'project' ? placedLabel(node.id) : null)
       : writesBlank(emitted) ? blankAnchor(context, node.id) : null
-   const measuresOverflow = emitted.kind === 'placed' && anchor !== null && emitted.height !== undefined
+   const measuresOverflow = emitted.kind === 'placed' && emitted.shape === undefined && anchor !== null && emitted.height !== undefined
    // A Repeat with no array yet prints nothing; the canvas shows its hairline.
    const source = ownRepeatSource(emitted)
    const repeats = source !== null && context.press !== undefined

@@ -4,13 +4,14 @@ import { findNode } from './nodeIndex'
 import { updateLeaf } from './operations'
 import { parseTypstDocument } from './parse'
 import {
-   fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertMasterItem, isImageFrame, normalizedRotation, repositionPlaced,
-   setImageFit, setPlacedFrame, setPlacedGeometry, setPlacedLayer, setPlacedLock, settleImageFrames,
+   fitFrameToImage, frameFitRefusal, imageFrameAspect, imageFrameHolding, insertMasterItem, insertMasterShape, isImageFrame, normalizedRotation,
+   repositionPlaced, setImageFit, setPlacedFrame, setPlacedGeometry, setPlacedLayer, setPlacedLock, setPlacedOpacity, setPlacedShape,
+   settleImageFrames,
 } from './placedOperations'
 import { serializeTypstDocument } from './serialize'
 import { insertCatalogNode } from '../catalogInsertion'
 import { moveNodeInto } from '../nodeMoves'
-import type { BlockNode, FlowNode, Length, PlacedNode, TypstDocument } from './types'
+import type { BlockNode, FlowNode, Length, PlacedNode, PlacedShape, TypstDocument } from './types'
 
 const mm = (value: number): Length => ({ unit: 'mm', value })
 
@@ -365,5 +366,124 @@ describe('insertMasterItem', () => {
       expect(insertMasterItem(document, 'master-main', null, 'fresh', [], at).document).toBe(document)
       expect(insertMasterItem(document, 'master-main', null, 'fresh', [paragraph('fresh-text')], { ...at, width: mm(-1) }).document).toBe(document)
       expect(insertMasterItem(document, 'ghost', null, 'fresh', [paragraph('fresh-text')], at).document).toBe(document)
+   })
+})
+
+// ##########
+// # SHAPES #
+// ##########
+
+/** The invoice with a shape item of `shape` on its main template, behind the text. */
+function withShape(shape: PlacedShape): TypstDocument {
+   const height = shape.kind === 'line' ? undefined : mm(20)
+   return insertMasterShape(invoice(), 'master-main', null, 'decor', {
+      shape, at: { dx: mm(10), dy: mm(12) }, width: mm(40), ...(height === undefined ? {} : { height }),
+      frame: { fill: '#1b365d80', stroke: { widthPt: 1.5, color: '#e5b84c', dash: 'dashed', cap: 'round', join: 'round' } },
+   }).document
+}
+
+describe('insertMasterShape', () => {
+   it('adds a bodiless page item behind the text, last on the named list, with its paint, and survives a save', () => {
+      const result = insertMasterShape(invoice(), 'master-main', null, 'band', {
+         shape: { kind: 'rectangle' }, at: { dx: mm(0), dy: mm(0) }, width: mm(210), height: mm(30), frame: { fill: '#1b365d' }, lock: 'position',
+      })
+      expect(result.touched).toEqual(['band'])
+      expect(result.document.masters[0].items.map(node => node.id)).toEqual(['stamp', 'band'])
+      expect(placedIn(result.document, 'band')).toEqual({
+         kind: 'placed', id: 'band', align: 'top-left', dx: mm(0), dy: mm(0), width: mm(210), height: mm(30), layer: 'background', lock: 'position',
+         frame: { fill: '#1b365d' }, shape: { kind: 'rectangle' }, body: [],
+      })
+      expectRoundTrip(result.document)
+      const free = insertMasterShape(invoice(), 'master-wide', 'first', 'dot', { shape: { kind: 'ellipse' }, at: { align: 'center', dx: mm(0), dy: mm(0) }, width: mm(5), height: mm(5) })
+      expect(free.document.masters[1].first?.items?.map(node => node.id)).toEqual(['dot'])
+      expect(placedIn(free.document, 'dot')).not.toHaveProperty('lock')
+   })
+
+   it('gives a line a width and no height, and keeps the parts of a stroke in their order', () => {
+      const document = withShape({ kind: 'line' })
+      expect(placedIn(document, 'decor')).not.toHaveProperty('height')
+      expect(Object.keys(placedIn(document, 'decor').frame?.stroke ?? {})).toEqual(['widthPt', 'color', 'dash', 'cap', 'join'])
+      expectRoundTrip(document)
+   })
+
+   it('refuses a missing size, a height on a line, a bad shape or paint, padding, a reused id and a missing master', () => {
+      const document = invoice()
+      const at = { dx: mm(0), dy: mm(0) }
+      const rectangle: PlacedShape = { kind: 'rectangle' }
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(10) }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(0), height: mm(10) }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: { kind: 'line' }, at, width: mm(10), height: mm(1) }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: { kind: 'polygon', sides: 2 }, at, width: mm(10), height: mm(10) }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: { kind: 'star', points: 5, innerRatio: 1 }, at, width: mm(10), height: mm(10) }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10), frame: { fill: '#fff' } }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10), frame: { inset: mm(1) } }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10), frame: {} }).document).toBe(document)
+      expect(insertMasterShape(document, 'master-main', null, 'seal', { shape: rectangle, at, width: mm(10), height: mm(10) }).document).toBe(document)
+      expect(insertMasterShape(document, 'ghost', null, 'fresh', { shape: rectangle, at, width: mm(10), height: mm(10) }).document).toBe(document)
+   })
+})
+
+describe('setPlacedShape', () => {
+   it('switches between a rectangle, an ellipse, a polygon and a star, keeping the paint and opacity', () => {
+      const translucent = setPlacedOpacity(withShape({ kind: 'rectangle' }), 'decor', 0.5).document
+      const star = setPlacedShape(translucent, 'decor', { kind: 'star', points: 6, innerRatio: 0.4 })
+      expect(star.touched).toEqual(['decor'])
+      expect(placedIn(star.document, 'decor')).toMatchObject({ shape: { kind: 'star', points: 6, innerRatio: 0.4 }, opacity: 0.5, frame: placedIn(translucent, 'decor').frame })
+      const polygon = setPlacedShape(star.document, 'decor', { kind: 'polygon', sides: 8 }).document
+      expect(placedIn(polygon, 'decor').shape).toEqual({ kind: 'polygon', sides: 8 })
+      expectRoundTrip(polygon)
+   })
+
+   it('never makes or unmakes a line, and refuses a bad shape, an item with no shape and a no-op', () => {
+      const document = withShape({ kind: 'ellipse' })
+      expect(setPlacedShape(document, 'decor', { kind: 'line' }).document).toBe(document)
+      expect(setPlacedShape(document, 'decor', { kind: 'ellipse' }).document).toBe(document)
+      expect(setPlacedShape(document, 'decor', { kind: 'polygon', sides: 3.5 }).document).toBe(document)
+      expect(setPlacedShape(document, 'seal', { kind: 'ellipse' }).document).toBe(document)
+      const line = withShape({ kind: 'line' })
+      expect(setPlacedShape(line, 'decor', { kind: 'rectangle' }).document).toBe(line)
+   })
+})
+
+describe('setPlacedOpacity', () => {
+   it('stores an opacity in (0, 1) on a shape item and clears it at 1 or null', () => {
+      const translucent = setPlacedOpacity(withShape({ kind: 'ellipse' }), 'decor', 0.4).document
+      expect(placedIn(translucent, 'decor').opacity).toBe(0.4)
+      expectRoundTrip(translucent)
+      expect(placedIn(setPlacedOpacity(translucent, 'decor', 1).document, 'decor')).not.toHaveProperty('opacity')
+      expect(placedIn(setPlacedOpacity(translucent, 'decor', null).document, 'decor')).not.toHaveProperty('opacity')
+   })
+
+   it('refuses an item with no shape, an opacity out of range and a no-op', () => {
+      const document = withShape({ kind: 'ellipse' })
+      expect(setPlacedOpacity(document, 'seal', 0.5).document).toBe(document)
+      expect(setPlacedOpacity(document, 'decor', 0).document).toBe(document)
+      expect(setPlacedOpacity(document, 'decor', 1.2).document).toBe(document)
+      expect(setPlacedOpacity(document, 'decor', Number.NaN).document).toBe(document)
+      expect(setPlacedOpacity(document, 'decor', 1).document).toBe(document)
+   })
+})
+
+describe('the geometry and paint of a shape item', () => {
+   it('keeps the size of a shape, and the width of a line with no height, a zero height reading as none', () => {
+      const rectangle = withShape({ kind: 'rectangle' })
+      expect(setPlacedGeometry(rectangle, 'decor', { width: null }).document).toBe(rectangle)
+      expect(setPlacedGeometry(rectangle, 'decor', { height: null }).document).toBe(rectangle)
+      expect(placedIn(setPlacedGeometry(rectangle, 'decor', { width: mm(50), height: mm(5) }).document, 'decor')).toMatchObject({ width: mm(50), height: mm(5) })
+      const line = withShape({ kind: 'line' })
+      expect(setPlacedGeometry(line, 'decor', { height: mm(2) }).document).toBe(line)
+      expect(setPlacedGeometry(line, 'decor', { width: null }).document).toBe(line)
+      const turned = setPlacedGeometry(line, 'decor', { dx: mm(30), width: mm(80), height: mm(0), rotation: 45 }).document
+      expect(placedIn(turned, 'decor')).toMatchObject({ dx: mm(30), width: mm(80), rotation: 45 })
+      expect(placedIn(turned, 'decor')).not.toHaveProperty('height')
+   })
+
+   it('sets the dash, cap and join of a stroke and colors with alpha, and refuses padding on a shape', () => {
+      const document = withShape({ kind: 'ellipse' })
+      const restyled = setPlacedFrame(document, 'decor', { stroke: { widthPt: 2, color: '#00000080', join: 'bevel' }, fill: '#ffffff33' })
+      expect(placedIn(restyled.document, 'decor').frame).toEqual({ fill: '#ffffff33', stroke: { widthPt: 2, color: '#00000080', join: 'bevel' } })
+      expect(setPlacedFrame(document, 'decor', { inset: mm(2) }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { stroke: { widthPt: 1, color: '#000000', dash: 'wavy' as 'dashed' } }).document).toBe(document)
+      expect(setPlacedFrame(document, 'decor', { fill: '#0000008' }).document).toBe(document)
    })
 })

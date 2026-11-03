@@ -1,0 +1,175 @@
+[
+  {
+    "id": "text-1",
+    "file": "/main.typ",
+    "start": 510,
+    "end": 923
+  },
+  {
+    "id": "text-2",
+    "file": "/main.typ",
+    "start": 925,
+    "end": 1335
+  },
+  {
+    "id": "text-3",
+    "file": "/main.typ",
+    "start": 1337,
+    "end": 1741
+  },
+  {
+    "id": "text-4",
+    "file": "/main.typ",
+    "start": 1743,
+    "end": 2150
+  },
+  {
+    "id": "text-5",
+    "file": "/main.typ",
+    "start": 2152,
+    "end": 2563
+  },
+  {
+    "id": "text-6",
+    "file": "/main.typ",
+    "start": 2565,
+    "end": 2975
+  },
+  {
+    "id": "text-7",
+    "file": "/main.typ",
+    "start": 2977,
+    "end": 3392
+  },
+  {
+    "id": "text-8",
+    "file": "/main.typ",
+    "start": 3394,
+    "end": 3794
+  },
+  {
+    "id": "text-9",
+    "file": "/main.typ",
+    "start": 3796,
+    "end": 4209
+  },
+  {
+    "id": "text-10",
+    "file": "/main.typ",
+    "start": 4211,
+    "end": 4619
+  },
+  {
+    "id": "text-11",
+    "file": "/main.typ",
+    "start": 4621,
+    "end": 5021
+  },
+  {
+    "id": "text-12",
+    "file": "/main.typ",
+    "start": 5023,
+    "end": 5425
+  },
+  {
+    "id": "text-13",
+    "file": "/main.typ",
+    "start": 5427,
+    "end": 5829
+  },
+  {
+    "id": "text-14",
+    "file": "/main.typ",
+    "start": 5831,
+    "end": 6231
+  },
+  {
+    "id": "text-15",
+    "file": "/main.typ",
+    "start": 6233,
+    "end": 6637
+  },
+  {
+    "id": "text-16",
+    "file": "/main.typ",
+    "start": 6639,
+    "end": 7028
+  },
+  {
+    "id": "band",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 0,
+    "end": 126,
+    "anchor": "place-band"
+  },
+  {
+    "id": "halo",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 128,
+    "end": 261,
+    "anchor": "place-halo"
+  },
+  {
+    "id": "rule",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 263,
+    "end": 406,
+    "anchor": "place-rule"
+  },
+  {
+    "id": "seal",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 408,
+    "end": 702,
+    "anchor": "place-seal"
+  },
+  {
+    "id": "hexagon",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 704,
+    "end": 997,
+    "anchor": "place-hexagon"
+  },
+  {
+    "id": "card",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 999,
+    "end": 1157,
+    "anchor": "place-card"
+  },
+  {
+    "id": "turned",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1159,
+    "end": 1479,
+    "anchor": "place-turned"
+  },
+  {
+    "id": "under-a",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1481,
+    "end": 1613,
+    "anchor": "place-under-a"
+  },
+  {
+    "id": "under-b",
+    "file": "/master/letterhead/every/background.typ",
+    "start": 1615,
+    "end": 1747,
+    "anchor": "place-under-b"
+  },
+  {
+    "id": "front",
+    "file": "/master/letterhead/every/foreground.typ",
+    "start": 0,
+    "end": 128,
+    "anchor": "place-front"
+  },
+  {
+    "id": "first-mark",
+    "file": "/master/letterhead/first/background.typ",
+    "start": 0,
+    "end": 138,
+    "anchor": "place-first-mark"
+  }
+]

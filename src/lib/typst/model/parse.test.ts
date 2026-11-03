@@ -332,3 +332,67 @@ describe('page templates and placed items in a payload', () => {
       expect(malformedPath(edited([['flow', 5, 'contentAlign'], { horizontal: 'left', vertical: 'top', depth: 1 }]))).toBe('typst.flow[5].contentAlign.depth')
    })
 })
+
+// ##########
+// # SHAPES #
+// ##########
+
+describe('shape items in a payload', () => {
+   const mm = (value: number) => ({ unit: 'mm', value })
+   const item = (id: string, shape: Record<string, unknown>, fields: Record<string, unknown> = {}): Record<string, unknown> => ({
+      kind: 'placed', id, align: 'top-left', dx: mm(0), dy: mm(0), width: mm(40), height: mm(20), layer: 'background', shape, body: [], ...fields,
+   })
+   const items = ['masters', 0, 'items'] as const
+   const first = [...items, 0] as const
+
+   it('reads every kind, a stroke with its dash, cap and join, colors with alpha and an opacity, and writes them back', () => {
+      const { height: _height, ...rule } = item('rule', { kind: 'line' }, { frame: { stroke: { widthPt: 0.75, color: '#7d8a9c' } }, rotation: 30 })
+      const shapes = [
+         item('band', { kind: 'rectangle' }, { frame: { fill: '#1b365d', radius: mm(4) } }),
+         item('halo', { kind: 'ellipse' }, { frame: { fill: '#ffffff33' } }),
+         rule,
+         item('hexagon', { kind: 'polygon', sides: 6 }, { frame: { stroke: { widthPt: 1.5, color: '#1b365dcc', dash: 'dashed', cap: 'round', join: 'round' } } }),
+         item('seal', { kind: 'star', points: 5, innerRatio: 0.45 }, { frame: { fill: '#e5b84c' }, opacity: 0.4 }),
+      ]
+      const raw = edited([[...items], shapes])
+      const parsed = parseTypstDocument(raw)
+      if (parsed.status !== 'ok') throw new Error(JSON.stringify(parsed))
+      expect(parsed.document.masters[0].items).toEqual(shapes)
+      expect(throughJson(parsed.document)).toEqual(raw)
+   })
+
+   it('reads a color with alpha on the frame of a content item too', () => {
+      expect(parseTypstDocument(edited([[...first, 'frame', 'fill'], '#fff4f280'])).status).toBe('ok')
+      expect(parseTypstDocument(edited([[...first, 'frame', 'stroke'], { widthPt: 2, color: '#b3261e80', dash: 'dotted' }])).status).toBe('ok')
+   })
+
+   it('refuses a shape item with a body, a clip, a content alignment, padding or no size, and a line with a height', () => {
+      const band = item('band', { kind: 'rectangle' })
+      const at = (fields: Record<string, unknown>) => edited([[...items], [JSON.parse(JSON.stringify({ ...band, ...fields }))]])
+      expect(malformedPath(at({ body: [{ kind: 'block', id: 'inside', type: 'p', richText: [] }] }))).toBe('typst.masters[0].items[0].body')
+      expect(malformedPath(at({ clip: true }))).toBe('typst.masters[0].items[0].clip')
+      expect(malformedPath(at({ contentAlign: { horizontal: 'left', vertical: 'top' } }))).toBe('typst.masters[0].items[0].contentAlign')
+      expect(malformedPath(at({ frame: { inset: mm(2) } }))).toBe('typst.masters[0].items[0].frame.inset')
+      expect(malformedPath(at({ width: undefined }))).toBe('typst.masters[0].items[0].width')
+      expect(malformedPath(at({ height: undefined }))).toBe('typst.masters[0].items[0].height')
+      expect(malformedPath(at({ shape: { kind: 'line' } }))).toBe('typst.masters[0].items[0].height')
+   })
+
+   it('refuses an unknown kind, bad parameters, an opacity out of range or off a shape, and a bad stroke part or color', () => {
+      const band = item('band', { kind: 'rectangle' })
+      const at = (fields: Record<string, unknown>) => edited([[...items], [JSON.parse(JSON.stringify({ ...band, ...fields }))]])
+      expect(malformedPath(at({ shape: { kind: 'heart' } }))).toBe('typst.masters[0].items[0].shape.kind')
+      expect(malformedPath(at({ shape: { kind: 'rectangle', sides: 4 } }))).toBe('typst.masters[0].items[0].shape.sides')
+      expect(malformedPath(at({ shape: { kind: 'polygon', sides: 2 } }))).toBe('typst.masters[0].items[0].shape.sides')
+      expect(malformedPath(at({ shape: { kind: 'polygon', sides: 6.5 } }))).toBe('typst.masters[0].items[0].shape.sides')
+      expect(malformedPath(at({ shape: { kind: 'star', points: 5 } }))).toBe('typst.masters[0].items[0].shape.innerRatio')
+      expect(malformedPath(at({ shape: { kind: 'star', points: 5, innerRatio: 1 } }))).toBe('typst.masters[0].items[0].shape.innerRatio')
+      expect(malformedPath(at({ opacity: 0 }))).toBe('typst.masters[0].items[0].opacity')
+      expect(malformedPath(at({ opacity: 1 }))).toBe('typst.masters[0].items[0].opacity')
+      expect(malformedPath(edited([[...first, 'opacity'], 0.5]))).toBe('typst.masters[0].items[0].opacity')
+      expect(malformedPath(at({ frame: { stroke: { widthPt: 1, color: '#000000', dash: 'wavy' } } }))).toBe('typst.masters[0].items[0].frame.stroke.dash')
+      expect(malformedPath(at({ frame: { stroke: { widthPt: 1, color: '#000000', cap: 'butt' } } }))).toBe('typst.masters[0].items[0].frame.stroke.cap')
+      expect(malformedPath(at({ frame: { stroke: { widthPt: 1, color: '#000000', join: 'miter' } } }))).toBe('typst.masters[0].items[0].frame.stroke.join')
+      expect(malformedPath(at({ frame: { fill: '#1b365d8' } }))).toBe('typst.masters[0].items[0].frame.fill')
+   })
+})

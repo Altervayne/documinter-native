@@ -85,6 +85,10 @@ mod typst_repeat_regions_tests;
 #[cfg(test)]
 mod typst_quote_tests;
 
+// Shape items on a page template: native shapes at their frames, their stroke parts and opacity, their paint order.
+#[cfg(test)]
+mod typst_shapes_tests;
+
 // ####################
 // # BINDER FOLDER GRANT
 // ####################

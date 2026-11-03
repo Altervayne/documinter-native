@@ -3,9 +3,9 @@
  * of their frame, their layer and lock, where they live (on the page or anchored to a node, moved in one step
  * with the geometry that keeps them where they are drawn), a new page item made from nodes dropped on a
  * template, and an image frame's shape: with no height it follows its picture's shape, with one the picture fills
- * it by its fit, and it goes back to following when a picture first lands in it or on Fit frame to image. Like
- * every node operation they return the input document when nothing changes or when the change would break an
- * invariant, and each is one undo step.
+ * it by its fit, and it goes back to following when a picture first lands in it or on Fit frame to image. A
+ * shape item keeps its size through every change, a line its width alone. Like every node operation they return
+ * the input document when nothing changes or when the change would break an invariant, and each is one undo step.
  */
 
 // -- Utils Imports --
@@ -13,6 +13,7 @@ import { FALLBACK_IMAGE_ASPECT, imageDataUrlDimensions } from '../imageDimension
 import { lengthToPt, PT_PER_MM } from '../pageContentArea'
 import { placedFractions } from '../placedGeometry'
 import { BODY_TEXT_SIZE_PT } from '../documintStyle'
+import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN } from '../shapeGeometry'
 import { findMaster, findNode, masterRegionParent, walkDocument } from './nodeIndex'
 import { withPruned } from './operations'
 import { unchanged } from './pressLayer'
@@ -24,7 +25,7 @@ import { idsAreFresh, nodesFitParent, resolveParent, updateNodeById, updateParen
 // -- Type Imports --
 import type {
    BlockNode, FlowNode, ImageFit, Length, MasterPages, NodeId, OperationResult, ParentRef, PlaceAlign, PlacedFrame,
-   PlacedLock, PlacedNode, TypstDocument,
+   PlacedLock, PlacedNode, PlacedShape, PlacedStroke, TypstDocument,
 } from './types'
 
 // #########
@@ -58,11 +59,25 @@ export interface PlacedPosition {
    dy:     Length
 }
 
+/** A new shape item: what it draws, where, its size, its paint and the lock it starts with (none when left out). */
+export interface NewShape {
+   shape:   PlacedShape
+   at:      PlacedPosition
+   width:   Length
+   /** Every shape's but a line's, which has none. */
+   height?: Length
+   frame?:  PlacedFrame
+   lock?:   PlacedLock
+}
+
 // #############
 // # CONSTANTS #
 // #############
 
-const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+const COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
+const STROKE_DASHES: readonly string[] = ['dashed', 'dotted']
+const STROKE_CAPS:   readonly string[] = ['round', 'square']
+const STROKE_JOINS:  readonly string[] = ['round', 'bevel']
 
 // ###########
 // # HELPERS #
@@ -142,6 +157,44 @@ export function shiftedLength(length: Length, points: number): Length {
    return { unit: length.unit, value: Math.round((length.value + points / perUnit) * 100) / 100 }
 }
 
+function isValidStroke(stroke: PlacedStroke): boolean {
+   return Number.isFinite(stroke.widthPt) && stroke.widthPt > 0 && COLOR_PATTERN.test(stroke.color)
+      && (stroke.dash === undefined || STROKE_DASHES.includes(stroke.dash))
+      && (stroke.cap === undefined || STROKE_CAPS.includes(stroke.cap))
+      && (stroke.join === undefined || STROKE_JOINS.includes(stroke.join))
+}
+
+/** A stroke as stored: its parts in their fixed order, the absent ones left out. */
+function storedStroke(stroke: PlacedStroke): PlacedStroke {
+   let stored: PlacedStroke = { widthPt: stroke.widthPt, color: stroke.color }
+   if (stroke.dash !== undefined) stored = { ...stored, dash: stroke.dash }
+   if (stroke.cap !== undefined) stored = { ...stored, cap: stroke.cap }
+   if (stroke.join !== undefined) stored = { ...stored, join: stroke.join }
+   return stored
+}
+
+function isWholeIn(value: number, minimum: number, maximum: number): boolean {
+   return Number.isInteger(value) && value >= minimum && value <= maximum
+}
+
+export function isValidShape(shape: PlacedShape): boolean {
+   switch (shape.kind) {
+      case 'polygon': return isWholeIn(shape.sides, POLYGON_SIDES_MIN, POLYGON_SIDES_MAX)
+      case 'star':    return isWholeIn(shape.points, STAR_POINTS_MIN, STAR_POINTS_MAX) && shape.innerRatio > 0 && shape.innerRatio < 1
+      default:        return true
+   }
+}
+
+/** A geometry change as a shape item takes it, or null when it would take its size away: a shape keeps its width and
+ *  height, a line its width and no height (a zero height reads as none). */
+function shapeSized(node: PlacedNode, geometry: PlacedGeometry): PlacedGeometry | null {
+   if (node.shape === undefined) return geometry
+   if (geometry.width === null) return null
+   if (node.shape.kind !== 'line') return geometry.height === null ? null : geometry
+   if (geometry.height == null) return geometry
+   return geometry.height.value === 0 ? { ...geometry, height: null } : null
+}
+
 function replacePlaced(document: TypstDocument, current: PlacedNode, next: PlacedNode, touched: NodeId[] = [current.id]): OperationResult {
    if (next === current) return unchanged(document)
    return { document: updateNodeById(document, current.id, () => next), touched }
@@ -151,13 +204,15 @@ function replacePlaced(document: TypstDocument, current: PlacedNode, next: Place
 // # GEOMETRY #
 // ############
 
-/** Moves, resizes or rotates a placed item. A rotation of 0 clears it; a frame size must be positive. A new width
- *  on an image frame clears its image's own size in the same step: a frame following its picture draws the picture
- *  at the frame's width. */
-export function setPlacedGeometry(document: TypstDocument, id: NodeId, geometry: PlacedGeometry): OperationResult {
+/** Moves, resizes or rotates a placed item. A rotation of 0 clears it; a frame size must be positive, and a shape
+ *  item keeps its size. A new width on an image frame clears its image's own size in the same step: a frame
+ *  following its picture draws the picture at the frame's width. */
+export function setPlacedGeometry(document: TypstDocument, id: NodeId, change: PlacedGeometry): OperationResult {
    const found = placedAt(document, id)
    if (found === null) return unchanged(document)
    const { node, isPageItem } = found
+   const geometry = shapeSized(node, change)
+   if (geometry === null) return unchanged(document)
    if (geometry.align !== undefined && !isPageItem) return unchanged(document)
    if (geometry.dx !== undefined && !isFiniteLength(geometry.dx)) return unchanged(document)
    if (geometry.dy !== undefined && !isFiniteLength(geometry.dy)) return unchanged(document)
@@ -190,21 +245,28 @@ export function setPlacedGeometry(document: TypstDocument, id: NodeId, geometry:
    return replacePlaced(document, node, next)
 }
 
-/** Changes the look of a placed item's frame. A stroke width must be positive, a radius or padding zero or
- *  more, a color `#rrggbb`. A frame left with nothing is removed. */
+/** Whether a frame change holds only sound values: a positive stroke width, a known dash, cap and join, a radius or
+ *  padding of zero or more, colors `#rrggbb` or `#rrggbbaa`. */
+function isValidFramePatch(patch: PlacedFramePatch): boolean {
+   const { stroke, radius, fill, inset } = patch
+   if (stroke != null && !isValidStroke(stroke)) return false
+   for (const length of [radius, inset]) {
+      if (length != null && (!isFiniteLength(length) || length.value < 0)) return false
+   }
+   return fill == null || COLOR_PATTERN.test(fill)
+}
+
+/** Changes the look of a placed item's frame, which is a shape item's paint; a shape item takes no padding. A frame
+ *  left with nothing is removed. */
 export function setPlacedFrame(document: TypstDocument, id: NodeId, patch: PlacedFramePatch): OperationResult {
    const found = placedAt(document, id)
-   if (found === null) return unchanged(document)
+   if (found === null || !isValidFramePatch(patch)) return unchanged(document)
    const { stroke, radius, fill, inset } = patch
-   if (stroke != null && (!Number.isFinite(stroke.widthPt) || stroke.widthPt <= 0 || !COLOR_PATTERN.test(stroke.color))) return unchanged(document)
-   for (const length of [radius, inset]) {
-      if (length != null && (!isFiniteLength(length) || length.value < 0)) return unchanged(document)
-   }
-   if (fill != null && !COLOR_PATTERN.test(fill)) return unchanged(document)
+   if (inset != null && found.node.shape !== undefined) return unchanged(document)
 
    const current = found.node.frame ?? {}
    let frame: PlacedFrame = current
-   if (stroke !== undefined) frame = withField(frame, 'stroke', stroke === null ? undefined : { widthPt: stroke.widthPt, color: stroke.color })
+   if (stroke !== undefined) frame = withField(frame, 'stroke', stroke === null ? undefined : storedStroke(stroke))
    if (radius !== undefined) frame = withField(frame, 'radius', radius === null ? undefined : { ...radius })
    if (fill !== undefined) frame = withField(frame, 'fill', fill ?? undefined)
    if (inset !== undefined) frame = withField(frame, 'inset', inset === null ? undefined : { ...inset })
@@ -302,6 +364,51 @@ export function insertMasterItem(
    if (!idsAreFresh(document, [item])) return unchanged(document)
    const parent = masterRegionParent(masterId, 'items', pages)
    return placeInto(document, document, parent, null, item)
+}
+
+/** A new shape item on a template, behind the text and with no body: last on the named list of the master (every
+ *  page when `pages` is null). Its id must be new to the document. */
+export function insertMasterShape(document: TypstDocument, masterId: NodeId, pages: MasterPages | null, id: NodeId, drop: NewShape): OperationResult {
+   const { shape, at, width, height, frame, lock } = drop
+   if (findMaster(document, masterId) === null || !isValidShape(shape)) return unchanged(document)
+   if (!isFiniteLength(at.dx) || !isFiniteLength(at.dy) || !isPositiveLength(width)) return unchanged(document)
+   if (shape.kind === 'line' ? height !== undefined : height === undefined || !isPositiveLength(height)) return unchanged(document)
+   if (frame !== undefined && (Object.keys(frame).length === 0 || frame.inset !== undefined || !isValidFramePatch(frame))) return unchanged(document)
+   let item: PlacedNode = {
+      kind: 'placed', id, align: at.align ?? 'top-left', dx: { ...at.dx }, dy: { ...at.dy }, width: { ...width }, layer: 'background', body: [],
+   }
+   if (height !== undefined) item = { ...item, height: { ...height } }
+   if (lock !== undefined) item = { ...item, lock }
+   if (frame !== undefined) item = { ...item, frame: { ...frame, ...(frame.stroke === undefined ? {} : { stroke: storedStroke(frame.stroke) }) } }
+   item = { ...item, shape: { ...shape } }
+   if (!idsAreFresh(document, [item])) return unchanged(document)
+   return placeInto(document, document, masterRegionParent(masterId, 'items', pages), null, item)
+}
+
+// ##########
+// # SHAPES #
+// ##########
+
+/** Switches a shape item between a rectangle, an ellipse, a polygon and a star, or changes the sides, points or
+ *  inner ratio of its own kind. Its paint and opacity stay. A line neither becomes nor stops being one: it has no
+ *  height to give or take. */
+export function setPlacedShape(document: TypstDocument, id: NodeId, shape: PlacedShape): OperationResult {
+   const found = placedAt(document, id)
+   const current = found?.node.shape
+   if (found === null || current === undefined || !isValidShape(shape)) return unchanged(document)
+   if (current.kind === 'line' || shape.kind === 'line') return unchanged(document)
+   if (JSON.stringify(current) === JSON.stringify(shape)) return unchanged(document)
+   return replacePlaced(document, found.node, { ...found.node, shape: { ...shape } })
+}
+
+/** Sets how opaque a shape item is, in (0, 1]; 1 or null clears it (opaque). */
+export function setPlacedOpacity(document: TypstDocument, id: NodeId, opacity: number | null): OperationResult {
+   const found = placedAt(document, id)
+   if (found === null || found.node.shape === undefined) return unchanged(document)
+   if (opacity !== null && !(opacity > 0 && opacity <= 1)) return unchanged(document)
+   const stored = opacity === null || opacity === 1 ? undefined : opacity
+   if (stored === found.node.opacity) return unchanged(document)
+   return replacePlaced(document, found.node, withField(found.node, 'opacity', stored))
 }
 
 // ################

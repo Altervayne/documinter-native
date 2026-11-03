@@ -2,8 +2,8 @@
  * The one reader of a stored Typst payload. It checks the structure strictly and refuses anything malformed
  * instead of guessing (an unknown key, a wrong type, a page break inside a container, a page number outside
  * the page templates, a page item without its alignment, a leaf still carrying `src` or container fields, a
- * slot setting on a leaf that is not a text leaf, a quote's source on any other leaf, or a node kind it does not
- * know), naming the path of the first fault.
+ * slot setting on a leaf that is not a text leaf, a quote's source on any other leaf, a shape item holding a body, or
+ * a node kind it does not know), naming the path of the first fault.
  * A payload from a newer version is reported as such, so the app can say "made with a newer Documinter"
  * rather than hide the file. What is sound but inconsistent (a duplicate id, a dangling master switch) is
  * repaired by validation afterwards. Leaf fields the block editors own (graphs, diagrams, markup) pass
@@ -27,6 +27,7 @@
 import { foldForSearch } from '../../foldForSearch'
 import { FIELD_CHIP_TEXT } from '../../inline'
 import { CUSTOM_PAPER_MAX_MM, isCustomSide, isNamedPaper } from '../paperCatalog'
+import { POLYGON_SIDES_MAX, POLYGON_SIDES_MIN, STAR_POINTS_MAX, STAR_POINTS_MIN } from '../shapeGeometry'
 import { isDataKey, isDataPath, isRootRepeatPath } from './dataPath'
 import { isJsonObject, JSON_MAX_DEPTH, readJsonText } from './jsonText'
 import { DATA_LEAF_KEYS } from './leafBlock'
@@ -122,6 +123,12 @@ const OPERATORS:        ReadonlySet<string> = new Set(COMPARISON_OPERATORS)
 const EFFECT_FLAGS  = ['bold', 'italic', 'underline', 'strikethrough'] as const
 const EFFECT_COLORS = ['color', 'background'] as const
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+// A frame's paint may carry its own alpha.
+const PAINT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
+const SHAPE_KINDS:     ReadonlySet<string> = new Set(['rectangle', 'ellipse', 'line', 'polygon', 'star'])
+const STROKE_DASHES:   ReadonlySet<string> = new Set(['dashed', 'dotted'])
+const STROKE_CAPS:     ReadonlySet<string> = new Set(['round', 'square'])
+const STROKE_JOINS:    ReadonlySet<string> = new Set(['round', 'bevel'])
 
 // ##############
 // # PRIMITIVES #
@@ -226,19 +233,68 @@ function checkColor(value: unknown, path: string): void {
    if (typeof value !== 'string' || !COLOR_PATTERN.test(value)) fail(path, 'expected a #rrggbb color')
 }
 
+function checkPaintColor(value: unknown, path: string): void {
+   if (typeof value !== 'string' || !PAINT_COLOR_PATTERN.test(value)) fail(path, 'expected a #rrggbb or #rrggbbaa color')
+}
+
 function checkPlacedFrame(value: unknown, path: string): void {
    const frame = expectObject(value, path)
    expectKeys(frame, path, ['stroke', 'radius', 'fill', 'inset'])
    if (Object.keys(frame).length === 0) fail(path, 'expected at least one frame property')
    optional(frame, 'stroke', path, (strokeValue, strokePath) => {
       const stroke = expectObject(strokeValue, strokePath)
-      expectKeys(stroke, strokePath, ['widthPt', 'color'])
+      expectKeys(stroke, strokePath, ['widthPt', 'color', 'dash', 'cap', 'join'])
       expectPositiveNumber(stroke.widthPt, `${strokePath}.widthPt`)
-      checkColor(stroke.color, `${strokePath}.color`)
+      checkPaintColor(stroke.color, `${strokePath}.color`)
+      optional(stroke, 'dash', strokePath, (dash, dashPath) => expectOneOf(dash, dashPath, STROKE_DASHES))
+      optional(stroke, 'cap', strokePath, (cap, capPath) => expectOneOf(cap, capPath, STROKE_CAPS))
+      optional(stroke, 'join', strokePath, (join, joinPath) => expectOneOf(join, joinPath, STROKE_JOINS))
    })
    optional(frame, 'radius', path, checkNonNegativeLength)
-   optional(frame, 'fill', path, checkColor)
+   optional(frame, 'fill', path, checkPaintColor)
    optional(frame, 'inset', path, checkNonNegativeLength)
+}
+
+function checkCount(value: unknown, path: string, minimum: number, maximum: number): void {
+   if (!Number.isInteger(value) || (value as number) < minimum || (value as number) > maximum) fail(path, `expected a whole number from ${minimum} to ${maximum}`)
+}
+
+function checkPlacedShape(value: unknown, path: string): void {
+   const shape = expectObject(value, path)
+   switch (expectOneOf(shape.kind, `${path}.kind`, SHAPE_KINDS)) {
+      case 'polygon':
+         expectKeys(shape, path, ['kind', 'sides'])
+         checkCount(shape.sides, `${path}.sides`, POLYGON_SIDES_MIN, POLYGON_SIDES_MAX)
+         return
+      case 'star': {
+         expectKeys(shape, path, ['kind', 'points', 'innerRatio'])
+         checkCount(shape.points, `${path}.points`, STAR_POINTS_MIN, STAR_POINTS_MAX)
+         const ratio = expectNumber(shape.innerRatio, `${path}.innerRatio`)
+         if (ratio <= 0 || ratio >= 1) fail(`${path}.innerRatio`, 'expected a ratio between 0 and 1')
+         return
+      }
+      default:
+         expectKeys(shape, path, ['kind'])
+   }
+}
+
+function checkOpacity(value: unknown, path: string): void {
+   const opacity = expectNumber(value, path)
+   if (opacity <= 0 || opacity >= 1) fail(path, 'expected an opacity between 0 and 1')
+}
+
+/** A shape item draws its frame: it holds no body and nothing that sets a body in its frame, and it has a size, a
+ *  line a width alone. Runs once the shape and the frame are checked. */
+function checkShapeItem(node: JsonObject, path: string): void {
+   if (expectArray(node.body, `${path}.body`).length > 0) fail(`${path}.body`, 'a shape item holds no body')
+   for (const key of ['clip', 'contentAlign']) {
+      if (key in node) fail(`${path}.${key}`, 'a shape item has no content to clip or align')
+   }
+   if (node.frame !== undefined && 'inset' in (node.frame as JsonObject)) fail(`${path}.frame.inset`, 'a shape item has no content to pad')
+   if (!('width' in node)) fail(`${path}.width`, 'a shape item has a width')
+   const isLine = (node.shape as JsonObject).kind === 'line'
+   if (isLine && 'height' in node) fail(`${path}.height`, 'a line has no height')
+   if (!isLine && !('height' in node)) fail(`${path}.height`, 'a shape item has a height')
 }
 
 function checkContentAlign(value: unknown, path: string): void {
@@ -661,7 +717,7 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'placed':
-         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'body'], version, false, ['from']))
+         expectKeys(node, path, nodeKeys(['kind', 'id', 'label', 'align', 'dx', 'dy', 'width', 'height', 'clip', 'rotation', 'layer', 'lock', 'frame', 'contentAlign', 'shape', 'opacity', 'body'], version, false, ['from']))
          optional(node, 'label', path, expectTrimmedName)
          optional(node, 'align', path, (align, alignPath) => expectOneOf(align, alignPath, PLACE_ALIGNS))
          checkLength(node.dx, `${path}.dx`)
@@ -675,6 +731,10 @@ function checkNode(value: unknown, path: string, context: NodeContext): void {
          optional(node, 'frame', path, checkPlacedFrame)
          optional(node, 'contentAlign', path, checkContentAlign)
          optional(node, 'from', path, (from, fromPath) => checkFrom(from, fromPath, PLACED_PROPERTIES))
+         optional(node, 'shape', path, checkPlacedShape)
+         optional(node, 'opacity', path, checkOpacity)
+         if ('shape' in node) checkShapeItem(node, path)
+         else if ('opacity' in node) fail(`${path}.opacity`, 'only a shape item has an opacity')
          checkNodeList(node.body, `${path}.body`, nested)
          return
       case 'break':

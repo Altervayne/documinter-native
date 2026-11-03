@@ -1,0 +1,1 @@
+#place(top + left, dx: 150mm, dy: 250mm)[#box[#ellipse(width: 40mm, height: 15mm, fill: rgb("#2dcea8"), stroke: none)] <place-first-mark>]

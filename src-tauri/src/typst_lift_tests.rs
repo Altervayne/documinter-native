@@ -155,6 +155,20 @@ After."##;
 }
 
 #[test]
+fn lifts_a_line_of_no_height_with_its_stroke() {
+  let line = r##"#box(width: 200pt, height: 0pt, line(length: 100%, stroke: 2pt + rgb("#1b365d")))"##;
+  for turn in [line.to_string(), format!("#rotate(30deg, reflow: false)[{line}]")] {
+    let source = format!("#set page(width: 300pt, height: 200pt, margin: 20pt, fill: white)\n#place(top + left, dx: 40pt, dy: 80pt)[#box[{turn}] <place-rule>]");
+    let page = compiled(&source).pages()[0].clone();
+    for pixels_per_pt in [1.0, 2.0, 3.0] {
+      let (worst, differing, layer) = composite_difference(&page, "place-rule", pixels_per_pt);
+      assert!(worst <= 1, "{turn:?} at {pixels_per_pt} px/pt: worst {worst}/255 over {differing} pixels, layer {layer:?}");
+      assert!(layer.height >= 2.0 && layer.width >= 2.0, "{turn:?}: the layer holds the stroke: {layer:?}");
+    }
+  }
+}
+
+#[test]
 fn removes_the_item_from_the_base_as_a_compile_without_it_would() {
   let with = "#set page(width: 300pt, height: 200pt, margin: 20pt, fill: white)\n#set text(font: \"Inter\")\nBefore.\n\n#block(sticky: true, below: 0pt)[#place(left, dx: 30pt, dy: 10pt)[#box[#box(width: 60pt, height: 20pt, fill: red)] <place-item>]]\n\nAfter.";
   let without = "#set page(width: 300pt, height: 200pt, margin: 20pt, fill: white)\n#set text(font: \"Inter\")\nBefore.\n\nAfter.";

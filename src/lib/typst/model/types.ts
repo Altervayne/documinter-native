@@ -530,15 +530,40 @@ export type PlaceAlign =
  *  lets its content be typed and its image replaced but not the frame moved. Absent = free. */
 export type PlacedLock = 'locked' | 'position'
 
-/** The look of a placed item's frame. Each part is optional; an empty frame is never stored. */
+/** A frame's border. An absent dash is solid, an absent cap butt, an absent join miter. */
+export interface PlacedStroke {
+   widthPt: number
+   /** `#rrggbb` or `#rrggbbaa`. */
+   color:   string
+   dash?:   'dashed' | 'dotted'
+   cap?:    'round' | 'square'
+   join?:   'round' | 'bevel'
+}
+
+/** The look of a placed item's frame, which is also a shape's paint. Each part is optional; an empty frame is never
+ *  stored. */
 export interface PlacedFrame {
-   stroke?: { widthPt: number; color: string }
+   stroke?: PlacedStroke
+   /** Rounds a rectangle's corners. */
    radius?: Length
-   /** `#rrggbb`. */
+   /** `#rrggbb` or `#rrggbbaa`. */
    fill?:   string
    /** The padding between the frame and its body. */
    inset?:  Length
 }
+
+/**
+ * What a bodiless placed item draws, sized by its frame: the item's `width` and `height`, painted by its frame's fill
+ * and border. A line is as long as the width, turned by the item's rotation, with no height. A polygon is regular and
+ * a star alternates its points with notches at `innerRatio` of their radius, the first vertex up for both; their
+ * points stretch to fill the frame, so the frame is what they draw.
+ */
+export type PlacedShape =
+   | { kind: 'rectangle' }
+   | { kind: 'ellipse' }
+   | { kind: 'line' }
+   | { kind: 'polygon'; sides: number }
+   | { kind: 'star'; points: number; innerRatio: number }
 
 /** Where what a placed frame holds sits inside it. The vertical part takes effect in a frame with a height. */
 export interface PlacedContentAlign {
@@ -580,6 +605,10 @@ export interface PlacedNode extends Ruled {
    contentAlign?: PlacedContentAlign
    /** The frame's fill and border color read from the data, the frame's own the fallback. */
    from?:     PlacedFrom
+   /** A shape item draws this and holds no body, clip, content alignment or padding. */
+   shape?:    PlacedShape
+   /** A shape item's only: in (0, 1), scaling the alpha of every color it paints. Absent = opaque. */
+   opacity?:  number
    body:      FlowNode[]
 }
 

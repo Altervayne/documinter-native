@@ -1,0 +1,1 @@
+#place(top + left, dx: 25mm, dy: 60mm)[#box[#rect(width: 40mm, height: 10mm, fill: rgb("#e67e22"), stroke: none)] <place-front>]
