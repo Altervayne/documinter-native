@@ -137,3 +137,21 @@
 .preview-shape { fill: #cfd8e3; stroke: #8a99ad; stroke-width: 1; stroke-linejoin: round; }
 .preview-shape-line { fill: none; stroke: var(--paper-muted); stroke-width: 2; stroke-linecap: round; }
 .preview-shape-handle { fill: #ffffff; stroke: var(--paper-accent); stroke-width: 1.4; }
+.preview-path-arm { fill: none; stroke: var(--paper-accent); stroke-width: 1; }
+.preview-path-dot { fill: var(--paper-accent); }
+
+/* ==== Action cards: the key that runs the card, on the corner of its paper ==== */
+.catalog-card-key {
+   position: absolute;
+   top: 6px;
+   right: 6px;
+   display: inline-flex;
+   align-items: center;
+   height: 16px;
+   padding: 0 4px;
+   border: 1px solid #d4d8dd;
+   border-radius: 4px;
+   background: #ffffffd9;
+   color: #565f6b;
+   font: 10px/1 var(--font-mono, ui-monospace, monospace);
+}

@@ -1029,6 +1029,47 @@ describe('the shortcuts on the page', () => {
       expect(editing().editor).toBeNull()
    })
 
+   it('arms the pen with P, by its letter or its place, whether or not a block is selected, the webview never seeing the key', () => {
+      render(invoice())
+      expect(editing().pen).toBe('off')
+      const press = keyDown(canvas(), { key: 'p', code: 'KeyP' })
+      expect(press.defaultPrevented).toBe(true)
+      expect(editing().pen).toBe('armed')
+      expect(stage.commits).toEqual([])
+      act(() => { editing().disarmPen() })
+      clickRegion('bill-to')
+      keyDown(canvas(), { key: String.fromCodePoint(0x437), code: 'KeyP' })
+      expect(editing().pen).toBe('armed')
+   })
+
+   it('leaves an armed pen alone when P is pressed again', () => {
+      render(invoice())
+      keyDown(canvas(), { key: 'p', code: 'KeyP' })
+      act(() => { editing().setPen('drawing') })
+      keyDown(canvas(), { key: 'p', code: 'KeyP' })
+      expect(editing().pen).toBe('drawing')
+   })
+
+   it('ignores P in a text field and in editable text on the page, with a modifier held, and while a menu is open', () => {
+      render(invoice())
+      for (const markup of ['<input type="text">', '<textarea></textarea>', '<div contenteditable="true"></div>', '<div role="textbox"></div>']) {
+         const holder = document.createElement('div')
+         holder.innerHTML = markup
+         const field = holder.firstElementChild as HTMLElement
+         canvas().appendChild(field)
+         expect(keyDown(field, { key: 'p', code: 'KeyP' }).defaultPrevented, markup).toBe(false)
+         field.remove()
+      }
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+         keyDown(canvas(), { key: 'p', code: 'KeyP', ...modifier })
+      }
+      keyDown(canvas(), { key: 'p', code: 'KeyP', repeat: true })
+      expect(editing().pen).toBe('off')
+      rightClick(find('[data-region-id="bill-to"]'), 200, 110)
+      keyDown(canvas(), { key: 'p', code: 'KeyP' })
+      expect(editing().pen).toBe('off')
+   })
+
    it('steps a page item through its stacking order with Ctrl+Up, Ctrl+Down and the brackets, and to the ends with Shift, one step each', () => {
       render(withShapes())
       act(() => editing().enterTemplate('master'))

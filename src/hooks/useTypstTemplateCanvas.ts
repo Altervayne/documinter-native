@@ -25,6 +25,7 @@ import { isSlot } from '../lib/typst/model/slotSetting'
 import { tooTallCopies } from '../lib/typst/press/repeatChrome'
 import { warnOverflowFrames } from '../lib/typst/slotOverflowCue'
 import { canvasModeOf, doubleClickAction, templateEntryOf } from '../lib/typst/templateMode'
+import { isTypingTarget } from '../lib/typingTarget'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -55,11 +56,6 @@ export interface TypstTemplateCanvas {
    switchPosition:   (itemId: NodeId, to: 'page' | 'flow') => void
    /** Whether the selection is page template content seen from content mode, which takes no toolbar or handles. */
    isFilledSelection: boolean
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-   if (!(target instanceof Element)) return false
-   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]') !== null
 }
 
 export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, regions, pageMasters }: TemplateCanvasOptions): TypstTemplateCanvas {

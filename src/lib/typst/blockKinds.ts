@@ -28,9 +28,16 @@ export type CatalogBlockKind =
 /** A kind a Shapes card inserts: a page item drawing that shape, with nothing in it. */
 export type ShapeCardKind = 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star'
 
+/** A card that inserts nothing: a click runs an action, and it is never dropped. The Path card arms the pen, which
+ *  draws the path. */
+export type ActionCardKind = 'path'
+
+/** Every kind a catalog card can stand for: the kinds it inserts, and the action cards. */
+export type CatalogCardKind = CatalogBlockKind | ActionCardKind
+
 /** Every kind a node can read as: the catalog kinds, plus the title, which a document carries but never inserts, and a
- *  path, which no card drops. */
-export type TypstBlockKind = CatalogBlockKind | 'title' | 'path'
+ *  path, which only the pen makes. */
+export type TypstBlockKind = CatalogBlockKind | 'title' | ActionCardKind
 
 export type CatalogCategory = 'text' | 'layout' | 'media' | 'shapes' | 'advanced'
 
@@ -38,10 +45,15 @@ export type CatalogCategory = 'text' | 'layout' | 'media' | 'shapes' | 'advanced
 export type CatalogDensity = 'focused' | 'standard' | 'pro'
 
 export interface CatalogEntry {
-   kind:     CatalogBlockKind
+   kind:     CatalogCardKind
    category: CatalogCategory
    /** The lowest density that offers the entry. */
    density:  CatalogDensity
+}
+
+/** An entry whose card inserts a block, as opposed to one that runs an action. */
+export interface InsertingCatalogEntry extends CatalogEntry {
+   kind: CatalogBlockKind
 }
 
 export interface CatalogFilter {
@@ -81,6 +93,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'line',       category: 'shapes',   density: 'standard' },
    { kind: 'polygon',    category: 'shapes',   density: 'standard' },
    { kind: 'star',       category: 'shapes',   density: 'standard' },
+   { kind: 'path',       category: 'shapes',   density: 'standard' },
    { kind: 'math',       category: 'advanced', density: 'standard' },
    { kind: 'code',       category: 'advanced', density: 'standard' },
    { kind: 'raw',        category: 'advanced', density: 'pro' },
@@ -214,7 +227,7 @@ export function nodeDisplayName(node: FlowNode, t: T, maxLength: number): string
    return ownName === '' ? blockKindLabel(kindOfNode(node), t) : ownName
 }
 
-export function catalogDescription(kind: CatalogBlockKind, t: T): string {
+export function catalogDescription(kind: CatalogCardKind, t: T): string {
    switch (kind) {
       case 'paragraph':  return t.typstCatalogParagraphInfo
       case 'heading':    return t.typstCatalogHeadingInfo
@@ -230,6 +243,7 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
       case 'line':       return t.typstCatalogLineInfo
       case 'polygon':    return t.typstCatalogPolygonInfo
       case 'star':       return t.typstCatalogStarInfo
+      case 'path':       return t.typstCatalogPathInfo
       case 'page-break': return t.typstCatalogPageBreakInfo
       case 'divider':    return t.typstCatalogDividerInfo
       case 'slot':       return t.typstCatalogSlotInfo
@@ -248,6 +262,15 @@ export function catalogDescription(kind: CatalogBlockKind, t: T): string {
 
 export function isShapeCardKind(kind: CatalogBlockKind): kind is ShapeCardKind {
    return (SHAPE_CARD_KINDS as readonly string[]).includes(kind)
+}
+
+/** Whether a card runs an action instead of inserting a block: it is never dropped on the page. */
+export function isActionCardKind(kind: CatalogCardKind): kind is ActionCardKind {
+   return kind === 'path'
+}
+
+export function isInsertingEntry(entry: CatalogEntry): entry is InsertingCatalogEntry {
+   return !isActionCardKind(entry.kind)
 }
 
 /** Whether a card inserts into a page template only: offered while the template is open, disabled with a hint

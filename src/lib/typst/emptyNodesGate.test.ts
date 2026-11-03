@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 
-import { CATALOG_ENTRIES, isShapeCardKind, isTemplateOnlyKind, kindOfNode } from './blockKinds'
+import { CATALOG_ENTRIES, isInsertingEntry, isShapeCardKind, isTemplateOnlyKind, kindOfNode } from './blockKinds'
 import { newCatalogNode } from './catalogInsertion'
 import { emitTypstDocument, projectEmitOptions, typstDocumentSource } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
@@ -33,7 +33,7 @@ const ONE_LINE = 'Hg'
 // A page break draws nothing by design: the canvas marks it at the page end instead of boxing it. A Repeat as the
 // card inserts it has no array yet and prints nothing either: the canvas gives it the hidden block's hairline. A
 // Shapes card makes a page item of a page template, never a flow node.
-const INSERTED_KINDS = CATALOG_ENTRIES.map(entry => entry.kind)
+const INSERTED_KINDS = CATALOG_ENTRIES.filter(isInsertingEntry).map(entry => entry.kind)
    .filter(kind => kind !== 'page-break' && kind !== 'repeat' && !isTemplateOnlyKind(kind) && !isShapeCardKind(kind))
 
 // ###########

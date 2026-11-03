@@ -30,13 +30,13 @@ function mount(): void {
 }
 
 function chip(label: string): HTMLButtonElement {
-   const button = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find(element => element.textContent === label)
+   const button = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"] button[aria-pressed]')).find(element => element.textContent === label)
    if (button === undefined) throw new Error(`no ${label} chip`)
    return button
 }
 
 function pressedChips(): string[] {
-   return Array.from(container.querySelectorAll('button[aria-pressed="true"]')).map(element => element.textContent ?? '')
+   return Array.from(container.querySelectorAll('[role="group"] button[aria-pressed="true"]')).map(element => element.textContent ?? '')
 }
 
 beforeEach(() => {
@@ -62,17 +62,18 @@ describe('the Blocks catalog category', () => {
       expect(pressedChips()).toEqual(['Layout'])
    })
 
-   it('offers a Shapes chip after Media and before Advanced that lists the five shape cards', () => {
+   it('offers a Shapes chip after Media and before Advanced that lists the five shape cards and the Path card', () => {
       mount()
-      const chips = Array.from(container.querySelectorAll('button[aria-pressed]')).map(element => element.textContent)
+      const chips = Array.from(container.querySelectorAll('[role="group"] button[aria-pressed]')).map(element => element.textContent)
       expect(chips).toEqual(['All', 'Text', 'Layout', 'Media', 'Shapes', 'Advanced'])
       act(() => chip('Shapes').click())
       expect(pressedChips()).toEqual(['Shapes'])
       const cards = Array.from(container.querySelectorAll('button[title$="Drag onto the page."]')).map(element => element.querySelector('span.font-semibold')?.textContent)
       expect(cards).toEqual(['Rectangle', 'Ellipse', 'Line', 'Polygon', 'Star'])
-      expect(container.querySelectorAll('.preview-shapes')).toHaveLength(5)
-      // The line's miniature carries its two end handles.
-      expect(container.querySelectorAll('.preview-shape-handle')).toHaveLength(2)
+      // The Path card follows them, and drags nowhere.
+      expect(container.querySelectorAll('.preview-shapes')).toHaveLength(6)
+      // The line's miniature carries its two end handles, the Path card's its two ends.
+      expect(container.querySelectorAll('.preview-shape-handle')).toHaveLength(4)
    })
 
    it('comes back on Shapes after a restart', () => {

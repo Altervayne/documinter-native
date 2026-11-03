@@ -14,7 +14,7 @@ const IDS_BY_GROUP: Record<string, string[]> = {
       'newDocument', 'settings', 'backToDocuments', 'save', 'export', 'undo', 'redo',
       'toggleWysiwyg', 'toggleMarkdown', 'toggleTypstCanvas', 'toggleTypstSource',
    ],
-   page: ['nodeMenu', 'editInWindow', 'duplicate', 'moveUp', 'moveDown', 'bringForward', 'sendBackward', 'bringToFront', 'sendToBack', 'delete', 'rulers', 'pickStacked'],
+   page: ['nodeMenu', 'editInWindow', 'duplicate', 'moveUp', 'moveDown', 'bringForward', 'sendBackward', 'bringToFront', 'sendToBack', 'delete', 'rulers', 'penTool', 'pickStacked'],
    clipboard: ['cut', 'copy', 'paste'],
    zoom: ['zoomIn', 'zoomOut', 'zoomFitWidth', 'zoomActual'],
    guides: ['guides', 'guideDelete', 'guideNudge', 'guideNudgeTen', 'guideLetGo'],

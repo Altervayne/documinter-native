@@ -41,6 +41,7 @@ import type { LineEnd } from '../lib/typst/lineEnds'
 
 // -- Utils Imports --
 import { nodeDisplayName } from '../lib/typst/blockKinds'
+import { isTypingTarget } from '../lib/typingTarget'
 import { canMove, canResize, canRotate, effectiveLock, movableTargetOf } from '../lib/typst/editPermissions'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { fitFrameToImage, repositionPlaced, setPlacedGeometry } from '../lib/typst/model/placedOperations'
@@ -152,11 +153,6 @@ function rectOnPage(rect: PageRect, from: PageFrame, to: PageFrame): PageRect {
 /** Stops the page's text from being selected while a gesture drags over it. */
 function setTextSelectable(isSelectable: boolean): void {
    window.document.body.style.userSelect = isSelectable ? '' : 'none'
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-   if (!(target instanceof Element)) return false
-   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null
 }
 
 // ########

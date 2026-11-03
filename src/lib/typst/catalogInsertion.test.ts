@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
-import { CATALOG_ENTRIES, isShapeCardKind, isTemplateOnlyKind } from './blockKinds'
+import { CATALOG_ENTRIES, isInsertingEntry, isShapeCardKind, isTemplateOnlyKind } from './blockKinds'
 import { besidePlace, insertCatalogNode, newCatalogNode, opensEditorOnInsert } from './catalogInsertion'
 import { flowDocument, leaf, testMaster } from './emitTestDocuments'
 import { buildTypstFixture, sequentialIds } from './model/fixtures'
@@ -17,7 +17,7 @@ const t = translations.en
 
 describe('the node a catalog card inserts', () => {
    it('builds a node for every card that inserts into the flow, saves and reopens unchanged', () => {
-      for (const entry of CATALOG_ENTRIES.filter(candidate => !isTemplateOnlyKind(candidate.kind) && !isShapeCardKind(candidate.kind))) {
+      for (const entry of CATALOG_ENTRIES.filter(isInsertingEntry).filter(candidate => !isTemplateOnlyKind(candidate.kind) && !isShapeCardKind(candidate.kind))) {
          const node = newCatalogNode(entry.kind, t, sequentialIds(`new-${entry.kind}`))
          const result = insertCatalogNode(buildTypstFixture(), node, { kind: 'end' })
          expect(result.touched, entry.kind).toEqual([node.id])

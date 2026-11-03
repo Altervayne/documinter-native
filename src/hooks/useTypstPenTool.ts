@@ -29,6 +29,7 @@ import { aimPoint, draggedNode, isNearPoint, pathFrameLength, penPath } from '..
 import { planShapeDrop } from '../lib/typst/placedCommit'
 import { unrotatedRect } from '../lib/typst/placedGeometry'
 import { STARTING_FILL, STARTING_STROKE } from '../lib/typst/shapeDefaults'
+import { isTypingTarget } from '../lib/typingTarget'
 
 // #########
 // # TYPES #
@@ -86,11 +87,6 @@ const SAME_POINT_PX = 4
 // ###########
 // # HELPERS #
 // ###########
-
-function isTypingTarget(target: EventTarget | null): boolean {
-   if (!(target instanceof Element)) return false
-   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]') !== null
-}
 
 function isUndoKey(event: KeyboardEvent): boolean {
    return (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z'

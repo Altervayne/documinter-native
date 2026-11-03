@@ -33,7 +33,7 @@ export type ShortcutId =
    | 'newDocument' | 'settings' | 'backToDocuments' | 'save' | 'export' | 'undo' | 'redo'
    | 'toggleWysiwyg' | 'toggleMarkdown' | 'toggleTypstCanvas' | 'toggleTypstSource'
    | 'nodeMenu' | 'editInWindow' | 'duplicate' | 'moveUp' | 'moveDown' | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
-   | 'delete' | 'rulers' | 'pickStacked'
+   | 'delete' | 'rulers' | 'penTool' | 'pickStacked'
    | 'cut' | 'copy' | 'paste'
    | 'zoomIn' | 'zoomOut' | 'zoomFitWidth' | 'zoomActual'
    | 'guides' | 'guideDelete' | 'guideNudge' | 'guideNudgeTen' | 'guideLetGo'
@@ -107,6 +107,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
    { id: 'sendToBack',    group: 'page', actionKey: 'typstArrangeBack', bindings: [{ ctrl: true, shift: true, key: named('ArrowDown') }, { ctrl: true, shift: true, key: char('[') }] },
    { id: 'delete',       group: 'page', actionKey: 'shortcutActionDelete', bindings: [{ key: named('Delete') }] },
    { id: 'rulers',       group: 'page', actionKey: 'shortcutActionRulers', bindings: [{ ctrl: true, key: letter('r') }] },
+   { id: 'penTool',      group: 'page', actionKey: 'shortcutActionPenTool', bindings: [{ key: letter('p') }] },
    { id: 'pickStacked',  group: 'page', actionKey: 'shortcutActionPickStacked', bindings: [{ ctrl: true, key: click() }] },
 
    { id: 'cut',   group: 'clipboard', actionKey: 'shortcutActionCut', bindings: [{ ctrl: true, key: letter('x') }] },

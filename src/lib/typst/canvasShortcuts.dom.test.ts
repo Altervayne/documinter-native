@@ -121,6 +121,29 @@ describe('canvasShortcutOf', () => {
       expect(press(surface, { key: 'F10' })).toBeNull()
    })
 
+   it('reads P as the pen, by its letter or its place, with no modifier and no repeat', () => {
+      expect(press(surface, { key: 'p', code: 'KeyP' })).toBe('pen')
+      expect(press(surface, { key: 'P', code: 'KeyP' })).toBe('pen')
+      expect(press(surface, { key: String.fromCodePoint(0x437), code: 'KeyP' })).toBe('pen')
+      // A layout whose key in P's place types another Latin letter keeps that letter's own meaning.
+      expect(press(surface, { key: 'o', code: 'KeyP' })).toBeNull()
+      expect(press(surface, { key: 'p', code: 'KeyP', repeat: true })).toBeNull()
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+         expect(press(surface, { key: 'p', code: 'KeyP', ...modifier }), JSON.stringify(modifier)).toBeNull()
+      }
+   })
+
+   it('never reads P while typing in a field or editable text, or from a menu', () => {
+      const targets = [
+         place('<input type="text">'),
+         place('<textarea></textarea>'),
+         place('<div contenteditable="true"><span>text</span></div>').firstElementChild as Element,
+         place('<div role="textbox"><span>text</span></div>').firstElementChild as Element,
+         place('<div role="menu"><button type="button">item</button></div>').firstElementChild as Element,
+      ]
+      for (const target of targets) expect(press(target, { key: 'p', code: 'KeyP' }), target.outerHTML).toBeNull()
+   })
+
    it('runs no window or copy again on a held key, but moves again', () => {
       expect(press(surface, { key: 'Enter', repeat: true })).toBeNull()
       expect(press(surface, { key: 'd', code: 'KeyD', ctrlKey: true, repeat: true })).toBeNull()

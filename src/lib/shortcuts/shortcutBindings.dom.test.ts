@@ -41,7 +41,7 @@ interface Variant {
 }
 
 // Where a Cyrillic layout (JCUKEN) puts the letters the handlers read by place.
-const CYRILLIC: Record<string, string> = { d: 'в', x: 'ч', c: 'с', v: 'м', r: 'к' }
+const CYRILLIC: Record<string, string> = { d: 'в', x: 'ч', c: 'с', v: 'м', r: 'к', p: 'з' }
 
 // The characters of the chords, as each layout types them. An unshifted AZERTY digit types a symbol or an accented
 // letter, which is why digits are read by their place.
@@ -248,6 +248,7 @@ const CANVAS_OF: Partial<Record<ShortcutId, CanvasShortcut>> = {
    nodeMenu: 'menu', editInWindow: 'edit', duplicate: 'duplicate', moveUp: 'moveUp', moveDown: 'moveDown',
    cut: 'cut', copy: 'copy', paste: 'paste',
    bringForward: 'bringForward', sendBackward: 'sendBackward', bringToFront: 'bringToFront', sendToBack: 'sendToBack',
+   penTool: 'pen',
 }
 
 describe('the Typst page keys', () => {
@@ -282,6 +283,16 @@ describe('the Typst page keys', () => {
       for (const id of ['duplicate', 'cut', 'copy', 'paste'] as const) {
          for (const { init } of keydownsOf(shortcutById(id).bindings[0], { fallbackLetters: true })) {
             expect(read({ ...init, ctrlKey: false, metaKey: true }), id).toBe(CANVAS_OF[id])
+         }
+      }
+   })
+
+   it('penTool: a plain letter, so no modifier turns the chord into another shortcut', () => {
+      const [chord] = shortcutById('penTool').bindings
+      expect(chord).toEqual({ key: { kind: 'letter', letter: 'p' } })
+      for (const { init } of keydownsOf(chord, { fallbackLetters: true })) {
+         for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+            expect(read({ ...init, ...modifier })).toBeNull()
          }
       }
    })

@@ -47,3 +47,20 @@ export function ShapeCardPreview({ kind }: { kind: ShapeCardKind }) {
       </span>
    )
 }
+
+/** The miniature on the Path card: a curve with one smooth point and its two handles, a square at each end. */
+export function PathCardPreview() {
+   return (
+      <span className="preview-shapes">
+         <svg className="thumb-svg" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="xMidYMid meet">
+            <path className="preview-shape-line" d="M14 38 C24 6 44 6 52 26 S76 44 88 12" />
+            <path className="preview-path-arm" d="M52 26 L66 36 M52 26 L40 16" />
+            <circle className="preview-path-dot" cx="66" cy="36" r="2" />
+            <circle className="preview-path-dot" cx="40" cy="16" r="2" />
+            <rect className="preview-shape-handle" x="10.5" y="34.5" width="7" height="7" />
+            <circle className="preview-path-dot" cx="52" cy="26" r="3.6" />
+            <rect className="preview-shape-handle" x="84.5" y="8.5" width="7" height="7" />
+         </svg>
+      </span>
+   )
+}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
 import {
-   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, kindOfNode,
+   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, isActionCardKind, isInsertingEntry, kindOfNode,
    nodeDisplayName, nodeKindLabel, normalizedCatalogQuery,
 } from './blockKinds'
 import { buildTypstFixture } from './model/fixtures'
@@ -31,9 +31,9 @@ describe('the block catalog', () => {
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'image', 'table'])
    })
 
-   it('offers 8 blocks at the Focused density, 26 at the Standard and 27 in Pro', () => {
+   it('offers 8 blocks at the Focused density, 27 at the Standard and 28 in Pro', () => {
       const count = (density: 'focused' | 'standard' | 'pro') => filterCatalog({ density, category: 'all', query: '' }, en).length
-      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 26, 27])
+      expect([count('focused'), count('standard'), count('pro')]).toEqual([8, 27, 28])
    })
 
    it('finds the quote by its name and its description, in both languages', () => {
@@ -47,7 +47,7 @@ describe('the block catalog', () => {
       expect(kinds(filterCatalog({ density: 'standard', category: 'text', query: '' }, en)))
          .toEqual(['paragraph', 'heading', 'quote', 'callout', 'list', 'checklist', 'slot'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'shapes', query: '' }, en)))
-         .toEqual(['rectangle', 'ellipse', 'line', 'polygon', 'star'])
+         .toEqual(['rectangle', 'ellipse', 'line', 'polygon', 'star', 'path'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'advanced', query: '' }, en))).toEqual(['math', 'code'])
    })
 
@@ -64,6 +64,17 @@ describe('the block catalog', () => {
       ])
       expect(SHAPE_CARD_KINDS.map(kind => blockKindLabel(kind, en))).toEqual(['Rectangle', 'Ellipse', 'Line', 'Polygon', 'Star'])
       expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'etoile' }, fr))).toEqual(['star'])
+   })
+
+   it('lists the Path card after the shape cards, an action card that inserts nothing', () => {
+      const path = CATALOG_ENTRIES.find(entry => entry.kind === 'path')
+      expect(path).toEqual({ kind: 'path', category: 'shapes', density: 'standard' })
+      expect(CATALOG_ENTRIES.filter(isInsertingEntry).map(entry => entry.kind)).not.toContain('path')
+      expect(isActionCardKind('path')).toBe(true)
+      expect(CATALOG_ENTRIES.filter(entry => isActionCardKind(entry.kind)).map(entry => entry.kind)).toEqual(['path'])
+      expect([blockKindLabel('path', en), catalogDescription('path', en)]).toEqual(['Path', 'Draw with the pen'])
+      expect([blockKindLabel('path', fr), catalogDescription('path', fr)]).toEqual(['Tracé', 'Dessiner à la plume'])
+      expect(kinds(filterCatalog({ density: 'standard', category: 'all', query: 'plume' }, fr))).toEqual(['path'])
    })
 
    it('searches names and descriptions, case and accents aside, the leading slash dropped', () => {

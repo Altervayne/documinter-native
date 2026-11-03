@@ -21,6 +21,7 @@ import { isGuideLocked } from '../lib/typst/model/guideCategories'
 import { guideMillimetres, guidePositionIn, guidePositionUnit, guidesOf, masterPaperMm, moveGuide, removeGuide } from '../lib/typst/model/guideOperations'
 import { typstGuideUndoKind, typstMasterUndoKind } from '../lib/typst/model/undoKinds'
 import { PT_PER_MM } from '../lib/typst/pageContentArea'
+import { isTypingTarget } from '../lib/typingTarget'
 import { guideExtentPt, guideNudgeDirection, guideNudgeStepMm, nudgedGuideMm } from '../lib/typst/guideGesture'
 
 // #########
@@ -41,11 +42,6 @@ export interface TypstGuideKeys {
 // ###########
 // # HELPERS #
 // ###########
-
-function isTypingTarget(target: EventTarget | null): boolean {
-   if (!(target instanceof Element)) return false
-   return target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null
-}
 
 /** Gives the focus to the Typst page, whose key handler runs the guide keys, unless the caret sits in a field: a
  *  guide picked from its row in the Guides section then takes Delete and the arrows as one pressed on the page. */

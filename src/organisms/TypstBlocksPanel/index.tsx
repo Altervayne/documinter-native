@@ -13,8 +13,9 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import {
-   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
+   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isActionCardKind, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
 } from '../../lib/typst/blockKinds'
+import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { useLang } from '../../contexts/LangContext'
 import { useTypstEditing } from '../../contexts/TypstEditingContext'
@@ -56,7 +57,8 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
  *  last block in view on the page, and a drag places the block between two flow blocks, or inside a grid cell or a
  *  placed item; a Placed item card lands where it is held, anchored to the block under it. While the page template
  *  is open every card goes into it: into its header or footer, or as an item of the page where it is held (a click,
- *  at the center of the page in view), and the Page number card, offered only then, joins them. The head stays put
+ *  at the center of the page in view), and the Page number card, offered only then, joins them. The Path card inserts
+ *  nothing and is never dragged: a click arms the pen, and a click while it is armed puts the pen away. The head stays put
  *  while the cards scroll; All blocks... in a node's Insert menu brings the panel forward with its search focused. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
@@ -127,6 +129,14 @@ export function TypstBlocksPanel() {
       insert(kind, placement.place, card.getBoundingClientRect(), placement.hold)
    }
 
+   const isPenActive = editing.pen === 'armed' || editing.pen === 'drawing'
+
+   /** An action card's click: the Path card arms the pen, or puts it away while it is armed. */
+   function handleActionClick(): void {
+      if (isPenActive) editing.disarmPen()
+      else editing.armPen()
+   }
+
    const entries = filterCatalog({ density: CATALOG_DENSITY, category, query: search }, t)
    const categories: (CatalogCategory | 'all')[] = ['all', ...CATALOG_CATEGORIES]
 
@@ -181,16 +191,30 @@ export function TypstBlocksPanel() {
                </div>
             ) : (
                <div className="grid grid-cols-1 gap-2 @min-[258px]:grid-cols-2">
-                  {entries.map(entry => (
-                     <BlockCard
-                        key={entry.kind}
-                        kind={entry.kind}
-                        variant={cardDrag.drag?.kind === entry.kind ? 'lifted' : lastInserted === entry.kind ? 'selected' : 'default'}
-                        onClick={card => handleCardClick(entry.kind, card)}
-                        onPointerDown={event => cardDrag.beginDrag(entry.kind, event)}
-                        disabledHint={templateMasterId === null && isTemplateOnlyKind(entry.kind) ? t.typstCatalogPageNumberOff : undefined}
-                     />
-                  ))}
+                  {entries.map(entry => {
+                     const { kind } = entry
+                     if (isActionCardKind(kind)) {
+                        return (
+                           <BlockCard
+                              key={kind}
+                              kind={kind}
+                              variant={isPenActive ? 'armed' : 'default'}
+                              onClick={handleActionClick}
+                              keyCap={shortcutText('penTool', t)}
+                           />
+                        )
+                     }
+                     return (
+                        <BlockCard
+                           key={kind}
+                           kind={kind}
+                           variant={cardDrag.drag?.kind === kind ? 'lifted' : lastInserted === kind ? 'selected' : 'default'}
+                           onClick={card => handleCardClick(kind, card)}
+                           onPointerDown={event => cardDrag.beginDrag(kind, event)}
+                           disabledHint={templateMasterId === null && isTemplateOnlyKind(kind) ? t.typstCatalogPageNumberOff : undefined}
+                        />
+                     )
+                  })}
                </div>
             )}
          </div>

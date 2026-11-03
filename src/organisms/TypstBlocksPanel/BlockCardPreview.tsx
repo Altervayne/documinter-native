@@ -2,16 +2,16 @@
 import type { ReactNode } from 'react'
 
 // -- Type Imports --
-import type { CatalogBlockKind } from '../../lib/typst/blockKinds'
+import type { CatalogCardKind } from '../../lib/typst/blockKinds'
 
 // -- Utils Imports --
-import { isShapeCardKind } from '../../lib/typst/blockKinds'
+import { isActionCardKind, isShapeCardKind } from '../../lib/typst/blockKinds'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
 
 // -- Component Imports --
-import { ShapeCardPreview } from './ShapeCardPreview'
+import { PathCardPreview, ShapeCardPreview } from './ShapeCardPreview'
 
 // ###########
 // # HELPERS #
@@ -59,7 +59,7 @@ function CheckMark() {
 
 /** How a kind's thumbnail sits in its box: edge to edge, on dark code paper, without vertical padding, pushed
  *  to the bottom, or centered. */
-const THUMB_VARIANTS: Partial<Record<CatalogBlockKind, string>> = {
+const THUMB_VARIANTS: Partial<Record<CatalogCardKind, string>> = {
    'image':      'is-full-bleed',
    'figure':     'is-full-bleed',
    'code':       'is-dark',
@@ -69,8 +69,9 @@ const THUMB_VARIANTS: Partial<Record<CatalogBlockKind, string>> = {
    'math':       'is-centered',
 }
 
-function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
+function PreviewContent({ kind }: { kind: CatalogCardKind }) {
    const { t } = useLang()
+   if (isActionCardKind(kind)) return <PathCardPreview />
    if (isShapeCardKind(kind)) return <ShapeCardPreview kind={kind} />
    switch (kind) {
       case 'paragraph':
@@ -253,7 +254,7 @@ function PreviewContent({ kind }: { kind: CatalogBlockKind }) {
 // #############
 
 /** A catalog card's miniature of its block on paper. Decorative: the card's name says what it is. */
-export function BlockCardPreview({ kind }: { kind: CatalogBlockKind }) {
+export function BlockCardPreview({ kind }: { kind: CatalogCardKind }) {
    const variant = THUMB_VARIANTS[kind]
    return (
       <span className={`catalog-thumb${variant === undefined ? '' : ` ${variant}`}`} aria-hidden="true">

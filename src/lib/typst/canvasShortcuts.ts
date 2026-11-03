@@ -1,14 +1,16 @@
 /*
  * The keys the Typst page takes for the selected node: Shift+F10 or the Menu key (its menu), Enter (Edit in window, or
  * Edit source on raw Typst), Ctrl+D (Duplicate), Ctrl+X, Ctrl+C and Ctrl+V (Cut, Copy, Paste), Alt+Up and Alt+Down (Move up, Move down),
- * Ctrl+Up and Ctrl+Down or the brackets (Bring forward, Send back), and the same with Shift (To front, To back). They are bound on the page
- * canvas only and follow its rules (surfaceKeys.ts): never while a text field, a menu or a window has the keys. Keys
+ * Ctrl+Up and Ctrl+Down or the brackets (Bring forward, Send back), and the same with Shift (To front, To back), and P
+ * (the pen). They are bound on the page canvas only and follow its rules (surfaceKeys.ts): never while a text field,
+ * a menu or a window has the keys. Keys
  * are read by their character first and by their place on the keyboard where the layout types none from the Latin
  * alphabet there, so an AZERTY or a Cyrillic layout finds Ctrl+D where it sits. Framework free.
  */
 
 // -- Utils Imports --
 import { isMenuKey } from '../keyboardMenuGuard'
+import { isTypingTarget } from '../typingTarget'
 import { isSurfaceKeyTarget } from './surfaceKeys'
 
 // -- Type Imports --
@@ -20,7 +22,7 @@ import type { NodeDeleteKeyEvent } from './nodeDeleteKey'
 
 export type CanvasShortcut =
    | 'menu' | 'edit' | 'duplicate' | 'cut' | 'copy' | 'paste' | 'moveUp' | 'moveDown'
-   | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'
+   | 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack' | 'pen'
 
 /** The shortcuts that change a page item's stacking order. */
 export type StackShortcut = Extract<CanvasShortcut, 'bringForward' | 'sendBackward' | 'bringToFront' | 'sendToBack'>
@@ -87,6 +89,10 @@ export function canvasShortcutOf(event: CanvasShortcutEvent, surface: Element): 
    if (!isSurfaceKeyTarget(event.target, surface)) return null
    if (isMenuKey(event)) return 'menu'
    const hasCommand = event.ctrlKey || event.metaKey
+   // A plain letter with no modifier, so it stands down wherever the press could be typing.
+   if (!hasCommand && !event.altKey && !event.shiftKey && isLetterKey(event, 'p', 'KeyP')) {
+      return event.repeat || isTypingTarget(event.target) ? null : 'pen'
+   }
    if (event.key === 'Enter') {
       const isPlain = !hasCommand && !event.altKey && !event.shiftKey
       return isPlain && !event.repeat && !isOnActivator(event.target as Element, surface) ? 'edit' : null
