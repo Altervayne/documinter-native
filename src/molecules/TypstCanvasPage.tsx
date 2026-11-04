@@ -380,6 +380,7 @@ export function TypstCanvasPage({
       >
          <TypstPageImage
             page={page}
+            pageIndex={pageIndex}
             renderedWidthPx={densityWidth}
             displayWidthPx={displayWidthPx}
             standbyWidthPx={standbyWidthPx}

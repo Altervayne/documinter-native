@@ -1,0 +1,619 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use serde::Deserialize;
+
+use super::*;
+use crate::typst_compile::{compile_bundle_with_sources_for_tests, compile_files_to_preview, compile_files_to_preview_with_geometry, SourceFile};
+use crate::typst_pages::visual_hash;
+use crate::typst_regions::NodeEntry;
+
+// ####################
+// # BUNDLES
+// ####################
+// The typing fixtures as the frontend emits them (typingFixtures.test.ts writes tests/typing-geometry/bundles/): the
+// files, the node table, and the leaf table with each leaf's model text.
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BundleLeaf {
+  node: String,
+  field: String,
+  file: String,
+  segments: Vec<(usize, usize, usize, usize, String)>,
+  #[serde(default)]
+  model_text: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Bundle {
+  files: Vec<SourceFile>,
+  nodes: Vec<NodeEntry>,
+  leaves: Vec<BundleLeaf>,
+}
+
+impl Bundle {
+  fn leaf_entries(&self) -> Vec<LeafEntry> {
+    self
+      .leaves
+      .iter()
+      .map(|leaf| LeafEntry { node: leaf.node.clone(), field: leaf.field.clone(), file: leaf.file.clone(), segments: leaf.segments.clone() })
+      .collect()
+  }
+}
+
+fn typing_folder() -> PathBuf {
+  std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("typing-geometry")
+}
+
+fn bundle(name: &str) -> Bundle {
+  let path = typing_folder().join("bundles").join(format!("{name}.json"));
+  serde_json::from_str(&std::fs::read_to_string(&path).expect("the bundle is readable")).expect("the bundle parses")
+}
+
+/// A bundle compiled through the app's world and walked with a cache of its own: the pages' sizes and the fields.
+fn walked(bundle: &Bundle) -> (Vec<(f64, f64)>, Vec<FieldGeometry>) {
+  let (document, sources) = compile_bundle_with_sources_for_tests(&bundle.files).unwrap_or_else(|errors| panic!("the bundle compiles: {errors:?}"));
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let nodes = NodeTable::new(bundle.nodes.clone());
+  let leaves = LeafTable::new(bundle.leaf_entries());
+  let (fields, walked) = text_geometry(&document, &sources, &nodes, &leaves, &hashes, &mut GeometryCache::default());
+  assert_eq!(walked, document.pages().len(), "a fresh cache walks every page");
+  let pages = document.pages().iter().map(|page| (page.frame.size().x.to_pt(), page.frame.size().y.to_pt())).collect();
+  (pages, fields)
+}
+
+// ####################
+// # CARET AND CLICK
+// ####################
+// The two lookups a caret needs, over the fields of one printing of a field (an instance): where an offset's caret
+// stands, and which offset a point on a line is nearest to. An offset's caret stands before the first cluster it
+// starts, else inside the cluster it splits (in proportion), else after the last cluster it ends, so a boundary at a
+// soft line break stands at the start of the next line. A click takes the nearest boundary on its line; on a tie a
+// cluster's start wins, then the smaller offset.
+
+/// One printing of a field: its pages' geometry in page order. A field printed again from its start (a running head
+/// on every page) is a new printing; a paragraph running on to the next page is the same one.
+type Instance<'a> = Vec<&'a FieldGeometry>;
+
+/// A field printed in one copy: its node, its field key, the copy's trail.
+type PrintedField = (String, String, Option<Vec<u32>>);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Caret {
+  page: usize,
+  line: usize,
+  x: f64,
+}
+
+fn instances(fields: &[FieldGeometry]) -> HashMap<(String, String), Vec<Instance<'_>>> {
+  let mut printings: HashMap<PrintedField, Vec<Instance<'_>>> = HashMap::new();
+  for field in fields {
+    let first = field.lines.iter().flat_map(|line| line.clusters.iter()).map(|cluster| cluster.0).min().unwrap_or(0);
+    let list = printings.entry((field.node.clone(), field.field.clone(), field.copy.clone())).or_default();
+    let last_end = list.last().and_then(|instance| instance.last()).map(|previous| {
+      previous.lines.iter().flat_map(|line| line.clusters.iter()).map(|cluster| cluster.1).max().unwrap_or(0)
+    });
+    match (list.last_mut(), last_end) {
+      (Some(instance), Some(end)) if end > 0 && first >= end => instance.push(field),
+      _ => list.push(vec![field]),
+    }
+  }
+  let mut by_field: HashMap<(String, String), Vec<Instance<'_>>> = HashMap::new();
+  for ((node, field, _copy), list) in printings {
+    by_field.entry((node, field)).or_default().extend(list);
+  }
+  by_field
+}
+
+fn clusters_of<'a>(instance: &'a Instance<'a>) -> impl Iterator<Item = (usize, usize, &'a Cluster)> + 'a {
+  instance.iter().enumerate().flat_map(|(page, field)| {
+    field.lines.iter().enumerate().flat_map(move |(line, geometry)| geometry.clusters.iter().map(move |cluster| (page, line, cluster)))
+  })
+}
+
+fn caret_at(instance: &Instance, offset: usize) -> Option<Caret> {
+  let caret = |page: usize, line: usize, x: f64| Caret { page, line, x };
+  if let Some((page, line, cluster)) = clusters_of(instance).find(|(_, _, cluster)| cluster.0 == offset && cluster.1 > cluster.0) {
+    return Some(caret(page, line, cluster.2));
+  }
+  if let Some((page, line, cluster)) = clusters_of(instance).find(|(_, _, cluster)| cluster.0 < offset && offset < cluster.1) {
+    let share = (offset - cluster.0) as f64 / (cluster.1 - cluster.0) as f64;
+    return Some(caret(page, line, cluster.2 + cluster.3 * share));
+  }
+  clusters_of(instance).filter(|(_, _, cluster)| cluster.1 == offset).last().map(|(page, line, cluster)| caret(page, line, cluster.2 + cluster.3))
+}
+
+/// The offset nearest a point of a line, `is_boundary` naming the offsets a caret may stand at inside a cluster.
+fn offset_at(instance: &Instance, page: usize, line: usize, x: f64, is_boundary: &dyn Fn(usize) -> bool) -> usize {
+  let mut best: Option<(f64, bool, usize)> = None;
+  let mut consider = |position: f64, offset: usize, is_start: bool| {
+    let distance = (position - x).abs();
+    let better = match best {
+      None => true,
+      Some((best_distance, best_start, best_offset)) => {
+        if (distance - best_distance).abs() > 1e-9 {
+          distance < best_distance
+        } else if is_start != best_start {
+          is_start
+        } else {
+          offset < best_offset
+        }
+      }
+    };
+    if better {
+      best = Some((distance, is_start, offset));
+    }
+  };
+  for cluster in &instance[page].lines[line].clusters {
+    consider(cluster.2, cluster.0, cluster.1 > cluster.0);
+    consider(cluster.2 + cluster.3, cluster.1, false);
+    for inner in cluster.0 + 1..cluster.1 {
+      if is_boundary(inner) {
+        consider(cluster.2 + cluster.3 * (inner - cluster.0) as f64 / (cluster.1 - cluster.0) as f64, inner, false);
+      }
+    }
+  }
+  best.expect("a line holds a cluster").2
+}
+
+/// The line of a page a point's height falls on: the one holding it, else the nearest.
+fn line_at(field: &FieldGeometry, y: f64) -> usize {
+  let distance = |line: &GeometryLine| if y < line.top { line.top - y } else if y > line.top + line.height { y - line.top - line.height } else { 0.0 };
+  (0..field.lines.len()).min_by(|first, second| distance(&field.lines[*first]).total_cmp(&distance(&field.lines[*second]))).expect("a field has a line")
+}
+
+/// The UTF-16 offsets a caret may stand at in a text: every code point boundary.
+fn code_point_boundaries(text: &str) -> Vec<usize> {
+  let mut boundaries = vec![0];
+  let mut offset = 0;
+  for character in text.chars() {
+    offset += character.len_utf16();
+    boundaries.push(offset);
+  }
+  boundaries
+}
+
+#[derive(Debug, Default)]
+struct RoundTrip {
+  boundaries: usize,
+  exact: usize,
+  /// A boundary whose caret stands where another boundary's does (a character printing no glyph).
+  shared: Vec<String>,
+  unplaced: Vec<String>,
+  mismatched: Vec<String>,
+}
+
+/// Every code point boundary of every field the bundle prints, offset to caret to the caret's center to offset.
+fn round_trip(bundle: &Bundle, fields: &[FieldGeometry]) -> RoundTrip {
+  let printings = instances(fields);
+  let mut result = RoundTrip::default();
+  for leaf in &bundle.leaves {
+    let text = leaf.model_text.as_deref().expect("a round-tripped bundle carries its model text");
+    let boundaries = code_point_boundaries(text);
+    let boundary_set: std::collections::HashSet<usize> = boundaries.iter().copied().collect();
+    let is_boundary = |offset: usize| boundary_set.contains(&offset);
+    let Some(list) = printings.get(&(leaf.node.clone(), leaf.field.clone())) else {
+      result.unplaced.push(format!("{} {}: prints nowhere", leaf.node, leaf.field));
+      continue;
+    };
+    for instance in list {
+      for &offset in &boundaries {
+        result.boundaries += 1;
+        let Some(caret) = caret_at(instance, offset) else {
+          result.unplaced.push(format!("{} {} at {offset}", leaf.node, leaf.field));
+          continue;
+        };
+        let field = instance[caret.page];
+        let geometry = &field.lines[caret.line];
+        let line = line_at(field, geometry.top + geometry.height / 2.0);
+        let clicked = offset_at(instance, caret.page, line, caret.x, &is_boundary);
+        if clicked == offset {
+          result.exact += 1;
+        } else if caret_at(instance, clicked) == Some(caret) {
+          result.shared.push(format!("{} {} at {offset} with {clicked}", leaf.node, leaf.field));
+        } else {
+          result.mismatched.push(format!("{} {} at {offset} came back as {clicked}", leaf.node, leaf.field));
+        }
+      }
+    }
+  }
+  result
+}
+
+// ####################
+// # ROUND TRIP
+// ####################
+
+fn assert_round_trips(name: &str) -> RoundTrip {
+  let bundle = bundle(name);
+  let (_pages, fields) = walked(&bundle);
+  let result = round_trip(&bundle, &fields);
+  println!(
+    "{name}: {} of {} boundaries exact, {} shared, {} unplaced, {} mismatched",
+    result.exact,
+    result.boundaries,
+    result.shared.len(),
+    result.unplaced.len(),
+    result.mismatched.len(),
+  );
+  assert!(result.mismatched.is_empty(), "{name}: {:?}", &result.mismatched[..result.mismatched.len().min(20)]);
+  assert!(result.unplaced.is_empty(), "{name}: {:?}", &result.unplaced[..result.unplaced.len().min(20)]);
+  assert!(result.shared.is_empty(), "{name}: {:?}", &result.shared[..result.shared.len().min(20)]);
+  result
+}
+
+#[test]
+fn round_trips_every_boundary_of_the_letter() {
+  assert_round_trips("letter");
+  assert_eq!(walked(&bundle("letter")).0.len(), 3, "the letter prints on three pages");
+}
+
+#[test]
+fn round_trips_every_boundary_of_the_tree() {
+  let result = assert_round_trips("tree");
+  assert!(result.boundaries > 136 * 2, "every printed line's cells are round-tripped: {result:?}");
+}
+
+#[test]
+fn round_trips_every_boundary_of_the_twenty_page_memoir() {
+  assert_round_trips("memoir-20");
+}
+
+#[test]
+fn round_trips_every_boundary_once_edited() {
+  for name in ["letter-edited", "tree-edited", "memoir-20-edited"] {
+    assert_round_trips(name);
+  }
+}
+
+// ####################
+// # WHAT THE WALK SEES
+// ####################
+
+fn fields_of<'a>(fields: &'a [FieldGeometry], node: &str) -> Vec<&'a FieldGeometry> {
+  fields.iter().filter(|field| field.node == node).collect()
+}
+
+#[test]
+fn walks_justified_hyphenated_lines_and_a_quote_source() {
+  let (pages, fields) = walked(&bundle("memoir-20"));
+  assert_eq!(pages.len(), 20, "the memoir prints on twenty pages");
+  let paragraph = fields_of(&fields, "chapter-1-p1");
+  let lines: Vec<&GeometryLine> = paragraph.iter().flat_map(|field| field.lines.iter()).collect();
+  assert!(lines.len() > 3, "the paragraph wraps: {}", lines.len());
+  // A line ending on a hyphen or a comma hangs it a little past the text's edge.
+  let right_edges: Vec<f64> = lines.iter().map(|line| line.clusters.iter().map(|cluster| cluster.2 + cluster.3).fold(0.0, f64::max)).collect();
+  let mut full_lines = right_edges[..right_edges.len() - 1].to_vec();
+  full_lines.sort_by(f64::total_cmp);
+  let edge = full_lines[full_lines.len() / 2];
+  let justified = full_lines.iter().all(|right| *right > edge - 0.6 && *right < edge + 3.0);
+  assert!(justified, "every line but the last reaches the text's edge: {right_edges:?}");
+  let hyphens = fields.iter().flat_map(|field| field.lines.iter()).filter(|line| line.clusters.last().is_some_and(|cluster| cluster.0 == cluster.1)).count();
+  assert!(hyphens > 0, "some lines end on an inserted hyphen");
+  let source = fields.iter().find(|field| field.node == "epigraph-1" && field.field == "attribution");
+  assert!(source.is_some_and(|field| !field.lines.is_empty()), "the epigraph's source is walked on its own");
+  let heads = fields_of(&fields, "running-head");
+  assert_eq!(heads.len(), 20, "the running head prints on every page");
+}
+
+#[test]
+fn walks_each_tree_line_in_its_own_copy() {
+  let (_pages, fields) = walked(&bundle("tree"));
+  let labels: Vec<&FieldGeometry> = fields.iter().filter(|field| field.field == "cell:0:1").collect();
+  let trails: std::collections::HashSet<&Vec<u32>> = labels.iter().filter_map(|field| field.copy.as_ref()).collect();
+  assert_eq!(trails.len(), 136, "each printed line's label cell carries its own trail");
+  for field in &labels {
+    let clusters: Vec<&Cluster> = field.lines.iter().flat_map(|line| line.clusters.iter()).collect();
+    assert_eq!(clusters.len(), 1, "a chip is one cluster: {field:?}");
+    assert_eq!((clusters[0].0, clusters[0].1), (0, 1), "standing for its one unit");
+  }
+}
+
+#[test]
+fn walks_a_chip_as_one_unit_inside_running_text() {
+  let bundle = bundle("letter");
+  let (_pages, fields) = walked(&bundle);
+  let text = bundle.leaves.iter().find(|leaf| leaf.node == "p1").and_then(|leaf| leaf.model_text.clone()).expect("p1 has a model text");
+  let chip = text.encode_utf16().position(|unit| unit == 0xFFFC).expect("p1 holds a chip");
+  let clusters: Vec<Cluster> = fields_of(&fields, "p1").iter().flat_map(|field| field.lines.iter()).flat_map(|line| line.clusters.iter().copied()).collect();
+  let printed: Vec<&Cluster> = clusters.iter().filter(|cluster| cluster.0 == chip).collect();
+  assert_eq!(printed.len(), 1, "the chip's printed value is one cluster: {printed:?}");
+  assert_eq!(printed[0].1, chip + 1);
+  assert!(printed[0].3 > 20.0, "and as wide as its value: {printed:?}");
+}
+
+// ####################
+// # A TYPED WEB ADDRESS
+// ####################
+// The emitter escapes the first slash of `//` (a comment opener), which also keeps Typst from reading a typed URL as
+// an automatic link: the letter's annexe prints its portfolio address as plain text, and the same line with the
+// escape taken out prints a link.
+
+fn link_targets(document: &typst_layout::PagedDocument) -> Vec<String> {
+  fn walk(frame: &Frame, found: &mut Vec<String>) {
+    for (_, item) in frame.items() {
+      match item {
+        FrameItem::Group(group) => walk(&group.frame, found),
+        FrameItem::Link(destination, _) => found.push(format!("{destination:?}")),
+        _ => {}
+      }
+    }
+  }
+  let mut found = Vec::new();
+  for page in document.pages() {
+    walk(&page.frame, &mut found);
+  }
+  found
+}
+
+#[test]
+fn prints_a_typed_web_address_as_text_and_no_link() {
+  let bundle = bundle("letter");
+  let main = &bundle.files[0].text;
+  assert!(main.contains(r"Portfolio : https:\//helene-martin.fr/projets"), "the emitter escapes the address's first slash");
+  let (document, _) = compile_bundle_with_sources_for_tests(&bundle.files).expect("the letter compiles");
+  assert!(link_targets(&document).iter().all(|target| !target.contains("helene-martin")), "the typed address is no link: {:?}", link_targets(&document));
+  let mut unescaped = bundle.files.clone();
+  unescaped[0].text = main.replace(r"https:\//", "https://");
+  let (document, _) = compile_bundle_with_sources_for_tests(&unescaped).expect("the unescaped letter compiles");
+  assert!(link_targets(&document).iter().any(|target| target.contains("helene-martin.fr/projets")), "unescaped, Typst links it");
+}
+
+// ####################
+// # COST AND SAFETY
+// ####################
+
+/// Inserts `text` into a bundle at a model offset inside a text segment of one leaf, moving every byte range and
+/// segment after it the way the emitter would.
+fn insert_text(bundle: &mut Bundle, node: &str, model_offset: usize, text: &str) {
+  let leaf_index = bundle.leaves.iter().position(|leaf| leaf.node == node).expect("the leaf exists");
+  let leaf = &bundle.leaves[leaf_index];
+  let file_path = leaf.file.clone();
+  let file = bundle.files.iter().position(|file| file.path == file_path).expect("the leaf's file is in the bundle");
+  let segment = leaf.segments.iter().find(|segment| segment.4 == "text" && segment.2 <= model_offset && model_offset < segment.3).expect("a text segment holds the offset");
+  let mut units = segment.2;
+  let mut byte = segment.0;
+  for character in bundle.files[file].text[segment.0..segment.1].chars() {
+    if units >= model_offset {
+      break;
+    }
+    units += character.len_utf16();
+    byte += character.len_utf8();
+  }
+  bundle.files[file].text.insert_str(byte, text);
+  let (bytes, added) = (text.len(), text.encode_utf16().count());
+  for entry in bundle.nodes.iter_mut().filter(|entry| entry.file == file_path) {
+    if entry.start > byte {
+      entry.start += bytes;
+    }
+    if entry.end > byte {
+      entry.end += bytes;
+    }
+  }
+  for (index, leaf) in bundle.leaves.iter_mut().enumerate().filter(|(_, leaf)| leaf.file == file_path) {
+    for segment in &mut leaf.segments {
+      let holds = segment.0 <= byte && byte < segment.1;
+      if segment.0 > byte {
+        segment.0 += bytes;
+      }
+      if segment.1 > byte {
+        segment.1 += bytes;
+      }
+      if index == leaf_index && (holds || segment.2 >= model_offset) {
+        if !holds {
+          segment.2 += added;
+        }
+        segment.3 += added;
+      }
+    }
+    if index == leaf_index {
+      if let Some(model) = leaf.model_text.as_mut() {
+        let at = model.char_indices().scan(0, |units, (index, character)| {
+          let here = *units;
+          *units += character.len_utf16();
+          Some((here, index))
+        }).find(|(units, _)| *units == model_offset).map(|(_, index)| index).unwrap_or(model.len());
+        model.insert_str(at, text);
+      }
+    }
+  }
+}
+
+#[test]
+fn adds_nothing_to_the_compile_and_leaves_its_output_as_it_was() {
+  let bundle = bundle("letter");
+  let without = compile_files_to_preview(&bundle.files, bundle.nodes.clone());
+  let with = compile_files_to_preview_with_geometry(&bundle.files, bundle.nodes.clone(), bundle.leaf_entries());
+  assert!(without.ok && with.ok, "{:?} {:?}", without.errors, with.errors);
+  assert!(without.text_geometry.is_empty() && without.timings.geometry_ms.is_none(), "no leaf table walks nothing");
+  assert!(!with.text_geometry.is_empty() && with.timings.geometry_ms.is_some());
+  let hashes = |result: &crate::typst_compile::TypstCompileResult<crate::typst_pages::PageDescriptor>| {
+    serde_json::to_value(&result.pages).expect("the pages serialize")
+  };
+  assert_eq!(hashes(&without), hashes(&with), "the pages are the same");
+  assert_eq!(without.click_map, with.click_map, "the node boxes are the same");
+  let serialized = serde_json::to_value(&without).expect("the result serializes");
+  assert!(serialized.get("textGeometry").is_none() && serialized["timings"].get("geometryMs").is_none(), "nor is the result's shape changed");
+}
+
+#[test]
+fn walks_a_page_again_when_a_leaf_it_holds_changed_elsewhere() {
+  let mut bundle = bundle("memoir-20");
+  let (document, sources) = compile_bundle_with_sources_for_tests(&bundle.files).expect("the memoir compiles");
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let mut cache = GeometryCache::default();
+  text_geometry(&document, &sources, &NodeTable::new(bundle.nodes.clone()), &LeafTable::new(bundle.leaf_entries()), &hashes, &mut cache);
+  insert_text(&mut bundle, "chapter-1-p4", 20, "x");
+  let (document, sources) = compile_bundle_with_sources_for_tests(&bundle.files).expect("the edited memoir compiles");
+  let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+  let (nodes, leaves) = (NodeTable::new(bundle.nodes.clone()), LeafTable::new(bundle.leaf_entries()));
+  let (cached, walked) = text_geometry(&document, &sources, &nodes, &leaves, &hashes, &mut cache);
+  let (fresh, _) = text_geometry(&document, &sources, &nodes, &leaves, &hashes, &mut GeometryCache::default());
+  assert!(walked < document.pages().len(), "pages of later chapters are kept: {walked}");
+  assert_eq!(cached, fresh, "what is kept is what a fresh walk finds");
+  assert!(round_trip(&bundle, &cached).mismatched.is_empty());
+}
+
+/// The pages whose look an edit changes, which the page images then fetch again: in view at once, the rest at idle.
+fn changed_pages(before: &Bundle, after: &Bundle) -> (usize, usize) {
+  let hashes = |bundle: &Bundle| -> Vec<u128> {
+    let (document, _) = compile_bundle_with_sources_for_tests(&bundle.files).expect("the bundle compiles");
+    document.pages().iter().map(visual_hash).collect()
+  };
+  let (old, new) = (hashes(before), hashes(after));
+  let changed = new.iter().enumerate().filter(|(index, hash)| old.get(*index) != Some(*hash)).count();
+  (changed, new.len())
+}
+
+#[test]
+fn counts_the_pages_a_running_head_edit_and_a_split_change() {
+  let original = bundle("memoir-100");
+  let mut headed = original.clone();
+  insert_text(&mut headed, "running-head", 0, "Les ");
+  let (changed, pages) = changed_pages(&original, &headed);
+  assert_eq!((changed, pages), (100, 100), "a running head edit changes every page");
+  let original = bundle("memoir-20");
+  let mut split = original.clone();
+  insert_text(&mut split, "chapter-1-p1", 40, "
+
+");
+  let (changed, pages) = changed_pages(&original, &split);
+  println!("a paragraph split at the top of page 1 of 20 changes {changed} of {pages} pages");
+  assert!(changed >= 1 && pages >= 20);
+}
+
+fn percentiles(mut values: Vec<f64>) -> (f64, f64) {
+  values.sort_by(f64::total_cmp);
+  let at = |rank: f64| values[((rank * values.len() as f64).ceil() as usize).clamp(1, values.len()) - 1];
+  (at(0.5), at(0.95))
+}
+
+/// The walk's cost per keystroke through the preview command: 60 one-letter inserts in a paragraph of the first
+/// chapter, and 30 in the running head (every page changes), the first 10 of each dropped:
+/// `cargo test --release --lib -- --ignored --nocapture measures_the_eager_walk`.
+#[test]
+#[ignore]
+fn measures_the_eager_walk() {
+  for name in ["memoir-20", "memoir-100"] {
+    let original = bundle(name);
+    let pages = compile_files_to_preview(&original.files, original.nodes.clone()).pages.len();
+    for (target, keystrokes) in [("chapter-1-p3", 60), ("running-head", 30)] {
+      let mut bundle = original.clone();
+      let (mut compile, mut regions, mut geometry, mut serialize, mut bytes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0);
+      compile_files_to_preview_with_geometry(&bundle.files, bundle.nodes.clone(), bundle.leaf_entries());
+      for keystroke in 0..keystrokes {
+        insert_text(&mut bundle, target, 12 + keystroke, "a");
+        let result = compile_files_to_preview_with_geometry(&bundle.files, bundle.nodes.clone(), bundle.leaf_entries());
+        assert!(result.ok, "{:?}", result.errors);
+        if keystroke >= 10 {
+          compile.push(result.timings.compile_ms);
+          regions.push(result.timings.regions_ms);
+          geometry.push(result.timings.geometry_ms.expect("a leaf table was sent"));
+          let started = Instant::now();
+          bytes = serde_json::to_string(&result.text_geometry).expect("the geometry serializes").len();
+          serialize.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+      }
+      let (compile, regions, geometry, serialize) = (percentiles(compile), percentiles(regions), percentiles(geometry), percentiles(serialize));
+      println!(
+        "{name} ({pages} pages), typing in {target}: compile p50 {:.2} p95 {:.2} | regions p50 {:.2} p95 {:.2} | geometry p50 {:.2} p95 {:.2} ms | geometry JSON {} KB, serialized p95 {:.2} ms",
+        compile.0, compile.1, regions.0, regions.1, geometry.0, geometry.1, bytes / 1024, serialize.1,
+      );
+    }
+    let (document, sources) = compile_bundle_with_sources_for_tests(&original.files).expect("the memoir compiles");
+    let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
+    let (nodes, leaves) = (NodeTable::new(original.nodes.clone()), LeafTable::new(original.leaf_entries()));
+    let cold: Vec<f64> = (0..10)
+      .map(|_| {
+        let started = Instant::now();
+        text_geometry(&document, &sources, &nodes, &leaves, &hashes, &mut GeometryCache::default());
+        started.elapsed().as_secs_f64() * 1000.0
+      })
+      .collect();
+    let (cold_median, cold_p95) = percentiles(cold);
+    println!("{name}: every page walked (a cold cache) p50 {cold_median:.2} p95 {cold_p95:.2} ms");
+  }
+}
+
+// ####################
+// # CAPTURED GEOMETRY
+// ####################
+// What the walk gives the fixtures, rounded to a hundredth of a point, for the frontend's caret lookups to be held to
+// (caretGeometry.test.ts): the letter and the tree whole, the memoir's first chapter (its first four pages). Written
+// with UPDATE_PRESS_GATE=1, held to the walk otherwise.
+
+const CAPTURED: [(&str, usize); 6] =
+  [("letter", usize::MAX), ("letter-edited", usize::MAX), ("tree", usize::MAX), ("tree-edited", usize::MAX), ("memoir-20", 4), ("memoir-20-edited", 4)];
+
+fn rounded(value: f64) -> serde_json::Value {
+  serde_json::json!((value * 100.0).round() / 100.0)
+}
+
+fn captured(name: &str, page_limit: usize) -> serde_json::Value {
+  let (pages, fields) = walked(&bundle(name));
+  let pages: Vec<serde_json::Value> =
+    pages.iter().take(page_limit).map(|(width, height)| serde_json::json!({ "widthPt": rounded(*width), "heightPt": rounded(*height) })).collect();
+  let fields: Vec<serde_json::Value> = fields
+    .iter()
+    .filter(|field| field.page < page_limit)
+    .map(|field| {
+      let lines: Vec<serde_json::Value> = field
+        .lines
+        .iter()
+        .map(|line| {
+          let clusters: Vec<serde_json::Value> =
+            line.clusters.iter().map(|cluster| serde_json::json!([cluster.0, cluster.1, rounded(cluster.2), rounded(cluster.3)])).collect();
+          serde_json::json!({ "top": rounded(line.top), "baseline": rounded(line.baseline), "height": rounded(line.height), "clusters": clusters })
+        })
+        .collect();
+      let mut value = serde_json::json!({ "page": field.page, "node": field.node, "field": field.field, "lines": lines });
+      if let Some(copy) = &field.copy {
+        value["copy"] = serde_json::json!(copy);
+      }
+      value
+    })
+    .collect();
+  serde_json::json!({ "pages": pages, "fields": fields })
+}
+
+fn assert_close(expected: &serde_json::Value, actual: &serde_json::Value, path: &str) {
+  use serde_json::Value;
+  match (expected, actual) {
+    (Value::Number(left), Value::Number(right)) => {
+      let (left, right) = (left.as_f64().expect("a number"), right.as_f64().expect("a number"));
+      assert!((left - right).abs() < 0.02, "{path}: {left} against {right}");
+    }
+    (Value::Array(left), Value::Array(right)) => {
+      assert_eq!(left.len(), right.len(), "{path}: the same number of entries");
+      for (index, (left, right)) in left.iter().zip(right).enumerate() {
+        assert_close(left, right, &format!("{path}[{index}]"));
+      }
+    }
+    (Value::Object(left), Value::Object(right)) => {
+      assert_eq!(left.keys().collect::<Vec<_>>(), right.keys().collect::<Vec<_>>(), "{path}: the same keys");
+      for (key, value) in left {
+        assert_close(value, &right[key], &format!("{path}.{key}"));
+      }
+    }
+    _ => assert_eq!(expected, actual, "{path}"),
+  }
+}
+
+#[test]
+fn the_walk_matches_the_checked_in_geometry_the_caret_is_held_to() {
+  let folder = typing_folder().join("captured");
+  for (name, page_limit) in CAPTURED {
+    let value = captured(name, page_limit);
+    let path = folder.join(format!("{name}.json"));
+    if std::env::var_os("UPDATE_PRESS_GATE").is_some() {
+      std::fs::create_dir_all(&folder).expect("the captured folder is created");
+      std::fs::write(&path, format!("{}\n", serde_json::to_string(&value).expect("the geometry serializes"))).expect("the geometry is written");
+    }
+    let golden: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("the captured geometry is readable")).expect("it parses");
+    assert_close(&golden, &value, name);
+  }
+}
+
+

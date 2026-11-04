@@ -120,6 +120,8 @@ import { TypstCanvasBar } from './TypstCanvasBar'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
+import { TypingSpikeOverlay } from './TypingSpike/TypingSpikeOverlay'
+import { TYPING_SPIKE_ON } from '../lib/typst/typingSpike/spikeFlag'
 
 // #############
 // # CONSTANTS #
@@ -655,6 +657,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   onKeyDown={handleKeyDown}
                   {...picker.handlers}
                >
+                  {TYPING_SPIKE_ON && <TypingSpikeOverlay scrollRef={scrollRef} shown={lastGoodResult} shownDocument={lastGoodDocument} />}
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
                   ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (

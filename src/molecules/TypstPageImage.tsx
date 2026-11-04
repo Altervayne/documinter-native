@@ -28,6 +28,8 @@ import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 
 interface TypstPageImageProps {
    page:            TypstPageDescriptor
+   /** The page's index in the document, which the latency trace matches against its target page. */
+   pageIndex:       number
    /** The page's displayed width in CSS pixels, which sets the density its image is requested at. */
    renderedWidthPx: number
    /** The page's width as a style, for a zoomed page; without it the page fills its column up to 760 px. */
@@ -57,7 +59,7 @@ interface ImageLoads {
 // # COMPONENT #
 // #############
 
-export function TypstPageImage({ page, renderedWidthPx, displayWidthPx, standbyWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
+export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthPx, standbyWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
    const boxRef   = useRef<HTMLDivElement>(null)
    const slotRef  = useRef<HTMLDivElement>(null)
    const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
@@ -120,7 +122,7 @@ export function TypstPageImage({ page, renderedWidthPx, displayWidthPx, standbyW
          setShownHash(hash)
          setShownPixelsPerPt(density)
          reportShown(hash)
-         if (isInView && url === loads.newestUrl) notePageImageShown()
+         if (isInView && url === loads.newestUrl) notePageImageShown(pageIndex)
       }
 
       if (isNear) {
@@ -128,7 +130,7 @@ export function TypstPageImage({ page, renderedWidthPx, displayWidthPx, standbyW
          return
       }
       return pageLoads.loadAtIdle(load)
-   }, [url, page, pixelsPerPt, isNear, pageLoads])
+   }, [url, page, pageIndex, pixelsPerPt, isNear, pageLoads])
 
    const isCatchingUp = shownHash !== null && shownHash !== page.hash
 

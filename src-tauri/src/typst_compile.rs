@@ -26,6 +26,7 @@ use typst_svg::SvgOptions;
 use crate::lock_recovery::lock_or_reset;
 use crate::typst_pages::{remember_hashed_pages, visual_hash, PageDescriptor};
 use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, NodeTable, RegionCache};
+use crate::typst_text_geometry::{geometry_cache, text_geometry, FieldGeometry, GeometryCache, LeafEntry, LeafTable};
 
 // ####################
 // # EMBEDDED FONTS
@@ -221,7 +222,8 @@ fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
 // `errors` and `warnings` stay as plain lines for the callers that only print.
 
 /// One compile: the pages (an SVG document each for the math preview, a `PageDescriptor` each for the live
-/// preview), any diagnostics, and each node's boxes on the pages (empty without a node table).
+/// preview), any diagnostics, each node's boxes on the pages (empty without a node table), and where each text field
+/// prints (empty, and left out, without a leaf table).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypstCompileResult<Page> {
@@ -231,6 +233,8 @@ pub struct TypstCompileResult<Page> {
   pub warnings: Vec<String>,
   pub diagnostics: Vec<TypstDiagnostic>,
   pub click_map: Vec<ClickRegion>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub text_geometry: Vec<FieldGeometry>,
   pub timings: CompileTimings,
 }
 
@@ -260,13 +264,15 @@ pub enum DiagnosticSeverity {
 
 /// Where the native time of one compile went, in milliseconds, for the frontend's latency trace. `render_ms`
 /// is the SVG rendering, or for the live preview the page hashing; `regions_ms` the node boxes' walk. Both are
-/// zero when the compile failed.
+/// zero when the compile failed. `geometry_ms` is the text fields' walk, present only when a leaf table was sent.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileTimings {
   pub compile_ms: f64,
   pub render_ms: f64,
   pub regions_ms: f64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub geometry_ms: Option<f64>,
 }
 
 // ####################
@@ -311,7 +317,8 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     warnings: Vec::new(),
     diagnostics: Vec::new(),
     click_map: Vec::new(),
-    timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0 },
+    text_geometry: Vec::new(),
+    timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None },
   }
 }
 
@@ -327,7 +334,7 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult<String> {
     let started = Instant::now();
     let options = SvgOptions::default();
     let pages = document.pages().iter().map(|page| typst_svg::svg(page, &options)).collect();
-    (pages, Vec::new(), elapsed_ms(started), 0.0)
+    LaidOut { pages, click_map: Vec::new(), text_geometry: Vec::new(), render_ms: elapsed_ms(started), regions_ms: 0.0, geometry_ms: None }
   })
 }
 
@@ -335,6 +342,16 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult<String> {
 /// and size, and each node of `nodes` gets its boxes. The frontend then fetches only the page images whose hash
 /// it has not shown yet.
 pub fn compile_files_to_preview(files: &[SourceFile], nodes: Vec<NodeEntry>) -> TypstCompileResult<PageDescriptor> {
+  compile_files_to_preview_with_geometry(files, nodes, Vec::new())
+}
+
+/// The live preview compile, plus where each text field of `leaves` prints, walked from this compile's own pages
+/// and sources. An empty leaf table walks nothing.
+pub fn compile_files_to_preview_with_geometry(
+  files: &[SourceFile],
+  nodes: Vec<NodeEntry>,
+  leaves: Vec<LeafEntry>,
+) -> TypstCompileResult<PageDescriptor> {
   let compiled = match compile_files(files) {
     Ok(compiled) => compiled,
     Err(message) => return refused(message),
@@ -349,33 +366,55 @@ pub fn compile_files_to_preview(files: &[SourceFile], nodes: Vec<NodeEntry>) -> 
     // A walk cut short by a panic can leave boxes of a half-walked page under the new table's fingerprint.
     let mut cache = lock_or_reset(region_cache(), |cache| *cache = RegionCache::default());
     let (click_map, _walked) = node_regions(document, sources, &table, &hashes, &mut cache);
-    (pages, click_map, render_ms, elapsed_ms(regions_started))
+    drop(cache);
+    let regions_ms = elapsed_ms(regions_started);
+    let (text_geometry, geometry_ms) = if leaves.is_empty() {
+      (Vec::new(), None)
+    } else {
+      let geometry_started = Instant::now();
+      let leaf_table = LeafTable::new(leaves);
+      // A walk cut short by a panic can leave a half-walked page in the cache.
+      let mut cache = lock_or_reset(geometry_cache(), |cache| *cache = GeometryCache::default());
+      let (fields, _walked) = text_geometry(document, sources, &table, &leaf_table, &hashes, &mut cache);
+      (fields, Some(elapsed_ms(geometry_started)))
+    };
+    LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms }
   })
 }
 
-/// Builds a result from a compile: `pages_of` turns a compiled document into its pages, its node boxes and the
-/// time each took. Never panics on bad input: an invalid document returns `ok = false` with its errors.
+/// What a compiled document gave: its pages, its node boxes and text fields, and the time each took.
+struct LaidOut<Page> {
+  pages: Vec<Page>,
+  click_map: Vec<ClickRegion>,
+  text_geometry: Vec<FieldGeometry>,
+  render_ms: f64,
+  regions_ms: f64,
+  geometry_ms: Option<f64>,
+}
+
+/// Builds a result from a compile: `pages_of` turns a compiled document into what it laid out. Never panics on bad
+/// input: an invalid document returns `ok = false` with its errors.
 fn finish<Page>(
   compiled: Compiled,
   table: &NodeTable,
-  pages_of: impl FnOnce(&PagedDocument, &HashMap<FileId, Source>) -> (Vec<Page>, Vec<ClickRegion>, f64, f64),
+  pages_of: impl FnOnce(&PagedDocument, &HashMap<FileId, Source>) -> LaidOut<Page>,
 ) -> TypstCompileResult<Page> {
   let Compiled { warned: Warned { output, warnings: warning_diagnostics }, compile_ms, sources } = compiled;
   let warnings = diagnostic_messages(&warning_diagnostics);
   match output {
     Ok(document) => {
-      let (pages, click_map, render_ms, regions_ms) = pages_of(&document, &sources);
+      let LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms } = pages_of(&document, &sources);
       let diagnostics = locate_diagnostics(&sources, table, &warning_diagnostics);
-      let timings = CompileTimings { compile_ms, render_ms, regions_ms };
-      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, timings }
+      let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms };
+      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, text_geometry, timings }
     }
     Err(error_diagnostics) => {
       let errors = diagnostic_messages(&error_diagnostics);
       let all_diagnostics: Vec<SourceDiagnostic> =
         error_diagnostics.iter().chain(warning_diagnostics.iter()).cloned().collect();
       let diagnostics = locate_diagnostics(&sources, table, &all_diagnostics);
-      let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0 };
-      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), timings }
+      let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None };
+      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), text_geometry: Vec::new(), timings }
     }
   }
 }
@@ -556,13 +595,18 @@ pub async fn compile_typst_to_svg(source: String) -> Result<TypstCompileResult<S
 }
 
 /// Compiles a bundle for the live preview panes: page descriptors, node boxes and diagnostics, with the page
-/// images left to the `typstpage` URI scheme. Runs on the blocking pool, and fails like `compile_typst_to_svg`.
+/// images left to the `typstpage` URI scheme, and the text fields' geometry when `leaves` is sent. Runs on the
+/// blocking pool, and fails like `compile_typst_to_svg`.
 #[tauri::command]
 pub async fn compile_typst_preview(
   files: Vec<SourceFile>,
   nodes: Vec<NodeEntry>,
+  leaves: Option<Vec<LeafEntry>>,
 ) -> Result<TypstCompileResult<PageDescriptor>, String> {
-  tauri::async_runtime::spawn_blocking(move || compile_files_to_preview(&files, nodes))
+  tauri::async_runtime::spawn_blocking(move || match leaves {
+    Some(leaves) => compile_files_to_preview_with_geometry(&files, nodes, leaves),
+    None => compile_files_to_preview(&files, nodes),
+  })
     .await
     .map_err(|join_error| join_error.to_string())
 }

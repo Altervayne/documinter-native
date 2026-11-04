@@ -4,16 +4,24 @@
  * and every SUMMARY_EVERY samples a table of p50 / p95 per segment over the recent window.
  *
  * Segments, in order:
- *   wait    edit seen by the hook -> native invoke starts (queueing behind a running compile, plus emission)
- *   ipc     invoke round trip minus the Rust compile and hashing (serialization and transfer)
+ *   react   edit origin (the commit, or the input event) -> the compile hook sees the edit: the App render
+ *   wait    edit seen by the hook -> native invoke starts, minus emit (queueing behind a running compile, promotion,
+ *           asset registration, the bundle's coalescing key)
+ *   emit    emitting the Typst sources, summed over the quarantine passes of one compile
+ *   ipc     invoke round trip minus the Rust compile, hashing and region walk (serialization and transfer)
  *   compile Rust typst::compile
  *   render  Rust page hashing (the page images are rasterized later, on request)
+ *   regions Rust node box walk
  *   image   result applied -> the first page in or near view that needed a new image has fetched, decoded and
  *           swapped it in: the PNG render in Rust, its transfer and its decode. '-' when no page in view changed.
  *   paint   image swapped in (or, with no image, result applied) -> the second animation frame after it
- *   total   edit seen -> painted
+ *   total   edit origin -> painted
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
- * compile superseded before its image lands logs nothing: the next one takes over the trace.
+ * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segment
+ * closes on the page set with `setTracePage` when there is one, else on the first page in view.
+ *
+ * To read it in a release build: run `localStorage.setItem('documinter-typst-perf', '1')` in the webview console,
+ * reload, and type in a Typst document; every compile logs a `[typst-perf]` line.
  */
 
 // #############
@@ -24,7 +32,7 @@ const STORAGE_KEY = 'documinter-typst-perf'
 const SUMMARY_EVERY = 20
 const WINDOW_SIZE = 200
 
-const SEGMENTS = ['wait', 'ipc', 'compile', 'render', 'image', 'paint', 'total'] as const
+const SEGMENTS = ['react', 'wait', 'emit', 'ipc', 'compile', 'render', 'regions', 'image', 'paint', 'total'] as const
 
 // #########
 // # TYPES #
@@ -34,10 +42,15 @@ type Segment = typeof SEGMENTS[number]
 
 /** The raw timestamps (performance.now() milliseconds) and Rust durations for one compile. */
 export interface CompileTraceSample {
+   /** When the edit began: the commit, or the input event that caused it. Never later than `editSeenAtMs`. */
+   editOriginAtMs:    number
    editSeenAtMs:      number
    invokeStartedAtMs: number | null
+   /** Time spent emitting the sources for this compile, or null when it was not measured. */
+   emitMs:            number | null
    rustCompileMs:     number | null
    rustRenderMs:      number | null
+   rustRegionsMs:     number | null
    appliedAtMs:       number
    /** When the first page in view swapped in its new image, or null when no page in view needed one. */
    imageSwappedAtMs:  number | null
@@ -68,6 +81,8 @@ export interface SegmentSummary {
 const recentSamples: SegmentDurations[] = []
 let sampleCount = 0
 let pendingTrace: PendingCompileTrace | null = null
+let editOriginAtMs: number | null = null
+let tracePage: number | null = null
 
 // ###########
 // # HELPERS #
@@ -90,16 +105,24 @@ export function isPerfTraceEnabled(): boolean {
 /** Splits a sample into its segments. A segment whose inputs are missing (an off-desktop result carries no
  *  Rust timings, a coalesced compile may have no invoke start) is null rather than a misleading number. */
 export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
-   const { editSeenAtMs, invokeStartedAtMs, rustCompileMs, rustRenderMs, appliedAtMs, imageSwappedAtMs, paintedAtMs } = sample
+   const {
+      editOriginAtMs, editSeenAtMs, invokeStartedAtMs, emitMs, rustCompileMs, rustRenderMs, rustRegionsMs, appliedAtMs,
+      imageSwappedAtMs, paintedAtMs,
+   } = sample
    const hasRust = rustCompileMs !== null && rustRenderMs !== null
    return {
-      wait:    invokeStartedAtMs !== null ? invokeStartedAtMs - editSeenAtMs : null,
-      ipc:     invokeStartedAtMs !== null && hasRust ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs : null,
+      react:   editSeenAtMs - editOriginAtMs,
+      wait:    invokeStartedAtMs !== null ? invokeStartedAtMs - editSeenAtMs - (emitMs ?? 0) : null,
+      emit:    emitMs,
+      ipc:     invokeStartedAtMs !== null && hasRust
+         ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs - (rustRegionsMs ?? 0)
+         : null,
       compile: rustCompileMs,
       render:  rustRenderMs,
+      regions: rustRegionsMs,
       image:   imageSwappedAtMs !== null ? imageSwappedAtMs - appliedAtMs : null,
       paint:   paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
-      total:   paintedAtMs - editSeenAtMs,
+      total:   paintedAtMs - editOriginAtMs,
    }
 }
 
@@ -122,6 +145,28 @@ export function summarizeSegments(samples: SegmentDurations[]): SegmentSummary[]
 
 function formatMs(value: number | null): string {
    return value === null ? '-' : value.toFixed(1)
+}
+
+// ##########
+// # ORIGIN #
+// ##########
+
+/** Notes when an edit began. The earliest origin not yet taken is kept, so a burst of edits folded into one
+ *  compile counts from its first. */
+export function noteEditOrigin(atMs: number): void {
+   editOriginAtMs ??= atMs
+}
+
+/** Hands the noted origin to the compile that serves it, and clears it. Null when no edit was noted. */
+export function takeEditOrigin(): number | null {
+   const origin = editOriginAtMs
+   editOriginAtMs = null
+   return origin
+}
+
+/** Sets the page whose swap closes the trace, or null for the first page in view. */
+export function setTracePage(index: number | null): void {
+   tracePage = index
 }
 
 // ##########
@@ -152,10 +197,12 @@ export function notePageImageRequested(): void {
    if (pendingTrace !== null) pendingTrace.imageLoadsStarted += 1
 }
 
-/** A page in or near view swapped in its newest image: the first one closes the image segment. */
-export function notePageImageShown(): void {
+/** A page in or near view swapped in its newest image: the first one closes the image segment, or with a
+ *  trace page set, only that page's swap does. */
+export function notePageImageShown(pageIndex: number): void {
    const trace = pendingTrace
    if (trace === null || trace.imageLoadsStarted === 0) return
+   if (tracePage !== null && pageIndex !== tracePage) return
    pendingTrace = null
    const imageSwappedAtMs = nowMs()
    afterNextPaint(() => recordCompileSample({ ...trace.applied, imageSwappedAtMs, paintedAtMs: nowMs() }))

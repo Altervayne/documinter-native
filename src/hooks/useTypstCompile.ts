@@ -17,7 +17,8 @@ import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
-   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, type PendingCompileTrace,
+   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, takeEditOrigin,
+   type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
 
 // -- Context Imports --
@@ -64,6 +65,8 @@ interface DocumentHistory {
 interface CompileOutcome {
    compiled:          TypstPreviewResult
    invokeStartedAtMs: number | null
+   /** Time spent emitting the sources, summed over the quarantine passes; null unless the trace is on. */
+   emitMs:            number | null
    /** The Typst document the compile served, promoted for a Documint source. */
    document:          TypstDocument
 }
@@ -121,11 +124,16 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    const requestCompileRef = useRef<((request: CompileRequest) => void) | null>(null)
    const unpaintedTraceRef = useRef<PendingCompileTrace | null>(null)
 
-   // The scheduler lives for the mount. The time of the first edit not yet picked up by a compile is kept
-   // here too, so the trace measures from the oldest keystroke a compile serves, not the newest.
+   // The scheduler lives for the mount. The times of the first edit not yet picked up by a compile (when it began,
+   // and when this hook saw it) are kept here too, so the trace measures from the oldest keystroke a compile
+   // serves, not the newest.
    useEffect(() => {
+      // An origin noted before this hook mounted belongs to no compile it serves.
+      takeEditOrigin()
       let firstUnservedEditAtMs: number | null = null
+      let firstUnservedOriginAtMs = 0
       let runEditSeenAtMs = 0
+      let runEditOriginAtMs = 0
       let slowTimer: ReturnType<typeof setTimeout> | null = null
       let settleTimer: ReturnType<typeof setTimeout> | null = null
       // The same result object comes back when an unchanged document recompiles; it paints nothing new.
@@ -169,16 +177,21 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          }, delayMs)
       }
 
-      function apply(documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null, document: TypstDocument | null): void {
+      function apply(
+         documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null, emitMs: number | null, document: TypstDocument | null,
+      ): void {
          const appliedAtMs = nowMs()
          setSettledResult({ documentKey, compiled, document })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, { compiled, document }))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
             unpaintedTraceRef.current = beginCompileTrace({
-               editSeenAtMs:  runEditSeenAtMs,
+               editOriginAtMs: runEditOriginAtMs,
+               editSeenAtMs:   runEditSeenAtMs,
                invokeStartedAtMs,
-               rustCompileMs: compiled.timings?.compileMs ?? null,
-               rustRenderMs:  compiled.timings?.renderMs ?? null,
+               emitMs,
+               rustCompileMs:  compiled.timings?.compileMs ?? null,
+               rustRenderMs:   compiled.timings?.renderMs ?? null,
+               rustRegionsMs:  compiled.timings?.regionsMs ?? null,
                appliedAtMs,
             })
          }
@@ -188,6 +201,10 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       const scheduler = createCompileScheduler<CompileRequest, CompileOutcome>({
          run: async request => {
             let invokeStartedAtMs: number | null = null
+            let emitMs: number | null = null
+            const onEmit = isPerfTraceEnabled()
+               ? (startedAtMs: number, endedAtMs: number) => { emitMs = (emitMs ?? 0) + endedAtMs - startedAtMs }
+               : undefined
             const history   = historyByDocument.get(request.documentKey)
             const isEditing = request.editedAtMs !== null && nowMs() - request.editedAtMs < PENDING_WINDOW_MS
             const { t, lang } = request
@@ -204,11 +221,13 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                   isEditing,
                },
                quarantinePanelWording(document, t),
+               onEmit,
             )
-            return { compiled, invokeStartedAtMs, document }
+            return { compiled, invokeStartedAtMs, emitMs, document }
          },
          onStart: () => {
-            runEditSeenAtMs = firstUnservedEditAtMs ?? nowMs()
+            runEditSeenAtMs   = firstUnservedEditAtMs ?? nowMs()
+            runEditOriginAtMs = firstUnservedEditAtMs === null ? runEditSeenAtMs : firstUnservedOriginAtMs
             firstUnservedEditAtMs = null
             setCompiling(true)
             clearSlowTimer()
@@ -217,14 +236,14 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          onSettle: (outcome, request) => {
             clearSlowTimer()
             recordHistory(request, outcome)
-            apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs, outcome.document)
+            apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs, outcome.emitMs, outcome.document)
             scheduleSettle(request, outcome.compiled)
          },
          onFailure: (error, request) => {
             clearSlowTimer()
             // Emitting or promoting the document threw before the compiler ran: an app failure, shown in the pane.
             reportError('typst.compile.preview', error, { documentKind: request.source.kind })
-            apply(request.documentKey, failedPreviewResult([String(error)]), null, request.source.kind === 'typst' ? request.source.document : null)
+            apply(request.documentKey, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null)
          },
          onIdle: () => {
             setCompiling(false)
@@ -233,7 +252,11 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       })
 
       requestCompileRef.current = request => {
-         firstUnservedEditAtMs ??= nowMs()
+         const originAtMs = takeEditOrigin()
+         if (firstUnservedEditAtMs === null) {
+            firstUnservedEditAtMs   = nowMs()
+            firstUnservedOriginAtMs = originAtMs ?? firstUnservedEditAtMs
+         }
          // Opening or switching to a document is not an edit, so its broken blocks show as errors at once. Nor
          // is a request that leaves the document as it was (a language switch rewording the error panels).
          const isEdit = latestRequest !== null && latestRequest.documentKey === request.documentKey && !hasSameDocument(latestRequest, request)

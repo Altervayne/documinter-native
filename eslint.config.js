@@ -70,4 +70,11 @@ export default defineConfig([
       'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
     },
   },
+  {
+    // The typing spike's overlay and its logic, split by job.
+    files: ['src/organisms/TypingSpike/*.{ts,tsx}', 'src/lib/typst/typingSpike/*.ts'],
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+    },
+  },
 ])

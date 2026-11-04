@@ -32,6 +32,7 @@ import {
 } from './lib/undoHistory'
 import { blankTypstDocument } from './lib/typst/model/blank'
 import { TYPST_DOCUMENT_LOOK } from './lib/typst/emitDocument'
+import { isPerfTraceEnabled, noteEditOrigin, nowMs } from './lib/typst/perfTrace'
 import { cloneTypstWithFreshIds } from './lib/typst/model/clone'
 import { findNode } from './lib/typst/model/nodeIndex'
 import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
@@ -371,6 +372,7 @@ export default function App() {
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
       // A tab showing a recovery copy takes no edit: it is there to compare.
       if (tabKey === null || !activeTab || readOnlyTabsRef.current.has(tabKey)) return
+      if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
       refreshHistoryFlags()

@@ -34,6 +34,7 @@ interface TypstPreviewPanelProps {
 
 interface TypstRenderedPageProps {
    page:       TypstPageDescriptor
+   pageIndex:  number
    docTheme:   'light' | 'dark'
    pageLoads:  PageLoadScheduler
    regions:    ClickRegion[]
@@ -53,7 +54,7 @@ interface TypstRenderedPageProps {
  *  The pane is user-resizable, so a ResizeObserver tracks the wrapper's pixel width and the pt->px scale
  *  rescales the regions live. A region hovers with a faint accent ring and, once selected, holds a stronger
  *  one; the click itself is wired by the parent. */
-function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onSelect, quarantine, onGoToError }: TypstRenderedPageProps) {
+function TypstRenderedPage({ page, pageIndex, docTheme, pageLoads, regions, selectedId, onSelect, quarantine, onGoToError }: TypstRenderedPageProps) {
    const wrapperRef = useRef<HTMLDivElement>(null)
    const [renderedWidth, setRenderedWidth] = useState(0)
 
@@ -76,7 +77,7 @@ function TypstRenderedPage({ page, docTheme, pageLoads, regions, selectedId, onS
 
    return (
       <div ref={wrapperRef} className="w-full max-w-[760px]">
-         <TypstPageImage page={page} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads}>
+         <TypstPageImage page={page} pageIndex={pageIndex} renderedWidthPx={renderedWidth} docTheme={docTheme} pageLoads={pageLoads}>
             {scale > 0 && regions.map(region => {
                const isSelected = selectedId === region.id
                // An error panel keeps its own tint; the accent ring alone marks it as selected or hovered.
@@ -206,6 +207,7 @@ export function TypstPreviewPanel({ documentKey, source }: TypstPreviewPanelProp
                      <TypstRenderedPage
                         key={`${documentKey}:${pageIndex}`}
                         page={page}
+                        pageIndex={pageIndex}
                         docTheme={docTheme}
                         pageLoads={pageLoads}
                         regions={lastGoodResult.clickMap.filter(region => region.page === pageIndex)}

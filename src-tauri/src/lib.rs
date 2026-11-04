@@ -24,6 +24,8 @@ mod typst_pages;
 mod typst_lift;
 // The node table sent with each compile and the node boxes walked from the laid-out pages.
 mod typst_regions;
+// Where each text field prints: its lines and glyph clusters, walked at compile time from the compile's own sources.
+mod typst_text_geometry;
 // A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.
 #[cfg(test)]
 mod typst_disk_world;

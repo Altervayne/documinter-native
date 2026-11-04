@@ -199,7 +199,7 @@ impl NodeTable {
 
   /// The repeat and the trail a copy label names, or `None` for any other label. Node ids hold dashes, a trail
   /// does not, so the trail is what follows the last dash.
-  fn copy_of_label(&self, label: Label) -> Option<(usize, Vec<u32>)> {
+  pub(crate) fn copy_of_label(&self, label: Label) -> Option<(usize, Vec<u32>)> {
     let name = label.resolve();
     let (id, trail) = name.as_str().strip_prefix(COPY_LABEL_PREFIX)?.rsplit_once('-')?;
     let repeat = *self.node_index.get(id)?;
@@ -240,6 +240,23 @@ impl NodeTable {
 
   pub fn is_empty(&self) -> bool {
     self.entries.is_empty() && self.atoms.is_empty()
+  }
+
+  /// A hash of the table's shape: its nodes, their nesting and flags, its atoms, not where they sit in the files.
+  pub(crate) fn fingerprint(&self) -> u64 {
+    self.fingerprint
+  }
+
+  pub(crate) fn has_repeats(&self) -> bool {
+    !self.repeats.is_empty()
+  }
+
+  /// The repeats holding a node, itself included, innermost first: those whose copies print it.
+  pub(crate) fn repeat_lineage(&self, node_id: &str) -> Vec<usize> {
+    let Some(&node) = self.node_index.get(node_id) else {
+      return Vec::new();
+    };
+    self.lineage[node].iter().copied().filter(|member| self.repeats.contains(member)).collect()
   }
 }
 

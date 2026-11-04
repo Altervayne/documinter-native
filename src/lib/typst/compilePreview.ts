@@ -13,7 +13,8 @@ import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
 import type { WrittenSource } from './sourceWriter'
-import type { TypstDocument } from './model/types'
+import type { NodeId, TypstDocument } from './model/types'
+import type { QuarantinedNode } from './emitDocument'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
@@ -30,6 +31,8 @@ import {
 import { collectImageDataUrls, isMissingAssetMessage } from './assetTable'
 import { regionsInContainers } from './regionGeometry'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
+import { textLeafTable } from './textLeafTable'
+import { sendsLeafTable } from './typingSpike/spikeFlag'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
@@ -82,11 +85,37 @@ export interface ClickRegion {
 }
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math
- *  preview, page hashing for the live preview, and the node boxes' glyph walk. */
+ *  preview, page hashing for the live preview, the node boxes' glyph walk, and the text fields' walk when a leaf
+ *  table was sent. */
 export interface TypstCompileTimings {
-   compileMs:  number
-   renderMs:   number
-   regionsMs?: number
+   compileMs:   number
+   renderMs:    number
+   regionsMs?:  number
+   geometryMs?: number
+}
+
+/** One glyph cluster of a text field: `[modelStart, modelEnd, x, advance]`, offsets in UTF-16 units of the field's
+ *  text, x and advance in page points. Start and end are equal for a glyph standing for no text (an inserted
+ *  hyphen). */
+export type GeometryCluster = [number, number, number, number]
+
+/** One line of a field on a page, in page points: the tallest ascender's top, the baseline, the height down to the
+ *  deepest descender, and the clusters from left to right. */
+export interface GeometryLine {
+   top:      number
+   baseline: number
+   height:   number
+   clusters: GeometryCluster[]
+}
+
+/** Where one text field prints on one page: its node and field key (textLeafTable.ts), the copy's trail when it
+ *  prints in a repeat, its lines from top to bottom. */
+export interface FieldGeometry {
+   page:  number
+   node:  string
+   field: string
+   copy?: number[]
+   lines: GeometryLine[]
 }
 
 /** One compiler diagnostic as the native side reports it: where it points (a file, a UTF-8 byte range, and the
@@ -141,7 +170,8 @@ export interface TypstCompileResult extends TypstCompileResultFields<NativeDiagn
 
 /** The preview command's result as it crosses the invoke boundary. */
 interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
-   pages: TypstPageDescriptor[]
+   pages:         TypstPageDescriptor[]
+   textGeometry?: FieldGeometry[]
 }
 
 /** The live preview's result: one descriptor per page in order, diagnostics placed in their nodes.
@@ -153,6 +183,8 @@ export interface TypstPreviewResult extends TypstCompileResultFields<TypstDiagno
    atomBoxes?:   AtomBox[]
    /** Where each range of text carrying rules printed. */
    rangeBoxes?:  RangeBox[]
+   /** Where each text field printed, when the compile was sent a leaf table. */
+   textGeometry?: FieldGeometry[]
 }
 
 /** A failed preview result built on this side, carrying only its error lines. */
@@ -189,13 +221,15 @@ let lastInvokeStartedAtMs = 0
  *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles coalesce onto
  *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
  *  first and named by path in the source. `onInvokeStart` receives the performance.now() time each serving
- *  invoke began (the shared one when the call coalesced), for the latency trace. */
+ *  invoke began (the shared one when the call coalesced), for the latency trace; `onEmit` receives the start and
+ *  end time of each emission of the sources (one per quarantine pass), when given. */
 export async function compileTypstPreview(
    document:      TypstDocument,
    envelope:      TypstEnvelope,
    onInvokeStart: ((startedAtMs: number) => void) | undefined,
    history:       QuarantineHistory,
    wording:       QuarantinePanelWording,
+   onEmit?:       (startedAtMs: number, endedAtMs: number) => void,
 ): Promise<TypstPreviewResult> {
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
@@ -212,8 +246,14 @@ export async function compileTypstPreview(
       forgetCoalescedCompile(bundle)
       return compileBundleCoalesced(bundle, document, onInvokeStart)
    }
+   const emit = (quarantine: ReadonlyMap<NodeId, QuarantinedNode>): WrittenSource => {
+      const startedAtMs = onEmit === undefined ? 0 : performance.now()
+      const written = emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
+      onEmit?.(startedAtMs, performance.now())
+      return written
+   }
    const result = await compileWithQuarantine(
-      quarantine => emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine)),
+      emit,
       compile,
       history,
       wording,
@@ -250,6 +290,7 @@ function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, 
          const result = await invoke<NativePreviewResult>('compile_typst_preview', {
             files: bundleFiles(bundle),
             nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
+            ...(sendsLeafTable() ? { leaves: textLeafTable(bundle.sourceMap) } : {}),
          })
          return placeDiagnostics(result, bundle.sourceMap)
       } catch (error) {
