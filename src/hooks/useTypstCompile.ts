@@ -8,7 +8,9 @@ import type { FlowNode, NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { TypstEnvelope } from '../lib/typst/emitDocument'
 
 // -- Lib Imports --
-import { compileTypstPreview, failedPreviewResult, type TypstPreviewResult } from '../lib/typst/compilePreview'
+import {
+   compileTypstPreview, compileTypstPreviewAhead, failedPreviewResult, type InvokeStamp, type TypstPreviewResult,
+} from '../lib/typst/compilePreview'
 import { createCompileScheduler } from '../lib/typst/compileScheduler'
 import { reportError } from '../lib/errors'
 import { nextLastGoodNodes, regionHeightsPt } from '../lib/typst/quarantineCompile'
@@ -17,7 +19,7 @@ import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
-   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, takeEditOrigin,
+   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, observeLongFrames, takeEditOrigin,
    type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
 
@@ -64,7 +66,8 @@ interface DocumentHistory {
 
 interface CompileOutcome {
    compiled:          TypstPreviewResult
-   invokeStartedAtMs: number | null
+   /** The native invoke that served the compile's first pass, or null when none did. */
+   invokeStamp:       InvokeStamp | null
    /** Time spent emitting the sources, summed over the quarantine passes; null unless the trace is on. */
    emitMs:            number | null
    /** The Typst document the compile served, promoted for a Documint source. */
@@ -130,10 +133,12 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    useEffect(() => {
       // An origin noted before this hook mounted belongs to no compile it serves.
       takeEditOrigin()
+      if (isPerfTraceEnabled()) observeLongFrames()
       let firstUnservedEditAtMs: number | null = null
       let firstUnservedOriginAtMs = 0
       let runEditSeenAtMs = 0
       let runEditOriginAtMs = 0
+      let runStartedAtMs = 0
       let slowTimer: ReturnType<typeof setTimeout> | null = null
       let settleTimer: ReturnType<typeof setTimeout> | null = null
       // The same result object comes back when an unchanged document recompiles; it paints nothing new.
@@ -178,20 +183,29 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       }
 
       function apply(
-         documentKey: string, compiled: TypstPreviewResult, invokeStartedAtMs: number | null, emitMs: number | null, document: TypstDocument | null,
+         documentKey: string, compiled: TypstPreviewResult, invokeStamp: InvokeStamp | null, emitMs: number | null, document: TypstDocument | null,
       ): void {
          const appliedAtMs = nowMs()
          setSettledResult({ documentKey, compiled, document })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, { compiled, document }))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
+            // A compile started ahead of the render for this edit is the one the trace follows. An invoke that
+            // started before this run for any other reason served an earlier identical compile, which this run
+            // did not wait on: its invoke segments are left out.
+            const ahead = invokeStamp !== null && invokeStamp.ahead !== null && invokeStamp.ahead.requestedAtMs >= runEditOriginAtMs
+               ? invokeStamp.ahead
+               : null
+            const servedThisRun = invokeStamp !== null && (ahead !== null || invokeStamp.startedAtMs >= runStartedAtMs)
             unpaintedTraceRef.current = beginCompileTrace({
-               editOriginAtMs: runEditOriginAtMs,
-               editSeenAtMs:   runEditSeenAtMs,
-               invokeStartedAtMs,
-               emitMs,
-               rustCompileMs:  compiled.timings?.compileMs ?? null,
-               rustRenderMs:   compiled.timings?.renderMs ?? null,
-               rustRegionsMs:  compiled.timings?.regionsMs ?? null,
+               editOriginAtMs:    runEditOriginAtMs,
+               requestedAtMs:     ahead?.requestedAtMs ?? runEditSeenAtMs,
+               runStartedAtMs:    ahead?.requestedAtMs ?? runStartedAtMs,
+               invokeStartedAtMs: servedThisRun ? invokeStamp.startedAtMs : null,
+               emitMs:            ahead?.emitMs ?? emitMs,
+               rustCompileMs:     compiled.timings?.compileMs ?? null,
+               rustRenderMs:      compiled.timings?.renderMs ?? null,
+               rustRegionsMs:     compiled.timings?.regionsMs ?? null,
+               rustGeometryMs:    compiled.timings?.geometryMs ?? null,
                appliedAtMs,
             })
          }
@@ -200,7 +214,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 
       const scheduler = createCompileScheduler<CompileRequest, CompileOutcome>({
          run: async request => {
-            let invokeStartedAtMs: number | null = null
+            let invokeStamp: InvokeStamp | null = null
             let emitMs: number | null = null
             const onEmit = isPerfTraceEnabled()
                ? (startedAtMs: number, endedAtMs: number) => { emitMs = (emitMs ?? 0) + endedAtMs - startedAtMs }
@@ -214,7 +228,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             const compiled = await compileTypstPreview(
                document,
                envelopeOf(request.source, document, t, lang),
-               startedAtMs => { invokeStartedAtMs ??= startedAtMs },
+               stamp => { invokeStamp ??= stamp },
                {
                   lastGoodNodes: history?.lastGoodNodes ?? new Map(),
                   heightsPt:     history?.heightsPt ?? new Map(),
@@ -223,11 +237,12 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                quarantinePanelWording(document, t),
                onEmit,
             )
-            return { compiled, invokeStartedAtMs, emitMs, document }
+            return { compiled, invokeStamp, emitMs, document }
          },
          onStart: () => {
             runEditSeenAtMs   = firstUnservedEditAtMs ?? nowMs()
             runEditOriginAtMs = firstUnservedEditAtMs === null ? runEditSeenAtMs : firstUnservedOriginAtMs
+            runStartedAtMs    = nowMs()
             firstUnservedEditAtMs = null
             setCompiling(true)
             clearSlowTimer()
@@ -236,7 +251,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          onSettle: (outcome, request) => {
             clearSlowTimer()
             recordHistory(request, outcome)
-            apply(request.documentKey, outcome.compiled, outcome.invokeStartedAtMs, outcome.emitMs, outcome.document)
+            apply(request.documentKey, outcome.compiled, outcome.invokeStamp, outcome.emitMs, outcome.document)
             scheduleSettle(request, outcome.compiled)
          },
          onFailure: (error, request) => {
@@ -299,6 +314,17 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    }
 
    return { result, resultDocument, lastGoodResult, lastGoodDocument, isCompiling, isCompileSlow, recompile }
+}
+
+// ###########
+// # AHEAD   #
+// ###########
+
+/** Starts the compile of a Typst document just edited before the app renders the edit, with the envelope the page
+ *  canvas compiles it with, so the canvas's own compile of that document coalesces onto it. False when nothing
+ *  started (see compileTypstPreviewAhead). */
+export function compileTypstEditAhead(document: TypstDocument, title: string, t: T, lang: Lang): boolean {
+   return compileTypstPreviewAhead(document, envelopeOf({ kind: 'typst', document, title }, document, t, lang), nowMs())
 }
 
 // ###########

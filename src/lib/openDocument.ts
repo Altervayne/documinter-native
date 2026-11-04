@@ -9,7 +9,7 @@ import { keepPressView } from './typst/model/pressSampleOperations'
 import { settleImageFrames } from './typst/model/placedOperations'
 
 // -- Type Imports --
-import type { DocState, OpenDocument } from '../types'
+import type { DocState, OpenDocument, SaveStatus } from '../types'
 import type { NodeId, OperationResult, TypstDocument } from './typst/model/types'
 import type { DocPresentation, LoadedDocument } from './documentRecord'
 import type { DocSnapshot } from './undoHistory'
@@ -42,6 +42,13 @@ export function withRestoredSnapshot(document: OpenDocument, snapshot: DocSnapsh
       return withSnapshot(document, { ...snapshot, typst: keepPressView(snapshot.typst, document.typst) })
    }
    return withSnapshot(document, snapshot)
+}
+
+/** The tabs with one tab's save status set. The same list comes back when that status is already set (or the tab is
+ *  gone), so a status written again on every edit renders nothing. */
+export function withTabSaveStatus(documents: OpenDocument[], tabKey: string, status: SaveStatus): OpenDocument[] {
+   if (!documents.some(document => document.tabKey === tabKey && document.saveStatus !== status)) return documents
+   return documents.map(document => document.tabKey === tabKey ? { ...document, saveStatus: status } : document)
 }
 
 /** A node operation applied to a Typst tab: the tab holding the new document and the ids the operation

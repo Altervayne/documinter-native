@@ -1,21 +1,27 @@
 /*
  * Developer latency trace for the live Typst render, from an edit to the painted page. Off unless
  * localStorage `documinter-typst-perf` is '1'; it only ever writes to the console. Each sample logs one line,
- * and every SUMMARY_EVERY samples a table of p50 / p95 per segment over the recent window.
+ * and every SUMMARY_EVERY samples a table of p50 / p95 per segment over the recent window. While it is on, every
+ * long animation frame the browser reports logs a `long frame` line naming its slowest scripts.
  *
- * Segments, in order:
- *   react   edit origin (the commit, or the input event) -> the compile hook sees the edit: the App render
- *   wait    edit seen by the hook -> native invoke starts, minus emit (queueing behind a running compile, promotion,
- *           asset registration, the bundle's coalescing key)
- *   emit    emitting the Typst sources, summed over the quarantine passes of one compile
- *   ipc     invoke round trip minus the Rust compile, hashing and region walk (serialization and transfer)
- *   compile Rust typst::compile
- *   render  Rust page hashing (the page images are rasterized later, on request)
- *   regions Rust node box walk
- *   image   result applied -> the first page in or near view that needed a new image has fetched, decoded and
- *           swapped it in: the PNG render in Rust, its transfer and its decode. '-' when no page in view changed.
- *   paint   image swapped in (or, with no image, result applied) -> the second animation frame after it
- *   total   edit origin -> painted
+ * Segments, in order (they sum to the total):
+ *   react    edit origin (the commit, or the input event) -> the compile serving it is requested: the commit
+ *            itself when the commit compiles ahead of the render, else the App render up to the compile hook
+ *   flush    request -> the compile starts running: the rest of the effect flush, the scheduler's microtask and a
+ *            compile still running ahead of it. Zero for a compile started ahead of the render.
+ *   prepare  compile running -> native invoke starts, minus emit: asset registration, the bundle's coalescing key,
+ *            the node, atom and leaf tables
+ *   emit     emitting the Typst sources, summed over the quarantine passes of one compile
+ *   ipc      invoke round trip minus the Rust timings below: serialization, transfer, and for a compile started
+ *            ahead of the render, the wait for the compiler to finish the compile before it
+ *   compile  Rust typst::compile
+ *   render   Rust page hashing (the page images are rasterized later, on request)
+ *   regions  Rust node box walk
+ *   geometry Rust text field walk, when a leaf table was sent
+ *   image    result applied -> the first page in or near view that needed a new image has fetched, decoded and
+ *            swapped it in: the PNG render in Rust, its transfer and its decode. '-' when no page in view changed.
+ *   paint    image swapped in (or, with no image, result applied) -> the first task after the next animation frame
+ *   total    edit origin -> painted
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
  * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segment
  * closes on the page set with `setTracePage` when there is one, else on the first page in view.
@@ -31,8 +37,12 @@
 const STORAGE_KEY = 'documinter-typst-perf'
 const SUMMARY_EVERY = 20
 const WINDOW_SIZE = 200
+const LONG_FRAME_ENTRY_TYPE = 'long-animation-frame'
+const LONG_FRAME_TOP_SCRIPTS = 3
 
-const SEGMENTS = ['react', 'wait', 'emit', 'ipc', 'compile', 'render', 'regions', 'image', 'paint', 'total'] as const
+const SEGMENTS = [
+   'react', 'flush', 'prepare', 'emit', 'ipc', 'compile', 'render', 'regions', 'geometry', 'image', 'paint', 'total',
+] as const
 
 // #########
 // # TYPES #
@@ -42,15 +52,20 @@ type Segment = typeof SEGMENTS[number]
 
 /** The raw timestamps (performance.now() milliseconds) and Rust durations for one compile. */
 export interface CompileTraceSample {
-   /** When the edit began: the commit, or the input event that caused it. Never later than `editSeenAtMs`. */
+   /** When the edit began: the commit, or the input event that caused it. Never later than `requestedAtMs`. */
    editOriginAtMs:    number
-   editSeenAtMs:      number
+   /** When the compile serving the edit was requested: the compile hook seeing the edit, or the commit that
+    *  compiled ahead of the render. */
+   requestedAtMs:     number
+   /** When that compile started running; equal to `requestedAtMs` for a compile started ahead of the render. */
+   runStartedAtMs:    number
    invokeStartedAtMs: number | null
    /** Time spent emitting the sources for this compile, or null when it was not measured. */
    emitMs:            number | null
    rustCompileMs:     number | null
    rustRenderMs:      number | null
    rustRegionsMs:     number | null
+   rustGeometryMs:    number | null
    appliedAtMs:       number
    /** When the first page in view swapped in its new image, or null when no page in view needed one. */
    imageSwappedAtMs:  number | null
@@ -74,6 +89,27 @@ export interface SegmentSummary {
    p95:     number | null
 }
 
+/** One script of a long animation frame, as the browser reports it. */
+export interface LongFrameScript {
+   duration:           number
+   invoker:            string
+   invokerType:        string
+   sourceURL:          string
+   sourceFunctionName: string
+   sourceCharPosition: number
+}
+
+/** The part of a `long-animation-frame` performance entry the trace reads; the DOM types of this build do not
+ *  carry it. */
+export interface LongFrameEntry {
+   startTime:           number
+   duration:            number
+   blockingDuration:    number
+   renderStart:         number
+   styleAndLayoutStart: number
+   scripts:             readonly LongFrameScript[]
+}
+
 // #########
 // # STATE #
 // #########
@@ -83,6 +119,7 @@ let sampleCount = 0
 let pendingTrace: PendingCompileTrace | null = null
 let editOriginAtMs: number | null = null
 let tracePage: number | null = null
+let longFrameObserver: PerformanceObserver | null = null
 
 // ###########
 // # HELPERS #
@@ -106,23 +143,25 @@ export function isPerfTraceEnabled(): boolean {
  *  Rust timings, a coalesced compile may have no invoke start) is null rather than a misleading number. */
 export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
    const {
-      editOriginAtMs, editSeenAtMs, invokeStartedAtMs, emitMs, rustCompileMs, rustRenderMs, rustRegionsMs, appliedAtMs,
-      imageSwappedAtMs, paintedAtMs,
+      editOriginAtMs, requestedAtMs, runStartedAtMs, invokeStartedAtMs, emitMs, rustCompileMs, rustRenderMs,
+      rustRegionsMs, rustGeometryMs, appliedAtMs, imageSwappedAtMs, paintedAtMs,
    } = sample
    const hasRust = rustCompileMs !== null && rustRenderMs !== null
    return {
-      react:   editSeenAtMs - editOriginAtMs,
-      wait:    invokeStartedAtMs !== null ? invokeStartedAtMs - editSeenAtMs - (emitMs ?? 0) : null,
-      emit:    emitMs,
-      ipc:     invokeStartedAtMs !== null && hasRust
-         ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs - (rustRegionsMs ?? 0)
+      react:    requestedAtMs - editOriginAtMs,
+      flush:    runStartedAtMs - requestedAtMs,
+      prepare:  invokeStartedAtMs !== null ? invokeStartedAtMs - runStartedAtMs - (emitMs ?? 0) : null,
+      emit:     emitMs,
+      ipc:      invokeStartedAtMs !== null && hasRust
+         ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs - (rustRegionsMs ?? 0) - (rustGeometryMs ?? 0)
          : null,
-      compile: rustCompileMs,
-      render:  rustRenderMs,
-      regions: rustRegionsMs,
-      image:   imageSwappedAtMs !== null ? imageSwappedAtMs - appliedAtMs : null,
-      paint:   paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
-      total:   paintedAtMs - editOriginAtMs,
+      compile:  rustCompileMs,
+      render:   rustRenderMs,
+      regions:  rustRegionsMs,
+      geometry: rustGeometryMs,
+      image:    imageSwappedAtMs !== null ? imageSwappedAtMs - appliedAtMs : null,
+      paint:    paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
+      total:    paintedAtMs - editOriginAtMs,
    }
 }
 
@@ -145,6 +184,20 @@ export function summarizeSegments(samples: SegmentDurations[]): SegmentSummary[]
 
 function formatMs(value: number | null): string {
    return value === null ? '-' : value.toFixed(1)
+}
+
+/** Runs `callback` in a task of its own, after whatever the current task and its microtasks do. */
+function inNextTask(callback: () => void): void {
+   if (typeof MessageChannel === 'undefined') {
+      setTimeout(callback, 0)
+      return
+   }
+   const channel = new MessageChannel()
+   channel.port1.onmessage = () => {
+      channel.port1.close()
+      callback()
+   }
+   channel.port2.postMessage(null)
 }
 
 // ##########
@@ -173,16 +226,18 @@ export function setTracePage(index: number | null): void {
 // # RECORD #
 // ##########
 
-/** Runs `callback` on the second animation frame from now, by which point the frame carrying the current DOM
- *  has been presented. Returns a cancel. */
+/** Runs `callback` in the first task after the next animation frame: the frame carrying the current DOM has been
+ *  handed to the compositor by then, and no later frame is counted. Returns a cancel. */
 export function afterNextPaint(callback: () => void): () => void {
-   let secondFrame = 0
-   const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(callback)
+   let isCancelled = false
+   const frame = requestAnimationFrame(() => {
+      inNextTask(() => {
+         if (!isCancelled) callback()
+      })
    })
    return () => {
-      cancelAnimationFrame(firstFrame)
-      cancelAnimationFrame(secondFrame)
+      isCancelled = true
+      cancelAnimationFrame(frame)
    }
 }
 
@@ -231,4 +286,44 @@ export function recordCompileSample(sample: CompileTraceSample): void {
          segment, p50: formatMs(p50), p95: formatMs(p95),
       })))
    }
+}
+
+// ###############
+// # LONG FRAMES #
+// ###############
+
+/** One script of a long frame: its time, what ran it, and where its code lives (the file name, without the
+ *  path or the query). */
+function describeScript(script: LongFrameScript): string {
+   const file = script.sourceURL.split(/[?#]/)[0].split('/').pop() ?? ''
+   const source = file === '' ? '' : ` ${file}:${script.sourceCharPosition}`
+   const name = script.sourceFunctionName === '' ? '' : ` ${script.sourceFunctionName}`
+   return `${script.duration.toFixed(1)} ms ${script.invokerType} ${script.invoker}${name}${source}`
+}
+
+/** The console line of a long animation frame: its duration, how long it blocked input, its rendering and layout
+ *  time, and its slowest scripts first. */
+export function describeLongFrame(entry: LongFrameEntry): string {
+   const endMs = entry.startTime + entry.duration
+   const renderMs = entry.renderStart > 0 ? endMs - entry.renderStart : 0
+   const layoutMs = entry.styleAndLayoutStart > 0 ? endMs - entry.styleAndLayoutStart : 0
+   const scripts = [...entry.scripts]
+      .sort((left, right) => right.duration - left.duration)
+      .slice(0, LONG_FRAME_TOP_SCRIPTS)
+      .map(describeScript)
+   const head = `[typst-perf] long frame ${entry.duration.toFixed(1)} ms (blocking ${entry.blockingDuration.toFixed(1)}, `
+      + `render ${renderMs.toFixed(1)}, layout ${layoutMs.toFixed(1)})`
+   return scripts.length === 0 ? head : `${head} | ${scripts.join(' | ')}`
+}
+
+/** Starts logging the long animation frames, once per session. Does nothing where the browser does not report
+ *  them. */
+export function observeLongFrames(): void {
+   if (longFrameObserver !== null || typeof PerformanceObserver === 'undefined') return
+   if (!(PerformanceObserver.supportedEntryTypes ?? []).includes(LONG_FRAME_ENTRY_TYPE)) return
+   longFrameObserver = new PerformanceObserver(list => {
+      if (!isPerfTraceEnabled()) return
+      for (const entry of list.getEntries()) console.log(describeLongFrame(entry as unknown as LongFrameEntry))
+   })
+   longFrameObserver.observe({ type: LONG_FRAME_ENTRY_TYPE, buffered: false })
 }

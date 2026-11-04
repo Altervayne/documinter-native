@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { liftPixelsPerPt, pageImagePath, pagePixelsPerPt, PIXELS_PER_PT_STEP, requestedPixelsPerPt } from './pageImage'
+import { liftPixelsPerPt, MIN_PIXELS_PER_PT, pageImagePath, pagePixelsPerPt, requestedPixelsPerPt } from './pageImage'
 import { pageDisplayWidthPx, percentZoom } from './canvasZoom'
 import type { TypstPageDescriptor } from './compilePreview'
 
@@ -14,25 +14,40 @@ function densityAt(page: TypstPageDescriptor, percent: number, devicePixelRatio:
 }
 
 describe('pagePixelsPerPt', () => {
-   it('matches one image pixel to one screen pixel, rounded up to the next step', () => {
-      // 760 CSS px at 1.5x is 1140 screen px over 595.28 pt: 1.915 px per pt.
-      expect(pagePixelsPerPt(A4, 760, 1.5)).toBe(2)
-      expect(pagePixelsPerPt(A4, 760, 1)).toBe(1.5)
+   it('matches one image pixel to one screen pixel, rounded up to a thousandth', () => {
+      // 760 CSS px at 1.5x is 1140 screen px over 595.28 pt: 1.9150 px per pt.
+      expect(pagePixelsPerPt(A4, 760, 1.5)).toBe(1.916)
+      expect(pagePixelsPerPt(A4, 760, 1)).toBe(1.277)
+      expect(pagePixelsPerPt(LETTER, 760, 1)).toBe(1.242)
    })
 
    it('keeps a density that sits on a step', () => {
       expect(pagePixelsPerPt({ ...A4, widthPt: 500 }, 1000, 1)).toBe(2)
    })
 
-   it('reuses the density across a small resize', () => {
-      expect(pagePixelsPerPt(A4, 700, 1.5)).toBe(pagePixelsPerPt(A4, 720, 1.5))
+   it('gives the image at least as many pixels as the screen shows', () => {
+      for (const width of [120, 333, 599, 760, 1311.7]) {
+         for (const devicePixelRatio of [1, 1.25, 1.5, 2]) {
+            const density = pagePixelsPerPt(A4, width, devicePixelRatio) ?? 0
+            expect(A4.widthPt * density).toBeGreaterThanOrEqual(width * devicePixelRatio - 1e-6)
+            expect(Math.round(density * 1000)).toBeCloseTo(density * 1000, 6)
+         }
+      }
    })
 
-   it('always lands on a step', () => {
-      for (const width of [120, 333, 599, 760]) {
-         const density = pagePixelsPerPt(A4, width, 1.25) ?? 0
-         expect(Number.isInteger(density / PIXELS_PER_PT_STEP)).toBe(true)
-      }
+   it('follows the device pixel ratio and the zoom', () => {
+      expect(densityAt(A4, 100, 1)).toBe(1.334)
+      expect(densityAt(A4, 100, 2)).toBe(2.667)
+      expect(densityAt(A4, 200, 1)).toBe(2.667)
+      expect(densityAt(A4, 50, 1)).toBe(0.667)
+   })
+
+   it('keeps a floor for a page shown small', () => {
+      expect(densityAt(A4, 25, 1)).toBe(MIN_PIXELS_PER_PT)
+      expect(pagePixelsPerPt(A4, 120, 1)).toBe(MIN_PIXELS_PER_PT)
+      const poster: TypstPageDescriptor = { ...A4, widthPt: 10000, heightPt: 10000 }
+      const density = pagePixelsPerPt(poster, 200, 1) ?? 0
+      expect((10000 * density) ** 2).toBeLessThanOrEqual(32_000_000)
    })
 
    it('caps the density of a small page shown large', () => {
@@ -56,15 +71,15 @@ describe('pageImagePath', () => {
 })
 
 describe('the density at 300%, under the 32 megapixel cap', () => {
-   it('gives A4 its full density at 1x and 97% of it at 2x', () => {
+   it('gives A4 its full density at 1x and nearly all of it at 2x', () => {
       expect(densityAt(A4, 300, 1)).toBe(4)
-      expect(densityAt(A4, 300, 2)).toBe(7.75)
-      expect((A4.widthPt * 7.75) * (A4.heightPt * 7.75)).toBeLessThanOrEqual(32_000_000)
+      expect(densityAt(A4, 300, 2)).toBe(7.99)
+      expect((A4.widthPt * 7.99) * (A4.heightPt * 7.99)).toBeLessThanOrEqual(32_000_000)
    })
 
    it('gives A3 its full density at 1x and a capped one at 2x, slightly soft', () => {
       expect(densityAt(A3, 300, 1)).toBe(4)
-      expect(densityAt(A3, 300, 2)).toBe(5.5)
+      expect(densityAt(A3, 300, 2)).toBe(5.65)
    })
 
    it('gives US Letter its full density at 2x', () => {

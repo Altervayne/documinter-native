@@ -12,7 +12,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
 // -- Type Imports --
-import type { WrittenSource } from './sourceWriter'
+import type { SourceFile, WrittenSource } from './sourceWriter'
 import type { NodeId, TypstDocument } from './model/types'
 import type { QuarantinedNode } from './emitDocument'
 
@@ -28,7 +28,7 @@ import { atomTable, rangeAtomTable, splitAtomBoxes, type AtomBox, type RangeBox 
 import {
    compileWithQuarantine, type QuarantineHistory, type QuarantinedBlockReport, type QuarantinePanelWording,
 } from './quarantineCompile'
-import { collectImageDataUrls, isMissingAssetMessage } from './assetTable'
+import { collectImageDataUrls, isMissingAssetMessage, type AssetPathResolver } from './assetTable'
 import { regionsInContainers } from './regionGeometry'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
@@ -207,12 +207,33 @@ export function placeDiagnostics(result: NativePreviewResult, sourceMap: SourceM
    }
 }
 
-// Coalesces identical compiles onto one native invoke: the last requested bundle keyed to its in-flight (or
-// resolved) promise. Two render panes recompiling the same edit, or an unchanged recompile, then share a single
-// compile instead of doing the work twice. Only the latest bundle is kept; a new one replaces it.
-let lastCompileKey:     string | null = null
-let lastCompilePromise: Promise<TypstPreviewResult> | null = null
-let lastInvokeStartedAtMs = 0
+/** When the native invoke serving a compile started, for the latency trace. `ahead` is set when that invoke was
+ *  started ahead of the render (compileTypstPreviewAhead): when it was requested and how long its emission took,
+ *  in milliseconds. */
+export interface InvokeStamp {
+   startedAtMs: number
+   ahead:       { requestedAtMs: number; emitMs: number } | null
+}
+
+/** One native compile shared by every identical call: the files that identify it, its result, and its stamp. */
+interface SharedCompile {
+   files:   SourceFile[]
+   promise: Promise<TypstPreviewResult>
+   stamp:   InvokeStamp
+}
+
+// Coalesces identical compiles onto one native invoke: the last requested bundle with its in-flight (or resolved)
+// result. Two render panes recompiling the same edit, or an unchanged recompile, then share a single compile
+// instead of doing the work twice. Only the latest bundle is kept; a new one replaces it. A compile started ahead
+// of the render waits in its own slot until the preview compile of the same bundle takes it, so a compile started
+// meanwhile cannot push it out.
+let lastCompile:  SharedCompile | null = null
+let aheadCompile: SharedCompile | null = null
+let invokesInFlight = 0
+
+// The asset resolver of the last preparation and the images it covered, which a compile started ahead of the
+// render reuses while the document still holds the same images.
+let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver } | null = null
 
 /** Emit the document's project bundle and compile it to page descriptors and node boxes through the native
  *  command. Off-desktop there is no compiler, so this returns the NOT_TAURI sentinel; a thrown invoke (a
@@ -220,13 +241,13 @@ let lastInvokeStartedAtMs = 0
  *  that fail on their own are quarantined and the rest compiles again (see compileWithQuarantine), with
  *  `history` supplying their stand-ins and `wording` their error panels' text. Identical compiles coalesce onto
  *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
- *  first and named by path in the source. `onInvokeStart` receives the performance.now() time each serving
- *  invoke began (the shared one when the call coalesced), for the latency trace; `onEmit` receives the start and
- *  end time of each emission of the sources (one per quarantine pass), when given. */
+ *  first and named by path in the source. `onInvokeStart` receives the stamp of each serving invoke (the shared
+ *  one when the call coalesced), for the latency trace; `onEmit` receives the start and end time of each emission
+ *  of the sources (one per quarantine pass), when given. */
 export async function compileTypstPreview(
    document:      TypstDocument,
    envelope:      TypstEnvelope,
-   onInvokeStart: ((startedAtMs: number) => void) | undefined,
+   onInvokeStart: ((stamp: InvokeStamp) => void) | undefined,
    history:       QuarantineHistory,
    wording:       QuarantinePanelWording,
    onEmit?:       (startedAtMs: number, endedAtMs: number) => void,
@@ -235,6 +256,7 @@ export async function compileTypstPreview(
 
    const dataUrls = collectImageDataUrls(document)
    const assetPathFor = await nativeAssetTable.prepare(dataUrls)
+   lastPrepared = { dataUrls, assetPathFor }
    let hasReregistered = false
    const compile = async (bundle: WrittenSource): Promise<TypstPreviewResult> => {
       const result = await compileBundleCoalesced(bundle, document, onInvokeStart)
@@ -262,52 +284,89 @@ export async function compileTypstPreview(
    return { ...result, clickMap: regionsInContainers(result.clickMap, result.pages, document) }
 }
 
-// The node table is derived from the files, so the files alone identify a compile.
-function coalescingKey(bundle: WrittenSource): string {
-   return bundleFiles(bundle).map(file => `${file.path}\u0000${file.text}`).join('\u0000\u0000')
+/** Starts the native compile of the document's first pass at once, without waiting on anything, so the compiler
+ *  works while the app renders the edit; the preview compile of the same document then coalesces onto it instead
+ *  of invoking again. Nothing starts (false) off-desktop, while another preview invoke is in the compiler (the
+ *  compile scheduler keeps only the newest edit for then), when the document holds images the last preparation did
+ *  not cover, or when emitting throws (the preview compile reports it). */
+export function compileTypstPreviewAhead(document: TypstDocument, envelope: TypstEnvelope, requestedAtMs: number): boolean {
+   if (!isTauri() || invokesInFlight > 0 || lastPrepared === null) return false
+   const prepared = lastPrepared
+   const dataUrls = collectImageDataUrls(document)
+   if (dataUrls.length !== prepared.dataUrls.length || dataUrls.some((dataUrl, index) => dataUrl !== prepared.dataUrls[index])) return false
+   let bundle: WrittenSource
+   const emitStartedAtMs = performance.now()
+   try {
+      bundle = emitTypstDocument(document, envelope, previewEmitOptions(prepared.assetPathFor, new Map()))
+   } catch {
+      // The preview compile emits the same document and reports the failure.
+      return false
+   }
+   const emitMs = performance.now() - emitStartedAtMs
+   aheadCompile = startNativeCompile(bundle, document, { requestedAtMs, emitMs })
+   return true
+}
+
+/** True when two bundles hold the same files. The node table is derived from the files, so the files alone
+ *  identify a compile. */
+function hasSameFiles(left: readonly SourceFile[], right: readonly SourceFile[]): boolean {
+   return left.length === right.length && left.every((file, index) => file.path === right[index].path && file.text === right[index].text)
 }
 
 /** Drops the shared result for this compile, so the next identical call invokes the compiler again. */
 function forgetCoalescedCompile(bundle: WrittenSource): void {
-   if (lastCompileKey !== coalescingKey(bundle)) return
-   lastCompileKey = null
-   lastCompilePromise = null
+   const files = bundleFiles(bundle)
+   if (lastCompile !== null && hasSameFiles(lastCompile.files, files)) lastCompile = null
+   if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) aheadCompile = null
 }
 
-/** One native compile of an emitted bundle, shared with any identical call still in flight. The document names
- *  the ranges of text whose pieces are boxed. */
-function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, onInvokeStart?: (startedAtMs: number) => void): Promise<TypstPreviewResult> {
-   const key = coalescingKey(bundle)
-   if (key === lastCompileKey && lastCompilePromise !== null) {
-      onInvokeStart?.(lastInvokeStartedAtMs)
-      return lastCompilePromise
+/** One native compile of an emitted bundle, shared with any identical call still in flight, or with the identical
+ *  compile started ahead of the render. The document names the ranges of text whose pieces are boxed. */
+function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, onInvokeStart?: (stamp: InvokeStamp) => void): Promise<TypstPreviewResult> {
+   const files = bundleFiles(bundle)
+   if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) {
+      lastCompile = aheadCompile
+      aheadCompile = null
    }
+   if (lastCompile !== null && hasSameFiles(lastCompile.files, files)) {
+      onInvokeStart?.(lastCompile.stamp)
+      return lastCompile.promise
+   }
+   const started = startNativeCompile(bundle, document, null)
+   lastCompile = started
+   onInvokeStart?.(started.stamp)
+   return started.promise
+}
 
-   lastInvokeStartedAtMs = performance.now()
-   onInvokeStart?.(lastInvokeStartedAtMs)
+/** Invokes the native compile of a bundle. The node, atom and leaf tables are built before the invoke is stamped,
+ *  so the stamp marks the moment the request leaves for the compiler. */
+function startNativeCompile(bundle: WrittenSource, document: TypstDocument, ahead: InvokeStamp['ahead']): SharedCompile {
+   const files = bundleFiles(bundle)
+   const request = {
+      files,
+      nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
+      ...(sendsLeafTable() ? { leaves: textLeafTable(bundle.sourceMap) } : {}),
+   }
+   const stamp: InvokeStamp = { startedAtMs: performance.now(), ahead }
+   invokesInFlight += 1
+   let shared: SharedCompile | null = null
    const promise = (async (): Promise<TypstPreviewResult> => {
       try {
-         const result = await invoke<NativePreviewResult>('compile_typst_preview', {
-            files: bundleFiles(bundle),
-            nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
-            ...(sendsLeafTable() ? { leaves: textLeafTable(bundle.sourceMap) } : {}),
-         })
+         const result = await invoke<NativePreviewResult>('compile_typst_preview', request)
          return placeDiagnostics(result, bundle.sourceMap)
       } catch (error) {
-         // Drop the cache on failure so the next attempt re-invokes rather than returning the error forever.
-         if (lastCompileKey === key) {
-            lastCompileKey = null
-            lastCompilePromise = null
-         }
+         // Drop the shared compile on failure so the next attempt re-invokes rather than returning the error forever.
+         if (lastCompile === shared) lastCompile = null
+         if (aheadCompile === shared) aheadCompile = null
          // The call itself failed (a crash, a lost command), not the document: logged, and shown in the pane
          // like an error so the page says why it stopped updating. Lost images are sent again and retried
          // first, so they are not a failure yet.
          if (!isMissingAssetMessage(String(error))) reportError('typst.compile.preview', error)
          return failedPreviewResult([String(error)])
+      } finally {
+         invokesInFlight -= 1
       }
    })()
-
-   lastCompileKey = key
-   lastCompilePromise = promise
-   return promise
+   shared = { files, promise, stamp }
+   return shared
 }

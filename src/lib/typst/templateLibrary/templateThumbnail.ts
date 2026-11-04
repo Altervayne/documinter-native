@@ -11,9 +11,6 @@ import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../../platform'
 import { reportError } from '../../errors'
 
-// -- Utils Imports --
-import { PIXELS_PER_PT_STEP } from '../pageImage'
-
 // -- Type Imports --
 import type { TypstPageDescriptor } from '../compilePreview'
 
@@ -24,7 +21,8 @@ import type { TypstPageDescriptor } from '../compilePreview'
 /** The long side of a thumbnail, in pixels: sharp at twice the largest size a library draws it. */
 export const THUMBNAIL_LONG_SIDE_PX = 240
 
-// The densities the native side accepts.
+// The densities the native side accepts, in coarse steps.
+const PIXELS_PER_PT_STEP = 0.25
 const MIN_PIXELS_PER_PT = PIXELS_PER_PT_STEP
 const MAX_PIXELS_PER_PT = 16
 

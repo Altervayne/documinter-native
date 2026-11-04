@@ -1,7 +1,8 @@
 /*
  * Where a live preview page image comes from: the native `typstpage` URI scheme serves a page by its visual
  * hash at a pixel density, so the URL of an unchanged page never changes and the webview caches it for good.
- * The density follows the displayed size, rounded up to coarse steps so a small pane resize reuses the image.
+ * The density is what the screen shows: one image pixel per device pixel at the displayed size, so the raster is
+ * no larger than it needs to be and the webview draws it without resampling.
  */
 
 // -- Library Imports --
@@ -16,14 +17,18 @@ import type { TypstPageDescriptor } from './compilePreview'
 
 const PAGE_IMAGE_SCHEME = 'typstpage'
 
-/** Densities are requested in steps of this many pixels per pt. */
-export const PIXELS_PER_PT_STEP = 0.25
+/** A URL carries the density in thousandths of a pixel per pt, so densities are requested in those steps. */
+const STEPS_PER_PIXEL_PER_PT = 1000
 
 // The native side accepts 0.25 to 16 pixels per pt and at most 40 million pixels per image; the pixel cap here
 // stays under it so a rounded density never crosses it.
-const MIN_PIXELS_PER_PT = PIXELS_PER_PT_STEP
+const NATIVE_MIN_PIXELS_PER_PT = 0.25
 const MAX_PIXELS_PER_PT = 16
 const MAX_PAGE_IMAGE_PIXELS = 32_000_000
+
+// The floor for a page shown small: a zoom in from there scales an image that still reads until the sharper one
+// lands, and a raster this size costs little. The pixel cap still wins over it.
+export const MIN_PIXELS_PER_PT = 0.5
 
 // The lift's cap: sharp on a 2x display up to 150%, about 8 megapixels per image for A4. Above it the lifted item is
 // slightly soft while it moves, and the page drawn after the drop is sharp again.
@@ -33,24 +38,26 @@ export const LIFT_MAX_PIXELS_PER_PT = 4
 // # HELPERS #
 // ###########
 
-/** The density to request for a page displayed `renderedWidthPx` CSS pixels wide on a screen with the given
- *  device pixel ratio: one image pixel per screen pixel, rounded up to the next step. Null before the page has
- *  a width. */
+/** The density to request for a page displayed `renderedWidthPx` CSS pixels wide (the zoom included) on a screen
+ *  with the given device pixel ratio: one image pixel per screen pixel, rounded up to the URL's step, between the
+ *  floor and the pixel cap. Null before the page has a width. */
 export function pagePixelsPerPt(page: TypstPageDescriptor, renderedWidthPx: number, devicePixelRatio: number): number | null {
    if (renderedWidthPx <= 0 || page.widthPt <= 0 || page.heightPt <= 0) return null
    const exact = (devicePixelRatio * renderedWidthPx) / page.widthPt
    // The epsilon keeps a density that sits on a step, give or take float error, on that step.
-   const stepped = Math.ceil(exact / PIXELS_PER_PT_STEP - 1e-9) * PIXELS_PER_PT_STEP
+   const steps = Math.ceil(exact * STEPS_PER_PIXEL_PER_PT - 1e-6)
    const pixelCap = Math.sqrt(MAX_PAGE_IMAGE_PIXELS / (page.widthPt * page.heightPt))
-   const cappedStep = Math.floor(pixelCap / PIXELS_PER_PT_STEP) * PIXELS_PER_PT_STEP
-   return Math.max(MIN_PIXELS_PER_PT, Math.min(stepped, MAX_PIXELS_PER_PT, cappedStep))
+   const cappedSteps = Math.floor(Math.min(pixelCap, MAX_PIXELS_PER_PT) * STEPS_PER_PIXEL_PER_PT)
+   const flooredSteps = Math.max(steps, MIN_PIXELS_PER_PT * STEPS_PER_PIXEL_PER_PT)
+   return Math.max(NATIVE_MIN_PIXELS_PER_PT * STEPS_PER_PIXEL_PER_PT, Math.min(flooredSteps, cappedSteps)) / STEPS_PER_PIXEL_PER_PT
 }
 
 /**
  * The density a page image is asked at. `need` is the density its displayed width wants. A page far from view asks
  * at most `standby` (the density at fit width), so a zoomed-in idle pass never renders the whole document large;
- * it sharpens when it comes near. The density already shown is kept while it is at least what is asked and at
- * most twice it, so zooming out asks nothing.
+ * it sharpens when it comes near. `shown` is the density of the image shown for the same hash: it is kept while it
+ * is at least what is asked and at most twice it, so zooming out asks nothing. A new hash passes null and gets the
+ * density the screen shows, never a larger one left over from a zoom.
  */
 export function requestedPixelsPerPt(need: number, shown: number | null, standby: number | null): number {
    const asked = standby === null ? need : Math.min(need, standby)

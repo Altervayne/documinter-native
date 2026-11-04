@@ -4,11 +4,12 @@
  * the shown one in a single step, so a page never blanks or paints half-way. A zoomed page scales the image it
  * has at once, soft for a moment, then sharpens when the image at the new density lands. Until an edited page's
  * new image lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first
- * image the page is an empty sheet in the document's page color.
+ * image the page is an empty sheet in the document's page color. What is shown lives here, so a swap renders
+ * this page image alone.
  */
 
 // -- React Imports --
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Type Imports --
@@ -55,6 +56,12 @@ interface ImageLoads {
    inFlight:      Set<string>
 }
 
+/** The image on screen: the page hash it shows and the density it was rasterized at. */
+interface ShownImage {
+   hash:        string
+   pixelsPerPt: number
+}
+
 // #############
 // # COMPONENT #
 // #############
@@ -64,9 +71,8 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
    const slotRef  = useRef<HTMLDivElement>(null)
    const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
    const devicePixelRatio = useDevicePixelRatio()
-   const [isNear, setNear]         = useState(false)
-   const [shownHash, setShownHash] = useState<string | null>(null)
-   const [shownPixelsPerPt, setShownPixelsPerPt] = useState<number | null>(null)
+   const [isNear, setNear] = useState(false)
+   const [shown, setShown] = useState<ShownImage | null>(null)
    const reportShown = useEffectEvent((hash: string) => onShown?.(hash))
 
    useEffect(() => {
@@ -77,13 +83,14 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
 
    const needPixelsPerPt = pagePixelsPerPt(page, renderedWidthPx, devicePixelRatio)
    const standbyPixelsPerPt = standbyWidthPx === undefined || isNear ? null : pagePixelsPerPt(page, standbyWidthPx, devicePixelRatio)
+   const shownPixelsPerPt = shown !== null && shown.hash === page.hash ? shown.pixelsPerPt : null
    const pixelsPerPt = needPixelsPerPt === null ? null : requestedPixelsPerPt(needPixelsPerPt, shownPixelsPerPt, standbyPixelsPerPt)
    const url = pixelsPerPt === null ? null : pageImageUrl(page.hash, pixelsPerPt)
 
    // Keyed on the descriptor too, so a load that failed (a page the native store had already dropped) is tried
-   // again with the next compile.
-   useEffect(() => {
-      if (url === null) return
+   // again with the next compile. A layout effect, so the request leaves at the commit rather than after a paint.
+   useLayoutEffect(() => {
+      if (url === null || pixelsPerPt === null) return
       const loads = loadsRef.current
       loads.newestUrl = url
       if (loads.shownUrl === url) {
@@ -119,8 +126,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
          image.draggable = false
          image.className = 'absolute inset-0 h-full w-full select-none'
          slot.replaceChildren(image)
-         setShownHash(hash)
-         setShownPixelsPerPt(density)
+         setShown({ hash, pixelsPerPt: density })
          reportShown(hash)
          if (isInView && url === loads.newestUrl) notePageImageShown(pageIndex)
       }
@@ -132,7 +138,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
       return pageLoads.loadAtIdle(load)
    }, [url, page, pageIndex, pixelsPerPt, isNear, pageLoads])
 
-   const isCatchingUp = shownHash !== null && shownHash !== page.hash
+   const isCatchingUp = shown !== null && shown.hash !== page.hash
 
    return (
       <div

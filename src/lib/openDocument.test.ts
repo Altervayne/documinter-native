@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withSnapshot,
+   applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withSnapshot, withTabSaveStatus,
 } from './openDocument'
 import { applyRedo, applyUndo, COALESCE_MS, emptyHistory, HISTORY_DEPTH_CAP, recordEdit, type UndoHistory } from './undoHistory'
 import { findNode } from './typst/model/nodeIndex'
@@ -188,5 +188,27 @@ describe('node operations through the edit path', () => {
       expect(findNode(typstOf(session.tab), 'cell-text')?.node).toMatchObject({ blockWidth: 70, align: 'center', spaceAbove: 1 })
       const back = undo(undo(undo(session).session).session).session
       expect(findNode(typstOf(back.tab), 'cell-text')?.node).not.toHaveProperty('blockWidth')
+   })
+})
+
+describe('withTabSaveStatus', () => {
+   const tabs = (): OpenDocument[] => [{ ...documintTab(), tabKey: 'one' }, { ...documintTab(), tabKey: 'two', saveStatus: 'dirty' }]
+
+   it('returns the same list when the tab already has that status', () => {
+      const documents = tabs()
+      expect(withTabSaveStatus(documents, 'two', 'dirty')).toBe(documents)
+   })
+
+   it('returns the same list for a tab that is gone', () => {
+      const documents = tabs()
+      expect(withTabSaveStatus(documents, 'three', 'saving')).toBe(documents)
+   })
+
+   it('sets the status on that tab only, keeping the others as they are', () => {
+      const documents = tabs()
+      const next = withTabSaveStatus(documents, 'one', 'dirty')
+      expect(next).not.toBe(documents)
+      expect(next[0].saveStatus).toBe('dirty')
+      expect(next[1]).toBe(documents[1])
    })
 })

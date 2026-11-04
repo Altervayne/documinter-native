@@ -309,6 +309,10 @@ fn plain_response(status: StatusCode, message: &str) -> Response<Vec<u8>> {
 // ####################
 
 #[cfg(test)]
+#[path = "typst_pages_format_tests.rs"]
+mod format_tests;
+
+#[cfg(test)]
 mod tests {
   use super::*;
   use crate::typst_compile::compile_document_for_tests;
@@ -508,44 +512,18 @@ Bounds.");
     assert_eq!((cache.entries.len(), cache.total_bytes), (1, 10), "a replaced image no longer counts");
   }
 
-  // Prints render and encode cost on a dense A4 page at 2 px per pt:
-  // `cargo test --lib -- --ignored --nocapture times_a_dense_a4_page`.
   #[test]
-  #[ignore]
-  fn times_a_dense_a4_page() {
-    let paragraph = "Typesetting a dense page of justified body text with enough words per line to fill the measure. ".repeat(6);
-    let body: String = (0..14).map(|index| format!("== Section {index}\n{paragraph}\n\n")).collect();
-    let source = format!("#set page(paper: \"a4\", margin: 20mm, fill: white)\n#set text(font: \"Inter\", size: 10pt)\n#set par(justify: true)\n{body}");
-    let document = compiled(&source);
+  fn encodes_the_raster_losslessly_and_compressed() {
+    let paragraph = "Justified body text with enough words per line to fill the measure. ".repeat(8);
+    let document = compiled(&format!("#set page(width: 300pt, height: 200pt, fill: white)\n#set par(justify: true)\n{paragraph}"));
     let page = &document.pages()[0];
-    let samples = 7;
-    let mut render_ms = Vec::new();
-    let mut encode_ms = Vec::new();
-    let mut size_bytes = 0;
-    for _ in 0..samples {
-      let started = std::time::Instant::now();
-      let pixmap = typst_render::render(page, &typst_render::RenderOptions { pixel_per_pt: typst::utils::Scalar::new(2.0), render_bleed: false });
-      render_ms.push(started.elapsed().as_secs_f64() * 1000.0);
-      drop(pixmap);
-      let started = std::time::Instant::now();
-      let bytes = render_page_png(page, 2.0).expect("the page renders");
-      encode_ms.push(started.elapsed().as_secs_f64() * 1000.0);
-      size_bytes = bytes.len();
-    }
-    render_ms.sort_by(f64::total_cmp);
-    encode_ms.sort_by(f64::total_cmp);
-    let render_median = render_ms[samples / 2];
-    let total_median = encode_ms[samples / 2];
-    let hash_started = std::time::Instant::now();
-    let _ = visual_hash(page);
-    println!(
-      "dense A4 at 2 px/pt ({} pages): render {:.1} ms, PNG encode {:.1} ms (render + encode {:.1} ms), PNG {} KB, visual hash {:.2} ms",
-      document.pages().len(),
-      render_median,
-      total_median - render_median,
-      total_median,
-      size_bytes / 1024,
-      hash_started.elapsed().as_secs_f64() * 1000.0,
-    );
+    let pixmap = typst_render::render(page, &typst_render::RenderOptions { pixel_per_pt: typst::utils::Scalar::new(1.5), render_bleed: false });
+    let bytes = render_page_png(page, 1.5).expect("the page renders");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes.as_slice())).read_info().expect("a valid PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("a bounded buffer")];
+    reader.next_frame(&mut pixels).expect("the frame decodes");
+    assert_eq!((reader.info().width, reader.info().height), (450, 300));
+    assert!(pixels == pixmap.data(), "an opaque page decodes to the very pixels rasterized");
+    assert!(bytes.len() * 4 < pixmap.data().len(), "a text page compresses: {} bytes for {} pixels", bytes.len(), pixmap.data().len() / 4);
   }
 }

@@ -85,15 +85,22 @@ export async function compileWithQuarantine(
    let compileMs = 0
    let renderMs  = 0
    let regionsMs = 0
+   let geometryMs = 0
 
    for (let pass = 1; ; pass += 1) {
       const result = await compile(emit(quarantine))
-      compileMs += result.timings?.compileMs ?? 0
-      renderMs  += result.timings?.renderMs ?? 0
-      regionsMs += result.timings?.regionsMs ?? 0
+      compileMs  += result.timings?.compileMs ?? 0
+      renderMs   += result.timings?.renderMs ?? 0
+      regionsMs  += result.timings?.regionsMs ?? 0
+      geometryMs += result.timings?.geometryMs ?? 0
       const timings = result.timings === undefined
          ? undefined
-         : { compileMs, renderMs, ...(result.timings.regionsMs === undefined ? {} : { regionsMs }) }
+         : {
+            compileMs,
+            renderMs,
+            ...(result.timings.regionsMs === undefined ? {} : { regionsMs }),
+            ...(result.timings.geometryMs === undefined ? {} : { geometryMs }),
+         }
 
       if (result.ok) {
          if (reports.size === 0) return result

@@ -3,11 +3,12 @@
  * catalog drop's line or filled body. They stay where they were released until the compile carrying the edit has
  * its page image on screen, then go in the same render. An insert from the Blocks panel arrives through the
  * editing seam; once its page lands, its editor window opens beside the new block, when it has one and is still
- * the selection.
+ * the selection. The hash each page shows is kept in a ref and copied into state only while a mark is held, so a
+ * page image swap with nothing held renders nothing here.
  */
 
 // -- React Imports --
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 // -- Type Imports --
 import type { TypstEditing, TypstPendingInsert } from '../contexts/TypstEditingContext'
@@ -27,13 +28,19 @@ interface CanvasHeldMark extends HeldMark {
 }
 
 /** Everything held for one document: the marks, the last insert taken over from the editing seam, the last one
- *  whose page landed (its window still to open), and the hash each page image shows. */
+ *  whose page landed (its window still to open), and the hash each page image shows, as of the last copy. */
 interface HeldState {
    owner:    string
    marks:    readonly CanvasHeldMark[]
    adopted:  TypstPendingInsert | null
    finished: TypstPendingInsert | null
    shown:    ReadonlyMap<number, string>
+}
+
+/** The hash each page image shows, for one document, written on every swap. */
+interface ShownHashes {
+   owner:  string
+   hashes: Map<number, string>
 }
 
 export interface TypstHeldMarks {
@@ -55,6 +62,14 @@ function emptyState(owner: string): HeldState {
    return { owner, marks: [], adopted: null, finished: null, shown: new Map() }
 }
 
+function sameHashes(first: ReadonlyMap<number, string>, second: ReadonlyMap<number, string>): boolean {
+   if (first.size !== second.size) return false
+   for (const [page, hash] of first) {
+      if (second.get(page) !== hash) return false
+   }
+   return true
+}
+
 /** The state without `gone`, remembering the insert among them so its window opens. */
 function withoutMarks(state: HeldState, gone: readonly CanvasHeldMark[]): HeldState {
    if (gone.length === 0) return state
@@ -74,6 +89,19 @@ export function useTypstHeldMarks(
    regionRect:  (nodeId: NodeId) => DOMRect | null,
 ): TypstHeldMarks {
    const [state, setState] = useState<HeldState>(() => emptyState(documentKey))
+   const shownRef = useRef<ShownHashes>({ owner: documentKey, hashes: new Map() })
+
+   /** The shown hashes of this document, read and written outside render only. */
+   const shownHashes = (): Map<number, string> => {
+      if (shownRef.current.owner !== documentKey) shownRef.current = { owner: documentKey, hashes: new Map() }
+      return shownRef.current.hashes
+   }
+
+   /** Copies the shown hashes into state, which re-renders only when they differ from the last copy. */
+   const copyShown = (): void => {
+      const copy = new Map(shownHashes())
+      setState(current => (current.owner !== documentKey || sameHashes(current.shown, copy) ? current : { ...current, shown: copy }))
+   }
 
    // Adjust-state-on-prop-change: a new tab starts empty, a new insert is taken over, every mark records the
    // documents that follow its commit, and the marks whose page landed go, all before this render paints.
@@ -109,6 +137,15 @@ export function useTypstHeldMarks(
       return () => window.clearTimeout(timer)
    }, [marks])
 
+   // A page whose image is already on screen when a mark starts waiting on it releases the mark as soon as the
+   // compile carrying the edit keeps that hash, so the copy is taken when marks start being held. From then on,
+   // every swap copies.
+   const hasMarks = marks.length > 0
+   const syncShown = useEffectEvent(copyShown)
+   useEffect(() => {
+      if (hasMarks) syncShown()
+   }, [hasMarks])
+
    return {
       shapesOn:    page => marks.flatMap(mark => (mark.page === page && mark.shape !== null ? [mark.shape] : [])),
       hold:        (key, page, shape, before) => {
@@ -117,7 +154,8 @@ export function useTypstHeldMarks(
       },
       holds:       key => marks.some(mark => mark.key === key),
       noteShown:   (page, hash) => {
-         setState(current => (current.shown.get(page) === hash ? current : { ...current, shown: new Map(current.shown).set(page, hash) }))
+         shownHashes().set(page, hash)
+         if (hasMarks) copyShown()
       },
    }
 }

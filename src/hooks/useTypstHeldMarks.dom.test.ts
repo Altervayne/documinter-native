@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, createElement, useEffect } from 'react'
+import { act, createElement, Profiler, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { useTypstHeldMarks, type TypstHeldMarks } from './useTypstHeldMarks'
@@ -22,6 +22,7 @@ let root: Root
 let held: TypstHeldMarks
 let opened: TypstEditorRequest[]
 let ended: TypstPendingInsert[]
+let renders = 0
 
 beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -65,7 +66,8 @@ function Probe({ scene, onMarks }: { scene: Scene; onMarks: (marks: TypstHeldMar
 }
 
 function show(scene: Scene): void {
-   act(() => root.render(createElement(Probe, { scene, onMarks: marks => { held = marks } })))
+   const probe = createElement(Probe, { scene, onMarks: marks => { held = marks } })
+   act(() => root.render(createElement(Profiler, { id: 'canvas', onRender: () => { renders += 1 } }, probe)))
 }
 
 const QUIET: Scene = { document: BEFORE, served: null, pendingInsert: null, selectedId: null, hasRegion: true }
@@ -86,12 +88,45 @@ describe('a mark held after an edit on the page', () => {
       expect(held.shapesOn(1)).toEqual([])
    })
 
+   it('goes when the compile carrying the edit keeps the hash the page already shows', () => {
+      show(QUIET)
+      act(() => held.noteShown(1, 'same'))
+      act(() => held.hold('width:p', 1, OUTLINE, BEFORE))
+      show({ ...QUIET, document: AFTER })
+      expect(held.shapesOn(1)).toEqual([OUTLINE])
+      show({ ...QUIET, document: AFTER, served: { document: AFTER, ok: true, pageHashes: ['a', 'same'] } })
+      expect(held.shapesOn(1)).toEqual([])
+   })
+
    it('goes on a failed compile of the edit', () => {
       show(QUIET)
       act(() => held.hold('width:p', 0, OUTLINE, BEFORE))
       show({ ...QUIET, document: AFTER })
       show({ ...QUIET, document: AFTER, served: { document: AFTER, ok: false, pageHashes: [] } })
       expect(held.shapesOn(0)).toEqual([])
+   })
+})
+
+describe('a page image swap', () => {
+   it('renders nothing while no mark is held', () => {
+      show({ ...QUIET, served: { document: BEFORE, ok: true, pageHashes: ['a', 'b'] } })
+      const before = renders
+      act(() => {
+         held.noteShown(0, 'a')
+         held.noteShown(1, 'b')
+      })
+      act(() => held.noteShown(1, 'c'))
+      expect(renders).toBe(before)
+   })
+
+   it('renders once to release the mark waiting on that page', () => {
+      show(QUIET)
+      act(() => held.hold('width:p', 1, OUTLINE, BEFORE))
+      show({ ...QUIET, document: AFTER, served: { document: AFTER, ok: true, pageHashes: ['a', 'new'] } })
+      const before = renders
+      act(() => held.noteShown(1, 'new'))
+      expect(held.shapesOn(1)).toEqual([])
+      expect(renders).toBeGreaterThan(before)
    })
 })
 

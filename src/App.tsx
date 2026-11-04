@@ -13,7 +13,7 @@ import { tinExportFailureText } from './lib/tinFailureMessage'
 import { loadSessionDocuments, saveAndReadBack, saveCopyToFolder, SaveAsCopyLeftError } from './lib/documentPersistence'
 import { readMint } from './lib/filesystem/mintFile'
 import { refusalMessage } from './lib/refusalMessage'
-import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSnapshot } from './lib/openDocument'
+import { applyTypstOperation, mintBodyOf, saveArgumentsOf, snapshotOf, tabFromLoaded, withLoadedContent, withRestoredSnapshot, withSnapshot, withTabSaveStatus } from './lib/openDocument'
 import { classifyDiskChange } from './lib/native/diskConflict'
 import { binderRelativePath, fileNameOf, readLaunchFileText, readLaunchFileBytes } from './lib/native/launchFile'
 import type { DocPresentation } from './lib/documentRecord'
@@ -83,6 +83,7 @@ import { TypstShellProvider } from './contexts/TypstShellContext'
 import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
 import { useTypstEditingState } from './hooks/useTypstEditingState'
+import { compileTypstEditAhead } from './hooks/useTypstCompile'
 import { useTabCanvasZoom } from './hooks/useTabCanvasZoom'
 import { zoomAfter, type ZoomCommand } from './lib/typst/canvasZoom'
 import { INITIAL_VIEW_STATE, backToWorkspace, openSection, shownView, toggleSection, type MainMenuSection, type ViewState } from './lib/appView'
@@ -323,7 +324,12 @@ export default function App() {
    // Mirror of the whole list for async paths (the debounced save's promotion, persistNow) that must
    // read a tab's latest identity/status by tabKey without re-subscribing.
    const openDocumentsRef = useRef(openDocuments)
-   useEffect(() => { openDocumentsRef.current = openDocuments }, [openDocuments])
+   // True from a committed edit until the mirror holds its result: a probe of the mirror meanwhile misses that edit.
+   const hasUnmirroredEditRef = useRef(false)
+   useEffect(() => {
+      openDocumentsRef.current = openDocuments
+      hasUnmirroredEditRef.current = false
+   }, [openDocuments])
    // The recovery copies a crash left: offered on their tabs, kept until restored and saved or discarded. A
    // tab showing a copy is read only (readOnlyTabsRef): no edit, no save, and no copy of a copy at a crash.
    const recovery = useRecoveryCopies(RECOVERY_STORE, openDocuments)
@@ -338,6 +344,13 @@ export default function App() {
       publishOpenDocuments(openDocuments.filter(document => canSaveTab(document.tabKey, readOnlyTabsRef.current)))
    }, [openDocuments, readOnlyTabsRef])
    useEffect(() => () => publishOpenDocuments([]), [])
+
+   // The interface language, which the Typst commit also compiles the page words with.
+   const [lang, setLang] = useState<Lang>(
+      () => (localStorage.getItem('documinter-lang') as Lang) ?? 'en'
+   )
+   useEffect(() => { localStorage.setItem('documinter-lang', lang) }, [lang])
+   const t = translations[lang]
 
    // ############################
    // # UNDO / REDO (PER-TAB)    #
@@ -377,6 +390,7 @@ export default function App() {
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
       refreshHistoryFlags()
       historyChanged()
+      hasUnmirroredEditRef.current = true
       setOpenDocuments(documents => documents.map(document =>
          document.tabKey === tabKey ? produceNext(document) : document))
    }, [refreshHistoryFlags, historyChanged, readOnlyTabsRef])
@@ -483,14 +497,21 @@ export default function App() {
 
    // A Typst node operation through the choke point. The operation runs once against the tab as it is now to
    // learn whether it changes anything (a dead undo entry is never recorded) and which nodes it touches, then
-   // again inside the update so it composes on the freshest state.
+   // again inside the update so it composes on the freshest state. The probe's document starts compiling before
+   // React renders the edit, and the page's compile of the same document coalesces onto it; the tabs stay the
+   // truth. Behind an edit the mirror does not hold yet the probe misses that edit, so nothing starts early then.
    const commitTypstEdit = useCallback((undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions): readonly NodeId[] => {
-      const activeTab = openDocumentsRef.current.find(document => document.tabKey === activeTabKeyRef.current)
+      const tabKey = activeTabKeyRef.current
+      const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
       const probe = activeTab === undefined ? null : applyTypstOperation(activeTab, operation)
       if (probe === null) return []
+      if (probe.tab.kind === 'typst' && tabKey !== null && !readOnlyTabsRef.current.has(tabKey) && !hasUnmirroredEditRef.current) {
+         if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
+         compileTypstEditAhead(probe.tab.typst, probe.tab.meta.title, t, lang)
+      }
       commitActiveEdit(undoKind, document => applyTypstOperation(document, operation)?.tab ?? document, { coalesce: options?.coalesce, touched: probe.touched })
       return probe.touched
-   }, [commitActiveEdit])
+   }, [commitActiveEdit, readOnlyTabsRef, t, lang])
    // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.
    const applyTypstView = useCallback((operation: (document: TypstDocument) => OperationResult) => {
       setOpenDocuments(documents => documents.map(document =>
@@ -540,10 +561,7 @@ export default function App() {
    // Per-tab save-status setter. Status lives on each OpenDocument, so autosave, persistNow, and the fade
    // timer target a specific tab by key (the active tab, or the captured originating tab for an async save).
    const setTabSaveStatus = useCallback((tabKey: string, status: SaveStatus) => {
-      setOpenDocuments(documents => documents.map(document =>
-         document.tabKey === tabKey && document.saveStatus !== status
-            ? { ...document, saveStatus: status }
-            : document))
+      setOpenDocuments(documents => withTabSaveStatus(documents, tabKey, status))
    }, [])
 
    const [theme, setTheme] = useState<'dark' | 'light'>(
@@ -584,12 +602,6 @@ export default function App() {
       writeHighlightDataFields(shown)
    }
    const toggleHighlightDataFields = () => changeHighlightDataFields(!highlightDataFields)
-
-   const [lang, setLang] = useState<Lang>(
-      () => (localStorage.getItem('documinter-lang') as Lang) ?? 'en'
-   )
-   useEffect(() => { localStorage.setItem('documinter-lang', lang) }, [lang])
-   const t = translations[lang]
 
    // ######################################
    // # SAVE STATUS + AUTOSAVE (INDEXEDDB) #
@@ -746,12 +758,17 @@ export default function App() {
    // Persist this Binder's open-tab set + active tab, only after a hydration that read every document, so
    // neither the empty list before it nor a partial restore overwrites the stored set. No tab open keeps an empty
    // set, so the next launch lands on Home. Tabs without a binder id aren't listed; a scratch tab
-   // earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery copy instead).
+   // earns a slot once an explicit Save binds it (a Binder switch keeps it as a recovery copy instead). Written
+   // only when the set changes, never on an edit that leaves it as it was.
+   const writtenRestoredTabsRef = useRef<string | null>(null)
    useEffect(() => {
       if (!hasHydratedRef.current) return
       const documentIds = openDocuments
          .map(openDocument => openDocument.documentId)
          .filter((id): id is string => id !== null)
+      const written = JSON.stringify([binderPath, ignoreBinderPathCase, documentId, documentIds])
+      if (written === writtenRestoredTabsRef.current) return
+      writtenRestoredTabsRef.current = written
       writeRestoredTabs(binderPath, { documentIds, activeDocumentId: documentId }, ignoreBinderPathCase)
    }, [openDocuments, documentId, binderPath, ignoreBinderPathCase])
 
