@@ -84,14 +84,15 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
    }, [isOpen, editor, leaveTemplate])
 
    // What the panels read off the page: each page's template, the slots set to Warn printing past their boxes, and the
-   // copies of Repeats taller than a page.
+   // copies of Repeats taller than a page. Noted again once a change of tab has cleared them.
    const { noteCanvasFacts } = editing
+   const hasFacts = editing.canvasFacts !== null
    const pageMasterKey = pageMasterIds.join(' ')
    const warnOverflowCount = drawnDocument === null ? 0 : warnOverflowFrames(drawnDocument, regions).length
    const tooTallKey = JSON.stringify(drawnDocument === null ? [] : tooTallCopies(drawnDocument, regions).map(({ holderId, copy, page }) => ({ holderId, copy, page })))
    useEffect(() => {
       noteCanvasFacts({ pageMasterIds: pageMasterKey === '' ? [] : pageMasterKey.split(' '), warnOverflowCount, tooTallCopies: JSON.parse(tooTallKey) as TypstTooTallFact[] })
-   }, [pageMasterKey, warnOverflowCount, tooTallKey, noteCanvasFacts])
+   }, [pageMasterKey, warnOverflowCount, tooTallKey, hasFacts, noteCanvasFacts])
 
    // An empty grid cell's region stands for its grid.
    const regionOf = (regionId: NodeId) => findNode(document, regionNodeId(document, regionId))

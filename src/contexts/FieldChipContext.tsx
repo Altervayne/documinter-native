@@ -12,7 +12,7 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 
 // -- React Imports --
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Lib Imports --
@@ -28,12 +28,15 @@ import { ruleSentence } from '../lib/typst/rules/ruleText'
 
 // -- Context Imports --
 import { useLang } from './LangContext'
-import { useTypstEditing } from './TypstEditingContext'
+import { useTypstDocument, useTypstEditingActions } from './TypstEditingContext'
 
 // -- Type Imports --
 import type { ChipView } from '../lib/inline'
 import type { TargetRules } from '../lib/typst/model/ruleTypes'
-import type { DataField, DataPath } from '../lib/typst/model/types'
+import type { DataField, DataPath, PressLayer } from '../lib/typst/model/types'
+import type { PressLocale } from '../lib/typst/model/pressFormat'
+import type { Lang, T } from '../lib/i18n'
+import type { TypstEditingActions } from './TypstEditingContext'
 import type { FieldScopeKind } from '../lib/typst/press/fieldPicker'
 
 // #########
@@ -102,15 +105,25 @@ export function fieldScopeKindOf(element: Element | null): FieldScopeKind {
 // # PROVIDER #
 // ############
 
-/** Supplies chip support for the active Typst document. */
-export function FieldChipProvider({ children }: { children: ReactNode }) {
-   const { t, lang } = useLang()
-   const editing = useTypstEditing()
-   const { document } = editing
-   const press = document.press
+/** What the chip support is built from: it keeps its identity while each of these does, so an edit of the text
+ *  leaves every chip reader alone. */
+interface ChipInputs {
+   t:            T
+   lang:         Lang
+   press:        PressLayer | undefined
+   locale:       PressLocale
+   /** The arrays only a Repeat or a grid row reads, one per line. */
+   itemNumbered: string
+}
+
+function sameInputs(first: ChipInputs, second: ChipInputs): boolean {
+   return first.t === second.t && first.lang === second.lang && first.press === second.press && first.locale === second.locale
+      && first.itemNumbered === second.itemNumbered
+}
+
+function chipSupportOf({ t, lang, press, locale, itemNumbered }: ChipInputs, editing: TypstEditingActions): FieldChipSupport {
    const fields = press?.fields ?? []
-   const locale = pressLocaleOf(document.styles)
-   const itemNumbered = itemNumberedArrays(document)
+   const numbered = new Set(itemNumbered === '' ? [] : itemNumbered.split('\n'))
 
    function valueOf(path: DataPath): string {
       return press === undefined ? '' : displayValueAt(press, locale, path)
@@ -124,7 +137,7 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       // A tree's built-in fields are named by their keys, like the picker lists them.
       const reserved = counted === null ? reservedFieldOf(path) : null
       if (counted !== null) {
-         name = itemNumbered.has(counted) ? t.typstItemNumber : t.typstFieldRowNumber
+         name = numbered.has(counted) ? t.typstItemNumber : t.typstFieldRowNumber
       } else if (reserved !== null) {
          name = reserved.key === LEVEL_KEY ? 'level' : 'outline'
       } else if (itself !== null) {
@@ -151,7 +164,7 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       const scopeField = scope === null ? null : fieldAt(fields, scope)
       const parentPath = scopeField !== null && holdsFields(scopeField) ? scope : null
       const siblings = parentPath === null ? fields : scopeField?.fields ?? []
-      const path = newFieldPath(document, parentPath, key)
+      const path = newFieldPath(editing.readDocument(), parentPath, key)
       // A field of that name already sits there: the chip names it.
       if (siblings.some(sibling => sibling.key === key)) return path
       const sampleId = crypto.randomUUID()
@@ -164,7 +177,7 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       return path
    }
 
-   const support: FieldChipSupport = {
+   return {
       hasFields: fields.length > 0,
       fields,
       chipView,
@@ -176,5 +189,18 @@ export function FieldChipProvider({ children }: { children: ReactNode }) {
       },
       createField,
    }
-   return <FieldChipContext.Provider value={support}>{children}</FieldChipContext.Provider>
+}
+
+/** Supplies chip support for the active Typst document. */
+export function FieldChipProvider({ children }: { children: ReactNode }) {
+   const { t, lang } = useLang()
+   const document = useTypstDocument()
+   const editing = useTypstEditingActions()
+   const inputs: ChipInputs = {
+      t, lang, press: document.press, locale: pressLocaleOf(document.styles), itemNumbered: Array.from(itemNumberedArrays(document)).join('\n'),
+   }
+   const [held, setHeld] = useState(() => ({ inputs, support: chipSupportOf(inputs, editing) }))
+   const shown = sameInputs(held.inputs, inputs) ? held : { inputs, support: chipSupportOf(inputs, editing) }
+   if (shown !== held) setHeld(shown)
+   return <FieldChipContext.Provider value={shown.support}>{children}</FieldChipContext.Provider>
 }

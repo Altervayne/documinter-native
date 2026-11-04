@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 
 // -- Context Imports --
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditingActions } from '../contexts/TypstEditingContext'
 
 // -- Type Imports --
 import type { ClickRegion, TypstPageDescriptor } from '../lib/typst/compilePreview'
@@ -89,7 +89,7 @@ function setTextSelectable(isSelectable: boolean): void {
 export function useTypstLineEndGesture({
    document, drawnDocument, pages, regions, canvasRef, snapping, held, mode, guideBoxesOn,
 }: LineEndGestureOptions): TypstLineEndGesture {
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
    const [drag, setDrag] = useState<LineEndDrag | null>(null)
    const documentRef = useRef(document)
    const clickTaken = useRef(false)

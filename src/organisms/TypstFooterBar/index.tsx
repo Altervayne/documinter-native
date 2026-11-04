@@ -10,7 +10,7 @@ import { PenTool } from 'lucide-react'
 
 // -- Context Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstTabState } from '../../contexts/TypstEditingContext'
 
 // -- Hook Imports --
 import { useCanvasReadout } from '../../hooks/useCanvasReadout'
@@ -59,7 +59,7 @@ function HintText({ text }: { text: string }) {
 
 export function TypstFooterBar() {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstTabState()
    const readout = useCanvasReadout(editing.readout)
    const format = useLengthFormat()
    const commit = useFooterCommit(readout)

@@ -27,11 +27,16 @@ import type { VisibilityPickerRequest } from '../../contexts/ruleBuilder'
 import type { RuleSite } from '../../lib/typst/model/ruleSites'
 
 export function VisibilityPicker() {
+   const request = useRuleBuilder().visibilityPicker
+   return request === null ? null : <VisibilityPickerOn request={request} />
+}
+
+/** The picker of a request, while its subject is still in the document. */
+function VisibilityPickerOn({ request }: { request: VisibilityPickerRequest }) {
    const builder = useRuleBuilder()
    const { document } = useTypstEditing()
-   const request = builder.visibilityPicker
-   const site = request === null ? null : subjectSite(document, request.subject)
-   if (request === null || site === null) return null
+   const site = subjectSite(document, request.subject)
+   if (site === null) return null
    return (
       <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={builder.closeVisibilityPicker}>
          <OpenVisibilityPicker key={`${request.mode}:${JSON.stringify(request.subject)}`} request={request} site={site} />

@@ -17,7 +17,7 @@ import type { TemplateItemRow as Row } from '../../lib/typst/templateItemRows'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditingActions, useTypstTabState } from '../../contexts/TypstEditingContext'
 import { movePlacedTo } from '../../lib/typst/model/placedStacking'
 import { typstPropertyUndoKind } from '../../lib/typst/model/undoKinds'
 import { templateItemRows } from '../../lib/typst/templateItemRows'
@@ -67,7 +67,8 @@ interface TypstTemplateItemsSectionProps {
 
 export function TypstTemplateItemsSection({ master, folds }: TypstTemplateItemsSectionProps) {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
+   const { selectedId, previewRingId } = useTypstTabState()
    const rows = templateItemRows(master)
    const drag = useTemplateItemsDrag(
       rows,
@@ -117,8 +118,8 @@ export function TypstTemplateItemsSection({ master, folds }: TypstTemplateItemsS
                         <TemplateItemRow
                            key={row.id}
                            row={row}
-                           isCurrent={editing.selectedId === row.id}
-                           isRinged={editing.previewRingId === row.id}
+                           isCurrent={selectedId === row.id}
+                           isRinged={previewRingId === row.id}
                            dropSide={drag.dropMark?.rowId === row.id ? drag.dropMark.side : null}
                            onSelect={() => select(row)}
                            onRing={isOver => ring(row, isOver)}

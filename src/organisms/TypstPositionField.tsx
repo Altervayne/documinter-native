@@ -6,7 +6,7 @@ import type { NodeId } from '../lib/typst/model/types'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditingActions } from '../contexts/TypstEditingContext'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
@@ -22,7 +22,7 @@ interface TypstPositionFieldProps {
  *  the item is drawn. */
 export function TypstPositionField({ itemId, isOnPage }: TypstPositionFieldProps) {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
    return (
       <TypstInspectorField label={t.typstPlacedPosition}>
          <SegmentedIconToggle<'page' | 'flow'>

@@ -24,7 +24,7 @@ import { Braces, CircleCheck, ChevronDown, ChevronUp, Database, Download, ImageO
 import { useLang } from '../../contexts/LangContext'
 import { useSampleWindow } from '../../contexts/SampleWindowContext'
 import { useToast } from '../../contexts/ToastContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditing, useTypstEditingActions, useTypstTabState } from '../../contexts/TypstEditingContext'
 
 // -- Lib Imports --
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
@@ -83,9 +83,9 @@ const JSON_METRICS = 'font-mono text-[11.5px] leading-[1.6] px-3 py-2.5 whitespa
 
 export function SampleDataWindow() {
    const control = useSampleWindow()
-   const editing = useTypstEditing()
    // A request from outside the workspace (the Export dialog's Show in the sample) opens the window on the problems.
-   const { sampleRequest, requestSample } = editing
+   const { sampleRequest } = useTypstTabState()
+   const { requestSample } = useTypstEditingActions()
    const { open } = control
    useEffect(() => {
       if (sampleRequest === null) return

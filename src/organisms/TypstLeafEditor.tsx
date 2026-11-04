@@ -31,7 +31,7 @@ import { useTableRowDecoration } from '../hooks/useTableRowDecoration'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditing, useTypstTabState } from '../contexts/TypstEditingContext'
 import { DocThemeProvider } from '../contexts/DocThemeContext'
 import { DocumentHandlesProvider } from '../contexts/DocumentHandlesContext'
 import { DocumentTablesProvider, LinkableTablesProvider } from '../contexts/DocumentTablesContext'
@@ -94,7 +94,7 @@ function leafBlocks(document: TypstDocument): Block[] {
  *  around its component. A raw node edits its source in a block window. Closing the window, or the node
  *  leaving the document, closes the editor. The window shows the leaf in the look its page prints in. */
 export function TypstLeafEditor() {
-   const { editor } = useTypstEditing()
+   const { editor } = useTypstTabState()
    if (editor === null) return null
    return (
       <PopAWindowProvider key={editor.nodeId} mode="single">

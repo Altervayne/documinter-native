@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import type { RefObject } from 'react'
 
 // -- Context Imports --
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditingActions, useTypstTabState } from '../contexts/TypstEditingContext'
 
 // -- Type Imports --
 import type { NodeId } from '../lib/typst/model/types'
@@ -27,19 +27,19 @@ const MENU_GAP_PX = 4
 
 /** `drawn` changes each time the page shows a new compile, when an asked menu looks for its hairline again. */
 export function useTypstArrayMenu(scrollRef: RefObject<HTMLElement | null>, drawn: unknown): TypstArrayMenu {
-   const editing = useTypstEditing()
+   const { requestArrayMenu } = useTypstEditingActions()
+   const { arrayMenuFor, selectedId } = useTypstTabState()
    const [menu, setMenu] = useState<TypstArrayMenu['menu']>(null)
    const open = (repeatId: NodeId, anchor: DOMRect): void => setMenu({ repeatId, x: anchor.left, y: anchor.bottom + MENU_GAP_PX })
 
-   const { arrayMenuFor } = editing
    const openAsked = useEffectEvent((repeatId: NodeId) => {
-      if (editing.selectedId !== repeatId) {
-         editing.requestArrayMenu(null)
+      if (selectedId !== repeatId) {
+         requestArrayMenu(null)
          return
       }
       const button = scrollRef.current?.querySelector(`[data-repeat-choose="${CSS.escape(repeatId)}"]`) ?? null
       if (button === null) return
-      editing.requestArrayMenu(null)
+      requestArrayMenu(null)
       open(repeatId, button.getBoundingClientRect())
    })
    useEffect(() => {

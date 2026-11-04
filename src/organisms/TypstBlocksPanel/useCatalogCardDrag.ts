@@ -104,7 +104,7 @@ export function catalogDropAt(
  *  template's bands and the frame of the page item it makes. A release over the page calls `onDrop`, or `onRefused`
  *  for a Placed item card with no block to anchor to. */
 export function useCatalogCardDrag(
-   typstDocument:    TypstDocument,
+   readDocument:     () => TypstDocument,
    templateMasterId: NodeId | null,
    onDrop:           (kind: CatalogBlockKind, target: CatalogDropTarget, preset?: ShapePreset) => void,
    onRefused:        (kind: CatalogBlockKind) => void,
@@ -120,6 +120,7 @@ export function useCatalogCardDrag(
       const startY = event.clientY
       const cardWidth = event.currentTarget.getBoundingClientRect().width
       const catalogWidth = event.currentTarget.closest('[data-catalog]')?.getBoundingClientRect().width ?? cardWidth
+      const typstDocument = readDocument()
       let started = false
 
       function handleMove(moveEvent: PointerEvent): void {

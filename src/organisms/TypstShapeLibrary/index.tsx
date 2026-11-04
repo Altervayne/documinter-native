@@ -22,7 +22,7 @@ import type { ShapePreset } from '../../lib/typst/shapePresets'
 
 // -- Lib / Context / Hook Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditingActions, useTypstTabState } from '../../contexts/TypstEditingContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { SHAPE_PRESETS, presetCardKind, presetHoverTemplate } from '../../lib/typst/shapePresets'
@@ -55,8 +55,8 @@ const RIGHT_DOCK_ROOM = 320
 // #############
 
 export function TypstShapeLibrary() {
-   const editing = useTypstEditing()
-   const request = editing.shapeLibrary
+   const request = useTypstTabState().shapeLibrary
+   const editing = useTypstEditingActions()
    if (request === null) return null
    return (
       <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={editing.closeShapeLibrary}>
@@ -67,7 +67,8 @@ export function TypstShapeLibrary() {
 
 function OpenShapeLibrary({ serial }: { serial: number }) {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
+   const { templateMode } = useTypstTabState()
    const insert = useTypstInsertion()
    const bounds = usePopAWindowBounds()
    const [initialPosition] = useState(() => ({
@@ -87,13 +88,13 @@ function OpenShapeLibrary({ serial }: { serial: number }) {
       const canvas = findCanvas()
       insert(preset, placeOfDrop(target), anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
-   const cardDrag = useCatalogCardDrag(editing.document, editing.templateMode, handleDrop, () => {})
+   const cardDrag = useCatalogCardDrag(editing.readDocument, templateMode, handleDrop, () => {})
 
    function handleTileClick(preset: ShapePreset, tile: HTMLElement): void {
       if (cardDrag.takeDragClick()) return
       const canvas = findCanvas()
       if (canvas === null) return
-      const placement = shapeClickPlacement(editing.document, canvas, editing.templateMode, presetCardKind(preset), preset)
+      const placement = shapeClickPlacement(editing.readDocument(), canvas, templateMode, presetCardKind(preset), preset)
       if (placement === null) return
       insert(preset, placement.place, tile.getBoundingClientRect(), placement.hold)
    }

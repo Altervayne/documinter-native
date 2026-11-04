@@ -24,7 +24,7 @@ import type { CategoryChoice, NewCategoryDraft } from './GuideCategoryPicker'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditing, useTypstEditingActions, useTypstTabState } from '../../contexts/TypstEditingContext'
 import {
    guideCategoryNameProblem, guideCategoryOf, nextGuideCategoryColor, nextGuideCategoryName,
 } from '../../lib/typst/model/guideCategories'
@@ -65,8 +65,8 @@ const TEMPLATE_TRIGGER_CLASS = 'h-7 w-full rounded-md border border-border bg-co
 // #############
 
 export function TypstNewGuideWindow() {
-   const editing = useTypstEditing()
-   const request = editing.newGuideRequest
+   const request = useTypstTabState().newGuideRequest
+   const editing = useTypstEditingActions()
    if (request === null) return null
    return (
       <FloatingWindowBoundary operation="render.typst-press" surface="typst-press" onClose={editing.closeNewGuide} resetKey={request.serial}>

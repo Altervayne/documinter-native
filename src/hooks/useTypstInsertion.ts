@@ -1,6 +1,6 @@
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
-import { useTypstEditing } from '../contexts/TypstEditingContext'
+import { useTypstEditingActions } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { insertCatalogNode, newCatalogNode, opensEditorOnInsert, type InsertionPlace } from '../lib/typst/catalogInsertion'
@@ -28,12 +28,12 @@ export interface InsertionHold {
 export function useTypstInsertion(): (source: CatalogBlockKind | ShapePreset, place: InsertionPlace, anchorRect: DOMRect, hold: InsertionHold | null) => void {
    // Read when a block is inserted, not before: a surface may run without the language.
    const lang = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
 
    return (source, place, anchorRect, hold) => {
       const newId = (): string => crypto.randomUUID()
       const node = typeof source === 'string' ? newCatalogNode(source, lang.t, newId) : newPresetNode(source, newId)
-      const before = editing.document
+      const before = editing.readDocument()
       const touched = editing.commit(TYPST_STRUCTURE_UNDO_KIND, document => insertCatalogNode(document, node, place), { coalesce: false })
       if (touched.length === 0) return
       editing.reveal(node.id)

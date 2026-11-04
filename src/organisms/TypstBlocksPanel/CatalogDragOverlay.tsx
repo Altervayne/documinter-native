@@ -11,7 +11,7 @@ import type { TemplateBand } from '../../lib/typst/templateDropTarget'
 
 // -- Lib / Context Imports --
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstDocument } from '../../contexts/TypstEditingContext'
 import { nodeDisplayName } from '../../lib/typst/blockKinds'
 import { cardPuckLabel, presetPuckLabel } from '../../lib/typst/dragPuckLabel'
 import { findMaster, findNode } from '../../lib/typst/model/nodeIndex'
@@ -103,8 +103,8 @@ export function CatalogDragOverlay({ drag }: { drag: CatalogCardDrag }) {
  *  but the frame it lands as, the guides it snapped to, and the pin to the block it will move with. */
 function PlacedDropMarks({ drop }: { drop: PlacedCardDrop }) {
    const { t } = useLang()
-   const editing = useTypstEditing()
-   const anchor = findNode(editing.document, drop.anchorId)?.node
+   const document = useTypstDocument()
+   const anchor = findNode(document, drop.anchorId)?.node
    const frame = markBoxOf(drop.frame)
    return (
       <>
@@ -129,8 +129,8 @@ function PlacedDropMarks({ drop }: { drop: PlacedCardDrop }) {
  *  under the frame a chip naming the page template it becomes an item of. */
 function ShapeDropMarks({ drop }: { drop: ShapeCardDrop }) {
    const { t } = useLang()
-   const editing = useTypstEditing()
-   const master = findMaster(editing.document, drop.masterId)
+   const document = useTypstDocument()
+   const master = findMaster(document, drop.masterId)
    const frame = markBoxOf(drop.frame)
    return (
       <>

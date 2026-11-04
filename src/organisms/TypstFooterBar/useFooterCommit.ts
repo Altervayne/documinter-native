@@ -9,7 +9,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 
 // -- Context Imports --
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditingActions } from '../../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { enteredLength } from '../../lib/lengthUnits'
@@ -22,7 +22,7 @@ import { placedFractions } from '../../lib/typst/placedGeometry'
 import { storedWidthPercent } from '../../lib/typst/widthResize'
 
 // -- Type Imports --
-import type { TypstEditing } from '../../contexts/TypstEditingContext'
+import type { TypstEditingActions } from '../../contexts/TypstEditingContext'
 import type { EnteredLength } from '../../lib/lengthUnits'
 import type { CanvasReadout, FooterSelection } from '../../lib/typst/canvasReadout'
 import type { NodeId } from '../../lib/typst/model/types'
@@ -42,7 +42,7 @@ interface WaitingEdit {
 // # HELPERS #
 // ###########
 
-function applyEdit(editing: TypstEditing, selection: FooterSelection, key: FooterKey, length: EnteredLength): void {
+function applyEdit(editing: TypstEditingActions, selection: FooterSelection, key: FooterKey, length: EnteredLength): void {
    const id = selection.nodeId
    if (selection.kind === 'flow') {
       const width = selection.flowWidth
@@ -59,11 +59,12 @@ function applyEdit(editing: TypstEditing, selection: FooterSelection, key: Foote
       )
       return
    }
-   const node = findNode(editing.document, id)?.node
+   const document = editing.readDocument()
+   const node = findNode(document, id)?.node
    if (node?.kind !== 'placed' || selection.drawnOffsets === null) return
    const geometry = placedOffsetsForPagePosition(
       node,
-      placedFractions(editing.document, id) ?? [0, 0],
+      placedFractions(document, id) ?? [0, 0],
       { frame: selection.box, ...selection.drawnOffsets },
       key === 'x' ? { xMm: length.mm } : { yMm: length.mm },
    )
@@ -75,7 +76,7 @@ function applyEdit(editing: TypstEditing, selection: FooterSelection, key: Foote
 // ########
 
 export function useFooterCommit(readout: CanvasReadout): (key: FooterKey, length: EnteredLength) => void {
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
    const waiting = useRef(new Map<FooterKey, WaitingEdit>())
 
    // An edit that waited lands only on the item it was typed for.

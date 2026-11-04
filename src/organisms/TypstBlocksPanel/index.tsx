@@ -18,7 +18,7 @@ import {
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
 import { useLang } from '../../contexts/LangContext'
-import { useTypstEditing } from '../../contexts/TypstEditingContext'
+import { useTypstEditingActions, useTypstTabState } from '../../contexts/TypstEditingContext'
 import { useTypstShell } from '../../contexts/typstShell'
 import { useToast } from '../../contexts/ToastContext'
 import { useTypstInsertion } from '../../hooks/useTypstInsertion'
@@ -63,7 +63,8 @@ function emptyListText(query: string, category: CatalogCategory | 'all', t: T): 
  *  while the cards scroll; All blocks... in a node's Insert menu brings the panel forward with its search focused. */
 export function TypstBlocksPanel() {
    const { t } = useLang()
-   const editing = useTypstEditing()
+   const editing = useTypstEditingActions()
+   const tabState = useTypstTabState()
    const insert = useTypstInsertion()
    const { showToast } = useToast()
    const [search, setSearch] = useState('')
@@ -81,24 +82,25 @@ export function TypstBlocksPanel() {
       shell?.takeCatalogSearch()
    }, [isSearchRequested, shell])
 
-   const templateMasterId = editing.templateMode
+   const templateMasterId = tabState.templateMode
 
    function handleDrop(kind: CatalogBlockKind, target: CatalogDropTarget): void {
       setLastInserted(kind)
       const canvas = findCanvas()
       insert(kind, placeOfDrop(target), anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
-   const cardDrag = useCatalogCardDrag(editing.document, templateMasterId, handleDrop, () => showToast(t.typstPlacedDropNoAnchorWhy, { type: 'warning' }))
+   const cardDrag = useCatalogCardDrag(editing.readDocument, templateMasterId, handleDrop, () => showToast(t.typstPlacedDropNoAnchorWhy, { type: 'warning' }))
 
    /** Where a click inserts, and the page the new block lands on: after the selection, or with nothing selected
     *  after the last flow block in view; at the end of the flow when the page is not on screen. A Shapes card
     *  lands at the center of the page in view, as a page item behind the text. */
    function clickPlacement(kind: CatalogBlockKind): { place: InsertionPlace; hold: InsertionHold | null } | null {
       const canvas = findCanvas()
-      const { selectedId } = editing
-      if (isShapeCardKind(kind)) return canvas === null ? null : shapeClickPlacement(editing.document, canvas, templateMasterId, kind)
+      const { selectedId } = tabState
+      const document = editing.readDocument()
+      if (isShapeCardKind(kind)) return canvas === null ? null : shapeClickPlacement(document, canvas, templateMasterId, kind)
       if (templateMasterId !== null) {
-         const drop = canvas === null ? null : readTemplateClickDrop(editing.document, canvas, templateMasterId)
+         const drop = canvas === null ? null : readTemplateClickDrop(document, canvas, templateMasterId)
          if (drop === null) return null
          return {
             place: { kind: 'pageItem', masterId: templateMasterId, itemId: crypto.randomUUID(), dx: drop.dx, dy: drop.dy },
@@ -111,7 +113,7 @@ export function TypstBlocksPanel() {
       }
       if (canvas === null) return { place: { kind: 'end' }, hold: null }
       const view = canvas.getBoundingClientRect()
-      const spot = insertionAfterLastInView(readFlowBoxes(editing.document, canvas, true), view.top, view.bottom)
+      const spot = insertionAfterLastInView(readFlowBoxes(document, canvas, true), view.top, view.bottom)
       if (spot === null) return { place: { kind: 'end' }, hold: null }
       return { place: { kind: 'flowIndex', index: spot.index }, hold: { page: spot.page, shape: null } }
    }
@@ -124,7 +126,7 @@ export function TypstBlocksPanel() {
       insert(kind, placement.place, card.getBoundingClientRect(), placement.hold)
    }
 
-   const isPenActive = editing.pen === 'armed' || editing.pen === 'drawing'
+   const isPenActive = tabState.pen === 'armed' || tabState.pen === 'drawing'
 
    /** An action card's click: the Path card arms the pen, or puts it away while it is armed. */
    function handleActionClick(): void {
@@ -193,7 +195,7 @@ export function TypstBlocksPanel() {
                            <BlockCard
                               key={kind}
                               kind={kind}
-                              variant={editing.shapeLibrary === null ? 'default' : 'armed'}
+                              variant={tabState.shapeLibrary === null ? 'default' : 'armed'}
                               onClick={() => editing.openShapeLibrary()}
                            />
                         )
