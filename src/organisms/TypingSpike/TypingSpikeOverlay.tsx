@@ -15,6 +15,7 @@ import type { RefObject } from 'react'
 import { editText } from '../../lib/typst/model/textEdits'
 import { typstTextUndoKind } from '../../lib/typst/model/undoKinds'
 import { afterNextPaint, isPerfTraceEnabled, noteEditOrigin, nowMs, setTracePage } from '../../lib/typst/perfTrace'
+import { priorityPageOf, setPriorityPage } from '../../lib/typst/priorityPage'
 import { caretPlace, fieldAtPoint, printingOfCaret, type CaretPlace, type FieldPrinting } from '../../lib/typst/typingSpike/caretGeometry'
 import { spikeKeyAction } from '../../lib/typst/typingSpike/caretKeys'
 import { modelField, offsetAcross } from '../../lib/typst/typingSpike/fieldText'
@@ -101,6 +102,8 @@ export function TypingSpikeOverlay({ scrollRef, shown, shownDocument }: TypingSp
    useEffect(() => {
       if (lostReason !== null) console.log(`[typing-spike] caret box lost: ${lostReason}; the input keeps the keys`)
    }, [lostReason])
+
+   useEffect(() => { setPriorityPage(priorityPageOf(pageElement)); return () => setPriorityPage(null) }, [pageElement, shown])
 
    function commitSplice(splice: TextSplice, timeStamp: number): void {
       if (caret === null || current === null) return

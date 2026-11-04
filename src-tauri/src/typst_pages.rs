@@ -239,8 +239,7 @@ pub fn serve_page(path: &str) -> Response<Vec<u8>> {
       None => return plain_response(StatusCode::NOT_FOUND, "the page carries no item with this label"),
     },
   };
-  let size = image.frame.size();
-  if size.x.to_pt() * size.y.to_pt() * pixels_per_pt * pixels_per_pt > MAX_RASTER_PIXELS {
+  if exceeds_raster_cap(&image, pixels_per_pt) {
     return plain_response(StatusCode::BAD_REQUEST, "page image too large");
   }
   match render_page_png(&image, pixels_per_pt) {
@@ -251,6 +250,36 @@ pub fn serve_page(path: &str) -> Response<Vec<u8>> {
     }
     Err(error) => plain_response(StatusCode::INTERNAL_SERVER_ERROR, &error),
   }
+}
+
+/// True when a page at `pixels_per_pt` would be a raster past the pixel cap.
+fn exceeds_raster_cap(page: &Page, pixels_per_pt: f64) -> bool {
+  let size = page.frame.size();
+  size.x.to_pt() * size.y.to_pt() * pixels_per_pt * pixels_per_pt > MAX_RASTER_PIXELS
+}
+
+/// Renders a page of the compile just remembered (its visual hash `hash`) into the PNG cache at
+/// `milli_pixels_per_pt`, so the scheme request for that image is a hit, and hands the bytes over. A PNG already
+/// cached is reused. `None` for a density out of bounds, a raster past the cap, or a failed render.
+pub fn cache_page_png(page: &Page, hash: u128, milli_pixels_per_pt: u32) -> Option<Arc<Vec<u8>>> {
+  let pixels_per_pt = pixels_per_pt_of(milli_pixels_per_pt)?;
+  let key = (hash, milli_pixels_per_pt, None);
+  let cached = lock_or_recover(png_cache()).get(key);
+  if cached.is_some() {
+    return cached;
+  }
+  if exceeds_raster_cap(page, pixels_per_pt) {
+    return None;
+  }
+  let bytes = Arc::new(render_page_png(page, pixels_per_pt).ok()?);
+  lock_or_recover(png_cache()).insert(key, Arc::clone(&bytes));
+  Some(bytes)
+}
+
+/// The densities the PNG cache holds a page image of `hash` at.
+#[cfg(test)]
+pub(crate) fn cached_densities(hash: u128) -> Vec<u32> {
+  lock_or_recover(png_cache()).entries.iter().filter(|(key, _)| key.0 == hash && key.2.is_none()).map(|(key, _)| key.1).collect()
 }
 
 /// `serve_page`, answering 500 when it panics. A panic would otherwise drop the request unanswered and leave the
@@ -315,7 +344,7 @@ mod format_tests;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::typst_compile::compile_document_for_tests;
+  use crate::typst_compile::{compile_document_for_tests, compile_files_to_preview_with_priority, preview_response_body, PriorityPage};
 
   fn compiled(source: &str) -> PagedDocument {
     compile_document_for_tests(source).expect("the test source compiles")
@@ -476,6 +505,64 @@ Bounds.");
     assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
     assert!(response.body().starts_with(b"\x89PNG"), "the body is a PNG");
+  }
+
+  fn main_file(source: &str) -> Vec<crate::typst_compile::SourceFile> {
+    vec![crate::typst_compile::SourceFile { path: "/main.typ".to_string(), text: source.to_string() }]
+  }
+
+  #[test]
+  fn rasterizes_the_priority_page_into_the_cache_and_hands_it_over() {
+    let source = "#set page(width: 200pt, height: 100pt, fill: white)
+Priority, first page.
+#pagebreak()
+Priority, second page.";
+    let priority = Some(PriorityPage { page: 1, milli: 1500 });
+    let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), priority);
+    assert!(result.ok, "{:?}", result.errors);
+    let bytes = result.page_png.clone().expect("the priority page's image comes back");
+    let reader = png::Decoder::new(std::io::Cursor::new(bytes.as_slice())).read_info().expect("the bytes are a valid PNG");
+    assert_eq!((reader.info().width, reader.info().height), (300, 150), "1.5 px per pt");
+    assert!(result.timings.image_ms.is_some(), "the raster is timed");
+    let second = parse_hash(&result.pages[1].hash).expect("a hex hash");
+    let first = parse_hash(&result.pages[0].hash).expect("a hex hash");
+    assert_eq!(cached_densities(second), vec![1500], "the priority page is cached at its density");
+    assert!(cached_densities(first).is_empty(), "no other page is rasterized");
+    let response = serve_page(&format!("/{}%2F1500.png", result.pages[1].hash));
+    assert_eq!(response.body().as_slice(), bytes.as_slice(), "the scheme serves the very bytes from the cache");
+  }
+
+  #[test]
+  fn rasterizes_nothing_without_a_priority_page_or_past_the_last_page() {
+    let source = "#set page(width: 200pt, height: 100pt, fill: white)
+No priority here.";
+    let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), None);
+    assert!(result.ok, "{:?}", result.errors);
+    assert!(result.page_png.is_none() && result.timings.image_ms.is_none(), "nothing asked, nothing rasterized");
+    assert!(cached_densities(parse_hash(&result.pages[0].hash).expect("a hex hash")).is_empty(), "the cache gained nothing");
+
+    let past = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 3, milli: 1000 }));
+    assert!(past.page_png.is_none(), "a page past the last one has no image");
+    let refused = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 99_000 }));
+    assert!(refused.page_png.is_none(), "a density the scheme refuses rasterizes nothing");
+    assert!(cached_densities(parse_hash(&result.pages[0].hash).expect("a hex hash")).is_empty());
+  }
+
+  #[test]
+  fn frames_the_preview_body_as_its_json_then_the_image() {
+    let source = "#set page(width: 120pt, height: 60pt, fill: white)
+Framed body.";
+    let result = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), Some(PriorityPage { page: 0, milli: 1000 }));
+    let body = preview_response_body(&result).expect("the body builds");
+    let json_length = u32::from_le_bytes(body[..4].try_into().expect("four bytes")) as usize;
+    let json: serde_json::Value = serde_json::from_slice(&body[4..4 + json_length]).expect("the JSON parses");
+    assert_eq!(json["pages"][0]["hash"], result.pages[0].hash.as_str());
+    assert!(json["timings"]["imageMs"].is_number() && json.get("pagePng").is_none(), "the bytes stay out of the JSON: {json}");
+    assert_eq!(&body[4 + json_length..], result.page_png.expect("an image").as_slice(), "the image follows the JSON");
+
+    let plain = compile_files_to_preview_with_priority(&main_file(source), Vec::new(), Vec::new(), None);
+    let body = preview_response_body(&plain).expect("the body builds");
+    assert_eq!(u32::from_le_bytes(body[..4].try_into().expect("four bytes")) as usize, body.len() - 4, "no image, nothing after the JSON");
   }
 
   #[test]

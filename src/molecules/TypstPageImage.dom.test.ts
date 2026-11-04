@@ -5,6 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstPageImage } from './TypstPageImage'
+import { prefetchPageImage } from '../lib/typst/pageImage'
 import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
@@ -140,5 +141,47 @@ describe('the density a page image is asked at', () => {
 
       renderImage('b', 900)
       expect(requested.at(-1)).toBe('b/1500.png')
+   })
+})
+
+describe('an image that came with the compile', () => {
+   let revoked: string[]
+
+   beforeEach(() => {
+      revoked = []
+      Object.assign(URL, {
+         createObjectURL: () => 'blob:priority',
+         revokeObjectURL: (url: string) => revoked.push(url),
+      })
+   })
+
+   afterEach(() => {
+      Reflect.deleteProperty(URL, 'createObjectURL')
+      Reflect.deleteProperty(URL, 'revokeObjectURL')
+   })
+
+   it('starts decoding before the page renders, is taken with no request of its URL, and lands after the old one', async () => {
+      renderImage('a', 600)
+      await decode('a/1000.png')
+
+      prefetchPageImage('b', 1, new Uint8Array([137, 80, 78, 71]))
+      expect(requested).toEqual(['a/1000.png', 'blob:priority'])
+
+      renderImage('b', 600)
+      expect(requested).toEqual(['a/1000.png', 'blob:priority'])
+      expect(shownSource()).toBe('a/1000.png')
+      expect(hasCatchUpDot()).toBe(true)
+
+      await decode('blob:priority')
+      expect(shownSource()).toBe('blob:priority')
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+      expect(shown).toEqual(['a', 'b'])
+      expect(revoked).toEqual(['blob:priority'])
+   })
+
+   it('is left alone by a page asking another density, which fetches its own', () => {
+      prefetchPageImage('c', 2, new Uint8Array([137, 80, 78, 71]))
+      renderImage('c', 600)
+      expect(requested).toEqual(['blob:priority', 'c/1000.png'])
    })
 })

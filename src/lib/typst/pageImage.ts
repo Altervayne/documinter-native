@@ -2,7 +2,9 @@
  * Where a live preview page image comes from: the native `typstpage` URI scheme serves a page by its visual
  * hash at a pixel density, so the URL of an unchanged page never changes and the webview caches it for good.
  * The density is what the screen shows: one image pixel per device pixel at the displayed size, so the raster is
- * no larger than it needs to be and the webview draws it without resampling.
+ * no larger than it needs to be and the webview draws it without resampling. The caret's page comes with its compile
+ * instead (priorityPage.ts): its bytes start decoding as the result lands, and the page takes that image rather than
+ * fetching the URL.
  */
 
 // -- Library Imports --
@@ -33,6 +35,28 @@ export const MIN_PIXELS_PER_PT = 0.5
 // The lift's cap: sharp on a 2x display up to 150%, about 8 megapixels per image for A4. Above it the lifted item is
 // slightly soft while it moves, and the page drawn after the drop is sharp again.
 export const LIFT_MAX_PIXELS_PER_PT = 4
+
+// How many images that came with a compile wait for their page at most: the passes of one compile and the compile
+// started ahead of the render. An older one is dropped unshown.
+const MAX_PREFETCHED_IMAGES = 4
+
+// #########
+// # TYPES #
+// #########
+
+/** An image that came with a compile, decoding off the DOM: its page path, the image, and its decode. */
+interface PrefetchedImage {
+   path:      string
+   objectUrl: string
+   image:     HTMLImageElement
+   decoded:   Promise<void>
+}
+
+// #########
+// # STATE #
+// #########
+
+const prefetchedImages: PrefetchedImage[] = []
 
 // ###########
 // # HELPERS #
@@ -79,4 +103,39 @@ export function pageImagePath(hash: string, pixelsPerPt: number): string {
 /** The page image's URL for this platform (`http://typstpage.localhost/...` on Windows). */
 export function pageImageUrl(hash: string, pixelsPerPt: number): string {
    return convertFileSrc(pageImagePath(hash, pixelsPerPt), PAGE_IMAGE_SCHEME)
+}
+
+// ############
+// # PREFETCH #
+// ############
+
+/** Starts decoding the image a compile brought for page `hash` at `pixelsPerPt`, for the page to take
+ *  (takePrefetchedPageImage). Kept until taken or pushed out by newer ones. */
+export function prefetchPageImage(hash: string, pixelsPerPt: number, bytes: Uint8Array<ArrayBuffer>): void {
+   const path = pageImagePath(hash, pixelsPerPt)
+   if (prefetchedImages.some(prefetched => prefetched.path === path)) return
+   const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+   const image = new Image()
+   image.src = objectUrl
+   const decoded = image.decode()
+   // The page that takes the image reports a failed decode; one never taken fails unseen.
+   decoded.catch(() => {})
+   prefetchedImages.push({ path, objectUrl, image, decoded })
+   while (prefetchedImages.length > MAX_PREFETCHED_IMAGES) {
+      const dropped = prefetchedImages.shift()
+      if (dropped !== undefined) URL.revokeObjectURL(dropped.objectUrl)
+   }
+}
+
+/** The image a compile brought for page `hash` at `pixelsPerPt`, decoding or decoded, or null when none did. It is
+ *  handed out once: a second page showing the same image fetches it by URL. */
+export function takePrefetchedPageImage(hash: string, pixelsPerPt: number): { image: HTMLImageElement; decoded: Promise<void> } | null {
+   const path = pageImagePath(hash, pixelsPerPt)
+   const index = prefetchedImages.findIndex(prefetched => prefetched.path === path)
+   if (index === -1) return null
+   const [taken] = prefetchedImages.splice(index, 1)
+   // A loaded image keeps showing once its object URL is revoked.
+   const release = (): void => URL.revokeObjectURL(taken.objectUrl)
+   taken.decoded.then(release, release)
+   return { image: taken.image, decoded: taken.decoded }
 }

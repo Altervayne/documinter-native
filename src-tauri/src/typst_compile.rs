@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
 use crate::lock_recovery::lock_or_reset;
-use crate::typst_pages::{remember_hashed_pages, visual_hash, PageDescriptor};
+use crate::typst_pages::{cache_page_png, remember_hashed_pages, visual_hash, PageDescriptor};
 use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, NodeTable, RegionCache};
 use crate::typst_text_geometry::{geometry_cache, text_geometry, FieldGeometry, GeometryCache, LeafEntry, LeafTable};
 
@@ -223,7 +223,8 @@ fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
 
 /// One compile: the pages (an SVG document each for the math preview, a `PageDescriptor` each for the live
 /// preview), any diagnostics, each node's boxes on the pages (empty without a node table), and where each text field
-/// prints (empty, and left out, without a leaf table).
+/// prints (empty, and left out, without a leaf table). `page_png` is the priority page's image when one was asked
+/// for; it travels after the JSON as raw bytes (see `preview_response_body`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypstCompileResult<Page> {
@@ -236,6 +237,8 @@ pub struct TypstCompileResult<Page> {
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub text_geometry: Vec<FieldGeometry>,
   pub timings: CompileTimings,
+  #[serde(skip)]
+  pub page_png: Option<Arc<Vec<u8>>>,
 }
 
 /// One compiler diagnostic and where it points: the file's virtual path, the UTF-8 byte range in it, the 1-based
@@ -264,7 +267,8 @@ pub enum DiagnosticSeverity {
 
 /// Where the native time of one compile went, in milliseconds, for the frontend's latency trace. `render_ms`
 /// is the SVG rendering, or for the live preview the page hashing; `regions_ms` the node boxes' walk. Both are
-/// zero when the compile failed. `geometry_ms` is the text fields' walk, present only when a leaf table was sent.
+/// zero when the compile failed. `geometry_ms` is the text fields' walk, present only when a leaf table was sent;
+/// `image_ms` the priority page's raster and encode, present only when a priority page was asked for.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileTimings {
@@ -273,6 +277,16 @@ pub struct CompileTimings {
   pub regions_ms: f64,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub geometry_ms: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub image_ms: Option<f64>,
+}
+
+/// The page the frontend wants to show first (the caret's), by index, and the density it shows it at, in
+/// thousandths of a pixel per pt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct PriorityPage {
+  pub page: usize,
+  pub milli: u32,
 }
 
 // ####################
@@ -318,7 +332,8 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     diagnostics: Vec::new(),
     click_map: Vec::new(),
     text_geometry: Vec::new(),
-    timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None },
+    timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None },
+    page_png: None,
   }
 }
 
@@ -334,23 +349,37 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult<String> {
     let started = Instant::now();
     let options = SvgOptions::default();
     let pages = document.pages().iter().map(|page| typst_svg::svg(page, &options)).collect();
-    LaidOut { pages, click_map: Vec::new(), text_geometry: Vec::new(), render_ms: elapsed_ms(started), regions_ms: 0.0, geometry_ms: None }
+    LaidOut { pages, click_map: Vec::new(), text_geometry: Vec::new(), render_ms: elapsed_ms(started), regions_ms: 0.0, geometry_ms: None, image: None }
   })
 }
 
 /// Compiles a bundle for the live preview: each page is kept in the page store and described by its visual hash
 /// and size, and each node of `nodes` gets its boxes. The frontend then fetches only the page images whose hash
 /// it has not shown yet.
+#[cfg(test)]
 pub fn compile_files_to_preview(files: &[SourceFile], nodes: Vec<NodeEntry>) -> TypstCompileResult<PageDescriptor> {
   compile_files_to_preview_with_geometry(files, nodes, Vec::new())
 }
 
 /// The live preview compile, plus where each text field of `leaves` prints, walked from this compile's own pages
 /// and sources. An empty leaf table walks nothing.
+#[cfg(test)]
 pub fn compile_files_to_preview_with_geometry(
   files: &[SourceFile],
   nodes: Vec<NodeEntry>,
   leaves: Vec<LeafEntry>,
+) -> TypstCompileResult<PageDescriptor> {
+  compile_files_to_preview_with_priority(files, nodes, leaves, None)
+}
+
+/// The live preview compile with its text fields, plus the image of `priority` when one is asked for: that page is
+/// rasterized into the PNG cache and its bytes handed back in `page_png`. A page index past the last page, or a
+/// density the scheme would refuse, rasterizes nothing.
+pub fn compile_files_to_preview_with_priority(
+  files: &[SourceFile],
+  nodes: Vec<NodeEntry>,
+  leaves: Vec<LeafEntry>,
+  priority: Option<PriorityPage>,
 ) -> TypstCompileResult<PageDescriptor> {
   let compiled = match compile_files(files) {
     Ok(compiled) => compiled,
@@ -378,11 +407,17 @@ pub fn compile_files_to_preview_with_geometry(
       let (fields, _walked) = text_geometry(document, sources, &table, &leaf_table, &hashes, &mut cache);
       (fields, Some(elapsed_ms(geometry_started)))
     };
-    LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms }
+    let image = priority.map(|priority| {
+      let image_started = Instant::now();
+      let bytes = document.pages().get(priority.page).and_then(|page| cache_page_png(page, hashes[priority.page], priority.milli));
+      (bytes, elapsed_ms(image_started))
+    });
+    LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms, image }
   })
 }
 
-/// What a compiled document gave: its pages, its node boxes and text fields, and the time each took.
+/// What a compiled document gave: its pages, its node boxes and text fields, the priority page's image when one
+/// was asked for, and the time each took.
 struct LaidOut<Page> {
   pages: Vec<Page>,
   click_map: Vec<ClickRegion>,
@@ -390,6 +425,7 @@ struct LaidOut<Page> {
   render_ms: f64,
   regions_ms: f64,
   geometry_ms: Option<f64>,
+  image: Option<(Option<Arc<Vec<u8>>>, f64)>,
 }
 
 /// Builds a result from a compile: `pages_of` turns a compiled document into what it laid out. Never panics on bad
@@ -403,18 +439,22 @@ fn finish<Page>(
   let warnings = diagnostic_messages(&warning_diagnostics);
   match output {
     Ok(document) => {
-      let LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms } = pages_of(&document, &sources);
+      let LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
       let diagnostics = locate_diagnostics(&sources, table, &warning_diagnostics);
-      let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms };
-      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, text_geometry, timings }
+      let (page_png, image_ms) = match image {
+        Some((bytes, image_ms)) => (bytes, Some(image_ms)),
+        None => (None, None),
+      };
+      let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms, image_ms };
+      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, text_geometry, timings, page_png }
     }
     Err(error_diagnostics) => {
       let errors = diagnostic_messages(&error_diagnostics);
       let all_diagnostics: Vec<SourceDiagnostic> =
         error_diagnostics.iter().chain(warning_diagnostics.iter()).cloned().collect();
       let diagnostics = locate_diagnostics(&sources, table, &all_diagnostics);
-      let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None };
-      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), text_geometry: Vec::new(), timings }
+      let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None };
+      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), text_geometry: Vec::new(), timings, page_png: None }
     }
   }
 }
@@ -594,21 +634,39 @@ pub async fn compile_typst_to_svg(source: String) -> Result<TypstCompileResult<S
     .map_err(|join_error| join_error.to_string())
 }
 
-/// Compiles a bundle for the live preview panes: page descriptors, node boxes and diagnostics, with the page
-/// images left to the `typstpage` URI scheme, and the text fields' geometry when `leaves` is sent. Runs on the
-/// blocking pool, and fails like `compile_typst_to_svg`.
+/// The preview command's raw body: the result's JSON length as a little-endian u32, the JSON, then the priority
+/// page's PNG bytes, if any, to the end. The image rides the same response as raw bytes: base64 inside the JSON
+/// would add a third to its size and a decode pass on the frontend, and a second request would pay the scheme's
+/// round trip.
+pub fn preview_response_body(result: &TypstCompileResult<PageDescriptor>) -> Result<Vec<u8>, String> {
+  let json = serde_json::to_vec(result).map_err(|error| error.to_string())?;
+  let json_length = u32::try_from(json.len()).map_err(|_| "the preview result is too large".to_string())?;
+  let image: &[u8] = result.page_png.as_deref().map_or(&[], Vec::as_slice);
+  let mut body = Vec::with_capacity(4 + json.len() + image.len());
+  body.extend_from_slice(&json_length.to_le_bytes());
+  body.extend_from_slice(&json);
+  body.extend_from_slice(image);
+  Ok(body)
+}
+
+/// Compiles a bundle for the live preview panes: page descriptors, node boxes and diagnostics, the text fields'
+/// geometry when `leaves` is sent, and the image of `priority_page` when one is asked for (see
+/// `preview_response_body`). Every other page image is left to the `typstpage` URI scheme. Runs on the blocking
+/// pool, and fails like `compile_typst_to_svg`.
 #[tauri::command]
 pub async fn compile_typst_preview(
   files: Vec<SourceFile>,
   nodes: Vec<NodeEntry>,
   leaves: Option<Vec<LeafEntry>>,
-) -> Result<TypstCompileResult<PageDescriptor>, String> {
-  tauri::async_runtime::spawn_blocking(move || match leaves {
-    Some(leaves) => compile_files_to_preview_with_geometry(&files, nodes, leaves),
-    None => compile_files_to_preview(&files, nodes),
+  priority_page: Option<PriorityPage>,
+) -> Result<tauri::ipc::Response, String> {
+  let body = tauri::async_runtime::spawn_blocking(move || {
+    let result = compile_files_to_preview_with_priority(&files, nodes, leaves.unwrap_or_default(), priority_page);
+    preview_response_body(&result)
   })
     .await
-    .map_err(|join_error| join_error.to_string())
+    .map_err(|join_error| join_error.to_string())??;
+  Ok(tauri::ipc::Response::new(body))
 }
 
 /// Compiles a bundle to a single PDF document for the export flow. The compile and the PDF write are CPU-bound,

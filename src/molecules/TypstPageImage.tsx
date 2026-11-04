@@ -5,7 +5,8 @@
  * has at once, soft for a moment, then sharpens when the image at the new density lands. Until an edited page's
  * new image lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first
  * image the page is an empty sheet in the document's page color. What is shown lives here, so a swap renders
- * this page image alone.
+ * this page image alone. An image that came with the compile (the caret's page) is taken as it decodes, never fetched
+ * again.
  */
 
 // -- React Imports --
@@ -17,7 +18,7 @@ import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
 // -- Lib / Hook Imports --
-import { pageImageUrl, pagePixelsPerPt, requestedPixelsPerPt } from '../lib/typst/pageImage'
+import { pageImageUrl, pagePixelsPerPt, requestedPixelsPerPt, takePrefetchedPageImage } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
 import { reportError } from '../lib/errors'
@@ -106,11 +107,12 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
       const load = async (): Promise<void> => {
          const sequence = ++loads.started
          loads.inFlight.add(url)
-         if (isInView) notePageImageRequested()
-         const image = new Image()
-         image.src = url
+         if (isInView) notePageImageRequested(url)
+         const prefetched = takePrefetchedPageImage(hash, density)
+         const image = prefetched?.image ?? new Image()
+         if (prefetched === null) image.src = url
          try {
-            await image.decode()
+            await (prefetched?.decoded ?? image.decode())
          } catch (error) {
             // The page keeps the image it shows.
             reportError('typst.page-image', error)
@@ -128,7 +130,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
          slot.replaceChildren(image)
          setShown({ hash, pixelsPerPt: density })
          reportShown(hash)
-         if (isInView && url === loads.newestUrl) notePageImageShown(pageIndex)
+         if (isInView && url === loads.newestUrl) notePageImageShown(pageIndex, url, prefetched !== null)
       }
 
       if (isNear) {

@@ -19,9 +19,10 @@ import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
-   afterNextPaint, beginCompileTrace, finishTraceWithoutImage, isPerfTraceEnabled, nowMs, observeLongFrames, takeEditOrigin,
-   type PendingCompileTrace,
+   afterNextPaint, beginCompileTrace, clearResourceTimingsWhenFull, finishTraceWithoutImage, isPerfTraceEnabled, nowMs,
+   observeLongFrames, takeEditOrigin, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
+import { priorityPage } from '../lib/typst/priorityPage'
 
 // -- Context Imports --
 import { useLang } from '../contexts/LangContext'
@@ -133,7 +134,10 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    useEffect(() => {
       // An origin noted before this hook mounted belongs to no compile it serves.
       takeEditOrigin()
-      if (isPerfTraceEnabled()) observeLongFrames()
+      if (isPerfTraceEnabled()) {
+         observeLongFrames()
+         clearResourceTimingsWhenFull()
+      }
       let firstUnservedEditAtMs: number | null = null
       let firstUnservedOriginAtMs = 0
       let runEditSeenAtMs = 0
@@ -206,6 +210,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                rustRenderMs:      compiled.timings?.renderMs ?? null,
                rustRegionsMs:     compiled.timings?.regionsMs ?? null,
                rustGeometryMs:    compiled.timings?.geometryMs ?? null,
+               rustImageMs:       compiled.timings?.imageMs ?? null,
                appliedAtMs,
             })
          }
@@ -236,6 +241,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                },
                quarantinePanelWording(document, t),
                onEmit,
+               // The caret's page comes back with the result; a Documint source is never typed on the page.
+               request.source.kind === 'typst' ? priorityPage() : null,
             )
             return { compiled, invokeStamp, emitMs, document }
          },
@@ -320,11 +327,11 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 // # AHEAD   #
 // ###########
 
-/** Starts the compile of a Typst document just edited before the app renders the edit, with the envelope the page
- *  canvas compiles it with, so the canvas's own compile of that document coalesces onto it. False when nothing
- *  started (see compileTypstPreviewAhead). */
+/** Starts the compile of a Typst document just edited before the app renders the edit, with the envelope and the
+ *  priority page the page canvas compiles it with, so the canvas's own compile of that document coalesces onto it.
+ *  False when nothing started (see compileTypstPreviewAhead). */
 export function compileTypstEditAhead(document: TypstDocument, title: string, t: T, lang: Lang): boolean {
-   return compileTypstPreviewAhead(document, envelopeOf({ kind: 'typst', document, title }, document, t, lang), nowMs())
+   return compileTypstPreviewAhead(document, envelopeOf({ kind: 'typst', document, title }, document, t, lang), nowMs(), priorityPage())
 }
 
 // ###########

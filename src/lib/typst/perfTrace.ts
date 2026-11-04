@@ -15,16 +15,23 @@
  *   ipc      invoke round trip minus the Rust timings below: serialization, transfer, and for a compile started
  *            ahead of the render, the wait for the compiler to finish the compile before it
  *   compile  Rust typst::compile
- *   render   Rust page hashing (the page images are rasterized later, on request)
+ *   render   Rust page hashing (the other page images are rasterized later, on request)
  *   regions  Rust node box walk
  *   geometry Rust text field walk, when a leaf table was sent
- *   image    result applied -> the first page in or near view that needed a new image has fetched, decoded and
- *            swapped it in: the PNG render in Rust, its transfer and its decode. '-' when no page in view changed.
+ *   raster   Rust raster and encode of the priority page (priorityPage.ts), when one was asked for
+ *   transfer result applied -> the bytes of the first new image of a page in or near view are in the webview: the
+ *            response end Resource Timing reports for its URL, so the render of the result, the request, and for an
+ *            image not cached, its raster in Rust. 0 when the image came with the compile (its bytes crossed inside
+ *            ipc). '-' when the webview reported no timing for the URL: decode then covers the whole wait.
+ *   decode   bytes in the webview (or result applied) -> image swapped in: the decode, and for an image that came with
+ *            the compile, whatever of the render of the result it still waited on. '-' with transfer when no page in
+ *            view needed a new image.
  *   paint    image swapped in (or, with no image, result applied) -> the first task after the next animation frame
  *   total    edit origin -> painted
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
- * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segment
- * closes on the page set with `setTracePage` when there is one, else on the first page in view.
+ * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segments
+ * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
+ * requested since the compile was applied.
  *
  * To read it in a release build: run `localStorage.setItem('documinter-typst-perf', '1')` in the webview console,
  * reload, and type in a Typst document; every compile logs a `[typst-perf]` line.
@@ -41,7 +48,8 @@ const LONG_FRAME_ENTRY_TYPE = 'long-animation-frame'
 const LONG_FRAME_TOP_SCRIPTS = 3
 
 const SEGMENTS = [
-   'react', 'flush', 'prepare', 'emit', 'ipc', 'compile', 'render', 'regions', 'geometry', 'image', 'paint', 'total',
+   'react', 'flush', 'prepare', 'emit', 'ipc', 'compile', 'render', 'regions', 'geometry', 'raster', 'transfer', 'decode',
+   'paint', 'total',
 ] as const
 
 // #########
@@ -66,19 +74,24 @@ export interface CompileTraceSample {
    rustRenderMs:      number | null
    rustRegionsMs:     number | null
    rustGeometryMs:    number | null
+   rustImageMs:       number | null
    appliedAtMs:       number
+   /** When the bytes of the image that closed the trace were in the webview: `appliedAtMs` for an image that came
+    *  with the compile, null when unknown or when no page in view needed a new image. */
+   imageBytesAtMs:    number | null
    /** When the first page in view swapped in its new image, or null when no page in view needed one. */
    imageSwappedAtMs:  number | null
    paintedAtMs:       number
 }
 
 /** A compile just applied, still waiting for its page image and its paint. */
-export type AppliedCompileTrace = Omit<CompileTraceSample, 'imageSwappedAtMs' | 'paintedAtMs'>
+export type AppliedCompileTrace = Omit<CompileTraceSample, 'imageBytesAtMs' | 'imageSwappedAtMs' | 'paintedAtMs'>
 
-/** The open trace: the compile it measures, and how many pages in view started loading its images. */
+/** The open trace: the compile it measures, and when each image a page in view started loading for it was
+ *  requested, by URL. */
 export interface PendingCompileTrace {
-   applied:           AppliedCompileTrace
-   imageLoadsStarted: number
+   applied:          AppliedCompileTrace
+   requestedAtByUrl: Map<string, number>
 }
 
 export type SegmentDurations = Record<Segment, number | null>
@@ -120,6 +133,7 @@ let pendingTrace: PendingCompileTrace | null = null
 let editOriginAtMs: number | null = null
 let tracePage: number | null = null
 let longFrameObserver: PerformanceObserver | null = null
+let isClearingResourceTimings = false
 
 // ###########
 // # HELPERS #
@@ -144,22 +158,25 @@ export function isPerfTraceEnabled(): boolean {
 export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
    const {
       editOriginAtMs, requestedAtMs, runStartedAtMs, invokeStartedAtMs, emitMs, rustCompileMs, rustRenderMs,
-      rustRegionsMs, rustGeometryMs, appliedAtMs, imageSwappedAtMs, paintedAtMs,
+      rustRegionsMs, rustGeometryMs, rustImageMs, appliedAtMs, imageBytesAtMs, imageSwappedAtMs, paintedAtMs,
    } = sample
    const hasRust = rustCompileMs !== null && rustRenderMs !== null
+   const bytesAtMs = imageSwappedAtMs === null ? null : imageBytesAtMs
    return {
       react:    requestedAtMs - editOriginAtMs,
       flush:    runStartedAtMs - requestedAtMs,
       prepare:  invokeStartedAtMs !== null ? invokeStartedAtMs - runStartedAtMs - (emitMs ?? 0) : null,
       emit:     emitMs,
       ipc:      invokeStartedAtMs !== null && hasRust
-         ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs - (rustRegionsMs ?? 0) - (rustGeometryMs ?? 0)
+         ? appliedAtMs - invokeStartedAtMs - rustCompileMs - rustRenderMs - (rustRegionsMs ?? 0) - (rustGeometryMs ?? 0) - (rustImageMs ?? 0)
          : null,
       compile:  rustCompileMs,
       render:   rustRenderMs,
       regions:  rustRegionsMs,
       geometry: rustGeometryMs,
-      image:    imageSwappedAtMs !== null ? imageSwappedAtMs - appliedAtMs : null,
+      raster:   rustImageMs,
+      transfer: bytesAtMs !== null ? bytesAtMs - appliedAtMs : null,
+      decode:   imageSwappedAtMs !== null ? imageSwappedAtMs - (bytesAtMs ?? appliedAtMs) : null,
       paint:    paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
       total:    paintedAtMs - editOriginAtMs,
    }
@@ -184,6 +201,18 @@ export function summarizeSegments(samples: SegmentDurations[]): SegmentSummary[]
 
 function formatMs(value: number | null): string {
    return value === null ? '-' : value.toFixed(1)
+}
+
+/** When the webview finished receiving `url`, by Resource Timing, for a request made at `requestedAtMs`; null when
+ *  it reported no entry that late (an image served from memory, a scheme it does not time). */
+function responseEndOf(url: string, requestedAtMs: number): number | null {
+   if (typeof performance === 'undefined' || typeof performance.getEntriesByName !== 'function') return null
+   const entries = performance.getEntriesByName(url, 'resource')
+   for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index] as PerformanceResourceTiming
+      if (entry.responseEnd >= requestedAtMs) return entry.responseEnd
+   }
+   return null
 }
 
 /** Runs `callback` in a task of its own, after whatever the current task and its microtasks do. */
@@ -243,31 +272,35 @@ export function afterNextPaint(callback: () => void): () => void {
 
 /** Opens the trace of a compile just applied, replacing one still waiting for its image. */
 export function beginCompileTrace(applied: AppliedCompileTrace): PendingCompileTrace {
-   pendingTrace = { applied, imageLoadsStarted: 0 }
+   pendingTrace = { applied, requestedAtByUrl: new Map() }
    return pendingTrace
 }
 
-/** A page in or near view started loading the newest image of the applied compile. */
-export function notePageImageRequested(): void {
-   if (pendingTrace !== null) pendingTrace.imageLoadsStarted += 1
+/** A page in or near view started loading the newest image of the applied compile, named by its page image URL
+ *  (pageImage.ts), whether it fetches it or takes the one that came with the compile. */
+export function notePageImageRequested(url: string): void {
+   if (pendingTrace !== null && !pendingTrace.requestedAtByUrl.has(url)) pendingTrace.requestedAtByUrl.set(url, nowMs())
 }
 
-/** A page in or near view swapped in its newest image: the first one closes the image segment, or with a
- *  trace page set, only that page's swap does. */
-export function notePageImageShown(pageIndex: number): void {
+/** A page in or near view swapped in its newest image, requested under the open trace: the first one closes the
+ *  image segments, or with a trace page set, only that page's swap does. `cameWithCompile` when the image's bytes
+ *  came in the compile's response rather than through its URL. */
+export function notePageImageShown(pageIndex: number, url: string, cameWithCompile: boolean): void {
    const trace = pendingTrace
-   if (trace === null || trace.imageLoadsStarted === 0) return
+   const requestedAtMs = trace?.requestedAtByUrl.get(url)
+   if (trace === null || requestedAtMs === undefined) return
    if (tracePage !== null && pageIndex !== tracePage) return
    pendingTrace = null
    const imageSwappedAtMs = nowMs()
-   afterNextPaint(() => recordCompileSample({ ...trace.applied, imageSwappedAtMs, paintedAtMs: nowMs() }))
+   const imageBytesAtMs = cameWithCompile ? trace.applied.appliedAtMs : responseEndOf(url, requestedAtMs)
+   afterNextPaint(() => recordCompileSample({ ...trace.applied, imageBytesAtMs, imageSwappedAtMs, paintedAtMs: nowMs() }))
 }
 
 /** Closes a trace at the paint of its own result when no page in view started loading a new image by then. */
 export function finishTraceWithoutImage(trace: PendingCompileTrace): void {
-   if (pendingTrace !== trace || trace.imageLoadsStarted > 0) return
+   if (pendingTrace !== trace || trace.requestedAtByUrl.size > 0) return
    pendingTrace = null
-   recordCompileSample({ ...trace.applied, imageSwappedAtMs: null, paintedAtMs: nowMs() })
+   recordCompileSample({ ...trace.applied, imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: nowMs() })
 }
 
 /** Logs one sample and, every SUMMARY_EVERY samples, the rolling p50 / p95 table. */
@@ -314,6 +347,14 @@ export function describeLongFrame(entry: LongFrameEntry): string {
    const head = `[typst-perf] long frame ${entry.duration.toFixed(1)} ms (blocking ${entry.blockingDuration.toFixed(1)}, `
       + `render ${renderMs.toFixed(1)}, layout ${layoutMs.toFixed(1)})`
    return scripts.length === 0 ? head : `${head} | ${scripts.join(' | ')}`
+}
+
+/** Empties the Resource Timing buffer whenever it fills, once per session, so the page images of a long typing run
+ *  keep their entries. */
+export function clearResourceTimingsWhenFull(): void {
+   if (isClearingResourceTimings || typeof performance === 'undefined' || typeof performance.addEventListener !== 'function') return
+   isClearingResourceTimings = true
+   performance.addEventListener('resourcetimingbufferfull', () => performance.clearResourceTimings())
 }
 
 /** Starts logging the long animation frames, once per session. Does nothing where the browser does not report

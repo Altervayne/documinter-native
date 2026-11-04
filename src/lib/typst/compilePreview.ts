@@ -3,7 +3,9 @@
  * source map), hand the files and the node table to the native compiler command, and get back a descriptor per
  * page (its visual hash and size), each node's boxes on the pages, and the diagnostics as file byte ranges. The
  * frontend places each diagnostic in its node through the source map. The page images themselves are fetched by
- * hash from the `typstpage` URI scheme, so a page an edit did not touch is never transferred again. Native-only:
+ * hash from the `typstpage` URI scheme, so a page an edit did not touch is never transferred again; the one
+ * exception is the priority page (priorityPage.ts), whose image comes after the result in the same response and
+ * starts decoding as soon as it lands. Native-only:
  * the browser PWA has no compiler, so the call resolves to a sentinel result the preview panel maps to a
  * localized "desktop only" note.
  */
@@ -15,6 +17,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SourceFile, WrittenSource } from './sourceWriter'
 import type { NodeId, TypstDocument } from './model/types'
 import type { QuarantinedNode } from './emitDocument'
+import type { PriorityPage } from './priorityPage'
 
 // -- Platform Imports --
 import { isTauri } from '../platform'
@@ -33,6 +36,7 @@ import { regionsInContainers } from './regionGeometry'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
 import { sendsLeafTable } from './typingSpike/spikeFlag'
+import { prefetchPageImage } from './pageImage'
 
 /** The single `errors` entry returned off-desktop, so the panel can show its localized "desktop only"
  *  note instead of a raw compiler message. Left unlocalized on purpose; the panel maps it to a string. */
@@ -85,13 +89,14 @@ export interface ClickRegion {
 }
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math
- *  preview, page hashing for the live preview, the node boxes' glyph walk, and the text fields' walk when a leaf
- *  table was sent. */
+ *  preview, page hashing for the live preview, the node boxes' glyph walk, the text fields' walk when a leaf table
+ *  was sent, and the priority page's raster and encode when one was asked for. */
 export interface TypstCompileTimings {
    compileMs:   number
    renderMs:    number
    regionsMs?:  number
    geometryMs?: number
+   imageMs?:    number
 }
 
 /** One glyph cluster of a text field: `[modelStart, modelEnd, x, advance]`, offsets in UTF-16 units of the field's
@@ -169,7 +174,7 @@ export interface TypstCompileResult extends TypstCompileResultFields<NativeDiagn
 }
 
 /** The preview command's result as it crosses the invoke boundary. */
-interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
+export interface NativePreviewResult extends TypstCompileResultFields<NativeDiagnostic> {
    pages:         TypstPageDescriptor[]
    textGeometry?: FieldGeometry[]
 }
@@ -190,6 +195,17 @@ export interface TypstPreviewResult extends TypstCompileResultFields<TypstDiagno
 /** A failed preview result built on this side, carrying only its error lines. */
 export function failedPreviewResult(errors: string[]): TypstPreviewResult {
    return { ok: false, pages: [], errors, warnings: [], clickMap: [] }
+}
+
+const RESPONSE_TEXT = new TextDecoder()
+
+/** Reads the preview command's raw body: the JSON's byte length as a little-endian u32, the JSON result, then the
+ *  priority page's PNG bytes to the end, if any. */
+export function readPreviewResponse(body: ArrayBuffer): { result: NativePreviewResult; image: Uint8Array<ArrayBuffer> | null } {
+   const jsonLength = new DataView(body).getUint32(0, true)
+   const result = JSON.parse(RESPONSE_TEXT.decode(new Uint8Array(body, 4, jsonLength))) as NativePreviewResult
+   const imageStart = 4 + jsonLength
+   return { result, image: body.byteLength > imageStart ? new Uint8Array(body, imageStart) : null }
 }
 
 /** A native result with each diagnostic placed in its node through the bundle's source map. */
@@ -243,7 +259,8 @@ let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver
  *  one invoke, so N render panes cost one compile per pass. Plain raster images are registered with the compiler
  *  first and named by path in the source. `onInvokeStart` receives the stamp of each serving invoke (the shared
  *  one when the call coalesced), for the latency trace; `onEmit` receives the start and end time of each emission
- *  of the sources (one per quarantine pass), when given. */
+ *  of the sources (one per quarantine pass), when given. A `priorityPage` comes back rendered with the result. A
+ *  call that coalesces onto an invoke shares that invoke's priority page, whatever its own. */
 export async function compileTypstPreview(
    document:      TypstDocument,
    envelope:      TypstEnvelope,
@@ -251,6 +268,7 @@ export async function compileTypstPreview(
    history:       QuarantineHistory,
    wording:       QuarantinePanelWording,
    onEmit?:       (startedAtMs: number, endedAtMs: number) => void,
+   priorityPage:  PriorityPage | null = null,
 ): Promise<TypstPreviewResult> {
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
@@ -259,14 +277,14 @@ export async function compileTypstPreview(
    lastPrepared = { dataUrls, assetPathFor }
    let hasReregistered = false
    const compile = async (bundle: WrittenSource): Promise<TypstPreviewResult> => {
-      const result = await compileBundleCoalesced(bundle, document, onInvokeStart)
+      const result = await compileBundleCoalesced(bundle, document, priorityPage, onInvokeStart)
       if (hasReregistered || !result.errors.some(isMissingAssetMessage)) return result
       // The compiler lost images it was sent earlier (it restarted). Send them again and retry once, before the
       // quarantine loop would hold the image blocks out as broken.
       hasReregistered = true
       await reregisterNativeAssets(dataUrls)
       forgetCoalescedCompile(bundle)
-      return compileBundleCoalesced(bundle, document, onInvokeStart)
+      return compileBundleCoalesced(bundle, document, priorityPage, onInvokeStart)
    }
    const emit = (quarantine: ReadonlyMap<NodeId, QuarantinedNode>): WrittenSource => {
       const startedAtMs = onEmit === undefined ? 0 : performance.now()
@@ -288,8 +306,11 @@ export async function compileTypstPreview(
  *  works while the app renders the edit; the preview compile of the same document then coalesces onto it instead
  *  of invoking again. Nothing starts (false) off-desktop, while another preview invoke is in the compiler (the
  *  compile scheduler keeps only the newest edit for then), when the document holds images the last preparation did
- *  not cover, or when emitting throws (the preview compile reports it). */
-export function compileTypstPreviewAhead(document: TypstDocument, envelope: TypstEnvelope, requestedAtMs: number): boolean {
+ *  not cover, or when emitting throws (the preview compile reports it). A `priorityPage` comes back rendered with the
+ *  result, as for the preview compile. */
+export function compileTypstPreviewAhead(
+   document: TypstDocument, envelope: TypstEnvelope, requestedAtMs: number, priorityPage: PriorityPage | null,
+): boolean {
    if (!isTauri() || invokesInFlight > 0 || lastPrepared === null) return false
    const prepared = lastPrepared
    const dataUrls = collectImageDataUrls(document)
@@ -303,7 +324,7 @@ export function compileTypstPreviewAhead(document: TypstDocument, envelope: Typs
       return false
    }
    const emitMs = performance.now() - emitStartedAtMs
-   aheadCompile = startNativeCompile(bundle, document, { requestedAtMs, emitMs })
+   aheadCompile = startNativeCompile(bundle, document, priorityPage, { requestedAtMs, emitMs })
    return true
 }
 
@@ -322,7 +343,9 @@ function forgetCoalescedCompile(bundle: WrittenSource): void {
 
 /** One native compile of an emitted bundle, shared with any identical call still in flight, or with the identical
  *  compile started ahead of the render. The document names the ranges of text whose pieces are boxed. */
-function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, onInvokeStart?: (stamp: InvokeStamp) => void): Promise<TypstPreviewResult> {
+function compileBundleCoalesced(
+   bundle: WrittenSource, document: TypstDocument, priorityPage: PriorityPage | null, onInvokeStart?: (stamp: InvokeStamp) => void,
+): Promise<TypstPreviewResult> {
    const files = bundleFiles(bundle)
    if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) {
       lastCompile = aheadCompile
@@ -332,27 +355,31 @@ function compileBundleCoalesced(bundle: WrittenSource, document: TypstDocument, 
       onInvokeStart?.(lastCompile.stamp)
       return lastCompile.promise
    }
-   const started = startNativeCompile(bundle, document, null)
+   const started = startNativeCompile(bundle, document, priorityPage, null)
    lastCompile = started
    onInvokeStart?.(started.stamp)
    return started.promise
 }
 
 /** Invokes the native compile of a bundle. The node, atom and leaf tables are built before the invoke is stamped,
- *  so the stamp marks the moment the request leaves for the compiler. */
-function startNativeCompile(bundle: WrittenSource, document: TypstDocument, ahead: InvokeStamp['ahead']): SharedCompile {
+ *  so the stamp marks the moment the request leaves for the compiler. The priority page's image starts decoding as
+ *  soon as the response lands, before the result goes anywhere else. */
+function startNativeCompile(bundle: WrittenSource, document: TypstDocument, priorityPage: PriorityPage | null, ahead: InvokeStamp['ahead']): SharedCompile {
    const files = bundleFiles(bundle)
    const request = {
       files,
       nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
       ...(sendsLeafTable() ? { leaves: textLeafTable(bundle.sourceMap) } : {}),
+      ...(priorityPage === null ? {} : { priorityPage }),
    }
    const stamp: InvokeStamp = { startedAtMs: performance.now(), ahead }
    invokesInFlight += 1
    let shared: SharedCompile | null = null
    const promise = (async (): Promise<TypstPreviewResult> => {
       try {
-         const result = await invoke<NativePreviewResult>('compile_typst_preview', request)
+         const { result, image } = readPreviewResponse(await invoke<ArrayBuffer>('compile_typst_preview', request))
+         const imagePage = priorityPage === null ? undefined : result.pages[priorityPage.page]
+         if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image)
          return placeDiagnostics(result, bundle.sourceMap)
       } catch (error) {
          // Drop the shared compile on failure so the next attempt re-invokes rather than returning the error forever.

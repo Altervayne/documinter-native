@@ -16,12 +16,16 @@ const APPLIED: AppliedCompileTrace = {
    rustRenderMs:      1,
    rustRegionsMs:     null,
    rustGeometryMs:    null,
+   rustImageMs:       null,
    appliedAtMs:       20,
 }
 
 const DURATIONS: SegmentDurations = {
-   react: 0, flush: 0, prepare: 1, emit: null, ipc: null, compile: 10, render: 2, regions: null, geometry: null, image: null, paint: 5, total: 20,
+   react: 0, flush: 0, prepare: 1, emit: null, ipc: null, compile: 10, render: 2, regions: null, geometry: null, raster: null,
+   transfer: null, decode: null, paint: 5, total: 20,
 }
+
+const PAGE_URL = 'http://typstpage.localhost/b%2F1000.png'
 
 /** The sum of every segment but the total, missing ones counting as zero. */
 function sumOfSegments(durations: SegmentDurations): number {
@@ -42,20 +46,22 @@ describe('perfTrace', () => {
          rustRenderMs:      15,
          rustRegionsMs:     null,
          rustGeometryMs:    null,
+         rustImageMs:       null,
          appliedAtMs:       170,
+         imageBytesAtMs:    null,
          imageSwappedAtMs:  null,
          paintedAtMs:       190,
       })
       expect(durations).toEqual({
          react: 0, flush: 4, prepare: 6, emit: null, ipc: 5, compile: 40, render: 15, regions: null, geometry: null,
-         image: null, paint: 20, total: 90,
+         raster: null, transfer: null, decode: null, paint: 20, total: 90,
       })
    })
 
    it('splits the render of the app, the effect flush and the preparation of the invoke', () => {
       const durations = segmentDurations({
          ...APPLIED, editOriginAtMs: 0, requestedAtMs: 4, runStartedAtMs: 7, invokeStartedAtMs: 12, appliedAtMs: 40,
-         imageSwappedAtMs: null, paintedAtMs: 50,
+         imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: 50,
       })
       expect(durations.react).toBe(4)
       expect(durations.flush).toBe(3)
@@ -66,7 +72,7 @@ describe('perfTrace', () => {
    it('takes the emission, the region walk and the text geometry walk out of the prepare and the ipc', () => {
       const durations = segmentDurations({
          ...APPLIED, invokeStartedAtMs: 10, emitMs: 6, rustCompileMs: 10, rustRenderMs: 1, rustRegionsMs: 4,
-         rustGeometryMs: 3, appliedAtMs: 30, imageSwappedAtMs: null, paintedAtMs: 40,
+         rustGeometryMs: 3, appliedAtMs: 30, imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: 40,
       })
       expect(durations.prepare).toBe(4)
       expect(durations.emit).toBe(6)
@@ -75,17 +81,31 @@ describe('perfTrace', () => {
       expect(durations.ipc).toBe(2)
    })
 
-   it('sums its segments to the total, for the compile hook and for a compile started ahead of the render', () => {
+   it('takes the raster of the priority page out of the ipc', () => {
+      const durations = segmentDurations({
+         ...APPLIED, invokeStartedAtMs: 10, rustCompileMs: 10, rustRenderMs: 1, rustImageMs: 5, appliedAtMs: 30,
+         imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: 40,
+      })
+      expect(durations.raster).toBe(5)
+      expect(durations.ipc).toBe(4)
+   })
+
+   it('sums its segments to the total, through the hook, ahead of the render, and with an image that came with the compile', () => {
       const throughHook: CompileTraceSample = {
          editOriginAtMs: 3, requestedAtMs: 18, runStartedAtMs: 21, invokeStartedAtMs: 27, emitMs: 2.5, rustCompileMs: 2,
-         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, appliedAtMs: 40, imageSwappedAtMs: 61, paintedAtMs: 70,
+         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, rustImageMs: null, appliedAtMs: 40, imageBytesAtMs: 52,
+         imageSwappedAtMs: 61, paintedAtMs: 70,
       }
       // Started ahead: requested by the commit, no flush, the invoke out before the hook saw the edit.
       const ahead: CompileTraceSample = {
          ...throughHook, requestedAtMs: 3.4, runStartedAtMs: 3.4, invokeStartedAtMs: 6, emitMs: 1.2, appliedAtMs: 25,
-         imageSwappedAtMs: 44, paintedAtMs: 50,
+         imageBytesAtMs: 37, imageSwappedAtMs: 44, paintedAtMs: 50,
       }
-      for (const sample of [throughHook, ahead]) {
+      // The caret's page rasterized in the compile's call, its bytes in hand when the result is applied.
+      const withCompile: CompileTraceSample = { ...ahead, rustImageMs: 5.4, appliedAtMs: 31, imageBytesAtMs: 31, imageSwappedAtMs: 38 }
+      // No Resource Timing entry for the URL: the decode covers the whole wait.
+      const untimed: CompileTraceSample = { ...throughHook, imageBytesAtMs: null }
+      for (const sample of [throughHook, ahead, withCompile, untimed]) {
          const durations = segmentDurations(sample)
          expect(sumOfSegments(durations)).toBeCloseTo(durations.total ?? Number.NaN, 6)
       }
@@ -93,17 +113,19 @@ describe('perfTrace', () => {
       expect(segmentDurations(ahead).flush).toBe(0)
    })
 
-   it('splits the image fetch from the paint that follows it', () => {
-      const durations = segmentDurations({ ...APPLIED, imageSwappedAtMs: 55, paintedAtMs: 70 })
-      expect(durations.image).toBe(35)
-      expect(durations.paint).toBe(15)
-      expect(durations.total).toBe(70)
+   it('splits the image transfer from its decode and from the paint that follows', () => {
+      const fetched = segmentDurations({ ...APPLIED, imageBytesAtMs: 41, imageSwappedAtMs: 55, paintedAtMs: 70 })
+      expect([fetched.transfer, fetched.decode, fetched.paint, fetched.total]).toEqual([21, 14, 15, 70])
+      const withCompile = segmentDurations({ ...APPLIED, imageBytesAtMs: 20, imageSwappedAtMs: 27, paintedAtMs: 35 })
+      expect([withCompile.transfer, withCompile.decode]).toEqual([0, 7])
+      const untimed = segmentDurations({ ...APPLIED, imageBytesAtMs: null, imageSwappedAtMs: 55, paintedAtMs: 70 })
+      expect([untimed.transfer, untimed.decode]).toEqual([null, 35])
    })
 
    it('leaves a segment null when its inputs are missing', () => {
       const durations = segmentDurations({
          ...APPLIED, invokeStartedAtMs: null, rustCompileMs: null, rustRenderMs: null, appliedAtMs: 5,
-         imageSwappedAtMs: null, paintedAtMs: 20,
+         imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: 20,
       })
       expect(durations.prepare).toBeNull()
       expect(durations.ipc).toBeNull()
@@ -120,7 +142,7 @@ describe('perfTrace', () => {
    })
 
    it('summarizes every segment, skipping null values', () => {
-      const summary = summarizeSegments([DURATIONS, { ...DURATIONS, compile: 30, image: 12 }])
+      const summary = summarizeSegments([DURATIONS, { ...DURATIONS, compile: 30, decode: 12 }])
       expect(summary.find(row => row.segment === 'compile')).toEqual({ segment: 'compile', p50: 10, p95: 30 })
       expect(summary.find(row => row.segment === 'ipc')).toEqual({ segment: 'ipc', p50: null, p95: null })
    })
@@ -239,11 +261,11 @@ describe('perfTrace', () => {
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          setTracePage(2)
          beginCompileTrace(APPLIED)
-         notePageImageRequested()
-         notePageImageRequested()
-         notePageImageShown(0)
+         notePageImageRequested('a/1000.png')
+         notePageImageRequested(PAGE_URL)
+         notePageImageShown(0, 'a/1000.png', false)
          expect(log).not.toHaveBeenCalled()
-         notePageImageShown(2)
+         notePageImageShown(2, PAGE_URL, false)
          expect(log).toHaveBeenCalledTimes(1)
       })
 
@@ -251,25 +273,63 @@ describe('perfTrace', () => {
          stubImmediatePaint()
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          beginCompileTrace(APPLIED)
-         notePageImageRequested()
-         notePageImageRequested()
-         notePageImageShown(3)
+         notePageImageRequested('a/1000.png')
+         notePageImageRequested(PAGE_URL)
+         notePageImageShown(3, PAGE_URL, false)
          expect(log).toHaveBeenCalledTimes(1)
-         notePageImageShown(0)
+         notePageImageShown(0, 'a/1000.png', false)
          expect(log).toHaveBeenCalledTimes(1)
+      })
+
+      it('ignores the swap of an image requested before the compile was applied', () => {
+         stubImmediatePaint()
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         beginCompileTrace(APPLIED)
+         notePageImageRequested(PAGE_URL)
+         notePageImageShown(0, 'older/1000.png', false)
+         expect(log).not.toHaveBeenCalled()
+      })
+
+      it('reads the transfer from the response end of the page image URL', () => {
+         stubImmediatePaint()
+         let now = 20
+         vi.spyOn(performance, 'now').mockImplementation(() => now)
+         vi.spyOn(performance, 'getEntriesByName').mockImplementation(name => name === PAGE_URL
+            ? [{ responseEnd: 12 }, { responseEnd: 31 }] as unknown as PerformanceEntryList
+            : [])
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         beginCompileTrace(APPLIED)
+         now = 22
+         notePageImageRequested(PAGE_URL)
+         now = 38
+         notePageImageShown(0, PAGE_URL, false)
+         // The entry before the request belongs to an earlier load of the same URL.
+         expect(log.mock.calls[0][0]).toContain('| transfer 11.0 | decode 7.0 | paint 0.0 |')
+      })
+
+      it('counts no transfer for an image that came with the compile', () => {
+         stubImmediatePaint()
+         let now = 20
+         vi.spyOn(performance, 'now').mockImplementation(() => now)
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         beginCompileTrace({ ...APPLIED, rustImageMs: 5 })
+         notePageImageRequested(PAGE_URL)
+         now = 26
+         notePageImageShown(0, PAGE_URL, true)
+         expect(log.mock.calls[0][0]).toContain('| raster 5.0 | transfer 0.0 | decode 6.0 |')
       })
 
       it('closes at the result paint when no page in view needed a new image', () => {
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          finishTraceWithoutImage(beginCompileTrace(APPLIED))
          expect(log).toHaveBeenCalledTimes(1)
-         expect(log.mock.calls[0][0]).toContain('image - |')
+         expect(log.mock.calls[0][0]).toContain('transfer - | decode - |')
       })
 
       it('waits for the image once a page in view started loading one', () => {
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          const trace = beginCompileTrace(APPLIED)
-         notePageImageRequested()
+         notePageImageRequested(PAGE_URL)
          finishTraceWithoutImage(trace)
          expect(log).not.toHaveBeenCalled()
       })
