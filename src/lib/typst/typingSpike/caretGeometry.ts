@@ -62,9 +62,12 @@ export function printingsOf(fields: readonly FieldGeometry[], node: string, fiel
    return printings.map(printing => printing.pages)
 }
 
-/** Where the caret of an offset stands, or null when the printing holds no cluster at or around it. */
-export function caretAt(printing: FieldPrinting, offset: number): CaretPlace | null {
+/** Where the caret of an offset stands, or null when the printing holds no cluster at or around it. With
+ *  `prefersEnd`, a boundary at a soft line break stands at the end of the line above instead. */
+export function caretAt(printing: FieldPrinting, offset: number, prefersEnd = false): CaretPlace | null {
    const placed = placedClusters(printing)
+   const ended = prefersEnd ? placed.findLast(({ cluster }) => cluster[1] === offset) : undefined
+   if (ended !== undefined) return { entry: ended.entry, line: ended.line, x: ended.cluster[2] + ended.cluster[3] }
    const starting = placed.find(({ cluster }) => cluster[0] === offset && cluster[1] > cluster[0])
    if (starting !== undefined) return { entry: starting.entry, line: starting.line, x: starting.cluster[2] }
    const splitting = placed.find(({ cluster }) => cluster[0] < offset && offset < cluster[1])
@@ -74,6 +77,26 @@ export function caretAt(printing: FieldPrinting, offset: number): CaretPlace | n
    }
    const ending = placed.findLast(({ cluster }) => cluster[1] === offset)
    return ending === undefined ? null : { entry: ending.entry, line: ending.line, x: ending.cluster[2] + ending.cluster[3] }
+}
+
+/** Where the caret of an offset stands, else at the nearest offset the printing places (a trailing space or line
+ *  break prints no cluster); null only for a printing with no cluster at all. */
+export function caretPlace(printing: FieldPrinting, offset: number, prefersEnd = false): CaretPlace | null {
+   const exact = caretAt(printing, offset, prefersEnd)
+   if (exact !== null) return exact
+   let nearest: { distance: number; place: CaretPlace } | null = null
+   for (const { entry, line, cluster: [start, end, x, advance] } of placedClusters(printing)) {
+      // An earlier end wins a tie over a later start: the unprinted text sits after the printed one.
+      if (end <= offset && (nearest === null || offset - end <= nearest.distance)) nearest = { distance: offset - end, place: { entry, line, x: x + advance } }
+      if (start >= offset && end > start && (nearest === null || start - offset < nearest.distance)) nearest = { distance: start - offset, place: { entry, line, x } }
+   }
+   return nearest?.place ?? null
+}
+
+/** The printing a caret is drawn in: the one of its copy holding its page, else the copy's first. */
+export function printingOfCaret(fields: readonly FieldGeometry[], node: string, field: string, copy: readonly number[] | undefined, page: number): FieldPrinting | null {
+   const printings = printingsOf(fields, node, field).filter(printing => sameCopy(printing[0].copy, copy))
+   return printings.find(pages => pages.some(entry => entry.page === page)) ?? printings[0] ?? null
 }
 
 /** The line of a page a height falls on: the one holding it, else the nearest. */
