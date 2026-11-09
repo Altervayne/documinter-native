@@ -4,6 +4,7 @@ import { placeDiagnostics, readPreviewResponse, type InvokeStamp } from './compi
 import { emitTypstDocument } from './emitDocument'
 import { flowDocument, leaf, TEST_ENVELOPE } from './emitTestDocuments'
 import { EMPTY_QUARANTINE_HISTORY } from './quarantineCompile'
+import { applySplice, spliceCheck, type CheckedSplice } from './sourceSplice'
 
 const PAGE_BYTES = [137, 80, 78, 71]
 
@@ -17,23 +18,87 @@ function framedBody(result: object, image: readonly number[] = []): ArrayBuffer 
    return body.buffer
 }
 
+interface RequestFile {
+   path:     string
+   version:  number
+   text?:    string
+   splice?:  CheckedSplice
+}
+
+interface NodeRow {
+   id:    string
+   file:  string
+   start: number
+}
+
+interface PreviewRequest {
+   session:       string
+   files:         RequestFile[]
+   nodes:         NodeRow[]
+   held:          string[]
+   priorityPage?: { page: number; milli: number }
+}
+
 const nativeCalls = vi.hoisted(() => ({
    compiles: 0,
    // Set to hold the next compiles until the test releases them.
    held:     null as (() => void)[] | null,
-   requests: [] as Record<string, unknown>[],
+   requests: [] as PreviewRequest[],
    prefetched: [] as [string, number, number[]][],
+   // Per session, the text and version of each file, as the native side keeps them.
+   sessions: new Map<string, Map<string, { text: string; version: number }>>(),
+   // Set to refuse the next splice as if it did not fit.
+   refusesNextSplice: false,
 }))
 
+/** The native side in small: applies the files to its session the way typst_preview_session.rs does, fails on a
+ *  broken expression in a file (placing the error in the node the table puts there), and otherwise lays out two
+ *  pages, the first named by the main text and the second always the same, each with one box. */
+function nativeCompile(request: PreviewRequest): object {
+   const files = nativeCalls.sessions.get(request.session) ?? new Map<string, { text: string; version: number }>()
+   nativeCalls.sessions.set(request.session, files)
+   const resync: string[] = []
+   for (const file of request.files) {
+      const kept = files.get(file.path)
+      if (file.text !== undefined) {
+         files.set(file.path, { text: file.text, version: file.version })
+      } else if (file.splice !== undefined && kept !== undefined && kept.version === file.splice.base && !nativeCalls.refusesNextSplice) {
+         const text = applySplice(kept.text, file.splice)
+         if (text.length !== file.splice.length || spliceCheck(text, file.splice.start, file.splice.insert.length) !== file.splice.check) resync.push(file.path)
+         files.set(file.path, { text, version: file.version })
+      } else {
+         nativeCalls.refusesNextSplice = false
+         resync.push(file.path)
+      }
+   }
+   const timings = { compileMs: 1, renderMs: 0 }
+   if (resync.length > 0) return { ok: false, pages: [], errors: ['resync'], warnings: [], clickMap: [], resync, timings }
+   const broken = request.files.find(file => files.get(file.path)?.text.includes('#(1 +)'))
+   if (broken !== undefined) {
+      const row = request.nodes.find(node => node.file === broken.path) ?? null
+      const diagnostic = { message: 'expected expression', severity: 'error', file: broken.path, start: row?.start ?? 0, end: row?.start ?? 0, line: 1, column: 1, node: row?.id ?? null }
+      return { ok: false, pages: [], errors: ['expected expression'], warnings: [], clickMap: [], diagnostics: [diagnostic], timings }
+   }
+   const main = files.get('/main.typ')?.text ?? ''
+   const pageKeys = [`main-${main.length}-${main.slice(-40)}`, 'second-page']
+   const pageData = pageKeys
+      .filter(key => !request.held.includes(key))
+      .map(key => {
+         const page = pageKeys.indexOf(key)
+         return { key, regions: [{ id: 'intro', page, x: 10, y: 20 + page, width: 100, height: 12 }] }
+      })
+   const pages = [{ hash: 'first', widthPt: 600, heightPt: 800 }, { hash: 'second', widthPt: 600, heightPt: 800 }]
+   return { ok: true, pages, errors: [], warnings: [], clickMap: [], pageKeys, pageData, timings }
+}
+
 vi.mock('@tauri-apps/api/core', () => ({
-   invoke: async (command: string, request: Record<string, unknown>) => {
+   invoke: async (command: string, body: Uint8Array) => {
       if (command !== 'compile_typst_preview') return undefined
+      const request = JSON.parse(new TextDecoder().decode(body)) as PreviewRequest
       nativeCalls.compiles += 1
       nativeCalls.requests.push(request)
       if (nativeCalls.held !== null) await new Promise<void>(resolve => nativeCalls.held?.push(resolve))
-      const pages = [{ hash: 'first', widthPt: 600, heightPt: 800 }, { hash: 'second', widthPt: 600, heightPt: 800 }]
-      const result = { ok: true, pages, errors: [], warnings: [], clickMap: [], timings: { compileMs: 1, renderMs: 0 } }
-      return framedBody(result, request.priorityPage === undefined ? [] : PAGE_BYTES)
+      return framedBody(nativeCompile(request), request.priorityPage === undefined ? [] : PAGE_BYTES)
    },
 }))
 
@@ -45,6 +110,24 @@ vi.mock('./pageImage', async importOriginal => ({
 }))
 
 vi.mock('../platform', async importOriginal => ({ ...await importOriginal<typeof import('../platform')>(), isTauri: () => true }))
+
+const WORDING = { header: () => '', hintPrefix: '', moreErrors: () => '' }
+const envelope = (title: string) => ({ ...TEST_ENVELOPE, title })
+
+// A fresh module per test: the shared compiles and the preview sessions live in module state.
+async function freshModule() {
+   vi.resetModules()
+   return import('./compilePreview')
+}
+
+beforeEach(() => {
+   nativeCalls.compiles = 0
+   nativeCalls.held = null
+   nativeCalls.requests = []
+   nativeCalls.prefetched = []
+   nativeCalls.sessions = new Map()
+   nativeCalls.refusesNextSplice = false
+})
 
 describe('placeDiagnostics', () => {
    const bundle = emitTypstDocument(flowDocument([
@@ -82,22 +165,7 @@ describe('readPreviewResponse', () => {
 })
 
 describe('a compile started ahead of the render', () => {
-   const WORDING = { header: () => '', hintPrefix: '', moreErrors: () => '' }
    const document = flowDocument([leaf('intro', 'p', { richText: [{ text: 'Intro' }] })])
-   const envelope = (title: string) => ({ ...TEST_ENVELOPE, title })
-
-   // A fresh module per test: the shared compiles live in module state.
-   async function freshModule() {
-      vi.resetModules()
-      return import('./compilePreview')
-   }
-
-   beforeEach(() => {
-      nativeCalls.compiles = 0
-      nativeCalls.held = null
-      nativeCalls.requests = []
-      nativeCalls.prefetched = []
-   })
 
    it('waits for a first preparation of the document images', async () => {
       const { compileTypstPreviewAhead } = await freshModule()
@@ -142,25 +210,19 @@ describe('a compile started ahead of the render', () => {
       await compileTypstPreview(document, envelope('Typed'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)
       expect(nativeCalls.compiles).toBe(3)
    })
+
+   it('runs in the session of the tab compiled last', async () => {
+      const { compileTypstPreview, compileTypstPreviewAhead } = await freshModule()
+      await compileTypstPreview(document, envelope('Before'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, null, 'tab-a')
+      expect(compileTypstPreviewAhead(document, envelope('Typed'), 5, null)).toBe(true)
+      expect(nativeCalls.requests[1].session).toBe(nativeCalls.requests[0].session)
+      expect(nativeCalls.requests[1].files[0].splice).toBeDefined()
+   })
 })
 
 describe('the priority page', () => {
-   const WORDING = { header: () => '', hintPrefix: '', moreErrors: () => '' }
    const document = flowDocument([leaf('intro', 'p', { richText: [{ text: 'Intro' }] })])
-   const envelope = (title: string) => ({ ...TEST_ENVELOPE, title })
    const PRIORITY = { page: 1, milli: 1250 }
-
-   async function freshModule() {
-      vi.resetModules()
-      return import('./compilePreview')
-   }
-
-   beforeEach(() => {
-      nativeCalls.compiles = 0
-      nativeCalls.held = null
-      nativeCalls.requests = []
-      nativeCalls.prefetched = []
-   })
 
    it('is carried to the invoke, and its image starts decoding before the compile resolves', async () => {
       const { compileTypstPreview } = await freshModule()
@@ -191,5 +253,91 @@ describe('the priority page', () => {
       expect(nativeCalls.compiles).toBe(2)
       expect(nativeCalls.requests[1].priorityPage).toEqual(PRIORITY)
       expect(nativeCalls.prefetched).toEqual([['second', 1.25, PAGE_BYTES]])
+   })
+})
+
+describe('a preview session', () => {
+   const typed = (text: string) => flowDocument([leaf('intro', 'p', { richText: [{ text }] })])
+
+   async function compileIn(module: typeof import('./compilePreview'), text: string, documentKey: string | null) {
+      return module.compileTypstPreview(typed(text), envelope('Doc'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, null, documentKey)
+   }
+
+   it('sends every file in full and holds no page on a cold compile', async () => {
+      const module = await freshModule()
+      const result = await compileIn(module, 'Intro', 'tab-a')
+      const [request] = nativeCalls.requests
+      expect(request.files.every(file => file.text !== undefined)).toBe(true)
+      expect(request.held).toEqual([])
+      expect(result.clickMap.map(region => region.page)).toEqual([0, 1])
+      expect(result.transfer?.requestBytes).toBeGreaterThan(0)
+      expect(result.transfer?.responseBytes).toBeGreaterThan(0)
+   })
+
+   it('sends an edit as a splice, holds the pages it has, and merges a result equal to a cold compile', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', 'tab-a')
+      const edited = await compileIn(module, 'Intro, typed further', 'tab-a')
+      const request = nativeCalls.requests[1]
+      const main = request.files.find(file => file.path === '/main.typ')
+      expect(main?.text).toBeUndefined()
+      expect(main?.splice?.insert).toBe(', typed further')
+      expect(request.held).toHaveLength(2)
+      expect(request.files.filter(file => file.splice?.insert === '' && file.splice.start === 0).length).toBe(request.files.length - 1)
+
+      const fresh = await freshModule()
+      nativeCalls.sessions = new Map()
+      const cold = await compileIn(fresh, 'Intro, typed further', 'tab-a')
+      expect(edited.clickMap).toEqual(cold.clickMap)
+      expect(edited.pages).toEqual(cold.pages)
+      expect(edited.transfer?.responseBytes).toBeLessThan(cold.transfer?.responseBytes ?? 0)
+   })
+
+   it('starts afresh on a tab switch', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', 'tab-a')
+      await compileIn(module, 'Other tab', 'tab-b')
+      const request = nativeCalls.requests[1]
+      expect(request.session).not.toBe(nativeCalls.requests[0].session)
+      expect(request.files.every(file => file.text !== undefined)).toBe(true)
+      expect(request.held).toEqual([])
+   })
+
+   it('sends every file in full and holds nothing without a tab', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', null)
+      await compileIn(module, 'Intro, again', null)
+      const request = nativeCalls.requests[1]
+      expect(request.session).toBe('')
+      expect(request.files.every(file => file.text !== undefined)).toBe(true)
+      expect(request.held).toEqual([])
+   })
+
+   it('sends the full text again when the native side refuses a splice, and the result is whole', async () => {
+      const module = await freshModule()
+      await compileIn(module, 'Intro', 'tab-a')
+      nativeCalls.refusesNextSplice = true
+      const result = await compileIn(module, 'Intro, edited', 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(3)
+      expect(nativeCalls.requests[2].files.find(file => file.path === '/main.typ')?.text).toBeDefined()
+      expect(result.ok).toBe(true)
+      expect(result.clickMap).toHaveLength(2)
+      expect(result.transfer?.requestBytes).toBeGreaterThan(nativeCalls.requests.length)
+   })
+
+   it('splices each quarantine pass against the one before and comes back whole', async () => {
+      const module = await freshModule()
+      const document = flowDocument([
+         leaf('intro', 'p', { richText: [{ text: 'Intro' }] }),
+         leaf('eq', 'math', { mathLang: 'typst', typstMath: 'x + #(1 +)' }),
+      ])
+      const result = await module.compileTypstPreview(document, envelope('Doc'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, undefined, null, 'tab-a')
+      expect(nativeCalls.requests).toHaveLength(2)
+      expect(nativeCalls.requests[1].files.find(file => file.path === '/main.typ')?.splice).toBeDefined()
+      expect(result.ok).toBe(true)
+      expect(result.quarantined?.map(report => report.blockId)).toEqual(['eq'])
+      expect(result.clickMap).toHaveLength(2)
+      const sent = nativeCalls.requests.reduce((total, request) => total + new TextEncoder().encode(JSON.stringify(request)).byteLength, 0)
+      expect(result.transfer?.requestBytes).toBe(sent)
    })
 })

@@ -28,6 +28,8 @@
  *            view needed a new image.
  *   paint    image swapped in (or, with no image, result applied) -> the first task after the next animation frame
  *   total    edit origin -> painted
+ * After the segments, `bytes` gives what the compile sent to the native command and received back, summed over its
+ * invokes. A preview compile that had to send a file in full again, or ask for every page, logs a `resync` line.
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
  * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segments
  * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
@@ -75,6 +77,9 @@ export interface CompileTraceSample {
    rustRegionsMs:     number | null
    rustGeometryMs:    number | null
    rustImageMs:       number | null
+   /** The bytes the compile sent to the native command and received back, or null when it made no invoke. */
+   requestBytes:      number | null
+   responseBytes:     number | null
    appliedAtMs:       number
    /** When the bytes of the image that closed the trace were in the webview: `appliedAtMs` for an image that came
     *  with the compile, null when unknown or when no page in view needed a new image. */
@@ -203,6 +208,10 @@ function formatMs(value: number | null): string {
    return value === null ? '-' : value.toFixed(1)
 }
 
+function formatBytes(value: number | null): string {
+   return value === null ? '-' : `${(value / 1024).toFixed(1)} kB`
+}
+
 /** When the webview finished receiving `url`, by Resource Timing, for a request made at `requestedAtMs`; null when
  *  it reported no entry that late (an image served from memory, a scheme it does not time). */
 function responseEndOf(url: string, requestedAtMs: number): number | null {
@@ -244,6 +253,11 @@ export function takeEditOrigin(): number | null {
    const origin = editOriginAtMs
    editOriginAtMs = null
    return origin
+}
+
+/** Logs a preview compile going to the native command again: `what` it had to send or ask for in full. */
+export function noteTraceResync(what: string): void {
+   if (isPerfTraceEnabled()) console.log(`[typst-perf] resync: ${what}`)
 }
 
 /** Sets the page whose swap closes the trace, or null for the first page in view. */
@@ -311,7 +325,7 @@ export function recordCompileSample(sample: CompileTraceSample): void {
    sampleCount += 1
 
    const line = SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
-   console.log(`[typst-perf] ${line} ms`)
+   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)}`)
 
    if (sampleCount % SUMMARY_EVERY === 0) {
       console.log(`[typst-perf] last ${recentSamples.length} samples (ms)`)

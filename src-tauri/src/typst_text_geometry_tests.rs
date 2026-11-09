@@ -1,56 +1,10 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::time::Instant;
 
-use serde::Deserialize;
-
 use super::*;
-use crate::typst_compile::{compile_bundle_with_sources_for_tests, compile_files_to_preview, compile_files_to_preview_with_geometry, SourceFile};
+use crate::typst_compile::{compile_bundle_with_sources_for_tests, compile_files_to_preview, compile_files_to_preview_with_geometry};
+use crate::typst_gate_support::{bundle, insert_text, typing_folder, Bundle};
 use crate::typst_pages::visual_hash;
-use crate::typst_regions::NodeEntry;
-
-// ####################
-// # BUNDLES
-// ####################
-// The typing fixtures as the frontend emits them (typingFixtures.test.ts writes tests/typing-geometry/bundles/): the
-// files, the node table, and the leaf table with each leaf's model text.
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BundleLeaf {
-  node: String,
-  field: String,
-  file: String,
-  segments: Vec<(usize, usize, usize, usize, String)>,
-  #[serde(default)]
-  model_text: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct Bundle {
-  files: Vec<SourceFile>,
-  nodes: Vec<NodeEntry>,
-  leaves: Vec<BundleLeaf>,
-}
-
-impl Bundle {
-  fn leaf_entries(&self) -> Vec<LeafEntry> {
-    self
-      .leaves
-      .iter()
-      .map(|leaf| LeafEntry { node: leaf.node.clone(), field: leaf.field.clone(), file: leaf.file.clone(), segments: leaf.segments.clone() })
-      .collect()
-  }
-}
-
-fn typing_folder() -> PathBuf {
-  std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("typing-geometry")
-}
-
-fn bundle(name: &str) -> Bundle {
-  let path = typing_folder().join("bundles").join(format!("{name}.json"));
-  serde_json::from_str(&std::fs::read_to_string(&path).expect("the bundle is readable")).expect("the bundle parses")
-}
 
 /// A bundle compiled through the app's world and walked with a cache of its own: the pages' sizes and the fields.
 fn walked(bundle: &Bundle) -> (Vec<(f64, f64)>, Vec<FieldGeometry>) {
@@ -364,62 +318,6 @@ fn prints_a_typed_web_address_as_text_and_no_link() {
 // ####################
 // # COST AND SAFETY
 // ####################
-
-/// Inserts `text` into a bundle at a model offset inside a text segment of one leaf, moving every byte range and
-/// segment after it the way the emitter would.
-fn insert_text(bundle: &mut Bundle, node: &str, model_offset: usize, text: &str) {
-  let leaf_index = bundle.leaves.iter().position(|leaf| leaf.node == node).expect("the leaf exists");
-  let leaf = &bundle.leaves[leaf_index];
-  let file_path = leaf.file.clone();
-  let file = bundle.files.iter().position(|file| file.path == file_path).expect("the leaf's file is in the bundle");
-  let segment = leaf.segments.iter().find(|segment| segment.4 == "text" && segment.2 <= model_offset && model_offset < segment.3).expect("a text segment holds the offset");
-  let mut units = segment.2;
-  let mut byte = segment.0;
-  for character in bundle.files[file].text[segment.0..segment.1].chars() {
-    if units >= model_offset {
-      break;
-    }
-    units += character.len_utf16();
-    byte += character.len_utf8();
-  }
-  bundle.files[file].text.insert_str(byte, text);
-  let (bytes, added) = (text.len(), text.encode_utf16().count());
-  for entry in bundle.nodes.iter_mut().filter(|entry| entry.file == file_path) {
-    if entry.start > byte {
-      entry.start += bytes;
-    }
-    if entry.end > byte {
-      entry.end += bytes;
-    }
-  }
-  for (index, leaf) in bundle.leaves.iter_mut().enumerate().filter(|(_, leaf)| leaf.file == file_path) {
-    for segment in &mut leaf.segments {
-      let holds = segment.0 <= byte && byte < segment.1;
-      if segment.0 > byte {
-        segment.0 += bytes;
-      }
-      if segment.1 > byte {
-        segment.1 += bytes;
-      }
-      if index == leaf_index && (holds || segment.2 >= model_offset) {
-        if !holds {
-          segment.2 += added;
-        }
-        segment.3 += added;
-      }
-    }
-    if index == leaf_index {
-      if let Some(model) = leaf.model_text.as_mut() {
-        let at = model.char_indices().scan(0, |units, (index, character)| {
-          let here = *units;
-          *units += character.len_utf16();
-          Some((here, index))
-        }).find(|(units, _)| *units == model_offset).map(|(_, index)| index).unwrap_or(model.len());
-        model.insert_str(at, text);
-      }
-    }
-  }
-}
 
 #[test]
 fn adds_nothing_to_the_compile_and_leaves_its_output_as_it_was() {

@@ -211,6 +211,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                rustRegionsMs:     compiled.timings?.regionsMs ?? null,
                rustGeometryMs:    compiled.timings?.geometryMs ?? null,
                rustImageMs:       compiled.timings?.imageMs ?? null,
+               requestBytes:      compiled.transfer?.requestBytes ?? null,
+               responseBytes:     compiled.transfer?.responseBytes ?? null,
                appliedAtMs,
             })
          }
@@ -243,6 +245,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                onEmit,
                // The caret's page comes back with the result; a Documint source is never typed on the page.
                request.source.kind === 'typst' ? priorityPage() : null,
+               request.documentKey,
             )
             return { compiled, invokeStamp, emitMs, document }
          },

@@ -34,13 +34,14 @@
 use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use typst::foundations::{Label, Str};
 use typst::layout::{Abs, Frame, FrameItem, GroupItem, Point, Size, Transform};
 use typst::syntax::{FileId, RootedPath, Source, Span, VirtualPath, VirtualRoot};
 use typst::visualize::Geometry;
+#[cfg(test)]
 use typst_layout::PagedDocument;
 
 // ####################
@@ -474,7 +475,50 @@ fn text_lines(frame: &Frame, ts: Transform, lines: &mut Vec<TextLine>) {
 #[derive(Default)]
 pub struct RegionCache {
   fingerprint: u64,
-  pages: HashMap<(u128, u64), Vec<ClickRegion>>,
+  pages: HashMap<(u128, u64), Arc<PageRegions>>,
+}
+
+/// One page's boxes (page index 0) and the digest of their serialized form, which names them to the frontend.
+pub struct PageRegions {
+  pub regions: Vec<ClickRegion>,
+  pub digest: u128,
+}
+
+/// A 128-bit digest of a value's JSON, the form the frontend receives it in: two hashes of the same bytes, the
+/// second salted.
+pub(crate) fn content_digest(value: &impl Serialize) -> u128 {
+  let bytes = serde_json::to_vec(value).unwrap_or_default();
+  let digest = |salt: u8| {
+    let mut hasher = DefaultHasher::new();
+    (salt, &bytes).hash(&mut hasher);
+    hasher.finish()
+  };
+  (u128::from(digest(1)) << 64) | u128::from(digest(2))
+}
+
+impl RegionCache {
+  /// Readies the cache for the pages of a compile read through `table`: a table of another shape drops every page.
+  pub(crate) fn prepare(&mut self, table: &NodeTable) {
+    if self.fingerprint != table.fingerprint {
+      self.pages.clear();
+      self.fingerprint = table.fingerprint;
+    }
+  }
+
+  /// The boxes of a page walked before, by its visual hash and label signature.
+  pub(crate) fn get(&self, page: &(u128, u64)) -> Option<Arc<PageRegions>> {
+    self.pages.get(page).cloned()
+  }
+
+  /// Keeps these pages, and only these, for the next compile.
+  pub(crate) fn keep(&mut self, pages: HashMap<(u128, u64), Arc<PageRegions>>) {
+    self.pages = pages;
+  }
+
+  #[cfg(test)]
+  pub(crate) fn page_count(&self) -> usize {
+    self.pages.len()
+  }
 }
 
 /// A hash of every group label on a page, in walk order: the copy trails, which the visual hash never sees.
@@ -492,14 +536,42 @@ pub fn label_signature(frame: &Frame) -> u64 {
   hasher.finish()
 }
 
-/// The process-wide cache the preview command walks through.
-pub fn region_cache() -> &'static Mutex<RegionCache> {
-  static CACHE: OnceLock<Mutex<RegionCache>> = OnceLock::new();
-  CACHE.get_or_init(|| Mutex::new(RegionCache::default()))
+/// The node boxes of one compile's pages, walked one page at a time, with their digest. Every box comes out on page 0.
+pub struct RegionWalk<'a> {
+  walk: Walk<'a>,
+}
+
+impl<'a> RegionWalk<'a> {
+  pub fn new(sources: &'a HashMap<FileId, Source>, table: &'a NodeTable) -> Self {
+    let walk = Walk {
+      sources,
+      table,
+      spans: HashMap::new(),
+      atom_spans: HashMap::new(),
+      atom_boxes: Vec::new(),
+      frames: HashMap::new(),
+      own_boxes: HashMap::new(),
+      column_lines: HashMap::new(),
+      row_lines: HashMap::new(),
+      overflows: HashMap::new(),
+      baselines: HashMap::new(),
+      clip: None,
+      copies: Vec::new(),
+      copy_labels: HashMap::new(),
+      trails: Vec::new(),
+    };
+    Self { walk }
+  }
+
+  pub fn page(&mut self, frame: &Frame) -> PageRegions {
+    let regions = self.walk.page(frame);
+    PageRegions { digest: content_digest(&regions), regions }
+  }
 }
 
 /// Every node's boxes on every page, and how many pages had to be walked. `page_hashes` are the pages' visual
 /// hashes, in page order; `sources` are the files the document was compiled from.
+#[cfg(test)]
 pub fn node_regions(
   document: &PagedDocument,
   sources: &HashMap<FileId, Source>,
@@ -510,49 +582,29 @@ pub fn node_regions(
   if table.is_empty() {
     return (Vec::new(), 0);
   }
-  if cache.fingerprint != table.fingerprint {
-    cache.pages.clear();
-    cache.fingerprint = table.fingerprint;
-  }
-  let mut walk = Walk {
-    sources,
-    table,
-    spans: HashMap::new(),
-    atom_spans: HashMap::new(),
-    atom_boxes: Vec::new(),
-    frames: HashMap::new(),
-    own_boxes: HashMap::new(),
-    column_lines: HashMap::new(),
-    row_lines: HashMap::new(),
-    overflows: HashMap::new(),
-    baselines: HashMap::new(),
-    clip: None,
-    copies: Vec::new(),
-    copy_labels: HashMap::new(),
-    trails: Vec::new(),
-  };
+  cache.prepare(table);
+  let mut walk = RegionWalk::new(sources, table);
   let mut regions = Vec::new();
   let mut next_pages = HashMap::new();
   let mut walked = 0;
   // Without a repeat no label changes a box, so a document with none never pays for the signature.
-  let labels_matter = !table.repeats.is_empty();
+  let labels_matter = table.has_repeats();
   for (index, page) in document.pages().iter().enumerate() {
     let signature = if labels_matter { label_signature(&page.frame) } else { 0 };
     let hash = page_hashes.get(index).map(|&hash| (hash, signature));
-    let cached = hash.and_then(|hash| cache.pages.get(&hash)).cloned();
-    let page_regions = match cached {
+    let page_regions = match hash.and_then(|hash| cache.get(&hash)) {
       Some(page_regions) => page_regions,
       None => {
         walked += 1;
-        walk.page(&page.frame)
+        Arc::new(walk.page(&page.frame))
       }
     };
-    regions.extend(page_regions.iter().cloned().map(|region| ClickRegion { page: index, ..region }));
+    regions.extend(page_regions.regions.iter().cloned().map(|region| ClickRegion { page: index, ..region }));
     if let Some(hash) = hash {
       next_pages.insert(hash, page_regions);
     }
   }
-  cache.pages = next_pages;
+  cache.keep(next_pages);
   (regions, walked)
 }
 

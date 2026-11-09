@@ -24,6 +24,10 @@ mod typst_pages;
 mod typst_lift;
 // The node table sent with each compile and the node boxes walked from the laid-out pages.
 mod typst_regions;
+// The page delta of a preview compile: each page's key, and the boxes and fields of the keys the frontend lacks.
+mod typst_page_delta;
+// What a preview session keeps between compiles: the sources it was sent last, applied splices, its walk caches.
+mod typst_preview_session;
 // Where each text field prints: its lines and glyph clusters, walked at compile time from the compile's own sources.
 mod typst_text_geometry;
 // A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.

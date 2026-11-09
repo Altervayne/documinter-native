@@ -70,6 +70,16 @@ describe('compileWithQuarantine', () => {
       expect(passes).toHaveLength(1)
    })
 
+   it('sums the bytes each pass sent and received, and leaves a single pass with its own', async () => {
+      const transfer = { requestBytes: 100, responseBytes: 1000 }
+      const { result } = await run(
+         quarantine => quarantine.has('math') ? okResult({ transfer }) : { ...failedResult([blockError('math')]), transfer },
+      )
+      expect(result.transfer).toEqual({ requestBytes: 200, responseBytes: 2000 })
+      const single = okResult({ transfer })
+      expect((await run(() => single)).result).toBe(single)
+   })
+
    it('shows a settled failing block as its error panel and reports it as an error', async () => {
       const { result, passes } = await run(
          quarantine => quarantine.has('math') ? okResult({ pages: [page('current')] }) : failedResult([blockError('math')]),

@@ -15,16 +15,19 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use typst::foundations::Label;
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode};
 use typst::text::TextItem;
+#[cfg(test)]
 use typst_layout::PagedDocument;
 
-use crate::typst_regions::{file_id_of, label_signature, NodeTable};
+#[cfg(test)]
+use crate::typst_regions::label_signature;
+use crate::typst_regions::{content_digest, file_id_of, NodeTable};
 
 // ####################
 // # LEAF TABLE
@@ -235,27 +238,68 @@ const UPRIGHT_SHEAR: f64 = 1e-9;
 // # CACHE
 // ####################
 
-/// A walked page: its fields (page index 0) and, per leaf it holds, the leaf's identity and shape at the walk.
-struct CachedPage {
-  fields: Vec<FieldGeometry>,
-  leaves: Vec<(u64, u64)>,
+/// A walked page: its fields (page index 0), per leaf it holds the leaf's identity and shape at the walk, and the
+/// digest of the fields' serialized form, which names them to the frontend.
+pub struct CachedPage {
+  pub fields: Vec<FieldGeometry>,
+  pub leaves: Vec<(u64, u64)>,
+  pub digest: u128,
 }
 
 /// The geometry of the last walk, by page visual hash and label signature, for one node-table shape.
 #[derive(Default)]
 pub struct GeometryCache {
   fingerprint: u64,
-  pages: HashMap<(u128, u64), CachedPage>,
+  pages: HashMap<(u128, u64), Arc<CachedPage>>,
 }
 
-/// The process-wide cache the preview command walks through.
-pub fn geometry_cache() -> &'static Mutex<GeometryCache> {
-  static CACHE: OnceLock<Mutex<GeometryCache>> = OnceLock::new();
-  CACHE.get_or_init(|| Mutex::new(GeometryCache::default()))
+impl GeometryCache {
+  /// Readies the cache for the pages of a compile read through `nodes`: a table of another shape drops every page.
+  pub(crate) fn prepare(&mut self, nodes: &NodeTable) {
+    if self.fingerprint != nodes.fingerprint() {
+      self.pages.clear();
+      self.fingerprint = nodes.fingerprint();
+    }
+  }
+
+  /// The fields of a page walked before, by its visual hash and label signature, while every leaf it holds keeps the
+  /// shape it had then.
+  pub(crate) fn get(&self, page: &(u128, u64), leaves: &LeafTable) -> Option<Arc<CachedPage>> {
+    self.pages.get(page).filter(|cached| cached.leaves.iter().all(|(identity, shape)| leaves.shapes.get(identity) == Some(shape))).cloned()
+  }
+
+  /// Keeps these pages, and only these, for the next compile.
+  pub(crate) fn keep(&mut self, pages: HashMap<(u128, u64), Arc<CachedPage>>) {
+    self.pages = pages;
+  }
+
+  #[cfg(test)]
+  pub(crate) fn page_count(&self) -> usize {
+    self.pages.len()
+  }
+}
+
+/// The text fields of one compile's pages, walked one page at a time.
+pub struct GeometryWalker<'a> {
+  sources: &'a HashMap<FileId, Source>,
+  nodes: &'a NodeTable,
+  leaves: &'a LeafTable,
+  spans: SpanIndex,
+}
+
+impl<'a> GeometryWalker<'a> {
+  pub fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable) -> Self {
+    Self { sources, nodes, leaves, spans: SpanIndex::default() }
+  }
+
+  pub fn page(&mut self, frame: &Frame) -> CachedPage {
+    GeometryWalk::new(self.sources, self.nodes, self.leaves, &mut self.spans).page(frame)
+  }
 }
 
 /// Every field's geometry on every page, and how many pages had to be walked. `page_hashes` are the pages' visual
 /// hashes in page order; `sources` the files the document was compiled from.
+#[cfg(test)]
 pub fn text_geometry(
   document: &PagedDocument,
   sources: &HashMap<FileId, Source>,
@@ -267,26 +311,20 @@ pub fn text_geometry(
   if leaves.is_empty() {
     return (Vec::new(), 0);
   }
-  if cache.fingerprint != nodes.fingerprint() {
-    cache.pages.clear();
-    cache.fingerprint = nodes.fingerprint();
-  }
+  cache.prepare(nodes);
   let labels_matter = nodes.has_repeats();
-  let mut spans = SpanIndex::default();
+  let mut walker = GeometryWalker::new(sources, nodes, leaves);
   let mut fields = Vec::new();
   let mut next_pages = HashMap::new();
   let mut walked = 0;
   for (index, page) in document.pages().iter().enumerate() {
     let signature = if labels_matter { label_signature(&page.frame) } else { 0 };
     let key = page_hashes.get(index).map(|&hash| (hash, signature));
-    let reusable = key.and_then(|key| cache.pages.remove(&key)).filter(|cached| {
-      cached.leaves.iter().all(|(identity, shape)| leaves.shapes.get(identity) == Some(shape))
-    });
-    let page_geometry = match reusable {
+    let page_geometry = match key.and_then(|key| cache.get(&key, leaves)) {
       Some(cached) => cached,
       None => {
         walked += 1;
-        GeometryWalk::new(sources, nodes, leaves, &mut spans).page(&page.frame)
+        Arc::new(walker.page(&page.frame))
       }
     };
     fields.extend(page_geometry.fields.iter().cloned().map(|field| FieldGeometry { page: index, ..field }));
@@ -294,7 +332,7 @@ pub fn text_geometry(
       next_pages.insert(key, page_geometry);
     }
   }
-  cache.pages = next_pages;
+  cache.keep(next_pages);
   (fields, walked)
 }
 
@@ -436,7 +474,7 @@ impl<'a> GeometryWalk<'a> {
       }
       fields.push(FieldGeometry { page: 0, node: leaf.node.clone(), field: leaf.field.clone(), copy: key.1.map(|trail| self.trails[trail].clone()), lines });
     }
-    CachedPage { fields, leaves: held }
+    CachedPage { digest: content_digest(&fields), fields, leaves: held }
   }
 
   fn frame(&mut self, frame: &Frame, ts: Transform) {

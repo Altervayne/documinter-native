@@ -73,7 +73,7 @@ export interface QuarantinePanelWording {
 /** Compiles `emit(quarantine)` through `compile`, quarantining failing blocks between passes. Returns the first
  *  result untouched when nothing had to be quarantined; a successful quarantined compile comes back `ok` with
  *  its current pages plus `quarantined`. A failure keeps the quarantined blocks' errors in its diagnostics so
- *  none of them drops out of sight. */
+ *  none of them drops out of sight. The timings and the bytes transferred are summed over the passes. */
 export async function compileWithQuarantine(
    emit:    (quarantine: ReadonlyMap<NodeId, QuarantinedNode>) => WrittenSource,
    compile: (bundle: WrittenSource) => Promise<TypstPreviewResult>,
@@ -86,6 +86,8 @@ export async function compileWithQuarantine(
    let renderMs  = 0
    let regionsMs = 0
    let geometryMs = 0
+   let requestBytes  = 0
+   let responseBytes = 0
 
    for (let pass = 1; ; pass += 1) {
       const result = await compile(emit(quarantine))
@@ -93,6 +95,11 @@ export async function compileWithQuarantine(
       renderMs   += result.timings?.renderMs ?? 0
       regionsMs  += result.timings?.regionsMs ?? 0
       geometryMs += result.timings?.geometryMs ?? 0
+      requestBytes  += result.transfer?.requestBytes ?? 0
+      responseBytes += result.transfer?.responseBytes ?? 0
+      // A first pass already carries its own bytes, and comes back as it is.
+      const transfer = pass === 1 || result.transfer === undefined ? null : { requestBytes, responseBytes }
+      const withTransfer = (finished: TypstPreviewResult): TypstPreviewResult => (transfer === null ? finished : { ...finished, transfer })
       const timings = result.timings === undefined
          ? undefined
          : {
@@ -104,11 +111,11 @@ export async function compileWithQuarantine(
 
       if (result.ok) {
          if (reports.size === 0) return result
-         return { ...result, timings, quarantined: [...reports.values()] }
+         return withTransfer({ ...result, timings, quarantined: [...reports.values()] })
       }
 
       const errorsByBlock = blockErrors(result)
-      if (errorsByBlock === null || pass === MAX_QUARANTINE_PASSES) return withQuarantinedErrors(result, reports)
+      if (errorsByBlock === null || pass === MAX_QUARANTINE_PASSES) return withTransfer(withQuarantinedErrors(result, reports))
 
       let hasProgressed = false
       for (const [blockId, diagnostics] of errorsByBlock) {
@@ -122,7 +129,7 @@ export async function compileWithQuarantine(
             hasProgressed = true
          }
       }
-      if (!hasProgressed) return withQuarantinedErrors(result, reports)
+      if (!hasProgressed) return withTransfer(withQuarantinedErrors(result, reports))
    }
 }
 

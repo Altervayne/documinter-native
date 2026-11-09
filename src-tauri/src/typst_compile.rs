@@ -5,7 +5,10 @@
 // reports every diagnostic as a file byte range with its line and node, so a compile failure surfaces as readable
 // errors rather than a crash. Nothing here knows the model: ids are opaque strings from the table. Raster images
 // are registered once into the world's asset store and named by path in the source, so their bytes are not
-// re-sent and re-parsed on every compile; the frontend evicts the ones no open document names any more.
+// re-sent and re-parsed on every compile; the frontend evicts the ones no open document names any more. A preview
+// compile belongs to a session, which keeps the sources sent last (an edit travels as a splice, see
+// typst_preview_session.rs) and the boxes and fields of the pages the frontend already holds (see
+// typst_page_delta.rs), so a compile sends what the edit changed rather than the whole document.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -24,9 +27,11 @@ use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
 use crate::lock_recovery::lock_or_reset;
+use crate::typst_page_delta::{page_delta, PageData, WalkCaches};
 use crate::typst_pages::{cache_page_png, remember_hashed_pages, visual_hash, PageDescriptor};
-use crate::typst_regions::{node_regions, region_cache, ClickRegion, NodeEntry, NodeTable, RegionCache};
-use crate::typst_text_geometry::{geometry_cache, text_geometry, FieldGeometry, GeometryCache, LeafEntry, LeafTable};
+use crate::typst_preview_session::{preview_sessions, FileUpdate, PreviewSessions, SessionRefusal};
+use crate::typst_regions::{ClickRegion, NodeEntry, NodeTable};
+use crate::typst_text_geometry::{FieldGeometry, LeafEntry, LeafTable};
 
 // ####################
 // # EMBEDDED FONTS
@@ -95,7 +100,7 @@ fn project_file_id(vpath: VirtualPath) -> FileId {
 
 /// The id of a bundle file's path. Refuses a path that is not absolute, that normalizes to another path (a `..`
 /// segment), or that sits in the asset folder, so no source can shadow an asset.
-fn source_file_id(path: &str) -> Result<FileId, String> {
+pub(crate) fn source_file_id(path: &str) -> Result<FileId, String> {
   let vpath = VirtualPath::new(path).map_err(|error| format!("invalid source path {path}: {error:?}"))?;
   if !path.starts_with('/') || vpath.get_with_slash() != path {
     return Err(format!("a source path must be absolute and normalized, got {path}"));
@@ -146,6 +151,21 @@ impl CompileWorld {
     }
     let kept: HashSet<FileId> = ids.into_iter().collect();
     self.sources.retain(|id, _| kept.contains(id));
+    Ok(())
+  }
+
+  /// Makes these sources, a session's (typst_preview_session.rs), the world's: each replaces the world's source of
+  /// its path, and a source no longer among them is dropped. Refused, leaving the world as it was, without the main
+  /// source.
+  fn set_sources(&mut self, sources: Vec<Source>) -> Result<(), String> {
+    if !sources.iter().any(|source| source.id() == self.main) {
+      return Err(format!("a compile bundle needs {MAIN_PATH}"));
+    }
+    let kept: HashSet<FileId> = sources.iter().map(Source::id).collect();
+    self.sources.retain(|id, _| kept.contains(id));
+    for source in sources {
+      self.sources.insert(source.id(), source);
+    }
     Ok(())
   }
 
@@ -207,7 +227,7 @@ fn compile_world() -> &'static Mutex<CompileWorld> {
 /// Locks a compile world. `typst::compile` only reads the world, so the one write a panic can cut short is
 /// `set_files` replacing a source (its text updated, its tree not yet reparsed). A poisoned world therefore drops
 /// its sources and keeps the rest: the library, fonts and book are never written after `new`, assets are only
-/// added or dropped whole, and every compile sends its full bundle again. comemo needs no eviction, it stores a
+/// added or dropped whole, and every compile sets all of its sources again. comemo needs no eviction, it stores a
 /// result only once the memoized call returns.
 fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
   lock_or_reset(world, |world| world.sources.clear())
@@ -223,8 +243,11 @@ fn lock_world(world: &Mutex<CompileWorld>) -> MutexGuard<'_, CompileWorld> {
 
 /// One compile: the pages (an SVG document each for the math preview, a `PageDescriptor` each for the live
 /// preview), any diagnostics, each node's boxes on the pages (empty without a node table), and where each text field
-/// prints (empty, and left out, without a leaf table). `page_png` is the priority page's image when one was asked
-/// for; it travels after the JSON as raw bytes (see `preview_response_body`).
+/// prints (empty, and left out, without a leaf table). The live preview sends the boxes and fields as a page delta
+/// instead: every page's key and the data of the keys the frontend does not hold, leaving `click_map` empty.
+/// `resync` names the files whose splice did not apply, in a result that compiled nothing. `page_png` is the
+/// priority page's image when one was asked for; it travels after the JSON as raw bytes (see
+/// `preview_response_body`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypstCompileResult<Page> {
@@ -236,6 +259,12 @@ pub struct TypstCompileResult<Page> {
   pub click_map: Vec<ClickRegion>,
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub text_geometry: Vec<FieldGeometry>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub page_keys: Vec<String>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub page_data: Vec<PageData>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub resync: Vec<String>,
   pub timings: CompileTimings,
   #[serde(skip)]
   pub page_png: Option<Arc<Vec<u8>>>,
@@ -289,6 +318,23 @@ pub struct PriorityPage {
   pub milli: u32,
 }
 
+/// A live preview compile as the frontend sends it: its session, its files as full texts or splices, the node table,
+/// the leaf table when the text fields are wanted, the priority page when one is, and the page keys whose boxes and
+/// fields the frontend holds.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewRequest {
+  pub session: String,
+  pub files: Vec<FileUpdate>,
+  pub nodes: Vec<NodeEntry>,
+  #[serde(default)]
+  pub leaves: Option<Vec<LeafEntry>>,
+  #[serde(default)]
+  pub priority_page: Option<PriorityPage>,
+  #[serde(default)]
+  pub held: Vec<String>,
+}
+
 // ####################
 // # COMPILE
 // ####################
@@ -302,16 +348,20 @@ struct Compiled {
   sources: HashMap<FileId, Source>,
 }
 
-/// Compiles a bundle through the persistent warm world: swap the files in, compile, then evict aged memo
-/// entries. The one place a compile happens, so the previews and the PDF export share it and keep the cache warm
-/// together. Refuses an invalid bundle before touching the world.
-fn compile_files(files: &[SourceFile]) -> Result<Compiled, String> {
+/// Compiles through the persistent warm world: `set` swaps the sources in, then the compile runs and aged memo
+/// entries are evicted. The one place a compile happens, so the previews and the PDF export share it and keep the
+/// cache warm together. A refused set leaves the world untouched.
+fn compile_with(set: impl FnOnce(&mut CompileWorld) -> Result<(), String>) -> Result<Compiled, String> {
   let mut world = lock_world(compile_world());
   let started = Instant::now();
-  world.set_files(files)?;
+  set(&mut world)?;
   let warned = typst::compile::<PagedDocument>(&*world);
   comemo::evict(COMEMO_EVICT_MAX_AGE);
   Ok(Compiled { warned, compile_ms: elapsed_ms(started), sources: world.sources.clone() })
+}
+
+fn compile_files(files: &[SourceFile]) -> Result<Compiled, String> {
+  compile_with(|world| world.set_files(files))
 }
 
 fn main_only(source: &str) -> Vec<SourceFile> {
@@ -332,6 +382,9 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     diagnostics: Vec::new(),
     click_map: Vec::new(),
     text_geometry: Vec::new(),
+    page_keys: Vec::new(),
+    page_data: Vec::new(),
+    resync: Vec::new(),
     timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None },
     page_png: None,
   }
@@ -349,9 +402,23 @@ pub fn compile_source_to_svg(source: &str) -> TypstCompileResult<String> {
     let started = Instant::now();
     let options = SvgOptions::default();
     let pages = document.pages().iter().map(|page| typst_svg::svg(page, &options)).collect();
-    LaidOut { pages, click_map: Vec::new(), text_geometry: Vec::new(), render_ms: elapsed_ms(started), regions_ms: 0.0, geometry_ms: None, image: None }
+    LaidOut {
+      pages,
+      click_map: Vec::new(),
+      text_geometry: Vec::new(),
+      page_keys: Vec::new(),
+      page_data: Vec::new(),
+      render_ms: elapsed_ms(started),
+      regions_ms: 0.0,
+      geometry_ms: None,
+      image: None,
+    }
   })
 }
+
+/// The session tests compile through, each request sending full texts.
+#[cfg(test)]
+const TEST_SESSION: &str = "tests";
 
 /// Compiles a bundle for the live preview: each page is kept in the page store and described by its visual hash
 /// and size, and each node of `nodes` gets its boxes. The frontend then fetches only the page images whose hash
@@ -372,56 +439,99 @@ pub fn compile_files_to_preview_with_geometry(
   compile_files_to_preview_with_priority(files, nodes, leaves, None)
 }
 
-/// The live preview compile with its text fields, plus the image of `priority` when one is asked for: that page is
-/// rasterized into the PNG cache and its bytes handed back in `page_png`. A page index past the last page, or a
-/// density the scheme would refuse, rasterizes nothing.
+/// The live preview compile of full texts with nothing held, its page delta laid out as one box list and one field
+/// list in page order, plus the image of `priority` when one is asked for.
+#[cfg(test)]
 pub fn compile_files_to_preview_with_priority(
   files: &[SourceFile],
   nodes: Vec<NodeEntry>,
   leaves: Vec<LeafEntry>,
   priority: Option<PriorityPage>,
 ) -> TypstCompileResult<PageDescriptor> {
-  let compiled = match compile_files(files) {
+  let files = files.iter().map(|file| FileUpdate { path: file.path.clone(), version: 0, text: Some(file.text.clone()), splice: None }).collect();
+  let request = PreviewRequest { session: TEST_SESSION.to_string(), files, nodes, leaves: Some(leaves), priority_page: priority, held: Vec::new() };
+  let mut result = compile_preview(request);
+  let by_key: HashMap<&str, &PageData> = result.page_data.iter().map(|data| (data.key.as_str(), data)).collect();
+  let (mut click_map, mut text_geometry) = (Vec::new(), Vec::new());
+  for (index, key) in result.page_keys.iter().enumerate() {
+    let data = by_key[key.as_str()];
+    click_map.extend(data.regions.iter().cloned().map(|region| ClickRegion { page: index, ..region }));
+    if let Some(geometry) = &data.geometry {
+      text_geometry.extend(geometry.iter().cloned().map(|field| FieldGeometry { page: index, ..field }));
+    }
+  }
+  result.click_map = click_map;
+  result.text_geometry = text_geometry;
+  result
+}
+
+/// The live preview compile of a request: its session's sources brought up to its files, each page kept in the page
+/// store and described by its visual hash and size, the page delta of its node boxes and text fields, and the image
+/// of its priority page when one is asked for: that page is rasterized into the PNG cache and its bytes handed back
+/// in `page_png`. A page index past the last page, or a density the scheme would refuse, rasterizes nothing. A
+/// request whose splices do not apply compiles nothing and names their files in `resync`.
+pub fn compile_preview(request: PreviewRequest) -> TypstCompileResult<PageDescriptor> {
+  compile_preview_in(preview_sessions(), request)
+}
+
+/// The live preview compile of a request through the sessions of `sessions`.
+pub fn compile_preview_in(sessions: &PreviewSessions, request: PreviewRequest) -> TypstCompileResult<PageDescriptor> {
+  let PreviewRequest { session, files, nodes, leaves, priority_page, held } = request;
+  let started = Instant::now();
+  let prepared = match sessions.prepare(&session, &files) {
+    Ok(prepared) => prepared,
+    Err(SessionRefusal::Invalid(message)) => return refused(message),
+    Err(SessionRefusal::Resync(paths)) => {
+      let message = format!("the preview session needs the full text of {}", paths.join(", "));
+      return TypstCompileResult { resync: paths, ..refused(message) };
+    }
+  };
+  let prepare_ms = elapsed_ms(started);
+  let caches = prepared.caches;
+  let mut compiled = match compile_with(|world| world.set_sources(prepared.sources)) {
     Ok(compiled) => compiled,
     Err(message) => return refused(message),
   };
+  compiled.compile_ms += prepare_ms;
   let table = NodeTable::new(nodes);
+  let leaf_table = leaves.map(LeafTable::new).filter(|table| !table.is_empty());
+  let held: HashSet<String> = held.into_iter().collect();
   finish(compiled, &table, |document, sources| {
     let render_started = Instant::now();
     let hashes: Vec<u128> = document.pages().iter().map(visual_hash).collect();
     let pages = remember_hashed_pages(document, &hashes);
     let render_ms = elapsed_ms(render_started);
-    let regions_started = Instant::now();
-    // A walk cut short by a panic can leave boxes of a half-walked page under the new table's fingerprint.
-    let mut cache = lock_or_reset(region_cache(), |cache| *cache = RegionCache::default());
-    let (click_map, _walked) = node_regions(document, sources, &table, &hashes, &mut cache);
-    drop(cache);
-    let regions_ms = elapsed_ms(regions_started);
-    let (text_geometry, geometry_ms) = if leaves.is_empty() {
-      (Vec::new(), None)
-    } else {
-      let geometry_started = Instant::now();
-      let leaf_table = LeafTable::new(leaves);
-      // A walk cut short by a panic can leave a half-walked page in the cache.
-      let mut cache = lock_or_reset(geometry_cache(), |cache| *cache = GeometryCache::default());
-      let (fields, _walked) = text_geometry(document, sources, &table, &leaf_table, &hashes, &mut cache);
-      (fields, Some(elapsed_ms(geometry_started)))
-    };
-    let image = priority.map(|priority| {
+    // A walk cut short by a panic can leave a half-walked page in the caches.
+    let mut walk_caches = lock_or_reset(&caches, |walk_caches| *walk_caches = WalkCaches::default());
+    let delta = page_delta(document, sources, &table, leaf_table.as_ref(), &hashes, &mut walk_caches, &held);
+    drop(walk_caches);
+    let image = priority_page.map(|priority| {
       let image_started = Instant::now();
       let bytes = document.pages().get(priority.page).and_then(|page| cache_page_png(page, hashes[priority.page], priority.milli));
       (bytes, elapsed_ms(image_started))
     });
-    LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms, image }
+    LaidOut {
+      pages,
+      click_map: Vec::new(),
+      text_geometry: Vec::new(),
+      page_keys: delta.keys,
+      page_data: delta.data,
+      render_ms,
+      regions_ms: delta.regions_ms,
+      geometry_ms: delta.geometry_ms,
+      image,
+    }
   })
 }
 
-/// What a compiled document gave: its pages, its node boxes and text fields, the priority page's image when one
-/// was asked for, and the time each took.
+/// What a compiled document gave: its pages, its node boxes and text fields (or their page delta), the priority
+/// page's image when one was asked for, and the time each took.
 struct LaidOut<Page> {
   pages: Vec<Page>,
   click_map: Vec<ClickRegion>,
   text_geometry: Vec<FieldGeometry>,
+  page_keys: Vec<String>,
+  page_data: Vec<PageData>,
   render_ms: f64,
   regions_ms: f64,
   geometry_ms: Option<f64>,
@@ -439,14 +549,27 @@ fn finish<Page>(
   let warnings = diagnostic_messages(&warning_diagnostics);
   match output {
     Ok(document) => {
-      let LaidOut { pages, click_map, text_geometry, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
+      let LaidOut { pages, click_map, text_geometry, page_keys, page_data, render_ms, regions_ms, geometry_ms, image } = pages_of(&document, &sources);
       let diagnostics = locate_diagnostics(&sources, table, &warning_diagnostics);
       let (page_png, image_ms) = match image {
         Some((bytes, image_ms)) => (bytes, Some(image_ms)),
         None => (None, None),
       };
       let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms, image_ms };
-      TypstCompileResult { ok: true, pages, errors: Vec::new(), warnings, diagnostics, click_map, text_geometry, timings, page_png }
+      TypstCompileResult {
+        ok: true,
+        pages,
+        errors: Vec::new(),
+        warnings,
+        diagnostics,
+        click_map,
+        text_geometry,
+        page_keys,
+        page_data,
+        resync: Vec::new(),
+        timings,
+        page_png,
+      }
     }
     Err(error_diagnostics) => {
       let errors = diagnostic_messages(&error_diagnostics);
@@ -454,7 +577,7 @@ fn finish<Page>(
         error_diagnostics.iter().chain(warning_diagnostics.iter()).cloned().collect();
       let diagnostics = locate_diagnostics(&sources, table, &all_diagnostics);
       let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None };
-      TypstCompileResult { ok: false, pages: Vec::new(), errors, warnings, diagnostics, click_map: Vec::new(), text_geometry: Vec::new(), timings, page_png: None }
+      TypstCompileResult { errors, warnings, diagnostics, timings, ..refused(String::new()) }
     }
   }
 }
@@ -649,20 +772,20 @@ pub fn preview_response_body(result: &TypstCompileResult<PageDescriptor>) -> Res
   Ok(body)
 }
 
-/// Compiles a bundle for the live preview panes: page descriptors, node boxes and diagnostics, the text fields'
-/// geometry when `leaves` is sent, and the image of `priority_page` when one is asked for (see
-/// `preview_response_body`). Every other page image is left to the `typstpage` URI scheme. Runs on the blocking
-/// pool, and fails like `compile_typst_to_svg`.
+/// Compiles a `PreviewRequest` for the live preview panes: page descriptors, the page delta of the node boxes and
+/// of the text fields' geometry (when `leaves` is sent), diagnostics, and the image of `priority_page` when one is
+/// asked for (see `preview_response_body`). Every other page image is left to the `typstpage` URI scheme. The
+/// request arrives as the raw IPC body, its JSON, which the frontend serializes once and measures. Runs on the
+/// blocking pool, and fails like `compile_typst_to_svg`.
 #[tauri::command]
-pub async fn compile_typst_preview(
-  files: Vec<SourceFile>,
-  nodes: Vec<NodeEntry>,
-  leaves: Option<Vec<LeafEntry>>,
-  priority_page: Option<PriorityPage>,
-) -> Result<tauri::ipc::Response, String> {
+pub async fn compile_typst_preview(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+  let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+    return Err("compile_typst_preview expects a raw JSON body".to_string());
+  };
+  let bytes = bytes.clone();
   let body = tauri::async_runtime::spawn_blocking(move || {
-    let result = compile_files_to_preview_with_priority(&files, nodes, leaves.unwrap_or_default(), priority_page);
-    preview_response_body(&result)
+    let request: PreviewRequest = serde_json::from_slice(&bytes).map_err(|error| format!("invalid preview request: {error}"))?;
+    preview_response_body(&compile_preview(request))
   })
     .await
     .map_err(|join_error| join_error.to_string())??;

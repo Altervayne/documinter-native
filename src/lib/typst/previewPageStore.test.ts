@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+   createPreviewPageStore, holdKeys, mergePreviewPages, placeInContainers, releaseHeldKeys, type NativePageData,
+} from './previewPageStore'
+import { flowDocument, leaf } from './emitTestDocuments'
+import { regionsInContainers } from './regionGeometry'
+import type { ClickRegion, FieldGeometry, TypstPageDescriptor } from './compilePreview'
+import type { BlockNode, TypstDocument } from './model/types'
+
+// ###########
+// # HELPERS #
+// ###########
+
+const A4: TypstPageDescriptor = { hash: 'a', widthPt: 595.2756, heightPt: 841.8898 }
+const ATOM = (nodeId: string) => `\u0001atom\u0001${nodeId}\u0001{"kind":"richText"}\u00013`
+
+/** The data of one page, its node at the page index it is sent for. */
+function pageData(key: string, nodeId: string, page: number): NativePageData {
+   const regions: ClickRegion[] = [
+      { id: nodeId, page, x: 60, y: 100, width: 31, height: 13 },
+      { id: ATOM(nodeId), page, x: 70, y: 100, width: 8, height: 13 },
+   ]
+   const geometry: FieldGeometry[] = [{ page, node: nodeId, field: 'richText', lines: [{ top: 90, baseline: 100, height: 13, clusters: [[0, 1, 60, 6]] }] }]
+   return { key, regions, geometry }
+}
+
+/** A response sending every page, as the compiler answers a compile holding nothing. */
+function coldMerge(keys: readonly string[], nodeOf: (key: string) => string) {
+   const sent = [...new Set(keys)].map(key => pageData(key, nodeOf(key), keys.indexOf(key)))
+   return mergePreviewPages(createPreviewPageStore(), keys, sent)
+}
+
+const nodeOf = (key: string) => `node-${key}`
+
+// #########
+// # MERGE #
+// #########
+
+describe('mergePreviewPages', () => {
+   it('lays every page out in page order, its atom boxes apart', () => {
+      const merged = coldMerge(['a', 'b'], nodeOf)
+      expect(merged?.clickMap.map(region => [region.id, region.page])).toEqual([['node-a', 0], ['node-b', 1]])
+      expect(merged?.atomBoxes.map(box => [box.nodeId, box.page])).toEqual([['node-a', 0], ['node-b', 1]])
+      expect(merged?.textGeometry?.map(field => [field.node, field.page])).toEqual([['node-a', 0], ['node-b', 1]])
+   })
+
+   it('merges a delta into what it holds, equal to a full result', () => {
+      const store = createPreviewPageStore()
+      mergePreviewPages(store, ['a', 'b', 'c'], ['a', 'b', 'c'].map((key, page) => pageData(key, nodeOf(key), page)))
+      const held = holdKeys(store)
+      expect(held).toEqual(['a', 'b', 'c'])
+      releaseHeldKeys(store, held)
+      const merged = mergePreviewPages(store, ['a', 'x', 'c'], [pageData('x', nodeOf('x'), 1)])
+      expect(merged).toEqual(coldMerge(['a', 'x', 'c'], nodeOf))
+   })
+
+   it('moves a held page to the index it shows at, and reuses its arrays while it stays', () => {
+      const store = createPreviewPageStore()
+      const first = mergePreviewPages(store, ['a', 'b'], ['a', 'b'].map((key, page) => pageData(key, nodeOf(key), page)))
+      const shifted = mergePreviewPages(store, ['n', 'a', 'b'], [pageData('n', nodeOf('n'), 0)])
+      expect(shifted).toEqual(coldMerge(['n', 'a', 'b'], nodeOf))
+      const again = mergePreviewPages(store, ['n', 'a', 'b'], [])
+      expect(again?.clickMap[1]).toBe(shifted?.clickMap[1])
+      expect(first?.clickMap[0]).not.toBe(shifted?.clickMap[1])
+   })
+
+   it('lays a key two pages share on both', () => {
+      const merged = mergePreviewPages(createPreviewPageStore(), ['same', 'same'], [pageData('same', 'blank', 0)])
+      expect(merged?.clickMap.map(region => region.page)).toEqual([0, 1])
+   })
+
+   it('gives up on a key it never received', () => {
+      expect(mergePreviewPages(createPreviewPageStore(), ['a'], [])).toBeNull()
+   })
+
+   it('drops the keys the document left once no compile in flight holds them', () => {
+      const store = createPreviewPageStore()
+      mergePreviewPages(store, ['a', 'b'], ['a', 'b'].map((key, page) => pageData(key, nodeOf(key), page)))
+      const inFlight = holdKeys(store)
+      mergePreviewPages(store, ['a'], [])
+      expect([...store.pages.keys()]).toEqual(['a', 'b'])
+      releaseHeldKeys(store, inFlight)
+      mergePreviewPages(store, ['a'], [])
+      expect([...store.pages.keys()]).toEqual(['a'])
+   })
+})
+
+// ##############
+// # CONTAINERS #
+// ##############
+
+describe('placeInContainers', () => {
+   const text = (id: string, fields: Partial<BlockNode> = {}): BlockNode => leaf(id, 'p', { richText: [{ text: id }], ...fields })
+   const document: TypstDocument = flowDocument([text('first'), text('second')])
+   const clickMap: ClickRegion[] = [
+      { id: 'first', page: 0, x: 60, y: 100, width: 31, height: 13 },
+      { id: 'second', page: 1, x: 60, y: 100, width: 31, height: 13 },
+   ]
+
+   it('places the boxes as regionsInContainers does', () => {
+      const store = createPreviewPageStore()
+      expect(placeInContainers(store, clickMap, [A4, A4], document)).toEqual(regionsInContainers(clickMap, [A4, A4], document))
+   })
+
+   it('reuses a page whose boxes and nodes are unchanged, and places again one whose node changed', () => {
+      const store = createPreviewPageStore()
+      const before = placeInContainers(store, clickMap, [A4, A4], document)
+      const narrower: TypstDocument = { ...document, flow: [document.flow[0], { ...document.flow[1], blockWidth: 50 } as BlockNode] }
+      const after = placeInContainers(store, clickMap, [A4, A4], narrower)
+      expect(after[0]).toBe(before[0])
+      expect(after).toEqual(regionsInContainers(clickMap, [A4, A4], narrower))
+      expect(after[1].width).toBeLessThan(before[1].width)
+   })
+
+   it('places every box again when they are not in page order', () => {
+      const store = createPreviewPageStore()
+      const reversed = [clickMap[1], clickMap[0]]
+      expect(placeInContainers(store, reversed, [A4, A4], document)).toEqual(regionsInContainers(reversed, [A4, A4], document))
+   })
+})
+
+// ########
+// # COST #
+// ########
+
+/** A page of a long memoir: its paragraphs' boxes and its text fields, a cluster per character. */
+function memoirPage(key: string, page: number): NativePageData {
+   const regions: ClickRegion[] = Array.from({ length: 4 }, (_, index) => ({ id: `p-${page}-${index}`, page, x: 56.7, y: 70 + index * 180, width: 481.9, height: 170.3 }))
+   const geometry: FieldGeometry[] = regions.map(region => ({
+      page,
+      node: region.id,
+      field: 'richText',
+      lines: Array.from({ length: 12 }, (_, line) => ({
+         top: region.y + line * 14, baseline: region.y + line * 14 + 10.4, height: 13.7,
+         clusters: Array.from({ length: 38 }, (_, cluster): [number, number, number, number] => [line * 38 + cluster, line * 38 + cluster + 1, 56.7 + cluster * 6.31, 6.31]),
+      })),
+   }))
+   return { key, regions, geometry }
+}
+
+describe('the merge of a 100-page memoir', () => {
+   it('costs the pages an edit changed, not the document', () => {
+      const keys = Array.from({ length: 100 }, (_, page) => `page-${page}`)
+      const coldJson = JSON.stringify({ pageKeys: keys, pageData: keys.map((key, page) => memoirPage(key, page)) })
+      const store = createPreviewPageStore()
+      let started = performance.now()
+      const cold = JSON.parse(coldJson) as { pageKeys: string[]; pageData: NativePageData[] }
+      mergePreviewPages(store, cold.pageKeys, cold.pageData)
+      const coldMs = performance.now() - started
+
+      const timings: number[] = []
+      let deltaBytes = 0
+      for (let keystroke = 0; keystroke < 30; keystroke += 1) {
+         const edited = [...keys.slice(0, 3), `typed-${keystroke}`, ...keys.slice(4)]
+         const deltaJson = JSON.stringify({ pageKeys: edited, pageData: [memoirPage(`typed-${keystroke}`, 3)] })
+         deltaBytes = deltaJson.length
+         started = performance.now()
+         const delta = JSON.parse(deltaJson) as { pageKeys: string[]; pageData: NativePageData[] }
+         const merged = mergePreviewPages(store, delta.pageKeys, delta.pageData)
+         timings.push(performance.now() - started)
+         expect(merged?.textGeometry).toHaveLength(400)
+      }
+      timings.sort((left, right) => left - right)
+      const median = timings[Math.floor(timings.length / 2)]
+      console.log(`memoir merge: cold ${(coldJson.length / 1024).toFixed(0)} KB in ${coldMs.toFixed(1)} ms, one page ${(deltaBytes / 1024).toFixed(0)} KB in ${median.toFixed(2)} ms`)
+      expect(median).toBeLessThan(coldMs)
+   })
+})

@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 
 import {
    afterNextPaint, beginCompileTrace, describeLongFrame, finishTraceWithoutImage, noteEditOrigin, notePageImageRequested,
-   notePageImageShown, percentile, segmentDurations, setTracePage, summarizeSegments, takeEditOrigin,
+   notePageImageShown, noteTraceResync, percentile, segmentDurations, setTracePage, summarizeSegments, takeEditOrigin,
    type AppliedCompileTrace, type CompileTraceSample, type SegmentDurations,
 } from './perfTrace'
 
@@ -17,6 +17,8 @@ const APPLIED: AppliedCompileTrace = {
    rustRegionsMs:     null,
    rustGeometryMs:    null,
    rustImageMs:       null,
+   requestBytes:      null,
+   responseBytes:     null,
    appliedAtMs:       20,
 }
 
@@ -47,6 +49,8 @@ describe('perfTrace', () => {
          rustRegionsMs:     null,
          rustGeometryMs:    null,
          rustImageMs:       null,
+         requestBytes:      null,
+         responseBytes:     null,
          appliedAtMs:       170,
          imageBytesAtMs:    null,
          imageSwappedAtMs:  null,
@@ -93,8 +97,8 @@ describe('perfTrace', () => {
    it('sums its segments to the total, through the hook, ahead of the render, and with an image that came with the compile', () => {
       const throughHook: CompileTraceSample = {
          editOriginAtMs: 3, requestedAtMs: 18, runStartedAtMs: 21, invokeStartedAtMs: 27, emitMs: 2.5, rustCompileMs: 2,
-         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, rustImageMs: null, appliedAtMs: 40, imageBytesAtMs: 52,
-         imageSwappedAtMs: 61, paintedAtMs: 70,
+         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, rustImageMs: null, requestBytes: 900, responseBytes: 4096,
+         appliedAtMs: 40, imageBytesAtMs: 52, imageSwappedAtMs: 61, paintedAtMs: 70,
       }
       // Started ahead: requested by the commit, no flush, the invoke out before the hook saw the edit.
       const ahead: CompileTraceSample = {
@@ -317,6 +321,25 @@ describe('perfTrace', () => {
          now = 26
          notePageImageShown(0, PAGE_URL, true)
          expect(log.mock.calls[0][0]).toContain('| raster 5.0 | transfer 0.0 | decode 6.0 |')
+      })
+
+      it('ends its line with the bytes the compile sent and received', () => {
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         finishTraceWithoutImage(beginCompileTrace({ ...APPLIED, requestBytes: 2048, responseBytes: 31_744 }))
+         expect(log.mock.calls[0][0]).toMatch(/total [0-9.]+ ms \| bytes 2\.0 kB \/ 31\.0 kB$/)
+         finishTraceWithoutImage(beginCompileTrace(APPLIED))
+         expect(log.mock.calls[1][0]).toMatch(/\| bytes - \/ -$/)
+      })
+
+      it('logs a resync only while the trace is on', () => {
+         const storage = new Map([['documinter-typst-perf', '1']])
+         vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null })
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         noteTraceResync('full text of /main.typ')
+         expect(log).toHaveBeenCalledWith('[typst-perf] resync: full text of /main.typ')
+         storage.clear()
+         noteTraceResync('every page')
+         expect(log).toHaveBeenCalledTimes(1)
       })
 
       it('closes at the result paint when no page in view needed a new image', () => {

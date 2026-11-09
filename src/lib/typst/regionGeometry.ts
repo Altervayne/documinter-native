@@ -96,6 +96,8 @@ function cellSpan(node: GridNode, cellId: NodeId, grid: Span, drawn: readonly Sp
 /** The columns of the grids with an `auto` column, as one page drew them. */
 type DrawnGrids = ReadonlyMap<NodeId, readonly Span[]>
 
+const NO_GRIDS: DrawnGrids = new Map()
+
 /** The extent a node is laid out in: the page's content area at the top of the flow and in a master's header
  *  and footer, a grid cell's extent inside a grid, or null inside a columns, placed or Repeat body. */
 function containerSpan(document: TypstDocument, node: FlowNode, page: Span, drawnGrids: DrawnGrids): Span | null {
@@ -136,6 +138,26 @@ function drawnGridsByPage(clickMap: readonly ClickRegion[], document: TypstDocum
    return byPage
 }
 
+/** One box spanning its container, given its page's content area and the drawn columns of its page's grids. */
+function regionInContainer(region: ClickRegion, area: Span | undefined, pageGrids: DrawnGrids, document: TypstDocument): ClickRegion {
+   const location = findNode(document, region.id)
+   if (location === null && area !== undefined) {
+      const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width }, pageGrids)
+      return cell === null ? region : { ...region, x: cell.x, width: cell.width, containerWidth: cell.width }
+   }
+   // A placed item sits where it was put, as wide as its own frame; a Repeat's copy is as wide as its column.
+   if (location === null || area === undefined || location.node.kind === 'placed') return region
+   if (location.node.kind === 'repeat' && region.copy !== undefined) return region
+   const container = containerSpan(document, location.node, { x: area.x, width: area.width }, pageGrids)
+   if (container === null) return region
+   // A leaf with no alignment of its own sits at its grid cell's.
+   const own = location.node.kind === 'block'
+      ? ownSpan({ ...location.node, align: location.node.align ?? cellOfNode(document, location.node.id)?.cell.align }, container)
+      : container
+   const span = own ?? { x: region.x, width: region.width }
+   return { ...region, x: span.x, width: span.width, containerWidth: container.width, drawnSpan: { x: region.x, width: region.width } }
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
@@ -153,25 +175,11 @@ export function containerWidthOf(region: Pick<ClickRegion, 'width' | 'containerW
 export function regionsInContainers(clickMap: ClickRegion[], pages: TypstPageDescriptor[], document: TypstDocument): ClickRegion[] {
    const areas = contentAreasOfPages(document, clickMap, pages)
    const drawnGrids = drawnGridsByPage(clickMap, document)
-   const noGrids: DrawnGrids = new Map()
-   return clickMap.map(region => {
-      const location = findNode(document, region.id)
-      const area = areas[region.page]
-      const pageGrids = drawnGrids.get(region.page) ?? noGrids
-      if (location === null && area !== undefined) {
-         const cell = emptyCellSpan(document, region.id, { x: area.x, width: area.width }, pageGrids)
-         return cell === null ? region : { ...region, x: cell.x, width: cell.width, containerWidth: cell.width }
-      }
-      // A placed item sits where it was put, as wide as its own frame; a Repeat's copy is as wide as its column.
-      if (location === null || area === undefined || location.node.kind === 'placed') return region
-      if (location.node.kind === 'repeat' && region.copy !== undefined) return region
-      const container = containerSpan(document, location.node, { x: area.x, width: area.width }, pageGrids)
-      if (container === null) return region
-      // A leaf with no alignment of its own sits at its grid cell's.
-      const own = location.node.kind === 'block'
-         ? ownSpan({ ...location.node, align: location.node.align ?? cellOfNode(document, location.node.id)?.cell.align }, container)
-         : container
-      const span = own ?? { x: region.x, width: region.width }
-      return { ...region, x: span.x, width: span.width, containerWidth: container.width, drawnSpan: { x: region.x, width: region.width } }
-   })
+   return clickMap.map(region => regionInContainer(region, areas[region.page], drawnGrids.get(region.page) ?? NO_GRIDS, document))
+}
+
+/** `regionsInContainers` for the boxes of one page, whose content area is `area`. */
+export function pageRegionsInContainers(regions: readonly ClickRegion[], area: Span | undefined, document: TypstDocument): ClickRegion[] {
+   const drawnGrids = drawnGridsByPage(regions, document)
+   return regions.map(region => regionInContainer(region, area, drawnGrids.get(region.page) ?? NO_GRIDS, document))
 }
