@@ -833,13 +833,14 @@ export function imageExpression(press: PressLayer, path: DataPath, scope: Repeat
 /** The emitter of a document's Press and what it needs from the helpers, for the rules at `sites` (the
  *  document's, and those of any stand-in written in place of a node). `standIns` are the trees written in place of
  *  the document's own nodes (the last good versions of quarantined nodes): what they read from the data needs its
- *  helpers defined too, or the page calls a helper that does not exist. */
+ *  helpers defined too, or the page calls a helper that does not exist. `names` keys the condition names the
+ *  emitter's tests write. */
 export function pressEmission(
    document: TypstDocument,
    press:    PressLayer,
    sites:    readonly RuleSite[],
    standIns: readonly FlowNode[] = [],
-): { emitter: PressEmitter; uses: PressUses } {
+): { emitter: PressEmitter; uses: PressUses; names: string } {
    const rules = ruleEmitter(press.fields, sites)
    const formats = new Set<DataFieldFormat>()
    let repeats = false
@@ -885,6 +886,7 @@ export function pressEmission(
          image: (path, scope, fallback, settings) => imageExpression(press, path, scope, fallback, settings),
       },
       uses: { formats, repeats, trees, treeKeeps, openRows, treeNumbers, itemItself, colors, images, helpers: rules.helpers, conditions: rules.definitions },
+      names: rules.names,
    }
 }
 

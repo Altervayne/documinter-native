@@ -20,6 +20,7 @@ import { collectTableSources } from '../graphTableData'
 import { SourceWriter, type WrittenSource } from './sourceWriter'
 import { DEFAULT_DOC_ACCENT } from '../documentTemplate'
 import { documentPreamble, resolveColors, typstLength, type DocumintColors } from './documintStyle'
+import { writeCachedFlowSequence } from './emitCache'
 import { holdsFlowItem, usesShrinkFit, writeFlowSequence } from './emitNode'
 import { writePageSetup } from './emitPageSetup'
 import { typstExportHeader, typstExportSlug } from './exportHeader'
@@ -73,6 +74,9 @@ export interface TypstEmitOptions {
    /** The preview only: each copy of a Repeat or a repeated grid row carries its copy label, so the click map
     *  tells the copies apart. Never set for a source that leaves the app. */
    copyLabels?:   boolean
+   /** False writes every node of the main flow afresh, without reading or filling the emit cache (emitCache.ts).
+    *  The source is the same either way. */
+   cache?:        boolean
 }
 
 /** How a Typst document prints, whatever theme and accent its tab carries: light, on paper, in the default accent.
@@ -191,6 +195,25 @@ function emittedRuleSites(document: TypstDocument, quarantine: ReadonlyMap<NodeI
    return sites
 }
 
+/** Everything a node of the main flow reads outside itself, for the emit cache: the envelope's theme and words, the
+ *  options a node reads, the document's styles, masters, assets and data layer, the condition names its tests
+ *  write and whether the pages draw flow items. The asset and figure resolvers are checked by their answers; the
+ *  table catalog and the quarantine are left out, since a node reading them is never cached. */
+function emitCacheKey(
+   document:  TypstDocument,
+   envelope:  TypstEnvelope,
+   options:   TypstEmitOptions,
+   names:     string | null,
+   flowItems: boolean,
+): readonly unknown[] {
+   const pageWords = envelope.pageWords ?? DEFAULT_PAGE_WORDS
+   return [
+      envelope.docTheme, pageWords.page, pageWords.of, envelope.missingImage ?? DEFAULT_MISSING_IMAGE,
+      options.layout ?? 'standalone', options.assetMode, options.lineProbes, options.copyLabels,
+      document.styles, document.masters, document.assets, document.press, names, flowItems,
+   ]
+}
+
 /** The last good versions written in place of quarantined nodes. */
 function lastGoodNodes(quarantine: ReadonlyMap<NodeId, QuarantinedNode> | undefined): FlowNode[] {
    return [...quarantine?.values() ?? []].flatMap(quarantined => (quarantined.kind === 'lastGood' ? [quarantined.node] : []))
@@ -208,7 +231,7 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const context: FlowEmitContext = {
       colors,
       docTheme:       envelope.docTheme,
-      tables:         collectTableSources(leaves.map(leaf => leafAsBlock(leaf, document.assets))),
+      tables:         collectTableSources(leaves.filter(leaf => leaf.type === 'table').map(leaf => leafAsBlock(leaf, document.assets))),
       layout,
       assetMode:      options.assetMode,
       assetPathFor:   options.assetPathFor,
@@ -244,7 +267,9 @@ export function emitTypstDocument(document: TypstDocument, envelope: TypstEnvelo
    const contentStart = firstContentStart(document.masters[0])
    if (contentStart !== null) writer.owned('template', start => start.syntax(`${contentStart}\n`))
 
-   writeFlowSequence(writer, document.flow, { ...context, flowItemMarkers: true }, '\n')
+   const mainFlow: FlowEmitContext = { ...context, flowItemMarkers: true }
+   if (options.cache === false) writeFlowSequence(writer, document.flow, mainFlow, '\n')
+   else writeCachedFlowSequence(writer, document.flow, mainFlow, emitCacheKey(document, envelope, options, emission?.names ?? null, flowItems), '\n')
    writer.syntax('\n')
    return writer.finish()
 }

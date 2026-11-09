@@ -3,7 +3,9 @@
  * reading order. A template's items sit in three sections, the pages its lists print on (every page, the first
  * page, the following pages), each node once. A row is one node, stepped in under the grid, columns or placed node
  * that holds it (a grid cell is not a row of its own: its content sits right under its grid). A Repeat or a grid
- * repeating its row carries its array, which names it. Pure, so the panel only renders.
+ * repeating its row carries its array, which names it. Pure, so the panel only renders. A row is kept per node
+ * object and handed out again while its node and its depth stand, so an edit leaves the rows of the other nodes as
+ * they were.
  */
 
 // -- Utils Imports --
@@ -17,7 +19,7 @@ import { tableSizeOf } from './press/dataLabels'
 
 // -- Type Imports --
 import type { NodeLocation } from './model/nodeIndex'
-import type { DataPath, NodeId, PaperSize, TypstDocument } from './model/types'
+import type { DataPath, FlowNode, NodeId, PaperSize, TypstDocument } from './model/types'
 import type { TableSize } from './press/dataLabels'
 import type { ShowsOn } from './templateMode'
 
@@ -77,6 +79,10 @@ export interface StructureTree {
 
 const PREVIEW_LENGTH = 60
 
+const rowsByNode = new WeakMap<FlowNode, StructureRow>()
+
+const outlineByNode = new WeakMap<FlowNode, OutlineEntry>()
+
 // ###########
 // # HELPERS #
 // ###########
@@ -92,14 +98,15 @@ function tagOf(kind: TypstBlockKind, node: NodeLocation['node']): StructureTag |
 }
 
 function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors: number): StructureRow {
-   const kind = kindOfNode(location.node)
-   const preview = nodeTextPreview(location.node, PREVIEW_LENGTH)
    const nesting = location.ancestors.slice(ignoredAncestors).filter(id => findCell(document, id) === null).length
-   return {
+   const known = rowsByNode.get(location.node)
+   if (known !== undefined && known.depth === nesting) return known
+   const kind = kindOfNode(location.node)
+   const row: StructureRow = {
       nodeId:  location.node.id,
       kind,
       depth:   nesting,
-      preview,
+      preview: nodeTextPreview(location.node, PREVIEW_LENGTH),
       name:    slotOf(location.node)?.label.trim() ?? placedOwnName(location.node),
       isEmpty: isEmptyNode(location.node),
       tag:     tagOf(kind, location.node),
@@ -107,6 +114,8 @@ function rowOf(document: TypstDocument, location: NodeLocation, ignoredAncestors
       tableSize: location.node.kind === 'block' && location.node.type === 'table' ? tableSizeOf(location.node) : null,
       repeatArray: ownRepeatSource(location.node)?.array ?? null,
    }
+   rowsByNode.set(location.node, row)
+   return row
 }
 
 // ##############
@@ -120,16 +129,25 @@ export interface OutlineEntry {
    text:   string
 }
 
+/** The entry of a title or a heading, kept per node object like the rows. */
+function outlineEntryOf(node: FlowNode, level: number): OutlineEntry {
+   const known = outlineByNode.get(node)
+   if (known !== undefined) return known
+   const entry = { nodeId: node.id, level, text: nodeTextPreview(node, PREVIEW_LENGTH) }
+   outlineByNode.set(node, entry)
+   return entry
+}
+
 /** The title and headings of the main flow, in reading order, grids and columns included. A heading with no
  *  text yet is listed with an empty `text`. */
 export function buildOutline(document: TypstDocument): OutlineEntry[] {
    const entries: OutlineEntry[] = []
    walkNodes(document.flow, { kind: 'flow' }, [], 'flow', ({ node }) => {
       if (node.kind === 'title') {
-         const text = nodeTextPreview(node, PREVIEW_LENGTH)
-         if (text !== '') entries.push({ nodeId: node.id, level: 1, text })
+         const entry = outlineEntryOf(node, 1)
+         if (entry.text !== '') entries.push(entry)
       } else if (node.kind === 'block' && (node.type === 'h2' || node.type === 'h3' || node.type === 'h4')) {
-         entries.push({ nodeId: node.id, level: node.type === 'h2' ? 1 : node.type === 'h3' ? 2 : 3, text: nodeTextPreview(node, PREVIEW_LENGTH) })
+         entries.push(outlineEntryOf(node, node.type === 'h2' ? 1 : node.type === 'h3' ? 2 : 3))
       }
    })
    return entries

@@ -85,13 +85,14 @@ describe('a slot in the Structure tree', () => {
       const stamp = document.masters[0].items[0]
       const stampText = stamp.body[0]
       if (stampText.kind !== 'block') throw new Error('the stamp holds a paragraph')
-      stamp.body = [{ ...stampText, richText: [], slot: { label: 'Recipient address', placeholder: '' } }]
+      // Nodes are replaced, never changed in place: the tree keeps a row per node object.
+      document.masters[0].items[0] = { ...stamp, body: [{ ...stampText, richText: [], slot: { label: 'Recipient address', placeholder: '' } }] }
       const rowsOf = (tree: ReturnType<typeof buildStructureTree>) => tree.templates[0].sections[0].rows.filter(row => row.nodeId.startsWith('stamp'))
       expect(rowsOf(buildStructureTree(document)).map(row => [row.nodeId, row.kind, row.name, row.tag])).toEqual([
          ['stamp', 'placed', 'Recipient address', 'slot'],
          ['stamp-text', 'paragraph', 'Recipient address', 'slot'],
       ])
-      stamp.body = [stampText]
+      document.masters[0].items[0] = { ...stamp, body: [stampText] }
       expect(rowsOf(buildStructureTree(document)).map(row => [row.name, row.tag])).toEqual([['', 'placed'], ['', null]])
    })
 })
@@ -109,7 +110,7 @@ describe('a labelled placed item in the Structure tree', () => {
       expect(tree.flow.find(row => row.nodeId === 'placed')).toMatchObject({ name: 'Margin note', tag: 'placed' })
       const stampText = stamp.body[0]
       if (stampText.kind !== 'block') throw new Error('the stamp holds a paragraph')
-      stamp.body = [{ ...stampText, slot: { label: 'Recipient address', placeholder: '' } }]
+      document.masters[0].items[0] = { ...stamp, body: [{ ...stampText, slot: { label: 'Recipient address', placeholder: '' } }] }
       expect(buildStructureTree(document).templates[0].sections[0].rows.find(row => row.nodeId === 'stamp')?.name).toBe('Recipient address')
    })
 })

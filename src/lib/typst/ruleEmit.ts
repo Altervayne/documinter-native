@@ -64,6 +64,9 @@ export interface RuleEmitter {
    test:        (rule: Visibility | StyleRule, scope: TestScope) => string | null
    definitions: readonly ConditionDefinition[]
    helpers:     ReadonlySet<RuleHelper>
+   /** Every definition key with the name it is written under: two emitters with the same `names` write every test
+    *  alike. */
+   names:       string
 }
 
 // #############
@@ -355,6 +358,7 @@ export function ruleEmitter(fields: readonly DataField[], sites: readonly RuleSi
    return {
       definitions,
       helpers: compiler.helpers,
+      names:   JSON.stringify([...names]),
       test: (rule, scope) => {
          const where: RuleScope = { array: scope.array, numbered: scope.number !== null }
          if (!isWritten(fields, rule, where)) return null

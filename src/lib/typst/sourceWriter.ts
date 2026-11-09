@@ -253,6 +253,19 @@ export class SourceWriter {
       this.sideFiles.set(path, writer)
    }
 
+   /** A writer for a fragment written apart, appended later by `appendFragment`: the same file, side files of its
+    *  own. A finished fragment is never written to again, so it can be appended any number of times. */
+   detached(): SourceWriter {
+      return new SourceWriter(this.file, new Map())
+   }
+
+   /** Appends a fragment from `detached` as if it had been written here: its offsets rebased, its side files
+    *  added. */
+   appendFragment(fragment: SourceWriter): void {
+      this.append(fragment, -1)
+      for (const [path, writer] of fragment.sideFiles) this.sideFiles.set(path, writer)
+   }
+
    /** The main source, the side files in path order, and the map of all of them. Called on the main writer. */
    finish(): WrittenSource {
       const sideWriters = [...this.sideFiles.entries()].sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))

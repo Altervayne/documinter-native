@@ -99,8 +99,9 @@ interface TypstCanvasPageProps {
    isVectorRegion?:  (regionId: string) => boolean
    /** The marks this page holds until the render carrying their edit lands. */
    heldMarks:        readonly HeldMarkShape[]
-   /** Told the hash of each page image once it is on screen. */
-   onShown:          (hash: string) => void
+   /** Told the page index and the hash of each page image once it is on screen. One handler serves every page, so
+    *  the image of a page that did not change keeps its props through an edit. */
+   onShown:          (page: number, hash: string) => void
    /** The shown compile's quarantined nodes by node id, framed over their regions. */
    quarantine:       ReadonlyMap<string, QuarantineSummary>
    onGoToError:      (nodeId: string) => void
@@ -386,7 +387,7 @@ export function TypstCanvasPage({
             standbyWidthPx={standbyWidthPx}
             docTheme={docTheme}
             pageLoads={pageLoads}
-            onShown={onShown}
+            onShown={hash => onShown(pageIndex, hash)}
          />
          {scale > 0 && underlay?.(scale)}
          {/* Under the regions, so a click on text picks the text; over the veil, so a guide is picked through it. */}

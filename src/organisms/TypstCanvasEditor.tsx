@@ -817,7 +817,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                     return node !== undefined && isVectorImage(typst, node)
                                  }}
                                  heldMarks={held.shapesOn(pageIndex)}
-                                 onShown={hash => held.noteShown(pageIndex, hash)}
+                                 onShown={held.noteShown}
                                  quarantine={quarantine}
                                  onGoToError={handleGoToError}
                                  overlay={(scale, hoveredId) => {

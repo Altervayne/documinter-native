@@ -720,7 +720,7 @@ function framed(writer: SourceWriter, fills: readonly string[], build: () => voi
 
 /** One flow node, or its quarantine stand-in. `leading` is written before the node when it writes anything;
  *  `side` is a flow placed item's anchor side. Returns whether it did. */
-function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitContext, leading: string | undefined, side: HorizontalSide): boolean {
+export function writeFlowNode(writer: SourceWriter, node: FlowNode, context: FlowEmitContext, leading: string | undefined, side: HorizontalSide): boolean {
    if (node.kind === 'block') return writeLeaf(writer, node, context, leading)
    const quarantined = context.quarantine?.get(node.id)
    if (quarantined?.kind === 'omitted') return writeOmitted(writer, node.id, node.kind, quarantined.heightPt, leading)
