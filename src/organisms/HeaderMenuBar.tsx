@@ -303,6 +303,7 @@ export function HeaderMenuBar({
                      kind={kind}
                      paneLayout={paneLayout}
                      onTogglePanel={onTogglePanel}
+                     hiddenPanes={isTypst ? typstMenus?.hiddenPanes : undefined}
                      panesDisabled={!hasDocument}
                      dockPanels={dockPanels}
                      viewOptions={isTypst && typstMenus !== null ? [{

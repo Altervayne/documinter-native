@@ -11,13 +11,15 @@
  * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
  * above and below the group. Outside template mode, page template content shows only what filling it allows. A shape
  * item holds nothing: no content, no slot, and its paint is not a frame style but its Shape section, above Placement.
- * A line has no Frame section: its length and angle are its Shape fields.
+ * A line has no Frame section: its length and angle are its Shape fields. A Focused document has no Slot, Placement or
+ * Template section: nothing in it makes a slot, places an item or locks one.
  */
 
 // -- Lib Imports --
 import { nodeDisplayName } from './blockKinds'
 import { canEditContent, movableTargetOf } from './editPermissions'
 import { cellOfNode } from './model/cellAlign'
+import { densityOf } from './model/density'
 import { findNode } from './model/nodeIndex'
 import { anchoredRunOf } from './model/placedAnchors'
 import { loneTextBlockOf } from './model/placedName'
@@ -69,6 +71,9 @@ export interface FilledContent {
 // #############
 
 export const OPTIONAL_SECTIONS: ReadonlySet<BlockPanelSectionId> = new Set<BlockPanelSectionId>(['slot', 'frameStyle', 'placedItems', 'link'])
+
+// What a Focused document leaves out: the slot's authoring, the item's placement and the template's lock.
+const FOCUSED_HIDDEN: ReadonlySet<BlockPanelSectionId> = new Set<BlockPanelSectionId>(['slot', 'placement', 'template'])
 
 // A new slot's label is the block's name as Structure shows it, cut to this length.
 const SLOT_LABEL_LENGTH = 60
@@ -227,7 +232,10 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    const anchored = node.kind === 'placed' || node.kind === 'pageNumber' ? 0 : anchoredRunOf(document, nodeId).length
 
    const sections: BlockPanelSection[] = []
-   const add = (id: BlockPanelSectionId, changed: boolean, used = true): void => { sections.push({ id, used, changed }) }
+   const hidden = densityOf(document) === 'focused' ? FOCUSED_HIDDEN : null
+   const add = (id: BlockPanelSectionId, changed: boolean, used = true): void => {
+      if (hidden === null || !hidden.has(id)) sections.push({ id, used, changed })
+   }
 
    if (hasContent(document, node, leaf)) add('content', false)
    // Inside a repeat's template no slot can be made: the section stays only to take an existing one off.

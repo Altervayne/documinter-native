@@ -10,6 +10,7 @@
 import { createContext, useContext } from 'react'
 
 // -- Type Imports --
+import type { PaneId } from '../types'
 import type { PanelId } from '../lib/dockLayout'
 import type { TypstDocumentMenuOptions } from '../lib/documentMenuEntries'
 import type { PageViewInput } from '../lib/typst/pageViewMenu'
@@ -26,6 +27,8 @@ export interface TypstShellMenus {
    /** Null with no document open. */
    pageView:            PageViewInput | null
    highlightDataFields: HighlightDataFieldsToggle
+   /** The workspace panes the document's density level leaves out of the View menu; absent = none. */
+   hiddenPanes?:        readonly PaneId[]
 }
 
 export interface TypstShell {

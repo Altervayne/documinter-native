@@ -25,6 +25,12 @@ describe('priorityPageOf', () => {
       expect(priorityPageOf(pageElement('2', 760))).toEqual({ page: 2, milli: 2484 })
    })
 
+   it('follows the width the page image density follows over the displayed width', () => {
+      const element = pageElement('1', 900)
+      element.dataset.pageDensityWidth = '760'
+      expect(priorityPageOf(element)).toEqual({ page: 1, milli: 1242 })
+   })
+
    it('is null without an element, a page index or a width', () => {
       expect(priorityPageOf(null)).toBeNull()
       const unnumbered = pageElement('0', 760)

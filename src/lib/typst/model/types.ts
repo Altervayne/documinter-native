@@ -19,6 +19,9 @@ export const TYPST_DOCUMENT_VERSION = 2
 
 export type NodeId = string
 
+/** A level a document is stored at; Standard is the absence of one. */
+export type DocumentDensity = 'focused' | 'pro'
+
 /** First 128 bits of the SHA-256 of the decoded image bytes, 32 lowercase hex digits (the compiler's
  *  `/assets/<hash>.<ext>` name). A payload that does not decode is keyed by the SHA-256 of its text. Treated
  *  as an opaque key once minted: it is never recomputed or verified on load. */
@@ -44,6 +47,9 @@ export interface TypstDocument {
    guideCategories?:     GuideCategory[]
    /** Uncategorized's settings. Never stored empty. Editor only, never emitted. */
    uncategorizedGuides?: GuideCategoryState
+   /** The level the editor shows the document at. Absent = Standard, never stored as 'standard'. Editor only,
+    *  never emitted; a template keeps it, so a fill-in template opens its documents at its own level. */
+   density?:  DocumentDensity
    /** The data layer. Present = a document filled from data, written as payload version 2. An empty layer
     *  (no field, no sample) is never kept: the operations drop it. */
    press?:    PressLayer

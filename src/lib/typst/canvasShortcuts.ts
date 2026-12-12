@@ -4,7 +4,8 @@
  * and Alt+Down (Move up, Move down), Ctrl+Up and Ctrl+Down or the brackets (Bring forward, Send back), with Shift (To
  * front, To back), P (the pen), and a plain key's text, which starts typing into a text block. They are bound on the
  * page canvas only and stand down by its rules (surfaceKeys.ts). Letters are read by their character, else by their
- * place where the layout types no Latin letter there, so AZERTY or Cyrillic finds Ctrl+D where it sits. Framework free.
+ * place where the layout types no Latin letter there, so AZERTY or Cyrillic finds Ctrl+D where it sits. From the
+ * page's own text input only the menu keys are taken. Framework free.
  */
 
 // -- Utils Imports --
@@ -109,8 +110,11 @@ export function isHistoryInput(event: { inputType: string }): boolean {
  *  is the caller's to read: the menu key is still taken then, so the webview never opens its own menu. */
 export function canvasShortcutOf(event: CanvasShortcutEvent, surface: Element): CanvasShortcut | null {
    if (event.isComposing || event.defaultPrevented) return null
-   if (!isSurfaceKeyTarget(event.target, surface)) return null
+   // The page's text input takes every key for the text but the menu's.
+   const isFromPageInput = isPageTextInput(event.target) && surface.contains(event.target as Element)
+   if (!isSurfaceKeyTarget(event.target, surface) && !isFromPageInput) return null
    if (isMenuKey(event)) return 'menu'
+   if (isFromPageInput) return null
    const hasCommand = event.ctrlKey || event.metaKey
    // A plain letter with no modifier, so it stands down wherever the press could be typing.
    if (!hasCommand && !event.altKey && !event.shiftKey && isLetterKey(event, 'p', 'KeyP')) {

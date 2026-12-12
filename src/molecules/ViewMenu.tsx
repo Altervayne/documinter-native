@@ -69,6 +69,8 @@ interface ViewMenuProps {
    kind:          DocumentKind
    paneLayout:    PaneNode
    onTogglePanel: (id: PaneId) => void
+   /** Panes the document's level leaves out of the list (the Typst source in a Focused document). */
+   hiddenPanes?:  readonly PaneId[]
    /** No document open: the workspace panes are listed but cannot be toggled. */
    panesDisabled?: boolean
    /** The dockable side panels for the current document, listed under the workspace panes. */
@@ -106,9 +108,9 @@ const EDGE_MARGIN     = 8
 // # COMPONENT #
 // #############
 
-export function ViewMenu({ kind, paneLayout, onTogglePanel, panesDisabled = false, dockPanels, viewOptions = [], pageView = null, t }: ViewMenuProps) {
+export function ViewMenu({ kind, paneLayout, onTogglePanel, hiddenPanes = [], panesDisabled = false, dockPanels, viewOptions = [], pageView = null, t }: ViewMenuProps) {
    const offered = panesForKind(kind)
-   const paneOptions = PANEL_OPTIONS.filter(option => offered.includes(option.id))
+   const paneOptions = PANEL_OPTIONS.filter(option => offered.includes(option.id) && !hiddenPanes.includes(option.id))
    const [open, setOpen]  = useState(false)
    const [alignRight, setAlignRight] = useState(false)
    const containerRef     = useRef<HTMLDivElement>(null)

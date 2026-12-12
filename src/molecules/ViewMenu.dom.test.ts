@@ -9,7 +9,7 @@ import { SUBMENU_HOVER_DELAY_MS } from '../hooks/useContextMenuNavigation'
 import { translations, type T } from '../lib/i18n'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { pageViewGroup, type PageViewInput } from '../lib/typst/pageViewMenu'
-import type { PaneNode } from '../types'
+import type { PaneId, PaneNode } from '../types'
 
 // View > Page view of a Typst document: a titled group after the workspace panes, each zoom with its keys and the
 // current one checked; running one closes the menu.
@@ -45,6 +45,25 @@ function openMenu(pageView: ViewMenuGroup | null): void {
 function row(label: string): HTMLButtonElement | undefined {
    return Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.startsWith(label))
 }
+
+describe('the workspace panes of a Typst document', () => {
+   function openWith(hiddenPanes?: readonly PaneId[]): void {
+      const menu = createElement(ViewMenu, { kind: 'typst', paneLayout: LAYOUT, onTogglePanel: () => {}, dockPanels: [], hiddenPanes, t })
+      act(() => root.render(menu))
+      act(() => { container.querySelector('button')?.click() })
+   }
+
+   it('lists the Typst source pane unless the level leaves it out', () => {
+      openWith()
+      expect(row(t.viewTypstSource)).toBeDefined()
+      expect(row(t.viewTypstCanvas)).toBeDefined()
+      act(() => root.unmount())
+      root = createRoot(container)
+      openWith(['typst-source'])
+      expect(row(t.viewTypstSource)).toBeUndefined()
+      expect(row(t.viewTypstCanvas)).toBeDefined()
+   })
+})
 
 describe('the page view group', () => {
    it('lists its actions under its title, with their keys and the current one checked, and closes once one runs', () => {

@@ -7,10 +7,12 @@
  * inert. In content mode the page template is filled, not built: nothing of it is deleted, a slot block is always
  * typeable, header and footer content outside a placed frame is read-only, and the lock of the placed frame
  * around a node is a guard rail. Locked selects only; Position locked lets its text be typed and its image
- * replaced but not the frame moved; Free also moves, resizes and rotates it.
+ * replaced but not the frame moved; Free also moves, resizes and rotates it. A Focused document never moves,
+ * resizes or rotates a page item, whatever its lock.
  */
 
 // -- Utils Imports --
+import { densityOf } from './model/density'
 import { findNode } from './model/nodeIndex'
 import { isSlot } from './model/slotSetting'
 
@@ -56,6 +58,7 @@ export function masterOfList(document: TypstDocument, parent: ParentRef): NodeId
 function canTransform(document: TypstDocument, nodeId: NodeId, mode: CanvasMode): boolean {
    const location = findNode(document, nodeId)
    if (location === null) return false
+   if (location.region !== 'flow' && densityOf(document) === 'focused') return false
    if (mode === 'template') return location.region !== 'flow'
    if (location.region === 'flow') return true
    return movableTargetOf(document, nodeId) !== null && effectiveLock(document, nodeId) === null
@@ -91,6 +94,12 @@ export function isBandContent(document: TypstDocument, nodeId: NodeId): boolean 
    const location = findNode(document, nodeId)
    if (location === null || location.region === 'flow' || isSlot(location.node)) return false
    return movableTargetOf(document, nodeId) === null
+}
+
+/** Restacking a page item (Arrange, Alt+Up and Alt+Down) and switching a placed item between the page and the
+ *  text (the Position switch): neither is offered in Focused, which has no route to where a page item sits. */
+export function canPlaceItems(document: TypstDocument): boolean {
+   return densityOf(document) !== 'focused'
 }
 
 /** Moving: a placed frame by drag or nudge, a flow node by reordering. */

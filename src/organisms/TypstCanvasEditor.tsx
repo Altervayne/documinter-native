@@ -60,7 +60,7 @@ import { tableAt } from '../lib/typst/model/bindingOperations'
 import { sameTableLines } from '../lib/typst/model/tableLines'
 import { columnTracksOf } from '../lib/typst/columnDividers'
 import { anchorOf } from '../lib/typst/model/placedAnchors'
-import { nodeDisplayName } from '../lib/typst/blockKinds'
+import { nodeDisplayName, type CatalogDensity } from '../lib/typst/blockKinds'
 import { imageFrameHolding } from '../lib/typst/model/placedOperations'
 import { frameFitRefusalText, isVectorImage } from '../lib/typst/imageFrameWords'
 import { windowTargetOf } from '../lib/typst/blockPanelSections'
@@ -72,13 +72,14 @@ import { nodePuckLabel } from '../lib/typst/dragPuckLabel'
 import { rulerBodiesOf, rulerSelectionOf } from '../lib/typst/rulerLayout'
 import { shownGuides } from '../lib/typst/model/guideCategories'
 import { guidesOf } from '../lib/typst/model/guideOperations'
+import { densityOf, setDensity } from '../lib/typst/model/density'
 import { guideSnapBoxes, pageGuideLayer, splitLitGuides } from '../lib/typst/guideView'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
-import { endFieldOf } from '../lib/typst/typableFields'
+import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
@@ -122,6 +123,9 @@ import { TypstCanvasBar } from './TypstCanvasBar'
 import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
+import { TypstCaret } from '../molecules/TypstCaret'
+import { TypstTextSelection } from '../molecules/TypstTextSelection'
+import { TypstTextInput } from '../molecules/TypstTextInput'
 import { TypingSpikeOverlay } from './TypingSpike/TypingSpikeOverlay'
 import { TypingSpikePanel } from './TypingSpike/TypingSpikePanel'
 import { TYPING_SPIKE_ON } from '../lib/typst/typingSpike/spikeFlag'
@@ -226,6 +230,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       pageMasters,
    })
    const { mode } = template
+   // The caret and the selection of text typed on the page: view state of their own, out of the canvas's renders.
+   const text = useTypstTextEditing({ scrollRef, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument })
    const refusal = template.refusal.refusal
 
    // The page templates' guides: dragged out of the rulers and moved on the page, their keys, and their menu.
@@ -238,7 +244,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    // placed item is an object: a first click on anything in it selects the item, a second one what was clicked.
    // A right-click selects the same way, without the gestures' clicks to give back.
    function selectOnPage(nodeId: NodeId, page?: number, copy?: CopyTrail | null, point?: PagePoint): void {
-      if (placed.takeClick() || columns.takeClick()) return
+      if (placed.takeClick() || columns.takeClick() || text.takeClick()) return
       canvasMenu.selectFromPage(nodeId, page, copy)
       // A line of a table printing a tree is picked in the cell clicked: which one is view state, kept with the line.
       if (copy !== undefined && copy !== null && point !== undefined && page !== undefined && lastGoodResult !== null && isTreeHolder(typst, nodeId)) {
@@ -246,7 +252,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       }
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
-   const textKeys = useTypstTextKeys({ scrollRef })
+   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys })
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -294,14 +300,6 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const node = findNode(typst, nodeId)?.node
       const opened = node === undefined ? null : windowTargetOf(node)
       if (opened !== null) editing.openEditor({ nodeId: opened, anchorRect, focusLine })
-   }
-
-   /** Starts typing in a node a double-click landed on, at the end of its text; false where it keeps its window. */
-   function startTypingOnPage(nodeId: NodeId): boolean {
-      const field = endFieldOf(typst, nodeId, mode)
-      if (field === null) return false
-      editing.startEditing({ nodeId, field, copy: nodeId === selectedId ? selectedCopy : null })
-      return true
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
@@ -491,6 +489,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    }
    // Text typed on the page shows a hairline and nothing else: no toolbar, no handles, no frame to drag.
    const isTyping = editing.textEditing !== null
+   const editedField = text.field
    const toolbar: ReactNode = operations !== null && selectedNode !== null && !isTyping && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode && !points.isActive
       ? (
          <TypstFloatingToolbar
@@ -608,6 +607,12 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       return { layer, dashedSnaps: split.rest, penSnaps: penSplit.rest }
    })
 
+   // Focused has no page template to be in, so choosing it leaves template mode.
+   const changeDensity = (level: CatalogDensity): void => {
+      if (level === 'focused') editing.leaveTemplate()
+      editing.applyView(document => setDensity(document, level))
+   }
+
    return (
       <div className="flex h-full overflow-hidden">
          <div className="flex min-w-0 flex-1 flex-col">
@@ -630,6 +635,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   : null}
                isSnapping={snapping}
                onToggleSnap={() => setSnapping(current => !current)}
+               density={{ value: densityOf(typst), onChange: changeDensity }}
                zoom={isDesktopOnly ? null : { zoom: editing.zoom, shownPercent: zoom.shownPercent, onCommand: zoom.run }}
                status={isDesktopOnly ? null : { result, hasLastGoodResult: lastGoodResult !== null, isCompileSlow, activity: placed.activity ?? columns.activity ?? linesActivity }}
             />
@@ -666,13 +672,14 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   className="min-h-0 flex-1 overflow-auto bg-canvas px-6 py-8 outline-none"
                   // In the lines mode a click off the table clears the range; only Done, Escape or another selection leave.
                   onClick={() => {
-                     if (isLinesMode || (!placed.takeClick() && !columns.takeClick() && !guideDrag.takeClick())) clickEmpty()
+                     if (isLinesMode || (!placed.takeClick() && !columns.takeClick() && !guideDrag.takeClick() && !text.takeClick())) clickEmpty()
                   }}
                   onContextMenu={canvasMenu.handleContextMenu}
                   onKeyDown={handleKeyDown}
                   {...picker.handlers}
                >
-                  {TYPING_SPIKE_ON && <TypingSpikeOverlay scrollRef={scrollRef} shown={lastGoodResult} shownDocument={lastGoodDocument} />}
+                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} />
+                  {TYPING_SPIKE_ON && !isTyping && <TypingSpikeOverlay scrollRef={scrollRef} shown={lastGoodResult} shownDocument={lastGoodDocument} />}
                   {TYPING_SPIKE_ON && <TypingSpikePanel />}
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
@@ -721,6 +728,14 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  selectedCopy={pageCopy}
                                  isRingHidden={isTreeLinePicked || points.isActive}
                                  isTyping={isTyping}
+                                 onTextPress={text.pressText}
+                                 isTextRegion={text.isTextRegion}
+                                 textChrome={editedField === null ? undefined : scale => (
+                                    <>
+                                       <TypstTextSelection store={text.store} field={editedField} pageIndex={pageIndex} scale={scale} />
+                                       <TypstCaret store={text.store} field={editedField} pageIndex={pageIndex} scale={scale} />
+                                    </>
+                                 )}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
                                  onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
@@ -728,7 +743,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {
                                     const nodeId = regionNodeId(typst, regionId)
-                                    if (startTypingOnPage(nodeId)) return
+                                    if (text.takesDoubleClick(nodeId)) return
                                     if (!template.takeDoubleClick(nodeId, pageIndex) && !points.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
                                  }}
                                  underlay={mode === 'template'

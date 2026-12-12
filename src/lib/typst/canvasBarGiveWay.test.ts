@@ -72,3 +72,18 @@ describe('nextBarLevel', () => {
       expect(barNeededPx(200, 500)).toBe(700 + BAR_RESERVE_PX)
    })
 })
+
+describe('the density level', () => {
+   it('is the last item to move, after the sample picker', () => {
+      const present = presentBarItems({ status: true, zoom: true, snap: true, samples: true, density: true })
+      expect(present).toEqual([...ALL, 'density'])
+      expect([...barFacts(5, present).moved]).toEqual(ALL)
+      expect([...barFacts(6, present).moved]).toEqual(present)
+      expect(lastBarLevel(present)).toBe(6)
+   })
+
+   it('adds no level to a bar without it', () => {
+      expect(presentBarItems({ status: true, zoom: true, snap: true, samples: true, density: false })).toEqual(ALL)
+      expect(lastBarLevel(presentBarItems({ status: true, zoom: true, snap: true, samples: true }))).toBe(5)
+   })
+})

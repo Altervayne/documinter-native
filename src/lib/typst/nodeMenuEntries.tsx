@@ -28,17 +28,18 @@ import {
 } from 'lucide-react'
 
 // -- Lib Imports --
-import { CATALOG_DENSITY, blockKindLabel, isOfferedAt, kindOfNode, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
+import { blockKindLabel, isOfferedAt, kindOfNode, nodeKindLabel, type CatalogBlockKind } from './blockKinds'
 import { arrangeMenuEntries } from './arrangeMenuEntries'
 import { besidePlace } from './catalogInsertion'
 import { pasteEntry } from './clipboardMenuEntries'
-import { canDelete, canEditContent, canReplaceImage, canResize, effectiveLock, movableTargetOf, type CanvasMode } from './editPermissions'
+import { canDelete, canEditContent, canPlaceItems, canReplaceImage, canResize, effectiveLock, movableTargetOf, type CanvasMode } from './editPermissions'
 import { canPlaceItemAt, showsDataSection, windowTargetOf } from './blockPanelSections'
 import { frameFitRefusalText } from './imageFrameWords'
 import { insertRefusal } from './insertRefusal'
 import { canRowRepeatIn, tableAt } from './model/bindingOperations'
 import { cellAlignOf, cellOfNode } from './model/cellAlign'
 import { lastKey } from './model/dataPath'
+import { densityOf } from './model/density'
 import { findNode } from './model/nodeIndex'
 import { moveNodeStep } from './model/operations'
 import { nameTargetOf } from './model/placedName'
@@ -304,7 +305,7 @@ function insertEntries(target: MenuTarget, side: 'above' | 'below'): ContextMenu
    const kinds = location.region === 'flow' ? FLOW_INSERT_KINDS : TEMPLATE_INSERT_KINDS
    const items: ContextMenuEntry[] = []
    for (const kind of kinds) {
-      if (!isOfferedAt(kind, CATALOG_DENSITY)) continue
+      if (!isOfferedAt(kind, densityOf(document))) continue
       const refusal = insertRefusal(document, kind, place.parent, place.index, t)
       if (refusal === 'other') continue
       const reason = refusal === 'topLevelOnly' ? t.typstMenuTopLevelOnly : refusal === 'insideRepeat' ? t.typstMenuInsideRepeat : undefined
@@ -347,8 +348,9 @@ function verbEntries(target: MenuTarget): ContextMenuEntry[] {
    const entries: ContextMenuEntry[] = clipboardEntries(target)
 
    const windowTarget = windowTargetOf(node)
-   if (windowTarget !== null && !isFilled && canEditContent(document, windowTarget, mode)) {
-      const isRaw = findNode(document, windowTarget)?.node.kind === 'raw'
+   const isRaw = windowTarget !== null && findNode(document, windowTarget)?.node.kind === 'raw'
+   // Raw Typst has no source to edit in Focused, which shows no code.
+   if (windowTarget !== null && !isFilled && canEditContent(document, windowTarget, mode) && !(isRaw && densityOf(document) === 'focused')) {
       entries.push({
          id:       'edit',
          label:    isRaw ? t.typstCanvasEditSource : t.typstPanelEditInWindow,
@@ -518,7 +520,7 @@ function layoutGroup({ input, location, node, isFilled, isPageItem }: MenuTarget
          onChange: value => commands.setLayer(nodeId, value as PlacedLayer),
       })
    }
-   if (isFlowItem) {
+   if (isFlowItem && canPlaceItems(document)) {
       items.push(
          { id: 'stayOnPage', label: t.typstPlacedStayOnPage, icon: <Pin size={ICON} />, checked: false, onSelect: () => commands.switchPosition(nodeId, 'page') },
          { id: 'moveWithText', label: t.typstPlacedMoveWithText, icon: <Anchor size={ICON} />, checked: true, onSelect: () => {} },
@@ -572,6 +574,7 @@ function pageTemplateGroups({ input, location, node, isFilled, isPageItem }: Men
    }
    const masterId = masterOfNode(document, nodeId)
    if (masterId === null) return entries
+   if (isFilled && densityOf(document) === 'focused') return entries
    entries.push(...menuGroup(t.typstModeTemplate, [isFilled
       ? { id: 'editTemplate', label: t.typstEditPageTemplate, icon: <LayoutTemplate size={ICON} />, onSelect: () => commands.enterTemplate(masterId, nodeId) }
       : { id: 'templateDone', label: t.typstTemplateDone, icon: <Check size={ICON} />, shortcut: t.typstTemplateBannerKey, onSelect: commands.leaveTemplate },

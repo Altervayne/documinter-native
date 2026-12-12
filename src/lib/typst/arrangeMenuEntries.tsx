@@ -2,13 +2,14 @@
  * The Arrange submenu of a page item's menu: Bring forward and Send back step one place in the item's stacking
  * order, To front and To back go to the ends of its layer. A row is disabled at the end it cannot pass; the whole
  * submenu is disabled, with the caller's reason, where the item is page template content shown outside template mode.
- * A flow item has no Arrange: its order follows its anchor.
+ * A flow item has no Arrange: its order follows its anchor. A Focused document offers none.
  */
 
 // -- Icon Imports --
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Layers, type LucideIcon } from 'lucide-react'
 
 // -- Utils Imports --
+import { canPlaceItems } from './editPermissions'
 import { findNode } from './model/nodeIndex'
 import { restackPlaced } from './model/placedStacking'
 import { shortcutText } from '../shortcuts/shortcutText'
@@ -80,7 +81,7 @@ export function arrangeMenuEntries(
    restack:  (itemId: NodeId, step: StackStep) => void,
    refusal:  ArrangeRefusal | null,
 ): ContextMenuEntry[] {
-   if (!isPageItemNode(document, nodeId)) return []
+   if (!isPageItemNode(document, nodeId) || !canPlaceItems(document)) return []
    const row = ({ step, shortcut }: typeof ARRANGE_STEPS[number]): ContextMenuItem => {
       const Icon = ICONS[step]
       return {

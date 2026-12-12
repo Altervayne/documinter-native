@@ -92,6 +92,7 @@ const STYLE_BASES:     ReadonlySet<string> = new Set(['documint', 'plain'])
 const NUMBERINGS:      ReadonlySet<string> = new Set(['none', 'documint-sections'])
 const LENGTH_UNITS:    ReadonlySet<string> = new Set(['mm', 'pt', 'em'])
 const ALIGNS:          ReadonlySet<string> = new Set(['left', 'center', 'right'])
+const STORED_DENSITIES: ReadonlySet<string> = new Set(['focused', 'pro'])
 const PLACE_ALIGNS:    ReadonlySet<string> = new Set([
    'top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right',
 ])
@@ -1157,8 +1158,8 @@ function titleFromStored(node: FlowNode): FlowNode {
 
 function checkDocument(payload: JsonObject, version: PayloadVersion): void {
    expectKeys(payload, 'typst', version === 2
-      ? ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'press']
-      : ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides'])
+      ? ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'density', 'press']
+      : ['version', 'styles', 'masters', 'flow', 'assets', 'preamble', 'guideCategories', 'uncategorizedGuides', 'density'])
    checkStyles(payload.styles, 'typst.styles')
    const masters = expectArray(payload.masters, 'typst.masters')
    if (masters.length === 0) fail('typst.masters', 'expected at least one master')
@@ -1168,6 +1169,7 @@ function checkDocument(payload: JsonObject, version: PayloadVersion): void {
    optional(payload, 'preamble', 'typst', expectString)
    optional(payload, 'guideCategories', 'typst', checkGuideCategories)
    optional(payload, 'uncategorizedGuides', 'typst', checkUncategorizedGuides)
+   optional(payload, 'density', 'typst', (value, path) => expectOneOf(value, path, STORED_DENSITIES))
    if (version === 2) checkPress(payload.press, 'typst.press')
 }
 

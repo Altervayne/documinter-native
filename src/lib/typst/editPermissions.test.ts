@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-   canDelete, canEditContent, canMove, canMoveInto, canReplaceImage, canResize, canRotate, effectiveLock, insertionTarget,
+   canDelete, canEditContent, canMove, canMoveInto, canPlaceItems, canReplaceImage, canResize, canRotate, effectiveLock, insertionTarget,
    isBandContent, movableTargetOf, type CanvasMode,
 } from './editPermissions'
 import { buildTypstFixture, PNG_KEY } from './model/fixtures'
@@ -196,5 +196,38 @@ describe('the lists a block may be moved into by its grip', () => {
       expect(canMoveInto(document, 'header-text', wideHeader, 'template')).toBe(false)
       expect(canMoveInto(document, 'header-text', flowCell, 'template')).toBe(false)
       expect(canMoveInto(document, 'paragraph', flowCell, 'template')).toBe(false)
+   })
+})
+
+describe('the density level', () => {
+   const standard = permissionsDocument()
+   const focused: TypstDocument = { ...standard, density: 'focused' }
+   const pro: TypstDocument = { ...standard, density: 'pro' }
+
+   it('lets Standard and Pro move, resize and rotate a Free page item, as an absent level does', () => {
+      for (const document of [standard, pro]) {
+         expect(canMove(document, 'free', 'content')).toBe(true)
+         expect(canResize(document, 'free', 'content')).toBe(true)
+         expect(canRotate(document, 'free', 'content')).toBe(true)
+         expect(canPlaceItems(document)).toBe(true)
+      }
+   })
+
+   it('refuses Focused every move, resize and rotate of a page item, even one the template left Free', () => {
+      for (const id of ['free', 'position', 'locked', 'free-text', 'free-slot']) {
+         expect(canMove(focused, id, 'content'), id).toBe(false)
+         expect(canResize(focused, id, 'content'), id).toBe(false)
+         expect(canRotate(focused, id, 'content'), id).toBe(false)
+      }
+      expect(canMoveInto(focused, 'free-text', { kind: 'body', nodeId: 'free' }, 'content')).toBe(false)
+      expect(canPlaceItems(focused)).toBe(false)
+   })
+
+   it('keeps Focused typing into a slot and filling an image, and leaves a flow node as it was', () => {
+      expect(canEditContent(focused, 'locked-slot', 'content')).toBe(true)
+      expect(canEditContent(focused, 'free-text', 'content')).toBe(true)
+      expect(canReplaceImage(focused, 'free-image', 'content')).toBe(true)
+      expect(canResize(focused, 'flow-image', 'content')).toBe(true)
+      expect(canMove(focused, 'flow-item', 'content')).toBe(true)
    })
 })

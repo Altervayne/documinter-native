@@ -1,5 +1,5 @@
 /*
- * The page template's chrome over one Typst page. In content mode: the hint beside a hovered template node (what
+ * The page template's chrome over one Typst page. In content mode (a Focused document shows the slots' hint only, and no margins): the hint beside a hovered template node (what
  * a double-click does), the empty margins of a template that holds nothing yet, and the label of a refused drag.
  * In template mode: the handle on page one's veil that drags where the text starts, the Slot tag on each slot block, and
  * after a Stay on page switch the pin and the chip naming the pages the item now prints on, and the cue on a header
@@ -23,6 +23,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 import { useLengthFormat } from '../hooks/useLengthFormat'
 import { formatLength } from '../lib/lengthUnits'
 import { movableTargetOf } from '../lib/typst/editPermissions'
+import { densityOf } from '../lib/typst/model/density'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
 import { overflowCueOf } from '../lib/typst/slotOverflowCue'
@@ -89,7 +90,8 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
    }
 
    // The hovered template node's hint sits by the box of the node its template list holds.
-   const hoveredEntry = !isTemplate && hoveredId !== null ? templateEntryOf(document, hoveredId) : null
+   const isFocused = densityOf(document) === 'focused'
+   const hoveredEntry = !isTemplate && hoveredId !== null && (!isFocused || isSlotId(hoveredId)) ? templateEntryOf(document, hoveredId) : null
    const hoveredBox = hoveredEntry === null ? undefined : regionOn(hoveredEntry.nodeId) ?? regionOn(hoveredId ?? '')
    const hoveredIsSlot = hoveredId !== null && isSlotId(hoveredId)
 
@@ -101,7 +103,7 @@ export function TypstTemplatePageChrome({ pageIndex, page, scale, master, region
    const draggedMm = template.firstTop.draggedMm
    const isFirstPageOfTemplate = isTemplate && pageIndex === 0 && master.id === template.templateMasterId
    const veilTop = veilRect(master, pageIndex, page, draggedMm).y
-   const zones = !isTemplate && isEmptyTemplate(document, master.id) ? emptyMarginZones(master, page) : null
+   const zones = !isTemplate && !isFocused && isEmptyTemplate(document, master.id) ? emptyMarginZones(master, page) : null
    const overflowing = isTemplate && master.id === template.templateMasterId ? overflowingBands(drawnDocument, regions, page) : []
 
    return (

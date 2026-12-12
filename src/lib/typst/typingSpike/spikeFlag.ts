@@ -1,8 +1,8 @@
 /*
  * The developer switch of the typing spike: localStorage `documinter-typing-spike` = '1', read once when the app
  * loads, so a page with it off pays one boolean test. Ctrl+Alt+Shift+T turns it and the perf trace on or off together
- * and reloads, so no console is needed. While it is on, the compiles carry the leaf table unless
- * `setLeafTableSent(false)` holds it back, to time a compile without geometry.
+ * and reloads, so no console is needed. The compiles carry the leaf table, which the caret on the page reads, unless
+ * the spike's `setLeafTableSent(false)` holds it back, to time a compile without geometry.
  */
 
 const STORAGE_KEY = 'documinter-typing-spike'
@@ -19,7 +19,7 @@ function readFlag(): boolean {
 
 export const TYPING_SPIKE_ON = readFlag()
 
-let isLeafTableSent = TYPING_SPIKE_ON
+let isLeafTableSent = true
 
 /** Whether the next compiles send the leaf table. */
 export function sendsLeafTable(): boolean {
@@ -27,7 +27,7 @@ export function sendsLeafTable(): boolean {
 }
 
 export function setLeafTableSent(sent: boolean): void {
-   isLeafTableSent = TYPING_SPIKE_ON && sent
+   isLeafTableSent = sent || !TYPING_SPIKE_ON
 }
 
 /** Listens for Ctrl+Alt+Shift+T, which turns the spike and the perf trace on or off together and reloads. */

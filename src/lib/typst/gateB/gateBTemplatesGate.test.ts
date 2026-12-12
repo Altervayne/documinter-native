@@ -82,8 +82,21 @@ describe('the Gate B templates', () => {
       }
    })
 
-   it('name the Focused level', () => {
+   it('name the Focused level, in the template and in its file', async () => {
       expect(GATE_B_TEMPLATE_LEVEL).toBe('focused')
+      for (const { name, template } of await gateBCases()) {
+         expect(template.typst.density, name).toBe('focused')
+         const file = JSON.parse(serializeTemplateFile(template)) as { typst: { density?: string } }
+         expect(file.typst.density, name).toBe('focused')
+         expect(parseTemplateFile(serializeTemplateFile(template)), name).toMatchObject({ typst: { density: 'focused' } })
+      }
+   })
+
+   it('emit the same source whatever level they name', async () => {
+      for (const { name, template, envelope } of await gateBCases()) {
+         const { density: _level, ...unleveled } = template.typst
+         expect(typstDocumentSource(template.typst, envelope), name).toBe(typstDocumentSource(unleveled, envelope))
+      }
    })
 
    it('list the fields a tester fills in the order a Tab walks them', async () => {

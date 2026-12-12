@@ -303,3 +303,27 @@ describe('a property read from the data', () => {
       expect(section(bare, 'box', 'data', withFields).changed).toBe(false)
    })
 })
+
+describe('the Focused level', () => {
+   const focused = (document: TypstDocument): TypstDocument => ({ ...document, density: 'focused' })
+
+   it('hides the slot section, so a slot\'s Overflow and Placeholder are not in the panel', () => {
+      const slotted = flowDocument([paragraph({ slot: { label: 'Recipient', placeholder: 'Name', overflow: 'clip' } })])
+      expect(ids(slotted, 'text')).toContain('slot')
+      expect(ids(focused(slotted), 'text')).not.toContain('slot')
+      expect(ids(focused(flowDocument([leaf('flow', 'p')])), 'flow')).toEqual(['content', 'layout', 'placedItems', 'link'])
+   })
+
+   it('hides Placement and the page template Lock on an item', () => {
+      const document = flowDocument([frame([paragraph()]), leaf('anchor', 'p')])
+      expect(ids(document, 'box')).toContain('placement')
+      expect(ids(focused(document), 'box')).toEqual(['content', 'layout', 'frame', 'frameStyle', 'link'])
+      const template = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
+      expect(ids(focused(template), 'box')).not.toContain('template')
+   })
+
+   it('keeps Standard and Pro as they were', () => {
+      const document = flowDocument([frame([paragraph()]), leaf('anchor', 'p')])
+      expect(ids({ ...document, density: 'pro' }, 'box')).toEqual(ids(document, 'box'))
+   })
+})

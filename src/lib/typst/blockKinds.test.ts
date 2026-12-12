@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { translations } from '../i18n'
 import {
-   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, isActionCardKind, isInsertingEntry, kindOfNode,
+   CATALOG_CATEGORIES, CATALOG_ENTRIES, SHAPE_CARD_KINDS, blockKindLabel, catalogCategoryLabel, catalogDescription, filterCatalog, isActionCardKind, isInsertingEntry, isOfferedAt, kindOfNode,
    nodeDisplayName, nodeKindLabel, normalizedCatalogQuery,
 } from './blockKinds'
 import { buildTypstFixture } from './model/fixtures'
@@ -139,5 +139,22 @@ describe('a labelled placed item in the chrome', () => {
       expect(nodeDisplayName(named, en, 6)).toBe('Margin')
       expect(placeName(named, fr)).toBe('Margin note')
       expect(nodeLabel(named, en)).toBe('Placed item "Margin note"')
+   })
+})
+
+describe('what each density level offers', () => {
+   it('offers a kind at its own level and every level above', () => {
+      expect(isOfferedAt('paragraph', 'focused')).toBe(true)
+      expect(isOfferedAt('slot', 'focused')).toBe(false)
+      expect(isOfferedAt('slot', 'standard')).toBe(true)
+      expect(isOfferedAt('raw', 'standard')).toBe(false)
+      expect(isOfferedAt('raw', 'pro')).toBe(true)
+   })
+
+   it('offers no layout, shapes or advanced category in Focused, and every category from Standard', () => {
+      const categories = (density: 'focused' | 'standard' | 'pro') => [...new Set(filterCatalog({ density, category: 'all', query: '' }, en).map(entry => entry.category))]
+      expect(categories('focused')).toEqual(['text', 'media'])
+      expect(categories('standard')).toEqual(['text', 'layout', 'media', 'shapes', 'advanced'])
+      expect(categories('pro')).toEqual(categories('standard'))
    })
 })

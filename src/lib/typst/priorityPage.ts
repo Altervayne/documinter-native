@@ -38,7 +38,8 @@ export function priorityPage(): PriorityPage | null {
 
 /**
  * The priority page of a canvas page element (its `data-page-index`, `data-page-width-pt` and `data-page-height-pt`),
- * at the density its image is asked at for a new hash: one image pixel per device pixel of its displayed width. Null
+ * at the density its image is asked at for a new hash: one image pixel per device pixel of the width its image
+ * density follows (`data-page-density-width`, the width once a zoom has settled), else of its displayed width. Null
  * without an element or before it has a width.
  */
 export function priorityPageOf(element: HTMLElement | null): PriorityPage | null {
@@ -47,6 +48,8 @@ export function priorityPageOf(element: HTMLElement | null): PriorityPage | null
    const widthPt = Number(element.dataset.pageWidthPt)
    const heightPt = Number(element.dataset.pageHeightPt)
    if (!Number.isInteger(page) || page < 0 || !(widthPt > 0) || !(heightPt > 0)) return null
-   const density = pagePixelsPerPt({ hash: '', widthPt, heightPt }, element.getBoundingClientRect().width, window.devicePixelRatio || 1)
+   const densityWidth = Number(element.dataset.pageDensityWidth)
+   const width = densityWidth > 0 ? densityWidth : element.getBoundingClientRect().width
+   const density = pagePixelsPerPt({ hash: '', widthPt, heightPt }, width, window.devicePixelRatio || 1)
    return density === null ? null : { page, milli: Math.round(density * 1000) }
 }

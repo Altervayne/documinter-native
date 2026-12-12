@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstCanvasBar } from './TypstCanvasBar'
 import { LangProvider } from '../contexts/LangContext'
+import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { Lang } from '../lib/i18n'
 
 // The Typst canvas bar as the writer meets it on a narrow pane: it folds its labels to icons, then moves its
@@ -23,14 +24,14 @@ let resizeCallbacks: Array<() => void>
 // The width each group needs at each level (0 full, 1 folded, then one more item moved per level), and what French
 // adds to the left group (its longer words). With the bar's 24 px reserve the bar needs 724, 574, 514, 454, 394
 // and 324 px in English.
-const LEFT  = [200, 150, 150, 150, 150, 150]
-const RIGHT = [500, 400, 340, 280, 220, 150]
+const LEFT  = [200, 150, 150, 150, 150, 150, 150]
+const RIGHT = [500, 400, 340, 280, 220, 150, 100]
 const FRENCH_EXTRA = 60
 let available = 0
 let currentLang: Lang = 'en'
 
 const calls = {
-   onCompile: vi.fn(), onToggleSnap: vi.fn(), onShow: vi.fn(), onEdit: vi.fn(), onNewFromJson: vi.fn(), onCommand: vi.fn(),
+   onCompile: vi.fn(), onToggleSnap: vi.fn(), onShow: vi.fn(), onEdit: vi.fn(), onNewFromJson: vi.fn(), onCommand: vi.fn(), onDensity: vi.fn(),
 }
 
 beforeEach(() => {
@@ -78,6 +79,7 @@ interface BarOptions {
    isTemplate?: boolean
    hasSamples?: boolean
    isSnapping?: boolean
+   density?:    CatalogDensity
 }
 
 function render(options: BarOptions = {}): void {
@@ -100,6 +102,7 @@ function render(options: BarOptions = {}): void {
       onToggleSnap: calls.onToggleSnap,
       zoom:         { zoom: { kind: 'fitWidth' }, shownPercent: 100, onCommand: calls.onCommand },
       status:       { result: null, hasLastGoodResult: false, isCompileSlow: true, activity: null },
+      density:      options.density === undefined ? null : { value: options.density, onChange: calls.onDensity },
    })
    act(() => root.render(createElement(LangProvider, { lang: currentLang, setLang: () => {}, children: bar })))
 }
@@ -320,5 +323,70 @@ describe('the More menu', () => {
       expect(menu.textContent).toContain('Données d\'exemple')
       menuRow(menu, 'Magnétisme')
       menuRow(menu, 'Zoom avant')
+   })
+})
+
+// ==== The density level ====
+
+// The level toggle sits right after Compile, folds to icons with the labels, and is the last item to move into More.
+// Its give-way adds one level to the bar: with every other item, six levels of widths (0 to 6).
+describe('the density level in the bar', () => {
+   function levelRadios(): HTMLButtonElement[] {
+      return [...bar().querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')]
+   }
+
+   it('draws no toggle when the document offers none', () => {
+      available = 800
+      render()
+      expect(levelRadios()).toEqual([])
+   })
+
+   it('draws the three levels after Compile, the current one checked, and runs a change', () => {
+      available = 800
+      render({ density: 'standard' })
+      const radios = levelRadios()
+      expect(radios.map(radio => radio.textContent)).toEqual(['Focused', 'Standard', 'Pro'])
+      expect(radios.map(radio => radio.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
+      expect(bar().firstElementChild!.firstElementChild).toBe(button('Compile'))
+      expect(bar().firstElementChild!.children[1].getAttribute('role')).toBe('radiogroup')
+      act(() => radios[0].click())
+      expect(calls.onDensity).toHaveBeenCalledWith('focused')
+   })
+
+   it('keeps the mode pill in Standard and Pro and takes it out in Focused', () => {
+      available = 800
+      for (const density of ['standard', 'pro'] as const) {
+         render({ density })
+         expect(bar().textContent).toContain('Content')
+      }
+      render({ density: 'focused' })
+      expect(bar().textContent).not.toContain('Content')
+   })
+
+   it('folds to icons with the labels, each name kept in a tooltip', () => {
+      available = 640
+      render({ density: 'standard' })
+      expect(level()).toBe(1)
+      expect(levelRadios().map(radio => radio.textContent)).toEqual(['Focused', 'Standard', 'Pro'])
+      expect(levelRadios().every(radio => radio.querySelector('.sr-only') !== null)).toBe(true)
+      expect(levelRadios().map(radio => radio.title)).toEqual(['Focused', 'Standard', 'Pro'])
+   })
+
+   it('moves into the More menu last, after the sample picker, and runs a change from there', () => {
+      available = 40
+      render({ density: 'standard' })
+      expect(level()).toBe(6)
+      expect(levelRadios()).toEqual([])
+      const menu = openMore()
+      const radios = [...menu.querySelectorAll<HTMLElement>('[role="radio"]')]
+      expect(radios.map(radio => radio.textContent)).toEqual(['Focused', 'Standard', 'Pro'])
+      act(() => radios[2].click())
+      expect(calls.onDensity).toHaveBeenCalledWith('pro')
+   })
+
+   it('speaks French', () => {
+      available = 900
+      render({ density: 'focused', lang: 'fr' })
+      expect(levelRadios().map(radio => radio.textContent)).toEqual(['Épuré', 'Standard', 'Pro'])
    })
 })

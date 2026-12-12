@@ -283,6 +283,7 @@
       }
     },
     "preamble": "#set par(justify: true)\n",
+    "density": "focused",
     "press": {
       "fields": [
         {

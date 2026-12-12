@@ -56,10 +56,10 @@ export function spaceAfter(millimetersBelow: number, sizePt: number): number {
    return Math.round((millimetersBelow / (sizePt * 0.35278)) * 10) / 10
 }
 
-/** A template as the Binder stores it: a fixed identity and date, no thumbnail. */
+/** A template as the Binder stores it: a fixed identity and date, no thumbnail, the level the template names. */
 export function gateBTemplate(id: string, name: string, typst: TypstTemplate['typst']): TypstTemplate {
    return {
       kind: 'typst', id, name, createdAt: GATE_B_CREATED_AT, updatedAt: GATE_B_CREATED_AT,
-      startsWith: 'pageTemplateAndText', docTheme: 'light', docAccent: GATE_B_ACCENT, typst,
+      startsWith: 'pageTemplateAndText', docTheme: 'light', docAccent: GATE_B_ACCENT, typst: { ...typst, density: GATE_B_TEMPLATE_LEVEL },
    }
 }

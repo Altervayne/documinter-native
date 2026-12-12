@@ -77,7 +77,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
    { kind: 'slot',       category: 'text',     density: 'standard' },
    { kind: 'grid-row',   category: 'layout',   density: 'standard' },
    { kind: 'columns',    category: 'layout',   density: 'standard' },
-   // Focused density (Phase 5) offers it once the document has an Array field; the density levels are not built yet.
+   // Focused density (Phase 5) offers it once the document has an Array field.
    { kind: 'repeat',     category: 'layout',   density: 'standard' },
    { kind: 'placed',     category: 'layout',   density: 'standard' },
    { kind: 'page-break', category: 'layout',   density: 'standard' },
@@ -105,10 +105,6 @@ export const CATALOG_CATEGORIES: readonly CatalogCategory[] = ['text', 'layout',
 export const SHAPE_CARD_KINDS: readonly ShapeCardKind[] = ['rectangle', 'ellipse', 'line', 'polygon', 'star']
 
 const DENSITY_RANK: Record<CatalogDensity, number> = { focused: 0, standard: 1, pro: 2 }
-
-/** The density every insert surface offers (the Blocks panel, the Insert menus). Density levels are not chosen yet,
- *  so it is the Standard set: every block but Raw Typst. */
-export const CATALOG_DENSITY: CatalogDensity = 'standard'
 
 // #########
 // # NODES #

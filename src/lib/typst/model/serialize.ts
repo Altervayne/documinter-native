@@ -228,6 +228,7 @@ export function serializeTypstDocument(document: TypstDocument): StoredTypstPayl
    }
    const uncategorized = document.uncategorizedGuides === undefined ? {} : storedCategoryState(document.uncategorizedGuides)
    if (Object.keys(uncategorized).length > 0) payload.uncategorizedGuides = uncategorized
+   if (document.density !== undefined) payload.density = document.density
    if (hasData) payload.press = serializePress(document.press ?? EMPTY_PRESS)
    return payload
 }

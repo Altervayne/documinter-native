@@ -5,7 +5,8 @@
  *   1  the labels fold to icons (Compile, the mode, Snap), the compile status to its dot and the sample picker to
  *      a shorter name; every tooltip keeps the full words
  *   2+ the trailing items that still do not fit move, one more per level, into a "More" menu at the end of the bar:
- *      the compile status first, then the zoom, Snap and the sample picker
+ *      the compile status first, then the zoom, Snap, the sample picker
+ *      and last the density level, which sits right after Compile
  * Compile and the mode never move. A bar too narrow even for the last level scrolls sideways, so nothing overlaps.
  */
 
@@ -14,14 +15,14 @@
 // #########
 
 /** The bar items that can move into the More menu. */
-export type BarItem = 'status' | 'zoom' | 'snap' | 'samples'
+export type BarItem = 'status' | 'zoom' | 'snap' | 'samples' | 'density'
 
 // #############
 // # CONSTANTS #
 // #############
 
 /** The items in the order they move into the More menu: the one nearest the bar's end first. */
-const MOVE_ORDER: readonly BarItem[] = ['status', 'zoom', 'snap', 'samples']
+const MOVE_ORDER: readonly BarItem[] = ['status', 'zoom', 'snap', 'samples', 'density']
 
 /** The bar's side padding (2 x 8 px) and the least gap it keeps between its two groups (8 px). */
 export const BAR_RESERVE_PX = 24
@@ -31,8 +32,8 @@ export const BAR_RESERVE_PX = 24
 // ########
 
 /** The items the bar draws now, in the order they move: those it has something to show for. */
-export function presentBarItems(has: Readonly<Record<BarItem, boolean>>): BarItem[] {
-   return MOVE_ORDER.filter(item => has[item])
+export function presentBarItems(has: Readonly<Partial<Record<BarItem, boolean>>>): BarItem[] {
+   return MOVE_ORDER.filter(item => has[item] === true)
 }
 
 /** The last level a bar holding `present` items can reach: the labels folded, then every item moved. */

@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+
+import { FIELD_CHIP_TEXT } from '../inline'
+import { readTestsFile } from './pressGate/goldenFolder'
+import { caretKeyResult, type CaretKeyResult, type CaretSelection, type CaretSpot } from './caretNavigation'
+import { caretAt, caretPlace, printingsOf, type FieldPrinting } from './textGeometry'
+import type { FieldGeometry } from './compilePreview'
+
+// The caret's keys over the geometry the native walk gives the typing fixtures (typing-geometry/captured/): the
+// letter's first paragraph prints on three lines, 0 to 88, 89 to 180 and 181 to 263, each soft break after a space.
+
+interface BundleLeaf {
+   node:      string
+   field:     string
+   modelText: string
+}
+
+function fieldsOf(name: string): FieldGeometry[] {
+   return (JSON.parse(readTestsFile(`typing-geometry/captured/${name}.json`)) as { fields: FieldGeometry[] }).fields
+}
+
+function textsOf(name: string): Map<string, string> {
+   const leaves = (JSON.parse(readTestsFile(`typing-geometry/bundles/${name}.json`)) as { leaves: BundleLeaf[] }).leaves
+   return new Map(leaves.map(leaf => [`${leaf.node}|${leaf.field}`, leaf.modelText]))
+}
+
+const PARAGRAPH = textsOf('letter').get('p1|body') ?? ''
+const [PRINTING] = printingsOf(fieldsOf('letter'), 'p1', 'body')
+
+function spot(offset: number, prefersEnd = false, goalX: number | null = null): CaretSpot {
+   return { offset, prefersEnd, goalX }
+}
+
+function caretOf(offset: number, anchor = offset, prefersEnd = false, goalX: number | null = null): CaretSelection {
+   return { anchor, caret: spot(offset, prefersEnd, goalX) }
+}
+
+interface Press {
+   shift?:     boolean
+   ctrl?:      boolean
+   alt?:       boolean
+   modelText?: string
+   shownText?: string
+   printing?:  FieldPrinting | null
+}
+
+function press(key: string, selection: CaretSelection, options: Press = {}): CaretKeyResult {
+   const { shift = false, ctrl = false, alt = false, modelText = PARAGRAPH, shownText = PARAGRAPH, printing = PRINTING } = options
+   return caretKeyResult({ key, shiftKey: shift, ctrlKey: ctrl, altKey: alt, metaKey: false }, selection, { modelText, shownText, printing })
+}
+
+function moved(result: CaretKeyResult): CaretSelection {
+   if (result === null || result === 'stay') throw new Error(`not a move: ${JSON.stringify(result)}`)
+   return result
+}
+
+function lineOfSpot(caret: CaretSpot): number | undefined {
+   return caretPlace(PRINTING, caret.offset, caret.prefersEnd)?.line
+}
+
+describe('the caret keys', () => {
+   it('steps Left and Right by one code point and stops at the field\'s ends', () => {
+      expect(moved(press('ArrowRight', caretOf(10)))).toEqual(caretOf(11))
+      expect(moved(press('ArrowLeft', caretOf(10)))).toEqual(caretOf(9))
+      expect(press('ArrowLeft', caretOf(0))).toBe('stay')
+      expect(press('ArrowRight', caretOf(PARAGRAPH.length))).toBe('stay')
+      const astral = 'a\u{1F600}b'
+      expect(moved(press('ArrowRight', caretOf(1), { modelText: astral, shownText: astral, printing: null })).caret.offset).toBe(3)
+      expect(moved(press('ArrowLeft', caretOf(3), { modelText: astral, shownText: astral, printing: null })).caret.offset).toBe(1)
+      const combining = 'e\u0301t'
+      expect(moved(press('ArrowRight', caretOf(0), { modelText: combining, shownText: combining, printing: null })).caret.offset).toBe(1)
+   })
+
+   it('steps over a chip in one press', () => {
+      const text = `ab${FIELD_CHIP_TEXT}cd`
+      expect(moved(press('ArrowRight', caretOf(2), { modelText: text, shownText: text, printing: null })).caret.offset).toBe(3)
+      expect(moved(press('ArrowLeft', caretOf(3), { modelText: text, shownText: text, printing: null })).caret.offset).toBe(2)
+   })
+
+   it('moves by word with Ctrl, to the start of the next or the previous word', () => {
+      const text = 'Designer produit depuis'
+      const options = { modelText: text, shownText: text, printing: null }
+      expect(moved(press('ArrowRight', caretOf(2), { ...options, ctrl: true })).caret.offset).toBe(9)
+      expect(moved(press('ArrowRight', caretOf(17), { ...options, ctrl: true })).caret.offset).toBe(text.length)
+      expect(moved(press('ArrowLeft', caretOf(12), { ...options, ctrl: true })).caret.offset).toBe(9)
+      expect(moved(press('ArrowLeft', caretOf(9), { ...options, ctrl: true })).caret.offset).toBe(0)
+   })
+
+   it('extends the selection with Shift, and collapses it to its edge without', () => {
+      expect(moved(press('ArrowRight', caretOf(10), { shift: true }))).toEqual(caretOf(11, 10))
+      expect(moved(press('ArrowLeft', caretOf(11, 10), { shift: true }))).toEqual(caretOf(10, 10))
+      expect(moved(press('ArrowRight', caretOf(12, 20, false), { shift: true, ctrl: true })).anchor).toBe(20)
+      expect(moved(press('ArrowLeft', caretOf(20, 12)))).toEqual(caretOf(12))
+      expect(moved(press('ArrowRight', caretOf(12, 20)))).toEqual(caretOf(20))
+      expect(moved(press('End', caretOf(10), { shift: true })).anchor).toBe(10)
+   })
+
+   it('selects the field with Ctrl+A', () => {
+      expect(press('a', caretOf(10), { ctrl: true })).toEqual(caretOf(PARAGRAPH.length, 0))
+      expect(press('A', caretOf(10), { ctrl: true })).toEqual(caretOf(PARAGRAPH.length, 0))
+   })
+
+   it('moves Up and Down one line at the nearest x, keeping the x, and stops at the first and last lines', () => {
+      const startX = caretAt(PRINTING, 120)?.x ?? 0
+      const up = moved(press('ArrowUp', caretOf(120)))
+      const down = moved(press('ArrowDown', caretOf(120)))
+      expect([lineOfSpot(up.caret), lineOfSpot(down.caret)]).toEqual([0, 2])
+      expect(Math.abs((caretAt(PRINTING, up.caret.offset)?.x ?? 0) - startX)).toBeLessThan(8)
+      expect(up.caret.goalX).toBe(startX)
+      expect(press('ArrowUp', up)).toBe('stay')
+      expect(press('ArrowDown', down)).toBe('stay')
+      expect(moved(press('ArrowDown', up)).caret.goalX).toBe(startX)
+   })
+
+   it('goes to the line\'s start with Home and its end with End, drawn on that line; Ctrl to the field\'s', () => {
+      expect(moved(press('Home', caretOf(120)))).toEqual(caretOf(89))
+      const end = moved(press('End', caretOf(10)))
+      expect(end).toEqual(caretOf(89, 89, true))
+      expect(lineOfSpot(end.caret)).toBe(0)
+      expect(lineOfSpot(spot(89))).toBe(1)
+      expect(lineOfSpot(moved(press('ArrowDown', end)).caret)).toBe(1)
+      expect(moved(press('End', caretOf(10), { ctrl: true }))).toEqual(caretOf(PARAGRAPH.length))
+      expect(moved(press('Home', caretOf(120), { ctrl: true }))).toEqual(caretOf(0))
+   })
+
+   it('moves on the shown compile while it lags the model, and rebases back', () => {
+      const typed = `${PARAGRAPH.slice(0, 100)}XYZ${PARAGRAPH.slice(100)}`
+      expect(moved(press('ArrowUp', caretOf(123), { modelText: typed })).caret.offset).toBe(moved(press('ArrowUp', caretOf(120))).caret.offset)
+      expect(moved(press('ArrowDown', caretOf(50), { modelText: typed })).caret.offset).toBe(moved(press('ArrowDown', caretOf(50))).caret.offset + 3)
+   })
+
+   it('takes the line keys without geometry and moves nothing', () => {
+      expect(press('ArrowUp', caretOf(10), { printing: null })).toBe('stay')
+      expect(press('Home', caretOf(10), { shownText: undefined, printing: null })).toBe('stay')
+   })
+
+   it.each(['letter', 'memoir-20'])('walks every line of the %s down and back up without leaving the field', name => {
+      const fields = fieldsOf(name)
+      let steps = 0
+      for (const [key, text] of textsOf(name)) {
+         const [node, fieldKey] = key.split('|')
+         for (const printing of printingsOf(fields, node, fieldKey)) {
+            const lineCount = printing.reduce((count, page) => count + page.lines.length, 0)
+            let selection = caretOf(Math.min(...printing[0].lines[0].clusters.map(cluster => cluster[0])))
+            const options = { modelText: text, shownText: text, printing }
+            for (let line = 1; line < lineCount; line += 1) {
+               selection = moved(press('ArrowDown', selection, options))
+               expect(selection.caret.offset).toBeLessThanOrEqual(text.length)
+               steps += 1
+            }
+            expect(press('ArrowDown', selection, options)).toBe('stay')
+            for (let line = 1; line < lineCount; line += 1) selection = moved(press('ArrowUp', selection, options))
+            expect(press('ArrowUp', selection, options)).toBe('stay')
+         }
+      }
+      expect(steps).toBeGreaterThan(5)
+   })
+
+   it('leaves every other key to the text keys, and Alt to the canvas', () => {
+      expect(press('a', caretOf(4))).toBeNull()
+      expect(press('Enter', caretOf(4))).toBeNull()
+      expect(press('Escape', caretOf(4))).toBeNull()
+      expect(press('ArrowUp', caretOf(4), { alt: true })).toBeNull()
+   })
+})

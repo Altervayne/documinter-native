@@ -414,6 +414,7 @@
     ],
     "assets": {},
     "preamble": "#set par(justify: true)\n#show heading.where(level: 1): set text(size: 24pt, weight: \"bold\", fill: rgb(\"#1f2a44\"))\n#show heading.where(level: 1): set block(above: 0pt, below: 0pt)\n#show heading.where(level: 2): set text(size: 12.5pt, weight: \"regular\", fill: rgb(\"#44506b\"))\n#show heading.where(level: 2): set block(above: 0pt, below: 0pt)\n#show heading.where(level: 3): it => block(above: 1.1em, below: 0.7em, width: 100%, breakable: false)[\n  #set text(size: 13pt, weight: \"bold\", fill: rgb(\"#1f2a44\"))\n  #it.body\n  #v(0.15em)\n  #line(length: 100%, stroke: 0.5pt + rgb(\"#1f2a44\"))\n]\n",
+    "density": "focused",
     "press": {
       "fields": [
         {

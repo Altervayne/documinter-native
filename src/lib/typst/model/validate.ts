@@ -524,6 +524,10 @@ export function validateTypstDocument(document: TypstDocument, newId: () => Node
    const notices: ValidationNotice[] = []
    let next = hasDuplicateIds(document) ? replaceDuplicateIds(document, newId, notices) : document
    next = repairGuideCategories(next, notices)
+   if (next.density !== undefined && next.density !== 'focused' && next.density !== 'pro') {
+      const { density: _unknown, ...withoutDensity } = next
+      next = withoutDensity
+   }
 
    const masterIds = new Set(next.masters.map(master => master.id))
    if (next.flow.some(node => node.kind === 'break' && node.master !== undefined && !masterIds.has(node.master))) {

@@ -19,7 +19,8 @@ import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
-import { CATALOG_DENSITY, isOfferedAt } from '../lib/typst/blockKinds'
+import { isOfferedAt } from '../lib/typst/blockKinds'
+import { densityOf } from '../lib/typst/model/density'
 import { pageFrameOf, pagePointOf } from '../lib/typst/canvasPages'
 import { guideStripOf, isInView, nodeElementOf, pageInView, pointBelow, pointInside } from '../lib/typst/keyboardMenuAnchor'
 import { canvasMenuTargetAt, subTargetsAt } from '../lib/typst/menuHitTest'
@@ -111,7 +112,7 @@ export function useTypstCanvasMenu({ scrollRef, isEnabled, isBusy, onEmptyClick,
     *  sees it. */
    function dropsAt(x: number, y: number): Map<CatalogBlockKind, CatalogDropTarget | null> {
       const kinds = editing.templateMode === null ? FLOW_INSERT_KINDS : TEMPLATE_INSERT_KINDS
-      return new Map(kinds.filter(kind => isOfferedAt(kind, CATALOG_DENSITY)).map(kind => [kind, catalogDropAt(editing.document, editing.templateMode, kind, x, y, false)]))
+      return new Map(kinds.filter(kind => isOfferedAt(kind, densityOf(editing.document))).map(kind => [kind, catalogDropAt(editing.document, editing.templateMode, kind, x, y, false)]))
    }
 
    /** What the pointer is on inside the selected node, at a screen point over its page, in the copy of a repeat the

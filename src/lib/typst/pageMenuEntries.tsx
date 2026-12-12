@@ -13,11 +13,12 @@ import { Blocks, Check, Database, FileText, LayoutTemplate, Plus, SeparatorHoriz
 
 // -- Lib Imports --
 import { buildDocumentMenuEntries } from '../documentMenuEntries'
-import { CATALOG_DENSITY, blockKindLabel, isOfferedAt } from './blockKinds'
+import { blockKindLabel, isOfferedAt } from './blockKinds'
 import { dropListPlace } from './catalogDropTarget'
 import { pasteEntry } from './clipboardMenuEntries'
 import { TYPST_DOCUMENT_LOOK } from './emitDocument'
 import { insertRefusal } from './insertRefusal'
+import { densityOf } from './model/density'
 import { findMaster } from './model/nodeIndex'
 import { canAnchor } from './model/placedAnchors'
 import { newGuideCategory } from './newGuideDefaults'
@@ -142,7 +143,7 @@ function insertHereEntries(input: PageMenuInput): ContextMenuEntry[] {
    const kinds = templateMasterId === null ? FLOW_INSERT_KINDS : TEMPLATE_INSERT_KINDS
    const items: ContextMenuEntry[] = []
    for (const kind of kinds) {
-      if (!isOfferedAt(kind, CATALOG_DENSITY)) continue
+      if (!isOfferedAt(kind, densityOf(document))) continue
       const item: Omit<ContextMenuItem, 'onSelect'> = { id: `insert:${kind}`, label: blockKindLabel(kind, t), icon: <TypstBlockIcon kind={kind} size={ICON} /> }
       const target = dropOf(kind)
       if (target === null) {

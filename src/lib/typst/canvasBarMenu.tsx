@@ -1,7 +1,7 @@
 /*
  * The More menu of the Typst canvas bar: the items that gave way, each as the rows its control had, so every one
- * stays one click away with its label, its state and its shortcut. They run in the bar's own order: the sample
- * picker, Snap, the zoom, then the compile status as a line of words.
+ * stays one click away with its label, its state and its shortcut. They run in the bar's own order: the density
+ * level, the sample picker, Snap, the zoom, then the compile status as a line of words.
  */
 
 // -- Icon Imports --
@@ -12,10 +12,12 @@ import type { T } from '../i18n'
 import type { ContextMenuEntry } from '../../molecules/ContextMenu'
 import type { SampleSetEntry } from '../../molecules/SampleSetSwitcher'
 import type { BarItem } from './canvasBarGiveWay'
+import type { CatalogDensity } from './blockKinds'
 import type { CanvasZoom, ZoomCommand } from './canvasZoom'
 import type { CompileStatusView } from './compileStatusView'
 
 // -- Lib Imports --
+import { densityOptions } from './densityOptions'
 import { zoomLevelText, zoomMenuEntries } from './zoomMenu'
 
 // #########
@@ -39,14 +41,28 @@ export interface CanvasBarMenuInput {
    /** The zoom's state and command; null while the page is not shown. */
    zoom: { zoom: CanvasZoom; shownPercent: number | null; onCommand: (command: ZoomCommand) => void } | null
    status: CompileStatusView | null
+   /** The density level's value and change; null where the bar has no level toggle. */
+   density: { value: CatalogDensity; onChange: (density: CatalogDensity) => void } | null
 }
 
 // ##############
 // # PUBLIC API #
 // ##############
 
-export function canvasBarMenuEntries({ moved, t, samples, isSnapping, onToggleSnap, zoom, status }: CanvasBarMenuInput): ContextMenuEntry[] {
+export function canvasBarMenuEntries({ moved, t, samples, isSnapping, onToggleSnap, zoom, status, density }: CanvasBarMenuInput): ContextMenuEntry[] {
    const groups: ContextMenuEntry[][] = []
+
+   if (moved.has('density') && density !== null) {
+      groups.push([{
+         type:       'segmented',
+         label:      t.typstDensityTitle,
+         hidesLabel: true,
+         value:      density.value,
+         options:    densityOptions(t, true),
+         iconOnly:   true,
+         onChange:   value => density.onChange(value as CatalogDensity),
+      }])
+   }
 
    if (moved.has('samples') && samples !== null) {
       groups.push([

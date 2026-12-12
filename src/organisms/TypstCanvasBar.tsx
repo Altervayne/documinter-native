@@ -1,5 +1,5 @@
 /*
- * The Typst canvas's top bar: Compile and the mode on the left; the sample picker, Snap, the zoom and the compile
+ * The Typst canvas's top bar: Compile, the density level and the mode on the left (the mode leaves in Focused); the sample picker, Snap, the zoom and the compile
  * status on the right. It never overlaps: it measures itself and gives way in stages (lib/typst/canvasBarGiveWay),
  * first folding its labels to icons, then moving the trailing items into a More menu at its end, and only below
  * that scrolling sideways. Every folded word stays in a tooltip, every moved item stays one click away in the menu.
@@ -13,6 +13,7 @@ import { Ellipsis, Magnet, RefreshCw } from 'lucide-react'
 
 // -- Type Imports --
 import type { CanvasZoom, ZoomCommand } from '../lib/typst/canvasZoom'
+import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { CompileStatusInput } from '../lib/typst/compileStatusView'
 import type { SampleSetEntry } from '../molecules/SampleSetSwitcher'
 
@@ -20,10 +21,12 @@ import type { SampleSetEntry } from '../molecules/SampleSetSwitcher'
 import { barFacts, presentBarItems } from '../lib/typst/canvasBarGiveWay'
 import { canvasBarMenuEntries } from '../lib/typst/canvasBarMenu'
 import { compileStatusView } from '../lib/typst/compileStatusView'
+import { densityOptions } from '../lib/typst/densityOptions'
 import { useCanvasBarGiveWay } from '../hooks/useCanvasBarGiveWay'
 import { useLang } from '../contexts/LangContext'
 
 // -- Component Imports --
+import { SegmentedIconToggle } from '../atoms/SegmentedIconToggle'
 import { ContextMenu } from '../molecules/ContextMenu'
 import { SampleSetSwitcher } from '../molecules/SampleSetSwitcher'
 import { TypstCompileStatus } from '../molecules/TypstCompileStatus'
@@ -66,19 +69,21 @@ interface TypstCanvasBarProps {
    zoom: { zoom: CanvasZoom; shownPercent: number | null; onCommand: (command: ZoomCommand) => void } | null
    /** The compile status's data; null while the page is not shown. */
    status: CompileStatusInput | null
+   /** The document's density level and its change; null where the bar offers no level. */
+   density: { value: CatalogDensity; onChange: (density: CatalogDensity) => void } | null
 }
 
 // #############
 // # COMPONENT #
 // #############
 
-export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, isSnapping, onToggleSnap, zoom, status }: TypstCanvasBarProps) {
+export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, isSnapping, onToggleSnap, zoom, status, density }: TypstCanvasBarProps) {
    const { t, lang } = useLang()
    const statusView = status === null ? null : compileStatusView(status, t)
-   const present = presentBarItems({ status: statusView !== null, zoom: zoom !== null, snap: true, samples: samples !== null })
+   const present = presentBarItems({ status: statusView !== null, zoom: zoom !== null, snap: true, samples: samples !== null, density: density !== null })
    const shownSample = samples?.entries.find(sample => sample.id === samples.activeId)
    const { level, barRef, leftRef, rightRef } = useCanvasBarGiveWay(
-      `${documentKey}|${lang}|${isTemplate}|${present.join('+')}|${shownSample?.name ?? ''}`,
+      `${documentKey}|${lang}|${isTemplate}|${present.join('+')}|${density?.value === 'focused'}|${shownSample?.name ?? ''}`,
       present,
    )
    const facts = barFacts(level, present)
@@ -103,7 +108,16 @@ export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, is
                <RefreshCw size={13} />
                {!facts.isFolded && t.typstPreviewCompile}
             </button>
-            <TypstModeIndicator isTemplate={isTemplate} isCompact={facts.isFolded} />
+            {density !== null && !facts.moved.has('density') && (
+               <SegmentedIconToggle
+                  options={densityOptions(t, facts.isFolded)}
+                  value={density.value}
+                  onChange={density.onChange}
+                  ariaLabel={t.typstDensityTitle}
+                  iconOnly={facts.isFolded}
+               />
+            )}
+            {density?.value !== 'focused' && <TypstModeIndicator isTemplate={isTemplate} isCompact={facts.isFolded} />}
          </div>
          <div ref={rightRef} className="flex shrink-0 items-center gap-2">
             {samples !== null && !facts.moved.has('samples') && (
@@ -144,6 +158,7 @@ export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, is
                      onToggleSnap,
                      zoom,
                      status: statusView,
+                     density,
                   })}
                />
             )}

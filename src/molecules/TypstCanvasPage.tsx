@@ -67,6 +67,13 @@ interface TypstCanvasPageProps {
    isRingHidden?: boolean
    /** The selection's text is being typed in: its ring is a hairline. */
    isTyping?:     boolean
+   /** A press on a region, offered first to text typed on the page; true when it placed the caret there, and the
+    *  region's own press stands down. */
+   onTextPress?:  (regionId: string, copy: CopyTrail | null, event: MouseEvent<HTMLElement>) => boolean
+   /** Whether a region prints text typed on the page: it shows the I-beam and its press is the text's. */
+   isTextRegion?: (regionId: string) => boolean
+   /** The caret and the selection of text typed on the page, drawn at the page's pt->px scale. */
+   textChrome?:   (scale: number) => ReactNode
    /** Select a region on click, with the copy it belongs to and the point clicked, in page points. */
    onSelect:   (regionId: string, copy?: CopyTrail | null, point?: PagePoint) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
@@ -188,9 +195,11 @@ const VECTOR_BADGE_RISE_PX = 19
 // the blocks around it.
 const MOVE_VEIL_PERCENT = 55
 
-/** The classes of a region button for its tone, selected or not. */
-function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: boolean, isRefused: boolean): string {
-   const cursor = isRefused ? 'cursor-not-allowed' : tone === 'filled' ? 'cursor-default' : tone === 'filledSlot' ? 'cursor-text' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
+/** The classes of a region button for its tone, selected or not; text typed on the page takes the I-beam. */
+function regionClasses(tone: RegionTone, isSelected: boolean, isErrorPanel: boolean, isRefused: boolean, isText: boolean): string {
+   const cursor = isRefused ? 'cursor-not-allowed'
+      : isText || tone === 'filledSlot' ? 'cursor-text'
+      : tone === 'filled' ? 'cursor-default' : tone === 'builtItem' ? 'cursor-move' : 'cursor-pointer'
    if (isSelected) return `${cursor} ${isErrorPanel ? 'bg-transparent' : 'bg-accent-fill/10'} ${SELECTED_RING}`
    switch (tone) {
       case 'flow':
@@ -231,7 +240,7 @@ const DENSITY_SETTLE_MS = 200
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, onTextPress, isTextRegion, textChrome, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
@@ -296,6 +305,7 @@ export function TypstCanvasPage({
    /** A press on a region. On a shape's missed area it presses what lies there: an item that may then move, or a guide
     *  that may then be dragged; the template and the empty page press nothing. */
    function handleRegionPointerDown(region: ClickRegion, event: PointerEvent<HTMLElement>): void {
+      if (event.button === 0 && isTextRegion?.(region.id) === true) return
       const first = firstUnder(region, event)
       if (first === undefined) {
          onRegionPointerDown?.(region.id, event, region.copy ?? null)
@@ -381,6 +391,7 @@ export function TypstCanvasPage({
          data-page-master={masterId}
          data-page-width-pt={page.widthPt}
          data-page-height-pt={page.heightPt}
+         data-page-density-width={densityWidth}
          className={`relative shrink-0 ${displayWidthPx === undefined ? 'w-full max-w-[760px]' : ''}`}
          style={{ width: displayWidthPx }}
       >
@@ -412,6 +423,7 @@ export function TypstCanvasPage({
                   data-region-copy={copyAttribute(region.copy)}
                   data-column-lines={region.columnLines?.join(' ')}
                   onPointerDown={event => handleRegionPointerDown(region, event)}
+                  onMouseDown={event => onTextPress?.(region.id, region.copy ?? null, event)}
                   onClick={event => handleRegionClick(region, event)}
                   onDoubleClick={event => handleRegionDoubleClick(region, event)}
                   onContextMenu={event => handleRegionContextMenu(region, event)}
@@ -419,7 +431,7 @@ export function TypstCanvasPage({
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.
                   className={`absolute rounded-[2px] transition-[background-color,box-shadow,opacity] ${
-                     isSelected && isTyping ? TYPING_RING : regionClasses(toneOf?.(region.id) ?? 'flow', isSelected && !isRingHidden, isErrorPanel, refusedId === region.id)
+                     isSelected && isTyping ? TYPING_RING : regionClasses(toneOf?.(region.id) ?? 'flow', isSelected && !isRingHidden, isErrorPanel, refusedId === region.id, isTextRegion?.(region.id) === true)
                   } ${isAside ? 'pointer-events-none opacity-0' : ''}`}
                   style={regionButtonStyle(region, scale, page)}
                />
@@ -454,6 +466,7 @@ export function TypstCanvasPage({
             />
          )}
          {scale > 0 && overlay?.(scale, hoveredId)}
+         {scale > 0 && textChrome?.(scale)}
          {scale > 0 && hoveredRegion !== undefined && (
             <VectorBadge
                floating

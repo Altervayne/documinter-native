@@ -13,7 +13,7 @@ import type { T } from '../../lib/i18n'
 
 // -- Lib / Context / Hook Imports --
 import {
-   CATALOG_CATEGORIES, CATALOG_DENSITY, catalogCategoryLabel, filterCatalog, isActionCardKind, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
+   CATALOG_CATEGORIES, catalogCategoryLabel, filterCatalog, isActionCardKind, isShapeCardKind, isTemplateOnlyKind, normalizedCatalogQuery,
 } from '../../lib/typst/blockKinds'
 import { shortcutText } from '../../lib/shortcuts/shortcutText'
 import { placeOfDrop } from '../../lib/typst/catalogDropTarget'
@@ -134,8 +134,11 @@ export function TypstBlocksPanel() {
       else editing.armPen()
    }
 
-   const entries = filterCatalog({ density: CATALOG_DENSITY, category, query: search }, t)
-   const categories: (CatalogCategory | 'all')[] = ['all', ...CATALOG_CATEGORIES]
+   // A level offers fewer categories; a chosen one it does not offer reads as All until the level offers it again.
+   const categories: (CatalogCategory | 'all')[] = ['all', ...CATALOG_CATEGORIES.filter(candidate =>
+      filterCatalog({ density: tabState.density, category: candidate, query: '' }, t).length > 0)]
+   const shownCategory = categories.includes(category) ? category : 'all'
+   const entries = filterCatalog({ density: tabState.density, category: shownCategory, query: search }, t)
 
    return (
       <div data-catalog="" className="@container flex min-h-0 flex-1 flex-col">
@@ -156,7 +159,7 @@ export function TypstBlocksPanel() {
             </label>
             <div role="group" aria-label={t.typstCatalogCategories} className="flex flex-wrap gap-[5px]">
                {categories.map(candidate => {
-                  const isSelected = candidate === category
+                  const isSelected = candidate === shownCategory
                   return (
                      <button
                         key={candidate}
@@ -184,7 +187,7 @@ export function TypstBlocksPanel() {
             )}
             {entries.length === 0 ? (
                <div className="px-2 py-5 text-center text-xs text-muted">
-                  {emptyListText(normalizedCatalogQuery(search), category, t)}
+                  {emptyListText(normalizedCatalogQuery(search), shownCategory, t)}
                </div>
             ) : (
                <div className="grid grid-cols-1 gap-2 @min-[258px]:grid-cols-2">

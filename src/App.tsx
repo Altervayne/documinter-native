@@ -41,6 +41,7 @@ import { assetKeyLookup, prepareAssetKeys } from './lib/typst/model/assetKeys'
 import { documentLanguageOf, setDocumentLanguage } from './lib/typst/model/documentLanguage'
 import { readHighlightDataFields, writeHighlightDataFields } from './lib/typst/highlightDataFields'
 import { TYPST_DOCUMENT_LANGUAGE_UNDO_KIND } from './lib/typst/model/undoKinds'
+import { densityOf } from './lib/typst/model/density'
 import { resolvedGuideCategories } from './lib/typst/model/guideCategories'
 import { setGuideCategoryShown } from './lib/typst/model/guideCategoryOperations'
 import { newGuideAtCenter } from './lib/typst/newGuideDefaults'
@@ -1963,9 +1964,15 @@ export default function App() {
       active: document.tabKey === activeTabKey,
    }))
 
+   // A Focused Typst document shows no code, no page template and no guides: the source pane, the way into template
+   // mode and the guides are all left out of it (a source pane left open by another level can still be closed).
+   const isFocused = activeDocument?.kind === 'typst' && densityOf(activeDocument.typst) === 'focused'
+
    // A workspace pane toggle (View menu, Ctrl+Shift+D/K/T/E): there is no pane to show with no document open.
    const handleTogglePane = (paneId: PaneId) => {
-      if (hasDocument) togglePanel(paneId)
+      if (!hasDocument) return
+      if (isFocused && paneId === 'typst-source' && !isPaneVisible(paneLayout, paneId)) return
+      togglePanel(paneId)
    }
 
    // The page zoom of a Typst tab, from the View menu and the zoom shortcuts while the page is shown; a step starts
@@ -1987,7 +1994,7 @@ export default function App() {
       toggleRulers,
       toggleGuides,
       takesDuplicateKey: canZoom,
-      togglePane:  togglePanel,
+      togglePane:  handleTogglePane,
       undo,
       redo,
       save:        handleManualSave,
@@ -2048,7 +2055,7 @@ export default function App() {
    // The Typst menus the header and the Typst page background both show, built once so the two cannot drift.
    const typstMenus: TypstShellMenus | null = kind !== 'typst' ? null : {
       documentMenu: {
-         onEditPageTemplate:       handleEditPageTemplate,
+         onEditPageTemplate:       isFocused ? undefined : handleEditPageTemplate,
          onOpenExport:             handleOpenExport,
          onManualSave:             handleManualSave,
          onSaveAs:                 handleSaveAs,
@@ -2067,6 +2074,7 @@ export default function App() {
          onNewGuide:            canZoom ? openNewGuideInView : null,
       },
       highlightDataFields: { isOn: highlightDataFields, onToggle: toggleHighlightDataFields },
+      hiddenPanes:         isFocused ? ['typst-source'] : [],
    }
 
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
@@ -2147,7 +2155,8 @@ export default function App() {
       ? {
          document: activeDocument.typst, commit: commitTypstEdit, offerUndo, applyView: applyTypstView, highlightDataFields, ...typstEditingState,
          zoom: canvasZoom.zoom, setZoom: canvasZoom.setZoom, showRulers, setShowRulers: changeShowRulers,
-         showGuides, setShowGuides: changeShowGuides,
+         showGuides: showGuides && !isFocused, setShowGuides: changeShowGuides,
+         ...(isFocused ? { enterTemplate: () => {} } : {}),
          ...(activeIsCopy ? { openEditor: () => {} } : {}),
       }
       : null
@@ -2194,7 +2203,7 @@ export default function App() {
          changeCount:  activeTabKey === null ? 0 : mirroredChangeCount(activeTabKey),
          onSaveNow:    handleManualSave,
          onUndo:       canUndoActive ? undo : null,
-         onShowSource: activeDocument?.kind === 'typst' && !isPaneVisible(paneLayout, 'typst-source') ? () => togglePanel('typst-source') : null,
+         onShowSource: activeDocument?.kind === 'typst' && !isFocused && !isPaneVisible(paneLayout, 'typst-source') ? () => togglePanel('typst-source') : null,
       },
    }
 

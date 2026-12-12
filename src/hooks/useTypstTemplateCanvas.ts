@@ -1,7 +1,7 @@
 /*
  * Template mode on the Typst page. In content mode the page template is filled, not built: its nodes answer a
  * click with a plain ring (a slot, to be typed in), a double-click opens template mode on them, and a drag on one
- * its lock holds is refused out loud. In template mode the flow is inert under a veil and only the template's nodes
+ * its lock holds is refused out loud (in a Focused document a double-click on one does nothing). In template mode the flow is inert under a veil and only the template's nodes
  * take the pointer; Escape, the banner's Done or a double-click on the veil leave. This hook holds what the page
  * needs for that, besides the chrome itself: which regions take the pointer and how they look, what a click and a
  * double-click do, the refused drag, the first-page start being dragged, the Position switch, and what the page
@@ -20,6 +20,7 @@ import { useTypstFirstTopDrag, type TypstFirstTopDrag } from './useTypstFirstTop
 import { useTypstPositionSwitch } from './useTypstPositionSwitch'
 
 // -- Utils Imports --
+import { densityOf } from '../lib/typst/model/density'
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { isSlot } from '../lib/typst/model/slotSetting'
 import { tooTallCopies } from '../lib/typst/press/repeatChrome'
@@ -113,6 +114,8 @@ export function useTypstTemplateCanvas({ canvasRef, drawnDocument, pages, region
       takeDoubleClick: (nodeId, page) => {
          const action = doubleClickAction(document, nodeId, mode)
          if (action.kind === 'edit') return false
+         // Focused has no way into the page template: the double-click is taken and does nothing.
+         if (densityOf(document) === 'focused') return true
          editing.enterTemplate(action.masterId, action.selectId, page)
          return true
       },

@@ -304,6 +304,17 @@ describe('the keys while typing', () => {
       expect(document.body.querySelector('[data-context-menu]')).not.toBeNull()
    })
 
+   it('opens the menu with Shift+F10 from the page\'s own text input, and with no other key from it', () => {
+      render()
+      clickRegion('paragraph')
+      keyDown(canvas(), { key: 'Enter', code: 'Enter' })
+      const pageInput = inputOnCanvas(true)
+      keyDown(pageInput, { key: 'd', code: 'KeyD', ctrlKey: true })
+      expect(stage.commits).toEqual([])
+      expect(keyDown(pageInput, { key: 'F10', code: 'F10', shiftKey: true }).defaultPrevented).toBe(true)
+      expect(document.body.querySelector('[data-context-menu]')).not.toBeNull()
+   })
+
    it('leaves the keys of an input it does not own alone: Escape and Delete there keep typing on', () => {
       render()
       clickRegion('paragraph')

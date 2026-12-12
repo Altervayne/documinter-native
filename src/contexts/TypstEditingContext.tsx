@@ -11,6 +11,8 @@
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
 import { createContext, useContext, useInsertionEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { densityOf } from '../lib/typst/model/density'
+import type { CatalogDensity } from '../lib/typst/blockKinds'
 import type { ToastAction } from './ToastContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, OperationResult, SampleId, TrackSize, TypstDocument } from '../lib/typst/model/types'
@@ -131,6 +133,8 @@ export interface TypstTabState {
    showRulers:    boolean
    /** The page templates' guides on the page (View > Page view > Guides, Ctrl+;): a view setting for the app. */
    showGuides:    boolean
+   /** The document's density level, read here so a panel that only filters by it need not follow every edit. */
+   density:       CatalogDensity
    selectedId:    NodeId | null
    /** The page the selection was clicked on, whose instance of it gets the handles; null when it was made off the
     *  page (a panel, an undo), which shows them on its first page. */
@@ -266,8 +270,8 @@ export interface TypstEditingCommands {
    stopEditing:      () => void
 }
 
-/** The whole editing seam, as App builds it for the provider. */
-export interface TypstEditing extends TypstTabState, TypstEditingCommands {
+/** The whole editing seam, as App builds it for the provider. The density level is read off its document. */
+export interface TypstEditing extends Omit<TypstTabState, 'density'>, TypstEditingCommands {
    document: TypstDocument
 }
 
@@ -354,6 +358,7 @@ function tabStateOf(editing: TypstEditing): TypstTabState {
       zoom:              editing.zoom,
       showRulers:        editing.showRulers,
       showGuides:        editing.showGuides,
+      density:           densityOf(editing.document),
       selectedId:        editing.selectedId,
       selectedPage:      editing.selectedPage,
       selectedCopy:      editing.selectedCopy,

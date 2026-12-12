@@ -100,6 +100,12 @@
   to   { opacity: 1; transform: scale(1); }
 }
 
+/* The blink of the caret of text typed on the Typst page: shown for the first half of each period, so a caret
+   restarted by a move shows solid for half a period first. */
+@keyframes typst-caret-blink {
+  50% { opacity: 0; }
+}
+
 /* ============================================================
    Overflow navigator (molecules/OverflowNavigator). Editor chrome, so it lives here, not in the
    exported doc.css. It borrows the amber "danger zone" palette of the page overflow shade / note (same
