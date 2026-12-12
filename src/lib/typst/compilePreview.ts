@@ -501,7 +501,7 @@ function startNativeCompile(
             }
             if (merged === null) return { ...failedPreviewResult(['the preview named a page it never sent']), transfer }
             const imagePage = priorityPage === null ? undefined : result.pages[priorityPage.page]
-            if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image)
+            if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image, priorityPage.page)
             return { ...placeDiagnostics(result, bundle.sourceMap, merged), transfer }
          }
       } catch (error) {

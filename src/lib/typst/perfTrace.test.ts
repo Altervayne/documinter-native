@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 
 import {
+   noteStalePageImageSkipped,
    afterNextPaint, beginCompileTrace, describeLongFrame, finishTraceWithoutImage, noteEditOrigin, notePageImageRequested,
    notePageImageShown, noteTraceResync, percentile, segmentDurations, setTracePage, summarizeSegments, takeEditOrigin,
    type AppliedCompileTrace, type CompileTraceSample, type SegmentDurations,
@@ -326,9 +327,19 @@ describe('perfTrace', () => {
       it('ends its line with the bytes the compile sent and received', () => {
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          finishTraceWithoutImage(beginCompileTrace({ ...APPLIED, requestBytes: 2048, responseBytes: 31_744 }))
-         expect(log.mock.calls[0][0]).toMatch(/total [0-9.]+ ms \| bytes 2\.0 kB \/ 31\.0 kB$/)
+         expect(log.mock.calls[0][0]).toMatch(/total [0-9.]+ ms \| bytes 2\.0 kB \/ 31\.0 kB \| skipped 0$/)
          finishTraceWithoutImage(beginCompileTrace(APPLIED))
-         expect(log.mock.calls[1][0]).toMatch(/\| bytes - \/ -$/)
+         expect(log.mock.calls[1][0]).toMatch(/\| bytes - \/ - \| skipped 0$/)
+      })
+
+      it('counts the stale images skipped since the last line, then starts over', () => {
+         const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+         noteStalePageImageSkipped()
+         noteStalePageImageSkipped()
+         finishTraceWithoutImage(beginCompileTrace(APPLIED))
+         finishTraceWithoutImage(beginCompileTrace(APPLIED))
+         expect(log.mock.calls[0][0]).toMatch(/\| skipped 2$/)
+         expect(log.mock.calls[1][0]).toMatch(/\| skipped 0$/)
       })
 
       it('logs a resync only while the trace is on', () => {

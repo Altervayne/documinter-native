@@ -185,3 +185,82 @@ describe('an image that came with the compile', () => {
       expect(requested).toEqual(['blob:priority', 'c/1000.png'])
    })
 })
+
+describe('latest wins', () => {
+   let revoked: string[]
+   let created: number
+
+   beforeEach(() => {
+      revoked = []
+      created = 0
+      Object.assign(URL, {
+         createObjectURL: () => `blob:${++created}`,
+         revokeObjectURL: (url: string) => revoked.push(url),
+      })
+   })
+
+   afterEach(() => {
+      Reflect.deleteProperty(URL, 'createObjectURL')
+      Reflect.deleteProperty(URL, 'revokeObjectURL')
+   })
+
+   it('decodes and shows only the newest of three quick hashes, keeping the first image until then', async () => {
+      renderImage('a', 600)
+      await decode('a/1000.png')
+
+      renderImage('b', 600)
+      renderImage('c', 600)
+      renderImage('d', 600)
+      expect(shownSource()).toBe('a/1000.png')
+      expect(hasCatchUpDot()).toBe(true)
+
+      // The stale ones finish late and are ignored.
+      await act(async () => decodes.get('b/1000.png')?.())
+      await act(async () => decodes.get('c/1000.png')?.())
+      expect(shownSource()).toBe('a/1000.png')
+
+      await decode('d/1000.png')
+      expect(shownSource()).toBe('d/1000.png')
+      expect(shown).toEqual(['a', 'd'])
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+   })
+
+   it('ends the request of a stale load', async () => {
+      renderImage('a', 600)
+      const stale = new Set<string | null>()
+      const original = HTMLImageElement.prototype.removeAttribute
+      HTMLImageElement.prototype.removeAttribute = function (this: HTMLImageElement, name: string): void {
+         if (name === 'src') stale.add(this.getAttribute('src'))
+         original.call(this, name)
+      }
+      try {
+         renderImage('b', 600)
+      } finally {
+         HTMLImageElement.prototype.removeAttribute = original
+      }
+      expect([...stale]).toEqual(['a/1000.png'])
+   })
+
+   it('does not decode a prefetched image that a newer one for its page replaced, and revokes its Blob URL', async () => {
+      prefetchPageImage('b', 1, new Uint8Array([137, 80, 78, 71]), 0)
+      prefetchPageImage('c', 1, new Uint8Array([137, 80, 78, 71]), 0)
+      expect(revoked).toEqual(['blob:1'])
+
+      renderImage('c', 600)
+      expect(requested).toEqual(['blob:1', 'blob:2'])
+      await decode('blob:2')
+      expect(shownSource()).toBe('blob:2')
+      expect(shown).toEqual(['c'])
+      expect(revoked).toEqual(['blob:1', 'blob:2'])
+   })
+
+   it('frees the Blob URL of a taken prefetched image that a newer hash drops', async () => {
+      prefetchPageImage('b', 1, new Uint8Array([137, 80, 78, 71]), 0)
+      renderImage('b', 600)
+      renderImage('c', 600)
+      expect(revoked).toEqual(['blob:1'])
+      expect(requested).toEqual(['blob:1', 'c/1000.png'])
+      await decode('c/1000.png')
+      expect(shown).toEqual(['c'])
+   })
+})

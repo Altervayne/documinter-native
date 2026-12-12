@@ -29,7 +29,8 @@
  *   paint    image swapped in (or, with no image, result applied) -> the first task after the next animation frame
  *   total    edit origin -> painted
  * After the segments, `bytes` gives what the compile sent to the native command and received back, summed over its
- * invokes. A preview compile that had to send a file in full again, or ask for every page, logs a `resync` line.
+ * invokes, and `skipped` how many stale page images (a newer one for the same page had replaced them) were dropped
+ * unshown since the last line. A preview compile that had to send a file in full again, or ask for every page, logs a `resync` line.
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
  * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segments
  * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
@@ -139,6 +140,7 @@ let editOriginAtMs: number | null = null
 let tracePage: number | null = null
 let longFrameObserver: PerformanceObserver | null = null
 let isClearingResourceTimings = false
+let staleImagesSkipped = 0
 
 // ###########
 // # HELPERS #
@@ -296,6 +298,12 @@ export function notePageImageRequested(url: string): void {
    if (pendingTrace !== null && !pendingTrace.requestedAtByUrl.has(url)) pendingTrace.requestedAtByUrl.set(url, nowMs())
 }
 
+/** A page image that a newer one for the same page made stale was dropped without being shown. The count
+ *  is logged with the next sample and starts over. */
+export function noteStalePageImageSkipped(): void {
+   staleImagesSkipped += 1
+}
+
 /** A page in or near view swapped in its newest image, requested under the open trace: the first one closes the
  *  image segments, or with a trace page set, only that page's swap does. `cameWithCompile` when the image's bytes
  *  came in the compile's response rather than through its URL. */
@@ -325,7 +333,8 @@ export function recordCompileSample(sample: CompileTraceSample): void {
    sampleCount += 1
 
    const line = SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
-   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)}`)
+   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)} | skipped ${staleImagesSkipped}`)
+   staleImagesSkipped = 0
 
    if (sampleCount % SUMMARY_EVERY === 0) {
       console.log(`[typst-perf] last ${recentSamples.length} samples (ms)`)

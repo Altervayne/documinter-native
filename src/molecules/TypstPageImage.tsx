@@ -20,7 +20,7 @@ import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 // -- Lib / Hook Imports --
 import { pageImageUrl, pagePixelsPerPt, requestedPixelsPerPt, takePrefetchedPageImage } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
-import { notePageImageRequested, notePageImageShown } from '../lib/typst/perfTrace'
+import { notePageImageRequested, notePageImageShown, noteStalePageImageSkipped } from '../lib/typst/perfTrace'
 import { reportError } from '../lib/errors'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 
@@ -54,7 +54,12 @@ interface ImageLoads {
    shownSequence: number
    shownUrl:      string | null
    newestUrl:     string | null
-   inFlight:      Set<string>
+   inFlight:      Map<string, InFlightLoad>
+}
+
+/** A load that has started: dropping it stops its request, ignores its decode and frees its Blob URL. */
+interface InFlightLoad {
+   cancel: () => void
 }
 
 /** The image on screen: the page hash it shows and the density it was rasterized at. */
@@ -70,7 +75,7 @@ interface ShownImage {
 export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthPx, standbyWidthPx, docTheme, pageLoads, onShown, children }: TypstPageImageProps) {
    const boxRef   = useRef<HTMLDivElement>(null)
    const slotRef  = useRef<HTMLDivElement>(null)
-   const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Set() })
+   const loadsRef = useRef<ImageLoads>({ started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Map() })
    const devicePixelRatio = useDevicePixelRatio()
    const [isNear, setNear] = useState(false)
    const [shown, setShown] = useState<ShownImage | null>(null)
@@ -94,34 +99,51 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
       if (url === null || pixelsPerPt === null) return
       const loads = loadsRef.current
       loads.newestUrl = url
-      if (loads.shownUrl === url) {
-         // Back to the shown image (an undo): whatever is still loading is older and must not land.
-         loads.shownSequence = loads.started
-         return
+      // A newer image for this page makes every load still running for another URL stale: stop it now, so only the
+      // newest decodes and a stale one can never land.
+      for (const [staleUrl, stale] of [...loads.inFlight]) {
+         if (staleUrl === url) continue
+         stale.cancel()
+         noteStalePageImageSkipped()
       }
-      if (loads.inFlight.has(url)) return
+      // Back to the shown image (an undo) needs no load.
+      if (loads.shownUrl === url || loads.inFlight.has(url)) return
 
       const hash = page.hash
       const density = pixelsPerPt
       const isInView = isNear
       const load = async (): Promise<void> => {
+         // Started late by the scheduler, after a newer image was asked for.
+         if (url !== loads.newestUrl) {
+            noteStalePageImageSkipped()
+            return
+         }
          const sequence = ++loads.started
-         loads.inFlight.add(url)
          if (isInView) notePageImageRequested(url)
          const prefetched = takePrefetchedPageImage(hash, density)
          const image = prefetched?.image ?? new Image()
          if (prefetched === null) image.src = url
+         let isCancelled = false
+         const entry: InFlightLoad = {
+            cancel: () => {
+               isCancelled = true
+               loads.inFlight.delete(url)
+               // An empty source ends a request still running.
+               if (prefetched === null) image.removeAttribute('src')
+               else prefetched.release()
+            },
+         }
+         loads.inFlight.set(url, entry)
          try {
             await (prefetched?.decoded ?? image.decode())
          } catch (error) {
-            // The page keeps the image it shows.
-            reportError('typst.page-image', error)
+            if (!isCancelled) reportError('typst.page-image', error)
             return
          } finally {
-            loads.inFlight.delete(url)
+            if (loads.inFlight.get(url) === entry) loads.inFlight.delete(url)
          }
          const slot = slotRef.current
-         if (slot === null || sequence <= loads.shownSequence) return
+         if (isCancelled || slot === null || sequence <= loads.shownSequence) return
          loads.shownSequence = sequence
          loads.shownUrl = url
          image.alt = ''
