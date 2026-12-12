@@ -116,7 +116,6 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/TypstPenOverlay.tsx':                          { uses: 1, roles: ['active'] },
    'molecules/TypstPathPointChrome.tsx':                     { uses: 1, roles: ['active'] },
    'organisms/TypstFooterBar/index.tsx':                     { uses: 1, roles: ['active'] },
-   'organisms/TypingSpike/TypingSpikeOverlay.tsx':           { uses: 1,  roles: ['focus'] },
    'organisms/WorkspaceLayout.tsx':                          { uses: 3,  roles: ['active'] },
    'organisms/WysiwygArea/index.tsx':                        { uses: 3,  roles: ['active'] },
 }

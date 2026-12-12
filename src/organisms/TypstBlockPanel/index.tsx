@@ -132,11 +132,12 @@ export function TypstBlockPanel() {
 
    const { location } = operations
    const { node } = location
-   const isFilled = location.region !== 'flow' && canvasModeOf(editing.templateMode) === 'content'
+   const mode = canvasModeOf(editing.templateMode)
+   const isFilled = location.region !== 'flow' && mode === 'content'
    const hasFields = chips?.hasFields === true
    const leaf = panelLeafOf(node)
    const item = framedItemOf(node, location.region, location.parent.kind)
-   const sections = blockPanelSections(editing.document, node.id, { isFilled, hasFields })
+   const sections = blockPanelSections(editing.document, node.id, { isFilled, hasFields, mode })
    const openEditorBeside = (nodeId: NodeId, anchor: HTMLElement): void => editing.openEditor({ nodeId, anchorRect: anchor.getBoundingClientRect() })
    const addedKey = (id: BlockPanelSectionId): string => `${node.id}:${id}`
 

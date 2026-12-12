@@ -5,7 +5,7 @@ import { flowDocument, imageLeaf, leaf, testMaster } from './emitTestDocuments'
 import { findNode } from './model/nodeIndex'
 import { compare, visibility } from './model/fixtures'
 import { nameTargetOf, renameNameTarget } from './model/placedName'
-import type { BlockPanelSectionId } from './blockPanelSections'
+import type { BlockPanelContext, BlockPanelSectionId } from './blockPanelSections'
 import type { BlockNode, FlowNode, GridNode, PlacedNode, RepeatNode, TypstDocument } from './model/types'
 
 // The Block panel's sections: one fixed order, the sections each node kind shows, the optional ones in use, the
@@ -13,8 +13,8 @@ import type { BlockNode, FlowNode, GridNode, PlacedNode, RepeatNode, TypstDocume
 // rules), filled template content, and the name the header renames.
 
 const at = { dx: { unit: 'mm', value: 10 }, dy: { unit: 'mm', value: 10 } } as const
-const plain = { isFilled: false, hasFields: false }
-const withFields = { isFilled: false, hasFields: true }
+const plain: BlockPanelContext = { isFilled: false, hasFields: false, mode: 'template' }
+const withFields: BlockPanelContext = { isFilled: false, hasFields: true, mode: 'template' }
 
 function paragraph(extra: Partial<BlockNode> = {}): BlockNode {
    return leaf('text', 'p', { richText: [{ text: 'Claire Vasseur' }], ...extra })
@@ -45,6 +45,28 @@ function footerDocument(cellBody: FlowNode): TypstDocument {
    }
    return flowDocument([leaf('flow', 'p')], { masters: [testMaster({ footer: [grid] })] })
 }
+
+describe('text typed on the page', () => {
+   const content: BlockPanelContext = { isFilled: false, hasFields: false, mode: 'content' }
+
+   it('has no Content section in content mode, and keeps it in template mode', () => {
+      const document = flowDocument([paragraph(), leaf('quote', 'quote', { richText: [{ text: 'Mot' }] }), leaf('heading', 'h2', { richText: [{ text: 'Titre' }] })])
+      for (const nodeId of ['text', 'quote', 'heading']) {
+         expect(ids(document, nodeId, content), nodeId).not.toContain('content')
+         expect(ids(document, nodeId), nodeId).toContain('content')
+      }
+   })
+
+   it('keeps a callout its Content section, for its color', () => {
+      const document = flowDocument([leaf('note', 'callout', { style: 'info', richText: [{ text: 'Info' }] })])
+      expect(ids(document, 'note', content)).toContain('content')
+   })
+
+   it('keeps the Content section of text typed in a window: a placed item that is no slot', () => {
+      const document = flowDocument([{ ...frame([paragraph()]), id: 'box' }])
+      expect(ids(document, 'box', content)).toContain('content')
+   })
+})
 
 describe('the section order', () => {
    it('is one fixed list', () => {
@@ -128,10 +150,13 @@ describe('the section order', () => {
 
    it('shows only what filling allows on page template content outside template mode', () => {
       const document = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph({ slot: { label: 'Recipient', placeholder: '' } })]), align: 'top-left' }] })] })
-      expect(ids(document, 'box', { isFilled: true, hasFields: true })).toEqual(['content'])
+      // The slot is typed on the page, so filling shows no Content field for it.
+      expect(ids(document, 'box', { isFilled: true, hasFields: true, mode: 'content' })).toEqual([])
       expect(filledContentOf(document, 'box').text?.id).toBe('text')
+      const open = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left' }] })] })
+      expect(ids(open, 'box', { isFilled: true, hasFields: false, mode: 'content' })).toEqual(['content'])
       const locked = flowDocument([leaf('flow', 'p')], { masters: [testMaster({ items: [{ ...frame([paragraph()]), align: 'top-left', lock: 'locked' }] })] })
-      expect(ids(locked, 'box', { isFilled: true, hasFields: false })).toEqual([])
+      expect(ids(locked, 'box', { isFilled: true, hasFields: false, mode: 'content' })).toEqual([])
    })
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FIELD_CHIP_TEXT } from '../inline'
 import { readTestsFile } from './pressGate/goldenFolder'
-import { caretKeyResult, type CaretKeyResult, type CaretSelection, type CaretSpot } from './caretNavigation'
+import { arrowStepOf, caretCrossing, caretKeyResult, crossingSpot, tabStepOf, type CaretKeyResult, type CaretSelection, type CaretSpot } from './caretNavigation'
 import { caretAt, caretPlace, printingsOf, type FieldPrinting } from './textGeometry'
 import type { FieldGeometry } from './compilePreview'
 
@@ -161,5 +161,84 @@ describe('the caret keys', () => {
       expect(press('Enter', caretOf(4))).toBeNull()
       expect(press('Escape', caretOf(4))).toBeNull()
       expect(press('ArrowUp', caretOf(4), { alt: true })).toBeNull()
+   })
+})
+
+function crossing(key: string, selection: CaretSelection, options: Press = {}): ReturnType<typeof caretCrossing> {
+   const { shift = false, ctrl = false, alt = false, modelText = PARAGRAPH, shownText = PARAGRAPH, printing = PRINTING } = options
+   return caretCrossing({ key, shiftKey: shift, ctrlKey: ctrl, altKey: alt, metaKey: false }, selection, { modelText, shownText, printing })
+}
+
+describe('the arrows at a field\'s edge', () => {
+   it('cross back with Left at the start and forward with Right at the end, and not inside the field', () => {
+      expect(crossing('ArrowLeft', caretOf(0))).toEqual({ step: -1, isVertical: false, goalX: null })
+      expect(crossing('ArrowRight', caretOf(PARAGRAPH.length))).toEqual({ step: 1, isVertical: false, goalX: null })
+      expect(crossing('ArrowLeft', caretOf(1))).toBeNull()
+      expect(crossing('ArrowRight', caretOf(PARAGRAPH.length - 1))).toBeNull()
+   })
+
+   it('cross with Up on the first line and Down on the last, carrying the caret\'s x', () => {
+      const place = caretPlace(PRINTING, 5)
+      const up = crossing('ArrowUp', caretOf(5))
+      expect(up).toEqual({ step: -1, isVertical: true, goalX: place?.x })
+      const lastLine = caretOf(PARAGRAPH.length)
+      expect(crossing('ArrowDown', lastLine)?.step).toBe(1)
+      expect(crossing('ArrowUp', lastLine)).toBeNull()
+      expect(crossing('ArrowDown', caretOf(5))).toBeNull()
+   })
+
+   it('keep the remembered x of a run of Up and Down', () => {
+      expect(crossing('ArrowUp', caretOf(5, 5, false, 123))?.goalX).toBe(123)
+   })
+
+   it('stay inside the field for Shift, Alt, a selection, a missing geometry, and any other key', () => {
+      expect(crossing('ArrowLeft', caretOf(0), { shift: true })).toBeNull()
+      expect(crossing('ArrowRight', caretOf(PARAGRAPH.length), { alt: true })).toBeNull()
+      expect(crossing('ArrowLeft', caretOf(3, 0))).toBeNull()
+      expect(crossing('ArrowUp', caretOf(5), { printing: null })).toBeNull()
+      expect(crossing('ArrowUp', caretOf(5), { ctrl: true })).toBeNull()
+      expect(crossing('Home', caretOf(0))).toBeNull()
+      expect(crossing('a', caretOf(0))).toBeNull()
+   })
+
+   it('land at the end of the field they go back into and the start of the one they go forward into', () => {
+      const field = { modelText: PARAGRAPH, shownText: PARAGRAPH, printing: null }
+      expect(crossingSpot({ step: -1, isVertical: false, goalX: null }, field)).toEqual(spot(PARAGRAPH.length))
+      expect(crossingSpot({ step: 1, isVertical: false, goalX: null }, field)).toEqual(spot(0))
+   })
+
+   it('land on the last line going up and the first going down, at the carried x', () => {
+      const field = { modelText: PARAGRAPH, shownText: PARAGRAPH, printing: PRINTING }
+      const goalX = caretPlace(PRINTING, 5)?.x ?? 0
+      const up = crossingSpot({ step: -1, isVertical: true, goalX }, field)
+      const down = crossingSpot({ step: 1, isVertical: true, goalX }, field)
+      expect(lineOfSpot(up)).toBe(2)
+      expect(lineOfSpot(down)).toBe(0)
+      expect(up.goalX).toBe(goalX)
+      expect(down.offset).toBe(5)
+   })
+
+   it('land at an end when the field has no geometry yet, even for a vertical key', () => {
+      const field = { modelText: 'abc', shownText: null, printing: null }
+      expect(crossingSpot({ step: -1, isVertical: true, goalX: 40 }, field).offset).toBe(3)
+      expect(crossingSpot({ step: 1, isVertical: true, goalX: 40 }, field).offset).toBe(0)
+   })
+})
+
+describe('the keys that walk the fields', () => {
+   const event = (key: string, init: Partial<Parameters<typeof tabStepOf>[0]> = {}): Parameters<typeof tabStepOf>[0] => ({ key, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...init })
+
+   it('read Tab as forward and Shift+Tab as back, and nothing with another modifier', () => {
+      expect(tabStepOf(event('Tab'))).toBe(1)
+      expect(tabStepOf(event('Tab', { shiftKey: true }))).toBe(-1)
+      expect(tabStepOf(event('Tab', { ctrlKey: true }))).toBeNull()
+      expect(tabStepOf(event('Enter'))).toBeNull()
+   })
+
+   it('read a plain arrow as a step off a selected image', () => {
+      expect(arrowStepOf(event('ArrowLeft'))).toEqual({ step: -1, isVertical: false })
+      expect(arrowStepOf(event('ArrowDown'))).toEqual({ step: 1, isVertical: true })
+      expect(arrowStepOf(event('ArrowDown', { shiftKey: true }))).toBeNull()
+      expect(arrowStepOf(event('Home'))).toBeNull()
    })
 })

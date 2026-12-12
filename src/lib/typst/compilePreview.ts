@@ -36,7 +36,6 @@ import {
 import { collectImageDataUrls, isMissingAssetMessage, type AssetPathResolver } from './assetTable'
 import { nativeAssetTable, reregisterNativeAssets } from './nativeAssetTable'
 import { textLeafTable } from './textLeafTable'
-import { sendsLeafTable } from './typingSpike/spikeFlag'
 import { prefetchPageImage } from './pageImage'
 import { checkedSplice, type CheckedSplice } from './sourceSplice'
 import {
@@ -462,7 +461,7 @@ function startNativeCompile(
    const files = bundleFiles(bundle)
    const requestParts = {
       nodes: [...nodeTable(bundle.sourceMap), ...atomTable(bundle.sourceMap), ...rangeAtomTable(bundle.sourceMap, document)],
-      ...(sendsLeafTable() ? { leaves: textLeafTable(bundle.sourceMap) } : {}),
+      leaves: textLeafTable(bundle.sourceMap),
       ...(priorityPage === null ? {} : { priorityPage }),
    }
    const pages = session?.pages ?? createPreviewPageStore()

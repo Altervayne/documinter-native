@@ -110,7 +110,7 @@ function Canvas() {
       quarantine:       new Map(),
       onGoToError:      () => {},
    })
-   const input = createElement(TypstTextInput, { store: text.store, field, inputRef: text.inputRef, canvasRef: scrollRef })
+   const input = createElement(TypstTextInput, { store: text.store, field, inputRef: text.inputRef, canvasRef: scrollRef, documentKey: 'tab' })
    const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => { textKeys(event) }
    return createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onKeyDown }, input, page)
 }

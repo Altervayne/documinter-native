@@ -80,7 +80,7 @@ interface TextEditingOptions {
 export interface TypstTextEditingControls {
    store:     TextCaretStore
    field:     EditedField | null
-   inputRef:  RefObject<HTMLTextAreaElement | null>
+   inputRef:  RefObject<HTMLElement | null>
    /** The caret's keys, for the text keys' first pass; true when one took the key. */
    caretKeys: (event: KeyboardEvent<HTMLElement>) => boolean
    /** A press on a region: true when it placed the caret, and the region's own press stands down. */
@@ -123,7 +123,7 @@ function sameTarget(first: TypstTextEditing, second: TypstTextEditing): boolean 
 
 /** The stored caret when it is the field's, clamped to its text; else a caret at the field's end (typing started
  *  from the keys). */
-function resolvedState(field: EditedField, state: TextCaretState | null): TextCaretState {
+export function resolvedCaretState(field: EditedField, state: TextCaretState | null): TextCaretState {
    if (state === null || !sameTarget(state.target, field.target)) {
       const end = field.modelText.length
       return { target: field.target, selection: { anchor: end, caret: { offset: end, prefersEnd: false, goalX: null } }, page: field.defaultPage, serial: 0 }
@@ -154,7 +154,7 @@ function editedFieldOf(
 
 /** What the page draws for a field and its caret state. */
 export function textCaretView(field: EditedField, stored: TextCaretState | null): TextCaretView {
-   const state = resolvedState(field, stored)
+   const state = resolvedCaretState(field, stored)
    const { anchor, caret } = state.selection
    const range: TextRange = { start: Math.min(anchor, caret.offset), end: Math.max(anchor, caret.offset) }
    const { modelText, shownText } = field
@@ -203,7 +203,7 @@ function entryAtPointer(root: HTMLElement, printing: FieldPrinting, clientX: num
 export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocument }: TextEditingOptions): TypstTextEditingControls {
    const editing = useTypstEditing()
    const [store] = useState(createTextCaretStore)
-   const inputRef = useRef<HTMLTextAreaElement>(null)
+   const inputRef = useRef<HTMLElement>(null)
    const isClickTakenRef = useRef(false)
    const { document } = editing
    const field = editedFieldOf(document, shownDocument, shownResult?.textGeometry ?? [], editing.textEditing, editing.selectedPage)
@@ -237,7 +237,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
       inputRef,
       caretKeys: event => {
          if (field === null) return false
-         const state = resolvedState(field, store.get())
+         const state = resolvedCaretState(field, store.get())
          const result = caretKeyResult(event, state.selection, {
             modelText: field.modelText,
             shownText: field.shownText,

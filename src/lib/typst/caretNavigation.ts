@@ -3,8 +3,9 @@
  * code point of the model's text (a chip is one), Ctrl or Command with them a word; Up, Down, Home and End read the
  * shown compile's geometry, the caret's offset rebased into the printed text, moved there and rebased back. Up and
  * Down keep the x a run of them aims for. Shift extends the selection from its anchor; without it a selection
- * collapses to its edge. Ctrl+A selects the field. A caret never leaves its field: at an edge the key is taken and
- * nothing moves.
+ * collapses to its edge. Ctrl+A selects the field. A caret never leaves its field by itself: at an edge the key is
+ * taken and nothing moves; `caretCrossing` names the arrow at an edge that goes on to the neighbouring field, and
+ * `crossingSpot` where it lands there.
  */
 
 // -- Utils Imports --
@@ -42,6 +43,14 @@ export interface CaretKeyField {
    modelText: string
    shownText: string | null
    printing:  FieldPrinting | null
+}
+
+/** An arrow at a field's edge that goes on to the neighbouring field: the way it goes in reading order, whether it is
+ *  Up or Down, and the x a vertical one carries over. */
+export interface CaretCrossing {
+   step:       -1 | 1
+   isVertical: boolean
+   goalX:      number | null
 }
 
 /** A key's effect: the selection it leaves, `'stay'` for a caret key that moves nothing (an edge, no geometry), or
@@ -84,8 +93,11 @@ function lineStep(caret: CaretSpot, field: CaretKeyField, direction: -1 | 1): Ca
    const lines = linesOf(printing)
    const index = lines.findIndex(line => line.entry === place.entry && line.line === place.line) + direction
    if (index < 0 || index >= lines.length) return null
-   const target = lines[index]
-   const goalX = caret.goalX ?? place.x
+   return spotOnLine(printing, lines[index], caret.goalX ?? place.x, shownText, modelText)
+}
+
+/** The caret at the nearest offset to an x on one line of a printing, as the model's offset. */
+function spotOnLine(printing: FieldPrinting, target: { entry: number; line: number }, goalX: number, shownText: string, modelText: string): CaretSpot {
    const boundaries = new Set(codePointBoundaries(shownText))
    const landed = offsetOnLine(printing, target.entry, target.line, goalX, inner => boundaries.has(inner))
    // The end of a soft-broken line is also the next line's start: draw it on the line it was found on.
@@ -168,4 +180,56 @@ export function caretKeyResult(event: CaretKeyEvent, selection: CaretSelection, 
    }
    if (spot === null) return 'stay'
    return { anchor: event.shiftKey ? anchor : spot.offset, caret: spot }
+}
+
+/**
+ * The arrow at the edge of the caret's field that moves on to the neighbouring one, or null when the key is not one or
+ * the caret is not at the edge. Left and Up go back, Right and Down forward; Shift only extends inside the field, and
+ * Up and Down need the field's geometry (without it the key stays).
+ */
+export function caretCrossing(event: CaretKeyEvent, selection: CaretSelection, field: CaretKeyField): CaretCrossing | null {
+   if (event.shiftKey || event.altKey || caretKeyResult(event, selection, field) !== 'stay') return null
+   switch (event.key) {
+      case 'ArrowLeft':  return { step: -1, isVertical: false, goalX: null }
+      case 'ArrowRight': return { step: 1, isVertical: false, goalX: null }
+      case 'ArrowUp':
+      case 'ArrowDown': {
+         const { shownText, printing, modelText } = field
+         if (shownText === null || printing === null || event.ctrlKey || event.metaKey) return null
+         const place = caretPlace(printing, rebaseBetween(modelText, shownText, selection.caret.offset), selection.caret.prefersEnd)
+         if (place === null) return null
+         return { step: event.key === 'ArrowUp' ? -1 : 1, isVertical: true, goalX: selection.caret.goalX ?? place.x }
+      }
+      default:           return null
+   }
+}
+
+/** Where a crossing lands in the next field: the end of the field it goes back into, the start of the one it goes
+ *  forward into; a vertical one the last or first line at the carried x, when the field has geometry. */
+export function crossingSpot(crossing: CaretCrossing, field: CaretKeyField): CaretSpot {
+   const { modelText, shownText, printing } = field
+   if (crossing.isVertical && crossing.goalX !== null && shownText !== null && printing !== null) {
+      const lines = linesOf(printing)
+      const target = crossing.step === -1 ? lines.at(-1) : lines[0]
+      if (target !== undefined) return spotOnLine(printing, target, crossing.goalX, shownText, modelText)
+   }
+   return { offset: crossing.step === -1 ? modelText.length : 0, prefersEnd: false, goalX: crossing.goalX }
+}
+
+/** Tab's way through the fields: forward, Shift+Tab back; null for any other key. */
+export function tabStepOf(event: CaretKeyEvent): 1 | -1 | null {
+   if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return null
+   return event.shiftKey ? -1 : 1
+}
+
+/** A plain arrow, the keys that move off a selected image. */
+export function arrowStepOf(event: CaretKeyEvent): { step: -1 | 1; isVertical: boolean } | null {
+   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return null
+   switch (event.key) {
+      case 'ArrowLeft':  return { step: -1, isVertical: false }
+      case 'ArrowRight': return { step: 1, isVertical: false }
+      case 'ArrowUp':    return { step: -1, isVertical: true }
+      case 'ArrowDown':  return { step: 1, isVertical: true }
+      default:           return null
+   }
 }

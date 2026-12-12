@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { FIELD_CHIP_TEXT, fieldChipRun } from '../../inline'
 import { buildPressFixture, buildTypstFixture, shownWhenPresent } from './fixtures'
 import { findNode } from './nodeIndex'
-import { editText, insertChipInContent, insertFieldChip, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
+import { editText, insertChipInContent, insertFieldChip, linkInlineContent, linkText, rebaseOffset, spliceInlineContent, spliceString } from './textEdits'
 import type { InlineContent } from '../../../types'
 import type { BlockNode, TypstDocument } from './types'
 
@@ -89,6 +89,28 @@ describe('editText', () => {
       expect(editText(document, { nodeId: 'columns-list', field: { kind: 'listItem', itemId: 'ghost' }, splice: insert }).document).toBe(document)
       expect(editText(document, { nodeId: 'nope', field: { kind: 'richText' }, splice: insert }).touched).toEqual([])
       expect(editText(document, { nodeId: 'paragraph', field: { kind: 'richText' }, splice: { offset: 50, deleteLength: 0, insert: 'x' } }).document).toBe(document)
+   })
+})
+
+describe('links', () => {
+   it('links a range, cut at its edges, and leaves a chip and a link already there alone', () => {
+      const chip = fieldChipRun('client.name')
+      const content: InlineContent = [{ text: 'Voir ' }, { text: 'www.a.fr', bold: true }, chip, { text: ' x' }]
+      expect(linkInlineContent(content, 5, 14, 'https://www.a.fr')).toEqual([
+         { text: 'Voir ' }, { text: 'www.a.fr', bold: true, link: 'https://www.a.fr' }, chip, { text: ' x' },
+      ])
+      const linked = [{ text: 'a', link: 'https://b.fr' }]
+      expect(linkInlineContent(linked, 0, 1, 'https://c.fr')).toBe(linked)
+      expect(linkInlineContent(content, 3, 3, 'https://a.fr')).toBeNull()
+      expect(linkInlineContent(content, 0, 99, 'https://a.fr')).toBeNull()
+   })
+
+   it('links a paragraph body and refuses a caption', () => {
+      const document = buildTypstFixture()
+      const result = linkText(document, 'paragraph', { kind: 'richText' }, 0, 7, 'https://a.fr')
+      expect(result.touched).toEqual(['paragraph'])
+      expect((findNode(result.document, 'paragraph')?.node as BlockNode).richText?.[0]).toEqual({ text: 'Bonjour', link: 'https://a.fr' })
+      expect(linkText(document, 'table', { kind: 'caption' }, 0, 2, 'https://a.fr').touched).toEqual([])
    })
 })
 

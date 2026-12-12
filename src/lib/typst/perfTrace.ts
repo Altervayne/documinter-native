@@ -36,8 +36,8 @@
  * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
  * requested since the compile was applied.
  *
- * To read it in a release build: run `localStorage.setItem('documinter-typst-perf', '1')` in the webview console,
- * reload, and type in a Typst document; every compile logs a `[typst-perf]` line.
+ * To read it in a release build: press Ctrl+Alt+Shift+T (perfTraceLog.ts), which turns it on and reloads, and type in
+ * a Typst document; every compile logs a `[typst-perf]` line, which the trace panel also shows and copies.
  */
 
 // #############
@@ -156,6 +156,17 @@ export function isPerfTraceEnabled(): boolean {
       return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1'
    } catch {
       // No storage, no trace.
+      return false
+   }
+}
+
+/** Turns the trace on or off; false when storage is blocked and nothing changed. */
+export function setPerfTraceEnabled(enabled: boolean): boolean {
+   try {
+      if (enabled) localStorage.setItem(STORAGE_KEY, '1')
+      else localStorage.removeItem(STORAGE_KEY)
+      return true
+   } catch {
       return false
    }
 }

@@ -214,11 +214,11 @@ afterEach(() => {
 })
 
 describe('the section order', () => {
-   it('opens a flow paragraph with Content, then its slot, layout, placed items and link, then Lives on', () => {
+   it('opens a flow paragraph, its text typed on the page, with its slot, layout, placed items and link, then Lives on', () => {
       show(flowDocument([paragraph()]), 'text')
       expect([headerKind(), headerName()]).toEqual(['Paragraph', 'Claire Vasseur'])
-      expect(sections()).toEqual(['content', 'slot', 'layout', 'placedItems', 'link'])
-      expect(sectionTitles()).toEqual(['Content', 'Fill-in slot', 'Layout', 'Placed items', 'Link'])
+      expect(sections()).toEqual(['slot', 'layout', 'placedItems', 'link'])
+      expect(sectionTitles()).toEqual(['Fill-in slot', 'Layout', 'Placed items', 'Link'])
       expect(labels(section('layout'))).toEqual(['Width', 'Alignment', 'Space above (em)', 'Space below (em)'])
       expect(isOpen('slot')).toBe(false)
       expect(button('Add: Fill-in slot')).toBeDefined()
@@ -301,7 +301,7 @@ describe('the Data section', () => {
 
 describe('collapsed sections', () => {
    it('stay collapsed for every node and across sessions, and collapse or expand all from More', () => {
-      show(flowDocument([paragraph(), leaf('second', 'h4', { richText: [{ text: 'Subject' }] })]), 'text')
+      show(flowDocument([paragraph(), leaf('second', 'callout', { style: 'info', richText: [{ text: 'Subject' }] })]), 'text')
       toggle('layout')
       expect(isOpen('layout')).toBe(false)
       expect(labels(section('layout'))).toEqual([])
@@ -343,7 +343,7 @@ describe('changed values', () => {
    it('mark their section and reset each field to its default in one step', () => {
       show(flowDocument([paragraph({ align: 'right', spaceBelow: 1.2 })]), 'text')
       expect(section('layout').querySelector('[data-section-changed]')).not.toBeNull()
-      expect(section('content').querySelector('[data-section-changed]')).toBeNull()
+      expect(section('placedItems').querySelector('[data-section-changed]')).toBeNull()
       expect(resetOf('Alignment')?.title).toBe('Reset to Align left')
       expect(resetOf('Width')).toBeUndefined()
       click(resetOf('Alignment'))
@@ -435,7 +435,7 @@ describe('every field of the panel before its reorganization', () => {
       {
          name:   'a paragraph of a data document',
          scene:  () => [withData(flowDocument([paragraph()])), 'text', null],
-         labels: ['Content', 'Width', 'Alignment', 'Space above (em)', 'Space below (em)', 'Link id', 'Visibility', 'Style rules'],
+         labels: ['Width', 'Alignment', 'Space above (em)', 'Space below (em)', 'Link id', 'Visibility', 'Style rules'],
       },
       {
          name:   'a slot in a frame of a set height',
@@ -494,15 +494,27 @@ describe('every field of the panel before its reorganization', () => {
       })
    }
 
-   it('keeps the content of a text block, a title and filled template content', () => {
-      show(withData(flowDocument([paragraph()])), 'text')
+   it('keeps the content of text typed in a window, a title and filled template content', () => {
+      show(withData(flowDocument([frame(paragraph()), leaf('anchor', 'p')])), 'box')
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
       show(flowDocument([{ kind: 'title', id: 'title', richText: [{ text: 'Invoice' }] }]), 'title')
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
-      show(pageItemDocument(paragraph({ slot: { label: 'Recipient', placeholder: '' } })), 'box')
+      show(pageItemDocument(paragraph()), 'box')
       expect(sections()).toEqual(['content'])
       expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
       expect(container.querySelector('button[title="Rename"]')).toBeNull()
+   })
+
+   it('leaves out the Content field of text typed on the page, a callout keeping its color', () => {
+      show(pageItemDocument(paragraph({ slot: { label: 'Recipient', placeholder: '' } })), 'box')
+      expect(sections()).toEqual([])
+      show(flowDocument([leaf('note', 'callout', { style: 'info', richText: [{ text: 'Info' }] })]), 'note')
+      expect(section('content').querySelector('[data-rich="true"]')).toBeNull()
+      expect(section('content').textContent).not.toBe('')
+      show(flowDocument([leaf('quote', 'quote', { richText: [{ text: 'Mot' }], richAttribution: [{ text: 'Auteur' }] })]), 'quote')
+      expect(sections()).not.toContain('content')
+      show(flowDocument([paragraph()]), 'text', 'master')
+      expect(section('content').querySelector('[data-rich="true"]')).not.toBeNull()
    })
 
    it('keeps the name of a placed item and the size of a table and a grid in the header', () => {

@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { useAppShortcuts, type AppShortcutActions } from '../../hooks/useAppShortcuts'
 import { LENGTH_UNITS } from '../lengthUnits'
+import { tabStepOf } from '../typst/caretNavigation'
 import { canvasShortcutOf, type CanvasShortcut } from '../typst/canvasShortcuts'
 import { FIT_WIDTH, percentZoom, zoomShortcutOf, type ZoomCommand } from '../typst/canvasZoom'
 import { guideNudgeDirection, guideNudgeStepMm } from '../typst/guideGesture'
@@ -313,6 +314,32 @@ describe('the Typst page keys', () => {
 // ##############
 // # ZOOM KEYS  #
 // ##############
+
+describe('the text field keys', () => {
+   const STEP_OF: Partial<Record<ShortcutId, 1 | -1>> = { nextField: 1, previousField: -1 }
+   for (const [id, step] of Object.entries(STEP_OF) as [ShortcutId, 1 | -1][]) {
+      it(`${id}: every binding walks the fields ${step === 1 ? 'forward' : 'back'}, and no canvas shortcut reads it`, () => {
+         const surface = document.createElement('div')
+         surface.tabIndex = -1
+         document.body.appendChild(surface)
+         for (const chord of shortcutById(id).bindings) {
+            for (const { layout, init } of keydownsOf(chord)) {
+               let walked: number | null = null
+               let shortcut: CanvasShortcut | null = null
+               const listener = (event: KeyboardEvent): void => {
+                  walked = tabStepOf(event)
+                  shortcut = canvasShortcutOf(event, surface)
+               }
+               document.addEventListener('keydown', listener)
+               surface.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+               document.removeEventListener('keydown', listener)
+               expect(walked, `${id} ${layout}`).toBe(step)
+               expect(shortcut, `${id} ${layout}`).toBeNull()
+            }
+         }
+      })
+   }
+})
 
 describe('the pointer chords', () => {
    it('pickStacked: Ctrl+click presses no key, so no key matcher is asked to read it', () => {

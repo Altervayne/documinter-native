@@ -1,6 +1,6 @@
 /*
  * The Content section of page template content outside template mode, where the template is filled, not built: a
- * slot block's text (always typeable; a quote's source too), a page item's text when the frame's lock allows it, and
+ * page item's text when the frame's lock allows it and it is not a slot (a slot is typed on the page), and
  * an image's picture with Replace when the lock allows that. What the lock holds is said in the panel's notes.
  */
 
@@ -13,6 +13,7 @@ import { useTypstEditing } from '../../contexts/TypstEditingContext'
 import { useTypstNodeOperations } from '../../hooks/useTypstNodeOperations'
 import { filledContentOf } from '../../lib/typst/blockPanelSections'
 import { canReplaceImage } from '../../lib/typst/editPermissions'
+import { isTypableNode } from '../../lib/typst/typableFields'
 
 // -- Component Imports --
 import { PANEL_TEXT_CLASS } from '../../molecules/typstPanelClasses'
@@ -28,7 +29,10 @@ interface FilledContentFieldsProps {
 export function FilledContentFields({ nodeId, onOpenEditor }: FilledContentFieldsProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
-   const { text, image } = filledContentOf(editing.document, nodeId)
+   const filled = filledContentOf(editing.document, nodeId)
+   // A slot is typed on the page; only text the page does not take is typed here.
+   const text = filled.text !== null && isTypableNode(editing.document, filled.text.id, 'content') ? null : filled.text
+   const { image } = filled
    const operations = useTypstNodeOperations(text?.id ?? null)
    const textPlaceholder = text?.slot !== undefined && text.slot.placeholder.trim() !== '' ? text.slot.placeholder : t.typstCanvasContentPlaceholder
 

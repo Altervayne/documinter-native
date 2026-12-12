@@ -6,7 +6,8 @@
  *
  * The panel speaks for the selected node and, for a placed item holding one text block, for that block too: its
  * text, slot, layout and link show with the item's own placement and frame. A leaf edited in its window (a table,
- * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section. Data never shows for a
+ * a list, code, math, a graph, a diagram, a checklist, a divider) has no Content section, nor has text typed on the
+ * page in content mode, but for a callout's color. Data never shows for a
  * page break or a page number, and shows on any other node holding a repeat or rules, even outside a data
  * document. A Repeat has no text of its own: its Columns are its copies per line and their gap, its Layout the space
  * above and below the group. Outside template mode, page template content shows only what filling it allows. A shape
@@ -29,8 +30,10 @@ import { nodeBindings } from './model/propertyFrom'
 import { holdsTemplate } from './model/repeatPlacement'
 import { canBeSlot, isSlotEligible, slotFrameOf } from './model/slotSetting'
 import { templateEntryOf } from './templateMode'
+import { isTypableNode } from './typableFields'
 
 // -- Type Imports --
+import type { CanvasMode } from './editPermissions'
 import type { BlockNode, FlowNode, NodeId, PlacedNode, SlotSetting, TypstDocument } from './model/types'
 import type { T } from '../i18n'
 
@@ -49,6 +52,8 @@ export interface BlockPanelContext {
    isFilled:  boolean
    /** The document reads data fields. */
    hasFields: boolean
+   /** The page's mode: in content mode text typed on the page has no Content field. */
+   mode:      CanvasMode
 }
 
 export interface BlockPanelSection {
@@ -155,11 +160,11 @@ export function showsDataSection(node: FlowNode, hasFields: boolean): boolean {
    return hasFields || hasRepeat(node, panelLeafOf(node)) || holdsRules(node) || readsFromData(node)
 }
 
-/** Whether the Content section has something for the node: a text block's text, a title, an image's picture, a
- *  page number's style. A leaf edited in its window has none. */
-function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | null): boolean {
+/** Whether the Content section has something for the node: a text block's text where it is not typed on the page, a
+ *  callout's color, a title, an image's picture, a page number's style. A leaf edited in its window has none. */
+function hasContent(document: TypstDocument, node: FlowNode, leaf: BlockNode | null, mode: CanvasMode): boolean {
    if (node.kind === 'title' || node.kind === 'pageNumber') return true
-   if (leaf !== null) return leaf.type === 'image' || isSlotEligible(leaf)
+   if (leaf !== null) return leaf.type === 'image' || leaf.type === 'callout' || (isSlotEligible(leaf) && !isTypableNode(document, leaf.id, mode))
    const item = placedItemOf(document, node)
    return item !== null && isImageFrame(item)
 }
@@ -221,7 +226,8 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
    const { node } = location
    if (context.isFilled) {
       const filled = filledContentOf(document, nodeId)
-      return filled.text !== null || filled.image !== null ? [{ id: 'content', used: true, changed: false }] : []
+      const text = filled.text !== null && !isTypableNode(document, filled.text.id, context.mode)
+      return text || filled.image !== null ? [{ id: 'content', used: true, changed: false }] : []
    }
 
    const leaf = panelLeafOf(node)
@@ -237,7 +243,7 @@ export function blockPanelSections(document: TypstDocument, nodeId: NodeId, cont
       if (hidden === null || !hidden.has(id)) sections.push({ id, used, changed })
    }
 
-   if (hasContent(document, node, leaf)) add('content', false)
+   if (hasContent(document, node, leaf, context.mode)) add('content', false)
    // Inside a repeat's template no slot can be made: the section stays only to take an existing one off.
    if (leaf !== null && isSlotEligible(leaf) && (leaf.slot !== undefined || canBeSlot(document, leaf.id))) {
       add('slot', leaf.slot?.overflow !== undefined, leaf.slot !== undefined)

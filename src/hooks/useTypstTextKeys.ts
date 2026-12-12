@@ -2,7 +2,8 @@
  * The first keys the Typst page reads. While text is typed on the page every key aimed at the page is the text's:
  * the canvas shortcuts, Delete and the nudge stand down, Shift+F10 and the Menu key still open the menu, and the
  * app's undo keys still run the document's history. Escape climbs one state at a time: typing to selected, selected
- * to nothing, and only then is it template mode's. The caret's own keys run first, through `caretKeys`.
+ * to nothing, and only then is it template mode's. The keys that leave a field for another run first, through
+ * `crossKeys` (which also moves off a selected image), then the caret's own, through `caretKeys`.
  */
 
 // -- React Imports --
@@ -24,6 +25,9 @@ import { isOverlayOpen, isSurfaceKeyTarget } from '../lib/typst/surfaceKeys'
 interface TextKeysOptions {
    /** The scrolling canvas column, which holds the page's text input. */
    scrollRef:  RefObject<HTMLDivElement | null>
+   /** The arrows at a field's edge and Tab, run before the caret's keys, and for an arrow on a selected image; true
+    *  when one took the key. */
+   crossKeys?: (event: KeyboardEvent<HTMLElement>) => boolean
    /** The caret's keys, run first while text is typed; true when one took the key. */
    caretKeys?: (event: KeyboardEvent<HTMLElement>) => boolean
 }
@@ -42,7 +46,7 @@ function isPlainEscape(event: KeyboardEvent<HTMLElement>): boolean {
 // ########
 
 /** The canvas column's first keydown handler; true when it took the key and the page's other keys stand down. */
-export function useTypstTextKeys({ scrollRef, caretKeys }: TextKeysOptions): (event: KeyboardEvent<HTMLElement>) => boolean {
+export function useTypstTextKeys({ scrollRef, caretKeys, crossKeys }: TextKeysOptions): (event: KeyboardEvent<HTMLElement>) => boolean {
    const editing = useTypstEditing()
    const isTyping = editing.textEditing !== null
 
@@ -63,6 +67,9 @@ export function useTypstTextKeys({ scrollRef, caretKeys }: TextKeysOptions): (ev
       const surface = event.currentTarget
       if (isTyping) {
          if (!isSurfaceKeyTarget(event.target, surface) && !isPageTextInput(event.target)) return false
+         // A key inside an open composition is the input method's: no caret move, no field crossing.
+         if (event.nativeEvent.isComposing) return true
+         if (crossKeys?.(event) === true) return true
          if (caretKeys?.(event) === true) return true
          if (isMenuKey(event.nativeEvent)) return false
          if (isPlainEscape(event) && !isOverlayOpen(surface.ownerDocument)) {
@@ -71,8 +78,9 @@ export function useTypstTextKeys({ scrollRef, caretKeys }: TextKeysOptions): (ev
          }
          return true
       }
-      if (!isPlainEscape(event) || editing.selectedId === null || editing.editor !== null) return false
+      if (editing.selectedId === null || editing.editor !== null) return false
       if (!isSurfaceKeyTarget(event.target, surface) || isOverlayOpen(surface.ownerDocument)) return false
+      if (!isPlainEscape(event)) return crossKeys?.(event) === true
       event.preventDefault()
       editing.select(null)
       return true

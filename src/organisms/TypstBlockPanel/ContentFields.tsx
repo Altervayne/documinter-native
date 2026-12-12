@@ -1,10 +1,10 @@
 /*
- * The Content section: what the node says. A text block's text (a slot's placeholder shows while it is empty, in a
- * repeat's template a hint at the item's fields; it takes the focus when a Repeat's array was just chosen), the
- * title's single line, a quote's text and source, a callout's style and color, an image's picture with Replace and
- * its caption, an image frame's picture (both can read the picture from the data), a page number's style. A title
- * has a look of its own and a document without data stores it as a plain string, so a mark typed with a shortcut is
- * dropped from it before it is stored.
+ * The Content section: what the node says. A text block's text where it is not typed on the page (a slot's
+ * placeholder shows while it is empty, in a repeat's template a hint at the item's fields; it takes the focus when a
+ * Repeat's array was just chosen), the title's single line, a quote's text and source, a callout's style and color,
+ * an image's picture with Replace and its caption, an image frame's picture (both can read the picture from the
+ * data), a page number's style. A title has a look of its own and a document without data stores it as a plain
+ * string, so a mark typed with a shortcut is dropped from it before it is stored.
  */
 
 // -- Type Imports --
@@ -21,6 +21,8 @@ import { mergeRuns } from '../../lib/inline'
 import { isImageFrame } from '../../lib/typst/model/placedOperations'
 import { isSlotEligible } from '../../lib/typst/model/slotSetting'
 import { templateHolderOf } from '../../lib/typst/press/repeatChrome'
+import { canvasModeOf } from '../../lib/typst/templateMode'
+import { isTypableNode } from '../../lib/typst/typableFields'
 
 // -- Component Imports --
 import { SegmentedIconToggle } from '../../atoms/SegmentedIconToggle'
@@ -124,6 +126,10 @@ export function ContentFields({ node, leaf, onOpenEditor }: ContentFieldsProps) 
       )
    }
    if (!isSlotEligible(leaf)) return null
+   // Text typed on the page is typed there alone: a callout keeps only its color here.
+   if (isTypableNode(editing.document, leaf.id, canvasModeOf(editing.templateMode))) {
+      return leaf.type === 'callout' ? <CalloutColorField leaf={leaf} /> : null
+   }
    // In a repeat's template the field says that "{" reaches the item's own fields.
    const placeholder = slotPlaceholderOf(leaf) ?? (templateHolderOf(editing.document, leaf.id) === null ? t.typstCanvasContentPlaceholder : t.typstTemplatePlaceholder)
    if (leaf.type === 'quote') {

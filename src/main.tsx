@@ -10,8 +10,9 @@ import { RootBoundary } from './organisms/errors/RootBoundary'
 import { installExternalLinkGuard } from './lib/externalLinks'
 import { installGlobalErrorCapture, rootErrorCaptureOptions, startErrorLogPersistence } from './lib/errors'
 import { bootAppPalette } from './lib/palette'
-import { installSpikeLogCapture } from './lib/typst/typingSpike/spikeLog'
-import { installSpikeToggleChord, TYPING_SPIKE_ON } from './lib/typst/typingSpike/spikeFlag'
+import { isPerfTraceEnabled } from './lib/typst/perfTrace'
+import { installPerfTraceChord, installPerfTraceLogCapture } from './lib/typst/perfTraceLog'
+import { PerfTracePanel } from './molecules/PerfTracePanel'
 
 // The error channel listens before anything renders, so a failure during startup is still logged.
 installGlobalErrorCapture()
@@ -25,10 +26,11 @@ installExternalLinkGuard()
 // above), so Welcome, the app and the crash screens never flash the default colors.
 bootAppPalette()
 
-// The typing spike (throwaway): Ctrl+Alt+Shift+T turns it on or off, and while on its console lines are also kept
-// for its on-screen panel, since the webview's devtools may not open.
-installSpikeToggleChord()
-if (TYPING_SPIKE_ON) installSpikeLogCapture()
+// The Typst perf trace: Ctrl+Alt+Shift+T turns it on or off, and while on its console lines are also kept for its
+// on-screen panel, since the webview's devtools may not open.
+installPerfTraceChord()
+const isPerfTraceShown = isPerfTraceEnabled()
+if (isPerfTraceShown) installPerfTraceLogCapture()
 
 // Native-only: NativeBinderHost owns the active-Binder state and provides the filesystem backend itself
 // (its own ToastProvider + App). There is no browser build; the app runs inside the Tauri shell. The root
@@ -38,6 +40,7 @@ createRoot(document.getElementById('root')!, rootErrorCaptureOptions()).render(
    <StrictMode>
       <RootBoundary>
          <NativeBinderHost />
+         {isPerfTraceShown && <PerfTracePanel />}
       </RootBoundary>
    </StrictMode>,
 )

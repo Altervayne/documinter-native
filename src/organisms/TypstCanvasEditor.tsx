@@ -79,6 +79,7 @@ import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
+import { useTypstFieldCrossing } from '../hooks/useTypstFieldCrossing'
 import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
@@ -126,9 +127,6 @@ import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
-import { TypingSpikeOverlay } from './TypingSpike/TypingSpikeOverlay'
-import { TypingSpikePanel } from './TypingSpike/TypingSpikePanel'
-import { TYPING_SPIKE_ON } from '../lib/typst/typingSpike/spikeFlag'
 
 // #############
 // # CONSTANTS #
@@ -252,7 +250,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       }
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
-   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys })
+   const crossKeys = useTypstFieldCrossing({ text, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument })
+   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys })
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -678,9 +677,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   onKeyDown={handleKeyDown}
                   {...picker.handlers}
                >
-                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} />
-                  {TYPING_SPIKE_ON && !isTyping && <TypingSpikeOverlay scrollRef={scrollRef} shown={lastGoodResult} shownDocument={lastGoodDocument} />}
-                  {TYPING_SPIKE_ON && <TypingSpikePanel />}
+                  <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} />
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
                   ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (

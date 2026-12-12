@@ -1,0 +1,365 @@
+/*
+ * What the page's text input does with what it receives. Where the webview has an EditContext the input element
+ * carries one, else it is the hidden textarea; either mirrors the field's text and selection, so an input method
+ * reads them. Text reaches the field through input events alone, never from a keydown: each `beforeinput` is
+ * cancelled and turned into one splice (typingInput.ts), committed through the one commit path in the input's own
+ * task, and the caret is written after it. A composition's preedit stays off the field until it ends; the selection
+ * it replaces goes at its start. Copy and cut take the selection as plain text, paste puts plain text in with the
+ * marks of the text before the caret, and a URL takes its link once a typed space or Enter closes it, or the caret
+ * leaves its field.
+ */
+
+// -- React Imports --
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { RefObject } from 'react'
+
+// -- Context / Hook Imports --
+import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
+import { resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
+
+// -- Utils Imports --
+import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
+import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
+import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
+import { isPerfTraceEnabled, noteEditOrigin, nowMs, setTracePage } from '../lib/typst/perfTrace'
+import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
+import { closesWord, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
+
+// -- Type Imports --
+import type { CaretSelection } from '../lib/typst/caretNavigation'
+import type { OperationResult } from '../lib/typst/model/types'
+
+// #########
+// # TYPES #
+// #########
+
+/** The part of the EditContext API the input uses; the DOM types of this build do not carry it. */
+interface PageEditContext extends EventTarget {
+   readonly text: string
+   updateText:            (start: number, end: number, text: string) => void
+   updateSelection:       (start: number, end: number) => void
+   updateControlBounds:   (bounds: DOMRect) => void
+   updateSelectionBounds: (bounds: DOMRect) => void
+   updateCharacterBounds: (start: number, bounds: DOMRect[]) => void
+}
+
+interface TextUpdateEvent extends Event {
+   updateRangeStart: number
+   updateRangeEnd:   number
+   text:             string
+}
+
+interface CharacterBoundsEvent extends Event {
+   rangeStart: number
+   rangeEnd:   number
+}
+
+interface TextInputOptions {
+   store:       TextCaretStore
+   field:       EditedField | null
+   inputRef:    RefObject<HTMLElement | null>
+   /** The scrolling canvas column, which draws the caret the input stands on. */
+   canvasRef:   RefObject<HTMLElement | null>
+   /** The open tab's key: a link is never committed into another tab's document. */
+   documentKey: string
+}
+
+/** Where text was typed last: its field, the caret after it and the field's text then. */
+interface TypedEnd {
+   documentKey: string
+   target:      TypstTextEditing
+   offset:      number
+   text:        string
+}
+
+export interface TypstTextInputControls {
+   /** Puts the input over the drawn caret, where an input method opens its window. */
+   reposition: () => void
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+const EDIT_CONTEXT = (globalThis as { EditContext?: new () => PageEditContext }).EditContext
+
+/** Whether this webview types through an EditContext, on an element of its own rather than a textarea. */
+export const HAS_EDIT_CONTEXT = EDIT_CONTEXT !== undefined
+
+// ###########
+// # HELPERS #
+// ###########
+
+function selectedRange(state: TextCaretState): TextRange {
+   const { anchor, caret } = state.selection
+   return { start: Math.min(anchor, caret.offset), end: Math.max(anchor, caret.offset) }
+}
+
+function collapsedAt(offset: number): CaretSelection {
+   return { anchor: offset, caret: { offset, prefersEnd: false, goalX: null } }
+}
+
+function isPlainEnter(event: KeyboardEvent): boolean {
+   return event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
+}
+
+/** The edit with the link of the URL it closes, when it changed anything. */
+function withLink(edited: OperationResult, target: TypstTextEditing, url: TypedUrl | null): OperationResult {
+   if (url === null || edited.touched.length === 0) return edited
+   const linked = linkText(edited.document, target.nodeId, target.field, url.range.start, url.range.end, url.href)
+   return linked.touched.length === 0 ? edited : { ...edited, document: linked.document }
+}
+
+// ########
+// # HOOK #
+// ########
+
+export function useTypstTextInput({ store, field, inputRef, canvasRef, documentKey }: TextInputOptions): TypstTextInputControls {
+   const editing = useTypstEditing()
+   const [editContext] = useState(() => (EDIT_CONTEXT === undefined ? null : new EDIT_CONTEXT()))
+   // The field's text as the input holds it, which a composition's result is measured against.
+   const mirrorRef = useRef('')
+   const isComposingRef = useRef(false)
+   // The keydown the next input comes from: the latency trace's origin, and a plain Enter a textarea reports as a line
+   // break.
+   const keyDownRef = useRef<{ timeStamp: number; isPlainEnter: boolean } | null>(null)
+   const typedEndRef = useRef<TypedEnd | null>(null)
+   const targetKey = field === null ? null : JSON.stringify(field.target)
+   // Renders on every caret move, so the input mirrors the selection and stands on the caret.
+   useTextCaretState(store)
+
+   function reposition(): void {
+      const element = inputRef.current
+      const caret = canvasRef.current?.querySelector<HTMLElement>('[data-typst-caret]')
+      if (element === null || caret === null || caret === undefined) return
+      const rect = caret.getBoundingClientRect()
+      element.style.left = `${rect.left}px`
+      element.style.top = `${rect.top}px`
+      element.style.height = `${Math.max(rect.height, 1)}px`
+      editContext?.updateControlBounds(rect)
+      editContext?.updateSelectionBounds(rect)
+   }
+
+   /** Mirrors the field into the input, outside a composition, which owns the input's text until it ends. */
+   function syncInput(): void {
+      const element = inputRef.current
+      if (element === null || isComposingRef.current) return
+      const state = field === null ? null : resolvedCaretState(field, store.get())
+      const text = field?.modelText ?? ''
+      const { anchor, caret } = state?.selection ?? collapsedAt(0)
+      mirrorRef.current = text
+      if (element instanceof HTMLTextAreaElement) {
+         if (element.value !== text) element.value = text
+         element.setSelectionRange(Math.min(anchor, caret.offset), Math.max(anchor, caret.offset), anchor > caret.offset ? 'backward' : 'forward')
+      }
+      if (editContext !== null) {
+         if (editContext.text !== text) editContext.updateText(0, editContext.text.length, text)
+         editContext.updateSelection(anchor, caret.offset)
+      }
+   }
+
+   function originOf(timeStamp: number): number {
+      const origin = keyDownRef.current?.timeStamp ?? timeStamp
+      keyDownRef.current = null
+      return origin
+   }
+
+   /** Commits one splice of the field, with the link of a URL it closes, and puts the caret at `caret`. Rendered in the
+    *  input's own task: an EditContext update is no discrete event to React, so its render would wait for a task. */
+   function commitSplice(splice: TextSplice, caret: number, timeStamp: number, coalesce = true): void {
+      if (field === null) return
+      const { target, modelText } = field
+      const state = resolvedCaretState(field, store.get())
+      const url = closesWord(splice.insert) ? urlEndingAt(modelText, splice.offset) : null
+      const origin = originOf(timeStamp)
+      if (isPerfTraceEnabled()) noteEditOrigin(origin)
+      // The page the caret is drawn on: a field that moved pages is traced where it now prints.
+      setTracePage(textCaretView(field, state).caret?.page ?? state.page)
+      flushSync(() => {
+         editing.commit(
+            typstTextUndoKind(target.nodeId, target.field),
+            document => withLink(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, url),
+            coalesce ? undefined : { coalesce: false },
+         )
+         store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1 })
+      })
+      const text = spliceString(modelText, splice)
+      typedEndRef.current = splice.insert.length === 0 || text === null ? null : { documentKey, target, offset: caret, text }
+   }
+
+   /** Links the URL just before a collapsed caret, the way a typed space would. */
+   function linkBeforeCaret(state: TextCaretState): void {
+      if (field === null) return
+      const range = selectedRange(state)
+      const url = range.start === range.end ? urlEndingAt(field.modelText, range.start) : null
+      if (url === null) return
+      const { target } = field
+      editing.commit(typstTextUndoKind(target.nodeId, target.field), document => linkText(document, target.nodeId, target.field, url.range.start, url.range.end, url.href))
+   }
+
+   const onBeforeInput = useEffectEvent((event: InputEvent) => {
+      if (field === null) {
+         event.preventDefault()
+         return
+      }
+      const state = resolvedCaretState(field, store.get())
+      // A textarea reports Enter as a line break: only Shift+Enter is one.
+      const inputType = event.inputType === 'insertLineBreak' && keyDownRef.current?.isPlainEnter === true ? 'insertParagraph' : event.inputType
+      const element = event.currentTarget
+      // A replacement (a spelling fix) names its word by the textarea's selection, which mirrors the field.
+      const range = inputType === 'insertReplacementText' && element instanceof HTMLTextAreaElement
+         ? { start: element.selectionStart, end: element.selectionEnd }
+         : selectedRange(state)
+      const data = event.data ?? event.dataTransfer?.getData('text/plain') ?? null
+      const result = typingResultOf({ inputType, data }, field.modelText, range)
+      if (result === null) return
+      event.preventDefault()
+      if (result.kind === 'splice') commitSplice(result.splice, result.caret, event.timeStamp)
+      // Enter adds nothing to the field itself; it closes a URL as a space does.
+      else if (result.kind === 'paragraph') linkBeforeCaret(state)
+   })
+
+   const onCompositionStart = useEffectEvent(() => {
+      isComposingRef.current = true
+      reposition()
+      if (field === null) return
+      const range = selectedRange(resolvedCaretState(field, store.get()))
+      if (range.start === range.end) return
+      // The input's own text still holds the selection, which the composition replaces there.
+      const splice = { offset: range.start, deleteLength: range.end - range.start, insert: '' }
+      mirrorRef.current = spliceString(mirrorRef.current, splice) ?? mirrorRef.current
+      commitSplice(splice, range.start, nowMs())
+   })
+
+   /** Commits what the input's text gained since the mirror, as one splice: a composition's result. The commit's
+    *  render mirrors the field again; with nothing to commit the input is mirrored here. */
+   const commitInputText = useEffectEvent((next: string, timeStamp: number) => {
+      const splice = spliceBetween(mirrorRef.current, next)
+      if (splice === null) {
+         syncInput()
+         return
+      }
+      mirrorRef.current = next
+      const insert = plainTypedText(splice.insert)
+      commitSplice({ ...splice, insert }, splice.offset + insert.length, timeStamp)
+   })
+
+   const onCompositionEnd = useEffectEvent((event: Event) => {
+      isComposingRef.current = false
+      const element = inputRef.current
+      const next = editContext?.text ?? (element instanceof HTMLTextAreaElement ? element.value : mirrorRef.current)
+      commitInputText(next, event.timeStamp)
+   })
+
+   // An input event outside a composition is one the input could not cancel (some engines insert a composition's text
+   // after its end): what it changed is committed all the same.
+   const onInput = useEffectEvent((event: Event) => {
+      const element = inputRef.current
+      if (isComposingRef.current || !(element instanceof HTMLTextAreaElement)) return
+      commitInputText(element.value, event.timeStamp)
+   })
+
+   const onTextUpdate = useEffectEvent((event: Event) => {
+      if (isComposingRef.current || editContext === null || field === null) return
+      const update = event as TextUpdateEvent
+      const splice = { offset: update.updateRangeStart, deleteLength: update.updateRangeEnd - update.updateRangeStart, insert: plainTypedText(update.text) }
+      mirrorRef.current = editContext.text
+      commitSplice(splice, splice.offset + splice.insert.length, event.timeStamp)
+   })
+
+   const onCharacterBounds = useEffectEvent((event: Event) => {
+      const { rangeStart, rangeEnd } = event as CharacterBoundsEvent
+      const bounds = canvasRef.current?.querySelector<HTMLElement>('[data-typst-caret]')?.getBoundingClientRect() ?? inputRef.current?.getBoundingClientRect()
+      if (bounds !== undefined) editContext?.updateCharacterBounds(rangeStart, Array.from({ length: Math.max(0, rangeEnd - rangeStart) }, () => bounds))
+   })
+
+   const onKey = useEffectEvent((event: KeyboardEvent) => {
+      if (event.type === 'keyup') keyDownRef.current = null
+      else keyDownRef.current = { timeStamp: event.timeStamp, isPlainEnter: isPlainEnter(event) }
+   })
+
+   const onClipboard = useEffectEvent((event: ClipboardEvent) => {
+      const element = inputRef.current
+      if (field === null || element === null || element.ownerDocument.activeElement !== element) return
+      event.preventDefault()
+      const range = selectedRange(resolvedCaretState(field, store.get()))
+      if (event.type === 'paste') {
+         const result = typingResultOf({ inputType: 'insertFromPaste', data: event.clipboardData?.getData('text/plain') ?? '' }, field.modelText, range)
+         if (result?.kind === 'splice') commitSplice(result.splice, result.caret, event.timeStamp, false)
+         return
+      }
+      if (range.start === range.end) return
+      event.clipboardData?.setData('text/plain', plainTypedText(field.modelText.slice(range.start, range.end)))
+      if (event.type === 'cut') commitSplice({ offset: range.start, deleteLength: range.end - range.start, insert: '' }, range.start, event.timeStamp, false)
+   })
+
+   /** A URL typed last in a field takes its link when the caret leaves the field, in the tab it was typed in. */
+   const leaveField = useEffectEvent((current: string | null) => {
+      if (current === null) setTracePage(null)
+      const typed = typedEndRef.current
+      if (typed === null || JSON.stringify(typed.target) === current) return
+      typedEndRef.current = null
+      keyDownRef.current = null
+      if (typed.documentKey !== documentKey) return
+      const { nodeId, field: ref } = typed.target
+      const key = geometryKeyOf(editing.document, nodeId, ref)
+      const text = key === null ? null : modelFieldOf(editing.document, nodeId, key)?.text ?? null
+      const url = text === typed.text ? urlEndingAt(typed.text, typed.offset) : null
+      if (url !== null) editing.commit(typstTextUndoKind(nodeId, ref), document => linkText(document, nodeId, ref, url.range.start, url.range.end, url.href))
+   })
+   useEffect(() => { leaveField(targetKey) }, [targetKey])
+
+   const sync = useEffectEvent(() => {
+      syncInput()
+      reposition()
+   })
+   useLayoutEffect(() => { sync() })
+
+   useEffect(() => {
+      const element = inputRef.current
+      if (element === null) return
+      const handleBeforeInput = (event: Event): void => onBeforeInput(event as InputEvent)
+      const handleCompositionStart = (): void => onCompositionStart()
+      const handleCompositionEnd = (event: Event): void => onCompositionEnd(event)
+      const handleInput = (event: Event): void => onInput(event)
+      const handleKey = (event: KeyboardEvent): void => onKey(event)
+      const handleClipboard = (event: ClipboardEvent): void => onClipboard(event)
+      const ownerDocument = element.ownerDocument
+      element.addEventListener('beforeinput', handleBeforeInput)
+      element.addEventListener('input', handleInput)
+      element.addEventListener('keydown', handleKey)
+      element.addEventListener('keyup', handleKey)
+      // A copy with no text selected in the document can be aimed at the body rather than the focused input.
+      for (const type of ['copy', 'cut', 'paste'] as const) ownerDocument.addEventListener(type, handleClipboard)
+      // An EditContext reports a composition on itself; a textarea on the element.
+      const composition: EventTarget = editContext ?? element
+      composition.addEventListener('compositionstart', handleCompositionStart)
+      composition.addEventListener('compositionend', handleCompositionEnd)
+      const handleTextUpdate = (event: Event): void => onTextUpdate(event)
+      const handleCharacterBounds = (event: Event): void => onCharacterBounds(event)
+      const host = element as HTMLElement & { editContext?: PageEditContext | null }
+      if (editContext !== null) {
+         host.editContext = editContext
+         editContext.addEventListener('textupdate', handleTextUpdate)
+         editContext.addEventListener('characterboundsupdate', handleCharacterBounds)
+      }
+      return () => {
+         element.removeEventListener('beforeinput', handleBeforeInput)
+         element.removeEventListener('input', handleInput)
+         element.removeEventListener('keydown', handleKey)
+         element.removeEventListener('keyup', handleKey)
+         for (const type of ['copy', 'cut', 'paste'] as const) ownerDocument.removeEventListener(type, handleClipboard)
+         composition.removeEventListener('compositionstart', handleCompositionStart)
+         composition.removeEventListener('compositionend', handleCompositionEnd)
+         if (editContext !== null) {
+            editContext.removeEventListener('textupdate', handleTextUpdate)
+            editContext.removeEventListener('characterboundsupdate', handleCharacterBounds)
+            // An EditContext belongs to one element at a time.
+            host.editContext = null
+         }
+      }
+   }, [inputRef, editContext])
+
+   return { reposition }
+}

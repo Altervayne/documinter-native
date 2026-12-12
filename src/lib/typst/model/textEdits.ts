@@ -123,6 +123,21 @@ export function insertChipInContent(content: InlineContent, offset: number, path
    ])
 }
 
+/** Links the text in [start, end) to `href`, leaving a chip and text already linked as they are. Null when the range
+ *  is empty or falls outside the content; the content itself when nothing in it takes the link. */
+export function linkInlineContent(content: InlineContent, start: number, end: number, href: string): InlineContent | null {
+   const length = contentLength(content)
+   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > length || start >= end) return null
+   const isKept = (run: InlineRun): boolean => run.link !== undefined || run.field !== undefined
+   const inside = sliceContent(content, start, end)
+   if (inside.every(isKept)) return content
+   return mergeRuns([
+      ...sliceContent(content, 0, start),
+      ...inside.map(run => (isKept(run) ? run : { ...run, link: href })),
+      ...sliceContent(content, end, length),
+   ])
+}
+
 /** Applies a splice to a plain string, or returns null when the range falls outside it. */
 export function spliceString(text: string, splice: TextSplice): string | null {
    if (!isValidSplice(splice, text.length)) return null
@@ -249,6 +264,12 @@ export function insertFieldChip(document: TypstDocument, nodeId: NodeId, field: 
    const path = canonicalPath(document.press?.fields ?? [], given)
    if (!isChipPath(document.press, path) || !isPathInScope(path, innermostArray(repeatSourcesAt(document, nodeId, field)))) return { document, touched: [] }
    return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => insertChipInContent(content, offset, path), null))
+}
+
+/** Links [start, end) of a rich text field to `href`. Refused on a plain-text field (a caption) and on a range outside
+ *  the text; a range already linked changes nothing. */
+export function linkText(document: TypstDocument, nodeId: NodeId, field: TextFieldRef, start: number, end: number, href: string): OperationResult {
+   return applyNodeEdit(document, nodeId, node => editNodeField(node, field, content => linkInlineContent(content, start, end, href), null))
 }
 
 /** Where a UTF-16 position in the same field lands after an edit: before the edit it stays, inside the

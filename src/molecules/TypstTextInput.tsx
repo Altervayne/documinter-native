@@ -1,15 +1,17 @@
 /*
  * The page's text input: one hidden element for the whole canvas, outside the page images, so a page swap never takes
  * the focus off it. It holds the focus while text is typed on the page and sits on the caret, where the system
- * places an IME window. It takes no text itself: what it receives is cleared.
+ * places an IME window. Where the webview has an EditContext it is an element carrying one, else a textarea; what it
+ * receives becomes edits of the field (useTypstTextInput.ts).
  */
 
 // -- React Imports --
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import type { RefObject } from 'react'
 
 // -- Hook Imports --
-import { useTextCaretState, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
+import { HAS_EDIT_CONTEXT, useTypstTextInput } from '../hooks/useTypstTextInput'
+import type { EditedField, TextCaretStore } from '../hooks/useTypstTextEditing'
 
 // -- Utils Imports --
 import { PAGE_TEXT_INPUT_ATTRIBUTE } from '../lib/typst/canvasShortcuts'
@@ -19,44 +21,37 @@ import { PAGE_TEXT_INPUT_ATTRIBUTE } from '../lib/typst/canvasShortcuts'
 // #########
 
 interface TypstTextInputProps {
-   store:     TextCaretStore
-   field:     EditedField | null
-   inputRef:  RefObject<HTMLTextAreaElement | null>
+   store:       TextCaretStore
+   field:       EditedField | null
+   inputRef:    RefObject<HTMLElement | null>
    /** The scrolling canvas column, which holds the caret and takes the focus back when typing ends. */
-   canvasRef: RefObject<HTMLDivElement | null>
+   canvasRef:   RefObject<HTMLDivElement | null>
+   /** The open tab's key. */
+   documentKey: string
 }
 
-// ###########
-// # HELPERS #
-// ###########
+// #############
+// # CONSTANTS #
+// #############
 
-/** Puts the input over the drawn caret, in viewport pixels. */
-function placeOnCaret(input: HTMLTextAreaElement | null, canvas: HTMLElement | null): void {
-   const caret = canvas?.querySelector<HTMLElement>('[data-typst-caret]')
-   if (input === null || caret === null || caret === undefined) return
-   const rect = caret.getBoundingClientRect()
-   input.style.left = `${rect.left}px`
-   input.style.top = `${rect.top}px`
-   input.style.height = `${Math.max(rect.height, 1)}px`
-}
+const INPUT_CLASS = 'pointer-events-none fixed left-0 top-0 h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 opacity-0 outline-none'
 
 // #############
 // # COMPONENT #
 // #############
 
-export function TypstTextInput({ store, field, inputRef, canvasRef }: TypstTextInputProps) {
-   const caretState = useTextCaretState(store)
+export function TypstTextInput({ store, field, inputRef, canvasRef, documentKey }: TypstTextInputProps) {
+   const { reposition } = useTypstTextInput({ store, field, inputRef, canvasRef, documentKey })
    const isActive = field !== null
 
-   useLayoutEffect(() => placeOnCaret(inputRef.current, canvasRef.current), [caretState, field, inputRef, canvasRef])
-
+   const onScroll = useEffectEvent(() => reposition())
    useEffect(() => {
       const canvas = canvasRef.current
       if (!isActive || canvas === null) return
-      const onScroll = (): void => placeOnCaret(inputRef.current, canvas)
-      canvas.addEventListener('scroll', onScroll, { passive: true })
-      return () => canvas.removeEventListener('scroll', onScroll)
-   }, [isActive, inputRef, canvasRef])
+      const listener = (): void => onScroll()
+      canvas.addEventListener('scroll', listener, { passive: true })
+      return () => canvas.removeEventListener('scroll', listener)
+   }, [isActive, canvasRef])
 
    // The input takes the focus when typing starts, and gives it back to the canvas when typing ends, so the canvas
    // keys reach their handler again.
@@ -67,17 +62,14 @@ export function TypstTextInput({ store, field, inputRef, canvasRef }: TypstTextI
       else if (input.ownerDocument.activeElement === input) canvasRef.current?.focus({ preventScroll: true })
    }, [isActive, inputRef, canvasRef])
 
-   return (
-      <textarea
-         ref={inputRef}
-         {...{ [PAGE_TEXT_INPUT_ATTRIBUTE]: '' }}
-         tabIndex={-1}
-         rows={1}
-         aria-hidden="true"
-         spellCheck={false}
-         autoComplete="off"
-         onInput={event => { event.currentTarget.value = '' }}
-         className="pointer-events-none fixed left-0 top-0 h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 opacity-0 outline-none"
-      />
+   const attach = (element: HTMLElement | null): void => {
+      inputRef.current = element
+   }
+   const marker = { [PAGE_TEXT_INPUT_ATTRIBUTE]: '' }
+   // An EditContext takes no textarea; its element is a text box to the canvas keys, as the textarea is.
+   return HAS_EDIT_CONTEXT ? (
+      <div ref={attach} {...marker} role="textbox" tabIndex={-1} aria-hidden="true" className={INPUT_CLASS} />
+   ) : (
+      <textarea ref={attach} {...marker} tabIndex={-1} rows={1} aria-hidden="true" spellCheck={false} autoComplete="off" className={INPUT_CLASS} />
    )
 }
