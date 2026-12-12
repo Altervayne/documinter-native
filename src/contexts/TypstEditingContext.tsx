@@ -20,6 +20,7 @@ import type { CopyTrail } from '../lib/typst/copyRegions'
 import type { CanvasReadoutStore } from '../lib/typst/canvasReadout'
 import type { GuidePreview } from '../lib/typst/guideView'
 import type { NewGuideAsk, NewGuideRequest } from '../lib/typst/newGuideDefaults'
+import type { TextFieldRef } from '../lib/typst/model/textEdits'
 
 /** How one commit is recorded in the undo history. `coalesce: false` for a structural edit. */
 export interface TypstCommitOptions {
@@ -96,6 +97,13 @@ export interface ShapeLibraryRequest {
 
 /** The pen: off; armed, waiting for a first point; drawing a path; or editing a path's points. */
 export type TypstPenMode = 'off' | 'armed' | 'drawing' | 'editing'
+
+/** The text being typed on the page: the node, its field, and the copy of a repeat it is typed in (null outside one). */
+export interface TypstTextEditing {
+   nodeId: NodeId
+   field:  TextFieldRef
+   copy:   CopyTrail | null
+}
 
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */
 export interface TypstPositionRequest {
@@ -188,6 +196,9 @@ export interface TypstTabState {
    /** The point picked on the path in point editing, by its index in the path; null when none is or point editing
     *  is off. It goes with point editing. */
    selectedPoint:    number | null
+   /** The text typed on the page, null when none is: the selected node is then only selected. It ends with a change
+    *  of selection, of tab or of template mode, and once its field is no longer typed on the page (an undo). */
+   textEditing:      TypstTextEditing | null
 }
 
 /** What the surfaces do to the document and to the tab's editing state. */
@@ -249,6 +260,10 @@ export interface TypstEditingCommands {
    armPen:           () => void
    disarmPen:        () => void
    selectPoint:      (index: number | null) => void
+   /** Starts typing in a field on the page, selecting its node; refused where the field is not typed on the page. */
+   startEditing:     (target: TypstTextEditing) => void
+   /** Stops typing; the node stays selected. */
+   stopEditing:      () => void
 }
 
 /** The whole editing seam, as App builds it for the provider. */
@@ -325,6 +340,8 @@ function createForwardingSeam(initial: TypstEditing): ForwardingSeam {
          armPen:              forward('armPen'),
          disarmPen:           forward('disarmPen'),
          selectPoint:         forward('selectPoint'),
+         startEditing:        forward('startEditing'),
+         stopEditing:         forward('stopEditing'),
          readDocument:        () => latest.document,
       },
       update: editing => { latest = editing },
@@ -366,6 +383,7 @@ function tabStateOf(editing: TypstEditing): TypstTabState {
       shapeLibrary:      editing.shapeLibrary,
       pen:               editing.pen,
       selectedPoint:     editing.selectedPoint,
+      textEditing:       editing.textEditing,
    }
 }
 

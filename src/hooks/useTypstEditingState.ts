@@ -7,11 +7,12 @@ import { createCanvasReadoutStore } from '../lib/typst/canvasReadout'
 import { tableAt } from '../lib/typst/model/bindingOperations'
 import { isGuideShown } from '../lib/typst/model/guideCategories'
 import { findNode } from '../lib/typst/model/nodeIndex'
+import { isTypableField } from '../lib/typst/typableFields'
 
 // -- Type Imports --
 import type {
    ShapeLibraryRequest, TypstCanvasFacts, TypstEditorRequest, TypstGuideRef, TypstPendingInsert, TypstPenMode, TypstPositionNote,
-   TypstPositionRequest, TypstRevealRequest,
+   TypstPositionRequest, TypstRevealRequest, TypstTextEditing,
 } from '../contexts/TypstEditingContext'
 import type { BindingTarget } from '../lib/typst/model/propertyBindings'
 import type { NodeId, SampleId, TypstDocument } from '../lib/typst/model/types'
@@ -87,6 +88,9 @@ export interface TypstEditingState {
    disarmPen:        () => void
    selectedPoint:    number | null
    selectPoint:      (index: number | null) => void
+   textEditing:      TypstTextEditing | null
+   startEditing:     (target: TypstTextEditing) => void
+   stopEditing:      () => void
 }
 
 const NO_FACTS: TypstCanvasFacts = { pageMasterIds: [], warnOverflowCount: 0, tooTallCopies: [], columns: null, zoomPercent: null }
@@ -106,6 +110,11 @@ function pathPointCount(document: TypstDocument, nodeId: NodeId): number | null 
    return node?.kind === 'placed' && node.shape?.kind === 'path' ? node.shape.nodes.length : null
 }
 
+/** Whether two copy trails name the same copy. */
+function sameCopy(first: CopyTrail | null, second: CopyTrail | null): boolean {
+   return JSON.stringify(first) === JSON.stringify(second)
+}
+
 /** Whether the guide exists and is drawn: one of a hidden category cannot stay selected. */
 function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
    return document.masters.some(master => master.id === guide.masterId
@@ -121,7 +130,9 @@ function hasGuide(document: TypstDocument, guide: TypstGuideRef): boolean {
  *  lets its node be typed. The Custom lines mode is on one table while that table stays selected and keeps custom lines. A selected guide
  *  and a selected node exclude each other; the guide's selection ends with template mode and when the guide goes
  *  (an undo). Point editing runs on the selected path and ends when another node is selected or the path goes; the
- *  point picked goes with it. */
+ *  point picked goes with it. Typing on the page runs in a typable field of the selected node, in the copy it was
+ *  started in: it ends with the selection, with template mode, when the pen arms, and for good once its field is no
+ *  longer typed on the page. */
 export function useTypstEditingState(tabKey: string | null, document: TypstDocument | null): TypstEditingState {
    const [owner, setOwner]                       = useState(tabKey)
    const [selectedId, setSelectedId]             = useState<NodeId | null>(null)
@@ -152,6 +163,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    const [shapeLibrary, setShapeLibrary]         = useState<ShapeLibraryRequest | null>(null)
    const [pen, setPen]                           = useState<TypstPenMode>('off')
    const [selectedPoint, setSelectedPoint]       = useState<number | null>(null)
+   const [textEditing, setTextEditing]           = useState<TypstTextEditing | null>(null)
    // The position footer's readout: a store of its own per tab, so a new tab never shows the last tab's numbers.
    const [readout, setReadout]                   = useState(createCanvasReadoutStore)
 
@@ -187,6 +199,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       setShapeLibrary(null)
       setPen('off')
       setSelectedPoint(null)
+      setTextEditing(null)
    }
 
    const isOwner = owner === tabKey
@@ -205,6 +218,13 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
    if (isOwner && pen === 'editing' && pointCount === null) setPen('off')
    const isEditingPoints = pen === 'editing' && pointCount !== null
    if (selectedPoint !== null && (!isEditingPoints || selectedPoint >= (pointCount ?? 0))) setSelectedPoint(null)
+   // Typing ends for good once its node is no longer selected or its field no longer typed on the page (an undo, a
+   // lock), so a redo never brings it back.
+   const shownTextEditing = isOwner && document !== null && textEditing !== null && textEditing.nodeId === selectedId
+      && isTypableField(document, textEditing.nodeId, textEditing.field, canvasModeOf(templateMode))
+      ? textEditing
+      : null
+   if (isOwner && textEditing !== null && shownTextEditing === null) setTextEditing(null)
    // Read at render, so a window asked for on the way into template mode opens there, and one left open over
    // header or footer text when a flow selection ends template mode goes.
    const shownEditor = isOwner && editor !== null && (document === null || showsEditorWindow(document, editor.nodeId, canvasModeOf(templateMode)))
@@ -218,6 +238,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       const isRepeat = nodeId !== null && document !== null && findNode(document, nodeId)?.node.kind === 'repeat'
       setSelectedGuide(null)
       if (nodeId !== selectedId) setPen(current => (current === 'editing' ? 'off' : current))
+      setTextEditing(current => (current !== null && current.nodeId === nodeId && (copy === undefined || sameCopy(current.copy, copy)) ? current : null))
       setSelectedId(nodeId)
       setSelectedPage(nodeId === null ? null : page)
       if (isRepeat) setSelectedCopy(null)
@@ -257,6 +278,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       enterTemplate: (masterId, selectId = null, page) => {
          setTemplateMasterId(masterId)
          setPen('off')
+         setTextEditing(null)
          setSelectedGuide(null)
          setEditor(null)
          setSelectedId(selectId)
@@ -268,6 +290,7 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       leaveTemplate: () => {
          setTemplateMasterId(null)
          setPen('off')
+         setTextEditing(null)
          setSelectedGuide(null)
          setEditor(null)
          setSelectedId(null)
@@ -335,9 +358,19 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       closeShapeLibrary: () => setShapeLibrary(null),
       pen:               isOwner ? pen : 'off',
       setPen,
-      armPen:            () => setPen('armed'),
+      armPen:            () => {
+         setPen('armed')
+         setTextEditing(null)
+      },
       disarmPen:         () => setPen('off'),
       selectedPoint:     isOwner && isEditingPoints ? selectedPoint : null,
       selectPoint:       setSelectedPoint,
+      textEditing:       shownTextEditing,
+      startEditing:      target => {
+         if (document === null || !isTypableField(document, target.nodeId, target.field, canvasModeOf(templateMode))) return
+         if (target.nodeId !== selectedId) selectOn(target.nodeId, null, target.copy)
+         setTextEditing(target)
+      },
+      stopEditing:       () => setTextEditing(null),
    }
 }

@@ -6,7 +6,7 @@
  *   Esc             back to the documents from the Main menu, once nothing nearer is open
  *   Ctrl+S          save the active document
  *   Ctrl+E          the Export dialog
- *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo
+ *   Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y   undo and redo, outside a text field, and from the Typst page's text input
  *   Ctrl+Shift+O    the Binder switcher: the one on the Main menu's rail answers itself; from the workspace this
  *                   goes to Home and has the switcher open (native only)
  *   Ctrl+Shift+D / K / T / E       the workspace panes
@@ -26,6 +26,7 @@ import type { DocumentKind, PaneId } from '../types'
 import type { ZoomCommand } from '../lib/typst/canvasZoom'
 
 // -- Utils Imports --
+import { isPageTextInput } from '../lib/typst/canvasShortcuts'
 import { zoomShortcutOf } from '../lib/typst/canvasZoom'
 
 export interface AppShortcutActions {
@@ -62,6 +63,12 @@ function isEditable(element: Element | null): boolean {
    if ((element as HTMLElement).isContentEditable) return true
    const tag = element.tagName
    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+/** Whether the undo keys belong to the focused element's own history: a text field's, never the Typst page's text
+ *  input, whose text is the document's. */
+function hasOwnHistory(element: Element | null): boolean {
+   return isEditable(element) && !isPageTextInput(element)
 }
 
 /** Ctrl+R: the R the layout types, or the key in R's place on a layout without Latin letters. */
@@ -166,7 +173,7 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
             }
             return
          }
-         if (key === 'z' && !isEditable(document.activeElement)) {
+         if (key === 'z' && !hasOwnHistory(document.activeElement)) {
             event.preventDefault()
             if (documentShown) actions.redo()
          }
@@ -187,7 +194,7 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       } else if (key === 'e') {
          event.preventDefault()
          if (documentShown) actions.openExport()
-      } else if ((key === 'z' || key === 'y') && !isEditable(document.activeElement)) {
+      } else if ((key === 'z' || key === 'y') && !hasOwnHistory(document.activeElement)) {
          event.preventDefault()
          if (!documentShown) return
          if (key === 'y') actions.redo()

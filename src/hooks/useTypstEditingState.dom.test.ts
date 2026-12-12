@@ -301,3 +301,65 @@ describe('the pen as tab state', () => {
       expect(state.pen).toBe('off')
    })
 })
+
+describe('typing on the page as tab state', () => {
+   const RICH_TEXT = { kind: 'richText' } as const
+
+   it('starts on a typable field, selecting its node, and stops with the node still selected', () => {
+      const typst = buildTypstFixture()
+      render('tab', typst)
+      act(() => state.startEditing({ nodeId: 'paragraph', field: RICH_TEXT, copy: null }))
+      expect([state.selectedId, state.textEditing?.nodeId]).toEqual(['paragraph', 'paragraph'])
+      act(() => state.stopEditing())
+      expect([state.selectedId, state.textEditing]).toEqual(['paragraph', null])
+   })
+
+   it('never starts where the field is not typed on the page', () => {
+      const typst = buildTypstFixture()
+      render('tab', typst)
+      act(() => state.startEditing({ nodeId: 'cell-text', field: RICH_TEXT, copy: null }))
+      act(() => state.startEditing({ nodeId: 'paragraph', field: { kind: 'attribution' }, copy: null }))
+      expect([state.selectedId, state.textEditing]).toEqual([null, null])
+   })
+
+   it('keeps on a selection of its own node, and ends with another selection, template mode, the pen and another tab', () => {
+      const typst = buildTypstFixture()
+      const start = (): void => act(() => state.startEditing({ nodeId: 'paragraph', field: RICH_TEXT, copy: null }))
+      render('tab', typst)
+      start()
+      act(() => state.select('paragraph', 0))
+      expect(state.textEditing?.nodeId).toBe('paragraph')
+      act(() => state.select('heading'))
+      expect(state.textEditing).toBeNull()
+      start()
+      act(() => state.select(null))
+      expect(state.textEditing).toBeNull()
+      start()
+      act(() => state.enterTemplate('master-main'))
+      expect(state.textEditing).toBeNull()
+      act(() => state.leaveTemplate())
+      start()
+      act(() => state.armPen())
+      expect(state.textEditing).toBeNull()
+      act(() => state.disarmPen())
+      start()
+      render('other', typst)
+      expect(state.textEditing).toBeNull()
+   })
+
+   it('ends for good once its field is gone, so the field coming back does not bring it back', () => {
+      const typst = buildTypstFixture()
+      render('tab', typst)
+      act(() => state.startEditing({ nodeId: 'columns-list', field: { kind: 'listItem', itemId: 'list-a-1' }, copy: null }))
+      const withoutItem: TypstDocument = {
+         ...typst,
+         flow: typst.flow.map(node => (node.id === 'columns' && node.kind === 'columns'
+            ? { ...node, body: [{ kind: 'block', id: 'columns-list', type: 'list', items: [{ id: 'list-a', children: [] }] }] }
+            : node)),
+      }
+      render('tab', withoutItem)
+      expect([state.selectedId, state.textEditing]).toEqual(['columns-list', null])
+      render('tab', typst)
+      expect(state.textEditing).toBeNull()
+   })
+})

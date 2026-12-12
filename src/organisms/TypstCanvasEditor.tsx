@@ -77,6 +77,8 @@ import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
+import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
+import { endFieldOf } from '../lib/typst/typableFields'
 import { useTypstSelectionPicker } from '../hooks/useTypstSelectionPicker'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { useTypstCanvasReadoutPublisher } from '../hooks/useTypstCanvasReadoutPublisher'
@@ -153,10 +155,10 @@ interface TypstCanvasEditorProps {
 
 /** The Typst page: the authoring surface of a Typst document, where the compiled render itself is the editing
  *  surface. Selecting a node on the page (top-level or inside a grid cell) draws a selection ring, floats a
- *  contextual toolbar above it and fills the Block panel; double-click or the toolbar's edit button opens the
- *  node's editor window. A node revealed from a panel scrolls into view, once its region exists. Every edit is
- *  a node operation through the one commit path. Native-only: off-desktop the compiler is absent and a
- *  desktop-only note stands in. */
+ *  contextual toolbar above it and fills the Block panel; the toolbar's edit button opens the node's editor window,
+ *  as a double-click does except on text typed on the page, where it starts typing. A node revealed from a panel
+ *  scrolls into view, once its region exists. Every edit is a node operation through the one commit path.
+ *  Native-only: off-desktop the compiler is absent and a desktop-only note stands in. */
 export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps) {
    const { t } = useLang()
    const editing = useTypstEditing()
@@ -244,6 +246,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       }
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
+   const textKeys = useTypstTextKeys({ scrollRef })
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -251,6 +254,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
          canvasKeys(event)
          return
       }
+      if (textKeys(event)) return
       if (guideKeys.handleKey(event)) return
       if (points.handleKey(event)) return
       if (canvasKeys(event)) return
@@ -290,6 +294,14 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       const node = findNode(typst, nodeId)?.node
       const opened = node === undefined ? null : windowTargetOf(node)
       if (opened !== null) editing.openEditor({ nodeId: opened, anchorRect, focusLine })
+   }
+
+   /** Starts typing in a node a double-click landed on, at the end of its text; false where it keeps its window. */
+   function startTypingOnPage(nodeId: NodeId): boolean {
+      const field = endFieldOf(typst, nodeId, mode)
+      if (field === null) return false
+      editing.startEditing({ nodeId, field, copy: nodeId === selectedId ? selectedCopy : null })
+      return true
    }
 
    function regionRect(nodeId: NodeId): DOMRect | null {
@@ -477,7 +489,9 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       refusal: frameFitRefusalText(imageFrame, t),
       onFit:   () => commands.fitFrame(imageFrame.id),
    }
-   const toolbar: ReactNode = operations !== null && selectedNode !== null && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode && !points.isActive
+   // Text typed on the page shows a hairline and nothing else: no toolbar, no handles, no frame to drag.
+   const isTyping = editing.textEditing !== null
+   const toolbar: ReactNode = operations !== null && selectedNode !== null && !isTyping && !placed.isActive && !columns.isActive && !template.isFilledSelection && !isLinesMode && !points.isActive
       ? (
          <TypstFloatingToolbar
             onMoveUp={isPlacedSelected ? undefined : () => commands.move(selectedNode.id, 'up')}
@@ -518,7 +532,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
    // What the width handles start from; null disables them for a node that is not a leaf, and inside a placed item,
    // whose frame has its own handles.
-   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null && !template.isFilledSelection && !isLinesMode
+   const selectedWidth: SelectedWidth | null = selectedNode?.kind === 'block' && movableTargetOf(typst, selectedNode.id) === null && !template.isFilledSelection && !isLinesMode && !isTyping
       ? { percent: selectedNode.blockWidth ?? 100, side: sideOfNode(selectedNode), scalesHeight: FIGURE_TYPES.has(selectedNode.type) }
       : null
    // One undo step on release; the outline the drag ended on stays until the page shows the new width.
@@ -706,6 +720,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  selectedId={selectedId}
                                  selectedCopy={pageCopy}
                                  isRingHidden={isTreeLinePicked || points.isActive}
+                                 isTyping={isTyping}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
                                  onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
@@ -713,6 +728,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
                                  onEdit={(regionId, anchorRect) => {
                                     const nodeId = regionNodeId(typst, regionId)
+                                    if (startTypingOnPage(nodeId)) return
                                     if (!template.takeDoubleClick(nodeId, pageIndex) && !points.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
                                  }}
                                  underlay={mode === 'template'
@@ -726,7 +742,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                     )
                                     : undefined}
                                  onRegionPointerDown={(regionId, event, copy) => {
-                                    if (!points.isActive) placed.beginPress(regionNodeId(typst, regionId), pageIndex, event, copy)
+                                    const nodeId = regionNodeId(typst, regionId)
+                                    if (!points.isActive && nodeId !== editing.textEditing?.nodeId) placed.beginPress(nodeId, pageIndex, event, copy)
                                  }}
                                  toolbar={toolbar}
                                  toolbarClearance={toolbarClearance}
@@ -735,7 +752,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
                                  snapping={snapping}
                                  placedChrome={scale => {
-                                    const view = points.isActive ? null : placed.viewOn(pageIndex)
+                                    const view = points.isActive || isTyping ? null : placed.viewOn(pageIndex)
                                     return view === null ? null : (
                                        <TypstPlacedChrome
                                           view={{ ...view, guides: pageGuides[pageIndex].dashedSnaps }}

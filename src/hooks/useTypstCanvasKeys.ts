@@ -1,8 +1,10 @@
 /*
  * The Typst page's keyboard shortcuts for the selected node (canvasShortcuts.ts): Shift+F10 and the Menu key open its
- * menu, Enter runs Edit in window (Edit source on raw Typst), Ctrl+D Duplicate, Alt+Up and Alt+Down Move up and Move
- * down, Ctrl+Up and Ctrl+Down Bring forward and Send back (with Shift, To front and To back), P arms the pen. Each key runs the node menu's own entry (nodeMenuEntries.tsx), so a key does exactly what its row does and is
- * refused exactly where its row is left out or disabled, with the row's undo step.
+ * menu, Ctrl+D Duplicate, Alt+Up and Alt+Down Move up and Move down, Ctrl+Up and Ctrl+Down Bring forward and Send back
+ * (with Shift, To front and To back). On a text block typed on the page, Enter and any key that types a character, P
+ * included, start typing in it; elsewhere Enter runs Edit in window (Edit source on raw Typst) and P arms the pen. Each
+ * other key runs the node menu's own entry (nodeMenuEntries.tsx), so it does exactly what its row does and is refused
+ * exactly where its row is left out or disabled, with the row's undo step.
  */
 
 // -- React Imports --
@@ -19,11 +21,12 @@ import { useTypstNodeCommands } from './useTypstNodeCommands'
 
 // -- Utils Imports --
 import { isMenuItem, isSubmenuEntry } from '../lib/contextMenuNavigation'
-import { canvasShortcutOf, isClipboardShortcut } from '../lib/typst/canvasShortcuts'
+import { canvasShortcutOf, isClipboardShortcut, typedTextOf } from '../lib/typst/canvasShortcuts'
 import { nodeElementOf } from '../lib/typst/keyboardMenuAnchor'
 import { nodeMenuEntries } from '../lib/typst/nodeMenuEntries'
 import { isOverlayOpen } from '../lib/typst/surfaceKeys'
 import { canvasModeOf } from '../lib/typst/templateMode'
+import { endFieldOf } from '../lib/typst/typableFields'
 
 // -- Type Imports --
 import type { TypstCanvasMenu } from './useTypstCanvasMenu'
@@ -113,18 +116,37 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
       return true
    }
 
+   /** Starts typing at the end of the selected node; false where it is not typed on the page. */
+   function startTyping(): boolean {
+      const nodeId = editing.selectedId
+      const field = nodeId === null ? null : endFieldOf(editing.document, nodeId, canvasModeOf(editing.templateMode))
+      if (nodeId === null || field === null) return false
+      editing.startEditing({ nodeId, field, copy: editing.selectedCopy })
+      return true
+   }
+
    return event => {
       const shortcut = canvasShortcutOf(event.nativeEvent, event.currentTarget)
-      if (shortcut === null) return false
       const isFree = !isBusy && !isOverlayOpen(event.currentTarget.ownerDocument)
+      if (shortcut === null) {
+         if (!isFree || typedTextOf(event.nativeEvent, event.currentTarget) === null || !startTyping()) return false
+         event.preventDefault()
+         return true
+      }
       if (shortcut === 'menu') {
          event.preventDefault()
          armMenuKey()
          if (isFree && !event.repeat) canvasMenu.openFromKeys()
          return true
       }
-      if (shortcut === 'pen') {
+      if (shortcut === 'pen' || shortcut === 'edit') {
          if (!isFree) return false
+         if (startTyping()) {
+            event.preventDefault()
+            return true
+         }
+      }
+      if (shortcut === 'pen') {
          // An armed pen has nothing more to arm; Escape leaves it.
          if (editing.pen !== 'armed' && editing.pen !== 'drawing') editing.armPen()
          event.preventDefault()

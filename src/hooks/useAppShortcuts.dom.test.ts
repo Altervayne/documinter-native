@@ -82,6 +82,19 @@ describe('with a document open', () => {
       expect(press('z').defaultPrevented).toBe(false)
       expect(value.undo).not.toHaveBeenCalled()
    })
+
+   it('runs the document\'s history from the Typst page\'s text input, whose text is the document\'s', () => {
+      const value = mount(actions({ kind: 'typst' }))
+      const input = document.createElement('textarea')
+      input.setAttribute('data-typst-text-input', '')
+      document.body.appendChild(input)
+      input.focus()
+      expect(press('z').defaultPrevented).toBe(true)
+      press('y')
+      press('Z', { shiftKey: true })
+      expect(value.undo).toHaveBeenCalledOnce()
+      expect(value.redo).toHaveBeenCalledTimes(2)
+   })
 })
 
 describe('with no document open', () => {

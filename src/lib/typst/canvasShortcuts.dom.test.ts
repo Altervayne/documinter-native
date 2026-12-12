@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { canvasShortcutOf, type CanvasShortcut } from './canvasShortcuts'
+import { canvasShortcutOf, isHistoryInput, isPageTextInput, typedTextOf, type CanvasShortcut } from './canvasShortcuts'
 
 // Real keydown events dispatched on real elements, read by a listener on the surface the way the page canvas reads
 // them.
@@ -185,5 +185,54 @@ describe('canvasShortcutOf', () => {
       inner.addEventListener('keydown', event => event.preventDefault())
       expect(press(inner, { key: 'Enter' })).toBeNull()
       expect(press(surface, { key: 'Enter', isComposing: true })).toBeNull()
+   })
+})
+
+function typed(target: Element, init: KeyboardEventInit): string | null {
+   let text: string | null = null
+   const listener = (event: KeyboardEvent): void => { text = typedTextOf(event, surface) }
+   document.addEventListener('keydown', listener)
+   target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+   document.removeEventListener('keydown', listener)
+   return text
+}
+
+describe('typedTextOf', () => {
+   it('reads the character a plain key types on the canvas and on a region, Shift and AltGr included', () => {
+      const region = place('<button type="button" data-region-id="para">region</button>')
+      for (const target of [surface, region]) {
+         expect(typed(target, { key: 'a', code: 'KeyA' })).toBe('a')
+         expect(typed(target, { key: 'P', code: 'KeyP', shiftKey: true })).toBe('P')
+         expect(typed(target, { key: ' ', code: 'Space' })).toBe(' ')
+         expect(typed(target, { key: '@', code: 'Digit0', ctrlKey: true, altKey: true })).toBe('@')
+         expect(typed(target, { key: String.fromCodePoint(0x1F600) })).toBe(String.fromCodePoint(0x1F600))
+      }
+   })
+
+   it('reads nothing for a named key, a shortcut, a held key, a composition, or a press it does not own', () => {
+      for (const init of [
+         { key: 'Enter' }, { key: 'Dead', code: 'BracketLeft' }, { key: 'ArrowUp' }, { key: 'd', ctrlKey: true }, { key: 'd', metaKey: true },
+         { key: 'd', altKey: true }, { key: 'a', repeat: true }, { key: 'a', isComposing: true },
+      ]) {
+         expect(typed(surface, init), JSON.stringify(init)).toBeNull()
+      }
+      expect(typed(place('<input type="text">'), { key: 'a' })).toBeNull()
+      expect(typed(place('<div data-selection-toolbar=""><button type="button">Bold</button></div>').firstElementChild as Element, { key: ' ' })).toBeNull()
+   })
+})
+
+describe('the page text input', () => {
+   it('is found by its mark, on itself and inside it', () => {
+      const input = place('<div data-typst-text-input=""><span>inner</span></div>')
+      expect(isPageTextInput(input)).toBe(true)
+      expect(isPageTextInput(input.firstElementChild)).toBe(true)
+      expect(isPageTextInput(place('<textarea></textarea>'))).toBe(false)
+      expect(isPageTextInput(null)).toBe(false)
+   })
+
+   it('tells an input\'s own undo and redo from typing', () => {
+      expect(isHistoryInput({ inputType: 'historyUndo' })).toBe(true)
+      expect(isHistoryInput({ inputType: 'historyRedo' })).toBe(true)
+      expect(isHistoryInput({ inputType: 'insertText' })).toBe(false)
    })
 })

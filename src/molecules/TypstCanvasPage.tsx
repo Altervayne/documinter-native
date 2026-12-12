@@ -65,6 +65,8 @@ interface TypstCanvasPageProps {
    previewId?: string | null
    /** The selected region carries no ring: chrome of its own marks what was picked in it (the cell of a table's line). */
    isRingHidden?: boolean
+   /** The selection's text is being typed in: its ring is a hairline. */
+   isTyping?:     boolean
    /** Select a region on click, with the copy it belongs to and the point clicked, in page points. */
    onSelect:   (regionId: string, copy?: CopyTrail | null, point?: PagePoint) => void
    /** Open the region's node for editing on double-click, beside the region's on-screen box. */
@@ -176,6 +178,9 @@ function markLineAt(line: PageLine, scale: number): { left: number; top: number;
 
 const SELECTED_RING = 'shadow-[inset_0_0_0_2px_var(--color-accent-fill)]'
 
+// The ring of a selection being typed in: thinner and fainter than the selected ring, so the two never read alike.
+const TYPING_RING = 'cursor-text bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent-fill)_45%,transparent)]'
+
 // The Vector badge's rise above a hovered region's box, as over a selected frame's.
 const VECTOR_BADGE_RISE_PX = 19
 
@@ -226,7 +231,7 @@ const DENSITY_SETTLE_MS = 200
  *  not per frame), the same defer-heavy-reflow pattern the pane sash uses; its outline, like a drop's line, is
  *  then held over the page until the render carrying it lands. */
 export function TypstCanvasPage({
-   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
+   pageIndex, masterId, page, displayWidthPx, standbyWidthPx, docTheme, pageLoads, regions, breakMarkers, selectedId, selectedCopy = null, isRingHidden = false, isTyping = false, previewId = null, onSelect, onEdit, onRegionPointerDown, toolbar, selectedWidth,
    onResizeWidth, snapping, toolbarClearance, toolbarClearanceBelow = 0, placedChrome, columnChrome, linesChrome, penChrome, isVectorRegion, heldMarks, onShown, quarantine, onGoToError, overlay, underlay, toneOf,
    refusedId = null, selectionChrome = 'shown', pageFill = 'transparent', guides, candidates, onRetargetedContextMenu,
 }: TypstCanvasPageProps) {
@@ -414,7 +419,7 @@ export function TypstCanvasPage({
                   onMouseLeave={() => setHoveredId(current => (current === region.id ? null : current))}
                   // Inset box-shadow rings and outlines, not borders, so selection never shifts the region box.
                   className={`absolute rounded-[2px] transition-[background-color,box-shadow,opacity] ${
-                     regionClasses(toneOf?.(region.id) ?? 'flow', isSelected && !isRingHidden, isErrorPanel, refusedId === region.id)
+                     isSelected && isTyping ? TYPING_RING : regionClasses(toneOf?.(region.id) ?? 'flow', isSelected && !isRingHidden, isErrorPanel, refusedId === region.id)
                   } ${isAside ? 'pointer-events-none opacity-0' : ''}`}
                   style={regionButtonStyle(region, scale, page)}
                />

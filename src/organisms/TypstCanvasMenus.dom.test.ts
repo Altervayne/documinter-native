@@ -16,6 +16,7 @@ import { useTypstDeleteKey } from '../hooks/useTypstDeleteKey'
 import { useTypstEditingState } from '../hooks/useTypstEditingState'
 import { useTypstGuideDrag } from '../hooks/useTypstGuideDrag'
 import { useTypstTableLinesMode } from '../hooks/useTypstTableLinesMode'
+import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
 import { useTypstTemplateCanvas } from '../hooks/useTypstTemplateCanvas'
 import { candidatesAtClient } from '../lib/typst/candidatesAtClient'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
@@ -55,8 +56,8 @@ import type { BlockNode, FlowNode, OperationResult, PageMaster, PlacedNode, Typs
 // it; the guide, the rulers and the Custom lines keep their own menus; empty page space opens the page's menu, whose
 // Insert here and Add a guide here are one undo step each. Inside the node, the table row and cell and the printed
 // field under the pointer come from the last good compile's boxes, offered only while that compile drew the node as
-// it is now. The keys are wired as the editor wires them: Shift+F10 and the Menu key, Enter, Ctrl+D, Alt+Up / Alt+Down,
-// Delete, and the template mode's Escape.
+// it is now. The keys are wired as the editor wires them: the typing keys first, Shift+F10 and the Menu key, Enter, Ctrl+D,
+// Alt+Up / Alt+Down, Delete, and the template mode's Escape.
 
 declare global {
    var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -210,11 +211,13 @@ function Canvas() {
    useTypstTemplateCanvas({ canvasRef: scrollRef, drawnDocument: editing.document, pages: [PAGE], regions: REGIONS, pageMasters: [master] })
    const canvasKeys = useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy: isLinesMode })
    const handleDeleteKey = useTypstDeleteKey(editing.select)
+   const textKeys = useTypstTextKeys({ scrollRef })
    const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
       if (isLinesMode) {
          canvasKeys(event)
          return
       }
+      if (textKeys(event)) return
       if (!canvasKeys(event)) handleDeleteKey(event)
    }
    const layer = pageGuideLayer({ document: editing.document, master, page: PAGE, isShown: true, drag: null, selectedGuide: editing.selectedGuide, flashGuide: null, litIds: new Set(), preview: null })
@@ -959,11 +962,20 @@ describe('the menu from the keyboard', () => {
 })
 
 describe('the shortcuts on the page', () => {
-   it('opens the selection\'s window with Enter, no undo step', () => {
+   it('opens the selection\'s window with Enter, no undo step, where its text is not typed on the page', () => {
+      render(invoice())
+      clickRegion('items-table')
+      expect(keyDown(canvas(), { key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true)
+      expect(editing().editor?.nodeId).toBe('items-table')
+      expect(stage.commits).toEqual([])
+   })
+
+   it('starts typing in a paragraph with Enter instead, no window, no undo step', () => {
       render(invoice())
       clickRegion('bill-to')
       expect(keyDown(canvas(), { key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true)
-      expect(editing().editor?.nodeId).toBe('bill-to')
+      expect(editing().textEditing?.nodeId).toBe('bill-to')
+      expect(editing().editor).toBeNull()
       expect(stage.commits).toEqual([])
    })
 
@@ -1029,7 +1041,7 @@ describe('the shortcuts on the page', () => {
       expect(editing().editor).toBeNull()
    })
 
-   it('arms the pen with P, by its letter or its place, whether or not a block is selected, the webview never seeing the key', () => {
+   it('arms the pen with P, by its letter or its place, with nothing or a block that is not text selected, the webview never seeing the key', () => {
       render(invoice())
       expect(editing().pen).toBe('off')
       const press = keyDown(canvas(), { key: 'p', code: 'KeyP' })
@@ -1037,9 +1049,17 @@ describe('the shortcuts on the page', () => {
       expect(editing().pen).toBe('armed')
       expect(stage.commits).toEqual([])
       act(() => { editing().disarmPen() })
-      clickRegion('bill-to')
+      clickRegion('items-table')
       keyDown(canvas(), { key: String.fromCodePoint(0x437), code: 'KeyP' })
       expect(editing().pen).toBe('armed')
+   })
+
+   it('takes P as a letter on a selected paragraph: typing starts, the pen stays off', () => {
+      render(invoice())
+      clickRegion('bill-to')
+      expect(keyDown(canvas(), { key: 'p', code: 'KeyP' }).defaultPrevented).toBe(true)
+      expect(editing().pen).toBe('off')
+      expect(editing().textEditing?.nodeId).toBe('bill-to')
    })
 
    it('leaves an armed pen alone when P is pressed again', () => {

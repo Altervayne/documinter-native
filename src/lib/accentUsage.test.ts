@@ -49,7 +49,7 @@ const ALLOWED: Record<string, { uses: number; roles: Role[] }> = {
    'molecules/SearchSelectMenu.tsx':                         { uses: 1,  roles: ['active'] },
    'molecules/SelectMenu.tsx':                               { uses: 2,  roles: ['focus', 'active'] },
    'molecules/TypstAnchorPin.tsx':                           { uses: 7,  roles: ['selection'] },
-   'molecules/TypstCanvasPage.tsx':                          { uses: 4,  roles: ['selection'] },
+   'molecules/TypstCanvasPage.tsx':                          { uses: 5,  roles: ['selection', 'focus'] },
    'molecules/TypstCellOutline.tsx':                         { uses: 1,  roles: ['selection'] },
    'molecules/TypstColumnDividers.tsx':                      { uses: 7,  roles: ['selection', 'active'] },
    'molecules/TypstEditableName.tsx':                        { uses: 1,  roles: ['focus'] },
