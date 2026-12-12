@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 
 // -- Lib Imports --
 import { clearPerfTraceLog, perfTraceLogLines, subscribePerfTraceLog } from '../lib/typst/perfTraceLog'
+import { echoSpikeMode, nextEchoSpikeMode, setEchoSpikeMode } from '../lib/typst/echoSpike/echoSwitch'
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
@@ -21,6 +22,12 @@ export function PerfTracePanel() {
    const lines = useSyncExternalStore(subscribePerfTraceLog, perfTraceLogLines)
    const [isCollapsed, setIsCollapsed] = useState(false)
    const [copyNote, setCopyNote] = useState('')
+   const [echoMode] = useState(echoSpikeMode)
+
+   async function switchEcho(): Promise<void> {
+      await setEchoSpikeMode(nextEchoSpikeMode(echoMode))
+      window.location.reload()
+   }
 
    async function copyLog(): Promise<void> {
       try {
@@ -42,6 +49,10 @@ export function PerfTracePanel() {
             <Button size="sm" {...keepFocus} onClick={() => void copyLog()}>Copy log</Button>
             <Button size="sm" {...keepFocus} onClick={() => { clearPerfTraceLog(); setCopyNote('') }}>Clear</Button>
             <span className="text-muted">{copyNote}</span>
+         </div>
+         <div className="flex items-center gap-1">
+            <Button size="sm" {...keepFocus} onClick={() => void switchEcho()}>Echo spike: {echoMode}</Button>
+            <span className="text-muted">off, all (every insert), gated (only where the gate shows it); reloads</span>
          </div>
          {!isCollapsed && (
             <pre className="max-h-64 min-h-16 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-canvas p-1.5 font-mono text-[11px] leading-snug">

@@ -145,4 +145,42 @@ describe('createCompileScheduler', () => {
       await flush()
       expect(runs).toHaveLength(0)
    })
+
+   it('holds the next compile until beforeNext lets it start, taking only the newest request meanwhile', async () => {
+      const runs: ManualRun[] = []
+      const starts: (() => void)[] = []
+      const scheduler = createCompileScheduler<string, string>({
+         run:        input => new Promise<string>((resolve, reject) => { runs.push({ input, resolve, reject }) }),
+         onSettle:   () => {},
+         beforeNext: start => { starts.push(start) },
+      })
+      scheduler.request('a')
+      await flush()
+      scheduler.request('b')
+      runs[0].resolve('A')
+      await flush()
+      expect(runs.map(run => run.input)).toEqual(['a'])
+      expect(starts).toHaveLength(1)
+      scheduler.request('c')
+      await flush()
+      expect(runs.map(run => run.input)).toEqual(['a'])
+      starts[0]()
+      starts[0]()
+      expect(runs.map(run => run.input)).toEqual(['a', 'c'])
+   })
+
+   it('never holds anything when nothing is pending', async () => {
+      const starts: (() => void)[] = []
+      const events: string[] = []
+      const scheduler = createCompileScheduler<string, string>({
+         run:        async input => input.toUpperCase(),
+         onSettle:   () => {},
+         onIdle:     () => events.push('idle'),
+         beforeNext: start => { starts.push(start) },
+      })
+      scheduler.request('a')
+      await flush()
+      expect(starts).toHaveLength(0)
+      expect(events).toEqual(['idle'])
+   })
 })

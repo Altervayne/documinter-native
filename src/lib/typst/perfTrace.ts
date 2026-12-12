@@ -28,9 +28,22 @@
  *            view needed a new image.
  *   paint    image swapped in (or, with no image, result applied) -> the first task after the next animation frame
  *   total    edit origin -> painted
- * After the segments, `bytes` gives what the compile sent to the native command and received back, summed over its
- * invokes, and `skipped` how many stale page images (a newer one for the same page had replaced them) were dropped
- * unshown since the last line. A preview compile that had to send a file in full again, or ask for every page, logs a `resync` line.
+ * After them, `bytes` gives what the compile sent to the native command and received back, summed over its invokes,
+ * and `skipped` how many stale page images (a newer one for the same page had replaced them) were dropped unshown
+ * since the last line. A preview compile that had to send a file in full again, or ask for every page, logs a
+ * `resync` line.
+ * The line ends with the invoke round trip split again, by the native handler's wall clock stamps (lined up with this
+ * clock through `performance.timeOrigin`) and the moment the invoke resolved. These do not add to the total:
+ *   send       invoke started -> the native handler starts: the request's serialization, its transfer, and the wait
+ *              for the native runtime to dispatch it
+ *   rust       the native handler, start to finish: the request's parse and every Rust timing above
+ *   return     the native handler finished -> the invoke resolved in the webview: the response's serialization and
+ *              transfer, and any task the webview was busy with when it arrived
+ *   apply wait the invoke resolved -> the result applied: the response's parse and merge, and for a compile started
+ *              ahead of the render, any wait for the preview compile to take it over
+ *   coalesce   for a compile started ahead of the render, invoke started -> the preview compile took it over
+ * `send + rust + return + apply wait` is `ipc` plus the Rust timings. A compile whose quarantine passes rebuilt its
+ * timings carries no handler stamps, and its split is '-'.
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
  * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segments
  * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
@@ -55,11 +68,15 @@ const SEGMENTS = [
    'paint', 'total',
 ] as const
 
+// The invoke round trip split again, logged after the skipped count so the segments above keep their place in the line.
+const IPC_SPLIT_SEGMENTS = ['send', 'rust', 'return', 'apply wait', 'coalesce'] as const
+const ALL_SEGMENTS = [...SEGMENTS, ...IPC_SPLIT_SEGMENTS]
+
 // #########
 // # TYPES #
 // #########
 
-type Segment = typeof SEGMENTS[number]
+type Segment = typeof SEGMENTS[number] | typeof IPC_SPLIT_SEGMENTS[number]
 
 /** The raw timestamps (performance.now() milliseconds) and Rust durations for one compile. */
 export interface CompileTraceSample {
@@ -78,6 +95,13 @@ export interface CompileTraceSample {
    rustRegionsMs:     number | null
    rustGeometryMs:    number | null
    rustImageMs:       number | null
+   /** When the native handler started and finished, on this clock (fromWallClockMs), or null when not reported. */
+   rustEnteredAtMs:   number | null
+   rustExitedAtMs:    number | null
+   /** When the serving invoke resolved in the webview, or null when it made no invoke. */
+   invokeResolvedAtMs: number | null
+   /** When the preview compile took over the invoke started ahead of the render, or null for any other compile. */
+   coalescedAtMs:     number | null
    /** The bytes the compile sent to the native command and received back, or null when it made no invoke. */
    requestBytes:      number | null
    responseBytes:     number | null
@@ -150,6 +174,11 @@ export function nowMs(): number {
    return typeof performance !== 'undefined' ? performance.now() : Date.now()
 }
 
+/** A wall clock time (milliseconds since the Unix epoch, as the native side stamps it) on the clock of `nowMs`. */
+export function fromWallClockMs(wallMs: number): number {
+   return typeof performance !== 'undefined' ? wallMs - performance.timeOrigin : wallMs
+}
+
 /** Whether the trace is on. Storage can be blocked (private mode, a sandboxed frame), which reads as off. */
 export function isPerfTraceEnabled(): boolean {
    try {
@@ -176,7 +205,8 @@ export function setPerfTraceEnabled(enabled: boolean): boolean {
 export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
    const {
       editOriginAtMs, requestedAtMs, runStartedAtMs, invokeStartedAtMs, emitMs, rustCompileMs, rustRenderMs,
-      rustRegionsMs, rustGeometryMs, rustImageMs, appliedAtMs, imageBytesAtMs, imageSwappedAtMs, paintedAtMs,
+      rustRegionsMs, rustGeometryMs, rustImageMs, rustEnteredAtMs, rustExitedAtMs, invokeResolvedAtMs, coalescedAtMs,
+      appliedAtMs, imageBytesAtMs, imageSwappedAtMs, paintedAtMs,
    } = sample
    const hasRust = rustCompileMs !== null && rustRenderMs !== null
    const bytesAtMs = imageSwappedAtMs === null ? null : imageBytesAtMs
@@ -197,6 +227,11 @@ export function segmentDurations(sample: CompileTraceSample): SegmentDurations {
       decode:   imageSwappedAtMs !== null ? imageSwappedAtMs - (bytesAtMs ?? appliedAtMs) : null,
       paint:    paintedAtMs - (imageSwappedAtMs ?? appliedAtMs),
       total:    paintedAtMs - editOriginAtMs,
+      send:     invokeStartedAtMs !== null && rustEnteredAtMs !== null ? rustEnteredAtMs - invokeStartedAtMs : null,
+      rust:     rustEnteredAtMs !== null && rustExitedAtMs !== null ? rustExitedAtMs - rustEnteredAtMs : null,
+      return:   rustExitedAtMs !== null && invokeResolvedAtMs !== null ? invokeResolvedAtMs - rustExitedAtMs : null,
+      'apply wait': invokeResolvedAtMs !== null ? appliedAtMs - invokeResolvedAtMs : null,
+      coalesce: invokeStartedAtMs !== null && coalescedAtMs !== null ? coalescedAtMs - invokeStartedAtMs : null,
    }
 }
 
@@ -209,7 +244,7 @@ export function percentile(values: number[], rank: number): number | null {
 }
 
 export function summarizeSegments(samples: SegmentDurations[]): SegmentSummary[] {
-   return SEGMENTS.map(segment => {
+   return ALL_SEGMENTS.map(segment => {
       const values = samples
          .map(sample => sample[segment])
          .filter((value): value is number => value !== null)
@@ -344,7 +379,8 @@ export function recordCompileSample(sample: CompileTraceSample): void {
    sampleCount += 1
 
    const line = SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
-   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)} | skipped ${staleImagesSkipped}`)
+   const split = IPC_SPLIT_SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
+   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)} | skipped ${staleImagesSkipped} | ${split} ms`)
    staleImagesSkipped = 0
 
    if (sampleCount % SUMMARY_EVERY === 0) {

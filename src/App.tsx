@@ -79,7 +79,7 @@ import { useToast, type ToastAction } from './contexts/ToastContext'
 import { useUndoOffers } from './hooks/useUndoOffers'
 import { useBinderBackend } from './contexts/BinderBackendContext'
 import { useNativeBinderControls, type PendingLaunchOpen } from './contexts/NativeBinderContext'
-import { TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
+import { TypstDeferredDocument, TypstEditingProvider, type TypstCommitOptions, type TypstEditing } from './contexts/TypstEditingContext'
 import { TypstShellProvider } from './contexts/TypstShellContext'
 import type { TypstShellMenus } from './contexts/typstShell'
 import { SurfaceRecoveryContext, type SurfaceRecovery } from './contexts/SurfaceRecoveryContext'
@@ -498,19 +498,20 @@ export default function App() {
 
    // A Typst node operation through the choke point. The operation runs once against the tab as it is now to
    // learn whether it changes anything (a dead undo entry is never recorded) and which nodes it touches, then
-   // again inside the update so it composes on the freshest state. The probe's document starts compiling before
-   // React renders the edit, and the page's compile of the same document coalesces onto it; the tabs stay the
-   // truth. Behind an edit the mirror does not hold yet the probe misses that edit, so nothing starts early then.
+   // again inside the update so it composes on the freshest state; when that state is still the probed tab, the
+   // probe's result is the same and is taken as it is. The probe's document starts compiling before React renders
+   // the edit, and the page's compile of that same document coalesces onto it; the tabs stay the truth. Behind an
+   // edit the mirror does not hold yet the probe misses that edit, so nothing starts early then.
    const commitTypstEdit = useCallback((undoKind: string, operation: (document: TypstDocument) => OperationResult, options?: TypstCommitOptions): readonly NodeId[] => {
       const tabKey = activeTabKeyRef.current
       const activeTab = openDocumentsRef.current.find(document => document.tabKey === tabKey)
       const probe = activeTab === undefined ? null : applyTypstOperation(activeTab, operation)
-      if (probe === null) return []
-      if (probe.tab.kind === 'typst' && tabKey !== null && !readOnlyTabsRef.current.has(tabKey) && !hasUnmirroredEditRef.current) {
+      if (probe === null || activeTab === undefined) return []
+      if (activeTab.kind === 'typst' && probe.tab.kind === 'typst' && tabKey !== null && !readOnlyTabsRef.current.has(tabKey) && !hasUnmirroredEditRef.current) {
          if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
-         compileTypstEditAhead(probe.tab.typst, probe.tab.meta.title, t, lang)
+         compileTypstEditAhead(tabKey, activeTab.typst, probe.tab.typst, probe.tab.meta.title, t, lang)
       }
-      commitActiveEdit(undoKind, document => applyTypstOperation(document, operation)?.tab ?? document, { coalesce: options?.coalesce, touched: probe.touched })
+      commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, touched: probe.touched })
       return probe.touched
    }, [commitActiveEdit, readOnlyTabsRef, t, lang])
    // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.
@@ -2080,12 +2081,12 @@ export default function App() {
    // The panel bodies fed to the docks, keyed by id (mirrors WorkspaceLayout's `panels` record). App
    // wires each body's data + handlers here; the dock hosts only the chrome. With no document open every panel
    // says so (the Typst panels read an editing seam that only a Typst tab provides), and says nothing until the
-   // launch tabs are settled.
+   // launch tabs are settled. The Typst panels read the document a step behind while text is typed on the page.
    const noDocumentBody = hydrated ? <NoDocumentPanel /> : null
    const panelBodies: Record<PanelId, ReactNode> = !hasDocument
       ? Object.fromEntries(ALL_PANEL_IDS.map(panelId => [panelId, noDocumentBody])) as Record<PanelId, ReactNode>
       : {
-         structure: kind === 'typst' ? <TypstStructurePanel /> : (
+         structure: kind === 'typst' ? <TypstDeferredDocument><TypstStructurePanel /></TypstDeferredDocument> : (
             <StructurePanelBody
                sections={sections}
                onAddSection={sectionMutations.addSection}
@@ -2141,11 +2142,11 @@ export default function App() {
                onApply={handleApplyTemplate}
             />
          ),
-         blocks:  kind === 'typst' ? <TypstBlocksPanel /> : null,
-         block:   kind === 'typst' ? <TypstBlockPanel /> : null,
-         outline: kind === 'typst' ? <TypstOutlinePanel /> : null,
-         data:    kind === 'typst' ? <TypstDataPanel /> : null,
-         conditionals: kind === 'typst' ? <TypstConditionalsPanel /> : null,
+         blocks:  kind === 'typst' ? <TypstDeferredDocument><TypstBlocksPanel /></TypstDeferredDocument> : null,
+         block:   kind === 'typst' ? <TypstDeferredDocument><TypstBlockPanel /></TypstDeferredDocument> : null,
+         outline: kind === 'typst' ? <TypstDeferredDocument><TypstOutlinePanel /></TypstDeferredDocument> : null,
+         data:    kind === 'typst' ? <TypstDeferredDocument><TypstDataPanel /></TypstDeferredDocument> : null,
+         conditionals: kind === 'typst' ? <TypstDeferredDocument><TypstConditionalsPanel /></TypstDeferredDocument> : null,
       }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor

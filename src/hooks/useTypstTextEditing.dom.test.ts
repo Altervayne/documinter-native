@@ -9,6 +9,7 @@ import { useTypstEditingState } from './useTypstEditingState'
 import { useTypstTextEditing, type TextCaretStore } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
+import { createPageHostStore } from '../lib/typst/pageHosts'
 import { buildTypstFixture } from '../lib/typst/model/fixtures'
 import { TypstCanvasPage } from '../molecules/TypstCanvasPage'
 import { TypstCaret } from '../molecules/TypstCaret'
@@ -77,6 +78,7 @@ function Canvas() {
    const editing = useTypstEditing()
    const text = useTypstTextEditing({ scrollRef, mode: 'content', shownResult: SHOWN, shownDocument: editing.document })
    const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys })
+   const [hosts] = useState(createPageHostStore)
    useEffect(() => {
       stage.editing = editing
       stage.store = text.store
@@ -94,10 +96,7 @@ function Canvas() {
       isTyping:         editing.textEditing !== null,
       onTextPress:      text.pressText,
       isTextRegion:     text.isTextRegion,
-      textChrome:       field === null ? undefined : scale => [
-         createElement(TypstTextSelection, { key: 'selection', store: text.store, field, pageIndex: 0, scale }),
-         createElement(TypstCaret, { key: 'caret', store: text.store, field, pageIndex: 0, scale }),
-      ],
+      textHosts:        hosts,
       onSelect:         regionId => { if (!text.takeClick()) editing.select(regionId, 0) },
       onEdit:           () => {},
       toolbar:          null,
@@ -112,7 +111,11 @@ function Canvas() {
    })
    const input = createElement(TypstTextInput, { store: text.store, field, inputRef: text.inputRef, canvasRef: scrollRef, documentKey: 'tab' })
    const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => { textKeys(event) }
-   return createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onKeyDown }, input, page)
+   const layers = field === null ? [] : [
+      createElement(TypstTextSelection, { key: 'selection', store: text.store, field, hosts }),
+      createElement(TypstCaret, { key: 'caret', store: text.store, field, hosts }),
+   ]
+   return createElement('div', { ref: scrollRef, 'data-typst-canvas': '', tabIndex: -1, onKeyDown }, input, ...layers, page)
 }
 
 function Harness() {

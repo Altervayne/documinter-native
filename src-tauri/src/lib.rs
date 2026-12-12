@@ -30,6 +30,8 @@ mod typst_page_delta;
 mod typst_preview_session;
 // Where each text field prints: its lines and glyph clusters, walked at compile time from the compile's own sources.
 mod typst_text_geometry;
+// The echo spike's switch, the runs its geometry carries, and the fonts behind them.
+mod typst_echo_spike;
 // A stand-in for the stock `typst` command, for the tests that compile an export the way a user would.
 #[cfg(test)]
 mod typst_disk_world;
@@ -611,6 +613,9 @@ pub fn run() {
       typst_pages::typst_page_png,
       typst_export_fonts::typst_export_font_names,
       typst_export_fonts::typst_export_font_file,
+      typst_echo_spike::typst_echo_spike_set,
+      typst_echo_spike::typst_echo_spike_fonts,
+      typst_echo_spike::typst_echo_spike_font_file,
       error_log::append_error_log,
       error_log::read_error_log,
       error_log::clear_error_log,

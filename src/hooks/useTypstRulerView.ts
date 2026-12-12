@@ -1,7 +1,7 @@
 /*
  * What the Typst page's rulers read from the canvas, kept off React on every scroll and pointer move: the drawn pages
- * in the scroll area's content coordinates (measured after a render and when the scroll area or its page column
- * changes size), the transform that scrolls each ruler's drawing with the content, the pages near the view the left
+ * in the scroll area's content coordinates (placed from the compiled page sizes and the first page frames after a
+ * render and when the scroll area or its page column changes size), the transform that scrolls each ruler's drawing with the content, the pages near the view the left
  * ruler draws, the page the top ruler follows, and the two pointer marks. A scroll only rewrites the two transforms;
  * React renders the rulers again only when a page enters or leaves the drawn set, or the top ruler has to follow a
  * page drawn differently across.
@@ -12,11 +12,11 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import type { RefObject } from 'react'
 
 // -- Type Imports --
-import type { PageRect } from '../lib/typst/pageContentArea'
+import type { PageRect, PageSize } from '../lib/typst/pageContentArea'
 import type { RulerPage } from '../lib/typst/rulerLayout'
 
 // -- Utils Imports --
-import { pageAtContentY, pagesNearView, rulerPagesOf, rulerTransforms, samePages, sameTopRuler } from '../lib/typst/rulerLayout'
+import { drawnPagesOf, pageAtContentY, pagesNearView, rulerTransforms, samePages, sameTopRuler } from '../lib/typst/rulerLayout'
 
 // #########
 // # TYPES #
@@ -28,6 +28,8 @@ interface RulerViewOptions {
    scrollRef:        RefObject<HTMLElement | null>
    /** Each page's text area in page points, by page index. */
    bodies:           readonly PageRect[]
+   /** The drawn pages' sizes, by page index. */
+   pages:            readonly PageSize[]
    /** The page the top ruler follows while the pointer is away: the selection's. */
    selectionTopPage: number | null
    /** The number of pages drawn: the page column is observed again when it comes or goes. */
@@ -79,7 +81,7 @@ function placeMark(mark: HTMLElement | null, strip: HTMLElement | null, pointer:
 // # HOOK #
 // ########
 
-export function useTypstRulerView({ areaRef, scrollRef, bodies, selectionTopPage, pageCount }: RulerViewOptions): TypstRulerView {
+export function useTypstRulerView({ areaRef, scrollRef, bodies, pages: pageSizes, selectionTopPage, pageCount }: RulerViewOptions): TypstRulerView {
    const [pages, setPages] = useState<readonly RulerPage[]>([])
    const [nearPages, setNearPages] = useState<readonly number[]>([])
    const [topPage, setTopPage] = useState<number | null>(null)
@@ -127,15 +129,7 @@ export function useTypstRulerView({ areaRef, scrollRef, bodies, selectionTopPage
    const measure = useEffectEvent(() => {
       const scroller = scrollRef.current
       if (scroller === null) return
-      const box = scroller.getBoundingClientRect()
-      const found = Array.from(scroller.querySelectorAll<HTMLElement>('[data-page-index]'), element => ({
-         index:    Number(element.dataset.pageIndex),
-         box:      element.getBoundingClientRect(),
-         widthPt:  Number(element.dataset.pageWidthPt ?? 0),
-         heightPt: Number(element.dataset.pageHeightPt ?? 0),
-      }))
-      const origin = { left: box.left + scroller.clientLeft, top: box.top + scroller.clientTop }
-      const next = rulerPagesOf(found, origin, { left: scroller.scrollLeft, top: scroller.scrollTop })
+      const next = drawnPagesOf(scroller, pageSizes)
       if (!samePages(measured.current, next)) {
          measured.current = next
          setPages(next)

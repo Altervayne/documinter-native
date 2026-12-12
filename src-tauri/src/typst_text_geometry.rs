@@ -11,6 +11,7 @@
 // is kept by the page's visual hash and label signature, with the shape of every leaf it holds (its segments relative
 // to its own start): a page that looks the same but holds a leaf whose text changed elsewhere (a paragraph running on
 // from an earlier page) is walked again, since its offsets moved. With no leaf table nothing is walked or cached.
+// While the echo spike is on (typst_echo_spike.rs), each line also carries the runs it was printed with.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -22,11 +23,13 @@ use typst::foundations::Label;
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode};
 use typst::text::TextItem;
+use typst::visualize::Paint;
 #[cfg(test)]
 use typst_layout::PagedDocument;
 
 #[cfg(test)]
 use crate::typst_regions::label_signature;
+use crate::typst_echo_spike;
 use crate::typst_regions::{content_digest, file_id_of, NodeTable};
 
 // ####################
@@ -205,7 +208,8 @@ fn utf16_length(text: &str) -> usize {
 pub struct Cluster(pub usize, pub usize, pub f64, pub f64);
 
 /// One line of a field on a page, in page points: its top (the tallest ascender), its baseline and its height down to
-/// the deepest descender, then its clusters from left to right.
+/// the deepest descender, then its clusters from left to right, and with the echo spike on its runs from left to
+/// right.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryLine {
@@ -213,6 +217,23 @@ pub struct GeometryLine {
   pub baseline: f64,
   pub height: f64,
   pub clusters: Vec<Cluster>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub runs: Option<Vec<EchoRun>>,
+}
+
+/// The share of a line one text item printed: its x and width in page points, the font instance's id in the echo
+/// registry, the size in points, and the fill as `#rrggbb` (or `#rrggbbaa`), `None` for a gradient or tiling.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EchoRun {
+  pub x: f64,
+  pub width: f64,
+  pub font: u32,
+  pub size: f64,
+  pub fill: Option<String>,
+  /// The text item it came from, while the page is walked.
+  #[serde(skip)]
+  item: u64,
 }
 
 /// Where one field prints on one page: its node and field key as the leaf table names them, the trail of the copy it
@@ -250,15 +271,19 @@ pub struct CachedPage {
 #[derive(Default)]
 pub struct GeometryCache {
   fingerprint: u64,
+  with_runs: bool,
   pages: HashMap<(u128, u64), Arc<CachedPage>>,
 }
 
 impl GeometryCache {
-  /// Readies the cache for the pages of a compile read through `nodes`: a table of another shape drops every page.
+  /// Readies the cache for the pages of a compile read through `nodes`: a table of another shape, or the echo spike
+  /// switched since the last walk, drops every page.
   pub(crate) fn prepare(&mut self, nodes: &NodeTable) {
-    if self.fingerprint != nodes.fingerprint() {
+    let with_runs = typst_echo_spike::is_enabled();
+    if self.fingerprint != nodes.fingerprint() || self.with_runs != with_runs {
       self.pages.clear();
       self.fingerprint = nodes.fingerprint();
+      self.with_runs = with_runs;
     }
   }
 
@@ -285,15 +310,20 @@ pub struct GeometryWalker<'a> {
   nodes: &'a NodeTable,
   leaves: &'a LeafTable,
   spans: SpanIndex,
+  with_runs: bool,
 }
 
 impl<'a> GeometryWalker<'a> {
   pub fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable) -> Self {
-    Self { sources, nodes, leaves, spans: SpanIndex::default() }
+    Self::with_runs(sources, nodes, leaves, typst_echo_spike::is_enabled())
+  }
+
+  pub(crate) fn with_runs(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable, with_runs: bool) -> Self {
+    Self { sources, nodes, leaves, spans: SpanIndex::default(), with_runs }
   }
 
   pub fn page(&mut self, frame: &Frame) -> CachedPage {
-    GeometryWalk::new(self.sources, self.nodes, self.leaves, &mut self.spans).page(frame)
+    GeometryWalk::new(self.sources, self.nodes, self.leaves, &mut self.spans, self.with_runs).page(frame)
   }
 }
 
@@ -437,10 +467,13 @@ struct GeometryWalk<'a> {
   cursor: TextCursor,
   lines: HashMap<OpenField, Vec<GeometryLine>>,
   order: Vec<OpenField>,
+  /// The run of the text item being walked, when lines carry runs.
+  run: Option<EchoRun>,
+  items: u64,
 }
 
 impl<'a> GeometryWalk<'a> {
-  fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable, spans: &'a mut SpanIndex) -> Self {
+  fn new(sources: &'a HashMap<FileId, Source>, nodes: &'a NodeTable, leaves: &'a LeafTable, spans: &'a mut SpanIndex, with_runs: bool) -> Self {
     Self {
       sources,
       nodes,
@@ -453,6 +486,8 @@ impl<'a> GeometryWalk<'a> {
       cursor: TextCursor::default(),
       lines: HashMap::new(),
       order: Vec::new(),
+      run: with_runs.then_some(EchoRun { x: 0.0, width: 0.0, font: 0, size: 0.0, fill: None, item: 0 }),
+      items: 0,
     }
   }
 
@@ -468,6 +503,9 @@ impl<'a> GeometryWalk<'a> {
       lines.sort_by(|first, second| first.baseline.total_cmp(&second.baseline));
       for line in &mut lines {
         line.clusters.sort_by(|first, second| first.2.total_cmp(&second.2));
+        if let Some(runs) = &mut line.runs {
+          runs.sort_by(|first, second| first.x.total_cmp(&second.x));
+        }
       }
       if !held.iter().any(|(identity, _)| *identity == leaf.identity) {
         held.push((leaf.identity, leaf.shape));
@@ -542,6 +580,14 @@ impl<'a> GeometryWalk<'a> {
     let baseline = Point::zero().transform(ts).y.to_pt();
     let top = Point::new(Abs::zero(), -metrics.ascender.at(text.size)).transform(ts).y.to_pt();
     let bottom = Point::new(Abs::zero(), -metrics.descender.at(text.size)).transform(ts).y.to_pt();
+    if self.run.is_some() {
+      self.items += 1;
+      let fill = match &text.fill {
+        Paint::Solid(color) => Some(color.to_hex().to_string()),
+        _ => None,
+      };
+      self.run = Some(EchoRun { x: 0.0, width: 0.0, font: typst_echo_spike::font_id(&text.font), size: text.size.to_pt(), fill, item: self.items });
+    }
     let mut pen = Abs::zero();
     // The cluster being built: its field, its model range, its page x and its right edge.
     let mut open: Option<(OpenField, usize, usize, f64, f64)> = None;
@@ -589,7 +635,7 @@ impl<'a> GeometryWalk<'a> {
     let line = match lines.iter_mut().position(|line| (line.baseline - baseline).abs() < SAME_BASELINE_PT) {
       Some(index) => &mut lines[index],
       None => {
-        lines.push(GeometryLine { top, baseline, height: bottom - top, clusters: Vec::new() });
+        lines.push(GeometryLine { top, baseline, height: bottom - top, clusters: Vec::new(), runs: self.run.as_ref().map(|_| Vec::new()) });
         lines.last_mut().expect("a line was just added")
       }
     };
@@ -597,6 +643,16 @@ impl<'a> GeometryWalk<'a> {
     line.top = line.top.min(top);
     line.height = line_bottom - line.top;
     line.clusters.push(Cluster(start, end, left, right - left));
+    if let (Some(run), Some(runs)) = (&self.run, &mut line.runs) {
+      match runs.iter_mut().find(|known| known.item == run.item) {
+        Some(known) => {
+          let edge = (known.x + known.width).max(right);
+          known.x = known.x.min(left);
+          known.width = edge - known.x;
+        }
+        None => runs.push(EchoRun { x: left, width: right - left, ..run.clone() }),
+      }
+    }
   }
 }
 

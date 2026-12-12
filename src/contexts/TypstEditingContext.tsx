@@ -9,7 +9,7 @@
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
-import { createContext, useContext, useInsertionEffect, useState } from 'react'
+import { createContext, useContext, useDeferredValue, useInsertionEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { densityOf } from '../lib/typst/model/density'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
@@ -417,6 +417,16 @@ export function TypstEditingProvider({ value, children }: { value: TypstEditing;
          </TypstDocumentContext.Provider>
       </TypstEditingActionsContext.Provider>
    )
+}
+
+/** Hands its children the document a step behind while text is typed on the page: a keystroke then renders the page
+ *  without them, and they follow in a render that yields to the next key. Otherwise they read the document as it is,
+ *  so a field of theirs never shows a value older than the one just typed into it. For the dock panels. */
+export function TypstDeferredDocument({ children }: { children: ReactNode }) {
+   const document = useTypstDocument()
+   const { textEditing } = useTypstTabState()
+   const deferred = useDeferredValue(document)
+   return <TypstDocumentContext.Provider value={textEditing === null ? document : deferred}>{children}</TypstDocumentContext.Provider>
 }
 
 // #########

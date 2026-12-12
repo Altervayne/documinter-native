@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use typst::diag::{FileError, FileResult, Severity, SourceDiagnostic, SourceResult, Warned};
@@ -298,7 +298,10 @@ pub enum DiagnosticSeverity {
 /// is the SVG rendering, or for the live preview the page hashing; `regions_ms` the node boxes' walk. Both are
 /// zero when the compile failed. `geometry_ms` is the text fields' walk, present only when a leaf table was sent;
 /// `image_ms` the priority page's raster and encode, present only when a priority page was asked for.
-#[derive(Debug, Serialize)]
+/// `entered_at_ms` and `exited_at_ms` are wall clock times (milliseconds since the Unix epoch) at which the preview
+/// command's handler started and finished its work, the latter taken just before the response is serialized; the
+/// frontend splits its invoke round trip with them. Absent outside the preview command.
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileTimings {
   pub compile_ms: f64,
@@ -308,6 +311,10 @@ pub struct CompileTimings {
   pub geometry_ms: Option<f64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub image_ms: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub entered_at_ms: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub exited_at_ms: Option<f64>,
 }
 
 /// The page the frontend wants to show first (the caret's), by index, and the density it shows it at, in
@@ -372,6 +379,12 @@ fn elapsed_ms(started: Instant) -> f64 {
   started.elapsed().as_secs_f64() * 1000.0
 }
 
+/// Milliseconds since the Unix epoch, for the stamps the frontend lines up with its own clock; None when the system
+/// clock reads before the epoch.
+fn wall_clock_ms() -> Option<f64> {
+  SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_secs_f64() * 1000.0)
+}
+
 /// A refused bundle, reported like a compile failure.
 fn refused<Page>(message: String) -> TypstCompileResult<Page> {
   TypstCompileResult {
@@ -385,7 +398,7 @@ fn refused<Page>(message: String) -> TypstCompileResult<Page> {
     page_keys: Vec::new(),
     page_data: Vec::new(),
     resync: Vec::new(),
-    timings: CompileTimings { compile_ms: 0.0, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None },
+    timings: CompileTimings::default(),
     page_png: None,
   }
 }
@@ -555,7 +568,7 @@ fn finish<Page>(
         Some((bytes, image_ms)) => (bytes, Some(image_ms)),
         None => (None, None),
       };
-      let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms, image_ms };
+      let timings = CompileTimings { compile_ms, render_ms, regions_ms, geometry_ms, image_ms, ..CompileTimings::default() };
       TypstCompileResult {
         ok: true,
         pages,
@@ -576,7 +589,7 @@ fn finish<Page>(
       let all_diagnostics: Vec<SourceDiagnostic> =
         error_diagnostics.iter().chain(warning_diagnostics.iter()).cloned().collect();
       let diagnostics = locate_diagnostics(&sources, table, &all_diagnostics);
-      let timings = CompileTimings { compile_ms, render_ms: 0.0, regions_ms: 0.0, geometry_ms: None, image_ms: None };
+      let timings = CompileTimings { compile_ms, ..CompileTimings::default() };
       TypstCompileResult { errors, warnings, diagnostics, timings, ..refused(String::new()) }
     }
   }
@@ -779,13 +792,17 @@ pub fn preview_response_body(result: &TypstCompileResult<PageDescriptor>) -> Res
 /// blocking pool, and fails like `compile_typst_to_svg`.
 #[tauri::command]
 pub async fn compile_typst_preview(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+  let entered_at_ms = wall_clock_ms();
   let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
     return Err("compile_typst_preview expects a raw JSON body".to_string());
   };
   let bytes = bytes.clone();
   let body = tauri::async_runtime::spawn_blocking(move || {
     let request: PreviewRequest = serde_json::from_slice(&bytes).map_err(|error| format!("invalid preview request: {error}"))?;
-    preview_response_body(&compile_preview(request))
+    let mut result = compile_preview(request);
+    result.timings.entered_at_ms = entered_at_ms;
+    result.timings.exited_at_ms = wall_clock_ms();
+    preview_response_body(&result)
   })
     .await
     .map_err(|join_error| join_error.to_string())??;

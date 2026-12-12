@@ -5,7 +5,7 @@ import type { PageMaster } from './model/types'
 import { CSS_PX_PER_PT } from './canvasZoom'
 import { ptToMm } from './pageContentArea'
 import {
-   pageAtContentY, pagesNearView, ruledGridStyle, ruledScrollCellStyle, rulerBodiesOf, rulerPagesOf, rulerPosition, rulerSelectionOf,
+   pageAtContentY, pageColumnBoxes, pagesNearView, ruledGridStyle, ruledScrollCellStyle, rulerBodiesOf, rulerPagesOf, rulerPosition, rulerSelectionOf,
    rulerTransforms, samePages, sameTopRuler, type MeasuredPage, type RulerPage,
 } from './rulerLayout'
 
@@ -76,6 +76,33 @@ describe('the pages as the rulers draw them', () => {
       expect(samePages(pages, pages.map(page => ({ ...page, top: page.top + 0.001 })))).toBe(true)
       expect(samePages(pages, pages.map(page => ({ ...page, top: page.top + 1 })))).toBe(false)
       expect(samePages(pages, pages.slice(1))).toBe(false)
+   })
+})
+
+describe('the page column placed from the page sizes', () => {
+   const A5 = { widthPt: 419.53, heightPt: 595.28 }
+
+   it('stacks every page one measured gap apart, as the DOM would report them', () => {
+      const measured = measuredPages(4, 100, { left: 0, top: 0 }, { left: 0, top: 0 }, 40)
+      const placed = pageColumnBoxes([A4, A4, A4, A4], measured[0].box, measured[1].box, null)
+      placed.forEach((page, index) => {
+         expect(page.box.top).toBeCloseTo(measured[index].box.top, 6)
+         expect(page.box.left).toBeCloseTo(measured[index].box.left, 6)
+         expect(page.box.height).toBeCloseTo(measured[index].box.height, 6)
+      })
+   })
+
+   it('keeps every page as wide as the first at fit width, and each page at the first\'s scale at a zoom', () => {
+      const first = { left: 100, top: 32, width: 760, height: 760 * A4.heightPt / A4.widthPt }
+      const second = { left: 100, top: first.top + first.height + GAP_PX, width: 760, height: 0 }
+      const fit = pageColumnBoxes([A4, A4, A5], first, second, { left: 100, top: 0, width: 760, height: 0 })
+      expect(fit[2].box.width).toBe(760)
+      expect(fit[2].box.height).toBeCloseTo(760 * A5.heightPt / A5.widthPt, 6)
+      const zoomed = pageColumnBoxes([A4, A4, A5], first, second, { left: 0, top: 0, width: 760 * A5.widthPt / A4.widthPt, height: 0 })
+      expect(zoomed[2].box.width).toBeCloseTo(760 * A5.widthPt / A4.widthPt, 6)
+      // Centered on the first page's middle.
+      expect(zoomed[2].box.left + zoomed[2].box.width / 2).toBeCloseTo(first.left + first.width / 2, 6)
+      expect(zoomed[2].box.top).toBeCloseTo(first.top + 2 * (first.height + GAP_PX), 6)
    })
 })
 

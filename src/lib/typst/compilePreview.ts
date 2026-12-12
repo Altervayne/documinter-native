@@ -96,13 +96,16 @@ export interface ClickRegion {
 
 /** How long the native side spent in `typst::compile` and after it, in milliseconds: SVG rendering for the math
  *  preview, page hashing for the live preview, the node boxes' glyph walk, the text fields' walk when a leaf table
- *  was sent, and the priority page's raster and encode when one was asked for. */
+ *  was sent, and the priority page's raster and encode when one was asked for. The preview command also stamps
+ *  when its handler started and finished, in wall clock milliseconds since the Unix epoch. */
 export interface TypstCompileTimings {
-   compileMs:   number
-   renderMs:    number
-   regionsMs?:  number
-   geometryMs?: number
-   imageMs?:    number
+   compileMs:    number
+   renderMs:     number
+   regionsMs?:   number
+   geometryMs?:  number
+   imageMs?:     number
+   enteredAtMs?: number
+   exitedAtMs?:  number
 }
 
 /** One glyph cluster of a text field: `[modelStart, modelEnd, x, advance]`, offsets in UTF-16 units of the field's
@@ -111,12 +114,14 @@ export interface TypstCompileTimings {
 export type GeometryCluster = [number, number, number, number]
 
 /** One line of a field on a page, in page points: the tallest ascender's top, the baseline, the height down to the
- *  deepest descender, and the clusters from left to right. */
+ *  deepest descender, and the clusters from left to right. While the echo spike is on, the runs it was printed
+ *  with: each one's x and width, font instance id, size in points and fill. */
 export interface GeometryLine {
    top:      number
    baseline: number
    height:   number
    clusters: GeometryCluster[]
+   runs?:    { x: number; width: number; font: number; size: number; fill: string | null }[]
 }
 
 /** Where one text field prints on one page: its node and field key (textLeafTable.ts), the copy's trail when it
@@ -209,6 +214,8 @@ export interface TypstPreviewResult extends TypstCompileResultFields<TypstDiagno
    /** The key naming each page's boxes and fields (previewPageStore.ts). */
    pageKeys?:    string[]
    transfer?:    PreviewTransfer
+   /** When the native invoke that answered it resolved, for the latency trace. */
+   invokeResolvedAtMs?: number
 }
 
 /** A failed preview result built on this side, carrying only its error lines. */
@@ -307,8 +314,11 @@ function fileUpdates(session: PreviewSession | null, files: readonly SourceFile[
  *  started ahead of the render (compileTypstPreviewAhead): when it was requested and how long its emission took,
  *  in milliseconds. */
 export interface InvokeStamp {
-   startedAtMs: number
-   ahead:       { requestedAtMs: number; emitMs: number } | null
+   startedAtMs:    number
+   ahead:          { requestedAtMs: number; emitMs: number } | null
+   /** When the preview compile took over the invoke started ahead of the render; set only on the stamp handed to
+    *  that preview compile. */
+   coalescedAtMs?: number
 }
 
 /** One native compile shared by every identical call: the files that identify it, its result, and its stamp. */
@@ -330,6 +340,10 @@ let invokesInFlight = 0
 // The asset resolver of the last preparation and the images it covered, which a compile started ahead of the
 // render reuses while the document still holds the same images.
 let lastPrepared: { dataUrls: readonly string[]; assetPathFor: AssetPathResolver } | null = null
+
+// The bundle the last compile started ahead of the render emitted, and what it emitted it from. The preview compile of
+// that same document object takes it as its first pass instead of emitting the whole document again.
+let lastAheadEmit: { document: TypstDocument; envelope: TypstEnvelope; dataUrls: readonly string[]; bundle: WrittenSource } | null = null
 
 // The first invoke of a compile and the one retry it may need: once with full texts after a splice that did not
 // apply, or holding no page after a page key that was gone.
@@ -359,7 +373,8 @@ export async function compileTypstPreview(
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
    const session = sessionFor(documentKey)
-   const dataUrls = collectImageDataUrls(document)
+   const ahead = aheadEmitOf(document, envelope)
+   const dataUrls = ahead?.dataUrls ?? collectImageDataUrls(document)
    const assetPathFor = await nativeAssetTable.prepare(dataUrls)
    lastPrepared = { dataUrls, assetPathFor }
    let hasReregistered = false
@@ -374,6 +389,7 @@ export async function compileTypstPreview(
       return compileBundleCoalesced(bundle, document, priorityPage, session, onInvokeStart)
    }
    const emit = (quarantine: ReadonlyMap<NodeId, QuarantinedNode>): WrittenSource => {
+      if (ahead !== null && quarantine.size === 0) return ahead.bundle
       const startedAtMs = onEmit === undefined ? 0 : performance.now()
       const written = emitTypstDocument(document, envelope, previewEmitOptions(assetPathFor, quarantine))
       onEmit?.(startedAtMs, performance.now())
@@ -412,8 +428,20 @@ export function compileTypstPreviewAhead(
       return false
    }
    const emitMs = performance.now() - emitStartedAtMs
+   lastAheadEmit = { document, envelope, dataUrls, bundle }
    aheadCompile = startNativeCompile(bundle, document, priorityPage, currentSession, { requestedAtMs, emitMs })
    return true
+}
+
+/** The emission of the last compile started ahead of the render, when it was made from this very document object
+ *  with the same envelope: emitting is pure, so its bundle is what emitting again without quarantine would give. */
+function aheadEmitOf(document: TypstDocument, envelope: TypstEnvelope): typeof lastAheadEmit {
+   const ahead = lastAheadEmit
+   if (ahead === null || ahead.document !== document) return null
+   const before = ahead.envelope
+   const isSameEnvelope = before.title === envelope.title && before.docTheme === envelope.docTheme && before.docAccent === envelope.docAccent
+      && before.missingImage === envelope.missingImage && before.pageWords?.page === envelope.pageWords?.page && before.pageWords?.of === envelope.pageWords?.of
+   return isSameEnvelope ? ahead : null
 }
 
 /** True when two bundles hold the same files. The node table is derived from the files, so the files alone
@@ -439,6 +467,8 @@ function compileBundleCoalesced(
    if (aheadCompile !== null && hasSameFiles(aheadCompile.files, files)) {
       lastCompile = aheadCompile
       aheadCompile = null
+      onInvokeStart?.({ ...lastCompile.stamp, coalescedAtMs: performance.now() })
+      return lastCompile.promise
    }
    if (lastCompile !== null && hasSameFiles(lastCompile.files, files)) {
       onInvokeStart?.(lastCompile.stamp)
@@ -484,6 +514,7 @@ function startNativeCompile(
             } finally {
                releaseHeldKeys(pages, held)
             }
+            const invokeResolvedAtMs = performance.now()
             transfer.responseBytes += response.byteLength
             const { result, image } = readPreviewResponse(response)
             const isLastInvoke = invokes >= MAX_INVOKES
@@ -501,7 +532,7 @@ function startNativeCompile(
             if (merged === null) return { ...failedPreviewResult(['the preview named a page it never sent']), transfer }
             const imagePage = priorityPage === null ? undefined : result.pages[priorityPage.page]
             if (image !== null && priorityPage !== null && imagePage !== undefined) prefetchPageImage(imagePage.hash, priorityPage.milli / 1000, image, priorityPage.page)
-            return { ...placeDiagnostics(result, bundle.sourceMap, merged), transfer }
+            return { ...placeDiagnostics(result, bundle.sourceMap, merged), transfer, invokeResolvedAtMs }
          }
       } catch (error) {
          // Drop the shared compile on failure so the next attempt re-invokes rather than returning the error forever.

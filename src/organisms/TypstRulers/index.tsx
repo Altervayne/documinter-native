@@ -2,7 +2,7 @@
  * The rulers of the Typst page: a 20 px ruler on the top and the left edge of the scroll area, and the corner box
  * naming the unit, which opens the ruler menu (also on a right-click on either ruler). Zero is the paper's top-left
  * corner; the left ruler starts again at zero on every page and stays blank across the gaps. They are app chrome
- * drawn from the page frames on screen (useTypstRulerView), so they follow zoom and scroll at once and never wait
+ * drawn from the page frames on screen and the compiled page sizes (useTypstRulerView), so they follow zoom and scroll at once and never wait
  * for a compile. Each guide of the page template has a mark on the ruler that measures it; a press on a ruler drags
  * a new guide out (down from the top ruler, right from the left one), a press on a mark moves its guide. The menu's New
  * guide opens the New guide window on the ruler's own measure: a vertical guide at the x pressed on the top ruler, a
@@ -19,7 +19,7 @@ import { Ruler } from 'lucide-react'
 
 // -- Type Imports --
 import type { ContextMenuEntry } from '../../molecules/ContextMenu'
-import type { PageRect } from '../../lib/typst/pageContentArea'
+import type { PageRect, PageSize } from '../../lib/typst/pageContentArea'
 import type { RulerPage, RulerSelection } from '../../lib/typst/rulerLayout'
 import type { PageGuideLayer } from '../../lib/typst/guideView'
 import type { NewGuideAsk } from '../../lib/typst/newGuideDefaults'
@@ -73,6 +73,8 @@ interface TypstRulersProps {
    scrollRef:   RefObject<HTMLDivElement | null>
    /** Each page's text area in page points, by page index: the margins are shaded around it. */
    bodies:      readonly PageRect[]
+   /** The drawn pages' sizes, by page index. */
+   pages:       readonly PageSize[]
    selection:   RulerSelection
    /** The percent the page is shown at. Not drawn: a new one renders the rulers, which measure the pages again before
     *  the frame paints. */
@@ -115,13 +117,13 @@ export function TypstRuledArea({ areaRef, showsRulers, rulers, children }: Typst
    )
 }
 
-export function TypstRulers({ areaRef, scrollRef, bodies, selection, onHide, guides, showGuides, onToggleGuides, onGuidePress, onNewGuide }: TypstRulersProps) {
+export function TypstRulers({ areaRef, scrollRef, bodies, pages: pageSizes, selection, onHide, guides, showGuides, onToggleGuides, onGuidePress, onNewGuide }: TypstRulersProps) {
    const { t } = useLang()
    const format = useLengthFormat()
    const { setUnit } = useLengthUnit()
    const {
       pages, nearPages: nearIndices, topPage: topIndex, topGroupRef, leftGroupRef, topStripRef, leftStripRef, topMarkRef, leftMarkRef,
-   } = useTypstRulerView({ areaRef, scrollRef, bodies, selectionTopPage: selection.topPage, pageCount: bodies.length })
+   } = useTypstRulerView({ areaRef, scrollRef, bodies, pages: pageSizes, selectionTopPage: selection.topPage, pageCount: bodies.length })
    const [menuAt, setMenuAt] = useState<RulerMenuPlace | null>(null)
    const cornerRef = useRef<HTMLButtonElement>(null)
    // A press on the corner while its menu is open closes the menu; the click that follows must not open it again.

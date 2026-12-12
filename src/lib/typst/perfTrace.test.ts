@@ -18,6 +18,10 @@ const APPLIED: AppliedCompileTrace = {
    rustRegionsMs:     null,
    rustGeometryMs:    null,
    rustImageMs:       null,
+   rustEnteredAtMs:   null,
+   rustExitedAtMs:    null,
+   invokeResolvedAtMs: null,
+   coalescedAtMs:     null,
    requestBytes:      null,
    responseBytes:     null,
    appliedAtMs:       20,
@@ -25,15 +29,18 @@ const APPLIED: AppliedCompileTrace = {
 
 const DURATIONS: SegmentDurations = {
    react: 0, flush: 0, prepare: 1, emit: null, ipc: null, compile: 10, render: 2, regions: null, geometry: null, raster: null,
-   transfer: null, decode: null, paint: 5, total: 20,
+   transfer: null, decode: null, paint: 5, total: 20, send: null, rust: null, return: null, 'apply wait': null, coalesce: null,
 }
 
 const PAGE_URL = 'http://typstpage.localhost/b%2F1000.png'
 
-/** The sum of every segment but the total, missing ones counting as zero. */
+// The invoke round trip split again, which the total does not add.
+const IPC_SPLIT = new Set(['send', 'rust', 'return', 'apply wait', 'coalesce'])
+
+/** The sum of every segment but the total and the invoke split, missing ones counting as zero. */
 function sumOfSegments(durations: SegmentDurations): number {
    return Object.entries(durations)
-      .filter(([segment]) => segment !== 'total')
+      .filter(([segment]) => segment !== 'total' && !IPC_SPLIT.has(segment))
       .reduce((sum, [, value]) => sum + (value ?? 0), 0)
 }
 
@@ -50,6 +57,10 @@ describe('perfTrace', () => {
          rustRegionsMs:     null,
          rustGeometryMs:    null,
          rustImageMs:       null,
+         rustEnteredAtMs:   null,
+         rustExitedAtMs:    null,
+         invokeResolvedAtMs: null,
+         coalescedAtMs:     null,
          requestBytes:      null,
          responseBytes:     null,
          appliedAtMs:       170,
@@ -59,8 +70,21 @@ describe('perfTrace', () => {
       })
       expect(durations).toEqual({
          react: 0, flush: 4, prepare: 6, emit: null, ipc: 5, compile: 40, render: 15, regions: null, geometry: null,
-         raster: null, transfer: null, decode: null, paint: 20, total: 90,
+         raster: null, transfer: null, decode: null, paint: 20, total: 90, send: null, rust: null, return: null,
+         'apply wait': null, coalesce: null,
       })
+   })
+
+   it('splits the invoke round trip by the native handler\'s stamps, the resolve and the take-over of a compile ahead', () => {
+      const durations = segmentDurations({
+         ...APPLIED, invokeStartedAtMs: 10, rustCompileMs: 20, rustRenderMs: 5, rustEnteredAtMs: 14, rustExitedAtMs: 42,
+         invokeResolvedAtMs: 50, coalescedAtMs: 12, appliedAtMs: 61, imageBytesAtMs: null, imageSwappedAtMs: null, paintedAtMs: 70,
+      })
+      expect([durations.send, durations.rust, durations.return, durations['apply wait'], durations.coalesce]).toEqual([4, 28, 8, 11, 2])
+      // The split covers the ipc and the Rust timings, and adds nothing to the total.
+      expect((durations.send ?? 0) + (durations.rust ?? 0) + (durations.return ?? 0) + (durations['apply wait'] ?? 0))
+         .toBe((durations.ipc ?? 0) + (durations.compile ?? 0) + (durations.render ?? 0))
+      expect(sumOfSegments(durations)).toBeCloseTo(durations.total ?? Number.NaN, 6)
    })
 
    it('splits the render of the app, the effect flush and the preparation of the invoke', () => {
@@ -98,7 +122,8 @@ describe('perfTrace', () => {
    it('sums its segments to the total, through the hook, ahead of the render, and with an image that came with the compile', () => {
       const throughHook: CompileTraceSample = {
          editOriginAtMs: 3, requestedAtMs: 18, runStartedAtMs: 21, invokeStartedAtMs: 27, emitMs: 2.5, rustCompileMs: 2,
-         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, rustImageMs: null, requestBytes: 900, responseBytes: 4096,
+         rustRenderMs: 0.5, rustRegionsMs: 1, rustGeometryMs: 1.5, rustImageMs: null, rustEnteredAtMs: 28, rustExitedAtMs: 34, invokeResolvedAtMs: 37, coalescedAtMs: null,
+         requestBytes: 900, responseBytes: 4096,
          appliedAtMs: 40, imageBytesAtMs: 52, imageSwappedAtMs: 61, paintedAtMs: 70,
       }
       // Started ahead: requested by the commit, no flush, the invoke out before the hook saw the edit.
@@ -327,9 +352,9 @@ describe('perfTrace', () => {
       it('ends its line with the bytes the compile sent and received', () => {
          const log = vi.spyOn(console, 'log').mockImplementation(() => {})
          finishTraceWithoutImage(beginCompileTrace({ ...APPLIED, requestBytes: 2048, responseBytes: 31_744 }))
-         expect(log.mock.calls[0][0]).toMatch(/total [0-9.]+ ms \| bytes 2\.0 kB \/ 31\.0 kB \| skipped 0$/)
+         expect(log.mock.calls[0][0]).toMatch(/total [0-9.]+ ms \| bytes 2\.0 kB \/ 31\.0 kB \| skipped 0 \| send - \| rust - \| return - \| apply wait - \| coalesce - ms$/)
          finishTraceWithoutImage(beginCompileTrace(APPLIED))
-         expect(log.mock.calls[1][0]).toMatch(/\| bytes - \/ - \| skipped 0$/)
+         expect(log.mock.calls[1][0]).toMatch(/\| bytes - \/ - \| skipped 0 \| send /)
       })
 
       it('counts the stale images skipped since the last line, then starts over', () => {
@@ -338,8 +363,8 @@ describe('perfTrace', () => {
          noteStalePageImageSkipped()
          finishTraceWithoutImage(beginCompileTrace(APPLIED))
          finishTraceWithoutImage(beginCompileTrace(APPLIED))
-         expect(log.mock.calls[0][0]).toMatch(/\| skipped 2$/)
-         expect(log.mock.calls[1][0]).toMatch(/\| skipped 0$/)
+         expect(log.mock.calls[0][0]).toMatch(/\| skipped 2 \| send /)
+         expect(log.mock.calls[1][0]).toMatch(/\| skipped 0 \| send /)
       })
 
       it('logs a resync only while the trace is on', () => {

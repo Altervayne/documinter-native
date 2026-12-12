@@ -2,8 +2,9 @@
  * The compile scheduler: at most one compile in flight, and one pending slot that always holds the newest
  * request. A request while idle starts on the next microtask (so several same-tick requests collapse into
  * one), a request while busy overwrites the pending slot, and when the running compile settles the pending
- * one starts at once. Intermediate requests are never run, and since runs are strictly sequential a result
- * can never land after a newer one. Framework-free so the queue can be tested without React.
+ * one starts at once, or once `beforeNext` lets it. Intermediate requests are never run, and since runs are
+ * strictly sequential a result can never land after a newer one. Framework-free so the queue can be tested
+ * without React.
  */
 
 // #########
@@ -23,6 +24,9 @@ export interface CompileSchedulerOptions<Input, Output> {
    onIdle?:    () => void
    /** Defers the start of an idle request. Defaults to a microtask. */
    defer?:     (callback: () => void) => void
+   /** Holds back the pending compile after one settles until `start` is called, so what the settled one changed can
+    *  render first. Requests meanwhile only replace the pending one. Without it the pending compile starts at once. */
+   beforeNext?: (start: () => void) => void
 }
 
 export interface CompileScheduler<Input> {
@@ -49,6 +53,7 @@ export function createCompileScheduler<Input, Output>(
    let pending: { input: Input } | null = null
    let isRunning = false
    let isStartDeferred = false
+   let isWaitingForNext = false
    let isDisposed = false
 
    function startNext(): void {
@@ -74,15 +79,23 @@ export function createCompileScheduler<Input, Output>(
          if (outcome.ok) options.onSettle(outcome.output, input)
          else options.onFailure?.(outcome.error, input)
       } finally {
-         if (pending !== null) startNext()
-         else options.onIdle?.()
+         if (pending === null) options.onIdle?.()
+         else if (options.beforeNext === undefined) startNext()
+         else {
+            isWaitingForNext = true
+            options.beforeNext(() => {
+               if (!isWaitingForNext) return
+               isWaitingForNext = false
+               startNext()
+            })
+         }
       }
    }
 
    function request(input: Input): void {
       if (isDisposed) return
       pending = { input }
-      if (isRunning || isStartDeferred) return
+      if (isRunning || isStartDeferred || isWaitingForNext) return
       isStartDeferred = true
       defer(() => {
          isStartDeferred = false

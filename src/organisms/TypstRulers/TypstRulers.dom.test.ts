@@ -82,7 +82,7 @@ function Canvas({ scene }: { scene: Scene }) {
       areaRef,
       showsRulers: scene.showsRulers,
       rulers:      createElement(TypstRulers, {
-         areaRef, scrollRef, bodies, selection: scene.selection, zoomPercent: scene.percent, onHide,
+         areaRef, scrollRef, bodies, pages, selection: scene.selection, zoomPercent: scene.percent, onHide,
          guides: pages.map(() => scene.guides), showGuides: scene.showGuides, onToggleGuides, onGuidePress, onNewGuide,
       }),
       children:    createElement('div', { ref: scrollRef, 'data-scroll': '' },

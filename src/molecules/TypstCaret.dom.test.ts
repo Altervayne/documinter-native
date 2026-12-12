@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, createElement } from 'react'
+import { act, createElement, Fragment, useLayoutEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { createTextCaretStore, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
 import { priorityPage, setPriorityPage } from '../lib/typst/priorityPage'
+import { createPageHostStore, type PageHostStore } from '../lib/typst/pageHosts'
 import { TypstCaret } from './TypstCaret'
 import { TypstTextSelection } from './TypstTextSelection'
 import type { FieldGeometry } from '../lib/typst/compilePreview'
@@ -36,12 +37,24 @@ function fieldOf(modelText = TEXT, shownText: string | null = TEXT): EditedField
 let container: HTMLDivElement
 let root: Root
 let store: TextCaretStore
+let hosts: PageHostStore
+
+/** One drawn page, offered to the layers at its scale as the canvas page offers itself. */
+function Page({ pageIndex, scale }: { pageIndex: number; scale: number }) {
+   const [element, setElement] = useState<HTMLDivElement | null>(null)
+   useLayoutEffect(() => {
+      if (element === null) return
+      hosts.set(pageIndex, { element, scale })
+      return () => hosts.remove(pageIndex, element)
+   }, [element, pageIndex, scale])
+   return createElement('div', { ref: setElement, 'data-page-index': pageIndex, 'data-page-width-pt': 600, 'data-page-height-pt': 800, 'data-page-density-width': 600 })
+}
 
 function render(field: EditedField, scale: number, pageIndex = 0): void {
-   const page = createElement('div', { 'data-page-index': pageIndex, 'data-page-width-pt': 600, 'data-page-height-pt': 800, 'data-page-density-width': 600 },
-      createElement(TypstTextSelection, { store, field, pageIndex, scale }),
-      createElement(TypstCaret, { store, field, pageIndex, scale }))
-   act(() => root.render(page))
+   act(() => root.render(createElement(Fragment, null,
+      createElement(Page, { pageIndex, scale }),
+      createElement(TypstTextSelection, { store, field, hosts }),
+      createElement(TypstCaret, { store, field, hosts }))))
 }
 
 function place(offset: number, anchor = offset): void {
@@ -61,6 +74,7 @@ beforeEach(() => {
    globalThis.IS_REACT_ACT_ENVIRONMENT = true
    Object.assign(window, { devicePixelRatio: 1 })
    store = createTextCaretStore()
+   hosts = createPageHostStore()
    container = document.createElement('div')
    document.body.appendChild(container)
    root = createRoot(container)

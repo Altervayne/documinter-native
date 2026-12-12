@@ -19,8 +19,8 @@ import { promoteDocumintForTypst } from '../lib/typst/documintPromotion'
 import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
-   afterNextPaint, beginCompileTrace, clearResourceTimingsWhenFull, finishTraceWithoutImage, isPerfTraceEnabled, nowMs,
-   observeLongFrames, takeEditOrigin, type PendingCompileTrace,
+   afterNextPaint, beginCompileTrace, clearResourceTimingsWhenFull, finishTraceWithoutImage, fromWallClockMs, isPerfTraceEnabled,
+   nowMs, observeLongFrames, takeEditOrigin, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
 import { priorityPage } from '../lib/typst/priorityPage'
 
@@ -37,6 +37,9 @@ const SLOW_COMPILE_THRESHOLD_MS = 120
 // A block that fails within this long of the last edit is still being typed: it keeps its last good render as
 // pending, and turns into an error only once the document has been idle this long.
 const PENDING_WINDOW_MS = 600
+
+// The longest the next queued compile waits for the render of the one that settled before it starts anyway.
+const NEXT_START_FALLBACK_MS = 250
 
 // #########
 // # TYPES #
@@ -80,6 +83,15 @@ interface SettledResult {
    compiled:    TypstPreviewResult
    /** The Typst document the compile served; null for a Documint source that never got promoted. */
    document:    TypstDocument | null
+}
+
+/** A Typst edit whose compile started ahead of the render: the tab, the document the edit was made on, and the one
+ *  it gave. */
+interface AheadEdit {
+   documentKey: string
+   previous:    TypstDocument
+   document:    TypstDocument
+   title:       string
 }
 
 /** The newest successful compile of a document and the Typst document it served. */
@@ -127,6 +139,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 
    const requestCompileRef = useRef<((request: CompileRequest) => void) | null>(null)
    const unpaintedTraceRef = useRef<PendingCompileTrace | null>(null)
+   // Starts the compile queued behind the one just applied, once the render of its result has run.
+   const startNextRef = useRef<(() => void) | null>(null)
 
    // The scheduler lives for the mount. The times of the first edit not yet picked up by a compile (when it began,
    // and when this hook saw it) are kept here too, so the trace measures from the oldest keystroke a compile
@@ -148,6 +162,9 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
       // The same result object comes back when an unchanged document recompiles; it paints nothing new.
       let lastAppliedResult: TypstPreviewResult | null = null
       let latestRequest: CompileRequest | null = null
+      // The request a Typst edit queued ahead of the render, until the render asks for the same compile.
+      let aheadRequest: CompileRequest | null = null
+      let nextStartTimer: ReturnType<typeof setTimeout> | null = null
       const historyByDocument = new Map<string, DocumentHistory>()
 
       function clearSlowTimer(): void {
@@ -211,6 +228,10 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
                rustRegionsMs:     compiled.timings?.regionsMs ?? null,
                rustGeometryMs:    compiled.timings?.geometryMs ?? null,
                rustImageMs:       compiled.timings?.imageMs ?? null,
+               rustEnteredAtMs:   compiled.timings?.enteredAtMs === undefined ? null : fromWallClockMs(compiled.timings.enteredAtMs),
+               rustExitedAtMs:    compiled.timings?.exitedAtMs === undefined ? null : fromWallClockMs(compiled.timings.exitedAtMs),
+               invokeResolvedAtMs: servedThisRun ? compiled.invokeResolvedAtMs ?? null : null,
+               coalescedAtMs:     ahead !== null ? invokeStamp?.coalescedAtMs ?? null : null,
                requestBytes:      compiled.transfer?.requestBytes ?? null,
                responseBytes:     compiled.transfer?.responseBytes ?? null,
                appliedAtMs,
@@ -274,10 +295,30 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             setCompiling(false)
             setCompileSlow(false)
          },
+         // The next compile emits and serializes on the main thread: it waits for the render of the result just
+         // applied, so that result paints first.
+         beforeNext: start => {
+            const startOnce = (): void => {
+               if (nextStartTimer !== null) clearTimeout(nextStartTimer)
+               nextStartTimer = null
+               if (startNextRef.current === startOnce) startNextRef.current = null
+               start()
+            }
+            if (nextStartTimer !== null) clearTimeout(nextStartTimer)
+            nextStartTimer = setTimeout(startOnce, NEXT_START_FALLBACK_MS)
+            startNextRef.current = startOnce
+         },
       })
 
-      requestCompileRef.current = request => {
+      function requestCompile(request: CompileRequest, isAhead: boolean): void {
          const originAtMs = takeEditOrigin()
+         // The render asking for the compile an edit already queued ahead of it: that compile serves it, and the
+         // origin the commit noted belongs to it.
+         if (!isAhead && aheadRequest !== null && isSameRequest(aheadRequest, request)) {
+            aheadRequest = null
+            return
+         }
+         aheadRequest = isAhead ? request : null
          if (firstUnservedEditAtMs === null) {
             firstUnservedEditAtMs   = nowMs()
             firstUnservedOriginAtMs = originAtMs ?? firstUnservedEditAtMs
@@ -291,11 +332,26 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          scheduler.request(served)
       }
 
+      // A Typst edit made on the document this compile last asked for is queued at once, before the app renders it,
+      // so its result is applied as soon as it lands. A compile showing anything else (a column drag's preview,
+      // another tab) leaves it to its render.
+      function takeAheadEdit(edit: AheadEdit): void {
+         const latest = latestRequest
+         if (latest === null || latest.documentKey !== edit.documentKey || latest.source.kind !== 'typst' || latest.source.document !== edit.previous) return
+         requestCompile({ ...latest, source: { kind: 'typst', document: edit.document, title: edit.title }, editedAtMs: nowMs() }, true)
+      }
+
+      requestCompileRef.current = request => requestCompile(request, false)
+      aheadListeners.add(takeAheadEdit)
+
       return () => {
          clearSlowTimer()
          clearSettleTimer()
+         if (nextStartTimer !== null) clearTimeout(nextStartTimer)
          scheduler.dispose()
+         aheadListeners.delete(takeAheadEdit)
          requestCompileRef.current = null
+         startNextRef.current = null
       }
    }, [])
 
@@ -310,9 +366,11 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    const lastGoodResult = lastGood?.compiled ?? null
    const lastGoodDocument = lastGood?.document ?? null
 
-   // The trace ends at the paint of the commit that shows the result, unless a page in view started loading a
-   // new image by then: the page then closes the trace once that image is swapped in.
+   // The compile queued behind this result starts now that it has rendered. The trace ends at the paint of the commit
+   // that shows the result, unless a page in view started loading a new image by then: the page then closes the trace
+   // once that image is swapped in.
    useEffect(() => {
+      startNextRef.current?.()
       const trace = unpaintedTraceRef.current
       if (trace === null) return
       unpaintedTraceRef.current = null
@@ -330,11 +388,19 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 // # AHEAD   #
 // ###########
 
+// The mounted compiles, each offered every Typst edit compiled ahead of the render.
+const aheadListeners = new Set<(edit: AheadEdit) => void>()
+
 /** Starts the compile of a Typst document just edited before the app renders the edit, with the envelope and the
- *  priority page the page canvas compiles it with, so the canvas's own compile of that document coalesces onto it.
- *  False when nothing started (see compileTypstPreviewAhead). */
-export function compileTypstEditAhead(document: TypstDocument, title: string, t: T, lang: Lang): boolean {
-   return compileTypstPreviewAhead(document, envelopeOf({ kind: 'typst', document, title }, document, t, lang), nowMs(), priorityPage())
+ *  priority page the page canvas compiles it with, and queues it in every mounted compile showing `previous`, the
+ *  document the edit was made on, so their compile of the edit coalesces onto it without waiting for the render.
+ *  False when no native compile started (see compileTypstPreviewAhead); the edit is queued either way. */
+export function compileTypstEditAhead(
+   documentKey: string, previous: TypstDocument, document: TypstDocument, title: string, t: T, lang: Lang,
+): boolean {
+   const hasStarted = compileTypstPreviewAhead(document, envelopeOf({ kind: 'typst', document, title }, document, t, lang), nowMs(), priorityPage())
+   for (const listener of aheadListeners) listener({ documentKey, previous, document, title })
+   return hasStarted
 }
 
 // ###########
@@ -348,6 +414,11 @@ function envelopeOf(source: TypstCompileSource, document: TypstDocument, t: T, l
    const words = { pageWords: typstPageWords(document.styles.text?.lang, lang), missingImage: t.typstMissingImage }
    if (source.kind === 'typst') return { title: source.title, ...TYPST_DOCUMENT_LOOK, ...words }
    return { title: source.source.meta.title, docTheme: source.source.docTheme, docAccent: source.source.docAccent, ...words }
+}
+
+/** True when two requests compile the same document of the same tab in the same language. */
+function isSameRequest(previous: CompileRequest, next: CompileRequest): boolean {
+   return previous.documentKey === next.documentKey && previous.t === next.t && previous.lang === next.lang && hasSameDocument(previous, next)
 }
 
 /** True when two requests compile the same document content, whatever else differs. */

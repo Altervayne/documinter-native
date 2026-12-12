@@ -1,8 +1,9 @@
 /*
  * Writes the Typst page's readout into its tab's store (canvasReadout.ts) for the position footer: after every render
  * of the page, and on a scroll that brings another page to the middle of the view. Nothing here is React state, so
- * a drag frame or a scroll renders the footer alone. The drawn pages are measured after each render, in the scroll
- * area's content, so a scroll only looks the page up.
+ * a drag frame or a scroll renders the footer alone. The drawn pages are placed after each render, in the scroll
+ * area's content, from the compiled page sizes and the first page frames (rulerLayout.ts), so a scroll only looks the
+ * page up.
  */
 
 // -- React Imports --
@@ -15,7 +16,7 @@ import { useTypstEditing } from '../contexts/TypstEditingContext'
 
 // -- Utils Imports --
 import { canvasReadoutOf } from '../lib/typst/canvasReadout'
-import { pageAtContentY, rulerPagesOf } from '../lib/typst/rulerLayout'
+import { drawnPagesOf, pageAtContentY } from '../lib/typst/rulerLayout'
 
 // -- Type Imports --
 import type { ClickRegion, OrientedFrame } from '../lib/typst/compilePreview'
@@ -46,19 +47,6 @@ interface ReadoutPublisherOptions {
 // ###########
 // # HELPERS #
 // ###########
-
-/** The drawn pages in the scroll area's content coordinates. */
-function measurePages(scroller: HTMLElement): RulerPage[] {
-   const box = scroller.getBoundingClientRect()
-   const found = Array.from(scroller.querySelectorAll<HTMLElement>('[data-page-index]'), element => ({
-      index:    Number(element.dataset.pageIndex),
-      box:      element.getBoundingClientRect(),
-      widthPt:  Number(element.dataset.pageWidthPt ?? 0),
-      heightPt: Number(element.dataset.pageHeightPt ?? 0),
-   }))
-   const origin = { left: box.left + scroller.clientLeft, top: box.top + scroller.clientTop }
-   return rulerPagesOf(found, origin, { left: scroller.scrollLeft, top: scroller.scrollTop })
-}
 
 /** The page at the middle of the view. */
 function pageInViewOf(scroller: HTMLElement | null, pages: readonly RulerPage[]): number | null {
@@ -96,7 +84,7 @@ export function useTypstCanvasReadoutPublisher(options: ReadoutPublisherOptions)
    // After every render of the page: a drag frame, a selection, a compile landing, a zoom.
    useEffect(() => {
       const scroller = options.scrollRef.current
-      measured.current = scroller === null ? [] : measurePages(scroller)
+      measured.current = scroller === null ? [] : drawnPagesOf(scroller, options.pages)
       pageInView.current = pageInViewOf(scroller, measured.current)
       publish()
    })

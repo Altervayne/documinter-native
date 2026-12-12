@@ -188,6 +188,24 @@ describe('a compile started ahead of the render', () => {
       expect(stamps[0].ahead?.requestedAtMs).toBe(5)
    })
 
+   it('hands its bundle to the preview compile of that same document, which emits nothing and stamps the take-over', async () => {
+      const { compileTypstPreview, compileTypstPreviewAhead } = await freshModule()
+      await compileTypstPreview(document, envelope('Before'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)
+      expect(compileTypstPreviewAhead(document, envelope('Typed'), 5, null)).toBe(true)
+      const emits: number[] = []
+      const stamps: InvokeStamp[] = []
+      const result = await compileTypstPreview(
+         document, envelope('Typed'), stamp => stamps.push(stamp), EMPTY_QUARANTINE_HISTORY, WORDING, startedAtMs => emits.push(startedAtMs),
+      )
+      expect(emits).toEqual([])
+      expect(nativeCalls.compiles).toBe(2)
+      expect(stamps[0].coalescedAtMs).toBeTypeOf('number')
+      expect(result.invokeResolvedAtMs).toBeTypeOf('number')
+      // An equal document that is another object is emitted again: only the object the ahead compile emitted is known.
+      await compileTypstPreview(structuredClone(document), envelope('Typed'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING, startedAtMs => emits.push(startedAtMs))
+      expect(emits).toHaveLength(1)
+   })
+
    it('starts nothing while another preview compile is in the compiler', async () => {
       const { compileTypstPreview, compileTypstPreviewAhead } = await freshModule()
       await compileTypstPreview(document, envelope('Before'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)

@@ -1,8 +1,10 @@
 /*
  * Where the Typst page's rulers draw: the pages as the scroll area lays them out, in CSS pixels from the top-left
  * corner of the scroll area's content, so a scroll only shifts the rulers' drawing (one transform) and never changes
- * what they draw. The rulers never lay out pages of their own: these come from the drawn page frames. Also the pages
- * the left ruler draws (those near the view), the page the top ruler follows, and the selection's boxes.
+ * what they draw. The rulers never lay out pages of their own: these come from the drawn page frames, of which only
+ * the first two (and, among pages of other widths, one more) are measured, the rest following from the compiled page
+ * sizes the way the page column stacks them. Also the pages the left ruler draws (those near the view), the page the
+ * top ruler follows, and the selection's boxes.
  */
 
 // -- Type Imports --
@@ -111,6 +113,45 @@ export function rulerPagesOf(measured: readonly MeasuredPage[], origin: { left: 
          }
       })
       .sort((first, second) => first.index - second.index)
+}
+
+/** Every drawn page's box on screen, from the page sizes and the measured boxes of the column's first page, its
+ *  second, and the first page whose width in points differs from the first's. The column stacks its pages centered,
+ *  one gap apart: at fit width every page is as wide as the first, at a zoom every page has the first's pt->px scale,
+ *  which the page of another width tells apart. */
+export function pageColumnBoxes(
+   pages: readonly PageSize[], first: ScreenBox, second: ScreenBox | null, otherWidth: ScreenBox | null,
+): MeasuredPage[] {
+   const firstPage = pages[0]
+   if (firstPage === undefined || firstPage.widthPt <= 0) return []
+   const pxPerPt = first.width / firstPage.widthPt
+   const isFitWidth = otherWidth !== null && near(otherWidth.width, first.width)
+   const widthOf = (page: PageSize): number => (isFitWidth ? first.width : page.widthPt * pxPerPt)
+   const heightOf = (page: PageSize): number => (page.widthPt > 0 ? widthOf(page) * page.heightPt / page.widthPt : 0)
+   const gap = second === null ? 0 : second.top - first.top - heightOf(firstPage)
+   const centerX = first.left + first.width / 2
+   let top = first.top
+   return pages.map((page, index) => {
+      const width = widthOf(page)
+      const height = heightOf(page)
+      const measured = { index, box: { left: centerX - width / 2, top, width, height }, widthPt: page.widthPt, heightPt: page.heightPt }
+      top += height + gap
+      return measured
+   })
+}
+
+/** The drawn pages in the scroll area's content coordinates, from the page sizes and at most three page frames
+ *  measured on screen (pageColumnBoxes). */
+export function drawnPagesOf(scroller: HTMLElement, pages: readonly PageSize[]): RulerPage[] {
+   const boxOf = (index: number): ScreenBox | null => scroller.querySelector<HTMLElement>(`[data-page-index="${index}"]`)?.getBoundingClientRect() ?? null
+   const first = pages.length === 0 ? null : boxOf(0)
+   if (first === null) return []
+   const otherIndex = pages.findIndex(page => page.widthPt !== pages[0].widthPt)
+   const otherBox = otherIndex < 0 ? null : boxOf(otherIndex)
+   const box = scroller.getBoundingClientRect()
+   const origin = { left: box.left + scroller.clientLeft, top: box.top + scroller.clientTop }
+   const measured = pageColumnBoxes(pages, first, pages.length > 1 ? boxOf(1) : null, otherBox)
+   return rulerPagesOf(measured, origin, { left: scroller.scrollLeft, top: scroller.scrollTop })
 }
 
 /** Where a length along a page edge shows on its ruler: the page's edge in content pixels, plus the length at the

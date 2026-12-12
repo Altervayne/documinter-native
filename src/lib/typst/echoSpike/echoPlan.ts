@@ -1,0 +1,230 @@
+/*
+ * What the echo of a typed insert draws, and how far it was from the truth, read from Typst's own output alone: the
+ * shown compile's geometry of the field (its lines, clusters and runs) and the text that compile printed. The echo
+ * keeps every glyph before the caret, moves every glyph after it on the caret's line right by the insert's advance,
+ * stamps the insert at the caret in the run's font, size and fill, and leaves every other line alone. Everything
+ * typed since the shown compile is one insert, so a burst of keys draws as one. Nothing here knows a block kind.
+ * Framework free.
+ */
+
+// -- Utils Imports --
+import { caretAt, spliceBetween, type FieldPrinting } from '../textGeometry'
+
+// -- Type Imports --
+import type { GeometryCluster, GeometryLine } from '../compilePreview'
+
+// #########
+// # TYPES #
+// #########
+
+export type EchoRun = NonNullable<GeometryLine['runs']>[number]
+
+/** How a field's lines were seen to move on an earlier landing: a start-set line keeps the glyphs before an insert. */
+export type LearnedSetting = 'start' | 'other'
+
+/** One echo: the text typed since the shown compile, where it goes, the caret's line and run there. */
+export interface EchoPlan {
+   offset:     number
+   insert:     string
+   page:       number
+   entry:      number
+   lineIndex:  number
+   line:       GeometryLine
+   caretX:     number
+   run:        EchoRun
+   /** The characters of the shown text around the insert, '' at an edge: the neighbours a kerning pair reads. */
+   before:     string
+   after:      string
+   lineLeft:   number
+   lineRight:  number
+   /** The right edge of the widest other line of the printing on the page, and the leftmost start of the other
+    *  lines, null for a single line. */
+   widestRight: number | null
+   othersLeft:  number | null
+   isLastLine: boolean
+   /** The line ends with the widest of its printing while another line follows it: set to the measure. */
+   isJustified: boolean
+   printings:  number
+   lineCount:  number
+}
+
+export type EchoRefusal = 'nothing pending' | 'not an insert' | 'no caret' | 'no run'
+
+export interface EchoGate {
+   shows:  boolean
+   reason: string
+}
+
+/** Where the true compile put the echoed line's glyphs against where the echo drew them, in page points. */
+export interface EchoLanding {
+   maxShiftPt:     number
+   beforeMovedPt:  number
+   glyphErrorPt:   number | null
+   trueAdvancePt:  number | null
+   movedClusters:  number
+   isRewrap:       boolean
+   setting:        LearnedSetting | null
+}
+
+// #############
+// # CONSTANTS #
+// #############
+
+/** Two edges this close in points are one. */
+const SAME_EDGE_PT = 0.5
+
+/** How far a hanging hyphen or punctuation may stick out past the measure, in points. */
+const HANGING_PT = 3
+
+// ###########
+// # HELPERS #
+// ###########
+
+function inkOf(line: GeometryLine, text: string): GeometryCluster[] {
+   return line.clusters.filter(([start, end]) => end > start && !/^\s$/u.test(text.slice(start, end)))
+}
+
+function rightOf(clusters: readonly GeometryCluster[]): number {
+   const last = clusters[clusters.length - 1]
+   return last === undefined ? 0 : last[2] + last[3]
+}
+
+function characterBefore(text: string, offset: number): string {
+   return offset <= 0 ? '' : [...text.slice(0, offset)].pop() ?? ''
+}
+
+function characterAfter(text: string, offset: number): string {
+   return [...text.slice(offset)][0] ?? ''
+}
+
+// ##############
+// # PUBLIC API #
+// ##############
+
+/** The one pure insert turning the shown text into the model's, else why there is none. */
+export function pendingInsert(shownText: string, modelText: string): { offset: number; insert: string } | EchoRefusal {
+   const splice = spliceBetween(shownText, modelText)
+   if (splice === null) return 'nothing pending'
+   if (splice.deleteLength > 0 || splice.insert.length === 0) return 'not an insert'
+   return { offset: splice.offset, insert: splice.insert }
+}
+
+/** The echo of everything typed since the shown compile, over the printing the caret is drawn in. */
+export function planEcho(printing: FieldPrinting, printings: number, shownText: string, modelText: string): EchoPlan | EchoRefusal {
+   const pending = pendingInsert(shownText, modelText)
+   if (typeof pending === 'string') return pending
+   const { offset, insert } = pending
+   // Typed against the end of a word at a soft break, the insert joins the line above.
+   const before = characterBefore(shownText, offset)
+   const place = caretAt(printing, offset, before !== '' && !/\s/u.test(before))
+   if (place === null) return 'no caret'
+   const field = printing[place.entry]
+   const line = field.lines[place.line]
+   const runs = line.runs ?? []
+   const run = runs.find(candidate => place.x > candidate.x + 1e-6 && place.x <= candidate.x + candidate.width + 1e-6)
+      ?? runs.find(candidate => place.x >= candidate.x - 1e-6)
+      ?? runs[0]
+   if (run === undefined) return 'no run'
+   const ink = inkOf(line, shownText)
+   const others = field.lines.filter(other => other !== line).map(other => inkOf(other, shownText)).filter(clusters => clusters.length > 0)
+   const widestRight = others.length === 0 ? null : Math.max(...others.map(rightOf))
+   const othersLeft = others.length === 0 ? null : Math.min(...others.map(clusters => clusters[0][2]))
+   const lineRight = rightOf(ink)
+   const isLastLine = place.entry === printing.length - 1 && place.line === field.lines.length - 1
+   const isJustified = !isLastLine && widestRight !== null && (Math.abs(widestRight - lineRight) < SAME_EDGE_PT || lineRight >= widestRight - HANGING_PT)
+   return {
+      offset, insert, page: field.page, entry: place.entry, lineIndex: place.line, line, caretX: place.x, run,
+      before, after: characterAfter(shownText, offset),
+      lineLeft: ink[0]?.[2] ?? place.x, lineRight, widestRight, othersLeft, isLastLine, isJustified,
+      printings, lineCount: printing.reduce((count, entry) => count + entry.lines.length, 0),
+   }
+}
+
+/** The classes a sample is filed under before its landing. */
+export function echoClasses(plan: EchoPlan, shownText: string, isAccent: boolean, isKerned: boolean): string[] {
+   const tail = inkOf(plan.line, shownText).filter(([start]) => start >= plan.offset)
+   return [
+      plan.isJustified ? 'justified' : plan.isLastLine ? 'last line' : 'ragged',
+      tail.length === 0 ? 'end of line' : 'mid-line',
+      ...(isKerned ? ['ligature or kerning neighbour'] : []),
+      ...(isAccent ? ['dead-key accent'] : []),
+   ]
+}
+
+/**
+ * Whether the echo's swap stays invisible, from what is known before the key: the caret's line is the last of the
+ * field's only printing, it is not set to the measure, it was seen keeping the glyphs before an insert (or, never
+ * seen, it starts where the other lines start), and the insert fits in the room left before the widest other line,
+ * else before `boxRight`, the right edge of the node's box.
+ */
+export function echoGate(plan: EchoPlan, advancePt: number, learned: LearnedSetting | undefined, boxRight: number | null): EchoGate {
+   if (plan.printings > 1) return { shows: false, reason: 'printed more than once' }
+   if (!plan.isLastLine) return { shows: false, reason: plan.isJustified ? 'justified line' : 'not the last line' }
+   if (learned === 'other') return { shows: false, reason: 'seen moving the glyphs before the caret' }
+   if (learned === undefined && (plan.othersLeft === null || Math.abs(plan.othersLeft - plan.lineLeft) > SAME_EDGE_PT)) {
+      return { shows: false, reason: 'setting not seen yet' }
+   }
+   const measureRight = plan.widestRight ?? boxRight
+   if (measureRight === null) return { shows: false, reason: 'no measure known' }
+   if (plan.lineRight + advancePt > measureRight + 1e-6) return { shows: false, reason: 'no room on the line' }
+   return { shows: true, reason: 'last line with room' }
+}
+
+/** Where the true compile put the echoed line, against the echo drawn with `advancePt` and the insert at `glyphX`. */
+export function echoLanding(plan: EchoPlan, truth: FieldPrinting | null, advancePt: number, glyphX: number): EchoLanding {
+   const placed = new Map<number, { x: number; baseline: number }>()
+   let lineCount = 0
+   for (const entry of truth ?? []) {
+      lineCount += entry.lines.length
+      if (entry.page !== plan.page) continue
+      for (const line of entry.lines) {
+         for (const [start, end, x] of line.clusters) if (end > start && !placed.has(start)) placed.set(start, { x, baseline: line.baseline })
+      }
+   }
+   const inserted = plan.insert.length
+   let maxShiftPt = 0
+   let beforeMovedPt = 0
+   let movedClusters = 0
+   let firstBefore: number | null = null
+   let firstAfter: number | null = null
+   for (const [start, end, x] of plan.line.clusters) {
+      if (end <= start) continue
+      const isAfter = start >= plan.offset
+      const found = placed.get(isAfter ? start + inserted : start)
+      if (found === undefined || Math.abs(found.baseline - plan.line.baseline) > SAME_EDGE_PT) {
+         movedClusters += 1
+         continue
+      }
+      maxShiftPt = Math.max(maxShiftPt, Math.abs(found.x - (isAfter ? x + advancePt : x)))
+      if (isAfter) {
+         firstAfter ??= found.x - x
+      } else {
+         beforeMovedPt = Math.max(beforeMovedPt, Math.abs(found.x - x))
+         firstBefore ??= found.x - x
+      }
+   }
+   const glyph = placed.get(plan.offset)
+   return {
+      maxShiftPt,
+      beforeMovedPt,
+      glyphErrorPt:  glyph === undefined ? null : Math.abs(glyph.x - glyphX),
+      trueAdvancePt: firstAfter,
+      movedClusters,
+      isRewrap:      movedClusters > 0 || (truth !== null && lineCount !== plan.lineCount),
+      setting:       firstBefore === null ? null : Math.abs(firstBefore) < 0.01 && beforeMovedPt < 0.01 ? 'start' : 'other',
+   }
+}
+
+/** How two equal-sized RGBA bands differ: the share of pixels with a channel apart by more than `threshold`. */
+export function bandDifference(echo: Uint8ClampedArray, truth: Uint8ClampedArray, threshold = 24): { changedShare: number; maxChannel: number } {
+   const pixels = Math.min(echo.length, truth.length) / 4
+   let changed = 0
+   let maxChannel = 0
+   for (let pixel = 0; pixel < pixels; pixel += 1) {
+      let apart = 0
+      for (let channel = 0; channel < 4; channel += 1) apart = Math.max(apart, Math.abs(echo[pixel * 4 + channel] - truth[pixel * 4 + channel]))
+      if (apart > threshold) changed += 1
+      maxChannel = Math.max(maxChannel, apart)
+   }
+   return { changedShare: pixels === 0 ? 0 : changed / pixels, maxChannel }
+}

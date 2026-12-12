@@ -23,6 +23,7 @@ import type { CandidateContext } from '../lib/typst/selectionCandidates'
 import { NOT_TAURI_SENTINEL } from '../lib/typst/compilePreview'
 import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/blockDiagnostics'
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
+import { createPageHostStore } from '../lib/typst/pageHosts'
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { mastersOfPages, pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
 import { scrollToCenterWithin } from '../lib/treeNavigation'
@@ -127,6 +128,7 @@ import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 import { TypstCaret } from '../molecules/TypstCaret'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
+import { EchoSpike } from './EchoSpike/EchoSpike'
 
 // #############
 // # CONSTANTS #
@@ -269,6 +271,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
 
    // Which page images load now and which wait for idle, measured against the scrolling column.
    const [pageLoads] = useState(createPageLoadScheduler)
+   // The drawn pages, for the one caret and the one text selection layer of the canvas.
+   const [textHosts] = useState(createPageHostStore)
    useEffect(() => {
       const scroller = scrollRef.current
       if (scroller === null) return
@@ -650,6 +654,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      areaRef={rulerAreaRef}
                      scrollRef={scrollRef}
                      bodies={rulerBodies}
+                     pages={shownPages}
                      selection={rulerSelection}
                      zoomPercent={shownZoomPercent}
                      onHide={() => editing.setShowRulers(false)}
@@ -678,6 +683,13 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                   {...picker.handlers}
                >
                   <TypstTextInput store={text.store} field={text.field} inputRef={text.inputRef} canvasRef={scrollRef} documentKey={documentKey} />
+                  <EchoSpike field={text.field} regions={lastGoodResult?.clickMap ?? []} canvasRef={scrollRef} />
+                  {editedField !== null && !isDesktopOnly && (
+                     <>
+                        <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />
+                        <TypstCaret store={text.store} field={editedField} hosts={textHosts} />
+                     </>
+                  )}
                   {isDesktopOnly ? (
                      <EmptyNote icon={<ScanEye size={20} className="text-muted" />} text={t.typstPreviewDesktopOnly} />
                   ) : lastGoodResult !== null && lastGoodResult.pages.length > 0 ? (
@@ -727,12 +739,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  isTyping={isTyping}
                                  onTextPress={text.pressText}
                                  isTextRegion={text.isTextRegion}
-                                 textChrome={editedField === null ? undefined : scale => (
-                                    <>
-                                       <TypstTextSelection store={text.store} field={editedField} pageIndex={pageIndex} scale={scale} />
-                                       <TypstCaret store={text.store} field={editedField} pageIndex={pageIndex} scale={scale} />
-                                    </>
-                                 )}
+                                 textHosts={textHosts}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
                                  onRetargetedContextMenu={canvasMenu.handleContextMenuOn}

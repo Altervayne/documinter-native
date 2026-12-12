@@ -1,12 +1,14 @@
 /*
- * The caret of text typed on the page, drawn on its own page at the page's pt->px scale, so it follows the zoom and
- * the scroll. It blinks by a CSS animation alone, at the platform's rate; every move remounts it, which shows it
- * solid for half a period, and it stays solid while the model holds text the shown page does not print yet. Its
- * height is its line's. The page it is on is the priority page, which the live compile renders in its own call.
+ * The caret of text typed on the page: one layer for the whole canvas, drawn into the page the caret is on at that
+ * page's pt->px scale (pageHosts.ts), so it follows the zoom and the scroll and no other page renders when it moves.
+ * It blinks by a CSS animation alone, at the platform's rate; every move remounts it, which shows it solid for half
+ * a period, and it stays solid while the model holds text the shown page does not print yet. Its height is its
+ * line's. The page it is on is the priority page, which the live compile renders in its own call.
  */
 
 // -- React Imports --
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 
 // -- Hook Imports --
 import { textCaretView, useTextCaretState, type EditedField, type TextCaretStore } from '../hooks/useTypstTextEditing'
@@ -14,15 +16,18 @@ import { textCaretView, useTextCaretState, type EditedField, type TextCaretStore
 // -- Utils Imports --
 import { priorityPageOf, setPriorityPage } from '../lib/typst/priorityPage'
 
+// -- Type Imports --
+import type { PageHostStore } from '../lib/typst/pageHosts'
+
 // #########
 // # TYPES #
 // #########
 
 interface TypstCaretProps {
-   store:     TextCaretStore
-   field:     EditedField
-   pageIndex: number
-   scale:     number
+   store: TextCaretStore
+   field: EditedField
+   /** The drawn pages the caret can go on. */
+   hosts: PageHostStore
 }
 
 /** 'blink' at rest, 'solid' while the page lags the model, 'hidden' under a selection. */
@@ -39,29 +44,31 @@ const BLINK_CLASS = 'animate-[typst-caret-blink_1060ms_step-end_infinite]'
 // # COMPONENT #
 // #############
 
-export function TypstCaret({ store, field, pageIndex, scale }: TypstCaretProps) {
+export function TypstCaret({ store, field, hosts }: TypstCaretProps) {
    const view = textCaretView(field, useTextCaretState(store))
-   const caretRef = useRef<HTMLDivElement>(null)
-   const caret = view.caret !== null && view.caret.page === pageIndex ? view.caret : null
-   const isShown = caret !== null
+   const pageHosts = useSyncExternalStore(hosts.subscribe, hosts.get, hosts.get)
+   const caret = view.caret
+   const host = caret === null ? undefined : pageHosts.get(caret.page)
+   const hostElement = host?.element ?? null
+   const scale = host?.scale ?? 0
 
    useLayoutEffect(() => {
-      if (!isShown) return
-      setPriorityPage(priorityPageOf(caretRef.current?.closest<HTMLElement>('[data-page-index]') ?? null))
+      if (hostElement === null) return
+      setPriorityPage(priorityPageOf(hostElement))
       return () => setPriorityPage(null)
-   }, [isShown, scale])
+   }, [hostElement, scale])
 
-   if (caret === null) return null
+   if (caret === null || host === undefined) return null
    const look: CaretLook = view.selection.length > 0 ? 'hidden' : view.isPending ? 'solid' : 'blink'
-   return (
+   return createPortal(
       <div
          key={view.serial}
-         ref={caretRef}
          aria-hidden="true"
          data-typst-caret=""
          data-caret-look={look}
          className={`pointer-events-none absolute z-30 -ml-[0.75px] w-[1.5px] bg-accent-fill ${look === 'hidden' ? 'opacity-0' : look === 'blink' ? BLINK_CLASS : ''}`}
          style={{ left: caret.x * scale, top: caret.top * scale, height: caret.height * scale }}
-      />
+      />,
+      host.element,
    )
 }

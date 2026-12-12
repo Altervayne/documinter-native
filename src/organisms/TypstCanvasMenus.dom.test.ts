@@ -273,7 +273,7 @@ function Canvas() {
          areaRef,
          showsRulers: true,
          rulers:      createElement(TypstRulers, {
-            areaRef, scrollRef, bodies: rulerBodiesOf([PAGE], [master]), selection: { boxes: [], topPage: null }, zoomPercent: 100, onHide: () => {},
+            areaRef, scrollRef, bodies: rulerBodiesOf([PAGE], [master]), pages: [PAGE], selection: { boxes: [], topPage: null }, zoomPercent: 100, onHide: () => {},
             guides: [layer], showGuides: true, onToggleGuides: () => {}, onGuidePress: () => {}, onNewGuide: () => {},
          }),
          children:    column,
