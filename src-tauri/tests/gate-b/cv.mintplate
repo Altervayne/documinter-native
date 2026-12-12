@@ -1,0 +1,452 @@
+{
+  "documinterTemplate": true,
+  "schemaVersion": 1,
+  "kind": "typst",
+  "id": "gate-b-cv",
+  "name": "CV",
+  "createdAt": 1762646400000,
+  "updatedAt": 1762646400000,
+  "startsWith": "pageTemplateAndText",
+  "typst": {
+    "version": 2,
+    "styles": {
+      "base": "plain",
+      "text": {
+        "lang": "fr",
+        "sizePt": 10
+      }
+    },
+    "masters": [
+      {
+        "id": "cv-page",
+        "name": "CV",
+        "paper": "a4",
+        "margins": {
+          "top": 20,
+          "right": 25,
+          "bottom": 20,
+          "left": 25
+        },
+        "items": [
+          {
+            "kind": "placed",
+            "id": "footer-page-frame",
+            "align": "bottom-right",
+            "dx": {
+              "unit": "mm",
+              "value": -25
+            },
+            "dy": {
+              "unit": "mm",
+              "value": -7.2
+            },
+            "lock": "locked",
+            "body": [
+              {
+                "kind": "pageNumber",
+                "id": "footer-page",
+                "style": "pageOf"
+              }
+            ]
+          }
+        ],
+        "first": {
+          "items": [
+            {
+              "kind": "placed",
+              "id": "header-band",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 0
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 0
+              },
+              "width": {
+                "unit": "mm",
+                "value": 210
+              },
+              "height": {
+                "unit": "mm",
+                "value": 46
+              },
+              "layer": "background",
+              "lock": "locked",
+              "frame": {
+                "fill": "#e9eff7"
+              },
+              "shape": {
+                "kind": "rectangle"
+              },
+              "body": []
+            },
+            {
+              "kind": "placed",
+              "id": "band-rule",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 0
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 46
+              },
+              "width": {
+                "unit": "mm",
+                "value": 210
+              },
+              "height": {
+                "unit": "mm",
+                "value": 1.4
+              },
+              "layer": "background",
+              "lock": "locked",
+              "frame": {
+                "fill": "#1f2a44"
+              },
+              "shape": {
+                "kind": "rectangle"
+              },
+              "body": []
+            },
+            {
+              "kind": "placed",
+              "id": "cv-name-frame",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 25
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 12.5
+              },
+              "width": {
+                "unit": "mm",
+                "value": 160
+              },
+              "body": [
+                {
+                  "kind": "block",
+                  "id": "cv-name",
+                  "type": "h2",
+                  "richText": [
+                    {
+                      "text": "￼",
+                      "field": "full_name"
+                    }
+                  ],
+                  "slot": {
+                    "label": "Nom",
+                    "placeholder": "Prénom Nom"
+                  }
+                }
+              ],
+              "lock": "position"
+            },
+            {
+              "kind": "placed",
+              "id": "cv-title-frame",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 25
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 26.5
+              },
+              "width": {
+                "unit": "mm",
+                "value": 160
+              },
+              "body": [
+                {
+                  "kind": "block",
+                  "id": "cv-title",
+                  "type": "h3",
+                  "richText": [
+                    {
+                      "text": "￼",
+                      "field": "job_title"
+                    }
+                  ],
+                  "slot": {
+                    "label": "Titre",
+                    "placeholder": "Intitulé du poste recherché"
+                  }
+                }
+              ],
+              "lock": "position"
+            },
+            {
+              "kind": "placed",
+              "id": "cv-contact-frame",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 25
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 34.5
+              },
+              "width": {
+                "unit": "mm",
+                "value": 160
+              },
+              "body": [
+                {
+                  "kind": "block",
+                  "id": "cv-contact",
+                  "type": "p",
+                  "richText": [
+                    {
+                      "color": "#44506b",
+                      "text": "￼",
+                      "field": "email"
+                    },
+                    {
+                      "text": " · ",
+                      "color": "#44506b"
+                    },
+                    {
+                      "color": "#44506b",
+                      "text": "￼",
+                      "field": "phone"
+                    },
+                    {
+                      "text": " · ",
+                      "color": "#44506b"
+                    },
+                    {
+                      "color": "#44506b",
+                      "text": "￼",
+                      "field": "city"
+                    }
+                  ],
+                  "slot": {
+                    "label": "Coordonnées",
+                    "placeholder": "Courriel, téléphone, ville"
+                  }
+                }
+              ],
+              "lock": "position"
+            }
+          ]
+        },
+        "firstContentTop": {
+          "unit": "mm",
+          "value": 58
+        },
+        "footer": [
+          {
+            "kind": "block",
+            "id": "footer-rule",
+            "type": "hr"
+          },
+          {
+            "kind": "block",
+            "id": "footer-words",
+            "type": "p",
+            "richText": [
+              {
+                "text": "Curriculum vitae",
+                "color": "#6b7380"
+              }
+            ],
+            "align": "center",
+            "spaceBelow": 0
+          }
+        ]
+      }
+    ],
+    "flow": [
+      {
+        "kind": "block",
+        "id": "h-profile",
+        "type": "h4",
+        "richText": [
+          {
+            "text": "Profil"
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "id": "summary",
+        "type": "p",
+        "richText": [],
+        "spaceBelow": 2,
+        "slot": {
+          "label": "Présentation",
+          "placeholder": "Deux ou trois phrases : qui vous êtes, ce que vous cherchez"
+        }
+      },
+      {
+        "kind": "block",
+        "id": "h-experience",
+        "type": "h4",
+        "richText": [
+          {
+            "text": "Expérience"
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "id": "job1",
+        "type": "p",
+        "richText": [],
+        "spaceBelow": 0.4,
+        "slot": {
+          "label": "Poste 1",
+          "placeholder": "Intitulé, employeur, ville, dates"
+        }
+      },
+      {
+        "kind": "block",
+        "id": "job1-items",
+        "type": "list",
+        "items": [
+          {
+            "id": "job1-item",
+            "richText": [],
+            "children": []
+          }
+        ],
+        "spaceBelow": 1.4
+      },
+      {
+        "kind": "block",
+        "id": "job2",
+        "type": "p",
+        "richText": [],
+        "spaceBelow": 0.4,
+        "slot": {
+          "label": "Poste 2",
+          "placeholder": "Intitulé, employeur, ville, dates"
+        }
+      },
+      {
+        "kind": "block",
+        "id": "job2-items",
+        "type": "list",
+        "items": [
+          {
+            "id": "job2-item",
+            "richText": [],
+            "children": []
+          }
+        ],
+        "spaceBelow": 2
+      },
+      {
+        "kind": "block",
+        "id": "h-education",
+        "type": "h4",
+        "richText": [
+          {
+            "text": "Formation"
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "id": "education-items",
+        "type": "list",
+        "items": [
+          {
+            "id": "education-item",
+            "richText": [],
+            "children": []
+          }
+        ],
+        "spaceBelow": 2
+      },
+      {
+        "kind": "block",
+        "id": "h-skills",
+        "type": "h4",
+        "richText": [
+          {
+            "text": "Compétences"
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "id": "skill-items",
+        "type": "list",
+        "items": [
+          {
+            "id": "skill-item",
+            "richText": [],
+            "children": []
+          }
+        ],
+        "spaceBelow": 2
+      },
+      {
+        "kind": "block",
+        "id": "h-portfolio",
+        "type": "h4",
+        "richText": [
+          {
+            "text": "Portfolio"
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "id": "portfolio",
+        "type": "p",
+        "richText": [],
+        "spaceBelow": 0,
+        "slot": {
+          "label": "Portfolio",
+          "placeholder": "https://votre-site.fr"
+        }
+      }
+    ],
+    "assets": {},
+    "preamble": "#set par(justify: true)\n#show heading.where(level: 1): set text(size: 24pt, weight: \"bold\", fill: rgb(\"#1f2a44\"))\n#show heading.where(level: 1): set block(above: 0pt, below: 0pt)\n#show heading.where(level: 2): set text(size: 12.5pt, weight: \"regular\", fill: rgb(\"#44506b\"))\n#show heading.where(level: 2): set block(above: 0pt, below: 0pt)\n#show heading.where(level: 3): it => block(above: 1.1em, below: 0.7em, width: 100%, breakable: false)[\n  #set text(size: 13pt, weight: \"bold\", fill: rgb(\"#1f2a44\"))\n  #it.body\n  #v(0.15em)\n  #line(length: 100%, stroke: 0.5pt + rgb(\"#1f2a44\"))\n]\n",
+    "press": {
+      "fields": [
+        {
+          "key": "full_name",
+          "type": "string"
+        },
+        {
+          "key": "job_title",
+          "type": "string"
+        },
+        {
+          "key": "email",
+          "type": "string"
+        },
+        {
+          "key": "phone",
+          "type": "string"
+        },
+        {
+          "key": "city",
+          "type": "string"
+        }
+      ],
+      "samples": [
+        {
+          "id": "camille-martin",
+          "name": "Camille Martin",
+          "json": "{\n  \"full_name\": \"Camille Martin\",\n  \"job_title\": \"Designer graphique\",\n  \"email\": \"camille.martin@exemple.fr\",\n  \"phone\": \"06 98 76 54 32\",\n  \"city\": \"Nantes\"\n}\n"
+        }
+      ],
+      "activeSample": "camille-martin"
+    }
+  },
+  "docTheme": "light",
+  "docAccent": "#2dcea8"
+}

@@ -1,0 +1,103 @@
+[
+  {
+    "id": "date",
+    "file": "/main.typ",
+    "start": 573,
+    "end": 678,
+    "anchor": "blk-date"
+  },
+  {
+    "id": "subject",
+    "file": "/main.typ",
+    "start": 680,
+    "end": 773,
+    "anchor": "blk-subject"
+  },
+  {
+    "id": "salutation",
+    "file": "/main.typ",
+    "start": 775,
+    "end": 827
+  },
+  {
+    "id": "p1",
+    "file": "/main.typ",
+    "start": 829,
+    "end": 1149
+  },
+  {
+    "id": "p2",
+    "file": "/main.typ",
+    "start": 1151,
+    "end": 1465
+  },
+  {
+    "id": "p3",
+    "file": "/main.typ",
+    "start": 1467,
+    "end": 1699
+  },
+  {
+    "id": "closing",
+    "file": "/main.typ",
+    "start": 1701,
+    "end": 1823
+  },
+  {
+    "id": "signature",
+    "file": "/main.typ",
+    "start": 1825,
+    "end": 2199
+  },
+  {
+    "id": "name",
+    "file": "/main.typ",
+    "start": 2201,
+    "end": 2251
+  },
+  {
+    "id": "attachment",
+    "file": "/main.typ",
+    "start": 2253,
+    "end": 2325
+  },
+  {
+    "id": "footer-rule",
+    "file": "/master/letter-page/every/footer.typ",
+    "start": 24,
+    "end": 75
+  },
+  {
+    "id": "footer-words",
+    "file": "/master/letter-page/every/footer.typ",
+    "start": 77,
+    "end": 297
+  },
+  {
+    "id": "sender-frame",
+    "file": "/master/letter-page/first/foreground.typ",
+    "start": 24,
+    "end": 167,
+    "anchor": "place-sender-frame"
+  },
+  {
+    "id": "sender",
+    "file": "/master/letter-page/first/foreground.typ",
+    "start": 86,
+    "end": 143,
+    "anchor": "blk-sender"
+  },
+  {
+    "id": "recipient-frame",
+    "file": "/master/letter-page/first/foreground.typ",
+    "start": 169,
+    "end": 350,
+    "anchor": "place-recipient-frame"
+  },
+  {
+    "id": "recipient",
+    "file": "/master/letter-page/first/foreground.typ",
+    "start": 232,
+    "end": 323
+  }
+]

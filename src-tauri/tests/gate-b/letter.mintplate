@@ -1,0 +1,321 @@
+{
+  "documinterTemplate": true,
+  "schemaVersion": 1,
+  "kind": "typst",
+  "id": "gate-b-letter",
+  "name": "Lettre",
+  "createdAt": 1762646400000,
+  "updatedAt": 1762646400000,
+  "startsWith": "pageTemplateAndText",
+  "typst": {
+    "version": 2,
+    "styles": {
+      "base": "plain",
+      "text": {
+        "lang": "fr",
+        "sizePt": 10.5
+      }
+    },
+    "masters": [
+      {
+        "id": "letter-page",
+        "name": "Lettre",
+        "paper": "a4",
+        "margins": {
+          "top": 20,
+          "right": 25,
+          "bottom": 20,
+          "left": 25
+        },
+        "items": [],
+        "first": {
+          "items": [
+            {
+              "kind": "placed",
+              "id": "sender-frame",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 25
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 20
+              },
+              "width": {
+                "unit": "mm",
+                "value": 72
+              },
+              "body": [
+                {
+                  "kind": "block",
+                  "id": "sender",
+                  "type": "p",
+                  "richText": [],
+                  "slot": {
+                    "label": "Expéditeur",
+                    "placeholder": "Vos coordonnées"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "placed",
+              "id": "recipient-frame",
+              "align": "top-left",
+              "dx": {
+                "unit": "mm",
+                "value": 112
+              },
+              "dy": {
+                "unit": "mm",
+                "value": 48
+              },
+              "width": {
+                "unit": "mm",
+                "value": 74
+              },
+              "body": [
+                {
+                  "kind": "block",
+                  "id": "recipient",
+                  "type": "p",
+                  "richText": [
+                    {
+                      "text": "￼",
+                      "field": "company"
+                    },
+                    {
+                      "text": "\nÀ l'attention de "
+                    },
+                    {
+                      "text": "￼",
+                      "field": "contact"
+                    },
+                    {
+                      "text": "\n"
+                    },
+                    {
+                      "text": "￼",
+                      "field": "street"
+                    },
+                    {
+                      "text": "\n"
+                    },
+                    {
+                      "text": "￼",
+                      "field": "city"
+                    }
+                  ],
+                  "slot": {
+                    "label": "Destinataire",
+                    "placeholder": "Le destinataire"
+                  }
+                }
+              ],
+              "lock": "position"
+            }
+          ]
+        },
+        "firstContentTop": {
+          "unit": "mm",
+          "value": 90
+        },
+        "footer": [
+          {
+            "kind": "block",
+            "id": "footer-rule",
+            "type": "hr"
+          },
+          {
+            "kind": "block",
+            "id": "footer-words",
+            "type": "p",
+            "richText": [
+              {
+                "text": "Hélène Martin",
+                "color": "#6b7380"
+              },
+              {
+                "text": " · ",
+                "color": "#6b7380"
+              },
+              {
+                "text": "Designer produit",
+                "color": "#6b7380"
+              },
+              {
+                "text": " · ",
+                "color": "#6b7380"
+              },
+              {
+                "text": "h.martin@exemple.fr",
+                "color": "#6b7380"
+              }
+            ],
+            "align": "center"
+          }
+        ]
+      }
+    ],
+    "flow": [
+      {
+        "kind": "block",
+        "id": "date",
+        "type": "p",
+        "richText": [],
+        "align": "right",
+        "spaceBelow": 1.9,
+        "slot": {
+          "label": "Date",
+          "placeholder": "La date"
+        }
+      },
+      {
+        "kind": "block",
+        "id": "subject",
+        "type": "p",
+        "richText": [],
+        "spaceBelow": 1.6,
+        "slot": {
+          "label": "Objet",
+          "placeholder": "L'objet"
+        }
+      },
+      {
+        "kind": "block",
+        "id": "salutation",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Madame, Monsieur,"
+          }
+        ],
+        "spaceBelow": 0.9
+      },
+      {
+        "kind": "block",
+        "id": "p1",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Designer produit depuis six ans, j'accompagne des ateliers et de petites marques dans la conception d'objets du quotidien, du premier croquis à la mise en production. C'est avec un vif intérêt que j'ai découvert votre offre, et je souhaite aujourd'hui rejoindre "
+          },
+          {
+            "text": "￼",
+            "field": "company"
+          },
+          {
+            "text": "."
+          }
+        ],
+        "spaceBelow": 0.9
+      },
+      {
+        "kind": "block",
+        "id": "p2",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Chez Maison Ferrand, j'ai dirigé la refonte d'une gamme de luminaires vendue dans quarante boutiques, en travaillant au plus près des artisans pour tenir les coûts sans rien céder sur la qualité. J'y ai appris à défendre un dessin devant un atelier comme devant un client."
+          }
+        ],
+        "spaceBelow": 0.9
+      },
+      {
+        "kind": "block",
+        "id": "p3",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Votre manière de travailler le bois et le métal en petites séries me parle tout particulièrement. Je serais heureuse d'en discuter avec vous lors d'un entretien, à la date qui vous conviendra."
+          }
+        ],
+        "spaceBelow": 0.9
+      },
+      {
+        "kind": "block",
+        "id": "closing",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+          }
+        ],
+        "spaceBelow": 1.1
+      },
+      {
+        "kind": "block",
+        "id": "signature",
+        "type": "image",
+        "asset": "7e7bdc7e89211f1752de63b68fafd55b",
+        "blockWidth": 28,
+        "align": "left",
+        "spaceBelow": 0.3
+      },
+      {
+        "kind": "block",
+        "id": "name",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Hélène Martin"
+          }
+        ],
+        "spaceBelow": 1.9
+      },
+      {
+        "kind": "block",
+        "id": "attachment",
+        "type": "p",
+        "richText": [
+          {
+            "text": "Pièce jointe : curriculum vitae",
+            "italic": true
+          }
+        ],
+        "spaceBelow": 0
+      }
+    ],
+    "assets": {
+      "7e7bdc7e89211f1752de63b68fafd55b": {
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNzYiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCAxNzYgNjAiPjxwYXRoIGQ9Ik02IDQyIEMgMjAgOCwgMzQgOCwgMzAgMzggUyA1MiA1MiwgNjIgMjYgUyA4NCAxNCwgOTIgNDAgUyAxMjAgNDYsIDEzMiAyMiBTIDE1OCAxOCwgMTcwIDM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYjJhNGEiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
+      }
+    },
+    "preamble": "#set par(justify: true)\n",
+    "press": {
+      "fields": [
+        {
+          "key": "company",
+          "type": "string"
+        },
+        {
+          "key": "contact",
+          "type": "string"
+        },
+        {
+          "key": "street",
+          "type": "string"
+        },
+        {
+          "key": "city",
+          "type": "string"
+        },
+        {
+          "key": "job_title",
+          "type": "string"
+        }
+      ],
+      "samples": [
+        {
+          "id": "atelier-brune",
+          "name": "Atelier Brune",
+          "json": "{\n  \"company\": \"Atelier Brune\",\n  \"contact\": \"Mme Claire Brune\",\n  \"street\": \"8 quai Saint-Vincent\",\n  \"city\": \"69001 Lyon\",\n  \"job_title\": \"designer produit\"\n}\n"
+        }
+      ],
+      "activeSample": "atelier-brune"
+    }
+  },
+  "docTheme": "light",
+  "docAccent": "#2dcea8"
+}

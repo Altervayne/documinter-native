@@ -1,0 +1,2 @@
+#import "/press.typ": *
+#place(bottom + right, dx: -25mm, dy: -7.2mm)[#box[#context { "Page " + str(counter(page).get().first()) + " sur " + str(counter(page).final().first()) }] <place-footer-page-frame>]

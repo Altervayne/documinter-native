@@ -1,0 +1,166 @@
+[
+  {
+    "id": "h-profile",
+    "file": "/main.typ",
+    "start": 1252,
+    "end": 1262
+  },
+  {
+    "id": "summary",
+    "file": "/main.typ",
+    "start": 1264,
+    "end": 1355,
+    "anchor": "blk-summary"
+  },
+  {
+    "id": "h-experience",
+    "file": "/main.typ",
+    "start": 1357,
+    "end": 1372
+  },
+  {
+    "id": "job1",
+    "file": "/main.typ",
+    "start": 1374,
+    "end": 1464,
+    "anchor": "blk-job1"
+  },
+  {
+    "id": "job1-items",
+    "file": "/main.typ",
+    "start": 1466,
+    "end": 1586,
+    "anchor": "blk-job1-items"
+  },
+  {
+    "id": "job2",
+    "file": "/main.typ",
+    "start": 1588,
+    "end": 1678,
+    "anchor": "blk-job2"
+  },
+  {
+    "id": "job2-items",
+    "file": "/main.typ",
+    "start": 1680,
+    "end": 1798,
+    "anchor": "blk-job2-items"
+  },
+  {
+    "id": "h-education",
+    "file": "/main.typ",
+    "start": 1800,
+    "end": 1813
+  },
+  {
+    "id": "education-items",
+    "file": "/main.typ",
+    "start": 1815,
+    "end": 1938,
+    "anchor": "blk-education-items"
+  },
+  {
+    "id": "h-skills",
+    "file": "/main.typ",
+    "start": 1940,
+    "end": 1956
+  },
+  {
+    "id": "skill-items",
+    "file": "/main.typ",
+    "start": 1958,
+    "end": 2077,
+    "anchor": "blk-skill-items"
+  },
+  {
+    "id": "h-portfolio",
+    "file": "/main.typ",
+    "start": 2079,
+    "end": 2092
+  },
+  {
+    "id": "portfolio",
+    "file": "/main.typ",
+    "start": 2094,
+    "end": 2187,
+    "anchor": "blk-portfolio"
+  },
+  {
+    "id": "footer-rule",
+    "file": "/master/cv-page/every/footer.typ",
+    "start": 24,
+    "end": 75
+  },
+  {
+    "id": "footer-words",
+    "file": "/master/cv-page/every/footer.typ",
+    "start": 77,
+    "end": 171
+  },
+  {
+    "id": "footer-page-frame",
+    "file": "/master/cv-page/every/foreground.typ",
+    "start": 24,
+    "end": 205,
+    "anchor": "place-footer-page-frame"
+  },
+  {
+    "id": "footer-page",
+    "file": "/master/cv-page/every/foreground.typ",
+    "start": 75,
+    "end": 177
+  },
+  {
+    "id": "header-band",
+    "file": "/master/cv-page/first/background.typ",
+    "start": 24,
+    "end": 157,
+    "anchor": "place-header-band"
+  },
+  {
+    "id": "band-rule",
+    "file": "/master/cv-page/first/background.typ",
+    "start": 159,
+    "end": 292,
+    "anchor": "place-band-rule"
+  },
+  {
+    "id": "cv-name-frame",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 24,
+    "end": 135,
+    "anchor": "place-cv-name-frame"
+  },
+  {
+    "id": "cv-name",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 89,
+    "end": 110
+  },
+  {
+    "id": "cv-title-frame",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 137,
+    "end": 250,
+    "anchor": "place-cv-title-frame"
+  },
+  {
+    "id": "cv-title",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 202,
+    "end": 224
+  },
+  {
+    "id": "cv-contact-frame",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 252,
+    "end": 542,
+    "anchor": "place-cv-contact-frame"
+  },
+  {
+    "id": "cv-contact",
+    "file": "/master/cv-page/first/foreground.typ",
+    "start": 317,
+    "end": 514
+  }
+]
