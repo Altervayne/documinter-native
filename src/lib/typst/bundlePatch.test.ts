@@ -8,7 +8,7 @@ import { applySplice } from './sourceSplice'
 import { MAIN_FILE } from './sourceWriter'
 import { leafFieldKey } from './textLeafTable'
 import { utf8Length } from './tablePatch'
-import { typingFixture, type TypingFixtureName } from './typingFixtures'
+import { buildBlanksDocument, cellsEnvelope, typingFixture, type TypingFixtureName } from './typingFixtures'
 import type { TypstDocument } from './model/types'
 
 // A patched bundle must be the whole emit of its document, byte for byte and row for row of the source map. Each sweep
@@ -134,6 +134,50 @@ describe('a patched preview bundle', () => {
          expect(isSameBundle(patched.emitted.bundle, wholeEmit(next, envelope))).toBe(true)
          base = patched.emitted
       }
+   })
+})
+
+describe('an empty field typed into and emptied again', () => {
+   const envelope = cellsEnvelope()
+   const fields: Field[] = [
+      { nodeId: 'empty', key: 'body', ref: { kind: 'richText' } },
+      { nodeId: 'slot', key: 'body', ref: { kind: 'richText' } },
+      { nodeId: 'title', key: 'body', ref: { kind: 'title' } },
+      { nodeId: 'quote', key: 'body', ref: { kind: 'richText' } },
+      { nodeId: 'list', key: 'item:1', ref: { kind: 'listItem', itemId: 'blank-item' } },
+      { nodeId: 'checks', key: 'item:1', ref: { kind: 'listItem', itemId: 'blank-check' } },
+      { nodeId: 'table', key: 'cell:1:1', ref: { kind: 'tableCell', row: 1, column: 1 } },
+      { nodeId: 'table', key: 'header:0:1', ref: { kind: 'tableHeader', column: 1 } },
+   ]
+   const blankKinds = (document: TypstDocument, field: Field): string[] => wholeEmit(document, envelope).sourceMap.leaves
+      .filter(leaf => leaf.nodeId === field.nodeId && leafFieldKey(leaf.field) === field.key)
+      .flatMap(leaf => leaf.segments.filter(segment => segment.kind === 'blank').map(segment => segment.kind))
+
+   it('holds the marker while empty, drops it with the first character, and is the whole emit each way', () => {
+      let base = emitPreviewBundle(buildBlanksDocument(), envelope, resolver, NO_IMAGES)
+      let patched = 0
+      for (const field of fields) {
+         expect(blankKinds(base.document, field), field.key).toEqual(['blank'])
+         for (const splice of [{ offset: 0, deleteLength: 0, insert: 'a' }, { offset: 0, deleteLength: 1, insert: '' }]) {
+            const document = editText(base.document, { nodeId: field.nodeId, field: field.ref, splice }).document
+            expect(document).not.toBe(base.document)
+            const next = patchPreviewBundle(base, document, envelope, resolver, NO_IMAGES)
+            if (next !== null) {
+               patched += 1
+               expect(isSameBundle(next.emitted.bundle, wholeEmit(document, envelope)), `${field.nodeId} ${field.key}`).toBe(true)
+               expect(applySplice(next.edit.baseText, next.edit.splice)).toBe(wholeEmit(document, envelope).main)
+            }
+            base = next?.emitted ?? emitPreviewBundle(document, envelope, resolver, NO_IMAGES)
+            expect(blankKinds(document, field), `${field.key} after ${JSON.stringify(splice)}`).toEqual(splice.insert === '' ? ['blank'] : [])
+         }
+      }
+      expect(patched).toBeGreaterThan(0)
+   })
+
+   it('never holds a marker in a source that leaves the app', () => {
+      const exported = emitTypstDocument(buildBlanksDocument(), envelope)
+      expect(exported.sourceMap.leaves.flatMap(leaf => leaf.segments).some(segment => segment.kind === 'blank')).toBe(false)
+      expect(exported.main).not.toContain('height: 0pt, clip: true')
    })
 })
 

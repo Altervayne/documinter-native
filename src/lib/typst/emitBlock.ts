@@ -23,7 +23,7 @@
 import type { Block, InlineContent, ListItem, ListMarker } from '../../types'
 import type { GraphTableCatalog } from '../graphTableData'
 import type { LeafField } from './sourceMap'
-import type { LeafRun, SourceWriter } from './sourceWriter'
+import type { BlankMarker, LeafRun, SourceWriter } from './sourceWriter'
 import type { DocumintColors } from './documintStyle'
 import type { ChipResolver, RunRuleResolver } from './inlineTypst'
 import type { LeafBindings } from './model/leafBlock'
@@ -129,6 +129,9 @@ const DEFAULT_STUB_HEIGHT = `${DEFAULT_STUB_HEIGHT_EM}em`
 // An empty text leaf holds one hidden line of this glyph: it takes the height a one-line leaf takes, and neither
 // prints nor extracts.
 const HIDDEN_GLYPH = 'X'
+
+// The placeholder a chip is stored as: a pasted chip that lost its field prints nothing.
+const OBJECT_REPLACEMENT_CHARACTER = '\uFFFC'
 
 // An empty image, graph or diagram keeps a box this tall at its width, in ems.
 const EMPTY_FIGURE_HEIGHT_EM = 8
@@ -315,8 +318,24 @@ export function leafRunsAt(context: BlockEmitContext, scope: RepeatScope | null,
    return inlineLeafRuns(content, chipsAt(context, scope), runRulesAt(context, scope))
 }
 
+/** The caret marker of an empty field in the preview: the hidden glyph in a box that clips it, so the field has a
+ *  line in the field's look and draws nothing. In the flow it is placed, taking no room, inside `opening` and
+ *  `closing` (the look of a field written hidden); `inline`, after text on its line (a checklist's box), it sits on
+ *  the baseline in a box of no size. */
+export function blankMarker(inline: boolean, opening = '', closing = ''): BlankMarker {
+   return inline
+      ? { open: '#box(width: 0pt, height: 0pt, clip: true)[#place(bottom + left)[', glyph: HIDDEN_GLYPH, close: ']]' }
+      : { open: `#place(block(width: 100%, height: 0pt, clip: true)[${opening}#box(width: 0pt)[`, glyph: HIDDEN_GLYPH, close: `]${closing}])` }
+}
+
+/** True when the runs of a leaf print nothing: no chip, and no text but whitespace. */
+function isBlankRuns(runs: readonly LeafRun[]): boolean {
+   return runs.every(run => run.atom === undefined && run.text.replaceAll(OBJECT_REPLACEMENT_CHARACTER, '').trim() === '')
+}
+
 /** One leaf inside the looks of its enclosing targets: `outer` openings, then the nodes' looks of the context,
- *  then `inner` openings (a row's and a cell's). The leaf still starts where markers are live. */
+ *  then `inner` openings (a row's and a cell's). The leaf still starts where markers are live. A leaf printing
+ *  nothing takes the preview's caret marker, `inline` after text on its line. */
 export function writeLeafText(
    writer:  SourceWriter,
    context: BlockEmitContext,
@@ -325,11 +344,20 @@ export function writeLeafText(
    runs:    readonly LeafRun[],
    outer:   readonly string[] = [],
    inner:   readonly string[] = [],
+   inline:  boolean = false,
 ): void {
    const openings = [...outer, ...(context.looks ?? []), ...inner]
    writer.syntax(openings.join(''))
-   writer.leaf(nodeId, field, runs)
+   writer.leaf(nodeId, field, runs, context.lineProbes === true && isBlankRuns(runs) ? blankMarker(inline) : undefined)
    writer.syntax(']'.repeat(openings.length))
+}
+
+/** The preview's caret marker of the first field of an empty node, written beside its hidden line: `opening` and
+ *  `closing` give the glyph the field's look. */
+export function writeBlankTwin(writer: SourceWriter, context: BlockEmitContext, nodeId: NodeId, field: LeafField, opening: string, closing: string): void {
+   if (context.lineProbes !== true) return
+   const looks = context.looks ?? []
+   writer.leaf(nodeId, field, [], blankMarker(false, `${opening}${looks.join('')}`, `${']'.repeat(looks.length)}${closing}`))
 }
 
 /** Writes what `build` writes inside the `if` of a visibility test (null: as it is). A newline or a closing
@@ -496,7 +524,7 @@ function writeChecklist(writer: SourceWriter, blockId: string, items: ListItem[]
    items.forEach((item, index) => {
       const itemPath = [...path, index]
       writer.syntax(`${index === 0 ? '' : ', '}[${item.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED} `)
-      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, templateScope(context), item.richText))
+      writeLeafText(writer, context, blockId, { kind: 'item', path: itemPath }, leafRunsAt(context, templateScope(context), item.richText), [], [], true)
       if (item.children.length > 0) {
          writer.syntax(' ')
          writeChecklist(writer, blockId, item.children, itemPath, context)
@@ -1062,25 +1090,36 @@ export function blankBox(anchor: string | null, height: string = DEFAULT_STUB_HE
  *  in it keeps a blank box. */
 function writeEmptyCore(writer: SourceWriter, block: Block, context: BlockEmitContext, anchor: string | null): void {
    const line = blankLine(context, anchor)
+   const body: LeafField = { kind: 'body' }
+   const firstItem: LeafField = { kind: 'item', path: [0] }
+   const hasItem = (block.items ?? []).length > 0
    switch (block.type) {
       case 'p':
+         writeBlankTwin(writer, context, block.id, body, '', '')
          writer.syntax(`#hide[${line}]`)
          return
       case 'h2':
       case 'h3':
-      case 'h4':
-         writer.syntax(`#hide[#heading(level: ${HEADING_LEVELS[block.type]}, outlined: false, bookmarked: false, numbering: none)[${line}]${handleLabel(block)}]`)
+      case 'h4': {
+         const heading = `#heading(level: ${HEADING_LEVELS[block.type]}, outlined: false, bookmarked: false, numbering: none)[`
+         writeBlankTwin(writer, context, block.id, body, heading, ']')
+         writer.syntax(`#hide[${heading}${line}]${handleLabel(block)}]`)
          return
+      }
       case 'callout':
+         writeBlankTwin(writer, context, block.id, body, calloutOpening(block, context, undefined), ']')
          writer.syntax(`#hide[${calloutOpening(block, context, undefined)}${line}]]`)
          return
       case 'quote':
+         writeBlankTwin(writer, context, block.id, body, '#quote(block: true)[', ']')
          writer.syntax(`#hide[#quote(block: true)[${line}]]`)
          return
       case 'list':
+         if (hasItem) writeBlankTwin(writer, context, block.id, firstItem, `${listOpening(markerOrDefault(block.listMarker))}[`, '])')
          writer.syntax(`#hide[${listOpening(markerOrDefault(block.listMarker))}[${line}])]`)
          return
       case 'checklist':
+         if (hasItem) writeBlankTwin(writer, context, block.id, firstItem, `#list(marker: [], [${CHECKBOX_UNCHECKED} `, '])')
          writer.syntax(`#hide[#list(marker: [], [${blankLine(context, anchor, withLooks(context, `${CHECKBOX_UNCHECKED} ${HIDDEN_GLYPH}`))}])]`)
          return
       case 'code':

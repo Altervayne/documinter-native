@@ -146,6 +146,8 @@ pub fn styled_lines(document: &PagedDocument) -> Vec<Vec<Vec<StyledRun>>> {
     for (position, item) in frame.items() {
       let at = origin + *position;
       match item {
+        // A group clipped to no area prints nothing (the preview's caret marker of an empty field).
+        FrameItem::Group(group) if group.clip.is_some() && (group.frame.width().to_pt() <= 0.0 || group.frame.height().to_pt() <= 0.0) => {}
         FrameItem::Group(group) => walk(&group.frame, at, out),
         FrameItem::Text(text) => out.push(styled_run(text, at)),
         _ => {}

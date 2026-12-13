@@ -28,5 +28,5 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     table.cell(breakable: false)[#block[#pad(left: calc.min(entry.depth, 5) * 5mm)[#when(top-level(row, row-level), bold: true)[#field("label", from: row)]]]#row-copy],
     table.cell(breakable: false)[#block[#when(top-level(row, row-level), bold: true)[#field("total", from: row, format: "amount")]]#row-copy],
   )},
-  [], [Total due], [],
+  [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])], [Total due], [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])],
 )

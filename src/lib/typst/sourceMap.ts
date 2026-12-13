@@ -17,9 +17,10 @@ import { utf8LengthOfCodePoint } from './sourceWriter'
  *  `escape` is the source of one model character (a backslash escape, a replaced unpaired surrogate, or nothing
  *  for a stray object replacement character, which never prints); `linebreak` is the ` \ ` of one model newline
  *  (two model units for CRLF); `atom` is the call printing one bound value, standing for its one model unit
- *  (no bytes when it prints nothing where it sits), so any byte of it resolves to the chip as a whole; `syntax`
- *  belongs to no character. */
-export type SegmentKind = 'text' | 'escape' | 'linebreak' | 'atom' | 'syntax'
+ *  (no bytes when it prints nothing where it sits), so any byte of it resolves to the chip as a whole; `blank` is the
+ *  hidden glyph the preview prints in an empty field, standing for no model unit, so the field still has a line to
+ *  put the caret on; `syntax` belongs to no character. */
+export type SegmentKind = 'text' | 'escape' | 'linebreak' | 'atom' | 'blank' | 'syntax'
 
 /** One contiguous piece of a leaf's source. `modelStart === modelEnd` for syntax. */
 export interface LeafSegment {

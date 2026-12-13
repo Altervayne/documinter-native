@@ -565,11 +565,9 @@ describe('inserting a Repeat', () => {
       const paragraph = insertedRepeat().body[0]
       expect(editing().selectedId).toBe(paragraph.id)
       expect(editing().selectedCopy).toEqual([0])
-      expect(stage.shown).toContain('block')
-      const field = find('[data-test-block-panel] [data-rich="true"]')
-      expect(field.getAttribute('data-placeholder')).toBe(t.typstTemplatePlaceholder)
+      // Its text is typed on the page: typing starts at its end in that copy.
+      expect(editing().textEditing).toEqual({ nodeId: paragraph.id, field: { kind: 'richText' }, copy: [0] })
       expect(editing().contentFocus).toBeNull()
-      expect(document.activeElement).toBe(field)
    })
 
    it('from Insert below in a node\'s menu, inside no template', () => {

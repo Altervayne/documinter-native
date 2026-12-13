@@ -1,8 +1,8 @@
 /*
  * Caret lookups over the text geometry of a compile, whose clusters already carry model offsets (the native walk maps
- * each glyph through the source map, a chip standing for its one unit). A field prints once per copy and, in a band,
- * once per page: a printing is the run of pages one print of the field covers (a paragraph running on to the next
- * page stays one printing). An offset's caret stands before the first cluster it starts, else inside the cluster it
+ * each glyph through the source map, a chip standing for its one unit). A field prints once per copy, a cell of a
+ * repeated table row once per item, and a band's text once per page: a printing is the run of pages one print of the
+ * field covers (a paragraph running on to the next page stays one printing). An offset's caret stands before the first cluster it starts, else inside the cluster it
  * splits (in proportion), else after the last cluster it ends, so a boundary at a soft line break stands at the start
  * of the next line. A point takes the nearest boundary on its line; on a tie a cluster's start wins, then the smaller
  * offset. Geometry belongs to the shown compile: a model offset is rebased into the text that compile printed before
@@ -12,6 +12,7 @@
 // -- Utils Imports --
 import { FIELD_CHIP_TEXT } from '../inline'
 import { rebaseOffset, type TextSplice } from './model/textEdits'
+import { isCellFieldKey } from './textLeafTable'
 
 // -- Type Imports --
 import type { FieldGeometry, GeometryCluster, GeometryLine } from './compilePreview'
@@ -53,13 +54,14 @@ export interface TextRange {
    end:   number
 }
 
-/** A point on a field: the field, the copy it printed in, the printing and its page entry, the offset there, and the
- *  cluster whose box holds the point, if any. */
+/** A point on a field: the field, the copy it printed in, the printing (and which of its copy's printings it is, in
+ *  page order) and its page entry, the offset there, and the cluster whose box holds the point, if any. */
 export interface FieldHit {
    node:     string
    field:    string
    copy?:    number[]
    printing: FieldPrinting
+   print:    number
    entry:    number
    offset:   number
    cluster:  GeometryCluster | null
@@ -100,15 +102,48 @@ function distanceToLine(line: GeometryLine, x: number, y: number): [number, numb
    return [vertical, x < left ? left - x : x > right ? x - right : 0]
 }
 
+/** Whether a line beats the best one so far at the same height. Between two cells' lines the cell starting at or
+ *  nearest before the point wins, so a click right of an empty cell's line (which has no width) stays in that cell
+ *  rather than reaching the next cell's text; else the horizontally nearer line wins. */
+function isNearerOnLevel(
+   geometry: FieldGeometry, line: GeometryLine, distance: [number, number], best: { geometry: FieldGeometry; line: number; distance: [number, number] }, x: number,
+): boolean {
+   const left = line.clusters[0]?.[2]
+   const bestLeft = best.geometry.lines[best.line].clusters[0]?.[2]
+   const areCells = geometry.node === best.geometry.node && isCellFieldKey(geometry.field) && isCellFieldKey(best.geometry.field)
+   if (!areCells || left === undefined || bestLeft === undefined || (left > x && bestLeft > x)) return distance[1] < best.distance[1]
+   return left <= x && (bestLeft > x || left > bestLeft)
+}
+
 // ##############
 // # PRINTINGS #
 // ##############
 
-/** The printings of one field, copies and pages apart, in page order. */
-export function printingsOf(fields: readonly FieldGeometry[], node: string, field: string): FieldPrinting[] {
+/** A field's geometry on one page cut into its prints. A cell of a repeated table row prints once per item under one
+ *  copy, so one page holds every item's lines under one entry: a line that starts at or before the start of the line
+ *  above, or before its end, starts the next print. */
+function printsOnPage(geometry: FieldGeometry): FieldGeometry[] {
+   const runs: GeometryLine[][] = []
+   let previous: { start: number; end: number } | null = null
+   for (const line of geometry.lines) {
+      if (line.clusters.length === 0 && runs.length > 0) {
+         runs[runs.length - 1].push(line)
+         continue
+      }
+      const start = Math.min(...line.clusters.map(cluster => cluster[0]))
+      const end = Math.max(...line.clusters.map(cluster => cluster[1]))
+      if (previous === null || start <= previous.start || start < previous.end) runs.push([line])
+      else runs[runs.length - 1].push(line)
+      previous = { start, end }
+   }
+   return runs.length <= 1 ? [geometry] : runs.map(lines => ({ ...geometry, lines }))
+}
+
+/** The printings of one field's geometry (every entry of one node and field key), copies and pages apart, in page
+ *  order. */
+export function printingsIn(entries: readonly FieldGeometry[]): FieldPrinting[] {
    const printings: { copy: number[] | undefined; pages: FieldPrinting }[] = []
-   for (const geometry of fields) {
-      if (geometry.node !== node || geometry.field !== field) continue
+   for (const geometry of entries.flatMap(printsOnPage)) {
       const first = Math.min(...clustersOf(geometry).map(cluster => cluster[0]))
       const open = printings.findLast(printing => sameCopy(printing.copy, geometry.copy))
       const previous = open?.pages[open.pages.length - 1]
@@ -122,10 +157,19 @@ export function printingsOf(fields: readonly FieldGeometry[], node: string, fiel
    return printings.map(printing => printing.pages)
 }
 
-/** The printing a caret is drawn in: the one of its copy holding its page, else the copy's first. */
-export function printingOfCaret(fields: readonly FieldGeometry[], node: string, field: string, copy: readonly number[] | undefined, page: number): FieldPrinting | null {
+/** The printings of one field, copies and pages apart, in page order. */
+export function printingsOf(fields: readonly FieldGeometry[], node: string, field: string): FieldPrinting[] {
+   return printingsIn(fields.filter(geometry => geometry.node === node && geometry.field === field))
+}
+
+/** The printing a caret is drawn in: with `print`, that printing of its copy; else (or past the copy's last) the one
+ *  of its copy holding its page, else the copy's first. */
+export function printingOfCaret(
+   fields: readonly FieldGeometry[], node: string, field: string, copy: readonly number[] | undefined, page: number, print?: number,
+): FieldPrinting | null {
    const printings = printingsOf(fields, node, field).filter(printing => sameCopy(printing[0].copy, copy))
-   return printings.find(pages => pages.some(entry => entry.page === page)) ?? printings[0] ?? null
+   const printed = print === undefined ? undefined : printings[print]
+   return printed ?? printings.find(pages => pages.some(entry => entry.page === page)) ?? printings[0] ?? null
 }
 
 // #########
@@ -236,7 +280,8 @@ export function offsetOnLine(printing: FieldPrinting, entry: number, line: numbe
 /**
  * The field a page point falls on and the offset there. Without `nodeId`, the line holding the point within its
  * reach, of any field; with it, the nearest line of that node's fields on the page, so a click anywhere in the node's
- * box finds its text. `textOf` gives a field's printed text, for the boundaries inside a cluster.
+ * box finds its text, in the copy `copy` when it prints there. `textOf` gives a field's printed text, for the
+ * boundaries inside a cluster.
  */
 export function offsetAtPoint(
    fields: readonly FieldGeometry[],
@@ -244,30 +289,40 @@ export function offsetAtPoint(
    point:  { x: number; y: number },
    textOf: (node: string, field: string) => string | null,
    nodeId?: string,
+   copy?:   readonly number[] | null,
 ): FieldHit | null {
    const { x, y } = point
-   let best: { geometry: FieldGeometry; line: number; distance: [number, number] } | null = null
-   for (const geometry of fields) {
-      if (geometry.page !== page || (nodeId !== undefined && geometry.node !== nodeId)) continue
-      for (let index = 0; index < geometry.lines.length; index += 1) {
-         const distance = distanceToLine(geometry.lines[index], x, y)
-         const isReached = distance[0] === 0 && distance[1] <= 2
-         if (nodeId === undefined && !isReached) continue
-         if (best === null || distance[0] < best.distance[0] || (distance[0] === best.distance[0] && distance[1] < best.distance[1])) {
-            best = { geometry, line: index, distance }
+   const nearest = (isInCopy: (geometry: FieldGeometry) => boolean): { geometry: FieldGeometry; line: number } | null => {
+      let best: { geometry: FieldGeometry; line: number; distance: [number, number] } | null = null
+      for (const geometry of fields) {
+         if (geometry.page !== page || (nodeId !== undefined && geometry.node !== nodeId) || !isInCopy(geometry)) continue
+         for (let index = 0; index < geometry.lines.length; index += 1) {
+            const distance = distanceToLine(geometry.lines[index], x, y)
+            const isReached = distance[0] === 0 && distance[1] <= 2
+            if (nodeId === undefined && !isReached) continue
+            if (best === null || distance[0] < best.distance[0] || (distance[0] === best.distance[0] && isNearerOnLevel(geometry, geometry.lines[index], distance, best, x))) {
+               best = { geometry, line: index, distance }
+            }
          }
+         if (nodeId === undefined && best !== null) break
       }
-      if (nodeId === undefined && best !== null) break
+      return best
    }
+   const inCopy = nodeId === undefined || copy === undefined ? null : nearest(geometry => sameCopy(geometry.copy, copy ?? undefined))
+   const best = inCopy ?? nearest(() => true)
    if (best === null) return null
-   const { geometry, line } = best
-   const printing = printingsOf(fields, geometry.node, geometry.field).find(pages => pages.includes(geometry))
+   const { geometry } = best
+   const clicked = geometry.lines[best.line]
+   const ofCopy = printingsOf(fields, geometry.node, geometry.field).filter(printing => sameCopy(printing[0].copy, geometry.copy))
+   const print = ofCopy.findIndex(pages => pages.some(entry => entry.lines.includes(clicked)))
+   const printing = ofCopy[print]
    if (printing === undefined) return null
-   const entry = printing.indexOf(geometry)
+   const entry = printing.findIndex(onPage => onPage.lines.includes(clicked))
+   const line = printing[entry].lines.indexOf(clicked)
    const boundaries = new Set(codePointBoundaries(textOf(geometry.node, geometry.field) ?? ''))
    const offset = offsetOnLine(printing, entry, line, x, inner => boundaries.has(inner))
-   const cluster = geometry.lines[line].clusters.find(([start, end, left, advance]) => end > start && x >= left && x <= left + advance) ?? null
-   return { node: geometry.node, field: geometry.field, ...(geometry.copy === undefined ? {} : { copy: geometry.copy }), printing, entry, offset, cluster }
+   const cluster = clicked.clusters.find(([start, end, left, advance]) => end > start && x >= left && x <= left + advance) ?? null
+   return { node: geometry.node, field: geometry.field, ...(geometry.copy === undefined ? {} : { copy: geometry.copy }), printing, print, entry, offset, cluster }
 }
 
 /** The offset a point on the page of entry `entry` aims at inside one printing of `text`, clamped to the field: above

@@ -309,6 +309,81 @@ fn walks_a_cell_again_once_a_character_is_typed_in_it() {
   assert!(round_trip(&edited, &fields).mismatched.is_empty());
 }
 
+// ####################
+// # EMPTY FIELDS
+// ####################
+
+/// The one line an empty field prints, holding its one zero-width cluster at offset 0.
+fn blank_line<'a>(fields: &'a [FieldGeometry], node: &str, key: &str) -> &'a GeometryLine {
+  let printed: Vec<&FieldGeometry> = fields.iter().filter(|field| field.node == node && field.field == key).collect();
+  assert_eq!(printed.len(), 1, "{node} {key} prints once");
+  assert_eq!(printed[0].lines.len(), 1, "{node} {key} has one line");
+  let line = &printed[0].lines[0];
+  assert_eq!(line.clusters.len(), 1, "{node} {key} has one cluster: {line:?}");
+  let cluster = line.clusters[0];
+  assert_eq!((cluster.0, cluster.1, cluster.3), (0, 0, 0.0), "{node} {key}: a zero-width cluster at offset 0");
+  assert!(line.height > 5.0 && line.baseline > line.top && line.baseline < line.top + line.height, "{node} {key}: a line of the font's height: {line:?}");
+  line
+}
+
+fn first_line<'a>(fields: &'a [FieldGeometry], node: &str, key: &str) -> &'a GeometryLine {
+  &fields.iter().find(|field| field.node == node && field.field == key).unwrap_or_else(|| panic!("{node} {key} is walked")).lines[0]
+}
+
+#[test]
+fn gives_every_empty_field_one_zero_width_line_where_its_text_would_start() {
+  let (_pages, fields) = walked(&bundle("blanks"));
+  for (node, key) in [
+    ("title", "body"),
+    ("heading", "body"),
+    ("empty", "body"),
+    ("slot", "body"),
+    ("callout", "body"),
+    ("quote", "body"),
+    ("list", "item:1"),
+    ("checks", "item:1"),
+    ("table", "header:0:1"),
+    ("table", "cell:0:1"),
+    ("table", "cell:1:0"),
+    ("table", "cell:1:1"),
+  ] {
+    blank_line(&fields, node, key);
+  }
+  let x = |line: &GeometryLine| line.clusters[0].2;
+  let near = |first: f64, second: f64| (first - second).abs() < 0.6;
+  let (before, empty, after) = (first_line(&fields, "after-heading", "body"), blank_line(&fields, "empty", "body"), first_line(&fields, "after-empty", "body"));
+  assert!(before.baseline < empty.top && empty.baseline < after.top, "the empty paragraph's line sits between its neighbours");
+  assert!(near(x(empty), x(after)) && (empty.height - after.height).abs() < 0.6, "at the left edge, as tall as a line of body text");
+  assert!(blank_line(&fields, "heading", "body").baseline < before.top, "the empty heading's line sits above the text after it");
+  assert!(blank_line(&fields, "title", "body").height > after.height + 2.0, "the title's line takes the title's size");
+  let column = |row: &str| x(first_line(&fields, "table", row));
+  assert!(near(column("cell:1:0"), column("cell:0:0")) && near(column("cell:1:0"), column("header:0:0")), "an empty cell starts at its column's left edge");
+  assert!(near(column("cell:0:1"), column("cell:2:1")) && near(column("header:0:1"), column("cell:2:1")), "in the second column too");
+  let top = |row: &str| first_line(&fields, "table", row).top;
+  assert!(near(top("cell:0:1"), top("cell:0:0")) && near(top("header:0:1"), top("header:0:0")), "an empty cell shares its row's top");
+  assert!(top("cell:1:0") > top("cell:0:0") + 5.0 && top("cell:1:0") < top("cell:2:0") - 5.0, "an empty row lies between its neighbours");
+  let (first, blank, third) = (first_line(&fields, "list", "item:0"), blank_line(&fields, "list", "item:1"), first_line(&fields, "list", "item:2"));
+  assert!(near(x(blank), x(first)) && first.baseline < blank.top && blank.baseline < third.top, "an empty item starts where its siblings' text does");
+  let (done, check) = (first_line(&fields, "checks", "item:0"), blank_line(&fields, "checks", "item:1"));
+  assert!(near(x(check), x(done)) && check.top > done.baseline, "an empty checklist item starts after its box, like the one above");
+}
+
+#[test]
+fn the_markers_of_empty_fields_print_nothing_and_move_nothing() {
+  let marked = bundle("blanks");
+  let unmarked = bundle("blanks-unmarked");
+  let (marked_document, _) = compile_bundle_with_sources_for_tests(&marked.files).expect("the marked bundle compiles");
+  let (unmarked_document, _) = compile_bundle_with_sources_for_tests(&unmarked.files).expect("the unmarked bundle compiles");
+  assert_eq!(marked_document.pages().len(), unmarked_document.pages().len(), "the same pages");
+  let options = typst_render::RenderOptions { pixel_per_pt: typst::utils::Scalar::new(2.0), render_bleed: false };
+  for (index, (with, without)) in marked_document.pages().iter().zip(unmarked_document.pages()).enumerate() {
+    let (with, without) = (typst_render::render(with, &options), typst_render::render(without, &options));
+    assert!(with.data() == without.data(), "page {} prints the same pixels with the markers", index + 1);
+  }
+  let (_pages, fields) = walked(&unmarked);
+  assert!(!fields.iter().any(|field| field.node == "empty" || field.field == "cell:1:1"), "without the markers an empty field prints no line");
+}
+
 #[test]
 fn walks_a_chip_as_one_unit_inside_running_text() {
   let bundle = bundle("letter");
@@ -594,11 +669,11 @@ fn measures_the_eager_walk() {
 // # CAPTURED GEOMETRY
 // ####################
 // What the walk gives the fixtures, rounded to a hundredth of a point, for the frontend's caret lookups to be held to
-// (caretGeometry.test.ts): the letter and the tree whole, the memoir's first chapter (its first four pages). Written
+// (caretGeometry.test.ts): the letter, the tree and the blanks whole, the memoir's first chapter (its first four pages). Written
 // with UPDATE_PRESS_GATE=1, held to the walk otherwise.
 
-const CAPTURED: [(&str, usize); 6] =
-  [("letter", usize::MAX), ("letter-edited", usize::MAX), ("tree", usize::MAX), ("tree-edited", usize::MAX), ("memoir-20", 4), ("memoir-20-edited", 4)];
+const CAPTURED: [(&str, usize); 7] =
+  [("letter", usize::MAX), ("letter-edited", usize::MAX), ("tree", usize::MAX), ("tree-edited", usize::MAX), ("memoir-20", 4), ("memoir-20-edited", 4), ("blanks", usize::MAX)];
 
 fn rounded(value: f64) -> serde_json::Value {
   serde_json::json!((value * 100.0).round() / 100.0)

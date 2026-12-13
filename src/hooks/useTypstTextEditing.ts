@@ -22,7 +22,7 @@ import {
    caretRectAt, fieldRange, isChipRange, offsetAtPoint, offsetInPrinting, printingOfCaret, rebaseBetween, selectionRects, wordAt,
    type CaretRect, type FieldPrinting, type SelectionRect, type TextRange,
 } from '../lib/typst/textGeometry'
-import { endFieldOf, isTypableField, isTypableNode } from '../lib/typst/typableFields'
+import { endFieldOf, isRepeatedCell, isTypableField, isTypableNode } from '../lib/typst/typableFields'
 
 // -- Type Imports --
 import type { FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
@@ -153,6 +153,7 @@ export function useTextCaretState(store: TextCaretStore): TextCaretState | null 
 
 function sameTarget(first: TypstTextEditing, second: TypstTextEditing): boolean {
    return first.nodeId === second.nodeId && JSON.stringify(first.field) === JSON.stringify(second.field) && JSON.stringify(first.copy) === JSON.stringify(second.copy)
+      && first.print === second.print
 }
 
 /** The field with its text as typed when keys typed in it have not rendered yet; else the field as it is. Everything
@@ -192,7 +193,7 @@ export function restoreTextCaret(store: TextCaretStore, caret: TypstHistoryCaret
 }
 
 function printingOfState(field: EditedField, state: TextCaretState): FieldPrinting | null {
-   return printingOfCaret(field.fields, field.target.nodeId, field.key, field.target.copy ?? undefined, state.page)
+   return printingOfCaret(field.fields, field.target.nodeId, field.key, field.target.copy ?? undefined, state.page, field.target.print)
 }
 
 /** The field the caret edits, or null when nothing is typed or the field is gone. */
@@ -333,14 +334,14 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
          const point = pagePointOf(event.currentTarget.closest('[data-page-index]'), event.clientX, event.clientY)
          if (point === null) return false
          const textOf = (node: string, key: string): string | null => modelFieldOf(shownDocument, node, key)?.text ?? null
-         const hit = offsetAtPoint(shownResult?.textGeometry ?? [], point.page, point, textOf, nodeId)
+         const hit = offsetAtPoint(shownResult?.textGeometry ?? [], point.page, point, textOf, nodeId, copy)
          const model = hit === null ? null : modelFieldOf(document, nodeId, hit.field)
          const shownText = hit === null ? null : textOf(nodeId, hit.field)
          let target: TypstTextEditing
          let selection: CaretSelection
          let isChip = false
          if (hit !== null && model !== null && shownText !== null && isTypableField(document, nodeId, model.ref, mode)) {
-            target = { nodeId, field: model.ref, copy }
+            target = { nodeId, field: model.ref, copy, ...(isRepeatedCell(document, nodeId, model.ref) ? { print: hit.print } : {}) }
             const offset = rebaseBetween(shownText, model.text, hit.offset)
             const toModel = (shown: number): number => rebaseBetween(shownText, model.text, shown)
             const chip = hit.cluster !== null && isChipRange(shownText, { start: hit.cluster[0], end: hit.cluster[1] }) ? hit.cluster : null
@@ -355,7 +356,7 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
                : offset
             selection = { anchor, caret: { offset: range?.end ?? offset, prefersEnd: false, goalX: null } }
          } else {
-            // A press on text that is no typed field (a repeated table row) stays a press on the node.
+            // A press on text that is no typed field stays a press on the node.
             if (hit !== null && model !== null && shownText !== null) return false
             // Text the shown compile does not print yet (an empty field): the caret goes to its end.
             const ref = endFieldOf(document, nodeId, mode)

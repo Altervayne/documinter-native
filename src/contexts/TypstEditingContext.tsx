@@ -121,6 +121,9 @@ export interface TypstTextEditing {
    nodeId: NodeId
    field:  TextFieldRef
    copy:   CopyTrail | null
+   /** A cell of a repeated table row prints once per item within one copy: the print the caret is in, in page order.
+    *  Absent for every other field. */
+   print?: number
 }
 
 /** A Position switch asked from a panel, which the page runs since it holds the item's drawn geometry. */

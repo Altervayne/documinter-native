@@ -10,8 +10,8 @@ Quarterly letter to the board.
 #grid(
   columns: (1fr, 1fr),
   column-gutter: 4mm,
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-row-left-text>]],
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-row-right-text>]],
+  [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-row-left-text>]],
+  [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-row-right-text>]],
 )
 
 #grid(
@@ -20,7 +20,7 @@ Quarterly letter to the board.
   [Revenue rose in every region.
 
 Costs held.],
-  [#hide[#block(width: 100%)[X#metadata(none)] <blk-pair-right-text>]],
+  [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-pair-right-text>]],
 )
 
 #grid(
@@ -37,6 +37,6 @@ Costs held.],
   [#hide[#block(width: 100%)[X#metadata(none)] <blk-half-right>]],
 )
 
-#flow-item-marker(left, dx: 90mm, dy: 12mm)[#box[#box(width: 60mm)[#hide[#block(width: 100%)[X#metadata(none)] <blk-stamp-text>]]] <place-stamp>]
+#flow-item-marker(left, dx: 90mm, dy: 12mm)[#box[#box(width: 60mm)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-stamp-text>]]] <place-stamp>]
 
 The figures follow.

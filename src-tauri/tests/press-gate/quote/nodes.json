@@ -33,76 +33,76 @@
     "id": "quote-empty",
     "file": "/main.typ",
     "start": 1904,
-    "end": 1987,
+    "end": 2080,
     "anchor": "blk-quote-empty"
   },
   {
     "id": "mark-2",
     "file": "/main.typ",
-    "start": 1989,
-    "end": 1995
+    "start": 2082,
+    "end": 2088
   },
   {
     "id": "quote-line",
     "file": "/main.typ",
-    "start": 1997,
-    "end": 2020
+    "start": 2090,
+    "end": 2113
   },
   {
     "id": "mark-3",
     "file": "/main.typ",
-    "start": 2022,
-    "end": 2028
+    "start": 2115,
+    "end": 2121
   },
   {
     "id": "grid",
     "file": "/main.typ",
-    "start": 2030,
-    "end": 2175
+    "start": 2123,
+    "end": 2268
   },
   {
     "id": "quote-cell",
     "file": "/main.typ",
-    "start": 2091,
-    "end": 2149
+    "start": 2184,
+    "end": 2242
   },
   {
     "id": "beside",
     "file": "/main.typ",
-    "start": 2155,
-    "end": 2171
+    "start": 2248,
+    "end": 2264
   },
   {
     "id": "after",
     "file": "/main.typ",
-    "start": 2177,
-    "end": 2194
+    "start": 2270,
+    "end": 2287
   },
   {
     "id": "placed",
     "file": "/main.typ",
-    "start": 2196,
-    "end": 2347,
+    "start": 2289,
+    "end": 2440,
     "anchor": "place-placed"
   },
   {
     "id": "quote-placed",
     "file": "/main.typ",
-    "start": 2262,
-    "end": 2329
+    "start": 2355,
+    "end": 2422
   },
   {
     "id": "frame",
     "file": "/main.typ",
-    "start": 2349,
-    "end": 2508,
+    "start": 2442,
+    "end": 2601,
     "anchor": "place-frame",
     "measuresOverflow": true
   },
   {
     "id": "quote-slot",
     "file": "/main.typ",
-    "start": 2422,
-    "end": 2491
+    "start": 2515,
+    "end": 2584
   }
 ]

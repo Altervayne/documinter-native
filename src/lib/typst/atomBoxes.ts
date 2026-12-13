@@ -110,7 +110,7 @@ export function rangeAtomTable(map: SourceMap, document: TypstDocument): NodeTab
       if (content === null) continue
       for (const span of rangeSpans(content)) {
          for (const segment of leaf.segments) {
-            if (segment.kind === 'atom' || segment.kind === 'syntax' || segment.sourceEnd <= segment.sourceStart) continue
+            if (segment.kind === 'atom' || segment.kind === 'blank' || segment.kind === 'syntax' || segment.sourceEnd <= segment.sourceStart) continue
             if (segment.modelStart < span.start || segment.modelEnd > span.end) continue
             rows.push({ id: `${RANGE_PREFIX}${leaf.nodeId}${SEPARATOR}${span.range}`, file: leaf.file, start: segment.sourceStart, end: segment.sourceEnd, atom: true })
          }

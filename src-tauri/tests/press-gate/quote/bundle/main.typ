@@ -20,7 +20,7 @@ Before the quotes.
 
 Mark 1
 
-#hide[#quote(block: true)[#block(width: 100%)[X#metadata(none)] <blk-quote-empty>]]
+#place(block(width: 100%, height: 0pt, clip: true)[#quote(block: true)[#box(width: 0pt)[X]]])#hide[#quote(block: true)[#block(width: 100%)[X#metadata(none)] <blk-quote-empty>]]
 
 Mark 2
 

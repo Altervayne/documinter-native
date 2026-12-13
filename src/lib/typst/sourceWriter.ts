@@ -44,6 +44,14 @@ export interface LeafRun {
    atom?: string | null
 }
 
+/** The marker of an empty field: the syntax opening it, the hidden glyph the field's line is measured on, and the
+ *  syntax closing it. */
+export interface BlankMarker {
+   open:  string
+   glyph: string
+   close: string
+}
+
 /** One file of a bundle: its virtual path and its text. */
 export interface SourceFile {
    path: string
@@ -153,8 +161,8 @@ export class SourceWriter {
 
    /** One text leaf of a node: each run's opening syntax, its escaped text, its closing syntax, recorded as a
     *  leaf with its segment table. A leaf may sit where markup markers are live, so it starts escaping as if it
-    *  were at a line start. */
-   leaf(nodeId: string, field: LeafField, runs: readonly LeafRun[]): void {
+    *  were at a line start. A `marker` is written first, its glyph a blank segment at the leaf's start. */
+   leaf(nodeId: string, field: LeafField, runs: readonly LeafRun[], marker?: BlankMarker): void {
       this.state = markerPositionState()
       const segments: LeafSegment[] = []
       const record = (segment: LeafSegment): void => {
@@ -167,6 +175,13 @@ export class SourceWriter {
          } else {
             segments.push(segment)
          }
+      }
+      if (marker !== undefined) {
+         this.recordSyntax(marker.open, 0, record)
+         const sourceStart = this.byteLength
+         this.syntax(marker.glyph)
+         record({ sourceStart, sourceEnd: this.byteLength, modelStart: 0, modelEnd: 0, kind: 'blank' })
+         this.recordSyntax(marker.close, 0, record)
       }
       let modelOffset = 0
       for (const run of runs) {

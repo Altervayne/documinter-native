@@ -9,9 +9,9 @@
 #set page(paper: "a4", margin: (top: 20mm, right: 25mm, bottom: 20mm, left: 25mm), fill: rgb("#ffffff"), footer: context include "/master/letter-page/every/footer.typ", foreground: context if here().page() == 1 { include "/master/letter-page/first/foreground.typ" })
 #v(90mm - 20mm)
 
-#block(width: 100%, below: 1.9em)[#align(right)[#hide[#block(width: 100%)[X#metadata(none)] <blk-date>]]]
+#block(width: 100%, below: 1.9em)[#align(right)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-date>]]]
 
-#block(width: 100%, below: 1.6em)[#hide[#block(width: 100%)[X#metadata(none)] <blk-subject>]]
+#block(width: 100%, below: 1.6em)[#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])#hide[#block(width: 100%)[X#metadata(none)] <blk-subject>]]
 
 #block(width: 100%, below: 0.9em)[Madame, Monsieur,]
 

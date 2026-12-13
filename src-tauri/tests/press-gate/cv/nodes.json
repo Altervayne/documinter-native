@@ -9,80 +9,80 @@
     "id": "summary",
     "file": "/main.typ",
     "start": 1264,
-    "end": 1355,
+    "end": 1427,
     "anchor": "blk-summary"
   },
   {
     "id": "h-experience",
     "file": "/main.typ",
-    "start": 1357,
-    "end": 1372
+    "start": 1429,
+    "end": 1444
   },
   {
     "id": "job1",
     "file": "/main.typ",
-    "start": 1374,
-    "end": 1464,
+    "start": 1446,
+    "end": 1608,
     "anchor": "blk-job1"
   },
   {
     "id": "job1-items",
     "file": "/main.typ",
-    "start": 1466,
-    "end": 1586,
+    "start": 1610,
+    "end": 1826,
     "anchor": "blk-job1-items"
   },
   {
     "id": "job2",
     "file": "/main.typ",
-    "start": 1588,
-    "end": 1678,
+    "start": 1828,
+    "end": 1990,
     "anchor": "blk-job2"
   },
   {
     "id": "job2-items",
     "file": "/main.typ",
-    "start": 1680,
-    "end": 1798,
+    "start": 1992,
+    "end": 2206,
     "anchor": "blk-job2-items"
   },
   {
     "id": "h-education",
     "file": "/main.typ",
-    "start": 1800,
-    "end": 1813
+    "start": 2208,
+    "end": 2221
   },
   {
     "id": "education-items",
     "file": "/main.typ",
-    "start": 1815,
-    "end": 1938,
+    "start": 2223,
+    "end": 2442,
     "anchor": "blk-education-items"
   },
   {
     "id": "h-skills",
     "file": "/main.typ",
-    "start": 1940,
-    "end": 1956
+    "start": 2444,
+    "end": 2460
   },
   {
     "id": "skill-items",
     "file": "/main.typ",
-    "start": 1958,
-    "end": 2077,
+    "start": 2462,
+    "end": 2677,
     "anchor": "blk-skill-items"
   },
   {
     "id": "h-portfolio",
     "file": "/main.typ",
-    "start": 2079,
-    "end": 2092
+    "start": 2679,
+    "end": 2692
   },
   {
     "id": "portfolio",
     "file": "/main.typ",
-    "start": 2094,
-    "end": 2187,
+    "start": 2694,
+    "end": 2859,
     "anchor": "blk-portfolio"
   },
   {

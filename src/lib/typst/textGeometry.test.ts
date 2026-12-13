@@ -223,6 +223,28 @@ describe('a chip and a repeat copy', () => {
       expect(caretRectAt(chosen ?? [], 0)?.top).toBe(second.lines[0].top)
    })
 
+   it('cuts a repeated row\'s cell into one printing per item, and draws the caret in the print asked for', () => {
+      const line = (top: number, start: number, end: number): GeometryLine => ({ top, baseline: top + 8, height: 10, clusters: [[start, end, 10, 5 * (end - start)]] })
+      const rows: FieldGeometry[] = [
+         { page: 0, node: 'lines', field: 'cell:1:0', lines: [line(50, 0, 4), line(62, 4, 7), line(80, 0, 4), line(92, 4, 7)] },
+         { page: 1, node: 'lines', field: 'cell:1:0', lines: [line(20, 0, 4)] },
+      ]
+      const printings = printingsOf(rows, 'lines', 'cell:1:0')
+      expect(printings.map(printing => printing.map(entry => [entry.page, entry.lines.map(row => row.top)]))).toEqual([[[0, [50, 62]]], [[0, [80, 92]]], [[1, [20]]]])
+      expect(caretRectAt(printingOfCaret(rows, 'lines', 'cell:1:0', undefined, 0, 1) ?? [], 5)?.top).toBe(92)
+      expect(caretRectAt(printingOfCaret(rows, 'lines', 'cell:1:0', undefined, 0, 2) ?? [], 0)).toMatchObject({ page: 1, top: 20 })
+      const hit = offsetAtPoint(rows, 0, { x: 12, y: 95 }, () => 'Pen ink', 'lines')
+      expect([hit?.print, hit?.entry, hit?.offset]).toEqual([1, 0, 4])
+   })
+
+   it('finds a click in the copy asked for, the nearer line of another copy aside', () => {
+      const copyLine = (copy: number[], top: number): FieldGeometry => ({ page: 0, node: 'item', field: 'body', copy, lines: [{ top, baseline: top + 8, height: 10, clusters: [[0, 4, 10, 20]] }] })
+      const copies = [copyLine([0], 40), copyLine([1], 60), copyLine([2], 80)]
+      expect(offsetAtPoint(copies, 0, { x: 12, y: 52 }, () => 'Item', 'item')?.copy).toEqual([0])
+      expect(offsetAtPoint(copies, 0, { x: 12, y: 52 }, () => 'Item', 'item', [1])?.copy).toEqual([1])
+      expect(offsetAtPoint(copies, 0, { x: 12, y: 52 }, () => 'Item', 'item', [5])?.copy).toEqual([0])
+   })
+
    it('clamps a drag to the field: above it the start, below it the end', () => {
       const first = P1_PRINTING[0].lines[0]
       const last = P1_PRINTING[0].lines[2]

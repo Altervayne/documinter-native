@@ -461,3 +461,62 @@ describe('the cells of a table', () => {
       expect([inField()?.field, caret().offset]).toEqual([{ kind: 'tableCell', row: 0, column: 0 }, 2])
    })
 })
+
+describe('the copies of a repeat', () => {
+   /** A Repeat over two items, each copy printing "Item" then "Note", after the first paragraph. */
+   function repeatDocument(): TypstDocument {
+      const fixture = buildTypstFixture()
+      return {
+         ...fixture,
+         density: 'focused',
+         flow:    [paragraph('first', 'Hello world'), { kind: 'repeat', id: 'repeat', array: 'items', body: [paragraph('item', 'Item'), paragraph('note', 'Note')] }],
+      }
+   }
+
+   function repeatResult(document: TypstDocument): TypstPreviewResult {
+      return {
+         ok: true, pages: NONE, errors: NONE, warnings: NONE, clickMap: NONE,
+         textGeometry: [
+            printed(document, 'first', 0, 10, [[0, 11]]),
+            { ...printed(document, 'item', 0, 40, [[0, 4]]), copy: [0] },
+            { ...printed(document, 'note', 0, 60, [[0, 4]]), copy: [0] },
+            { ...printed(document, 'item', 0, 80, [[0, 4]]), copy: [1] },
+            { ...printed(document, 'note', 0, 100, [[0, 4]]), copy: [1] },
+         ],
+      }
+   }
+
+   function typeIn(nodeId: string, copy: number[], offset: number): void {
+      const target = { nodeId, field: { kind: 'richText' } as const, copy }
+      act(() => editing().startEditing(target))
+      act(() => stage.text?.store.set({ target, selection: { anchor: offset, caret: { offset, prefersEnd: false, goalX: null } }, page: 0, serial: 1 }))
+   }
+
+   function place(): [string | undefined, readonly number[] | null | undefined] {
+      return [typedIn(), editing().textEditing?.copy]
+   }
+
+   it('tabs through every copy in the order the copies print, and back', () => {
+      const document = repeatDocument()
+      act(() => root.render(createElement(Harness, { document, shownResult: repeatResult(document) })))
+      typeIn('note', [0], 0)
+      press({ key: 'Tab' })
+      expect(place()).toEqual(['item', [1]])
+      expect(editing().selectedCopy).toEqual([1])
+      press({ key: 'Tab' })
+      expect(place()).toEqual(['note', [1]])
+      press({ key: 'Tab', shiftKey: true })
+      press({ key: 'Tab', shiftKey: true })
+      expect(place()).toEqual(['note', [0]])
+   })
+
+   it('crosses with an arrow from the last field of one copy to the first of the next', () => {
+      const document = repeatDocument()
+      act(() => root.render(createElement(Harness, { document, shownResult: repeatResult(document) })))
+      typeIn('note', [0], 4)
+      press({ key: 'ArrowRight' })
+      expect([...place(), caret().offset]).toEqual(['item', [1], 0])
+      press({ key: 'ArrowLeft' })
+      expect([...place(), caret().offset]).toEqual(['note', [0], 4])
+   })
+})

@@ -31,7 +31,7 @@ import type { PageNumberStyle } from '../format'
 // -- Utils Imports --
 import {
    blankAnchor, blankBox, blankLine, DEFAULT_STUB_HEIGHT_EM, fillSpreads, leafRunsAt, nodeContext, styleLookOpenings, templateScope,
-   visibilityTest, writeBlockNode, writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
+   visibilityTest, writeBlankTwin, writeBlockNode, writeConditioned, writeLeafText, writeMissingImage, writeOmitted, writeStandIn,
 } from './emitBlock'
 import { blankHeightIn, nestedBandFit } from './bandFit'
 import { isBlankText, isEmptyNode } from './emptyNodes'
@@ -693,6 +693,7 @@ function writeTitle(writer: SourceWriter, nodeId: NodeId, richText: InlineConten
    const opening = `${context.styles.base === 'documint' ? '#block(below: 0.6em)[' : '#block(below: 0.8em)['}${frame}${text}`
    const closing = fills.length > 0 ? ']]]' : ']]'
    if (isBlankText(richText)) {
+      writeBlankTwin(writer, context, nodeId, { kind: 'body' }, opening, closing)
       writer.syntax(`#hide[${opening}${blankLine(context, anchor)}${closing}]`)
       return
    }

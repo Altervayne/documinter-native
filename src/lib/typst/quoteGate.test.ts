@@ -104,10 +104,11 @@ function chipQuoteDocument(): TypstDocument {
    }
 }
 
-/** One atom row per text field of every quote, over the field's whole source, under `<node>/<field>`. */
+/** One atom row per text field of every quote, over the field's whole source, under `<node>/<field>`. A field holding
+ *  only the preview's caret marker prints nothing and has no row. */
 function quoteFieldRows(map: SourceMap): NodeTableEntry[] {
    return map.leaves
-      .filter(mapped => mapped.nodeId.startsWith('quote-') && mapped.segments.length > 0)
+      .filter(mapped => mapped.nodeId.startsWith('quote-') && mapped.segments.some(segment => segment.kind !== 'blank' && segment.kind !== 'syntax'))
       .map(mapped => ({
          id:    `${mapped.nodeId}/${mapped.field.kind}`,
          file:  mapped.file,

@@ -17,6 +17,10 @@
 // end of a paragraph or before a hard break it prints none. Each one is given the width of a space in the font and
 // size of the line's last glyph (a cluster of its own where no glyph was printed), so a caret after it stands where a
 // word processor draws it; the widths stop at the right edge of the box the line is set in.
+//
+// An empty field holds a blank segment in the preview: one hidden glyph in the field's look, standing for no model
+// unit. It is given no width, so the field has one line, at the glyph's place and of its font's height, and a caret
+// at offset 0 on it.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -59,6 +63,7 @@ enum SegmentKind {
   Escape,
   LineBreak,
   Atom,
+  Blank,
   Syntax,
 }
 
@@ -97,6 +102,7 @@ fn segment_kind(name: &str) -> SegmentKind {
     "escape" => SegmentKind::Escape,
     "linebreak" => SegmentKind::LineBreak,
     "atom" => SegmentKind::Atom,
+    "blank" => SegmentKind::Blank,
     _ => SegmentKind::Syntax,
   }
 }
@@ -169,6 +175,10 @@ impl Leaf {
     let after = self.segments.partition_point(|segment| segment.source_start <= byte);
     let segment = self.segments.get(after.checked_sub(1)?)?;
     (byte < segment.source_end).then_some(segment)
+  }
+
+  fn is_blank_at(&self, byte: usize) -> bool {
+    self.segment_at(byte).is_some_and(|segment| segment.kind == SegmentKind::Blank)
   }
 
   /// The model units a glyph stands for, from the bytes of the character (or characters) it was shaped from. Text
@@ -620,12 +630,15 @@ impl<'a> GeometryWalk<'a> {
     for glyph in &text.glyphs {
       let advance = glyph.x_advance.at(text.size);
       let left = Point::new(pen, Abs::zero()).transform(ts).x.to_pt();
-      let right = Point::new(pen + advance, Abs::zero()).transform(ts).x.to_pt();
+      let mut right = Point::new(pen + advance, Abs::zero()).transform(ts).x.to_pt();
       pen += advance;
       let (span, span_offset) = glyph.span;
       let Some((file, leaf, byte, end)) = self.resolve(span, span_offset, &text.text[glyph.range()]) else {
         continue;
       };
+      if self.leaves.leaves[leaf].is_blank_at(byte) {
+        right = left;
+      }
       let sources = self.sources;
       let Some(source) = sources.get(&file) else {
         continue;

@@ -189,7 +189,7 @@ export function createEchoLayer(mode: EchoMode): EchoLayer | null {
    function draw(edited: EditedField, originMs: number | null): void {
       const startedMs = performance.now()
       field = edited
-      const { nodeId, copy } = edited.target
+      const { nodeId, copy, print } = edited.target
       const key = `${nodeId}|${edited.key}`
       const pinned = session !== null && session.key === key && isOverShownPixels(session) ? session : null
       const shownText = pinned?.shownText ?? edited.shownText
@@ -203,7 +203,7 @@ export function createEchoLayer(mode: EchoMode): EchoLayer | null {
          refuse(edited, key, 'none: typed in a mark the run at the caret does not have')
          return
       }
-      const printing = printingOfCaret(fields, nodeId, edited.key, copy ?? undefined, edited.defaultPage)
+      const printing = printingOfCaret(fields, nodeId, edited.key, copy ?? undefined, edited.defaultPage, print)
       if (printing === null) {
          refuse(edited, key, 'none: no printing')
          return
@@ -308,8 +308,8 @@ export function createEchoLayer(mode: EchoMode): EchoLayer | null {
          return
       }
       if (edited.shownText === current.modelText) {
-         const { nodeId, copy } = edited.target
-         const truth = printingOfCaret(edited.fields, nodeId, edited.key, copy ?? undefined, current.plan.page)
+         const { nodeId, copy, print } = edited.target
+         const truth = printingOfCaret(edited.fields, nodeId, edited.key, copy ?? undefined, current.plan.page, print)
          const landing = echoLanding(current.plan, truth, current.measure.canvasAdvance, current.measure.glyphX)
          // The pixels compared are read back from the page, which costs a frame's worth: only while the trace is on.
          const width = current.canvas.width

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { endFieldOf, isTypableField, startFieldOf, isTypableNode, readingOrder, tabLanding, tabOrder, tabTarget, typableFieldsOf, type ReadingStop } from './typableFields'
+import {
+   endFieldOf, isRepeatedCell, isTypableField, startFieldOf, isTypableNode, readingOrder, tabLanding, tabOrder, tabTarget, typableFieldsOf, type ReadingStop,
+} from './typableFields'
 import { buildCvDocument, CV_FILL_ORDER } from './gateB/cvTemplate'
 import { buildLetterDocument, LETTER_FILL_ORDER } from './gateB/letterTemplate'
 import { buildTypstFixture } from './model/fixtures'
@@ -67,11 +69,18 @@ describe('typableFieldsOf', () => {
       expect(isTypableNode(document, 'locked-slot', 'content')).toBe(true)
    })
 
-   it('keeps the window for text in a grid cell, a placed item, a Repeat or the page template, and for other leaves', () => {
+   it('keeps the window for text in a grid cell, a placed item or the page template, and for other leaves', () => {
       const document = typingDocument()
-      for (const nodeId of ['cell-text', 'placed-text', 'repeat-text', 'header-text', 'footer-text', 'stamp-text', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
+      for (const nodeId of ['cell-text', 'placed-text', 'header-text', 'footer-text', 'stamp-text', 'code', 'raw', 'cell-image', 'grid', 'missing']) {
          expect(typableFieldsOf(document, nodeId, 'content'), nodeId).toEqual([])
       }
+   })
+
+   it('types the text of a Repeat\'s template, nested Repeats included, but not a grid cell inside it', () => {
+      const document = copiesDocument()
+      expect(typableFieldsOf(document, 'repeat-text', 'content')).toEqual([{ kind: 'richText' }])
+      expect(typableFieldsOf(document, 'inner-text', 'content')).toEqual([{ kind: 'richText' }])
+      expect(typableFieldsOf(document, 'held-text', 'content')).toEqual([])
    })
 
    it('types nothing in template mode', () => {
@@ -120,10 +129,16 @@ describe('a table and the title', () => {
       ])
    })
 
-   it('leaves out the header cells when the header row is turned off, and the cells of a repeated row range', () => {
+   it('leaves out the header cells when the header row is turned off, and types the cells of a repeated row range', () => {
       expect(typableFieldsOf(tableDocument({ headerRow: false }), 'grid-table', 'content')[0]).toEqual({ kind: 'tableCell', row: 0, column: 0 })
-      const repeated = typableFieldsOf(tableDocument({ repeated: true }), 'grid-table', 'content')
-      expect(repeated.filter(field => field.kind === 'tableCell')).toEqual([{ kind: 'tableCell', row: 0, column: 0 }, { kind: 'tableCell', row: 0, column: 1 }])
+      const document = tableDocument({ repeated: true })
+      const repeated = typableFieldsOf(document, 'grid-table', 'content')
+      expect(repeated.filter(field => field.kind === 'tableCell')).toEqual([
+         { kind: 'tableCell', row: 0, column: 0 }, { kind: 'tableCell', row: 0, column: 1 }, { kind: 'tableCell', row: 1, column: 0 }, { kind: 'tableCell', row: 1, column: 1 },
+      ])
+      expect(isRepeatedCell(document, 'grid-table', { kind: 'tableCell', row: 1, column: 0 })).toBe(true)
+      expect(isRepeatedCell(document, 'grid-table', { kind: 'tableCell', row: 0, column: 0 })).toBe(false)
+      expect(isRepeatedCell(document, 'grid-table', { kind: 'tableHeader', column: 0 })).toBe(false)
    })
 
    it('knows a cell by its row and column', () => {
@@ -245,7 +260,7 @@ describe('readingOrder', () => {
    it('reads the template slots by place, then the flow as it stands, an image of the flow where it sits', () => {
       expect(labels(readingOrder(walkedDocument(), []))).toEqual([
          'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'flow-image', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
-         'callout', 'check-a', 'skill-a', 'skill-b',
+         'callout', 'check-a', 'repeat-text', 'skill-a', 'skill-b',
       ])
    })
 
@@ -289,7 +304,7 @@ describe('tabOrder', () => {
    it('walks every typable field in Focused, images skipped', () => {
       expect(labels(tabOrder(walkedDocument(), 'focused', []))).toEqual([
          'locked-slot', 'footer-slot', 'title', 'heading', 'paragraph', 'list-a', 'list-a-1', ...TABLE_STOPS, 'slot', 'quote', 'quote/source', 'bare-quote', 'bare-quote/source',
-         'callout', 'check-a', 'skill-a', 'skill-b',
+         'callout', 'check-a', 'repeat-text', 'skill-a', 'skill-b',
       ])
    })
 
@@ -363,5 +378,80 @@ describe('the Gate B templates under Focused', () => {
          walkDocument(document, ({ node }) => { if (isSlot(node)) slots.add(node.id) })
          expect(nodesOf(tabOrder(document, 'standard', []))).toEqual(order.filter(id => slots.has(id)))
       }
+   })
+})
+
+// ##########
+// # COPIES #
+// ##########
+
+/** The typing document with a Repeat over two items holding a paragraph, a Repeat nested in it and a grid. */
+function copiesDocument(): TypstDocument {
+   const base = typingDocument()
+   const repeat: FlowNode = {
+      kind: 'repeat', id: 'outer', array: 'items', body: [
+         { kind: 'block', id: 'repeat-text', type: 'p', richText: [{ text: 'Item' }] },
+         { kind: 'repeat', id: 'inner', array: 'items.parts', body: [{ kind: 'block', id: 'inner-text', type: 'p', richText: [{ text: 'Part' }] }] },
+         { kind: 'grid', id: 'held', columns: [{ kind: 'fr', value: 1 }], cells: [{ id: 'held-cell', body: [{ kind: 'block', id: 'held-text', type: 'p', richText: [{ text: 'Cell' }] }] }] },
+      ],
+   }
+   return {
+      ...base,
+      flow:    [...base.flow.filter(node => node.id === 'paragraph'), repeat],
+      masters: [{ ...base.masters[0], footer: [], items: [] }, ...base.masters.slice(1)],
+   }
+}
+
+function copyGeometry(document: TypstDocument, nodeId: string, copy: number[], page: number, top: number, left = 10): FieldGeometry {
+   const geometry = bodyGeometry(document, nodeId, page, top)
+   return { ...geometry, copy, lines: geometry.lines.map(line => ({ ...line, clusters: line.clusters.map(([start, end, , advance]) => [start, end, left, advance]) })) }
+}
+
+/** A repeated row's cell on one page: one entry holding a line per item, each starting at the cell's start. */
+function rowGeometry(page: number, tops: readonly number[]): FieldGeometry {
+   return { page, node: 'grid-table', field: 'cell:1:0', lines: tops.map(top => ({ top, baseline: top + 8, height: 10, clusters: [[0, 3, 10, 15]] })) }
+}
+
+function places(stops: readonly ReadingStop[]): string[] {
+   return stops.flatMap(stop => (stop.kind === 'field' ? [`${labels([stop])[0]}@${stop.copy?.join('.') ?? '-'}${stop.print === undefined ? '' : `#${stop.print}`}`] : []))
+}
+
+describe('the copies of a repeat', () => {
+   const document = copiesDocument()
+   const pages = [
+      bodyGeometry(document, 'paragraph', 0, 10),
+      copyGeometry(document, 'repeat-text', [0], 0, 40),
+      copyGeometry(document, 'inner-text', [0, 0], 0, 60),
+      copyGeometry(document, 'inner-text', [0, 1], 0, 80),
+      copyGeometry(document, 'repeat-text', [1], 0, 100),
+      copyGeometry(document, 'inner-text', [1, 0], 0, 120),
+   ]
+
+   it('reads one stop per copy, nested copies included, in the order the copies print', () => {
+      expect(places(readingOrder(document, pages))).toEqual([
+         'paragraph@-', 'repeat-text@0', 'inner-text@0.0', 'inner-text@0.1', 'repeat-text@1', 'inner-text@1.0',
+      ])
+   })
+
+   it('reads copies printed side by side left to right', () => {
+      const sideBySide = [copyGeometry(document, 'repeat-text', [1], 0, 40, 300), copyGeometry(document, 'repeat-text', [0], 0, 40, 10)]
+      expect(places(readingOrder(document, sideBySide)).filter(place => place.startsWith('repeat-text'))).toEqual(['repeat-text@0', 'repeat-text@1'])
+   })
+
+   it('tabs from a field in one copy to the next stop as the copies print, and back', () => {
+      const from = { nodeId: 'inner-text', field: { kind: 'richText' as const }, copy: [0, 1] }
+      expect(tabTarget(document, 'focused', pages, from, 1)).toMatchObject({ nodeId: 'repeat-text', copy: [1] })
+      expect(tabTarget(document, 'focused', pages, from, -1)).toMatchObject({ nodeId: 'inner-text', copy: [0, 0] })
+      expect(tabTarget(document, 'focused', pages, { ...from, copy: [1, 0] }, 1)).toMatchObject({ nodeId: 'paragraph', copy: null })
+   })
+
+   it('reads each print of a repeated row\'s cell, and tabs from one to the cell beside it in the same print', () => {
+      const table = tableDocument({ repeated: true })
+      const row = [rowGeometry(0, [50, 70]), rowGeometry(1, [20])]
+      const order = places(readingOrder(table, row)).filter(place => place.startsWith('grid-table/cell-1-0'))
+      expect(order).toEqual(['grid-table/cell-1-0@-#0', 'grid-table/cell-1-0@-#1', 'grid-table/cell-1-0@-#2'])
+      const beside = { ...rowGeometry(0, [50, 70]), field: 'cell:1:1', lines: rowGeometry(0, [50, 70]).lines.map(line => ({ ...line, clusters: [[0, 1, 80, 5] as [number, number, number, number]] })) }
+      const from = { nodeId: 'grid-table', field: { kind: 'tableCell' as const, row: 1, column: 0 }, copy: null, print: 1 }
+      expect(tabTarget(table, 'focused', [...row, beside], from, 1)).toMatchObject({ field: { kind: 'tableCell', row: 1, column: 1 }, print: 1 })
    })
 })

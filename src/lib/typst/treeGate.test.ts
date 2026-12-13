@@ -57,6 +57,9 @@ interface TreeCase {
    envelope: TypstEnvelope
 }
 
+// The caret marker the preview prints in an empty cell.
+const MARKER = '#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])'
+
 const CASES: TreeCase[] = [
    { folder: 'tree-invoice', options: { sceneRules: true }, envelope: treeInvoiceEnvelope() },
    { folder: 'tree-hidden-and-filtered', options: { builtInRules: true, activeSample: TREE_SAMPLES.full }, envelope: treeInvoiceEnvelope() },
@@ -299,14 +302,14 @@ describe('the tree golden folders', () => {
    it('keep the total row with the last line, and write it its own keep cell when no line prints', () => {
       const main = previewBundle(CASES[5]).main
       expect(main).toContain('shown: (item, depth) => not not-printed(item), keep: true, keep-last: true) {')
-      expect(main).toContain('\n  ..if rows("lines").any(item => ((item, depth) => not not-printed(item))(item, 0)) {()} else {(table.cell(stroke: none)[],)}, [], [Total due], [],\n)')
+      expect(main).toContain(`\n  ..if rows("lines").any(item => ((item, depth) => not not-printed(item))(item, 0)) {()} else {(table.cell(stroke: none)[],)}, [${MARKER}], [Total due], [${MARKER}],\n)`)
    })
 
    it('write the old form when a parent is not kept with its first sub-line', () => {
       const main = previewBundle(CASES[6]).main
       expect(main).toContain('  columns: (auto, 1fr, auto),')
       expect(main).toContain('..for entry in tree-rows(rows("lines"), key: "sub_lines", shown: (item, depth) => not not-printed(item)) {')
-      expect(main).toContain('\n  [], [Total due], [],\n)')
+      expect(main).toContain(`\n  [${MARKER}], [Total due], [${MARKER}],\n)`)
       expect(main).not.toContain('tree-keep')
       expect(bundleFiles(previewBundle(CASES[6])).find(file => file.path === '/press.typ')?.text).not.toContain('#let tree-keep(')
    })
@@ -333,7 +336,7 @@ describe('the tree golden folders', () => {
       expect(main).toContain('..if entry.open {(table.header(level: entry.depth + 2, ..row-cells),)} else {row-cells},')
       expect(main).toContain([
          '  table.header(level: 2, table.cell(colspan: 3, inset: 0pt, stroke: none)[]),',
-         '  table.cell(stroke: (top: none))[], table.cell(stroke: (top: none))[Total due], table.cell(stroke: (top: none))[],',
+         `  table.cell(stroke: (top: none))[${MARKER}], table.cell(stroke: (top: none))[Total due], table.cell(stroke: (top: none))[${MARKER}],`,
       ].join('\n'))
    })
 

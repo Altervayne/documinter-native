@@ -34,5 +34,5 @@ Issued #field("invoice.issued", format: "date"), due #field("invoice.due", forma
     ..tree-close(entry, 4),
     ..if entry.open {(table.header(level: entry.depth + 2, table.cell(stroke: none)[], ..row-cells),)} else {tree-keep(entry) + row-cells},
   )},
-  ..if rows("lines").any(item => ((item, depth) => not not-printed(item))(item, 0)) {()} else {(table.cell(stroke: none)[],)}, [], [Total due], [],
+  ..if rows("lines").any(item => ((item, depth) => not not-printed(item))(item, 0)) {()} else {(table.cell(stroke: none)[],)}, [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])], [Total due], [#place(block(width: 100%, height: 0pt, clip: true)[#box(width: 0pt)[X]])],
 )

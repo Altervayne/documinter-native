@@ -375,7 +375,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       textEditing:       shownTextEditing,
       startEditing:      (target, inDocument = document ?? undefined) => {
          if (inDocument === undefined || !isTypableField(inDocument, target.nodeId, target.field, canvasModeOf(templateMode))) return
-         if (target.nodeId !== selectedId) selectOn(target.nodeId, null, target.copy)
+         // Typing in another copy of the selected node (an undo back to the copy it was typed in) moves the ring there.
+         if (target.nodeId !== selectedId || !sameCopy(target.copy, selectedCopy)) selectOn(target.nodeId, null, target.copy)
          setTextEditing(target)
       },
       stopEditing:       () => setTextEditing(null),

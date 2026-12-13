@@ -68,9 +68,11 @@ function isEdgeDeleteKey(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 /** Starts typing where a structural edit put the caret, in the document the edit made, or in the shown one when the
- *  caret only stepped to another field. */
-function land(editing: Editing, store: TextCaretStore, state: TextCaretState, copy: TypstTextEditing['copy'], caret: TextSpot, document?: TypstDocument): void {
-   const target: TypstTextEditing = { nodeId: caret.nodeId, field: caret.field, copy }
+ *  caret only stepped to another field. The caret stays in the copy it was in, and in the print of a repeated row's
+ *  cell when it stays in that cell. */
+function land(editing: Editing, store: TextCaretStore, state: TextCaretState, from: TypstTextEditing, caret: TextSpot, document?: TypstDocument): void {
+   const isSameField = caret.nodeId === from.nodeId && JSON.stringify(caret.field) === JSON.stringify(from.field)
+   const target: TypstTextEditing = { nodeId: caret.nodeId, field: caret.field, copy: from.copy, ...(isSameField && from.print !== undefined ? { print: from.print } : {}) }
    editing.startEditing(target, document)
    store.set({ target, selection: collapsedAt(caret.offset), page: state.page, serial: state.serial + 1, isStructural: true })
 }
@@ -94,7 +96,7 @@ export function splitAtCaret(editing: Editing, store: TextCaretStore, field: Edi
    const live = liveFieldOf(field, store.get())
    const state = resolvedCaretState(live, store.get())
    const { anchor, caret } = state.selection
-   const { nodeId, field: ref, copy } = live.target
+   const { nodeId, field: ref } = live.target
    const range = { nodeId, field: ref, start: Math.min(anchor, caret.offset), end: Math.max(anchor, caret.offset) }
    const url = range.start === range.end && !isLineBreak ? urlEndingAt(live.modelText, range.start) : null
    const ids = { node: crypto.randomUUID(), list: crypto.randomUUID(), item: crypto.randomUUID() }
@@ -104,7 +106,7 @@ export function splitAtCaret(editing: Editing, store: TextCaretStore, field: Edi
       outcome.edit = splitTextField(linked, range, ids, isLineBreak)
       return outcome.edit?.result ?? { document, touched: [] }
    }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
-   if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, copy, outcome.edit.caret, outcome.edit.result.document)
+   if (touched.length > 0 && outcome.edit !== null) land(editing, store, state, live.target, outcome.edit.caret, outcome.edit.result.document)
 }
 
 /** The structure keys, for the text keys' first pass while text is typed and while a neighbour they selected is
@@ -130,11 +132,11 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
       if (planned.kind === 'none') return
       if (planned.kind === 'refused') {
          if (planned.nodeId === at.nodeId) editing.stopEditing()
-         else editing.select(planned.nodeId)
+         else editing.select(planned.nodeId, undefined, live.target.copy)
          return
       }
       if (planned.kind === 'neighbour') {
-         editing.select(planned.nodeId)
+         editing.select(planned.nodeId, undefined, live.target.copy)
          setPrimed({ nodeId: planned.nodeId, from: live.target, atEnd: step === 1, page: state.page })
          return
       }
@@ -144,8 +146,8 @@ export function useTypstTextStructureKeys({ store, field, inputRef }: TextStruct
          return outcome.fresh.kind === 'joined' ? outcome.fresh.edit.result : { document, touched: [] }
       }, { coalesce: false, caret: historyCaretOf(live, store.get()) })
       const { fresh } = outcome
-      if (fresh.kind === 'joined' && touched.length > 0) land(editing, store, state, live.target.copy, fresh.edit.caret, fresh.edit.result.document)
-      else if (fresh.kind === 'caret') land(editing, store, state, live.target.copy, fresh.caret)
+      if (fresh.kind === 'joined' && touched.length > 0) land(editing, store, state, live.target, fresh.edit.caret, fresh.edit.result.document)
+      else if (fresh.kind === 'caret') land(editing, store, state, live.target, fresh.caret)
    }
 
    /** The second press on a primed neighbour: it goes, and the caret returns to the edge it left. */

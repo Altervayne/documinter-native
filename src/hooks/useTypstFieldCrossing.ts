@@ -19,7 +19,7 @@ import { densityOf } from '../lib/typst/model/density'
 import { noteCrossingPage } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { caretRectAt, printingOfCaret, rebaseBetween } from '../lib/typst/textGeometry'
-import { readingOrder, tabLanding, tabTarget, type FieldStop } from '../lib/typst/typableFields'
+import { readingOrder, stopIndexOf, tabLanding, tabTarget, type FieldStop } from '../lib/typst/typableFields'
 
 // -- Type Imports --
 import type { ClickRegion, FieldGeometry, TypstPreviewResult } from '../lib/typst/compilePreview'
@@ -59,7 +59,7 @@ interface PageBox {
 // # HELPERS #
 // ###########
 
-/** The text and the first printing of a field, in the model and in the shown compile. */
+/** The text of a field in the model and in the shown compile, and the printing of the stop's copy and print. */
 function landingOf(document: TypstDocument, shownDocument: TypstDocument | null, pages: readonly FieldGeometry[], stop: FieldStop): Landing | null {
    const key = geometryKeyOf(document, stop.nodeId, stop.field)
    const model = key === null ? null : modelFieldOf(document, stop.nodeId, key)
@@ -68,7 +68,7 @@ function landingOf(document: TypstDocument, shownDocument: TypstDocument | null,
    const shownText = shownKey === null || shownDocument === null ? null : modelFieldOf(shownDocument, stop.nodeId, shownKey)?.text ?? null
    const fields = shownKey === null ? [] : pages.filter(entry => entry.node === stop.nodeId && entry.field === shownKey)
    const first = fields[0]
-   const printing = first === undefined || shownKey === null ? null : printingOfCaret(fields, stop.nodeId, shownKey, stop.copy ?? undefined, first.page)
+   const printing = first === undefined || shownKey === null ? null : printingOfCaret(fields, stop.nodeId, shownKey, stop.copy ?? undefined, first.page, stop.print)
    return { field: { modelText: model.text, shownText, printing }, page: first?.page ?? 0 }
 }
 
@@ -128,7 +128,7 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
    function enter(stop: FieldStop, selectionIn: (landing: Landing) => CaretSelection, step: -1 | 1, surface: HTMLElement): boolean {
       const landing = landingOf(document, shownDocument, shownResult?.textGeometry ?? [], stop)
       if (landing === null) return false
-      const target: TypstTextEditing = { nodeId: stop.nodeId, field: stop.field, copy: stop.copy }
+      const target: TypstTextEditing = { nodeId: stop.nodeId, field: stop.field, copy: stop.copy, ...(stop.print === undefined ? {} : { print: stop.print }) }
       const { printing, modelText, shownText } = landing.field
       const nodeBox = printing === null ? nodeBoxOf(shownResult?.clickMap ?? [], stop.nodeId, step) : null
       const page = nodeBox?.page ?? pageOfLanding(landing, step)
@@ -147,9 +147,9 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
    }
 
    /** The neighbouring stop in reading order, entered or (an image) selected. */
-   function crossTo(fromNodeId: NodeId, fromField: TypstTextEditing['field'] | null, crossing: CaretCrossing, surface: HTMLElement): boolean {
+   function crossTo(fromNodeId: NodeId, from: TypstTextEditing | null, crossing: CaretCrossing, surface: HTMLElement): boolean {
       const order = readingOrder(document, shownResult?.textGeometry ?? [])
-      const index = order.findIndex(stop => stop.nodeId === fromNodeId && (fromField === null ? stop.kind === 'image' : stop.kind === 'field' && JSON.stringify(stop.field) === JSON.stringify(fromField)))
+      const index = from === null ? order.findIndex(stop => stop.nodeId === fromNodeId && stop.kind === 'image') : stopIndexOf(order, from)
       const next = index === -1 ? undefined : order[index + crossing.step]
       if (next === undefined) return false
       if (next.kind === 'image') {
@@ -186,9 +186,9 @@ export function useTypstFieldCrossing({ text, mode, shownResult, shownDocument, 
       }
       const live = liveFieldOf(edited, text.store.get())
       const { selection, page } = resolvedCaretState(live, text.store.get())
-      const printing = printingOfCaret(live.fields, live.target.nodeId, live.key, live.target.copy ?? undefined, page)
+      const printing = printingOfCaret(live.fields, live.target.nodeId, live.key, live.target.copy ?? undefined, page, live.target.print)
       const crossing = caretCrossing(event, selection, { modelText: live.modelText, shownText: live.shownText, printing })
-      if (crossing === null || !crossTo(edited.target.nodeId, edited.target.field, crossing, surface)) return false
+      if (crossing === null || !crossTo(edited.target.nodeId, edited.target, crossing, surface)) return false
       event.preventDefault()
       return true
    }

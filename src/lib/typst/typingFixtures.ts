@@ -248,6 +248,38 @@ export function buildCellsDocument(): TypstDocument {
    }
 }
 
+/** Every kind of typable field left empty, each followed by printed text so a shift in layout shows: the title, a
+ *  heading, a paragraph, a slot, a callout, a quote's passage under a source, a list and a checklist item between
+ *  filled ones, and a table with an empty cell beside a filled one and a whole empty row. */
+export function buildBlanksDocument(): TypstDocument {
+   const cell = (text: string): InlineContent => [{ text }]
+   const item = (id: string, text: string): ListItem => ({ id, richText: [{ text }], children: [] })
+   return {
+      styles:   { base: 'documint', text: { lang: 'fr', sizePt: 10.5 } },
+      masters:  [{ id: 'blanks-page', name: 'Page', paper: 'a4', margins: { top: 20, right: 25, bottom: 20, left: 25 }, items: [] }],
+      flow:     [
+         { kind: 'title', id: 'title', richText: [] },
+         { kind: 'block', id: 'heading', type: 'h3', richText: [] },
+         paragraph('after-heading', [{ text: 'Après le titre vide.' }]),
+         paragraph('empty', []),
+         paragraph('after-empty', [{ text: 'Après le paragraphe vide.' }]),
+         paragraph('slot', [], { slot: { label: 'Destinataire', placeholder: 'Nom' } }),
+         paragraph('after-slot', [{ text: 'Après le champ vide.' }]),
+         { kind: 'block', id: 'callout', type: 'callout', richText: [] },
+         { kind: 'block', id: 'quote', type: 'quote', richText: [], richAttribution: [{ text: 'Anonyme' }] },
+         { kind: 'block', id: 'list', type: 'list', items: [item('first', 'Premier'), item('blank-item', ''), item('third', 'Troisième')] },
+         { kind: 'block', id: 'checks', type: 'checklist', items: [item('done', 'Fait'), item('blank-check', '')] },
+         {
+            kind: 'block', id: 'table', type: 'table',
+            richHeaders: [cell('Désignation'), cell('')],
+            richRows: [[cell('Coffret'), cell('')], [cell(''), cell('')], [cell('Boîte'), cell('12')]],
+         },
+         paragraph('closing', [{ text: 'Règlement à trente jours.' }]),
+      ],
+      assets:   {},
+   }
+}
+
 /** The envelope the cells fixture is emitted with. */
 export function cellsEnvelope(): TypstEnvelope {
    return frenchEnvelope('Devis')

@@ -405,8 +405,11 @@ describe('a move out of a Repeat', () => {
 
 describe('the field picker in a template', () => {
    it('marks the Content field of a template block with its array and This item', () => {
-      render(buildExhibitorDocument())
+      render(buildExhibitorDocument({ badge: true }))
+      // A paragraph of the template is typed on the page, in any copy: its Content field goes.
       select('card-description')
+      expect(panel().querySelector('.typst-content-field')).toBeNull()
+      select('card-badge-text')
       const host = find('.typst-content-field', panel())
       expect(host.getAttribute('data-field-scope')).toBe('exhibitors')
       expect(host.getAttribute('data-field-scope-kind')).toBe('item')
