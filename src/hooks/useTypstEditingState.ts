@@ -89,7 +89,7 @@ export interface TypstEditingState {
    selectedPoint:    number | null
    selectPoint:      (index: number | null) => void
    textEditing:      TypstTextEditing | null
-   startEditing:     (target: TypstTextEditing) => void
+   startEditing:     (target: TypstTextEditing, inDocument?: TypstDocument) => void
    stopEditing:      () => void
 }
 
@@ -366,8 +366,8 @@ export function useTypstEditingState(tabKey: string | null, document: TypstDocum
       selectedPoint:     isOwner && isEditingPoints ? selectedPoint : null,
       selectPoint:       setSelectedPoint,
       textEditing:       shownTextEditing,
-      startEditing:      target => {
-         if (document === null || !isTypableField(document, target.nodeId, target.field, canvasModeOf(templateMode))) return
+      startEditing:      (target, inDocument = document ?? undefined) => {
+         if (inDocument === undefined || !isTypableField(inDocument, target.nodeId, target.field, canvasModeOf(templateMode))) return
          if (target.nodeId !== selectedId) selectOn(target.nodeId, null, target.copy)
          setTextEditing(target)
       },

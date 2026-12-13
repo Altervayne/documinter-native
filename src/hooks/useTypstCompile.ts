@@ -113,6 +113,8 @@ export interface CompileProgress {
    isCompiling:   boolean
    /** True once a compile has been running for SLOW_COMPILE_THRESHOLD_MS, until the queue drains. */
    isCompileSlow: boolean
+   /** True while the pending chip shows: the page trails what was typed on it. */
+   isTypingBehind: boolean
 }
 
 /** The compile's progress, kept out of the renders of the page that compiles: only the status that shows it reads it. */
@@ -337,7 +339,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
             applyInOrder(null, () => apply(request.documentKey, failedPreviewResult([String(error)]), null, null, request.source.kind === 'typst' ? request.source.document : null))
          },
          onIdle: () => {
-            progress.set(IDLE_PROGRESS)
+            progress.set({ ...progress.get(), isCompiling: false, isCompileSlow: false })
          },
          // The next compile emits and serializes on the main thread: it waits for the render of the result just
          // applied, so that result paints first.
@@ -452,7 +454,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 // # PROGRESS #
 // ############
 
-const IDLE_PROGRESS: CompileProgress = { isCompiling: false, isCompileSlow: false }
+const IDLE_PROGRESS: CompileProgress = { isCompiling: false, isCompileSlow: false, isTypingBehind: false }
 
 export function createCompileProgressStore(): CompileProgressStore {
    let progress = IDLE_PROGRESS
@@ -460,7 +462,7 @@ export function createCompileProgressStore(): CompileProgressStore {
    return {
       get:       () => progress,
       set:       next => {
-         if (next.isCompiling === progress.isCompiling && next.isCompileSlow === progress.isCompileSlow) return
+         if (next.isCompiling === progress.isCompiling && next.isCompileSlow === progress.isCompileSlow && next.isTypingBehind === progress.isTypingBehind) return
          progress = next
          listeners.forEach(listener => listener())
       },

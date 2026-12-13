@@ -1,6 +1,6 @@
 // -- React Imports --
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 
 // -- Icon Imports --
 import { ScanEye } from 'lucide-react'
@@ -9,6 +9,7 @@ import { ScanEye } from 'lucide-react'
 import type { DocMeta } from '../types'
 import type { NodeId, TypstDocument } from '../lib/typst/model/types'
 import type { PageRect } from '../lib/typst/pageContentArea'
+import type { GuideLineView } from '../lib/typst/guideView'
 import type { ServedCompile } from '../lib/typst/heldMarks'
 import type { PagePoint, SelectedWidth, SelectionChrome } from '../molecules/TypstCanvasPage'
 import type { TableLineStyle } from '../lib/typst/model/types'
@@ -25,6 +26,7 @@ import { diagnosticLines, errorStripOf, quarantineById } from '../lib/typst/bloc
 import { createPageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 import { createPageHostStore } from '../lib/typst/pageHosts'
 import { createPageFrameStore, type PageFrameFacts } from '../lib/typst/pageFrames'
+import { createDrawnPageElements } from '../lib/typst/drawnPageElements'
 import { useTypstPageWindow } from '../hooks/useTypstPageWindow'
 import { findNode, regionNodeId } from '../lib/typst/model/nodeIndex'
 import { mastersOfPages, pageBreakMarkers } from '../lib/typst/pageBreakMarkers'
@@ -82,6 +84,7 @@ import { useTypstGuideKeys } from '../hooks/useTypstGuideKeys'
 import { useTypstCanvasMenu } from '../hooks/useTypstCanvasMenu'
 import { useTypstCanvasKeys } from '../hooks/useTypstCanvasKeys'
 import { useTypstTextKeys } from '../hooks/useTypstTextKeys'
+import { useTypstTextStructureKeys } from '../hooks/useTypstTextStructure'
 import { useTypstFieldCrossing } from '../hooks/useTypstFieldCrossing'
 import { useTypstTextEditing } from '../hooks/useTypstTextEditing'
 import { useEchoSpike } from './EchoSpike/EchoSpike'
@@ -130,6 +133,7 @@ import { TypstRepeatChrome } from '../molecules/TypstRepeatChrome'
 import { TypstTreeChrome } from '../molecules/TypstTreeChrome'
 import { TypstRepeatArrayMenu } from './TypstRepeatArrayMenu'
 import { TypstCaret } from '../molecules/TypstCaret'
+import { TypstPendingChip } from '../molecules/TypstPendingChip'
 import { TypstTextSelection } from '../molecules/TypstTextSelection'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 
@@ -160,6 +164,21 @@ const LIFT_SETTLE_MS = 200
 // #########
 // # TYPES #
 // #########
+
+/** What a drawn page's element calls on the canvas, through the handlers of its last render (drawnPageElements.ts). */
+interface CanvasPageEvents {
+   selectOnPage:        (nodeId: NodeId, page?: number, copy?: CopyTrail | null, point?: PagePoint) => void
+   selectRegion:        (regionId: string, page: number, copy?: CopyTrail | null, point?: PagePoint) => void
+   editRegion:          (regionId: string, page: number, anchorRect: DOMRect) => void
+   pressRegion:         (regionId: string, page: number, event: PointerEvent<HTMLElement>, copy: CopyTrail | null) => void
+   pressText:           (regionId: string, copy: CopyTrail | null, event: MouseEvent<HTMLElement>) => boolean
+   resizeWidth:         (page: number, percent: number, outline: PageRect) => void
+   goToError:           (nodeId: NodeId) => void
+   retargetContextMenu: (target: Element, event: MouseEvent<HTMLElement>) => void
+   pressGuide:          (masterId: string, line: GuideLineView, event: PointerEvent<HTMLElement>) => void
+   doubleClickGuide:    (masterId: string, line: GuideLineView) => void
+   openGuideMenu:       (masterId: string, line: GuideLineView, event: MouseEvent<HTMLElement>) => void
+}
 
 interface TypstCanvasEditorProps {
    /** The open tab's key, so compiled pages stay with the document they came from. */
@@ -269,7 +288,8 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    }
    const handleDeleteKey = useTypstDeleteKey(editing.select)
    const crossKeys = useTypstFieldCrossing({ text, mode, shownResult: lastGoodResult, shownDocument: lastGoodDocument, documentKey })
-   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys })
+   const structureKeys = useTypstTextStructureKeys(text)
+   const textKeys = useTypstTextKeys({ scrollRef, caretKeys: text.caretKeys, crossKeys, structureKeys })
    // In the lines mode the keys are the mode's: Delete never removes the table under it, and the canvas shortcuts only
    // keep the webview's own menu away.
    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -640,6 +660,43 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
       return { layer, dashedSnaps: split.rest, penSnaps: penSplit.rest }
    })
 
+   // How the regions of a drawn page take the pointer and show the selection.
+   const refusedId = refusal?.reason.kind === 'item' ? refusal.reason.itemId : null
+   const isRingHidden = isTreeLinePicked || points.isActive
+   const isVectorRegionId = (regionId: string): boolean => {
+      const node = findNode(typst, regionNodeId(typst, regionId))?.node
+      return node !== undefined && isVectorImage(typst, node)
+   }
+
+   // What a drawn page's element calls: the handlers of the canvas's last render, so an element kept while typing
+   // never acts on the document of the render that made it.
+   const pageEvents: CanvasPageEvents = {
+      selectOnPage,
+      // An empty grid cell's region stands for its grid.
+      selectRegion: (regionId, pageIndex, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point),
+      editRegion:   (regionId, pageIndex, anchorRect) => {
+         const nodeId = regionNodeId(typst, regionId)
+         if (text.takesDoubleClick(nodeId)) return
+         if (!template.takeDoubleClick(nodeId, pageIndex) && !points.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
+      },
+      pressRegion:  (regionId, pageIndex, event, copy) => {
+         const nodeId = regionNodeId(typst, regionId)
+         if (!points.isActive && nodeId !== editing.textEditing?.nodeId) placed.beginPress(nodeId, pageIndex, event, copy)
+      },
+      pressText:           text.pressText,
+      resizeWidth:         handleResizeWidth,
+      goToError:           handleGoToError,
+      retargetContextMenu: canvasMenu.handleContextMenuOn,
+      pressGuide:          (masterId, line, event) => guideDrag.beginFromGuide({ masterId, guideId: line.id }, line.axis, event),
+      doubleClickGuide:    (masterId, line) => {
+         editing.selectGuide({ masterId, guideId: line.id })
+         editing.focusGuideField(line.id)
+      },
+      openGuideMenu:       (masterId, line, event) => canvasMenu.openGuideMenu({ masterId, guideId: line.id }, event),
+   }
+   // The drawn pages' elements, kept while typing until what a page draws changes.
+   const [drawnPageElements] = useState(() => createDrawnPageElements<CanvasPageEvents>())
+
    // Every other page than the drawn ones is its frame and its image, an element made once per page count.
    const regionsByPage = regionsOnPages(stackedRegions, shownPages.length)
    const frameKeyOf = (pageIndex: number): string => `${documentKey}:${pageIndex}`
@@ -655,6 +712,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
    useLayoutEffect(() => {
       pageFrames.setOnShown(held.noteShown)
       pageFrames.update(frameFacts)
+      drawnPageElements.setEvents(pageEvents)
    })
 
    // Focused has no page template to be in, so choosing it leaves template mode.
@@ -735,6 +793,7 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                      <>
                         <TypstTextSelection store={text.store} field={editedField} hosts={textHosts} />
                         <TypstCaret store={text.store} field={editedField} hosts={textHosts} echo={echo} />
+                        <TypstPendingChip store={text.store} field={editedField} hosts={textHosts} echo={echo} progress={progress} />
                      </>
                   )}
                   {isDesktopOnly ? (
@@ -756,8 +815,48 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                            if (!drawnPages.has(pageIndex)) return pageFrameElements[pageIndex]
                            const pageMaster = pageMasters[pageIndex] ?? typst.masters[0]
                            const pageRegions = regionsByPage[pageIndex] ?? NO_REGIONS_ON_PAGE
-                           const guideLayer = pageGuides[pageIndex].layer
-                           return (
+                           const { layer: guideLayer, dashedSnaps, penSnaps } = pageGuides[pageIndex]
+                           const regions = template.regionsOf(pageRegions)
+                           const placedView = points.isActive || isTyping ? null : placed.viewOn(pageIndex)
+                           const columnView = columns.viewOn(pageIndex)
+                           const linesView = lines.viewOn(pageIndex)
+                           const penView = pen.isActive ? pen.viewOn(pageIndex) : null
+                           const pointsView = !pen.isActive && points.isActive ? points.viewOn(pageIndex) : null
+                           const bracket = isTreeSelected ? null : repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
+                           const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions, selectedCopy) : null
+                           const isTemplateCell = findNode(typst, selectedId ?? '')?.region !== 'flow'
+                           // The flow is veiled while its page template is open: only the template's empty nodes say so.
+                           const emptyMarks = emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex).filter(mark => mode === 'content' || findNode(typst, regionNodeId(typst, mark.nodeId))?.region !== 'flow')
+                           // View > Highlight data fields hides the underline for a clean proof; the repeat bracket is
+                           // selection chrome and stays.
+                           const dataMarks = editing.highlightDataFields ? pageDataMarks(typst, atomBoxes, pageIndex) : []
+                           const bracketLabel = bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`
+                           const pageRepeatChrome = repeatChromeOn(repeatChrome, pageIndex)
+                           const pageTreeChrome = treeChromeOn(treeChrome, pageIndex)
+                           const subTargetMarks = canvasMenu.subTargetMarksOn(pageIndex)
+                           const heldMarks = held.shapesOn(pageIndex)
+                           const pageBreaks = breakMarkers.filter(marker => marker.page === pageIndex)
+                           const isFullGuides = editing.templateMode === guideLayer.masterId
+                           const toolbarClearanceBelow = isPlacedTargetSelected ? FRAME_HANDLE_CLEARANCE_PX : 0
+                           // What the page's chrome draws from, beside the documents: typing changes their text, which
+                           // nothing over the page prints, so while typing the page keeps its element until these change.
+                           const facts = {
+                              documentKey, master: pageMaster, widthPt: page.widthPt, heightPt: page.heightPt, regions,
+                              tones:         regions.map(region => template.toneOf(region.id)),
+                              textRegions:   regions.map(region => text.isTextRegion(region.id)),
+                              vectorRegions: regions.map(region => isVectorRegionId(region.id)),
+                              refusedId, selectionChrome, guideLayer, isFullGuides, pageBreaks, selectedId, pageCopy, isRingHidden, isTyping,
+                              previewId: editing.previewRingId, mode, showGuides: editing.showGuides, toolbar, toolbarClearance,
+                              toolbarClearanceBelow, selectedWidth, snapping, refusal, draggedMm: template.firstTop.draggedMm,
+                              templateMasterId: template.templateMasterId, placedView, dashedSnaps, columnView, linesView,
+                              linesTool: lines.tool, textColor, penView, penSnaps, pointsView, heldMarks, quarantine, bracket, cellBox,
+                              isTemplateCell, hasDrawnDocument: lastGoodDocument !== null, emptyMarks,
+                              pageAtomBoxes:  atomBoxes.filter(box => box.page === pageIndex),
+                              pageRangeBoxes: (lastGoodResult.rangeBoxes ?? []).filter(box => box.page === pageIndex),
+                              noCopy, pageRepeatChrome, ringPulse, carriesPlaced, tooTall, pageTreeChrome, dataMarks, bracketLabel,
+                              subTargetMarks, t, chips,
+                           }
+                           return drawnPageElements.elementOf(pageIndex, facts, isTyping, () => (
                               <TypstPageFrame key={frameKeyOf(pageIndex)} pageIndex={pageIndex} frames={pageFrames} docTheme={TYPST_DOCUMENT_LOOK.docTheme} pageLoads={pageLoads} textHosts={textHosts} fieldDocument={documentKey}>
                               {frameScale => (
                               <TypstCanvasPage
@@ -765,38 +864,30 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                  masterId={pageMaster.id}
                                  page={page}
                                  scale={frameScale}
-                                 regions={template.regionsOf(pageRegions)}
+                                 regions={regions}
                                  toneOf={template.toneOf}
-                                 refusedId={refusal?.reason.kind === 'item' ? refusal.reason.itemId : null}
+                                 refusedId={refusedId}
                                  selectionChrome={selectionChrome}
                                  pageFill={documentColors.pageFill}
                                  guides={{
                                     layer:         guideLayer,
-                                    isFull:        editing.templateMode === guideLayer.masterId,
-                                    onPress:       (line, event) => guideDrag.beginFromGuide({ masterId: guideLayer.masterId, guideId: line.id }, line.axis, event),
-                                    onDoubleClick: line => {
-                                       editing.selectGuide({ masterId: guideLayer.masterId, guideId: line.id })
-                                       editing.focusGuideField(line.id)
-                                    },
-                                    onContextMenu: (line, event) => canvasMenu.openGuideMenu({ masterId: guideLayer.masterId, guideId: line.id }, event),
+                                    isFull:        isFullGuides,
+                                    onPress:       (line, event) => drawnPageElements.events().pressGuide(guideLayer.masterId, line, event),
+                                    onDoubleClick: line => drawnPageElements.events().doubleClickGuide(guideLayer.masterId, line),
+                                    onContextMenu: (line, event) => drawnPageElements.events().openGuideMenu(guideLayer.masterId, line, event),
                                  }}
-                                 breakMarkers={breakMarkers.filter(marker => marker.page === pageIndex)}
+                                 breakMarkers={pageBreaks}
                                  selectedId={selectedId}
                                  selectedCopy={pageCopy}
-                                 isRingHidden={isTreeLinePicked || points.isActive}
+                                 isRingHidden={isRingHidden}
                                  isTyping={isTyping}
-                                 onTextPress={text.pressText}
+                                 onTextPress={(regionId, copy, event) => drawnPageElements.events().pressText(regionId, copy, event)}
                                  isTextRegion={text.isTextRegion}
                                  previewId={editing.previewRingId}
                                  candidates={candidateContext}
-                                 onRetargetedContextMenu={canvasMenu.handleContextMenuOn}
-                                 // An empty grid cell's region stands for its grid.
-                                 onSelect={(regionId, copy, point) => selectOnPage(regionNodeId(typst, regionId), pageIndex, copy, point)}
-                                 onEdit={(regionId, anchorRect) => {
-                                    const nodeId = regionNodeId(typst, regionId)
-                                    if (text.takesDoubleClick(nodeId)) return
-                                    if (!template.takeDoubleClick(nodeId, pageIndex) && !points.takeDoubleClick(nodeId, pageIndex)) openEditor(nodeId, anchorRect)
-                                 }}
+                                 onRetargetedContextMenu={(target, event) => drawnPageElements.events().retargetContextMenu(target, event)}
+                                 onSelect={(regionId, copy, point) => drawnPageElements.events().selectRegion(regionId, pageIndex, copy, point)}
+                                 onEdit={(regionId, anchorRect) => drawnPageElements.events().editRegion(regionId, pageIndex, anchorRect)}
                                  underlay={mode === 'template'
                                     ? scale => (
                                        <TypstTemplateVeil
@@ -807,70 +898,58 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        />
                                     )
                                     : undefined}
-                                 onRegionPointerDown={(regionId, event, copy) => {
-                                    const nodeId = regionNodeId(typst, regionId)
-                                    if (!points.isActive && nodeId !== editing.textEditing?.nodeId) placed.beginPress(nodeId, pageIndex, event, copy)
-                                 }}
+                                 onRegionPointerDown={(regionId, event, copy) => drawnPageElements.events().pressRegion(regionId, pageIndex, event, copy)}
                                  toolbar={toolbar}
                                  toolbarClearance={toolbarClearance}
-                                 toolbarClearanceBelow={isPlacedTargetSelected ? FRAME_HANDLE_CLEARANCE_PX : 0}
+                                 toolbarClearanceBelow={toolbarClearanceBelow}
                                  selectedWidth={selectedWidth}
-                                 onResizeWidth={(percent, outline) => handleResizeWidth(pageIndex, percent, outline)}
+                                 onResizeWidth={(percent, outline) => drawnPageElements.events().resizeWidth(pageIndex, percent, outline)}
                                  snapping={snapping}
-                                 placedChrome={scale => {
-                                    const view = points.isActive || isTyping ? null : placed.viewOn(pageIndex)
-                                    return view === null ? null : (
-                                       <TypstPlacedChrome
-                                          view={{ ...view, guides: pageGuides[pageIndex].dashedSnaps }}
-                                          scale={scale}
-                                          pageWidthPt={page.widthPt}
-                                          pageHeightPt={page.heightPt}
-                                          rotateTitle={t.typstPlacedRotateHandle}
-                                          onResizeStart={placed.beginResize}
-                                          onRotateStart={placed.beginRotate}
-                                          onLineEndStart={placed.beginLineEnd}
-                                          onHandleReset={placed.resetAxis}
-                                       />
-                                    )
-                                 }}
-                                 columnChrome={scale => {
-                                    const view = columns.viewOn(pageIndex)
-                                    return view === null ? null : (
-                                       <TypstColumnDividers
-                                          view={view}
-                                          scale={scale}
-                                          dividerTitle={view.kind === 'grid' ? t.typstGridDividerTitle : t.typstTableDividerTitle}
-                                          unresolvedHint={t.typstColumnUnresolved}
-                                          onDragStart={(index, event) => columns.beginDrag(index, pageIndex, event)}
-                                          onReset={columns.resetDivider}
-                                       />
-                                    )
-                                 }}
-                                 linesChrome={scale => {
-                                    const view = lines.viewOn(pageIndex)
-                                    return view === null ? null : (
-                                       <TypstTableLinesChrome
-                                          view={view}
-                                          scale={scale}
-                                          pageWidthPt={page.widthPt}
-                                          pageHeightPt={page.heightPt}
-                                          tool={lines.tool}
-                                          paintOf={paintOf}
-                                          onPointerDown={event => lines.onPointerDown(pageIndex, event)}
-                                          onPointerMove={event => lines.onPointerMove(pageIndex, event)}
-                                          onPointerLeave={lines.onPointerLeave}
-                                          onContextMenu={event => lines.onContextMenu(pageIndex, event)}
-                                       />
-                                    )
-                                 }}
+                                 placedChrome={scale => placedView === null ? null : (
+                                    <TypstPlacedChrome
+                                       view={{ ...placedView, guides: dashedSnaps }}
+                                       scale={scale}
+                                       pageWidthPt={page.widthPt}
+                                       pageHeightPt={page.heightPt}
+                                       rotateTitle={t.typstPlacedRotateHandle}
+                                       onResizeStart={placed.beginResize}
+                                       onRotateStart={placed.beginRotate}
+                                       onLineEndStart={placed.beginLineEnd}
+                                       onHandleReset={placed.resetAxis}
+                                    />
+                                 )}
+                                 columnChrome={scale => columnView === null ? null : (
+                                    <TypstColumnDividers
+                                       view={columnView}
+                                       scale={scale}
+                                       dividerTitle={columnView.kind === 'grid' ? t.typstGridDividerTitle : t.typstTableDividerTitle}
+                                       unresolvedHint={t.typstColumnUnresolved}
+                                       onDragStart={(index, event) => columns.beginDrag(index, pageIndex, event)}
+                                       onReset={columns.resetDivider}
+                                    />
+                                 )}
+                                 linesChrome={scale => linesView === null ? null : (
+                                    <TypstTableLinesChrome
+                                       view={linesView}
+                                       scale={scale}
+                                       pageWidthPt={page.widthPt}
+                                       pageHeightPt={page.heightPt}
+                                       tool={lines.tool}
+                                       paintOf={paintOf}
+                                       onPointerDown={event => lines.onPointerDown(pageIndex, event)}
+                                       onPointerMove={event => lines.onPointerMove(pageIndex, event)}
+                                       onPointerLeave={lines.onPointerLeave}
+                                       onContextMenu={event => lines.onContextMenu(pageIndex, event)}
+                                    />
+                                 )}
                                  penChrome={pen.isActive
                                     ? scale => (
                                        <TypstPenOverlay
-                                          view={pen.viewOn(pageIndex)}
+                                          view={penView}
                                           scale={scale}
                                           pageWidthPt={page.widthPt}
                                           pageHeightPt={page.heightPt}
-                                          snaps={pageGuides[pageIndex].penSnaps}
+                                          snaps={penSnaps}
                                           onPointerDown={event => pen.press(pageIndex, event)}
                                           onPointerMove={event => pen.hover(pageIndex, event)}
                                           onPointerLeave={() => pen.leave(pageIndex)}
@@ -878,106 +957,93 @@ export function TypstCanvasEditor({ documentKey, meta }: TypstCanvasEditorProps)
                                        />
                                     )
                                     : points.isActive
-                                       ? scale => {
-                                          const view = points.viewOn(pageIndex)
-                                          return view === null ? null : (
-                                             <TypstPathPointChrome
-                                                view={view}
-                                                scale={scale}
-                                                pageWidthPt={page.widthPt}
-                                                pageHeightPt={page.heightPt}
-                                                onPointDown={points.pressPoint}
-                                                onHandleDown={points.pressHandle}
-                                                onSegmentDown={points.pressSegment}
-                                                onSegmentMove={points.hoverSegment}
-                                                onSegmentLeave={points.leaveSegment}
-                                             />
-                                          )
-                                       }
-                                       : undefined}
-                                 isVectorRegion={regionId => {
-                                    const node = findNode(typst, regionNodeId(typst, regionId))?.node
-                                    return node !== undefined && isVectorImage(typst, node)
-                                 }}
-                                 heldMarks={held.shapesOn(pageIndex)}
-                                 quarantine={quarantine}
-                                 onGoToError={handleGoToError}
-                                 overlay={(scale, hoveredId) => {
-                                    const bracket = isTreeSelected ? null : repeatBracketOnPage(typst, atomBoxes, lastGoodResult.clickMap, pageIndex, selectedId)
-                                    const cellBox = selectionChrome === 'shown' ? selectedCellBox(typst, selectedId, pageRegions, selectedCopy) : null
-                                    return (
-                                       <>
-                                          {cellBox !== null && (
-                                             <TypstCellOutline box={cellBox} scale={scale} isTemplate={findNode(typst, selectedId ?? '')?.region !== 'flow'} />
-                                          )}
-                                          {lastGoodDocument !== null && (
-                                             <TypstTemplatePageChrome
-                                                pageIndex={pageIndex}
-                                                page={page}
-                                                scale={scale}
-                                                master={pageMaster}
-                                                regions={pageRegions}
-                                                drawnDocument={lastGoodDocument}
-                                                hoveredId={hoveredId}
-                                                template={template}
-                                             />
-                                          )}
-                                          <TypstEmptyNodeMarks
-                                             // The flow is veiled while its page template is open: only the template's empty nodes say so.
-                                             marks={emptyNodeMarks(typst, lastGoodResult.clickMap, pageIndex).filter(mark => mode === 'content' || findNode(typst, regionNodeId(typst, mark.nodeId))?.region !== 'flow')}
+                                       ? scale => pointsView === null ? null : (
+                                          <TypstPathPointChrome
+                                             view={pointsView}
                                              scale={scale}
                                              pageWidthPt={page.widthPt}
                                              pageHeightPt={page.heightPt}
+                                             onPointDown={points.pressPoint}
+                                             onHandleDown={points.pressHandle}
+                                             onSegmentDown={points.pressSegment}
+                                             onSegmentMove={points.hoverSegment}
+                                             onSegmentLeave={points.leaveSegment}
                                           />
-                                          <TypstRuleChrome
+                                       )
+                                       : undefined}
+                                 isVectorRegion={isVectorRegionId}
+                                 heldMarks={heldMarks}
+                                 quarantine={quarantine}
+                                 onGoToError={nodeId => drawnPageElements.events().goToError(nodeId)}
+                                 overlay={(scale, hoveredId) => (
+                                    <>
+                                       {cellBox !== null && (
+                                          <TypstCellOutline box={cellBox} scale={scale} isTemplate={isTemplateCell} />
+                                       )}
+                                       {lastGoodDocument !== null && (
+                                          <TypstTemplatePageChrome
+                                             pageIndex={pageIndex}
+                                             page={page}
+                                             scale={scale}
+                                             master={pageMaster}
+                                             regions={pageRegions}
+                                             drawnDocument={lastGoodDocument}
+                                             hoveredId={hoveredId}
+                                             template={template}
+                                          />
+                                       )}
+                                       <TypstEmptyNodeMarks
+                                          marks={emptyMarks}
+                                          scale={scale}
+                                          pageWidthPt={page.widthPt}
+                                          pageHeightPt={page.heightPt}
+                                       />
+                                       <TypstRuleChrome
+                                          page={pageIndex}
+                                          scale={scale}
+                                          clickMap={lastGoodResult.clickMap}
+                                          atomBoxes={atomBoxes}
+                                          rangeBoxes={lastGoodResult.rangeBoxes ?? []}
+                                          selectedId={selectedId}
+                                          hoveredId={hoveredId}
+                                          noCopyIds={noCopyIds}
+                                       />
+                                       {mode === 'content' && (
+                                          <TypstRepeatChrome
                                              page={pageIndex}
                                              scale={scale}
+                                             pageHeightPt={page.heightPt}
+                                             contentArea={contentAreaOfPage(pageMaster, pageIndex, page)}
                                              clickMap={lastGoodResult.clickMap}
-                                             atomBoxes={atomBoxes}
-                                             rangeBoxes={lastGoodResult.rangeBoxes ?? []}
-                                             selectedId={selectedId}
-                                             hoveredId={hoveredId}
-                                             noCopyIds={noCopyIds}
+                                             chrome={pageRepeatChrome}
+                                             noCopy={noCopy}
+                                             tagOf={holderId => groupTagText(typst, holderId, t)}
+                                             pulse={ringPulse}
+                                             showsLinked={!carriesPlaced}
+                                             tooTall={tooTall}
+                                             onSelect={holderId => drawnPageElements.events().selectOnPage(holderId, pageIndex, null)}
+                                             onChooseArray={arrayMenu.open}
                                           />
-                                          {mode === 'content' && (
-                                             <TypstRepeatChrome
-                                                page={pageIndex}
-                                                scale={scale}
-                                                pageHeightPt={page.heightPt}
-                                                contentArea={contentAreaOfPage(pageMaster, pageIndex, page)}
-                                                clickMap={lastGoodResult.clickMap}
-                                                chrome={repeatChromeOn(repeatChrome, pageIndex)}
-                                                noCopy={noCopy}
-                                                tagOf={holderId => groupTagText(typst, holderId, t)}
-                                                pulse={ringPulse}
-                                                showsLinked={!carriesPlaced}
-                                                tooTall={tooTall}
-                                                onSelect={holderId => selectOnPage(holderId, pageIndex, null)}
-                                                onChooseArray={arrayMenu.open}
-                                             />
-                                          )}
-                                          {mode === 'content' && (
-                                             <TypstTreeChrome scale={scale} pageWidthPt={page.widthPt} chrome={treeChromeOn(treeChrome, pageIndex)} pulse={ringPulse} />
-                                          )}
-                                          <TypstDataMarks
-                                             // View > Highlight data fields hides the underline for a clean proof; the repeat bracket
-                                             // is selection chrome and stays.
-                                             marks={editing.highlightDataFields ? pageDataMarks(typst, atomBoxes, pageIndex) : []}
-                                             titleOf={markTitle}
-                                             bracket={bracket}
-                                             bracketLabel={bracket === null ? '' : `${bracket.array} (${chips?.itemCount(bracket.array) ?? 0})`}
-                                             scale={scale}
-                                             selectedId={selectedId}
-                                             onSelect={(nodeId, copy, point) => selectOnPage(nodeId, pageIndex, copy, point)}
-                                          />
-                                          <TypstMenuTargetMarks marks={canvasMenu.subTargetMarksOn(pageIndex)} scale={scale} />
-                                       </>
-                                    )
-                                 }}
+                                       )}
+                                       {mode === 'content' && (
+                                          <TypstTreeChrome scale={scale} pageWidthPt={page.widthPt} chrome={pageTreeChrome} pulse={ringPulse} />
+                                       )}
+                                       <TypstDataMarks
+                                          marks={dataMarks}
+                                          titleOf={markTitle}
+                                          bracket={bracket}
+                                          bracketLabel={bracketLabel}
+                                          scale={scale}
+                                          selectedId={selectedId}
+                                          onSelect={(nodeId, copy, point) => drawnPageElements.events().selectOnPage(nodeId, pageIndex, copy, point)}
+                                       />
+                                       <TypstMenuTargetMarks marks={subTargetMarks} scale={scale} />
+                                    </>
+                                 )}
                               />
                               )}
                               </TypstPageFrame>
-                           )
+                           ))
                         })}
                      </div>
                   ) : errorStrip !== null ? (

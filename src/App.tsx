@@ -128,7 +128,6 @@ import { TypstSourcePane } from './organisms/TypstSourcePane'
 import { useDockState } from './hooks/useDockState'
 import { usePagesPanelData } from './hooks/usePagesPanelData'
 import { printDocument, computeDocumentPages } from './lib/exportLayout'
-import { paginateDocument, EMPTY_HEIGHTS, type DocumentPages, type MeasuredHeights } from './lib/pageLayout'
 import { ALL_PANEL_IDS, applicablePanels, PANEL_REGISTRY, type PanelContext } from './lib/panelRegistry'
 import { isPanelVisible } from './lib/dockPolicy'
 import type { DockPanelToggle } from './molecules/ViewMenu'
@@ -178,9 +177,12 @@ import type { DocPresentationExtras } from './lib/presentation'
 import type { DocFormat, PageKind } from './lib/format'
 import type { NewDocumentRequest } from './lib/newDocumentChoice'
 import type { PendingLaunchOpen as LaunchOpen } from './contexts/NativeBinderContext'
+import type { BinderBackend } from './lib/binderBackend'
 import type { PageShape } from './lib/typst/paperCatalog'
 import type { LengthUnit } from './lib/lengthUnits'
 import { useWorkspaceState } from './hooks/useWorkspaceState'
+import { useDocumentPages } from './hooks/useDocumentPages'
+import { useActiveDocument } from './hooks/useActiveDocument'
 
 const EMPTY_META: DocMeta = { title: '', fields: [] }
 // What the Documint-only surfaces read on a Typst tab, where they are never shown.
@@ -190,11 +192,6 @@ type DocumintTab = Extract<OpenDocument, { kind: 'documint' }>
 // Debounce before re-running the offscreen height measure, so a burst of keystrokes measures once on the
 // pause. The canvas paginates synchronously from cached heights every render; only the heights settle later.
 const PAGINATION_DEBOUNCE_MS = 180
-
-// Empty layout for before the first measure and non-paged documents. paginateDocument with EMPTY_HEIGHTS
-// yields the forced-break-only placeholder (zero heights never auto-break), so nothing overflows until the
-// heights land.
-const EMPTY_DOCUMENT_PAGES: DocumentPages = { pages: [], tooTallPageIds: new Set(), heights: EMPTY_HEIGHTS }
 
 // Where the recovery copies are kept: the app's data folder, through the native side. Nowhere outside it.
 const RECOVERY_STORE = isTauri() ? nativeRecoveryStore : null
@@ -324,6 +321,30 @@ function opensTab(launch: LaunchOpen | null): boolean {
    return launch !== null && (launch.kind === 'binder-doc' || launch.kind === 'loose')
 }
 
+/** Runs `task`, then `settle` whether it resolved or threw; a failure still rejects after `settle`. Out of the
+ *  component, which the React Compiler does not compile with a `finally` in it. */
+async function settleAfter(task: () => Promise<void>, settle: () => void): Promise<void> {
+   try {
+      await task()
+   } finally {
+      settle()
+   }
+}
+
+/** The folder a Binder document is filed in; null at the root. */
+async function folderOfDocument(backend: BinderBackend, documentId: string): Promise<BinderFolderRecord | null> {
+   const folderId = await backend.getDocumentFolderId(documentId)
+   return folderId && folderId !== '0' ? backend.getFolder(folderId) : null
+}
+
+/** The id of the Binder document a launched file is, found by its path in the Binder; null for none. */
+async function launchedDocumentIdOf(backend: BinderBackend, binderRoot: string, filePath: string): Promise<string | null> {
+   const relativePath = binderRelativePath(binderRoot, filePath)
+   return relativePath !== null && backend.resolveDocumentByRelativePath
+      ? backend.resolveDocumentByRelativePath(relativePath)
+      : null
+}
+
 export default function App() {
    // The active persistence backend: every save / load / list goes through it, so the storage engine can
    // be swapped without touching the handlers below.
@@ -345,6 +366,22 @@ export default function App() {
    // tab without re-subscribing.
    const activeTabKeyRef = useRef<string | null>(activeTabKey)
    useEffect(() => { activeTabKeyRef.current = activeTabKey }, [activeTabKey])
+
+   // Each tab keeps its own session-only history, keyed by tabKey and held OUTSIDE OpenDocument so it
+   // can never reach autosave or serialization. Dropped when the tab closes; a new or opened tab
+   // starts empty on first edit. History is never restored across a reload.
+   const historyRef = useRef<Map<string, UndoHistory>>(new Map())
+
+   // History lives in a ref (never in serializable state), so the toolbar's Undo / Redo enabled state
+   // is mirrored into React state and refreshed after every history change and on tab switch.
+   const [canUndoActive, setCanUndoActive] = useState(false)
+   const [canRedoActive, setCanRedoActive] = useState(false)
+   const refreshHistoryFlags = useCallback(() => {
+      const history = activeTabKeyRef.current === null ? undefined : historyRef.current.get(activeTabKeyRef.current)
+      setCanUndoActive(!!history && canUndo(history))
+      setCanRedoActive(!!history && canRedo(history))
+   }, [])
+
    // Mirror of the whole list for async paths (the debounced save's promotion, persistNow) that must
    // read a tab's latest identity/status by tabKey without re-subscribing.
    const openDocumentsRef = useRef(openDocuments)
@@ -404,7 +441,7 @@ export default function App() {
    // The recovery copies a crash left: offered on their tabs, kept until restored and saved or discarded. A
    // tab showing a copy is read only (readOnlyTabsRef): no edit, no save, and no copy of a copy at a crash.
    const recovery = useRecoveryCopies(RECOVERY_STORE, openDocuments)
-   const readOnlyTabsRef = recovery.readOnlyTabsRef
+   const { readOnlyTabsRef } = recovery
    // Read once by the hydration effect, which runs once.
    const adoptRecoveryLaunchRef = useRef(recovery.adoptLaunch)
    useEffect(() => { adoptRecoveryLaunchRef.current = recovery.adoptLaunch })
@@ -427,20 +464,7 @@ export default function App() {
    // # UNDO / REDO (PER-TAB)    #
    // ############################
 
-   // Each tab keeps its own session-only history, keyed by tabKey and held OUTSIDE OpenDocument so it
-   // can never reach autosave or serialization. Dropped when the tab closes; a new or opened tab
-   // starts empty on first edit. History is never restored across a reload.
-   const historyRef = useRef<Map<string, UndoHistory>>(new Map())
-
-   // History lives in a ref (never in serializable state), so the toolbar's Undo / Redo enabled state
-   // is mirrored into React state and refreshed after every history change and on tab switch.
-   const [canUndoActive, setCanUndoActive] = useState(false)
-   const [canRedoActive, setCanRedoActive] = useState(false)
-   const refreshHistoryFlags = useCallback(() => {
-      const history = activeTabKeyRef.current === null ? undefined : historyRef.current.get(activeTabKeyRef.current)
-      setCanUndoActive(!!history && canUndo(history))
-      setCanRedoActive(!!history && canRedo(history))
-   }, [])
+   // The history itself and its Undo / Redo flags sit with the tab list above: every write of the list may refresh them.
 
    // Every change of the active history (an edit, an undo, a redo, a tab switch) goes through `historyChanged`, so a
    // toast's Undo only ever undoes the step it reports.
@@ -522,6 +546,7 @@ export default function App() {
    const redo = useCallback(() => stepHistory('redo'), [stepHistory])
 
    // Switching tabs shows a different history, so refresh the toolbar's enabled state for the new tab.
+   // eslint-disable-next-line react-hooks/set-state-in-effect
    useEffect(() => { refreshHistoryFlags() }, [activeTabKey, refreshHistoryFlags])
    useEffect(() => { historyChanged() }, [activeTabKey, historyChanged])
 
@@ -531,7 +556,7 @@ export default function App() {
 
    // The active document, derived from the list (undefined with no tab open); its content + identity drive the
    // render + effects below. documentId / saveStatus are per-tab.
-   const activeDocument = activeTabKey === null ? undefined : openDocuments.find(document => document.tabKey === activeTabKey)
+   const activeDocument = useActiveDocument(openDocuments, activeTabKey)
    const hasDocument = activeDocument !== undefined
    const activeFormatKind: PageKind = activeDocument?.format?.kind ?? 'infinite'
 
@@ -772,34 +797,34 @@ export default function App() {
    useEffect(() => {
       let cancelled = false
       async function hydrate() {
-         try {
-            await restoreLaunchTabs()
-         } catch (failure) {
-            reportRestoreFailedRef.current(failure, initialRestore.documentIds.length)
-         } finally {
-            if (!cancelled) setHydrated(true)
-         }
+         await settleAfter(async () => {
+            try {
+               await restoreLaunchTabs()
+            } catch (failure) {
+               reportRestoreFailedRef.current(failure, initialRestore.documentIds.length)
+            }
+         }, () => { if (!cancelled) setHydrated(true) })
       }
       async function restoreLaunchTabs() {
          const restore = initialRestore
          const legacy  = readAutosave()
          if (restore.documentIds.length === 0 && legacy) {
-            try {
-               // Migrate a legacy localStorage autosave into the binder. Keep the old key until the write confirms.
-               const migratedId = await backend.saveDocument(
-                  { kind: 'documint', meta: legacy.meta, sections: legacy.sections },
-                  { docTheme: legacy.docTheme, docAccent: legacy.docAccent },
-               )
-               clearLegacyAutosave()
-               if (cancelled) return
-               applyRestoredTabs([tabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, migratedId)], migratedId)
-            } catch (error) {
-               // Keep showing the legacy document in memory as an unsaved one; its key stays for a later retry.
-               reportError('session.migrate-legacy', error, { trigger: 'startup' })
-               if (!cancelled) applyRestoredTabs([tabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, null)], null)
-            } finally {
-               if (!cancelled) hasHydratedRef.current = true
-            }
+            await settleAfter(async () => {
+               try {
+                  // Migrate a legacy localStorage autosave into the binder. Keep the old key until the write confirms.
+                  const migratedId = await backend.saveDocument(
+                     { kind: 'documint', meta: legacy.meta, sections: legacy.sections },
+                     { docTheme: legacy.docTheme, docAccent: legacy.docAccent },
+                  )
+                  clearLegacyAutosave()
+                  if (cancelled) return
+                  applyRestoredTabs([tabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, migratedId)], migratedId)
+               } catch (error) {
+                  // Keep showing the legacy document in memory as an unsaved one; its key stays for a later retry.
+                  reportError('session.migrate-legacy', error, { trigger: 'startup' })
+                  if (!cancelled) applyRestoredTabs([tabFromLoaded({ ...legacy, kind: 'documint', updatedAt: '' }, null)], null)
+               }
+            }, () => { if (!cancelled) hasHydratedRef.current = true })
             return
          }
          // Load each persisted id in tab order, skipping any deleted since last session. Only "restore" reads them.
@@ -945,6 +970,9 @@ export default function App() {
       if (!flushTab || !canSaveTab(flushTabKey, readOnlyTabsRef.current)) return null
       setTabSaveStatus(flushTabKey, 'saving')
       const wasCreate = flushTab.documentId === null
+      const existingId = flushTab.documentId ?? undefined
+      const folderId = flushTab.pendingNewDocFolderId ?? undefined
+      const bumpedTitleOf = (record: BinderDocumentRecord | null): string | null => (wasCreate ? (record?.meta.title ?? null) : null)
       try {
          const { state, presentation: chrome } = saveArgumentsOf(flushTab)
          // The saved light record carries the disk updatedAt the tab must sync to (so the watcher never
@@ -954,11 +982,11 @@ export default function App() {
             backend,
             state,
             chrome,
-            flushTab.documentId ?? undefined,
-            flushTab.pendingNewDocFolderId ?? undefined,
+            existingId,
+            folderId,
             { ...documentErrorContext(flushTab), trigger: 'manual' },
          )
-         const savedTitle = wasCreate ? (savedRecord?.meta.title ?? null) : null
+         const savedTitle = bumpedTitleOf(savedRecord)
          setOpenDocuments(documents => documents.map(document => {
             if (document.tabKey !== flushTabKey) return document
             // Sync the possibly-bumped title only when the user has not edited it during the save round-trip.
@@ -1119,6 +1147,7 @@ export default function App() {
    // Drop closed tabs from the conflict queue (a folder delete can close several open tabs at once), so the
    // dialog never stalls on a head tab that no longer exists.
    useEffect(() => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setConflictQueue(queue => {
          const live = queue.filter(key => openDocuments.some(document => document.tabKey === key))
          return live.length === queue.length ? queue : live
@@ -1288,17 +1317,20 @@ export default function App() {
       .replace('{documents}', String(counts.documents)), [t])
 
    // File -> Save binder as Tin...: collect the whole binder and download it, stamped with today.
-   const handleSaveBinderTin = useCallback(async (): Promise<void> => {
-      try {
-         const tin = await backend.collectBinderForTin()
-         await downloadTin(tin, tinDownloadName('documinter-binder', tin.exportedAt))
-         showToast(t.tinExported, { type: 'success' })
-      } catch (error) {
-         reportError('tin.export.binder', error, { target: 'tin' }, {
-            shown: tinExportFailureText(error, t),
-            retry: () => { void handleSaveBinderTin() },
-         })
+   const handleSaveBinderTin = useCallback((): Promise<void> => {
+      async function saveBinderTin(): Promise<void> {
+         try {
+            const tin = await backend.collectBinderForTin()
+            await downloadTin(tin, tinDownloadName('documinter-binder', tin.exportedAt))
+            showToast(t.tinExported, { type: 'success' })
+         } catch (error) {
+            reportError('tin.export.binder', error, { target: 'tin' }, {
+               shown: tinExportFailureText(error, t),
+               retry: () => { void saveBinderTin() },
+            })
+         }
       }
+      return saveBinderTin()
    }, [showToast, t, backend])
 
    // File -> Open Tin...: pick a `.tin`, gunzip, parse. A corrupt gzip or non-Tin errors out with no writes;
@@ -1378,8 +1410,7 @@ export default function App() {
       const openId = activeTab?.documentId ?? null
       if (openId) {
          try {
-            const folderId = await backend.getDocumentFolderId(openId)
-            if (folderId && folderId !== '0') folder = await backend.getFolder(folderId)
+            folder = await folderOfDocument(backend, openId)
          } catch (error) {
             // The Binder opens at its root instead.
             reportError('binder.locate-document', error, { documentId: openId }, { kind: 'degraded' })
@@ -1420,54 +1451,60 @@ export default function App() {
    // Open a document from the binder: focus its tab if already open, otherwise load it into a new
    // tab. Opening discards nothing (it never replaces another tab), so there is no unsaved-changes
    // guard on this path. Closes the binder either way.
-   const handleOpenDocument = useCallback(async (id: string) => {
-      const existing = openDocumentsRef.current.find(document => document.documentId === id)
-      if (existing) {
-         void activateTab(existing.tabKey)
-         setViewState(backToWorkspace)
-         showToast(t.binderDocumentOpened, { type: 'success' })
-         return
+   const handleOpenDocument = useCallback((id: string): Promise<void> => {
+      async function openDocument(id: string): Promise<void> {
+         const existing = openDocumentsRef.current.find(document => document.documentId === id)
+         if (existing) {
+            void activateTab(existing.tabKey)
+            setViewState(backToWorkspace)
+            showToast(t.binderDocumentOpened, { type: 'success' })
+            return
+         }
+         try {
+            const loaded = await backend.loadDocument(id)
+            if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
+            const newTab = tabFromLoaded(loaded, id)
+            setOpenDocuments(documents => [...documents, newTab])
+            void activateTab(newTab.tabKey)
+            setViewState(backToWorkspace)
+            showToast(t.binderDocumentOpened, { type: 'success' })
+         } catch (error) {
+            // Leave the binder open; nothing was added.
+            reportError('document.open', error, { documentId: id }, {
+               shown: t.binderOpenFailed,
+               retry: () => { void openDocument(id) },
+            })
+         }
       }
-      try {
-         const loaded = await backend.loadDocument(id)
-         if (!loaded) { showToast(t.binderOpenFailed, { type: 'error' }); return }
-         const newTab = tabFromLoaded(loaded, id)
-         setOpenDocuments(documents => [...documents, newTab])
-         void activateTab(newTab.tabKey)
-         setViewState(backToWorkspace)
-         showToast(t.binderDocumentOpened, { type: 'success' })
-      } catch (error) {
-         // Leave the binder open; nothing was added.
-         reportError('document.open', error, { documentId: id }, {
-            shown: t.binderOpenFailed,
-            retry: () => { void handleOpenDocument(id) },
-         })
-      }
+      return openDocument(id)
    }, [activateTab, showToast, t, backend, setOpenDocuments])
 
    // Open a `.mint` by absolute path as a scratch tab (documentId null, "never saved"): a launched file
    // that sits outside any Binder, or one inside a Binder the index has not caught up to. Its bytes are
    // parsed like any Open; a Save-As later files it into the Binder.
-   const openLooseFile = useCallback(async (filePath: string) => {
-      let read
-      try {
-         read = readMint(await readLaunchFileText(filePath))
-      } catch (error) {
-         reportError('launch.open-loose', error, { fileExtension: '.mint', trigger: 'launch' }, {
-            shown: fillShown(t.openFileFailed, { name: fileNameOf(filePath) }),
-            retry: () => { void openLooseFile(filePath) },
-         })
-         return
+   const openLooseFile = useCallback((filePath: string): Promise<void> => {
+      async function openLoose(filePath: string): Promise<void> {
+         let read
+         try {
+            read = readMint(await readLaunchFileText(filePath))
+         } catch (error) {
+            reportError('launch.open-loose', error, { fileExtension: '.mint', trigger: 'launch' }, {
+               shown: fillShown(t.openFileFailed, { name: fileNameOf(filePath) }),
+               retry: () => { void openLoose(filePath) },
+            })
+            return
+         }
+         if (read.status === 'refused') {
+            showToast(read.reason === 'not-a-document' ? t.binderOpenFailed : refusalMessage(read.reason, t), { type: 'error' })
+            return
+         }
+         const looseTab = tabFromLoaded(read.parsed.loaded, null)
+         setOpenDocuments(documents => [...documents, looseTab])
+         void activateTab(looseTab.tabKey)
+         setViewState(backToWorkspace)
+         showToast(t.binderDocumentOpened, { type: 'success' })
       }
-      if (read.status === 'refused') {
-         showToast(read.reason === 'not-a-document' ? t.binderOpenFailed : refusalMessage(read.reason, t), { type: 'error' })
-         return
-      }
-      const looseTab = tabFromLoaded(read.parsed.loaded, null)
-      setOpenDocuments(documents => [...documents, looseTab])
-      void activateTab(looseTab.tabKey)
-      setViewState(backToWorkspace)
-      showToast(t.binderDocumentOpened, { type: 'success' })
+      return openLoose(filePath)
    }, [activateTab, showToast, t, setOpenDocuments])
 
    // Import a launched `.tin` into the open Binder: read its gzip bytes, parse, and raise the same
@@ -1529,20 +1566,14 @@ export default function App() {
       if (pending.kind === 'tin' || pending.kind === 'template') {
          const runImport = pending.kind === 'tin' ? openLaunchedTin : openLaunchedTemplate
          const importPath = pending.filePath
-         void (async () => {
-            try { await runImport(importPath) }
-            finally { if (!cancelled) nativeBinder?.consumeLaunchOpen() }
-         })()
+         void settleAfter(() => runImport(importPath), () => { if (!cancelled) nativeBinder?.consumeLaunchOpen() })
          return () => { cancelled = true }
       }
-      void (async () => {
+      void settleAfter(async () => {
          try {
             let opened = false
             if (pending.kind === 'binder-doc') {
-               const relativePath = binderRelativePath(pending.binderRoot, pending.filePath)
-               const id = relativePath !== null && backend.resolveDocumentByRelativePath
-                  ? await backend.resolveDocumentByRelativePath(relativePath)
-                  : null
+               const id = await launchedDocumentIdOf(backend, pending.binderRoot, pending.filePath)
                if (cancelled) return
                if (id !== null) { await handleOpenDocument(id); opened = true }
             }
@@ -1551,10 +1582,8 @@ export default function App() {
             reportError('launch.open', error, { fileExtension: '.mint', trigger: 'launch' }, {
                shown: fillShown(t.openFileFailed, { name: fileNameOf(pending.filePath) }),
             })
-         } finally {
-            if (!cancelled) nativeBinder?.consumeLaunchOpen()
          }
-      })()
+      }, () => { if (!cancelled) nativeBinder?.consumeLaunchOpen() })
       return () => { cancelled = true }
    }, [hydrated, nativeBinder, backend, handleOpenDocument, openLooseFile, openLaunchedTin, openLaunchedTemplate, t])
 
@@ -1694,7 +1723,7 @@ export default function App() {
       if (request === null) return
       setPromotionRequest(null)
       const { source, documentId: originalId } = request
-      try {
+      async function promote(): Promise<void> {
          const promotion = previewed ?? promoteAsCopy(source, {
             assetKeyFor:       assetKeyLookup(await prepareAssetKeys(collectPromotionImageSources(source))),
             defaultMasterName: t.typstDefaultMasterName,
@@ -1731,6 +1760,9 @@ export default function App() {
          const savedRecord = await backend.getDocumentRecord(savedId)
          const savedTitle = savedRecord?.meta.title ?? promotion.meta.title
          showToast(t.documentPromotedToTypst.replace('{title}', () => savedTitle), { type: 'success' })
+      }
+      try {
+         await promote()
       } catch (error) {
          reportError('document.promote', error, { documentKind: 'documint', documentId: originalId ?? undefined, documentTitle: source.meta.title }, {
             shown: fillShown(t.documentPromoteFailed, { title: source.meta.title || t.untitledDoc }),
@@ -1749,8 +1781,7 @@ export default function App() {
       let initialFolder: BinderFolderRecord | null = null
       if (activeTab.documentId) {
          try {
-            const folderId = await backend.getDocumentFolderId(activeTab.documentId)
-            if (folderId && folderId !== '0') initialFolder = await backend.getFolder(folderId)
+            initialFolder = await folderOfDocument(backend, activeTab.documentId)
          } catch (error) {
             // The folder picker opens at the root instead.
             reportError('binder.locate-document', error, documentErrorContext(activeTab), { kind: 'degraded' })
@@ -1866,6 +1897,7 @@ export default function App() {
    // on focus); it selects which split paragraph gets the overlay AND holds the page recompute steady while
    // typing, so the visible pages stay put mid-edit. Reset on tab switch (the id belongs to the outgoing flow).
    const [focusedParagraphId, setFocusedParagraphId] = useState<string | null>(null)
+   // eslint-disable-next-line react-hooks/set-state-in-effect
    useEffect(() => { setFocusedParagraphId(null) }, [activeTabKey])
 
    // The block whose editor window (diagram / graph / image / ...) is open, lifted from WysiwygArea's
@@ -1873,52 +1905,24 @@ export default function App() {
    // the block's height (a diagram that stops overflowing its page) would otherwise reflow the pages and
    // remount the block, unmounting the inline editor window mid-edit. The layout settles when it closes.
    const [editingBlockId, setEditingBlockId] = useState<string | null>(null)
+   // eslint-disable-next-line react-hooks/set-state-in-effect
    useEffect(() => { setEditingBlockId(null) }, [activeTabKey])
 
    // The offscreen measure pass's HEIGHTS, refreshed on a typing pause below. Heights are the only thing that
    // needs the DOM; pagination is pure arithmetic, so the canvas paginates from these cached heights
    // SYNCHRONOUSLY every render. Per-block, id-keyed, width-stable: after a structural edit surviving blocks
-   // keep their heights and re-paginate instantly; a new block measures 0 until the next pass.
-   const [measuredHeights, setMeasuredHeights] = useState<MeasuredHeights>(EMPTY_HEIGHTS)
-
-   // Reset the heights when the active tab OR the page kind changes, DURING render (adjust-state-on-prop-
-   // change), so the new tab paginates from scratch until measured and never flashes the outgoing heights.
-   // The kind is in the key because turning a document paged leaves the tab key alone yet suddenly needs
-   // pages. Also clears the frozen-layout cache so the freeze branch can't hold a stale cross-tab snapshot.
-   const paginationResetKey = `${activeTabKey ?? NO_TAB_RESET_KEY}::${format?.kind ?? 'infinite'}`
-   const lastPaginationResetKeyRef = useRef(paginationResetKey)
-
-   // The document's ONE page layout, fed identically to the editor canvas, Pages panel, and Preview.
-   // Computed SYNCHRONOUSLY during render from (sections, format, measuredHeights) through the pure
-   // paginateDocument, the same pagination Save-as-PDF / HTML export runs, so all five surfaces match by
-   // construction. A render-phase computation with a ref cache (NOT useMemo): paginateDocument is pure
-   // arithmetic, so recomputing per render is free. FROZEN while a paragraph is focused: the in-progress edit
-   // lives only in the contentEditable until blur, so re-paginating now would move the break under the caret.
-   const lastDocumentPagesRef = useRef<DocumentPages>(EMPTY_DOCUMENT_PAGES)
-   if (lastPaginationResetKeyRef.current !== paginationResetKey) {
-      lastPaginationResetKeyRef.current = paginationResetKey
-      setMeasuredHeights(EMPTY_HEIGHTS)
-      lastDocumentPagesRef.current = EMPTY_DOCUMENT_PAGES
-   }
-
-   let documentPages: DocumentPages
-   if (!pagedDocument) {
-      documentPages = EMPTY_DOCUMENT_PAGES
-   } else if (focusedParagraphId || editingBlockId) {
-      // Hold the layout steady while a paragraph is typed (its length is not in the model until blur), or
-      // while a block editor window is open (a reflow would remount the block and close the window).
-      documentPages = lastDocumentPagesRef.current
-   } else {
-      try {
-         documentPages = paginateDocument(sections, format, measuredHeights)
-         lastDocumentPagesRef.current = documentPages
-      } catch (error) {
-         // App's own render sits above every surface boundary, so a layout that cannot be computed keeps the
-         // last one instead of taking the whole app down. Reported after the render, never during it.
-         queueMicrotask(() => reportError('pagination.paginate', error, { documentKind: kind, surface: 'workspace-pane' }, { kind: 'degraded' }))
-         documentPages = lastDocumentPagesRef.current
-      }
-   }
+   // keep their heights and re-paginate instantly; a new block measures 0 until the next pass. They reset when
+   // the active tab OR the page kind changes: the kind is in the key because turning a document paged leaves the
+   // tab key alone yet suddenly needs pages. The layout is FROZEN while a paragraph is focused: the in-progress
+   // edit lives only in the contentEditable until blur, so re-paginating now would move the break under the caret.
+   const { documentPages, setMeasuredHeights } = useDocumentPages({
+      isPaged:  pagedDocument,
+      isHeld:   !!focusedParagraphId || !!editingBlockId,
+      resetKey: `${activeTabKey ?? NO_TAB_RESET_KEY}::${format?.kind ?? 'infinite'}`,
+      sections,
+      format,
+      kind,
+   })
 
    // Refresh the measured HEIGHTS on a typing pause. The offscreen pass is debounced and off the critical
    // path: the canvas keeps paginating from the last heights while typing, and fresh heights land on the
@@ -1936,7 +1940,7 @@ export default function App() {
             .catch(error => reportError('pagination.measure', error, { documentKind: 'documint' }, { kind: 'degraded' }))
       }, PAGINATION_DEBOUNCE_MS)
       return () => { cancelled = true; clearTimeout(timer) }
-   }, [pagedDocument, focusedParagraphId, editingBlockId, meta, sections, docTheme, docAccent, lang, presentation, format])
+   }, [pagedDocument, focusedParagraphId, editingBlockId, meta, sections, docTheme, docAccent, lang, presentation, format, setMeasuredHeights])
 
    // Export dialog: lifted here (not local to HeaderMenuBar) so the header's File -> Export... / Ctrl+E path
    // and the document background context menu's "Export..." item open the same modal instance.
@@ -1948,13 +1952,16 @@ export default function App() {
    // offscreen, so the PDF is the same in Preview or Edit regardless of what the editor measured. Commit any
    // active edit first (blur) so the print sees the committed model.
    const handleSaveAsPdf = useCallback(() => {
-      const active = document.activeElement as HTMLElement | null
-      if (active && active.isContentEditable) active.blur()
-      printDocument(meta, sections, { theme: docTheme, accent: docAccent, lang, presentation, format })
-         .catch(error => reportError('export.pdf.print', error, { documentKind: 'documint', documentTitle: meta.title, target: 'pdf' }, {
-            shown: t.printFailed,
-            retry: handleSaveAsPdf,
-         }))
+      function saveAsPdf(): void {
+         const active = document.activeElement as HTMLElement | null
+         if (active && active.isContentEditable) active.blur()
+         printDocument(meta, sections, { theme: docTheme, accent: docAccent, lang, presentation, format })
+            .catch(error => reportError('export.pdf.print', error, { documentKind: 'documint', documentTitle: meta.title, target: 'pdf' }, {
+               shown: t.printFailed,
+               retry: saveAsPdf,
+            }))
+      }
+      saveAsPdf()
    }, [meta, sections, docTheme, docAccent, lang, presentation, format, t])
 
    // The document editors (Presentation, Navigation, Page setup) are dockable panels. Their menu launchers

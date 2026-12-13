@@ -5,6 +5,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { TypstPageImage } from './TypstPageImage'
+import { noteComposition } from '../lib/typst/fieldPages'
 import { prefetchedDecodeOf, prefetchPageImage, shownRasterGeneration, takePrefetchedPageImage, type NativePageImage } from '../lib/typst/pageImage'
 import type { TypstPageDescriptor } from '../lib/typst/compilePreview'
 import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
@@ -69,13 +70,14 @@ function page(hash: string): TypstPageDescriptor {
    return { hash, widthPt: 600, heightPt: 800 }
 }
 
-function renderImage(hash: string, renderedWidthPx: number): void {
+function renderImage(hash: string, renderedWidthPx: number, fieldDocument?: string): void {
    act(() => root.render(createElement(TypstPageImage, {
       page:            page(hash),
       pageIndex:       0,
       renderedWidthPx,
       docTheme:        'light',
       pageLoads:       nearLoads,
+      fieldDocument,
       onShown:         (shownHash: string) => shown.push(shownHash),
    })))
 }
@@ -117,6 +119,46 @@ describe('the page image swap', () => {
       renderImage('b', 600)
       await decode('b/1000.png')
       await decode('a/1000.png')
+      expect(shownSource()).toBe('b/1000.png')
+   })
+})
+
+describe('a composition open on the page', () => {
+   afterEach(() => noteComposition('tab', null))
+
+   it('holds the decoded image until the composition ends, then swaps it in', async () => {
+      renderImage('a', 600, 'tab')
+      await decode('a/1000.png')
+      noteComposition('tab', 0)
+
+      renderImage('b', 600, 'tab')
+      await decode('b/1000.png')
+      expect(shownSource()).toBe('a/1000.png')
+
+      await act(async () => noteComposition('tab', null))
+      expect(shownSource()).toBe('b/1000.png')
+   })
+
+   it('lands only the newest image of those held', async () => {
+      renderImage('a', 600, 'tab')
+      await decode('a/1000.png')
+      noteComposition('tab', 0)
+
+      renderImage('b', 600, 'tab')
+      await decode('b/1000.png')
+      renderImage('c', 600, 'tab')
+      await decode('c/1000.png')
+      await act(async () => noteComposition('tab', null))
+      expect(shownSource()).toBe('c/1000.png')
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+   })
+
+   it('swaps at once when the composition is on another page or another document', async () => {
+      renderImage('a', 600, 'tab')
+      await decode('a/1000.png')
+      noteComposition('tab', 3)
+      renderImage('b', 600, 'tab')
+      await decode('b/1000.png')
       expect(shownSource()).toBe('b/1000.png')
    })
 })

@@ -267,8 +267,9 @@ export interface TypstEditingCommands {
    armPen:           () => void
    disarmPen:        () => void
    selectPoint:      (index: number | null) => void
-   /** Starts typing in a field on the page, selecting its node; refused where the field is not typed on the page. */
-   startEditing:     (target: TypstTextEditing) => void
+   /** Starts typing in a field on the page, selecting its node; refused where the field is not typed on the page in
+    *  `document`, the one shown unless given (a split or a join just committed, ahead of its render). */
+   startEditing:     (target: TypstTextEditing, document?: TypstDocument) => void
    /** Stops typing; the node stays selected. */
    stopEditing:      () => void
 }

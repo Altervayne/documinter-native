@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest'
 
 import appSource from '../App.tsx?raw'
+import documentPagesSource from '../hooks/useDocumentPages.ts?raw'
 import wysiwygSource from '../organisms/WysiwygArea/index.tsx?raw'
 import exportLayoutSource from './exportLayout.ts?raw'
 import pageLayoutSource from './pageLayout.ts?raw'
@@ -22,9 +23,11 @@ describe('pagination parity: one paginate call, one budget, one width', () => {
    }
 
    it('App paginates synchronously via paginateDocument and refreshes heights via computeDocumentPages', () => {
-      // App paginates on-screen through paginateDocument every render; the debounced offscreen pass
-      // (computeDocumentPages) only refreshes the measured heights.
-      expect(appSource).toMatch(/\bpaginateDocument\b/)
+      // App paginates on-screen through paginateDocument every render (in its useDocumentPages hook); the debounced
+      // offscreen pass (computeDocumentPages) only refreshes the measured heights.
+      expect(appSource).toMatch(/\buseDocumentPages\b/)
+      expect(documentPagesSource).toMatch(/\bpaginateDocument\b/)
+      expect(barePaginateCalls(documentPagesSource)).toHaveLength(0)
       expect(appSource).toMatch(/\bcomputeDocumentPages\b/)
       // But App never runs the low-level paginator or assembles metrics itself.
       expect(barePaginateCalls(appSource)).toHaveLength(0)

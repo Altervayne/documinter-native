@@ -9,6 +9,8 @@
  * The record is kept per document tab, as page indexes name the pages of one document only. Two panes on one
  * document share its record and its preview session, so their pages near the view add up and either pane's compile
  * brings the fields of both; a pane on another document never hides a missing page of this one.
+ *
+ * The record also names the page an input method's composition is open on, which that page's image swap waits out.
  */
 
 // #########
@@ -31,6 +33,9 @@ interface DocumentFieldPages {
 const documents = new Map<string, DocumentFieldPages>()
 const listeners = new Set<(documentKey: string) => void>()
 const pendingNotices = new Set<string>()
+// The page a composition is open on, per document, and who waits for it to end.
+const compositions = new Map<string, number>()
+const compositionWaiters = new Map<string, Set<() => void>>()
 
 // ###########
 // # HELPERS #
@@ -108,4 +113,28 @@ export function fieldPagesWanted(documentKey: string, caretPage: number | null):
 export function onFieldPagesMissing(listener: (documentKey: string) => void): () => void {
    listeners.add(listener)
    return () => { listeners.delete(listener) }
+}
+
+/** A composition opened on `page` of a document, or ended (null): the swap of that page's image is held until then. */
+export function noteComposition(documentKey: string, page: number | null): void {
+   if (page !== null) {
+      compositions.set(documentKey, page)
+      return
+   }
+   compositions.delete(documentKey)
+   const waiters = compositionWaiters.get(documentKey)
+   compositionWaiters.delete(documentKey)
+   waiters?.forEach(waiter => waiter())
+}
+
+export function isComposingOnPage(documentKey: string, page: number): boolean {
+   return compositions.get(documentKey) === page
+}
+
+/** Calls `waiter` once when the document's composition ends. Returns the cancel. */
+export function afterComposition(documentKey: string, waiter: () => void): () => void {
+   const waiters = compositionWaiters.get(documentKey) ?? new Set()
+   waiters.add(waiter)
+   compositionWaiters.set(documentKey, waiters)
+   return () => { waiters.delete(waiter) }
 }

@@ -20,6 +20,9 @@ export interface CompileStatusInput {
    result:            TypstPreviewResult | null
    hasLastGoodResult: boolean
    isCompileSlow:     boolean
+   /** The pending chip shows: the page trails what was typed, so the status says it compiles. A failed compile stays
+    *  a failure. */
+   isTypingBehind?:   boolean
    /** A gesture drawn on the page image and compiled on release, which the status names while it runs. */
    activity?:         string | null
 }
@@ -36,9 +39,10 @@ export interface CompileStatusView {
 // ##############
 
 /** The status to show, or null before the first compile settles (unless that compile is already slow). */
-export function compileStatusView({ result, hasLastGoodResult, isCompileSlow, activity = null }: CompileStatusInput, t: T): CompileStatusView | null {
+export function compileStatusView({ result, hasLastGoodResult, isCompileSlow, isTypingBehind = false, activity = null }: CompileStatusInput, t: T): CompileStatusView | null {
    if (activity !== null) return { text: activity, dot: 'yellow', isError: false }
    if (isCompileSlow) return { text: t.typstPreviewCompiling, dot: 'yellow', isError: false }
+   if (isTypingBehind && (result === null || result.ok)) return { text: t.typstPreviewCompiling, dot: 'yellow', isError: false }
    if (result === null) return null
    if (!result.ok) return { text: hasLastGoodResult ? t.typstPreviewShowingLastGood : t.typstPreviewErrors, dot: 'red', isError: true }
    const counts = quarantineCounts(result)

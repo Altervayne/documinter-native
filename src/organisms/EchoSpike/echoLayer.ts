@@ -37,6 +37,9 @@ export interface EchoLayer extends EchoCaretSource {
    draw:          (field: EditedField, originMs: number | null) => void
    /** The field the input edits now, its text as typed included: its shown geometry moving is half a landing. */
    follow:        (field: EditedField | null) => void
+   /** Whether an echo stands drawing every typed character of the field `key` (`nodeId|geometry key`) with `modelText`
+    *  as its text: the page then shows what was typed, and nothing is pending to say. */
+   covers:        (key: string, modelText: string) => boolean
    /** The shown compile's node boxes, which bound the line an echo may grow into. */
    setRegions:    (regions: readonly ClickRegion[]) => void
    /** The scrolling canvas the pages are found in. */
@@ -45,6 +48,8 @@ export interface EchoLayer extends EchoCaretSource {
    noteKey:       (event: KeyboardEvent) => void
    /** A composition ended: its result is drawn as an accent. */
    noteComposed:  () => void
+   /** A split or a join moved the caret: the echo goes, never carried into the field the caret is now in. */
+   drop:          () => void
    dispose:       () => void
 }
 
@@ -315,6 +320,7 @@ export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
    return {
       draw,
       caret:        () => echoCaret,
+      covers:       (key, modelText) => session !== null && session.key === key && session.modelText === modelText,
       subscribe:    listener => {
          caretListeners.add(listener)
          return () => { caretListeners.delete(listener) }
@@ -330,6 +336,7 @@ export function createEchoLayer(mode: EchoSpikeMode): EchoLayer | null {
          isDeadPending = event.key === 'Dead'
       },
       noteComposed: () => { isAccent = true },
+      drop:         clear,
       dispose:      clear,
    }
 }

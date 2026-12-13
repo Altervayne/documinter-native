@@ -189,6 +189,11 @@ function keyDown(target: Element, init: KeyboardEventInit): KeyboardEvent {
    return event
 }
 
+function paragraphText(): string {
+   const node = findNode(stage.current, 'paragraph')?.node
+   return node?.kind === 'block' ? (node.richText ?? []).map(run => run.text).join('') : ''
+}
+
 function clickRegion(nodeId: string): void {
    act(() => find(`[data-region-id="${nodeId}"]`).click())
 }
@@ -265,6 +270,18 @@ describe('the three states of text on the page', () => {
       }
       expect(keyDown(canvas(), { key: 'a', code: 'KeyA' }).defaultPrevented).toBe(false)
       expect(editing().textEditing).toBeNull()
+   })
+
+   it('adds the key that starts typing at the end of the selected block, as typing', () => {
+      render()
+      const before = paragraphText()
+      clickRegion('paragraph')
+      keyDown(canvas(), { key: 'a', code: 'KeyA' })
+      expect(paragraphText()).toBe(`${before}a`)
+      expect(stage.commits).toEqual(['typst-text:paragraph:richText'])
+      keyDown(canvas(), { key: 'Escape' })
+      keyDown(canvas(), { key: 'p', code: 'KeyP' })
+      expect(paragraphText()).toBe(`${before}ap`)
    })
 
    it('opens the window with Enter on a table and on text not typed on the page; a letter there does nothing', () => {

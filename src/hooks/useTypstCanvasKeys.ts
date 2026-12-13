@@ -27,6 +27,10 @@ import { nodeMenuEntries } from '../lib/typst/nodeMenuEntries'
 import { isOverlayOpen } from '../lib/typst/surfaceKeys'
 import { canvasModeOf } from '../lib/typst/templateMode'
 import { endFieldOf } from '../lib/typst/typableFields'
+import { editText } from '../lib/typst/model/textEdits'
+import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
+import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
+import { plainTypedText } from '../lib/typst/typingInput'
 
 // -- Type Imports --
 import type { TypstCanvasMenu } from './useTypstCanvasMenu'
@@ -116,12 +120,19 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
       return true
    }
 
-   /** Starts typing at the end of the selected node; false where it is not typed on the page. */
-   function startTyping(): boolean {
+   /** Starts typing at the end of the selected node, with `typed` added there when a key typed it; false where the
+    *  node is not typed on the page. */
+   function startTyping(typed: string | null = null): boolean {
       const nodeId = editing.selectedId
       const field = nodeId === null ? null : endFieldOf(editing.document, nodeId, canvasModeOf(editing.templateMode))
       if (nodeId === null || field === null) return false
       editing.startEditing({ nodeId, field, copy: editing.selectedCopy })
+      if (typed === null) return true
+      editing.commit(typstTextUndoKind(nodeId, field), document => {
+         const key = geometryKeyOf(document, nodeId, field)
+         const end = key === null ? null : modelFieldOf(document, nodeId, key)?.text.length ?? null
+         return end === null ? { document, touched: [] } : editText(document, { nodeId, field, splice: { offset: end, deleteLength: 0, insert: plainTypedText(typed) } })
+      })
       return true
    }
 
@@ -129,7 +140,8 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
       const shortcut = canvasShortcutOf(event.nativeEvent, event.currentTarget)
       const isFree = !isBusy && !isOverlayOpen(event.currentTarget.ownerDocument)
       if (shortcut === null) {
-         if (!isFree || typedTextOf(event.nativeEvent, event.currentTarget) === null || !startTyping()) return false
+         const typed = isFree ? typedTextOf(event.nativeEvent, event.currentTarget) : null
+         if (typed === null || !startTyping(typed)) return false
          event.preventDefault()
          return true
       }
@@ -141,7 +153,7 @@ export function useTypstCanvasKeys({ scrollRef, canvasMenu, isBusy }: CanvasKeys
       }
       if (shortcut === 'pen' || shortcut === 'edit') {
          if (!isFree) return false
-         if (startTyping()) {
+         if (startTyping(shortcut === 'pen' ? typedTextOf(event.nativeEvent, event.currentTarget) : null)) {
             event.preventDefault()
             return true
          }

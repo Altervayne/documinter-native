@@ -8,7 +8,7 @@
  */
 
 // -- React Imports --
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent, MouseEvent, RefObject } from 'react'
 
 // -- Context Imports --
@@ -45,18 +45,22 @@ export interface TypedText {
 
 /** Where the caret stands in its field: the selection, the page it was placed on (which printing draws it), a
  *  serial that moves with every caret move, which restarts the caret's blink, and the field's text as typed while
- *  the document lags it. */
+ *  the document lags it. `preedit` is the text of an open composition, which stays off the field until it ends. */
 export interface TextCaretState {
    target:    TypstTextEditing
    selection: CaretSelection
    page:      number
    serial:    number
    typed?:    TypedText
+   preedit?:  string
+   /** Set by a split or a join, which moved the caret into a field no echo was drawn for: the echo goes. */
+   isStructural?: true
 }
 
 export interface TextCaretStore {
    get:       () => TextCaretState | null
-   set:       (next: TextCaretState) => void
+   /** Null once typing ends, so a start from the keys puts the caret at the field's end. */
+   set:       (next: TextCaretState | null) => void
    subscribe: (listener: () => void) => () => void
 }
 
@@ -234,6 +238,10 @@ export function useTypstTextEditing({ scrollRef, mode, shownResult, shownDocumen
    const isClickTakenRef = useRef(false)
    const { document } = editing
    const shownField = editedFieldOf(document, shownDocument, shownResult?.textGeometry ?? [], editing.textEditing, editing.selectedPage)
+   const isTyping = editing.textEditing !== null
+   useEffect(() => {
+      if (!isTyping && store.get() !== null) store.set(null)
+   }, [isTyping, store])
 
    /** Moves the caret; text typed in the same field and not rendered yet stays with it. */
    function write(target: TypstTextEditing, selection: CaretSelection, page: number): void {

@@ -6,7 +6,8 @@
  * store as the field's text as typed, with the caret after it, the echo is drawn from it, and it is committed
  * through the one commit path with its render deferred: the commit records the undo step and starts the compile
  * ahead of React, which renders the keys typed meanwhile after the next paint. A composition's preedit stays off
- * the field until it ends; the selection it replaces goes at its start. Copy and cut take the selection as plain
+ * the field until it ends (the caret store carries it for the pending chip, and the page's image swap waits for
+ * the composition's end); the selection it replaces goes at its start. Copy and cut take the selection as plain
  * text, paste puts plain text in with the marks of the text before the caret, and a URL takes its link once a typed
  * space or Enter closes it, or the caret leaves its field.
  */
@@ -18,10 +19,12 @@ import type { RefObject } from 'react'
 // -- Context / Hook Imports --
 import { useTypstEditing, type TypstTextEditing } from '../contexts/TypstEditingContext'
 import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type EditedField, type TextCaretState, type TextCaretStore } from './useTypstTextEditing'
+import { splitAtCaret } from './useTypstTextStructure'
 
 // -- Utils Imports --
 import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
+import { noteComposition } from '../lib/typst/fieldPages'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
 import { isPerfTraceEnabled, noteEditOrigin, noteTraceDeletion, noteTraceSpan, nowMs, setTracePage } from '../lib/typst/perfTrace'
 import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
@@ -127,6 +130,8 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    // The field's text as the input holds it, which a composition's result is measured against.
    const mirrorRef = useRef('')
    const isComposingRef = useRef(false)
+   // The document a composition was noted open on, so unmounting mid-composition releases the page.
+   const composingDocumentRef = useRef<string | null>(null)
    // The keydown the next input comes from: the latency trace's origin, and a plain Enter a textarea reports as a line
    // break.
    const keyDownRef = useRef<{ timeStamp: number; isPlainEnter: boolean } | null>(null)
@@ -138,7 +143,10 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    const caretState = useTextCaretState(store)
    // The field with its text as typed: what every splice, the mirror of the input and the echo read.
    const field = shownField === null ? null : liveFieldOf(shownField, caretState)
-   useLayoutEffect(() => { echo?.follow(field) })
+   useLayoutEffect(() => {
+      if (caretState?.isStructural === true) echo?.drop()
+      echo?.follow(field)
+   })
 
    /** The field as it stands now, keys typed in this task included. */
    function liveField(): EditedField | null {
@@ -212,6 +220,22 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       requestAnimationFrame(() => noteTraceDeletion(`${detail} | ${inTask} | next frame ${caretOf(store.get())} input ${inputSelection()}`))
    }
 
+   /** Puts the open composition's text (what the input holds beyond the mirror) into the caret store, for the chip. */
+   function notePreedit(): void {
+      const element = inputRef.current
+      const state = store.get()
+      if (state === null) return
+      const text = editContext?.text ?? (element instanceof HTMLTextAreaElement ? element.value : mirrorRef.current)
+      setPreedit(state, spliceBetween(mirrorRef.current, text)?.insert ?? '')
+   }
+
+   function setPreedit(state: TextCaretState, preedit: string): void {
+      if ((state.preedit ?? '') === preedit) return
+      const next: TextCaretState = { ...state, preedit }
+      if (preedit === '') delete next.preedit
+      store.set(next)
+   }
+
    function originOf(timeStamp: number): number {
       const origin = keyDownRef.current?.timeStamp ?? timeStamp
       keyDownRef.current = null
@@ -256,18 +280,7 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       typedEndRef.current = splice.insert.length === 0 ? null : { documentKey, target, offset: caret, text }
    }
 
-   /** Links the URL just before a collapsed caret, the way a typed space would. */
-   function linkBeforeCaret(state: TextCaretState): void {
-      const live = liveField()
-      if (live === null) return
-      const range = selectedRange(state)
-      const url = range.start === range.end ? urlEndingAt(live.modelText, range.start) : null
-      if (url === null) return
-      const { target } = live
-      editing.commit(typstTextUndoKind(target.nodeId, target.field), document => linkText(document, target.nodeId, target.field, url.range.start, url.range.end, url.href), { defersRender: true })
-   }
-
-   /** One input event turned into a splice of the field, or a line break into a link; others pass. */
+   /** One input event turned into a splice of the field, or Enter into a split; others pass. */
    function handleTypedInput(event: InputEvent): void {
       const field = liveField()
       if (field === null) {
@@ -291,8 +304,7 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
          commitSplice(result.splice, result.caret, event.timeStamp)
          traceDeletion(inputType, result.splice, before)
       }
-      // Enter adds nothing to the field itself; it closes a URL as a space does.
-      else if (result.kind === 'paragraph') linkBeforeCaret(state)
+      else if (result.kind === 'paragraph' && shownField !== null) splitAtCaret(editing, store, shownField, false)
    }
 
    const onBeforeInput = useEffectEvent((event: InputEvent) => {
@@ -313,6 +325,8 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       reposition()
       const field = liveField()
       if (field === null) return
+      composingDocumentRef.current = documentKey
+      noteComposition(documentKey, resolvedCaretState(field, store.get()).page)
       const range = selectedRange(resolvedCaretState(field, store.get()))
       if (range.start === range.end) return
       // The input's own text still holds the selection, which the composition replaces there.
@@ -341,19 +355,32 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       echo?.noteComposed()
       const element = inputRef.current
       const next = editContext?.text ?? (element instanceof HTMLTextAreaElement ? element.value : mirrorRef.current)
+      const state = store.get()
+      if (state !== null) setPreedit(state, '')
       commitInputText(next, event.timeStamp)
+      if (composingDocumentRef.current === null) return
+      noteComposition(composingDocumentRef.current, null)
+      composingDocumentRef.current = null
    })
 
    // An input event outside a composition is one the input could not cancel (some engines insert a composition's text
    // after its end): what it changed is committed all the same.
    const onInput = useEffectEvent((event: Event) => {
       const element = inputRef.current
-      if (isComposingRef.current || !(element instanceof HTMLTextAreaElement)) return
+      if (isComposingRef.current) {
+         notePreedit()
+         return
+      }
+      if (!(element instanceof HTMLTextAreaElement)) return
       commitInputText(element.value, event.timeStamp)
    })
 
    const onTextUpdate = useEffectEvent((event: Event) => {
-      if (isComposingRef.current || editContext === null || shownField === null) return
+      if (isComposingRef.current) {
+         notePreedit()
+         return
+      }
+      if (editContext === null || shownField === null) return
       const update = event as TextUpdateEvent
       const splice = { offset: update.updateRangeStart, deleteLength: update.updateRangeEnd - update.updateRangeStart, insert: plainTypedText(update.text) }
       mirrorRef.current = editContext.text
@@ -416,6 +443,7 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    useLayoutEffect(() => { sync() })
    useEffect(() => () => {
       if (repositionFrameRef.current !== null) cancelAnimationFrame(repositionFrameRef.current)
+      if (composingDocumentRef.current !== null) noteComposition(composingDocumentRef.current, null)
    }, [])
 
    useEffect(() => {

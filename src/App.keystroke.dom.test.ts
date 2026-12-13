@@ -127,9 +127,6 @@ const COUNTED = ['App', 'TypstCanvasPage', ...PANEL_BODIES] as const
 type Counted = typeof COUNTED[number]
 type TypingPhase = 'key' | 'handover' | 'landing'
 
-// The pages mounted with their chrome near the view: the ones a hand-over may still render.
-const NEAR_VIEW_PAGES = 2
-
 // Loose bounds for typing on the page at 100 pages, a few times the targets (a key's task 8 ms, a landing 10 ms, a
 // press 25 ms) so a slow machine does not flake, and well under what rendering every page in the key's task cost.
 // The key's task renders nothing, so its bound holds in either config; a landing and a press render, so theirs hold
@@ -639,11 +636,13 @@ describe('typing on the page', () => {
       expect(hundred.counts.key.App).toBe(0)
       expect(hundred.counts.key.TypstCanvasPage).toBe(0)
       if (!IS_COMPILED) return
-      // The hand-over renders App once per key at most; the panels wait for a pause in the typing, and of the pages
-      // only those near the view render.
+      // The hand-over renders App once per key at most; the panels wait for a pause in the typing, and no page
+      // renders: the keys change the paragraph's text alone, which nothing drawn over a page prints, and the landing
+      // moves no region.
       expect(hundred.counts.handover.App).toBeLessThanOrEqual(hundred.keys)
       expect(panelRenders(hundred.counts.key) + panelRenders(hundred.counts.handover) + panelRenders(hundred.counts.landing)).toBe(0)
-      expect(hundred.counts.handover.TypstCanvasPage).toBeLessThanOrEqual(NEAR_VIEW_PAGES * hundred.keys)
+      expect(hundred.counts.handover.TypstCanvasPage).toBe(0)
+      expect(hundred.counts.landing.TypstCanvasPage).toBe(0)
       expect(hundred.counts.landing.App).toBe(0)
       expect(hundred.landingMs).toBeLessThan(TYPING_BOUNDS_MS.landing)
       expect(hundred.pressMs).toBeLessThan(TYPING_BOUNDS_MS.press)

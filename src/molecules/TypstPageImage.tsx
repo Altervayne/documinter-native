@@ -9,7 +9,8 @@
  * again. A strip that came with it is painted onto the shown canvas in place: no decode, no element swap, so no
  * layout, and the strip lands only onto the raster it was diffed against. A putImageData onto a shown canvas shows
  * in the next frame whole, so it never paints half-way. Only the first strip onto a page shown as a PNG draws the
- * PNG and the strip into a new canvas, which takes the image's place in one swap.
+ * PNG and the strip into a new canvas, which takes the image's place in one swap. While an input method's
+ * composition is open on the page, a landing waits for its end, so the method's window never jumps under the writer.
  */
 
 // -- React Imports --
@@ -28,7 +29,7 @@ import {
 } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
 import { notePageImageRequested, notePageImageShown, noteStalePageImageSkipped, noteTraceSpan, nowMs } from '../lib/typst/perfTrace'
-import { noteFieldPageNear } from '../lib/typst/fieldPages'
+import { afterComposition, isComposingOnPage, noteFieldPageNear } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
 
@@ -178,8 +179,35 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
             return true
          }
 
+         const isHeld = (): boolean => fieldDocument !== undefined && isComposingOnPage(fieldDocument, pageIndex)
+
+         /** Waits for the composition open on this page to end; false when a newer image was asked for meanwhile
+          *  (`onDropped` frees what this load holds). */
+         const waitForComposition = (onDropped: () => void): Promise<boolean> => new Promise(resolve => {
+            if (fieldDocument === undefined) {
+               resolve(true)
+               return
+            }
+            let stop = (): void => {}
+            const entry: InFlightLoad = {
+               cancel: () => {
+                  stop()
+                  loads.inFlight.delete(url)
+                  onDropped()
+                  resolve(false)
+               },
+            }
+            stop = afterComposition(fieldDocument, () => {
+               if (loads.inFlight.get(url) === entry) loads.inFlight.delete(url)
+               resolve(true)
+            })
+            loads.inFlight.set(url, entry)
+         })
+
          const prefetched = takePrefetchedPageImage(hash, density, loads.shownGeneration)
          if (prefetched?.kind === 'strip' && isNewest()) {
+            if (isHeld() && !(await waitForComposition(() => {}))) return
+            if (!isNewest()) return
             const slot = slotRef.current
             const source = slot === null ? null : shownPageSurfaceOf(slot)
             const { strip } = prefetched
@@ -220,6 +248,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
             if (loads.inFlight.get(url) === entry) loads.inFlight.delete(url)
          }
          if (isCancelled) return
+         if (isHeld() && !(await waitForComposition(() => png?.release()))) return
          land(image, png?.generation ?? null, png !== null)
       }
 
@@ -228,7 +257,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
          return
       }
       return pageLoads.loadAtIdle(load)
-   }, [url, page, pageIndex, pixelsPerPt, isNear, pageLoads])
+   }, [url, page, pageIndex, pixelsPerPt, isNear, pageLoads, fieldDocument])
 
    const isCatchingUp = shown !== null && shown.hash !== page.hash
 

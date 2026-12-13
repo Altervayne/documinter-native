@@ -10,6 +10,7 @@ import { useTypstTextEditing, type TextCaretStore } from './useTypstTextEditing'
 import { useTypstTextKeys } from './useTypstTextKeys'
 import { FIT_WIDTH } from '../lib/typst/canvasZoom'
 import { flowDocument, leaf } from '../lib/typst/emitTestDocuments'
+import { isComposingOnPage } from '../lib/typst/fieldPages'
 import { findNode } from '../lib/typst/model/nodeIndex'
 import { TypstTextInput } from '../molecules/TypstTextInput'
 import type { InlineContent } from '../types'
@@ -212,15 +213,19 @@ describe('typing through input events', () => {
       expect(textOf(block('paragraph').richText)).toBe('Bonjour ')
    })
 
-   it('takes Shift+Enter as a line break and leaves plain Enter to its own command', () => {
+   it('takes Shift+Enter as a line break and plain Enter as a split', () => {
       startTyping(PARAGRAPH)
-      keyDown({ key: 'Enter' })
-      expect(beforeInput('insertLineBreak')).toBe(true)
-      keyUp('Enter')
-      expect(textOf(block('paragraph').richText)).toBe('Bonjour')
       keyDown({ key: 'Enter', shiftKey: true })
       beforeInput('insertLineBreak')
+      keyUp('Enter')
       expect(textOf(block('paragraph').richText)).toBe('Bonjour\n')
+      keyDown({ key: 'Enter' })
+      expect(beforeInput('insertLineBreak')).toBe(true)
+      expect(textOf(block('paragraph').richText)).toBe('Bonjour\n')
+      const created = stage.document?.flow[1]
+      expect(created).toMatchObject({ kind: 'block', type: 'p', richText: [] })
+      expect(stage.editing?.textEditing?.nodeId).toBe(created?.id)
+      expect(stage.commits.at(-1)).toEqual({ undoKind: 'typst-structure', coalesce: false })
    })
 
    it('types nothing once typing has ended', () => {
@@ -243,8 +248,13 @@ describe('a composition', () => {
       act(() => { input().dispatchEvent(new Event('input', { bubbles: true })) })
       expect(textOf(block('paragraph').richText)).toBe('jour')
       expect(stage.commits).toHaveLength(1)
+      // The caret store carries the preedit for the chip, and the page's image swap is held.
+      expect(stage.store?.get()?.preedit).toBe('^')
+      expect(isComposingOnPage('tab', 0)).toBe(true)
       input().value = '\u00eajour'
       act(() => { input().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '\u00ea' })) })
+      expect(stage.store?.get()?.preedit).toBeUndefined()
+      expect(isComposingOnPage('tab', 0)).toBe(false)
       expect(textOf(block('paragraph').richText)).toBe('\u00eajour')
       expect(caret()).toEqual({ anchor: 1, offset: 1 })
       expect(stage.commits).toHaveLength(2)
@@ -254,7 +264,9 @@ describe('a composition', () => {
    it('leaves the field as it was when a composition ends with nothing', () => {
       startTyping(PARAGRAPH)
       act(() => { input().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' })) })
+      expect(isComposingOnPage('tab', 0)).toBe(true)
       act(() => { input().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })) })
+      expect(isComposingOnPage('tab', 0)).toBe(false)
       expect(textOf(block('paragraph').richText)).toBe('Bonjour')
       expect(stage.commits).toEqual([])
       expect(input().value).toBe('Bonjour')

@@ -952,6 +952,9 @@ export const translations = {
       typstDensityStandard:       'Standard',
       typstDensityPro:            'Pro',
       typstDensityTitle:          'Density: Focused hides code, the handles of page items and the page template; Pro adds raw Typst',
+      // Text typed on the page that the shown page does not carry yet, and a compile that failed meanwhile
+      typstPendingTitle:          'Typed, not on the page yet',
+      typstFailedKept:            'The page shows the last version that compiled. Everything typed since is kept and lands with the next good compile.',
       // The canvas bar's More menu, where its trailing items go on a narrow pane
       typstBarMore:               'More',
       typstBarMoreSamples:        'Sample data',
@@ -3871,6 +3874,9 @@ export const translations = {
       typstDensityStandard:       'Standard',
       typstDensityPro:            'Pro',
       typstDensityTitle:          'Densité : Épuré masque le code, les poignées des éléments de page et le modèle de page ; Pro ajoute le Typst brut',
+      // Text typed on the page that the shown page does not carry yet, and a compile that failed meanwhile
+      typstPendingTitle:          'Saisi, pas encore sur la page',
+      typstFailedKept:            'La page montre la dernière version compilée. Tout ce qui a été saisi depuis est conservé et arrive avec la prochaine compilation réussie.',
       // The canvas bar's More menu, where its trailing items go on a narrow pane
       typstBarMore:               'Plus',
       typstBarMoreSamples:        'Données d\'exemple',

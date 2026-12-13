@@ -83,8 +83,8 @@ interface TypstCanvasBarProps {
 
 export function TypstCanvasBar({ documentKey, isTemplate, onCompile, samples, isSnapping, onToggleSnap, zoom, status: statusInput, progress = null, density }: TypstCanvasBarProps) {
    const { t, lang } = useLang()
-   const { isCompileSlow } = useCompileProgress(progress)
-   const status = statusInput === null ? null : { ...statusInput, isCompileSlow: statusInput.isCompileSlow || isCompileSlow }
+   const { isCompileSlow, isTypingBehind } = useCompileProgress(progress)
+   const status = statusInput === null ? null : { ...statusInput, isCompileSlow: statusInput.isCompileSlow || isCompileSlow, isTypingBehind }
    const statusView = status === null ? null : compileStatusView(status, t)
    const present = presentBarItems({ status: statusView !== null, zoom: zoom !== null, snap: true, samples: samples !== null, density: density !== null })
    const shownSample = samples?.entries.find(sample => sample.id === samples.activeId)
