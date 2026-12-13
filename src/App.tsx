@@ -33,7 +33,7 @@ import {
 } from './lib/undoHistory'
 import { blankTypstDocument } from './lib/typst/model/blank'
 import { TYPST_DOCUMENT_LOOK } from './lib/typst/emitDocument'
-import { afterNextPaint, isPerfTraceEnabled, noteEditOrigin, nowMs } from './lib/typst/perfTrace'
+import { afterNextPaint, isPerfTraceEnabled, noteEditOrigin, noteTraceSpan, nowMs } from './lib/typst/perfTrace'
 import { cloneTypstWithFreshIds } from './lib/typst/model/clone'
 import { findNode } from './lib/typst/model/nodeIndex'
 import { collectPromotionImageSources, type DocumintSource, type PromotionResult } from './lib/typst/model/promote'
@@ -358,7 +358,9 @@ export default function App() {
          const deferred = deferredEditsRef.current
          if (deferred.length === 0) return
          deferredEditsRef.current = []
+         const startedAtMs = isPerfTraceEnabled() ? nowMs() : null
          flushSync(() => setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents)))
+         if (startedAtMs !== null) noteTraceSpan('key handover', nowMs() - startedAtMs)
       })
    })
    // The recovery copies a crash left: offered on their tabs, kept until restored and saved or discarded. A

@@ -1,6 +1,7 @@
 /*
  * The perf trace's panel, shown only while the trace is on: its log (lib/typst/perfTraceLog.ts), copyable, for a
- * webview whose devtools will not open. A developer tool, English only.
+ * webview whose devtools will not open. A developer tool, English only. It shows the newest SHOWN_LINES lines and
+ * copies all of them: a long log laid out on every update would cost the frames it measures.
  */
 
 // -- React Imports --
@@ -13,6 +14,12 @@ import { echoSpikeMode, nextEchoSpikeMode, setEchoSpikeMode } from '../lib/typst
 
 // -- Component Imports --
 import { Button } from '../atoms/Button'
+
+// #############
+// # CONSTANTS #
+// #############
+
+const SHOWN_LINES = 40
 
 // #############
 // # COMPONENT #
@@ -55,8 +62,8 @@ export function PerfTracePanel() {
             <span className="text-muted">off, all (every insert), gated (only where the gate shows it); reloads</span>
          </div>
          {!isCollapsed && (
-            <pre className="max-h-64 min-h-16 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-canvas p-1.5 font-mono text-[11px] leading-snug">
-               {lines.length === 0 ? 'No lines yet. Type in a Typst document.' : lines.join('\n')}
+            <pre className="h-64 overflow-auto [contain:strict] whitespace-pre-wrap break-words rounded border border-border bg-canvas p-1.5 font-mono text-[11px] leading-snug">
+               {lines.length === 0 ? 'No lines yet. Type in a Typst document.' : lines.slice(-SHOWN_LINES).join('\n')}
             </pre>
          )}
          <span className="text-muted">Ctrl+Alt+Shift+T turns the trace off</span>

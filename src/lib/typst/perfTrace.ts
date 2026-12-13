@@ -44,6 +44,15 @@
  *   coalesce   for a compile started ahead of the render, invoke started -> the preview compile took it over
  * `send + rust + return + apply wait` is `ipc` plus the Rust timings. A compile whose quarantine passes rebuilt its
  * timings carries no handler stamps, and its split is '-'.
+ * When any were noted since the last line, the line ends with `spans`: for each named piece of main thread work
+ * (noteTraceSpan), the longest one since the last line and how many ran, as `name max xcount`. They split the two
+ * tasks that typing repeats:
+ *   key ...    one key's input task: `key splice` the caret store and its subscribers, `key echo` the echo's draw,
+ *              `key commit` the commit with the ahead compile, `key task` the whole handler, `key react` the
+ *              renders and layout effects React flushed right after it, `key reposition` the input moved over the
+ *              caret in the next frame (a layout read), `key handover` the render of the keys typed, after a paint
+ *   land ...   a compile landing: `land strip` a strip painted onto the page, `land react` the render and commit of the
+ *              result up to its layout effects, `land echo` the echo settling onto the landed page
  * The edit is the earliest one the compile serves, so keystrokes folded into a later compile count in full. A
  * compile superseded before its image lands logs nothing: the next one takes over the trace. The image segments
  * close on the page set with `setTracePage` when there is one, else on the first page in view, and only on an image
@@ -165,6 +174,7 @@ let tracePage: number | null = null
 let longFrameObserver: PerformanceObserver | null = null
 let isClearingResourceTimings = false
 let staleImagesSkipped = 0
+const spans = new Map<string, { maxMs: number; count: number }>()
 
 // ###########
 // # HELPERS #
@@ -308,6 +318,22 @@ export function noteTraceResync(what: string): void {
    if (isPerfTraceEnabled()) console.log(`[typst-perf] resync: ${what}`)
 }
 
+/** Notes one piece of main thread work named `name` that took `durationMs`, for the `spans` of the next line. Callers
+ *  check isPerfTraceEnabled before timing anything. */
+export function noteTraceSpan(name: string, durationMs: number): void {
+   const span = spans.get(name)
+   if (span === undefined) spans.set(name, { maxMs: durationMs, count: 1 })
+   else spans.set(name, { maxMs: Math.max(span.maxMs, durationMs), count: span.count + 1 })
+}
+
+/** The `spans` part of a line, '' when none were noted; clears them. */
+function takeSpans(): string {
+   if (spans.size === 0) return ''
+   const parts = [...spans].map(([name, span]) => `${name} ${span.maxMs.toFixed(1)} x${span.count}`)
+   spans.clear()
+   return ` | spans ${parts.join(' | ')}`
+}
+
 /** Sets the page whose swap closes the trace, or null for the first page in view. */
 export function setTracePage(index: number | null): void {
    tracePage = index
@@ -380,7 +406,7 @@ export function recordCompileSample(sample: CompileTraceSample): void {
 
    const line = SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
    const split = IPC_SPLIT_SEGMENTS.map(segment => `${segment} ${formatMs(durations[segment])}`).join(' | ')
-   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)} | skipped ${staleImagesSkipped} | ${split} ms`)
+   console.log(`[typst-perf] ${line} ms | bytes ${formatBytes(sample.requestBytes)} / ${formatBytes(sample.responseBytes)} | skipped ${staleImagesSkipped} | ${split} ms${takeSpans()}`)
    staleImagesSkipped = 0
 
    if (sampleCount % SUMMARY_EVERY === 0) {

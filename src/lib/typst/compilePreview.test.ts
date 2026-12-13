@@ -245,6 +245,16 @@ describe('a compile started ahead of the render', () => {
       await running
    })
 
+   it('starts nothing while a preview compile is still preparing its invoke', async () => {
+      const { compileTypstPreview, compileTypstPreviewAhead } = await freshModule()
+      await compileTypstPreview(document, envelope('Before'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)
+      const preparing = compileTypstPreview(document, envelope('Preparing'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)
+      expect(compileTypstPreviewAhead(document, envelope('Typed'), 5, null)).toBe(false)
+      await preparing
+      expect(nativeCalls.compiles).toBe(2)
+      expect(compileTypstPreviewAhead(document, envelope('Typed'), 6, null)).toBe(true)
+   })
+
    it('keeps its result for the edit through a compile of another document started meanwhile', async () => {
       const { compileTypstPreview, compileTypstPreviewAhead } = await freshModule()
       await compileTypstPreview(document, envelope('Before'), undefined, EMPTY_QUARANTINE_HISTORY, WORDING)

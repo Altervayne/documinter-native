@@ -2,7 +2,8 @@
  * The perf trace's on-screen side, for a release build whose webview devtools will not open. Ctrl+Alt+Shift+T turns
  * the trace (perfTrace.ts) on or off and reloads. While it is on, every `[typst-perf]` console line, and the table
  * logged right after one, is also kept here (the last MAX_LINES) for the trace panel to show and copy. The console
- * still gets every line.
+ * still gets every line. The panel hears of new lines at most once per NOTIFY_EVERY_MS, from a timer of its own, so
+ * a line logged in a key's task or a landing's frame never renders the panel there.
  */
 
 // -- Utils Imports --
@@ -14,6 +15,7 @@ import { isPerfTraceEnabled, setPerfTraceEnabled } from './perfTrace'
 
 const MAX_LINES = 400
 const PREFIX = '[typst-perf]'
+const NOTIFY_EVERY_MS = 500
 
 // #########
 // # STATE #
@@ -24,14 +26,23 @@ const listeners = new Set<() => void>()
 let isInstalled = false
 // A table is kept only when it follows a kept line (the periodic summary).
 let isTableKept = false
+let notifyTimer: ReturnType<typeof setTimeout> | null = null
 
 // ###########
 // # HELPERS #
 // ###########
 
+function notifyListeners(): void {
+   for (const listener of listeners) listener()
+}
+
 function push(added: readonly string[]): void {
    lines = [...lines, ...added].slice(-MAX_LINES)
-   for (const listener of listeners) listener()
+   if (notifyTimer !== null || listeners.size === 0) return
+   notifyTimer = setTimeout(() => {
+      notifyTimer = null
+      notifyListeners()
+   }, NOTIFY_EVERY_MS)
 }
 
 function tableRows(data: unknown): string[] {
@@ -86,5 +97,5 @@ export function subscribePerfTraceLog(listener: () => void): () => void {
 
 export function clearPerfTraceLog(): void {
    lines = []
-   for (const listener of listeners) listener()
+   notifyListeners()
 }

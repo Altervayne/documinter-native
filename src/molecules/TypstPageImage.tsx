@@ -6,9 +6,10 @@
  * new image lands it keeps the previous one and shows a small yellow dot in its top-left margin. Before its first
  * image the page is an empty sheet in the document's page color. What is shown lives here, so a swap renders
  * this page image alone. An image that came with the compile (the caret's page) is taken as it decodes, never fetched
- * again. A strip that came with it is drawn over a copy of the shown raster into a second canvas, which then takes
- * the shown one's place: one swap, no decode, and the strip lands only onto the raster it was diffed against. Two
- * canvases alternate, so no strip past the second allocates one.
+ * again. A strip that came with it is painted onto the shown canvas in place: no decode, no element swap, so no
+ * layout, and the strip lands only onto the raster it was diffed against. A putImageData onto a shown canvas shows
+ * in the next frame whole, so it never paints half-way. Only the first strip onto a page shown as a PNG draws the
+ * PNG and the strip into a new canvas, which takes the image's place in one swap.
  */
 
 // -- React Imports --
@@ -21,11 +22,12 @@ import type { PageLoadScheduler } from '../lib/typst/pageLoadScheduler'
 
 // -- Lib / Hook Imports --
 import {
-   forgetShownRaster, noteShownRaster, pageImageUrl, pagePixelsPerPt, paintStrip, requestedPixelsPerPt, shownPageSurfaceOf, takePrefetchedPageImage,
+   forgetShownRaster, noteShownRaster, pageImageUrl, pagePixelsPerPt, paintStrip, paintStripInPlace, requestedPixelsPerPt, shownPageSurfaceOf,
+   takePrefetchedPageImage,
    type PageSurface,
 } from '../lib/typst/pageImage'
 import { typstPageFill } from '../lib/typst/documintStyle'
-import { notePageImageRequested, notePageImageShown, noteStalePageImageSkipped } from '../lib/typst/perfTrace'
+import { notePageImageRequested, notePageImageShown, noteStalePageImageSkipped, noteTraceSpan, nowMs } from '../lib/typst/perfTrace'
 import { noteFieldPageNear } from '../lib/typst/fieldPages'
 import { reportError } from '../lib/errors'
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio'
@@ -58,8 +60,7 @@ interface TypstPageImageProps {
 
 /** What this page has loaded and shown so far. Loads are numbered in the order they start; an image lands only
  *  when it is newer than the shown one, so a slow older load can never replace a newer image. `shownGeneration` is
- *  the native side's name for the shown raster, null when none names it; `spareCanvas` the canvas a strip is drawn
- *  into next. */
+ *  the native side's name for the shown raster, null when none names it. */
 interface ImageLoads {
    started:         number
    shownSequence:   number
@@ -67,7 +68,6 @@ interface ImageLoads {
    newestUrl:       string | null
    inFlight:        Map<string, InFlightLoad>
    shownGeneration: number | null
-   spareCanvas:     HTMLCanvasElement | null
 }
 
 /** A load that has started: dropping it stops its request, ignores its decode and frees its Blob URL. */
@@ -89,7 +89,7 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
    const boxRef   = useRef<HTMLDivElement>(null)
    const slotRef  = useRef<HTMLDivElement>(null)
    const loadsRef = useRef<ImageLoads>({
-      started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Map(), shownGeneration: null, spareCanvas: null,
+      started: 0, shownSequence: 0, shownUrl: null, newestUrl: null, inFlight: new Map(), shownGeneration: null,
    })
    const devicePixelRatio = useDevicePixelRatio()
    const [isNear, setNear] = useState(false)
@@ -108,14 +108,6 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
       noteFieldPageNear(fieldDocument, pageIndex, true)
       return () => noteFieldPageNear(fieldDocument, pageIndex, false)
    }, [isNear, pageIndex, fieldDocument])
-
-   // A page far from view gets no strip, so its spare canvas lets its backing store go.
-   useEffect(() => {
-      if (isNear) return
-      const loads = loadsRef.current
-      if (loads.spareCanvas !== null) loads.spareCanvas.width = 0
-      loads.spareCanvas = null
-   }, [isNear])
 
    // The raster this page records for its index is no longer shown there once it leaves the index or unmounts.
    useEffect(() => {
@@ -157,22 +149,28 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
          const sequence = ++loads.started
          if (isInView) notePageImageRequested(url)
 
-         /** Puts `surface` in the slot when it is newer than the shown image; false when it is not. */
-         const land = (surface: PageSurface, generation: number | null, cameWithCompile: boolean): boolean => {
+         /** Whether this load is newer than the shown image, which it may then replace. */
+         const isNewest = (): boolean => slotRef.current !== null && sequence > loads.shownSequence
+
+         /** Records the image shown as this load's, `surface` put in the slot first unless the strip was painted onto
+          *  the shown one; false when the load is not newer than the shown image. */
+         const land = (surface: PageSurface | null, generation: number | null, cameWithCompile: boolean): boolean => {
             const slot = slotRef.current
-            if (slot === null || sequence <= loads.shownSequence) return false
+            if (slot === null || !isNewest()) return false
             loads.shownSequence = sequence
             loads.shownUrl = url
             loads.shownGeneration = generation
-            surface.className = 'absolute inset-0 h-full w-full select-none'
-            surface.dataset.pageSurface = ''
-            if (surface instanceof HTMLImageElement) {
-               surface.alt = ''
-               surface.draggable = false
-            } else {
-               surface.setAttribute('aria-hidden', 'true')
+            if (surface !== null) {
+               surface.className = 'absolute inset-0 h-full w-full select-none'
+               surface.dataset.pageSurface = ''
+               if (surface instanceof HTMLImageElement) {
+                  surface.alt = ''
+                  surface.draggable = false
+               } else {
+                  surface.setAttribute('aria-hidden', 'true')
+               }
+               slot.replaceChildren(surface)
             }
-            slot.replaceChildren(surface)
             noteShownRaster(loads, pageIndex, density, generation)
             setShown({ hash, pixelsPerPt: density })
             reportShown(hash)
@@ -181,12 +179,20 @@ export function TypstPageImage({ page, pageIndex, renderedWidthPx, displayWidthP
          }
 
          const prefetched = takePrefetchedPageImage(hash, density, loads.shownGeneration)
-         if (prefetched?.kind === 'strip') {
+         if (prefetched?.kind === 'strip' && isNewest()) {
             const slot = slotRef.current
             const source = slot === null ? null : shownPageSurfaceOf(slot)
-            const target = loads.spareCanvas ?? document.createElement('canvas')
-            if (source !== null && source !== target && paintStrip(target, source, prefetched.strip)) {
-               if (land(target, prefetched.strip.generation, true)) loads.spareCanvas = source instanceof HTMLCanvasElement ? source : null
+            const { strip } = prefetched
+            const paintStartedAtMs = nowMs()
+            if (source instanceof HTMLCanvasElement && paintStripInPlace(source, strip)) {
+               noteTraceSpan('land strip', nowMs() - paintStartedAtMs)
+               land(null, strip.generation, true)
+               return
+            }
+            const target = document.createElement('canvas')
+            if (source !== null && paintStrip(target, source, strip)) {
+               noteTraceSpan('land strip', nowMs() - paintStartedAtMs)
+               land(target, strip.generation, true)
                return
             }
          }

@@ -4,8 +4,10 @@
  * The density is what the screen shows: one image pixel per device pixel at the displayed size, so the raster is
  * no larger than it needs to be and the webview draws it without resampling. The caret's page comes with its compile
  * instead (priorityPage.ts): a PNG that starts decoding as the result lands, or a strip, the raw pixels of the
- * rectangle that changed since the raster the page shows, which the page draws over a copy of it without a decode. A
- * strip names the generation of the raster it was diffed against and is drawn onto that raster only.
+ * rectangle that changed since the raster the page shows, which the page paints onto that raster in place, without a
+ * decode or an element swap. A strip names the generation of the raster it was diffed against and is drawn onto that
+ * raster only. A surface painted in place counts its paints (surfacePaintOf) and carries the count in its
+ * `data-page-surface` attribute, so a watcher of the page sees the new pixels as an attribute change.
  */
 
 // -- Library Imports --
@@ -115,6 +117,9 @@ interface ShownRaster {
 const prefetchedImages: (PrefetchedImage | PrefetchedStrip)[] = []
 
 const shownRasters = new Map<number, ShownRaster>()
+
+// How many strips each surface took in place since it was shown.
+const surfacePaints = new WeakMap<PageSurface, number>()
 
 // ###########
 // # HELPERS #
@@ -281,6 +286,24 @@ export function shownPageSurfaceOf(pageElement: HTMLElement): PageSurface | null
    if (!(surface instanceof HTMLImageElement || surface instanceof HTMLCanvasElement)) return null
    if (surface instanceof HTMLImageElement && !surface.complete) return null
    return surfacePixelSize(surface).width > 0 ? surface : null
+}
+
+/** How many strips `surface` took in place: with the surface itself, it names the pixels it shows. */
+export function surfacePaintOf(surface: PageSurface): number {
+   return surfacePaints.get(surface) ?? 0
+}
+
+/** Paints a strip onto the shown canvas of the raster it was diffed against, in place. False, with nothing drawn, when
+ *  the canvas is not of the strip's raster size or has no 2D context. */
+export function paintStripInPlace(surface: HTMLCanvasElement, strip: PageStrip): boolean {
+   if (surface.width !== strip.pageWidth || surface.height !== strip.pageHeight) return false
+   const context = surface.getContext('2d')
+   if (context === null) return false
+   if (strip.width > 0 && strip.height > 0) context.putImageData(new ImageData(strip.pixels, strip.width, strip.height), strip.left, strip.top)
+   const paint = surfacePaintOf(surface) + 1
+   surfacePaints.set(surface, paint)
+   surface.dataset.pageSurface = String(paint)
+   return true
 }
 
 /** Draws `source`, the raster a strip was diffed against, into `target`, then the strip over it. False, with nothing

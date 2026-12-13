@@ -23,7 +23,7 @@ import { liveFieldOf, resolvedCaretState, textCaretView, useTextCaretState, type
 import { editText, linkText, spliceString, type TextSplice } from '../lib/typst/model/textEdits'
 import { typstTextUndoKind } from '../lib/typst/model/undoKinds'
 import { geometryKeyOf, modelFieldOf } from '../lib/typst/pageTextField'
-import { isPerfTraceEnabled, noteEditOrigin, nowMs, setTracePage } from '../lib/typst/perfTrace'
+import { isPerfTraceEnabled, noteEditOrigin, noteTraceSpan, nowMs, setTracePage } from '../lib/typst/perfTrace'
 import { spliceBetween, type TextRange } from '../lib/typst/textGeometry'
 import { closesWord, plainTypedText, typingResultOf, urlEndingAt, type TypedUrl } from '../lib/typst/typingInput'
 
@@ -129,6 +129,8 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    // break.
    const keyDownRef = useRef<{ timeStamp: number; isPlainEnter: boolean } | null>(null)
    const typedEndRef = useRef<TypedEnd | null>(null)
+   // The frame the input is moved over the caret in, while one is asked for.
+   const repositionFrameRef = useRef<number | null>(null)
    const targetKey = shownField === null ? null : JSON.stringify(shownField.target)
    // Renders on every caret move, so the input mirrors the selection and stands on the caret.
    const caretState = useTextCaretState(store)
@@ -142,6 +144,7 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
    }
 
    function reposition(): void {
+      const startedAtMs = isPerfTraceEnabled() ? nowMs() : null
       const element = inputRef.current
       const caret = canvasRef.current?.querySelector<HTMLElement>('[data-typst-caret]')
       if (element === null || caret === null || caret === undefined) return
@@ -151,6 +154,17 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       element.style.height = `${Math.max(rect.height, 1)}px`
       editContext?.updateControlBounds(rect)
       editContext?.updateSelectionBounds(rect)
+      if (startedAtMs !== null) noteTraceSpan('key reposition', nowMs() - startedAtMs)
+   }
+
+   /** Moves the input over the caret in the next frame: reading the caret's box forces a layout, which the frame
+    *  does anyway, so the key's own task reads none. A composition moves it at once (onCompositionStart). */
+   function repositionInNextFrame(): void {
+      if (repositionFrameRef.current !== null) return
+      repositionFrameRef.current = requestAnimationFrame(() => {
+         repositionFrameRef.current = null
+         reposition()
+      })
    }
 
    /** Mirrors the field into the input, outside a composition, which owns the input's text until it ends. */
@@ -191,17 +205,22 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       if (text === null) return
       const url = closesWord(splice.insert) ? urlEndingAt(modelText, splice.offset) : null
       const origin = originOf(timeStamp)
-      if (isPerfTraceEnabled()) noteEditOrigin(origin)
+      const isTraced = isPerfTraceEnabled()
+      if (isTraced) noteEditOrigin(origin)
+      const spliceStartedAtMs = isTraced ? nowMs() : 0
       store.set({ target, selection: collapsedAt(caret), page: state.page, serial: state.serial + 1, typed: { text, over: shownField.document } })
+      if (isTraced) noteTraceSpan('key splice', nowMs() - spliceStartedAtMs)
       const typedField = liveFieldOf(shownField, store.get())
       echo?.draw(typedField, origin)
       // The page the caret is drawn on: a field that moved pages is traced where it now prints.
       setTracePage(textCaretView(typedField, store.get()).caret?.page ?? state.page)
+      const commitStartedAtMs = isTraced ? nowMs() : 0
       const touched = editing.commit(
          typstTextUndoKind(target.nodeId, target.field),
          document => withLink(editText(document, { nodeId: target.nodeId, field: target.field, splice }), target, url),
          coalesce ? { defersRender: true } : { coalesce: false, defersRender: true },
       )
+      if (isTraced) noteTraceSpan('key commit', nowMs() - commitStartedAtMs)
       // A refused edit (a tab that takes none) leaves the field as it was.
       if (touched.length === 0 && stored !== null) store.set({ ...stored, serial: stored.serial + 1 })
       typedEndRef.current = splice.insert.length === 0 ? null : { documentKey, target, offset: caret, text }
@@ -218,7 +237,8 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       editing.commit(typstTextUndoKind(target.nodeId, target.field), document => linkText(document, target.nodeId, target.field, url.range.start, url.range.end, url.href), { defersRender: true })
    }
 
-   const onBeforeInput = useEffectEvent((event: InputEvent) => {
+   /** One input event turned into a splice of the field, or a line break into a link; others pass. */
+   function handleTypedInput(event: InputEvent): void {
       const field = liveField()
       if (field === null) {
          event.preventDefault()
@@ -239,6 +259,19 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
       if (result.kind === 'splice') commitSplice(result.splice, result.caret, event.timeStamp)
       // Enter adds nothing to the field itself; it closes a URL as a space does.
       else if (result.kind === 'paragraph') linkBeforeCaret(state)
+   }
+
+   const onBeforeInput = useEffectEvent((event: InputEvent) => {
+      if (!isPerfTraceEnabled()) {
+         handleTypedInput(event)
+         return
+      }
+      const startedAtMs = nowMs()
+      handleTypedInput(event)
+      const endedAtMs = nowMs()
+      noteTraceSpan('key task', endedAtMs - startedAtMs)
+      // React flushes the renders the key scheduled in a microtask queued before this one.
+      queueMicrotask(() => noteTraceSpan('key react', nowMs() - endedAtMs))
    })
 
    const onCompositionStart = useEffectEvent(() => {
@@ -340,9 +373,12 @@ export function useTypstTextInput({ store, field: shownField, inputRef, canvasRe
 
    const sync = useEffectEvent(() => {
       syncInput()
-      reposition()
+      repositionInNextFrame()
    })
    useLayoutEffect(() => { sync() })
+   useEffect(() => () => {
+      if (repositionFrameRef.current !== null) cancelAnimationFrame(repositionFrameRef.current)
+   }, [])
 
    useEffect(() => {
       const element = inputRef.current

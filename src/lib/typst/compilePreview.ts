@@ -381,6 +381,9 @@ interface SharedCompile {
 let lastCompile:  SharedCompile | null = null
 let aheadCompile: SharedCompile | null = null
 let invokesInFlight = 0
+// Preview compiles between their call and their result, invoking or not yet: one still preparing its images has no
+// invoke in flight, and a compile started ahead meanwhile would race it to the compiler.
+let previewsRunning = 0
 
 // The asset resolver of the last preparation and the images it covered, which a compile started ahead of the
 // render reuses while the document still holds the same images.
@@ -418,6 +421,25 @@ export async function compileTypstPreview(
 ): Promise<TypstPreviewResult> {
    if (!isTauri()) return failedPreviewResult([NOT_TAURI_SENTINEL])
 
+   previewsRunning += 1
+   try {
+      return await runPreviewCompile(document, envelope, onInvokeStart, history, wording, onEmit, priorityPage, documentKey)
+   } finally {
+      previewsRunning -= 1
+   }
+}
+
+/** The body of compileTypstPreview, counted in `previewsRunning` while it runs. */
+async function runPreviewCompile(
+   document:      TypstDocument,
+   envelope:      TypstEnvelope,
+   onInvokeStart: ((stamp: InvokeStamp) => void) | undefined,
+   history:       QuarantineHistory,
+   wording:       QuarantinePanelWording,
+   onEmit:        ((startedAtMs: number, endedAtMs: number) => void) | undefined,
+   priorityPage:  PriorityPage | null,
+   documentKey:   string | null,
+): Promise<TypstPreviewResult> {
    const session = sessionFor(documentKey)
    const ahead = aheadEmitOf(document, envelope)
    const dataUrls = ahead?.dataUrls ?? collectImageDataUrls(document)
@@ -454,14 +476,14 @@ export async function compileTypstPreview(
 
 /** Starts the native compile of the document's first pass at once, without waiting on anything, so the compiler
  *  works while the app renders the edit; the preview compile of the same document then coalesces onto it instead
- *  of invoking again. Nothing starts (false) off-desktop, while another preview invoke is in the compiler (the
- *  compile scheduler keeps only the newest edit for then), when the document holds images the last preparation did
+ *  of invoking again. Nothing starts (false) off-desktop, while another preview invoke is in the compiler or a preview
+ *  compile is still preparing one (the compile scheduler keeps only the newest edit for then), when the document holds images the last preparation did
  *  not cover, or when emitting throws (the preview compile reports it). A `priorityPage` comes back rendered with the
  *  result, as for the preview compile. */
 export function compileTypstPreviewAhead(
    document: TypstDocument, envelope: TypstEnvelope, requestedAtMs: number, priorityPage: PriorityPage | null,
 ): boolean {
-   if (!isTauri() || invokesInFlight > 0 || lastPrepared === null) return false
+   if (!isTauri() || invokesInFlight > 0 || previewsRunning > 0 || lastPrepared === null) return false
    const prepared = lastPrepared
    const dataUrls = collectImageDataUrls(document)
    if (dataUrls.length !== prepared.dataUrls.length || dataUrls.some((dataUrl, index) => dataUrl !== prepared.dataUrls[index])) return false

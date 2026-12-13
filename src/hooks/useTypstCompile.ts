@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 // -- Type Imports --
 import type { Lang, T } from '../lib/i18n'
@@ -21,7 +21,7 @@ import { TYPST_DOCUMENT_LOOK } from '../lib/typst/emitDocument'
 import { typstPageWords } from '../lib/typst/pageWords'
 import {
    afterNextPaint, beginCompileTrace, clearResourceTimingsWhenFull, finishTraceWithoutImage, fromWallClockMs, isPerfTraceEnabled,
-   nowMs, observeLongFrames, takeEditOrigin, type PendingCompileTrace,
+   noteTraceSpan, nowMs, observeLongFrames, takeEditOrigin, type PendingCompileTrace,
 } from '../lib/typst/perfTrace'
 import { priorityPage, type PriorityPage } from '../lib/typst/priorityPage'
 import { prefetchedDecodeOf } from '../lib/typst/pageImage'
@@ -158,6 +158,8 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
 
    const requestCompileRef = useRef<((request: CompileRequest) => void) | null>(null)
    const unpaintedTraceRef = useRef<PendingCompileTrace | null>(null)
+   // When the result being rendered was applied, while the trace is on: its render's span ends at its effects.
+   const appliedAtRef = useRef<number | null>(null)
    // Starts the compile queued behind the one just applied, once the render of its result has run.
    const startNextRef = useRef<(() => void) | null>(null)
 
@@ -243,6 +245,7 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
          documentKey: string, compiled: TypstPreviewResult, invokeStamp: InvokeStamp | null, emitMs: number | null, document: TypstDocument | null,
       ): void {
          const appliedAtMs = nowMs()
+         if (isPerfTraceEnabled()) appliedAtRef.current = appliedAtMs
          setSettledResult({ documentKey, compiled, document })
          if (compiled.ok) setLastGoodByDocument(previous => new Map(previous).set(documentKey, { compiled, document }))
          if (compiled !== lastAppliedResult && isPerfTraceEnabled()) {
@@ -425,6 +428,11 @@ export function useTypstCompile(documentKey: string, source: TypstCompileSource)
    // The compile queued behind this result starts now that it has rendered. The trace ends at the paint of the commit
    // that shows the result, unless a page in view started loading a new image by then: the page then closes the trace
    // once that image is swapped in.
+   useLayoutEffect(() => {
+      const appliedAtMs = appliedAtRef.current
+      appliedAtRef.current = null
+      if (appliedAtMs !== null) noteTraceSpan('land react', nowMs() - appliedAtMs)
+   }, [settledResult])
    useEffect(() => {
       startNextRef.current?.()
       const trace = unpaintedTraceRef.current

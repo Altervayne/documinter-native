@@ -321,7 +321,7 @@ describe('a strip that came with the compile', () => {
       Reflect.deleteProperty(HTMLCanvasElement.prototype, 'getContext')
    })
 
-   it('lands on the raster it was diffed against, in one swap with no decode, and canvases alternate', async () => {
+   it('lands on the raster it was diffed against with no decode, then paints in place onto the shown canvas', async () => {
       await showPng('s1', 41)
       expect(shownSurface()?.tagName).toBe('IMG')
       expect(shownRasterGeneration(0, 1000)).toBe(41)
@@ -337,16 +337,19 @@ describe('a strip that came with the compile', () => {
       expect(shownRasterGeneration(0, 1000)).toBe(42)
       expect(shown).toEqual(['s1', 's2'])
 
+      drawn = []
       prefetchStrip('s3', 43, 42)
       renderImage('s3', 600)
-      const second = shownSurface()
-      expect(second?.tagName).toBe('CANVAS')
-      expect(second).not.toBe(first)
       prefetchStrip('s4', 44, 43)
       renderImage('s4', 600)
+      // No copy of the page and no new element: the strips go straight onto the canvas on screen.
+      expect(drawn).toEqual(['strip 10x2 at 3,4', 'strip 10x2 at 3,4'])
       expect(shownSurface()).toBe(first)
+      expect(first?.getAttribute('data-page-surface')).toBe('2')
       expect(container.querySelectorAll('[data-page-surface]')).toHaveLength(1)
+      expect(container.querySelectorAll('canvas')).toHaveLength(1)
       expect(shownRasterGeneration(0, 1000)).toBe(44)
+      expect(shown).toEqual(['s1', 's2', 's3', 's4'])
    })
 
    it('never draws onto a stale base: the page loads the whole image by its URL', async () => {
