@@ -11,7 +11,7 @@ import { useFieldChips } from '../contexts/FieldChipContext'
 import { useLang } from '../contexts/LangContext'
 import { useToast } from '../contexts/ToastContext'
 import { useTypstEditing } from '../contexts/TypstEditingContext'
-import { useTypstShell } from '../contexts/typstShell'
+import { useTypstShell, useTypstShellMenus } from '../contexts/typstShell'
 import { usePasteMenu } from '../hooks/usePasteMenu'
 import { useTypstClipboard } from '../hooks/useTypstClipboard'
 import { useTypstInsertion } from '../hooks/useTypstInsertion'
@@ -63,6 +63,7 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
    const { t } = useLang()
    const editing = useTypstEditing()
    const shell = useTypstShell()
+   const menus = useTypstShellMenus()
    const chips = useFieldChips()
    const { showToast } = useToast()
    const insert = useTypstInsertion()
@@ -81,7 +82,6 @@ export function TypstPageMenu({ request, onClose, zoomPercent, onAddGuide }: Typ
       insert(kind, placeOfDrop(target), anchorRectOfDrop(target), canvas === null ? null : holdOfDrop(canvas, target))
    }
 
-   const menus = shell?.menus ?? null
    const entries = pageMenuEntries({
       t,
       document:         editing.document,

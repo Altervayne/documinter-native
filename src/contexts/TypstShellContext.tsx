@@ -7,7 +7,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 // -- Context Imports --
-import { TypstShellContext } from './typstShell'
+import { TypstShellContext, TypstShellMenusContext } from './typstShell'
 
 // -- Type Imports --
 import type { TypstShell, TypstShellMenus } from './typstShell'
@@ -34,7 +34,10 @@ export function TypstShellProvider({ revealPanel, menus = null, children }: Typs
       },
       catalogSearchRequested,
       takeCatalogSearch: () => setCatalogSearchRequested(false),
-      menus,
    }
-   return <TypstShellContext.Provider value={shell}>{children}</TypstShellContext.Provider>
+   return (
+      <TypstShellContext.Provider value={shell}>
+         <TypstShellMenusContext.Provider value={menus}>{children}</TypstShellMenusContext.Provider>
+      </TypstShellContext.Provider>
+   )
 }

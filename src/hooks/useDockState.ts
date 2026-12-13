@@ -166,7 +166,6 @@ export function useDockState(context: PanelContext): DockStateResult {
 
    const applicable    = applicablePanels(context)
    const applicableKey = applicable.join(',')
-   const isShown       = (panelId: PanelId): boolean => applicable.includes(panelId)
 
    // First placement whenever the applicable set changes, adjusted during render so a newly applicable panel is
    // docked before the first paint. It only adds panels that have no place yet and leaves the state as it is
@@ -180,6 +179,9 @@ export function useDockState(context: PanelContext): DockStateResult {
       )
       if (layout !== storage.activeLayout) setStorage({ ...storage, activeLayout: layout })
    }
+   // Read from the key, so the view and the commands below keep their identity while the applicable set does,
+   // however often the caller builds its context anew.
+   const isShown = (panelId: PanelId): boolean => applicableKey.split(',').includes(panelId)
 
    function updateLayout(transform: (layout: DockLayout) => DockLayout): void {
       setStorage(current => ({ ...current, activeLayout: transform(current.activeLayout) }))

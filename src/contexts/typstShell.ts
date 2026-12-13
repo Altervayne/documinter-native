@@ -39,11 +39,19 @@ export interface TypstShell {
    /** A search focus the Blocks panel has not taken yet: it may mount only once revealed. */
    catalogSearchRequested: boolean
    takeCatalogSearch:      () => void
-   menus:                  TypstShellMenus | null
 }
 
 export const TypstShellContext = createContext<TypstShell | null>(null)
 
+// The menus change with App's every render, so they travel apart from the requests: a reader of the requests alone
+// renders only when they change.
+export const TypstShellMenusContext = createContext<TypstShellMenus | null>(null)
+
 export function useTypstShell(): TypstShell | null {
    return useContext(TypstShellContext)
+}
+
+/** The header menus the page background repeats, null on a Documint document or with no shell around. */
+export function useTypstShellMenus(): TypstShellMenus | null {
+   return useContext(TypstShellMenusContext)
 }

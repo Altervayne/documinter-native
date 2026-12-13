@@ -9,7 +9,7 @@
  */
 
 /* eslint-disable react-refresh/only-export-components -- context + hook co-location is intentional */
-import { createContext, useContext, useDeferredValue, useInsertionEffect, useState } from 'react'
+import { createContext, startTransition, useContext, useDeferredValue, useEffect, useInsertionEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { densityOf } from '../lib/typst/model/density'
 import type { CatalogDensity } from '../lib/typst/blockKinds'
@@ -422,18 +422,29 @@ export function TypstEditingProvider({ value, children }: { value: TypstEditing;
    )
 }
 
-/** Hands its children the document and the tab state a step behind while text is typed on the page: a keystroke, or
- *  the press that starts typing, then renders the page without them, and they follow in a render that yields to the
- *  next key. Otherwise they read both as they are, so a field of theirs never shows a value older than the one just
- *  typed into it. For the dock panels. */
+// How long typing on the page pauses before the dock panels take the document as typed.
+export const TYPING_SETTLE_MS = 400
+
+/** Hands its children the document as it stood when typing on the page last paused, and the tab state a step
+ *  behind, while text is typed on the page: a keystroke, or the press that starts typing, then renders the page
+ *  without them, and they take the typed document once no key came for TYPING_SETTLE_MS, in a render that yields to
+ *  the next key. Otherwise they read both as they are, so a field of theirs never shows a value older than the one
+ *  just typed into it. For the dock panels. */
 export function TypstDeferredDocument({ children }: { children: ReactNode }) {
    const document = useTypstDocument()
    const tabState = useTypstTabState()
-   const deferredDocument = useDeferredValue(document)
    const deferredTabState = useDeferredValue(tabState)
    const isTyping = tabState.textEditing !== null
+   const [settledDocument, setSettledDocument] = useState(document)
+   // Outside typing the settled document follows every edit, so typing starts from the document as it is.
+   if (!isTyping && settledDocument !== document) setSettledDocument(document)
+   useEffect(() => {
+      if (!isTyping) return
+      const timer = setTimeout(() => startTransition(() => setSettledDocument(document)), TYPING_SETTLE_MS)
+      return () => clearTimeout(timer)
+   }, [isTyping, document])
    return (
-      <TypstDocumentContext.Provider value={isTyping ? deferredDocument : document}>
+      <TypstDocumentContext.Provider value={isTyping ? settledDocument : document}>
          <TypstTabStateContext.Provider value={isTyping ? deferredTabState : tabState}>{children}</TypstTabStateContext.Provider>
       </TypstDocumentContext.Provider>
    )

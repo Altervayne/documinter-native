@@ -1,5 +1,5 @@
 // -- React Imports --
-import { useCallback, useEffect, useRef, useState, type SetStateAction, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
 // -- Library Imports --
@@ -202,6 +202,28 @@ const RECOVERY_STORE = isTauri() ? nativeRecoveryStore : null
 // What resets a crashed surface while no tab is open: the first document opened starts it fresh.
 const NO_TAB_RESET_KEY = 'no-tab'
 
+// The Typst panel bodies, made once: they take no props, so the same element on every render of App lets a panel
+// render only for the document, the tab state and the contexts it reads.
+const TYPST_PANEL_BODIES = {
+   structure:    <TypstDeferredDocument><TypstStructurePanel /></TypstDeferredDocument>,
+   blocks:       <TypstDeferredDocument><TypstBlocksPanel /></TypstDeferredDocument>,
+   block:        <TypstDeferredDocument><TypstBlockPanel /></TypstDeferredDocument>,
+   outline:      <TypstDeferredDocument><TypstOutlinePanel /></TypstDeferredDocument>,
+   data:         <TypstDeferredDocument><TypstDataPanel /></TypstDeferredDocument>,
+   conditionals: <TypstDeferredDocument><TypstConditionalsPanel /></TypstDeferredDocument>,
+}
+
+/** A Typst edit whose compile ahead of the render waits for the hand-over: the tab, the document the first edit not
+ *  yet compiled was made on, the document as edited, and what the compile reads beside it. */
+interface PendingEditAhead {
+   documentKey: string
+   previous:    TypstDocument
+   document:    TypstDocument
+   title:       string
+   t:           T
+   lang:        Lang
+}
+
 /** What a failure report may say about a tab's document: its kind, its id and its title, never its content. */
 function documentErrorContext(tab: OpenDocument | undefined): ErrorContext {
    if (tab === undefined) return {}
@@ -332,6 +354,15 @@ export default function App() {
    // React. The mirror already holds them, so it stays ahead of the state until they are handed over.
    const deferredEditsRef = useRef<((documents: OpenDocument[]) => OpenDocument[])[]>([])
    const cancelHandOverRef = useRef<(() => void) | null>(null)
+   // The compile ahead of the render of the keys typed since the last hand-over, started with that hand-over: the
+   // keys typed within one frame emit their document once, and no key's own task emits it.
+   const pendingEditAheadRef = useRef<PendingEditAhead | null>(null)
+   const [startPendingEditAhead] = useState(() => (): void => {
+      const pending = pendingEditAheadRef.current
+      if (pending === null) return
+      pendingEditAheadRef.current = null
+      compileTypstEditAhead(pending.documentKey, pending.previous, pending.document, pending.title, pending.t, pending.lang)
+   })
    useEffect(() => {
       if (deferredEditsRef.current.length > 0) return
       openDocumentsRef.current = openDocuments
@@ -344,12 +375,15 @@ export default function App() {
          deferredEditsRef.current = []
          cancelHandOverRef.current?.()
          cancelHandOverRef.current = null
+         startPendingEditAhead()
          setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents))
+         refreshHistoryFlags()
       }
       setOpenDocumentsInState(action)
    })
    // The deferred edits render in a task of their own after the next paint, so the keystroke that made them paints
-   // first, and in one render however many keys came in meanwhile.
+   // first, and in one render however many keys came in meanwhile. Their compile ahead starts first, so the compiler
+   // runs while React renders; the undo buttons take the history in the same render.
    const [deferRender] = useState(() => (edit: (documents: OpenDocument[]) => OpenDocument[]): void => {
       deferredEditsRef.current.push(edit)
       if (cancelHandOverRef.current !== null) return
@@ -358,8 +392,12 @@ export default function App() {
          const deferred = deferredEditsRef.current
          if (deferred.length === 0) return
          deferredEditsRef.current = []
+         startPendingEditAhead()
          const startedAtMs = isPerfTraceEnabled() ? nowMs() : null
-         flushSync(() => setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents)))
+         flushSync(() => {
+            setOpenDocumentsInState(documents => deferred.reduce((list, edit) => edit(list), documents))
+            refreshHistoryFlags()
+         })
          if (startedAtMs !== null) noteTraceSpan('key handover', nowMs() - startedAtMs)
       })
    })
@@ -425,10 +463,12 @@ export default function App() {
       if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
       const previous = historyRef.current.get(tabKey) ?? emptyHistory()
       historyRef.current.set(tabKey, recordEdit(previous, snapshotOf(activeTab), kind, Date.now(), COALESCE_MS, HISTORY_DEPTH_CAP, options))
-      refreshHistoryFlags()
       historyChanged()
       const produce = (documents: OpenDocument[]): OpenDocument[] => documents.map(document =>
          document.tabKey === tabKey ? produceNext(document) : document)
+      // A deferred edit's undo buttons update with its hand-over: a change of them now would render App in the key's
+      // own task.
+      if (options?.defersRender !== true) refreshHistoryFlags()
       if (options?.defersRender === true) {
          const next = produce(base)
          openDocumentsRef.current = next
@@ -552,11 +592,16 @@ export default function App() {
       if (probe === null || activeTab === undefined) return []
       if (activeTab.kind === 'typst' && probe.tab.kind === 'typst' && tabKey !== null && !readOnlyTabsRef.current.has(tabKey) && !hasUnmirroredEditRef.current) {
          if (isPerfTraceEnabled()) noteEditOrigin(nowMs())
-         compileTypstEditAhead(tabKey, activeTab.typst, probe.tab.typst, probe.tab.meta.title, t, lang)
+         // A deferred edit's compile starts with its hand-over, from the document the first key not yet compiled
+         // was typed on; any other edit's starts now, after the keys still waiting for theirs.
+         if (pendingEditAheadRef.current !== null && pendingEditAheadRef.current.documentKey !== tabKey) startPendingEditAhead()
+         const previous = pendingEditAheadRef.current?.previous ?? activeTab.typst
+         pendingEditAheadRef.current = { documentKey: tabKey, previous, document: probe.tab.typst, title: probe.tab.meta.title, t, lang }
+         if (options?.defersRender !== true) startPendingEditAhead()
       }
       commitActiveEdit(undoKind, document => (document === activeTab ? probe.tab : applyTypstOperation(document, operation)?.tab ?? document), { coalesce: options?.coalesce, touched: probe.touched, defersRender: options?.defersRender })
       return probe.touched
-   }, [commitActiveEdit, readOnlyTabsRef, t, lang])
+   }, [commitActiveEdit, readOnlyTabsRef, startPendingEditAhead, t, lang])
    // A view choice on a Typst tab (the sample the page shows): saved with the document, never an undo step.
    const applyTypstView = useCallback((operation: (document: TypstDocument) => OperationResult) => {
       setOpenDocuments(documents => documents.map(document =>
@@ -619,10 +664,12 @@ export default function App() {
 
    // Settings > General > Units: how every length shows, app-wide. Display only, so no document changes with it.
    const [lengthUnit, setLengthUnit] = useState(readLengthUnit)
-   function changeLengthUnit(unit: LengthUnit): void {
+   const changeLengthUnit = useCallback((unit: LengthUnit): void => {
       setLengthUnit(unit)
       writeLengthUnit(unit)
-   }
+   }, [])
+   // Kept while the unit is, so the readers of every length do not render with App.
+   const lengthUnitChoice = useMemo(() => ({ unit: lengthUnit, setUnit: changeLengthUnit }), [lengthUnit, changeLengthUnit])
 
    // View > Page view > Rulers (Ctrl+R), and Settings > Editing: the rulers on a Typst page's edges, per install, shown
    // by default. The menu item and the Settings switch are two views of this one state.
@@ -2129,7 +2176,7 @@ export default function App() {
    const panelBodies: Record<PanelId, ReactNode> = !hasDocument
       ? Object.fromEntries(ALL_PANEL_IDS.map(panelId => [panelId, noDocumentBody])) as Record<PanelId, ReactNode>
       : {
-         structure: kind === 'typst' ? <TypstDeferredDocument><TypstStructurePanel /></TypstDeferredDocument> : (
+         structure: kind === 'typst' ? TYPST_PANEL_BODIES.structure : (
             <StructurePanelBody
                sections={sections}
                onAddSection={sectionMutations.addSection}
@@ -2185,11 +2232,11 @@ export default function App() {
                onApply={handleApplyTemplate}
             />
          ),
-         blocks:  kind === 'typst' ? <TypstDeferredDocument><TypstBlocksPanel /></TypstDeferredDocument> : null,
-         block:   kind === 'typst' ? <TypstDeferredDocument><TypstBlockPanel /></TypstDeferredDocument> : null,
-         outline: kind === 'typst' ? <TypstDeferredDocument><TypstOutlinePanel /></TypstDeferredDocument> : null,
-         data:    kind === 'typst' ? <TypstDeferredDocument><TypstDataPanel /></TypstDeferredDocument> : null,
-         conditionals: kind === 'typst' ? <TypstDeferredDocument><TypstConditionalsPanel /></TypstDeferredDocument> : null,
+         blocks:  kind === 'typst' ? TYPST_PANEL_BODIES.blocks : null,
+         block:   kind === 'typst' ? TYPST_PANEL_BODIES.block : null,
+         outline: kind === 'typst' ? TYPST_PANEL_BODIES.outline : null,
+         data:    kind === 'typst' ? TYPST_PANEL_BODIES.data : null,
+         conditionals: kind === 'typst' ? TYPST_PANEL_BODIES.conditionals : null,
       }
 
    // The editing seam of a Typst tab: its document, the node-operation commit, and the selection / editor
@@ -2253,7 +2300,7 @@ export default function App() {
 
    return (
       <LangProvider lang={lang} setLang={setLang}>
-       <LengthUnitContext.Provider value={{ unit: lengthUnit, setUnit: changeLengthUnit }}>
+       <LengthUnitContext.Provider value={lengthUnitChoice}>
        <SurfaceRecoveryContext.Provider value={surfaceRecovery}>
         <RecoveryContext.Provider value={recoveryControls}>
          <AppBand

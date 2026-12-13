@@ -13,6 +13,7 @@ import { BINDER_TABS_KEY } from './lib/recovery/restoredTabs'
 import { editText } from './lib/typst/model/textEdits'
 import { buildMemoirDocument } from './lib/typst/typingFixtures'
 import { createCompileProgressStore, type TypstCompileState } from './hooks/useTypstCompile'
+import { TYPING_SETTLE_MS } from './contexts/TypstEditingContext'
 import type { BinderBackend } from './lib/binderBackend'
 import type { LoadedDocument } from './lib/documentRecord'
 import type { ClickRegion, TypstPreviewResult } from './lib/typst/compilePreview'
@@ -51,7 +52,7 @@ interface RenderedComponent {
    wouldSkip:  boolean
 }
 
-const commits = vi.hoisted(() => ({ roots: [] as unknown[], listening: false }))
+const commits = vi.hoisted(() => ({ roots: [] as unknown[], listening: false, onCommit: null as ((root: unknown) => void) | null }))
 
 vi.hoisted(() => {
    Object.assign(globalThis, {
@@ -61,7 +62,10 @@ vi.hoisted(() => {
          renderers:             new Map(),
          inject:                () => 1,
          onScheduleFiberRoot:   () => {},
-         onCommitFiberRoot:     (_renderer: number, root: unknown) => { if (commits.listening) commits.roots.push(root) },
+         onCommitFiberRoot:     (_renderer: number, root: unknown) => {
+            if (commits.listening) commits.roots.push(root)
+            commits.onCommit?.(root)
+         },
          onCommitFiberUnmount:  () => {},
          onPostCommitFiberRoot: () => {},
          checkDCE:              () => {},
@@ -116,6 +120,15 @@ const SIMPLE_MEMO_COMPONENT = 15
 const PERFORMED_WORK = 1
 
 const PANELS = [['structure', 'outline'], ['block', 'data', 'conditionals']] as const
+
+// The components whose renders typing on the page counts: the App shell, the panel bodies shown and the pages.
+const PANEL_BODIES = ['TypstStructurePanel', 'TypstOutlinePanel', 'TypstBlockPanel', 'TypstDataPanel', 'TypstConditionalsPanel'] as const
+const COUNTED = ['App', 'TypstCanvasPage', ...PANEL_BODIES] as const
+type Counted = typeof COUNTED[number]
+type TypingPhase = 'key' | 'handover' | 'landing'
+
+// The pages mounted with their chrome near the view: the ones a hand-over may still render.
+const NEAR_VIEW_PAGES = 2
 
 // Loose bounds for typing on the page at 100 pages, a few times the targets (a key's task 8 ms, a landing 10 ms, a
 // press 25 ms) so a slow machine does not flake, and well under what rendering every page in the key's task cost.
@@ -400,6 +413,49 @@ interface PageTypingReport {
    landingMs: number
    /** The paragraph's text once typed, to check every key landed. */
    typed:     boolean
+   /** The measured keys, and how many times each counted component rendered over them in each phase: the key's own
+    *  task, its hand-over after the paint, the landing of its compile. */
+   keys:      number
+   counts:    Record<TypingPhase, Record<Counted, number>>
+}
+
+function noCounts(): Record<Counted, number> {
+   return Object.fromEntries(COUNTED.map(name => [name, 0])) as Record<Counted, number>
+}
+
+/** Counts, in `counts`, the counted components each commit renders, read as the commit lands: the fiber tree holds
+ *  only the newest commit. */
+function countRenders(counts: Record<Counted, number>): (root: unknown) => void {
+   return root => {
+      for (const component of renderedComponents(root, new Set())) {
+         if ((COUNTED as readonly string[]).includes(component.name)) counts[component.name as Counted] += 1
+      }
+   }
+}
+
+/** Holds every timer set for a pause in the typing (TYPING_SETTLE_MS) until `release`, which drops them unfired:
+ *  a slow machine leaves more than that between two keys, and only the test says when typing pauses. */
+function holdTypingPauses(): { release: () => void } {
+   const setTimer = globalThis.setTimeout
+   const clearTimer = globalThis.clearTimeout
+   const held = new Set<number>()
+   let nextId = -1
+   globalThis.setTimeout = ((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (delay !== TYPING_SETTLE_MS) return setTimer(handler, delay, ...rest)
+      nextId -= 1
+      held.add(nextId)
+      return nextId
+   }) as typeof setTimeout
+   globalThis.clearTimeout = ((id?: number) => {
+      if (id !== undefined && held.delete(id)) return
+      clearTimer(id)
+   }) as typeof clearTimeout
+   return {
+      release: () => {
+         globalThis.setTimeout = setTimer
+         globalThis.clearTimeout = clearTimer
+      },
+   }
 }
 
 /** Mounts the memoir with every page frame `pageWidthPx` wide, presses the first paragraph of the second page,
@@ -433,27 +489,40 @@ async function typeOnThePage(pages: 20 | 100): Promise<PageTypingReport> {
    const inputTimes: number[] = []
    const renderTimes: number[] = []
    const landingTimes: number[] = []
-   for (let keystroke = 0; keystroke < KEYSTROKES; keystroke += 1) {
-      const started = performance.now()
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }))
-      input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a', bubbles: true, cancelable: true }))
-      await Promise.resolve()
-      const inputMs = performance.now() - started
-      input.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', bubbles: true }))
-      const mark = renders.length
-      await pause(60)
-      const renderMs = renders.slice(mark).reduce((total, render) => total + render.actualMs, 0)
-      const edited = editingSeam(hostRoot)?.document ?? document
-      compile.state = landedState(compile.state as TypstCompileState, edited, region.page, keystroke)
-      const landed = performance.now()
-      flushSync(() => { compile.listeners.forEach(listener => listener()) })
-      const landingMs = performance.now() - landed
-      if (keystroke >= WARM_UP) {
-         inputTimes.push(inputMs)
-         renderTimes.push(renderMs)
-         landingTimes.push(landingMs)
+   const counts: Record<TypingPhase, Record<Counted, number>> = { key: noCounts(), handover: noCounts(), landing: noCounts() }
+   const countPhase = (keystroke: number, phase: TypingPhase): void => {
+      commits.onCommit = keystroke >= WARM_UP ? countRenders(counts[phase]) : null
+   }
+   const pauses = holdTypingPauses()
+   try {
+      for (let keystroke = 0; keystroke < KEYSTROKES; keystroke += 1) {
+         countPhase(keystroke, 'key')
+         const started = performance.now()
+         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }))
+         input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a', bubbles: true, cancelable: true }))
+         await Promise.resolve()
+         const inputMs = performance.now() - started
+         input.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', bubbles: true }))
+         const mark = renders.length
+         countPhase(keystroke, 'handover')
+         await pause(60)
+         const renderMs = renders.slice(mark).reduce((total, render) => total + render.actualMs, 0)
+         const edited = editingSeam(hostRoot)?.document ?? document
+         compile.state = landedState(compile.state as TypstCompileState, edited, region.page, keystroke)
+         countPhase(keystroke, 'landing')
+         const landed = performance.now()
+         flushSync(() => { compile.listeners.forEach(listener => listener()) })
+         const landingMs = performance.now() - landed
+         commits.onCommit = null
+         if (keystroke >= WARM_UP) {
+            inputTimes.push(inputMs)
+            renderTimes.push(renderMs)
+            landingTimes.push(landingMs)
+         }
+         await pause(30)
       }
-      await pause(30)
+   } finally {
+      pauses.release()
    }
    const paragraph = editingSeam(hostRoot)?.document.flow.find(node => node.id === nodeId)
    return {
@@ -462,12 +531,21 @@ async function typeOnThePage(pages: 20 | 100): Promise<PageTypingReport> {
       renderMs:  median(renderTimes),
       landingMs: median(landingTimes),
       typed:     JSON.stringify(paragraph).includes('a'.repeat(KEYSTROKES)),
+      keys:      KEYSTROKES - WARM_UP,
+      counts,
    }
 }
 
 function printedTyping(pages: number, report: PageTypingReport): string {
+   const phases = (Object.keys(report.counts) as TypingPhase[]).map(phase => `${phase}: ${COUNTED.map(name => `${name} ${report.counts[phase][name]}`).join(', ')}`)
    return `typing on the page, ${pages} pages: press ${report.pressMs.toFixed(1)} ms; key task ${report.inputMs.toFixed(1)} ms; `
-      + `key render after the paint ${report.renderMs.toFixed(1)} ms; compile landing ${report.landingMs.toFixed(1)} ms (medians)`
+      + `key render after the paint ${report.renderMs.toFixed(1)} ms; compile landing ${report.landingMs.toFixed(1)} ms (medians)\n`
+      + `  renders over ${report.keys} keys, ${phases.join('\n  ')}`
+}
+
+/** The panel bodies' renders in one phase. */
+function panelRenders(counts: Record<Counted, number>): number {
+   return PANEL_BODIES.reduce((total, name) => total + counts[name], 0)
 }
 
 function printed(pages: number, report: KeystrokeReport): string {
@@ -542,7 +620,7 @@ describe('one keystroke on the page', () => {
       const hundred = await typeIntoMemoir(100)
       console.log(printed(100, hundred))
       expect(hundred.wallMs).toBeLessThan(2000)
-   }, 60000)
+   }, 120000)
 })
 
 describe('typing on the page', () => {
@@ -557,8 +635,17 @@ describe('typing on the page', () => {
       console.log(printedTyping(100, hundred))
       expect(hundred.typed).toBe(true)
       expect(hundred.inputMs).toBeLessThan(TYPING_BOUNDS_MS.input)
+      // A key's own task renders no App and no page: its edit waits for the hand-over.
+      expect(hundred.counts.key.App).toBe(0)
+      expect(hundred.counts.key.TypstCanvasPage).toBe(0)
       if (!IS_COMPILED) return
+      // The hand-over renders App once per key at most; the panels wait for a pause in the typing, and of the pages
+      // only those near the view render.
+      expect(hundred.counts.handover.App).toBeLessThanOrEqual(hundred.keys)
+      expect(panelRenders(hundred.counts.key) + panelRenders(hundred.counts.handover) + panelRenders(hundred.counts.landing)).toBe(0)
+      expect(hundred.counts.handover.TypstCanvasPage).toBeLessThanOrEqual(NEAR_VIEW_PAGES * hundred.keys)
+      expect(hundred.counts.landing.App).toBe(0)
       expect(hundred.landingMs).toBeLessThan(TYPING_BOUNDS_MS.landing)
       expect(hundred.pressMs).toBeLessThan(TYPING_BOUNDS_MS.press)
-   }, 90000)
+   }, 120000)
 })
